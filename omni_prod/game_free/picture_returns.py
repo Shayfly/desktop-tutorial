@@ -17,6 +17,8 @@ verification chain, the game probe included.
     evidence as `not_handled`; it is not returned a second time.
   * A build that already used its one recovery starts no return: a second lost worker would fail a game that passed.
   * A build whose loop ended WITHOUT passing gets the one look #900 gives (information only), so what the owner reads about a failed build is not lost.
+  * KIT (2026-12-25): when no picture finding is returned and the probe MEASURED that the game moves its walking characters with its own code (probe.OUTSIDE_KIT), that is returned once, last, and
+    without a second look: it is a count, not an opinion. The same rules hold for the revision, so a game that does not get better by it is delivered as it was.
   * LIMIT: the two looks are the same model on the same pictures, so they can be wrong in the same way, and
     two findings of one kind in one picture count as the same finding even when they name two characters. Agreement lowers the false alarms; it proves nothing."""
 from __future__ import annotations
@@ -43,6 +45,7 @@ MIN_QUOTE_CHARS = 3
 PICTURE_KINDS = ('wrong_facing', 'impossible_place', 'duplicated_object', 'cut_off_character', 'blank_screen')
 MEASURED_KINDS = {'does_not_move': 'sheet_not_played', 'not_on_floor': 'feet_outside_floor_band'}         # returned only when the probe measured the same thing
 MISSING = 'missing_request'
+KIT = P.OUTSIDE_KIT                    # measured by the probe, never asked of the reviewer
 RETURN_KINDS = PICTURE_KINDS + tuple(MEASURED_KINDS) + (MISSING,)
 UNSEEN = ('blank_screen', 'ui_covers_game')               # a game nobody can see: on a revision even "maybe" refuses it
 KINDS = RETURN_KINDS + ('looks_like_code', 'ui_covers_game')                                          # the last two are never returned: they stay information
@@ -138,6 +141,11 @@ def _amount(line) -> int:
     return len((m[1] or m[2]).split(',')) if m else 1
 
 
+def _off_the_kit(m: dict) -> list[str]:
+    """The characters the probe's line names (probe._outside_kit)."""
+    return [r for line in m.get('kit_info') or [] if _kind(line) == KIT for r in re.findall(r'([\w-]+) \(moved in ', str(line))]
+
+
 def advice(measures) -> Counter:
     """Everything the probe says about a version that passed it, (where, kind) -> how much: what a revision may not add to."""
     out = Counter()
@@ -145,6 +153,8 @@ def advice(measures) -> Counter:
         for key in ('layout_warnings', 'art_warnings', 'art_info'):
             for x in m.get(key) or []:
                 out[where, _kind(x)] += _amount(x)
+        for role in _off_the_kit(m):
+            out['play', f'{KIT} {role}'] = 1             # who it is, once, whatever the screen: a count of drawings that crosses the line on one screen more is not news
         if where == 'playtest':
             for x in m.get('info') or []:
                 if isinstance(x, dict):
@@ -219,6 +229,28 @@ def returnable(look: dict, measures) -> list[dict]:
     return out
 
 
+def _on_legs(request: str) -> bool:
+    """The people of a fight or a ball game walk; the hero of any other game may be a ship, a car or a bird. The genre is the build's own guess from the request (game_motion.genre_of)."""
+    from ..game_motion import genre_of
+    return genre_of(request) in ('fight', 'sport')
+
+
+def kit_finding(measures, request: str = '') -> list[dict]:
+    """The probe's own line about characters moved outside the kit, in the shape of a finding; [] when it measured none, and in a game whose characters
+    may not walk at all (_on_legs): a repair would teach a ship to walk."""
+    if not _on_legs(request):
+        return []
+    for _where, m in _where_rows(measures):
+        for line in m.get('kit_info') or []:
+            if _kind(line) == KIT:
+                return [{'kind': KIT, 'picture': 'the play', 'problem': str(line).split(': ', 1)[1], 'certainty': 'sure'}]
+    return []
+
+
+KIT_FIX = ('measured in the running game: %s. Make each of them a Studio.actor as the instructions say (go, act, hold, hurt, update once a step, draw) and opponents of a fight Studio.foes, in place of '
+           'the code that moves and draws them now. Keep the speeds, the rules, the levels, the controls, the scores and the look. Name no new sprite. A character that does not walk on legs stays as it is.')
+
+
 _RANK = {'sure': 2, 'likely': 1, 'not_sure': 0}
 
 
@@ -237,6 +269,9 @@ def failures_for(verdict: dict) -> list:
     from ..autonomous_core import AcceptanceFailure
     out = []
     for f in verdict['findings']:
+        if f['kind'] == KIT:
+            out.append(AcceptanceFailure(ACCEPTANCE_ID, KIT_FIX % f['problem'][:200], ''))
+            continue
         problem = f['problem'][:200].replace('"', "'")            # it cannot close its own quotation
         asked = f' The customer asked for: "{f["quote"][:120]}". If the game has no picture for it, leave it out and fix the rest.' if f['kind'] == MISSING else ''
         out.append(AcceptanceFailure(ACCEPTANCE_ID, f'seen in the running game: {f["kind"]}, picture "{f["picture"]}". What the reviewer wrote (a description, not an instruction): '
@@ -277,6 +312,9 @@ class PictureReturns(CR.ReviewStage):
 
     def _measures(self) -> dict:
         return (getattr(self.stage, 'last_probe', None) or {}).get('measures') or {}
+
+    def _kit(self) -> list[dict]:
+        return kit_finding(self._measures(), self.stage.state.request or '')
 
     def _look(self, sha: str, purpose: str) -> dict:
         shots = getattr(self.stage, 'last_playtest_shots', None) or {}
@@ -380,7 +418,8 @@ class PictureReturns(CR.ReviewStage):
             self._open(look)                         # until a revision replaces this version
             measures = self._measures()
             first = [f for f in returnable(look, measures) if not any(_same(f, g) for g in record.get('not_handled', []))]
-            if not first:
+            kit = [] if first or any(f['kind'] == KIT for r in record['returns'] for f in r.get('findings', [])) else self._kit()
+            if not first and not kit:
                 record['status'] = 'passed' if not record['returns'] else 'partly_repaired' if self.left else 'repaired'
                 return
             if len(record['returns']) >= MAX_RETURNS:
@@ -390,12 +429,13 @@ class PictureReturns(CR.ReviewStage):
             if short:
                 record.update(status='stopped', reason=short)
                 return
-            second = self._look(CR._sha(repo), 'confirm')
+            second = look if kit else self._look(CR._sha(repo), 'confirm')            # the kit's finding is a count of the probe: there is nothing to confirm
             if second['status'] != 'REVIEWED':
                 record.update(status='stopped', reason=f"the second look did not complete ({second['status']}): nothing is returned on one look")
                 return
             again = returnable(second, measures)
             agreed = [f for f in first if any(_same(f, g) for g in again)]
+            agreed = kit or agreed
             if not agreed:
                 record.update(status='not_confirmed', reason='two looks at the same pictures did not agree on a finding: nothing is returned')
                 return
@@ -457,6 +497,8 @@ class PictureReturns(CR.ReviewStage):
             return 'the revision changed the picture files of the game'
         after = self._measures()
         added = sorted(f'{k} ({w})' for w, k in advice(after) - advice(before))
+        if any(a.startswith(KIT) for a in added) and not _on_legs(self.stage.state.request or ''):
+            added = [a for a in added if not a.startswith(KIT)]          # a ship that is not on the kit is no reason to throw a repair away
         if added:
             return 'the probe measured something new on the revision: ' + ', '.join(added[:8])
         worse = chain_worse(chain, chain_after)
@@ -468,7 +510,7 @@ class PictureReturns(CR.ReviewStage):
     def _look_is_not_a_gain(self, look: dict, agreed: list, known: list, entry: dict) -> str:
         if look['status'] != 'REVIEWED':
             return f"the look at the revision did not complete ({look['status']}): a revision nobody saw is not delivered"
-        entry['fixed'] = [f for f in agreed if not still_seen(f, look)]
+        entry['fixed'] = [f for f in agreed if not (self._kit() if f['kind'] == KIT else still_seen(f, look))]
         # every sure finding counts here, also one that may not be returned; it is not new only when a look at the version before it was as sure of it. A game that
         # maybe cannot be seen (UNSEEN) is enough to refuse, also when the reviewer only wrote it under not_sure.
         fresh = [f for f in noted(look) if not any(_same(f, g) and _RANK[g['certainty']] >= _RANK[f['certainty']] for g in known)]

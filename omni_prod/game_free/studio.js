@@ -602,7 +602,7 @@
     g.tween = function (obj, to, dur, ease, done) { var from = {}; Object.keys(to).forEach(function (k) { from[k] = obj[k]; });
       tweens.push({ o: obj, from: from, to: to, t: 0, d: Math.max(0.001, dur || 0.3), e: EASE[ease || 'out'] || fail('ease: ' + Object.keys(EASE).join(', ')), done: done }); };
     g.after = function (sec, fn) { timers.push({ t: sec, fn: fn }); };
-    g.camFollow = function (x, y, k) { k = k === undefined ? 0.12 : k; g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
+    g.camFollow = function (x, y, k, world) { if (world !== undefined || x !== null && typeof x === 'object') { window.StudioPhysics.camera(g, x, y, k, world); return; } k = k === undefined ? 0.12 : k; g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k); g.cam.y = lerp(g.cam.y, y - g.H / 2 / g.cam.zoom, k); };
 
     // ---- drawing helpers
     var gfx = g.gfx = {
@@ -804,6 +804,7 @@
     function begin() {
       lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
+      g.camAt = undefined;        // and with the camera in its place, wherever the last play ended
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
@@ -962,7 +963,9 @@
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)
     var script = null;
+    var movers = window.StudioPhysics.watch(g);
     window.__studio = Object.freeze({
+      movers: movers,            // who moved each character: a Studio.actor or the game's own code
       worldCode: function () { return { big_rects: worldCode.bigRects, largest_share: worldCode.largest }; },
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,
@@ -1014,6 +1017,6 @@
 
   window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
                     tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
-                    actor: window.StudioPhysics.actor, foes: window.StudioPhysics.foes,
+                    actor: window.StudioPhysics.actor, foes: window.StudioPhysics.foes, team: window.StudioPhysics.team,
                     ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();

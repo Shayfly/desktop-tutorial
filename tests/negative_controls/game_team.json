@@ -1,0 +1,552 @@
+{
+ "pr": "game-team",
+ "sha256": [
+  "tests/test_game_team.py"
+ ],
+ "controls": [
+  {
+   "id": "GT1",
+   "what": "the ball rolls away while the leg goes back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (strike) { b.vx",
+     "new": "if (false) { b.vx"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_persons_kick_meets_the_ball_he_runs_with"
+   ],
+   "expect_failed": [
+    "test_the_persons_kick_meets_the_ball_he_runs_with"
+   ]
+  },
+  {
+   "id": "GT2",
+   "what": "all of them run to the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (m !== chaser || his) {",
+     "new": "if (his) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_only_the_nearest_goes_and_the_others_keep_their_shape"
+   ],
+   "expect_failed": [
+    "test_only_the_nearest_goes_and_the_others_keep_their_shape"
+   ]
+  },
+  {
+   "id": "GT3",
+   "what": "the shape does not move with the play",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(b.x - midX) * 0.5, y",
+     "new": "0, y"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_only_the_nearest_goes_and_the_others_keep_their_shape"
+   ],
+   "expect_failed": [
+    "test_only_the_nearest_goes_and_the_others_keep_their_shape"
+   ]
+  },
+  {
+   "id": "GT4",
+   "what": "he kicks through it towards his own goal",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (ahead < -T * 0.1) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_who_is_on_the_wrong_side_of_the_ball_goes_round_it"
+   ],
+   "expect_failed": [
+    "test_who_is_on_the_wrong_side_of_the_ball_goes_round_it"
+   ]
+  },
+  {
+   "id": "GT5",
+   "what": "whoever is stepped last takes the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "|| nearer(others || [], a, b)) return false;",
+     "new": ") return false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_ball_is_his_who_is_nearest_and_it_goes_the_way_he_runs"
+   ],
+   "expect_failed": [
+    "test_the_ball_is_his_who_is_nearest_and_it_goes_the_way_he_runs"
+   ]
+  },
+  {
+   "id": "GT6",
+   "what": "a shot into the goal comes back from the line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (Math.abs(b.y - midY) <= half) return",
+     "new": "if (false) return"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_ball_comes_back_from_the_lines_and_not_from_the_goal"
+   ],
+   "expect_failed": [
+    "test_the_ball_comes_back_from_the_lines_and_not_from_the_goal"
+   ]
+  },
+  {
+   "id": "GT7",
+   "what": "the keeper is a statue",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "to(a, line, y, T * 0.08",
+     "new": "if (false) to(a, line, y, T * 0.08"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_keeper_stops_a_ball_that_reaches_him_and_runs_to_one_beside_him"
+   ],
+   "expect_failed": [
+    "test_the_keeper_stops_a_ball_that_reaches_him_and_runs_to_one_beside_him"
+   ]
+  },
+  {
+   "id": "GT8",
+   "what": "a fast ball goes through the keeper",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (v > 1) { b.vx = b.vy = 0;",
+     "new": "if (false) { b.vx = b.vy = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_keeper_stops_a_ball_that_reaches_him_and_runs_to_one_beside_him"
+   ],
+   "expect_failed": [
+    "test_the_keeper_stops_a_ball_that_reaches_him_and_runs_to_one_beside_him"
+   ]
+  },
+  {
+   "id": "GT9",
+   "what": "nobody passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "mate = !shot && pressed && pass(m, rivals, person);",
+     "new": "mate = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_his_mates_leave_the_ball_to_him_and_pass_to_him"
+   ],
+   "expect_failed": [
+    "test_his_mates_leave_the_ball_to_him_and_pass_to_him"
+   ]
+  },
+  {
+   "id": "GT10",
+   "what": "his mates take the ball from him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "var his = person && !person.down",
+     "new": "var his = false && !person.down"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_his_mates_leave_the_ball_to_him_and_pass_to_him"
+   ],
+   "expect_failed": [
+    "test_his_mates_leave_the_ball_to_him_and_pass_to_him"
+   ]
+  },
+  {
+   "id": "GT11",
+   "what": "both sides may go at the kick-off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "m.rest = first || !i ? 0 : KICKOFF;",
+     "new": "m.rest = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_after_a_goal_everybody_is_back_and_the_side_that_conceded_begins"
+   ],
+   "expect_failed": [
+    "test_after_a_goal_everybody_is_back_and_the_side_that_conceded_begins"
+   ]
+  },
+  {
+   "id": "GT12",
+   "what": "nobody goes home after a goal",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "m.a.place(m.x, m.y, C.dir);",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_after_a_goal_everybody_is_back_and_the_side_that_conceded_begins"
+   ],
+   "expect_failed": [
+    "test_after_a_goal_everybody_is_back_and_the_side_that_conceded_begins"
+   ]
+  },
+  {
+   "id": "GT13",
+   "what": "nobody can take the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (duel > 0 && duel >= C.tackle)",
+     "new": "if (false)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ],
+   "expect_failed": [
+    "test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ]
+  },
+  {
+   "id": "GT14",
+   "what": "miss does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "* C.miss * C.goal / 2",
+     "new": "* 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_an_easier_level_is_easier"
+   ],
+   "expect_failed": [
+    "test_an_easier_level_is_easier"
+   ]
+  },
+  {
+   "id": "GT15",
+   "what": "rest does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (m) { m.rest = C.rest;",
+     "new": "if (m) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_an_easier_level_is_easier"
+   ],
+   "expect_failed": [
+    "test_an_easier_level_is_easier"
+   ]
+  },
+  {
+   "id": "GT16",
+   "what": "the chance is not the play's own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(g.rand() * 2 - 1) * C.miss",
+     "new": "(Math.random() * 2 - 1) * C.miss"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_same_play_twice_is_the_same_match"
+   ],
+   "expect_failed": [
+    "test_the_same_play_twice_is_the_same_match"
+   ]
+  },
+  {
+   "id": "GT17",
+   "what": "two take turns at being the nearest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "near(best) < near(chaser) * 0.8",
+     "new": "near(best) < near(chaser)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_two_at_the_same_distance_do_not_take_turns"
+   ],
+   "expect_failed": [
+    "test_two_at_the_same_distance_do_not_take_turns"
+   ]
+  },
+  {
+   "id": "GT18",
+   "what": "his mates watch while a rival has the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "!(held && away(held, b.x, b.y) < away(person, b.x, b.y))",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_ball_a_rival_has_is_won_back_together"
+   ],
+   "expect_failed": [
+    "test_a_ball_a_rival_has_is_won_back_together"
+   ]
+  },
+  {
+   "id": "GT19",
+   "what": "the person can take the ball from nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "var w = [chaser && chaser.a, person]",
+     "new": "var w = [chaser && chaser.a]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ],
+   "expect_failed": [
+    "test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ]
+  },
+  {
+   "id": "GT20",
+   "what": "he wins a ball that is his already",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " && away(held, b.x, b.y) < away(w, b.x, b.y) ? duel",
+     "new": " ? duel"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_who_has_the_ball_does_not_win_it_again"
+   ],
+   "expect_failed": [
+    "test_who_has_the_ball_does_not_win_it_again"
+   ]
+  },
+  {
+   "id": "GT21",
+   "what": "who runs with the ball is as fast as who runs after him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.share = CARRY;",
+     "new": "a.share = 1;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ],
+   "expect_failed": [
+    "test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ]
+  },
+  {
+   "id": "GT22",
+   "what": "the ball is taken off the keeper's foot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "{ b.held = a; b.vx",
+     "new": "{ b.vx"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_nobody_walks_the_ball_through_the_keeper"
+   ],
+   "expect_failed": [
+    "test_nobody_walks_the_ball_through_the_keeper"
+   ]
+  },
+  {
+   "id": "GT23",
+   "what": "who turns while he runs is drawn walking for a moment",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "gait === 'run' && fast && slowFor < TURN",
+     "new": "false"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_their_motions_do_not_flicker"
+   ],
+   "expect_failed": [
+    "test_their_motions_do_not_flicker"
+   ]
+  },
+  {
+   "id": "GT24",
+   "what": "the option shoot does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "P.w * C.shoot * m.bold",
+     "new": "P.w * 0.26 * m.bold"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_every_option_of_a_team_does_something"
+   ],
+   "expect_failed": [
+    "test_every_option_of_a_team_does_something"
+   ]
+  },
+  {
+   "id": "GT25",
+   "what": "a match does not begin: he stands half a height behind the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "near === 1 ? near :",
+     "new": "false ? near :"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_man_beside_a_resting_ball_goes_to_it"
+   ],
+   "expect_failed": [
+    "test_a_man_beside_a_resting_ball_goes_to_it"
+   ]
+  },
+  {
+   "id": "GT26",
+   "what": "the ball is kicked out of the keeper's hands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (b.held && b.held !== a) return false; b.held = null;",
+     "new": "b.held = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_nobody_kicks_the_ball_out_of_the_keepers_hands"
+   ],
+   "expect_failed": [
+    "test_nobody_kicks_the_ball_out_of_the_keepers_hands"
+   ]
+  },
+  {
+   "id": "GT27",
+   "what": "a fighter who turns about shows two frames of a walk",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "TURN = 0.3,",
+     "new": "TURN = 0.2,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_fighter_who_turns_about_goes_on_running"
+   ],
+   "expect_failed": [
+    "test_a_fighter_who_turns_about_goes_on_running"
+   ]
+  },
+  {
+   "id": "GT28",
+   "what": "the other side's step takes the ball out of the keeper's hands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "homes.some(function (n) { return n.a === b.held; }) && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_nobody_walks_the_ball_through_the_keeper"
+   ],
+   "expect_failed": [
+    "test_nobody_walks_the_ball_through_the_keeper"
+   ]
+  },
+  {
+   "id": "GT29",
+   "what": "a keeper who was replaced holds the ball for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "b.held && homes.some(function (n) { return n.a === b.held; }) && !(keeper && b.held",
+     "new": "b.held && keeper && b.held === keeper.a && !(keeper && b.held"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_keeper_who_was_replaced_lets_go_of_the_ball"
+   ],
+   "expect_failed": [
+    "test_a_keeper_who_was_replaced_lets_go_of_the_ball"
+   ]
+  },
+  {
+   "id": "GT30",
+   "what": "who once ran with the ball stays slower for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "fast = went = looked = false; a.share = 1; return ev;",
+     "new": "fast = went = looked = false; return ev;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_who_has_let_the_ball_go_runs_at_full_speed"
+   ],
+   "expect_failed": [
+    "test_who_has_let_the_ball_go_runs_at_full_speed"
+   ]
+  },
+  {
+   "id": "GT31",
+   "what": "the keeper clears to where the rivals stand",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return room(q) - room(p); })[0]; } return;",
+     "new": "return room(p) - room(q); })[0]; } return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ],
+   "expect_failed": [
+    "test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ]
+  },
+  {
+   "id": "GT32",
+   "what": "a pass goes through a rival",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return !rivals.some(function (r) { var k",
+     "new": "return true || !rivals.some(function (r) { var k"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ],
+   "expect_failed": [
+    "test_the_keeper_clears_to_a_free_mate_or_to_the_empty_side"
+   ]
+  }
+ ]
+}

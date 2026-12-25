@@ -359,6 +359,46 @@
    ]
   },
   {
+   "id": "GC8",
+   "what": "the kit never calls the camera with limits",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (world !== undefined || x !== null",
+     "new": "if (false && x !== null"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "expect_failed": [
+    "test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GC9",
+   "what": "the plain follow goes the other way",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "g.cam.x = lerp(g.cam.x, x - g.W / 2 / g.cam.zoom, k);",
+     "new": "g.cam.x = lerp(g.cam.x, g.W / 2 / g.cam.zoom - x, k);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "expect_failed": [
+    "test_the_camera_of_the_kit_with_limits_and_without"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
    "id": "GV33",
    "what": "a second round wipes the money of the first",
    "mutations": [

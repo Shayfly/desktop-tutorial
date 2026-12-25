@@ -72,7 +72,7 @@
   //     and `follow` seconds later the character is free; a press that comes too early is kept for BUFFER seconds; a blow taken stops the strike, and what had not landed never lands.
   // The seconds below are choices, not measured on real players. Tests: tests/test_game_actor.py, tests/test_game_free_motion_browser.py. Mutations: tests/negative_controls/game_actor.json.
   var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, jump: 620, gravity: 1700, tall: 0 };
-  var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
+  var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, TURN = 0.3, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
                 punch: ['strike-a', 'attack', 'strike-b'], kick: ['strike-b', 'strike-a', 'attack'], 'strike-a': ['strike-a', 'attack', 'strike-b'], 'strike-b': ['strike-b', 'strike-a', 'attack'],
@@ -91,12 +91,12 @@
     var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
     if (C.tall && (!o || o.jump === undefined)) C.jump = Math.sqrt(2 * C.gravity * JUMP * C.tall);
     if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
-    var a = { role: role, limits: C, strikes: 0, blows: 0, wall: 0 }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
+    var a = { role: role, limits: C, strikes: 0, blows: 0, wall: 0, share: 1 }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, slowFor, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
 
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
       a.x = number(x, 'x', -Infinity); a.y = number(y, 'y', -Infinity); a.vx = a.vy = a.lift = rise = 0; if (face !== undefined && face !== 1 && face !== -1) no('face is 1 or -1');
-      a.face = face || a.face || 1; a.dir = { x: a.face, y: 0 }; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; ends = (ends + 1) % TRACKS; };          // another track of the kit's: a strike he was in is not played on
+      a.face = face || a.face || 1; a.dir = { x: a.face, y: 0 }; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; slowFor = 0; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; ends = (ends + 1) % TRACKS; };          // another track of the kit's: a strike he was in is not played on
     a.place(C.x, C.y, C.face);
 
     // the motion a word plays on this character: { state, own, seconds, hitAt }. Without one he is shown standing, or in the still pose of a game that has no videos (`pose`)
@@ -109,6 +109,7 @@
     function begin(kind, word, pose, lead) { var m = find(word, pose), l = m.own ? Math.max(0, lead(m)) : 0; act = { kind: kind, word: word, m: m, start: g.time, since: g.time - l - 1e-6, lead: l }; }
     function whole() { return 0; }
     function strike(q) {
+      var l = Math.hypot(goX, goY); if (looked) a.dir = { x: a.face, y: 0 }; else if (l) { a.dir = { x: goX / l, y: goY / l }; if (Math.abs(goX) > DEAD * l) a.face = goX > 0 ? 1 : -1; }          // he who turns and strikes in one step strikes the way he turned
       begin('strike', q.word, 'action', whole);
       act.at = q.windup; if (act.m.own && act.m.hitAt !== null) act.since = act.start + q.windup - act.m.hitAt - 1e-6;      // a warning longer than the clip's own: its first frame is held (pose), then it plays
       act.end = act.at + q.follow; act.moving = q.moving; act.landed = false; act.firm = q.firm; a.strikes += 1; }
@@ -170,7 +171,7 @@
       if (had && !act && !want) ends = (ends + 1) % TRACKS;      // his strike or blow is over NOW: the next motion is another track of the kit's, which would else play the old clip to its end while he walks
       if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && (want.left -= dt) <= 0) want = null;
       if (held && (!held.now || a.air || a.lift > 0)) held = null;          // nobody crouches or guards in the air
-      var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
+      var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share * a.share, k = (goX || goY) && share ? C.accel : C.friction;
       if (a.wall && goX * a.wall > 0) goX = 0; a.wall = 0;          // somebody stands there: he does not walk on the spot against him
       var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;          // steered: the game moves him itself (a body of Studio.platformer, a team-mate): the ground since the last step
       if (steered) { if (Math.hypot(dx, dy) > JUMP_CUT) dx = dy = 0; if (airSince !== null) dy = 0; }                      // put somewhere else, not walked there
@@ -181,11 +182,12 @@
       if (a.lift > 0) { a.lift = Math.max(0, a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt; }
       if (!act) { var l = Math.hypot(goX, goY); if (looked) a.dir = { x: a.face, y: 0 }; else if (l) a.dir = { x: goX / l, y: goY / l }; else if (steered && speed > SLOW) a.dir = { x: dx / speed / dt, y: dy / speed / dt }; }      // the way he heads: what a kick on a pitch seen from above goes by
       if (!act && !looked && Math.abs(dx) > SLOW * dt) a.face = dx > 0 ? 1 : -1;
-      if (speed > SLOW) { still = 0; gait = C.run > C.walk && speed > C.walk + (C.run - C.walk) * (gait === 'run' ? 0.25 : 0.5) ? 'run' : 'walk'; }      // a band between them, so that they do not flicker
+      var quick = C.run > C.walk && speed > C.walk + (C.run - C.walk) * (gait === 'run' ? 0.25 : 0.5); slowFor = quick || !fast ? 0 : slowFor + dt;          // who runs and turns is slow for a few steps: he goes on running
+      if (speed > SLOW) { still = 0; gait = quick || gait === 'run' && fast && slowFor < TURN ? 'run' : 'walk'; }      // a band between them, so that they do not flicker
       else if ((still += dt) >= STILL) gait = 'idle';
       if (!a.air && !(a.lift > 0)) airSince = null; else if (airSince === null) airSince = g.time - 1e-6;
       a.state = act ? act.kind : held ? held.word : airSince !== null ? 'jump' : gait; a.busy = !!act;
-      if (held) held.now = false; goX = goY = 0; fast = went = looked = false; return ev; };
+      if (held) held.now = false; goX = goY = 0; fast = went = looked = false; a.share = 1; return ev; };
 
     // the motion he is in: { state, since } for g.poseRole and g.drawSprite. A motion that goes round has no `since`: its frame is the game clock's
     a.pose = function () {
@@ -195,9 +197,137 @@
     a.draw = function (c, h, p, fallback) {
       var s = a.pose(), q = Object.assign({ face: a.face }, p || {}, { id: name + ':' + ends }); if (s.since !== undefined) q.since = s.since;
       if (!window.__art && typeof fallback !== 'function') no('draw(c, height, options, function (c) { draw him here }): this game has no generated pictures, so without the function nobody is seen');
-      return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y - a.lift, h, q, fallback); };
+      g.actorDraws = true; try { return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y - a.lift, h, q, fallback); } finally { g.actorDraws = false; } };
     return a; }
   window.StudioPhysics.actor = actor;
+  // A team on a pitch seen from above (2026-12-25), its goals at the left and the right end: only the nearest one goes for the ball, the others keep the shape they were placed in and move with the play, the keeper
+  // stays in his goal. It steers actors, nothing more: every run and every kick is the actor's, and the ball leaves the foot on the step Google's foot meets it. Distances and the speed of the ball are shares of the
+  // pitch, so that a match is much the same on every screen; a long, low pitch still leaves the person more room than a square one. Tests: tests/test_game_team.py.
+  var TEAM = { dir: 1, pitch: null, goal: 0, shoot: 0.26, windup: 0.22, miss: 0.35, rest: 0.6, power: 0.62, tackle: 0.35, keeper: 0.6 };          // shoot: from how far (he shoots on his next touch), power: how fast a shot is, in lengths of the pitch (a second); miss: how wide of the spot he meant, in halves of the goal; tackle: seconds beside the man with the ball until it is his; keeper: 0 to 1, how well he reads a shot
+  var DRAG = 0.9, CARRY = 0.88, KICKOFF = 1.2;          // the grass slows the ball; who runs with it is slower than who runs after him; seconds in which only the side that kicks off may go to the ball
+  function team(g, o) {
+    function no(m) { throw new Error('Studio.team: ' + m); }
+    var C = Object.assign({}, TEAM, o || {}), P = C.pitch, men = [], homes = [], chaser = null, duel = 0;
+    Object.keys(o || {}).forEach(function (n) { if (!(n in TEAM)) no('unknown option ' + n + '; options: ' + Object.keys(TEAM).join(', ')); });
+    if (C.dir !== 1 && C.dir !== -1) no('dir is 1 (they attack the right goal) or -1');
+    if (!P || ['x', 'y', 'w', 'h'].some(function (n) { return typeof P[n] !== 'number' || P[n] !== P[n]; }) || !(P.w > 0 && P.h > 0)) no('pitch is {x, y, w, h}');
+    ['goal', 'shoot', 'windup', 'miss', 'rest', 'power', 'tackle', 'keeper'].forEach(function (n) { if (typeof C[n] !== 'number' || !(C[n] >= 0)) no(n + ' must be a number from 0'); }); if (C.keeper > 1) no('keeper is 0 to 1'); if (!(C.goal > 0)) no('goal is the width of the goal mouth in units');
+    var midX = P.x + P.w / 2, midY = P.y + P.h / 2, theirs = C.dir > 0 ? P.x + P.w : P.x, ours = C.dir > 0 ? P.x : P.x + P.w;
+    function away(a, x, y) { return Math.hypot(a.x - x, a.y - y); }
+    function player(a) { if (!a || !a.limits || !a.limits.above || !(a.limits.tall > 0)) no('every player is a Studio.actor with tall and above: true'); }
+    function nearer(list, a, b) { return list.some(function (r) { return r !== a && !r.down && away(r, b.x, b.y) < away(a, b.x, b.y); }); }
+    function to(a, x, y, near, run) { var d = away(a, x, y); if (d <= (a.vx || a.vy || near === 1 ? near : near + a.limits.tall * 0.35)) return;          // who stands does not set out for half a step, unless it is to the ball
+      var k = Math.min(1, d / (a.limits.tall * 0.4)); a.go((x - a.x) / d * k, (y - a.y) / d * k, run); }
+    // he has the ball: it goes on just ahead of him the way he runs, and while his leg goes back it waits at his foot. Every step, for the person's player too. others: those who are after the same ball; it is his who is nearest to it
+    function touch(a, b, others) {
+      player(a); if (b.held && b.held !== a) return false;          // in the keeper's hands: nobody takes it from him
+      var T = a.limits.tall, v = Math.hypot(a.vx, a.vy), strike = a.state === 'strike';
+      if (!a.busy && away(a, b.x, b.y) < T * 0.8 + b.r && !nearer(others || [], a, b)) a.share = CARRY;          // the whole run, not only the steps on which he touches it
+      if (a.down || a.busy && !strike || away(a, b.x, b.y) > T * (strike ? 0.6 : 0.35) + b.r || Math.hypot(b.vx, b.vy) > Math.max(v * 1.6, a.limits.walk) + T * 0.5 || nearer(others || [], a, b)) return false;
+      if (strike) { b.vx = a.vx + (a.x + a.dir.x * T * 0.3 - b.x) * 8; b.vy = a.vy + (a.y + a.dir.y * T * 0.3 - b.y) * 8; return true; }
+      if (v < SLOW) return false;
+      b.vx = a.dir.x * v * 1.25; b.vy = a.dir.y * v * 1.25; var side = (b.x - a.x) * -a.dir.y + (b.y - a.y) * a.dir.x; b.vx += a.dir.y * side * 6; b.vy -= a.dir.x * side * 6; return true; }          // and back in front of him when it lies to one side
+    // his place in the shape is where he stood when he was first seen, also when he comes back after the person played him
+    function enlist(list) { men = list.map(function (a) { player(a); var m = homes.filter(function (n) { return n.a === a; })[0]; if (!m) homes.push(m = { a: a, x: a.x, y: a.y, rest: 0, aim: null, shot: false }); if (!m.mood) mood(m); return m; }); }
+    // no two attacks are the same: where he stands, how near he goes before he shoots, how he reads a shot; from the play's own random stream
+    function mood(m) { m.mood = 1 + g.rand() * 1.5; m.dx = (g.rand() - 0.5) * 0.16 * P.w; m.dy = (g.rand() - 0.5) * 0.3 * P.h; m.bold = 0.7 + 0.6 * g.rand(); m.side = (g.rand() - 0.5) * 0.8; m.read = g.rand() * 2 - 1; }
+    // the start and every goal: everybody back to his place, the ball in the middle; ours: this side kicks off, the other one waits a moment
+    function kickoff(list, b, first) { enlist(list); if (typeof first !== 'boolean') no('kickoff(players, ball, true when this side kicks off)'); chaser = null; duel = 0; b.held = null; b.x = midX; b.y = midY; b.vx = b.vy = 0; men.forEach(function (m, i) { m.a.place(m.x, m.y, C.dir); m.aim = null; m.rest = first || !i ? 0 : KICKOFF; }); }
+    function step(dt, list, b, rivals, person) {
+      if (typeof dt !== 'number' || !(dt >= 0) || !Array.isArray(list) || !Array.isArray(rivals)) no('step(dt, players, ball, rivals, person): players and rivals are lists of actors');
+      if (!b || !(b.r > 0) || ['x', 'y', 'vx', 'vy'].some(function (n) { return typeof b[n] !== 'number' || b[n] !== b[n]; })) no('step: the ball has x, y, vx, vy and r');
+      enlist(list); rivals.forEach(player); if (person) player(person); men.forEach(function (m) { m.rest = Math.max(0, m.rest - dt); if ((m.mood -= dt) <= 0) mood(m); });
+      var keeper = men[0], field = men.slice(1).filter(function (m) { return !m.a.down && m.rest <= 0; }), soonX = b.x + b.vx * 0.25, soonY = b.y + b.vy * 0.25;
+      function near(m) { return away(m.a, soonX, soonY); }
+      if (b.held && homes.some(function (n) { return n.a === b.held; }) && !(keeper && b.held === keeper.a && keeper.aim && keeper.a.state === 'strike')) b.held = null;          // he was knocked down or replaced, or his kick is over
+      var best = field.slice().sort(function (p, q) { return near(p) - near(q); })[0] || null;
+      if (field.indexOf(chaser) < 0 || best && near(best) < near(chaser) * 0.8) chaser = best;          // not two who take turns at being the nearest
+      var held = rivals.filter(function (r) { return !r.down && away(r, b.x, b.y) < r.limits.tall * 0.6 + b.r; }).sort(function (p, q) { return away(p, b.x, b.y) - away(q, b.x, b.y); })[0], all = person ? rivals.concat(person) : rivals;
+      var his = person && !person.down && !(held && away(held, b.x, b.y) < away(person, b.x, b.y)) && (!chaser || away(person, soonX, soonY) <= near(chaser) * 1.3);          // the person's ball: his mates run with him, they do not take it from him; one that a rival has they win back together
+      // beside the man with the ball long enough, one of the men or the person: it is theirs. Without it nobody could ever take it from one who runs as fast
+      var w = [chaser && chaser.a, person].filter(function (a) { return a && !a.busy && away(a, b.x, b.y) < a.limits.tall * 0.75 + b.r; }).sort(function (p, q) { return away(p, b.x, b.y) - away(q, b.x, b.y); })[0];
+      duel = held && held.state !== 'strike' && w && away(held, b.x, b.y) < away(w, b.x, b.y) ? duel + dt : 0;          // nobody wins a ball that is his already
+      if (duel > 0 && duel >= C.tackle) { duel = 0; var mine = w === person, wx = mine ? w.dir.x : C.dir; b.x = w.x + wx * w.limits.tall * 0.3; b.y = w.y + (mine ? w.dir.y * w.limits.tall * 0.3 : 0); b.vx = wx * P.w * 0.22; b.vy = mine ? w.dir.y * P.w * 0.22 : (w.y <= held.y ? -1 : 1) * P.w * 0.12; }
+      men.forEach(function (m) {
+        var a = m.a, T = a.limits.tall; if (m.aim && a.state === 'strike') touch(a, b, b.held === a ? [] : all); if (a.busy) return;
+        if (m === keeper) { keep(dt, m, b, rivals, person); return; }
+        if (m !== chaser || his) {          // his place, carried with the play
+          var x = m.x + m.dx + (b.x - midX) * 0.5, y = m.y + m.dy + (b.y - midY) * 0.3; to(a, Math.max(P.x + T, Math.min(P.x + P.w - T, x)), Math.max(P.y + T / 2, Math.min(P.y + P.h - T / 2, y)), T * 0.4, false); return; }
+        var gx = theirs - b.x, gy = midY + m.side * Math.min(P.h * 0.5, Math.abs(gx) * 0.8) - b.y, gd = Math.hypot(gx, gy) || 1; gx /= gd; gy /= gd;
+        var ahead = (b.x - a.x) * gx + (b.y - a.y) * gy, off = away(a, b.x, b.y);
+        if (ahead < -T * 0.1) { var beside = (a.x - b.x) * -gy + (a.y - b.y) * gx, way = beside < 0 ? -1 : 1, back = Math.abs(beside) < T * 0.5 ? 0 : 0.7; to(a, soonX - gx * T * back - gy * way * T * 0.65, soonY - gy * T * back + gx * way * T * 0.65, 1, true); return; }          // he is on the wrong side of it: round it, never through it towards his own goal
+        if (off < T * 0.35 + b.r) {
+          var pressed = rivals.some(function (r) { return !r.down && away(r, a.x, a.y) < T * 1.1 && (r.x - a.x) * C.dir > -T * 0.2; }), shot = Math.hypot(theirs - b.x, midY - b.y) < P.w * C.shoot * m.bold, mate = !shot && pressed && pass(m, rivals, person);
+          if ((shot || mate) && !nearer(all, a, b)) { a.go(gx, gy); if (a.act('kick', { windup: C.windup, moving: 1 })) { m.shot = shot; m.aim = shot ? { x: theirs, y: midY + (g.rand() < 0.5 ? -1 : 1) * C.goal * 0.36 + (g.rand() * 2 - 1) * C.miss * C.goal / 2 } : mate; } return; }
+          a.go(gx, gy, true); if (a.dir.x * gx + a.dir.y * gy > 0.5) touch(a, b, all); return; }          // not before he has turned
+        to(a, soonX - gx * T * 0.2, soonY - gy * T * 0.2, 1, true); }); }
+    // the keeper: between the ball and the goal. What reaches his body stops there; what lies near him he kicks away, to a mate or to the emptier side
+    function keep(dt, m, b, rivals, person) {
+      var a = m.a, T = a.limits.tall, line = ours + C.dir * T * 0.5, v = Math.hypot(b.vx, b.vy);
+      if (away(a, b.x, b.y) < T * 0.3 + b.r + v / 120) { if (v > 1) { b.vx = b.vy = 0; b.x = a.x + C.dir * T * 0.3; b.y = a.y; } a.lookAt(a.x + C.dir * T); }
+      if (away(a, b.x, b.y) < T * 0.6 && v < T * 4) { a.lookAt(a.x + C.dir * T); if (a.act('kick', { windup: C.windup })) { b.held = a; b.vx = b.vy = 0; m.shot = false; m.aim = pass(m, rivals, person) || [-1, 1].map(function (s) { return { x: midX, y: midY + s * P.h * 0.38 }; }).sort(function (p, q) { return room(q) - room(p); })[0]; } return; }
+      function room(p) { return rivals.reduce(function (n, r) { return Math.min(n, away(r, p.x, p.y)); }, Infinity); }
+      var coming = b.vx * C.dir < -P.w * 0.3; m.saw = coming ? (m.saw || 0) + dt : 0; if (coming && m.saw < 0.3 * (1 - C.keeper) + 0.08) return;          // a shot: a moment until he moves, and not always to the right place
+      var when = coming ? (line - b.x) / b.vx : 0, y = coming && when > 0 && when < 1.2 ? b.y + b.vy * when + (b.y + b.vy * when - a.y) * m.read * (1 - C.keeper) : midY + (b.y - midY) * Math.min(1, C.goal / P.h * 1.5), half = C.goal / 2;
+      y = Math.max(midY - half, Math.min(midY + half, y)); to(a, line, y, T * 0.08, coming || away(a, line, y) > T * (a.state === 'run' ? 0.5 : 1)); }          // he runs for a shot and for a long way; else he walks along his line
+    // the mate who is further on, with nobody between; the person too
+    function pass(m, rivals, person) {
+      var a = m.a, T = a.limits.tall, open = men.slice(1).map(function (n) { return n.a; }).concat(person || []).filter(function (n) { var d = away(a, n.x, n.y); if (n === a || n.down || (n.x - a.x) * C.dir < T * 0.5 || d > P.w * 0.45) return false;
+        return !rivals.some(function (r) { var k = Math.max(0, Math.min(1, ((r.x - a.x) * (n.x - a.x) + (r.y - a.y) * (n.y - a.y)) / (d * d))); return k > 0.15 && Math.hypot(a.x + (n.x - a.x) * k - r.x, a.y + (n.y - a.y) * k - r.y) < T * 0.6; }); });
+      open.sort(function (p, q) { return (q.x - p.x) * C.dir; }); return open.length ? { x: open[0].x + C.dir * T * 0.5, y: open[0].y } : null; }
+    // on the step of the contact: the ball leaves the foot to where he meant it; the person's own player kicks the way he runs. false: he did not reach it
+    function kick(a, b) {
+      player(a); var m = men.filter(function (n) { return n.a === a; })[0], aim = m && m.aim; if (m) { m.rest = C.rest; m.aim = null; } if (b.held && b.held !== a) return false; b.held = null; if (m && !aim || !a.hits(b)) return false;
+      var d = aim ? away(b, aim.x, aim.y) || 1 : 1, v = !aim || m.shot ? P.w * C.power : Math.min(P.w * C.power, d * DRAG + P.w * 0.16); b.vx = (aim ? (aim.x - b.x) / d : a.dir.x) * v; b.vy = (aim ? (aim.y - b.y) / d : a.dir.y) * v; return true; }
+    // the ball on the grass: it slows down, and comes back from the side lines; from the goal lines too, except between the posts: then the answer is 1 (the right goal) or -1
+    function roll(dt, b) {
+      var k = Math.max(0, 1 - DRAG * dt), x = b.x; b.vx *= k; b.vy *= k; b.x += b.vx * dt; b.y += b.vy * dt; b.rot = (b.rot || 0) + Math.hypot(b.vx, b.vy) * dt / b.r * (b.vx < 0 ? -1 : 1);
+      if (b.y - b.r < P.y) { b.y = P.y + b.r; b.vy = Math.abs(b.vy) * 0.6; } if (b.y + b.r > P.y + P.h) { b.y = P.y + P.h - b.r; b.vy = -Math.abs(b.vy) * 0.6; }
+      var half = C.goal / 2 - b.r, over = x < P.x || x > P.x + P.w; if (over) { b.y = Math.max(midY - half, Math.min(midY + half, b.y)); if (Math.abs(b.vy) > Math.abs(b.vx)) b.vy = 0; }          // who is in the goal stays in it
+      if (Math.abs(b.y - midY) <= half) return b.x - b.r > P.x + P.w ? 1 : b.x + b.r < P.x ? -1 : 0;
+      if (b.x - b.r < P.x) { b.x = P.x + b.r; b.vx = Math.abs(b.vx) * 0.6; } if (b.x + b.r > P.x + P.w) { b.x = P.x + P.w - b.r; b.vx = -Math.abs(b.vx) * 0.6; } return 0; }
+    return { step: step, kick: kick, touch: touch, roll: roll, kickoff: kickoff, limits: C }; }
+  window.StudioPhysics.team = team;
+  // The camera with limits (2026-12-25): g.camFollow(who, y, smoothing, world). It never shows what is beyond the world; a world smaller than the screen stands in the middle. who: an x, or a list of those who
+  // must be seen, the player first: the camera takes the middle of them, and when they are too far apart for one screen it is the player who stays in sight. A play begins with the camera in its place, it does not
+  // glide there, and it does not glide across the world to a player who was put elsewhere. The game says where its world ends; nothing is guessed. Tests: tests/test_game_camera.py.
+  var SIGHT = 0.12;          // the player is never nearer to the edge of the screen than this share of it, unless the world ends there
+  function camera(g, who, y, k, world) {
+    function no(m) { throw new Error('g.camFollow: ' + m); }
+    function num(v, name) { if (typeof v !== 'number' || v !== v) no(name + ' must be a number'); return v; }
+    var w = Object.assign({ left: -Infinity, right: Infinity, top: 0, bottom: 0 }, world || {}), z = g.cam.zoom, W = g.W / z, H = g.H / z, list = Array.isArray(who) ? who : typeof who === 'object' && who ? [who] : null;
+    Object.keys(w).forEach(function (n) { if (['left', 'right', 'top', 'bottom'].indexOf(n) < 0) no('unknown limit ' + n + '; limits: left, right, top, bottom'); num(w[n], n); });
+    var flat = !world || world.top === undefined && world.bottom === undefined; if (!world || world.bottom === undefined) w.bottom = Math.max(g.H, w.top + g.H); if (w.left >= w.right || w.top >= w.bottom) no('left must be before right, and top above bottom');
+    if (list && !list[0]) no('the list of those who must be seen begins with the player'); if (list) list = list.filter(Boolean); if (list) list.forEach(function (a) { num(a.x, 'who.x'); num(a.y, 'who.y'); });
+    var share = k === undefined ? 0.12 : num(k, 'smoothing'); if (share < 0 || share > 1) no('smoothing is 0 to 1');
+    // in its place at once: the first step it follows (also after a choosing screen), and when the player was put somewhere else; else it glides
+    var fresh = g.steps <= 1 || g.camAt === undefined || g.steps < g.camAt || g.steps > g.camAt + 30; g.camAt = g.steps;
+    function mid(n) { var v = list.map(function (a) { return a[n]; }); return (Math.min.apply(null, v) + Math.max.apply(null, v)) / 2; }
+    function axis(at, first, size, from, to, now) {
+      if (to - from <= size) return (from + to - size) / 2;
+      var goal = Math.max(from, Math.min(to - size, Math.max(first - size * (1 - SIGHT), Math.min(first - size * SIGHT, at - size / 2)))), s = fresh || first < now || first > now + size ? 1 : share;
+      now += (goal - now) * s; now = Math.max(first - size * (1 - SIGHT / 2), Math.min(first - size * SIGHT / 2, now)); return Math.max(from, Math.min(to - size, now)); }
+    var x = list ? mid('x') : num(who, 'x'), v = list ? mid('y') : flat ? g.H : num(y, 'y');          // only sideways: the ground, at the foot of the screen, stays in sight also when the camera is near
+    g.cam.x = axis(x, list ? list[0].x : x, W, w.left, w.right, g.cam.x); g.cam.y = axis(v, list ? list[0].y : v, H, w.top, w.bottom, g.cam.y); }
+  window.StudioPhysics.camera = camera;
+  // Who moves the characters (2026-12-25): every g.drawSprite of a role is compared with where that role was drawn a moment before. A figure that covers ground is counted as moved by an actor or by the
+  // game's own code, and there also when it was drawn standing (it slides). It only counts: the probe reads it (__studio.movers) and says it as information. Tests: tests/test_game_kit_check.py.
+  var MOVES = [20, 1600], WATCHED = 40;      // units a second: slower is a breath or a shake, faster is a new place; at most this many figures of one role
+  function watch(g) {
+    var seen = Object.create(null), draw = g.drawSprite;          // a role may be called anything, `constructor` too
+    g.drawSprite = function (c, role, x, y) {
+      var word = String(role).split('@'), pose = /^(.+)-(walk-a|walk-b|jump|action)$/.exec(word[0]), base = pose ? pose[1] : word[0], stands = !pose && (!word[1] || word[1] === 'idle');
+      if (g.status === 'playing' && isFinite(x + y)) {
+        var r = seen[base] = seen[base] || { actor: 0, game: 0, slides: 0, at: g.steps, now: [], was: [], wasAt: -1 };
+        if (g.steps < r.at) { r.now = []; r.was = []; r.wasAt = -1; r.at = g.steps; }
+        if (g.steps > r.at) { r.was = r.now; r.wasAt = r.at; r.now = []; r.at = g.steps; }
+        if (r.now.length < WATCHED) r.now.push([x, y]);
+        if (r.was.length) {
+          var near = Math.min.apply(null, r.was.map(function (p) { return Math.hypot(p[0] - x, p[1] - y); })), speed = near * 60 / (r.at - r.wasAt);
+          if (speed >= MOVES[0] && speed <= MOVES[1]) { r[g.actorDraws ? 'actor' : 'game'] += 1; if (!g.actorDraws && stands) r.slides += 1; } } }
+      return draw.apply(g, arguments); };
+    return function () { var out = {}; Object.keys(seen).forEach(function (k) { out[k] = { actor: seen[k].actor, game: seen[k].game, slides: seen[k].slides }; }); return out; }; }
+  window.StudioPhysics.watch = watch;
   // ---- the opponents the game plays (2026-12-25): each a Studio.actor. They come near, stand off out of reach, strike one after the other and step back; those who wait stand apart, unless a wall leaves them no room. It only decides:
   // the actor moves and strikes, and the game asks foe.hits(target) on ev.contact as it does for the player. Its chance is g.rand, so a play can be played again. Seen from the side only.
   // The numbers are choices, not measured on real players. Tests: tests/test_game_foes.py. Mutations: tests/negative_controls/game_foes.json.

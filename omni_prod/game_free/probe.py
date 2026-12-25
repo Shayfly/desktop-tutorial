@@ -57,6 +57,23 @@ from pathlib import Path
 # omni_prod/game_serve.IMAGE_TYPES, and tests/test_game_serve.py keeps the two equal.
 IMAGE_TYPES = {'.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 
+WALKER_KINDS = ('hero', 'enemy', 'boss')
+OUTSIDE_KIT = 'character_outside_kit'
+MIN_MOVES_OUTSIDE = 5              # draws in which the character covered ground; fewer may be a place it was put in
+
+
+def _outside_kit(movers: dict, roles: dict, motions: dict) -> str:
+    """One line naming the walking characters the game's own code moved and no Studio.actor did; '' when there are none. Only a character with a walk of its own counts. A ship or a
+    car that is the hero has one too (game_motion.MOTIONS asks it for every hero, enemy and boss), so this is information, and picture_returns asks for a repair only in a game of people on legs."""
+    out = []
+    for role, n in sorted((movers or {}).items()):
+        if (roles.get(role) or {}).get('kind') not in WALKER_KINDS or not ('walk' in (motions.get(role) or {}) or 'walk' in ((roles.get(role) or {}).get('sheets') or [])):
+            continue
+        if n['game'] >= MIN_MOVES_OUTSIDE and n['game'] > n['actor']:
+            out.append(f"{role} (moved in {n['game']} drawings, {n['slides']} of them drawn standing)")
+    return f'{OUTSIDE_KIT}: {", ".join(out[:8])}: the game moves them with code of its own and not with Studio.actor, so their legs and strikes may not match what they do' if out else ''
+
+
 # The kinds of picture a player cannot do without: the hero, the enemies, the boss, the things to collect (collectible, powerup) and the obstacles (a gate, a goal). A prop, an npc, a projectile or a pose that has no picture is only a warning.
 CRITICAL_ART_KINDS = ('hero', 'enemy', 'boss', 'collectible', 'powerup', 'obstacle')
 
@@ -607,6 +624,9 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             unplayed = sorted(r for r, x in (spr.get('roles') or {}).items() if x.get('sheets') and x.get('draws') and not x.get('animated'))
             if unplayed:
                 m['art_info'] = [f'sheet_not_played: {", ".join(unplayed[:8])} {"has" if len(unplayed) == 1 else "have"} an animation sheet and the probe saw the role drawn but never a frame of its walk: it stood still, or the game draws it without g.drawSprite']
+            outside = _outside_kit(page.evaluate('() => window.__studio.movers ? window.__studio.movers() : {}'), spr.get('roles') or {}, page.evaluate('() => (window.__art || {}).motions || {}'))
+            if outside:
+                m['kit_info'] = [outside]           # information, never a refusal: picture_returns may ask for one repair of a game that passed everything
         _save_checks(page, bad, m, W, H, where)
     except Exception as exc:        # noqa: BLE001 -- a probe that broke is a finding, never a pass
         text = str(exc)
