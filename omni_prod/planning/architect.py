@@ -273,4 +273,6 @@ class ChiefArchitect:
             chosen = members(contract)
             plan['team'] = {'product_family': fam, 'complexity': contract.complexity,
                             'agents': plan['agent_requirements'], 'members': chosen}
+            plan['execution_mode']['not_yet'] = ('independent post-build checks run together only where the sandbox says it can; '
+                                                 'the other tasks run in the engine order')
         return plan

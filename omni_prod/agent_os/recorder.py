@@ -259,6 +259,17 @@ class PlanAdmittedExecutor:
         return gate is not None and gate.enabled
 
 
+def _how_checks_ran(layers) -> dict:
+    """Which checks of this run ran together, with their times. {} when none ran (the threshold failed)."""
+    ran = getattr(layers, 'last', None)
+    if not ran:
+        return {}
+    from ..planning.parallel import at_once
+    layers.last = None
+    checks = [dict(c) for c in list(ran['checks'])]            # a check the build left behind may still write its own line
+    return {'post_build': {**ran, 'checks': checks, 'most_at_once': at_once(checks)}}
+
+
 class PlanBoundRecorder(BuildAgentRecorder):
     """Materializes the Chief Architect's validated DAG as durable agent tasks
     BEFORE the engine runs (PENDING with real depends_on), then moves each
@@ -295,6 +306,8 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.preflight_calls = 0
         self.writer_looks = 0
         self.engine_started = False              # materials (pictures and their check) are prepared before it
+        self.takes_turns = lambda: False         # bind(): is the turn still asked for before the gateway pays
+        self.layers = None                       # planning.parallel.PlanLayers: independent checks of one layer run together
         self.rounds: list[dict] = []
         self.returns: list[dict] = []
         self.outside_plan: dict[str, str] = {}
@@ -346,6 +359,17 @@ class PlanBoundRecorder(BuildAgentRecorder):
             engine.max_repair_rounds = min(int(engine.max_repair_rounds), self.max_repair_rounds)
             self.max_repair_rounds = engine.max_repair_rounds
         recorder = getattr(gateway, 'recorder', None)
+        before = getattr(gateway, 'before_call', None)
+        if hasattr(gateway, 'before_call') and not hasattr(before, 'one_at_a_time'):
+            # checks of one layer run together and the build has one budget: the turn is taken before the call is authorized
+            def in_turn(task):
+                if self.layers is not None:
+                    self.layers.turn.take()
+                if before is not None:
+                    before(task)
+            in_turn.one_at_a_time = True
+            gateway.before_call = in_turn
+        self.takes_turns = lambda: hasattr(getattr(gateway, 'before_call', None), 'one_at_a_time')
 
         def spent_by_task():
             out: dict[str, Decimal] = {}
@@ -479,8 +503,21 @@ class PlanBoundRecorder(BuildAgentRecorder):
         installed: a gate added later would sit outside, and a version it refuses would be recorded as passed."""
         core = getattr(engine, 'core', engine)
         if self.enforce and getattr(core, 'executor', None) is not None and not isinstance(core.executor, PlanAdmittedExecutor):
+            self._run_layers(core.executor)
             core.executor = PlanAdmittedExecutor(core.executor, self)
             self.guarded = True
+
+    def _run_layers(self, chain) -> None:
+        """The post-build checks of this chain follow the plan's layers. A chain without the group (a game's, a test's) runs as
+        it is."""
+        from ..behavior_acceptance import find_in_chain
+        from ..planning.graph import ExecutionGraph
+        from ..planning.parallel import PlanLayers
+        from ..verification_group import VerificationGroup
+        group = find_in_chain(chain, VerificationGroup)
+        if group is not None:
+            self.layers = group.stage_runner = PlanLayers(ExecutionGraph.from_dict(self.plan), group._threshold)
+            self.layers.turn_in_place = lambda: self.takes_turns()
 
     def _charge(self) -> None:
         """Charge new spend (metered, or the authorized worst case while unknown) to its plan task."""
@@ -643,6 +680,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
                             'passed': passed, 'failed_checks': sorted(set(failures))[:20],
                             'layers': sorted({layer_of(a) for a in failures}),
+                            **_how_checks_ran(getattr(self, 'layers', None)),
                             **({'checked_again': True} if self.check_again else {})})
         self.check_again = False
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
@@ -658,6 +696,7 @@ class PlanBoundRecorder(BuildAgentRecorder):
         self.rounds.append({'run': len(self.rounds), 'repository': self.artifacts.get('verified_repository'),
                             'code_accepted': self._last_state(self.by_stage['codegen']) == 'SUCCEEDED',
                             'passed': None, 'ended_by': redact(f'{type(exc).__name__}: {exc}')[:300],
+                            **_how_checks_ran(getattr(self, 'layers', None)),
                             **({'checked_again': True} if self.check_again else {})})
         self._note(self.by_stage['unit_tests'], {'rounds': self.rounds})
 
