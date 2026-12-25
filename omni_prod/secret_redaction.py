@@ -14,6 +14,24 @@ import re
 
 _BEARER = re.compile(r'(?i)(authorization:\s*bearer\s+)([^\s]+)')
 _NAMED = re.compile(r'(?i)((?:api[_-]?key|access[_-]?key|secret|password|token)\s*[=:]\s*)([^\s,;]+)')
+# The same names as _NAMED, and the *_KEY family, in quoted-key text (JSON, a dict's repr, JSON inside JSON) and in NAME=value
+# text. Only a string value: a number, null or true is not a credential. The value ends at the quote it began with, read with
+# the escapes of its own depth, or at the end of the text when it was cut, so whole JSON stays JSON. In NAME=value text the family
+# needs 8 characters, so a status word (NAME: ok) stays. secrets_private_key is a gate's id (skill_gates G6), not a name.
+_KEY_FAMILY = (r'(?:secret|private(?<!(?-i:secrets_private))|signing|encryption|session|service|master|auth|role|admin|anon|review)'
+               r'[_-]?key')
+_IN_QUOTES = (r'(?P<b>\\{0,8})(?P<q>["\'])'
+              r'(?P<value>(?:(?P=b)(?P=b)\\(?:\\|(?P=q))|(?!(?P=b)(?P=q))[^\r\n])+)')
+_KEY_ASSIGNED = r'(?i)(?P<name>(?:(?:api|access)[_-]?key\d{1,3}|' + _KEY_FAMILY + r'(?:[_-]?base)?\d{0,3}|passwd)\s{0,8}[=:]\s{0,8})'
+_QUOTED = (re.compile(r'(?i)(?<!\?)(?<!\?\s)(?P<name>\\{0,8}["\'][\w.-]{0,40}?(?:api[_-]?key|access[_-]?key|' + _KEY_FAMILY
+                      + r'|secret|password|passwd|token|authorization|cookie)\d{0,3}\\{0,8}["\']\s{0,8}:\s{0,8})' + _IN_QUOTES),
+           re.compile(_KEY_ASSIGNED + _IN_QUOTES))
+_key_named = re.compile(_KEY_ASSIGNED + r'([^\s,;"\'\\]{8,})').sub
+# A sentence about the field ("Password must be at least 8 characters") is what a form or a failed test says, not a value:
+# plain words with a space between them, one of them the field's and one a form's, and no more than one short number.
+_field_message = re.compile(r'(?i)(?=[^\r\n]{0,200}\b(?:password|token|key|secret)s?\b)(?=[^\r\n]{0,200}\b(?:must|should|cannot|required'
+                            r'|invalid|incorrect|wrong|choose|enter|forgot|at least|too short|too long|do not match)\b)'
+                            r'(?!\D{0,200}\d{1,3}\D{1,200}\d)[a-z]{1,14}(?:[,.]? (?:[a-z]{1,14}|\d{1,3})){2,30}[.!?:]?').fullmatch
 _PGURL = re.compile(r'(?i)(postgres(?:ql)?://[^:/\s]+:)([^@\s]+)(@)')
 _URL_CREDENTIALS = re.compile(r'(?i)\b([a-z][a-z0-9+.-]*://)([^/\s:@]*):([^@\s/]+)@')   # rediss://:pw@, amqp://u:pw@
 _GENERIC_KEY = re.compile(r'\b(?:sk|pk|rk)-[A-Za-z0-9_-]{12,}\b')                        # OpenAI sk-, sk-proj-, sk-ant-
@@ -36,6 +54,12 @@ _COOKIE = re.compile(r'(?i)\b((?:set-)?cookie:\s*)[^\r\n]+')
 _AUTH_OTHER = re.compile(r'(?i)(authorization:\s*(?:basic|digest|token|negotiate|client-id)\s+)[^\s]+')
 
 
+def _quoted(m: re.Match) -> str:
+    if _field_message(m.group('value')):
+        return m.group(0)
+    return m.group('name') + m.group('b') + m.group('q') + '[REDACTED]'
+
+
 def redact(text: str) -> str:
     out = text or ''
     out = _PEM.sub('[REDACTED]', out)
@@ -45,8 +69,11 @@ def redact(text: str) -> str:
     out = _AWS_KEY.sub('[REDACTED]', out)
     out = _BEARER.sub(lambda m: m.group(1) + '[REDACTED]', out)
     out = _NAMED.sub(lambda m: m.group(1) + '[REDACTED]', out)
+    for pattern in _QUOTED:
+        out = pattern.sub(_quoted, out)
     out = _PGURL.sub(lambda m: m.group(1) + '[REDACTED]' + m.group(3), out)
     out = _URL_CREDENTIALS.sub(lambda m: m.group(1) + (m.group(2) + ':' if m.group(2) else ':') + '[REDACTED]@', out)
+    out = _key_named(lambda m: m.group('name') + '[REDACTED]', out)      # after the URLs: a password in one may hold a comma
     out = _GENERIC_KEY.sub('[REDACTED]', out)
     out = _GOOGLE_KEY.sub('[REDACTED]', out)
     out = _PROVIDER_TOKEN.sub('[REDACTED]', out)
