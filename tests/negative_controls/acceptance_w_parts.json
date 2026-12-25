@@ -90,7 +90,8 @@
    ],
    "expect_failed": [
     "test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
-    "test_each_class_gives_the_runner_its_own_part_and_the_same_deadline"
+    "test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
    ]
   },
   {
@@ -254,7 +255,8 @@
     "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
    ],
    "expect_failed": [
-    "test_neither_part_is_skipped_where_the_server_packages_are_installed"
+    "test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
    ]
   },
   {
