@@ -56,6 +56,8 @@ const FAULTS = [
     'role="log" aria-live="polite"><p class="statusline chatStatus" id="chatStatus" role="status" hidden></p></div>'] },
   { id: 'line_stays_after_the_reply', check: 'waiting', js: ['S.inFlight = null; renderChatStatus();', 'S.inFlight = null;'] },
   { id: 'last_message_pushed_out_of_view', check: 'waiting', css: '\n.chatStatus{min-height:9rem}' },
+  { id: 'two_lines_at_once', check: 'one_line', css: '\n.chat>.chatStatus:not([hidden])+.chatAnswering{position:static;width:auto;height:auto;clip-path:none;white-space:normal;padding:.35rem 1rem}' },
+  { id: 'answering_line_never_visible', check: 'one_line', css: '\n.chatAnswering{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}' },
   { id: 'drop_not_said', check: 'dropped', js: ["        chatStage(turn, 'chatStRetrying');\n", ''] },
   { id: 'retry_is_a_new_message', check: 'dropped', js: ["{ method: 'POST', body: payload }); break; }", "{ method: 'POST', body: { ...payload, request_key: newKey() } }); break; }"] },
   { id: 'line_stays_after_an_error', check: 'refused', js: ['S.inFlight = null; renderChatStatus();', 'S.inFlight = null;'] },
@@ -395,6 +397,30 @@ const CHECKS = {
     await page.waitForTimeout(3000);
     const said = (await seen(page)).line.map(x => x.text);
     return said.join('|') === 'שולח…|קורא את ההודעה וכותב תשובה…|ממתין לתשובה…' ? null : `the line said ${said}`;
+  },
+  // #724 and this line together (2026-12-25): one visible line while a turn is answered, and never none
+  async one_line(ctx, base, f) {
+    for (const status of [true, false]) {
+      await reset(base, 'seconds=1&history=14');
+      const page = await open(ctx, base, f, held(() => {}));
+      if (!status) await page.evaluate(() => { chatStage = () => {}; });            // a turn whose status line never shows
+      await page.locator('#chatInput').fill(SAID);
+      await page.waitForTimeout(800);
+      await send(page);
+      await page.waitForTimeout(700);
+      const got = await page.evaluate(() => {
+        const log = document.getElementById('thread'), l = document.getElementById('chatStatus'), a = document.getElementById('chatAnswering'), r = a.getBoundingClientRect();
+        const last = [...log.querySelectorAll('.bubble.customer')].pop().getBoundingClientRect(), t = log.getBoundingClientRect();
+        return { status: !l.hidden, answering: a.textContent, tall: r.height > 10 && r.width > 10, inView: last.top >= t.top - 1 && last.bottom <= t.bottom + 1,
+          unseen: Math.round(log.scrollHeight - log.scrollTop - log.clientHeight) };
+      });
+      await page.close();
+      if (got.status !== status || !got.answering) return `status line ${status}: ${JSON.stringify(got)}`;
+      if (status && got.tall) return 'two visible lines say that the message is being answered';
+      if (!status && !got.tall) return 'with no status line nothing visible says that the message is being answered';
+      if (!got.inView || got.unseen > 2) return `status line ${status}: the message just sent is not in view (${JSON.stringify(got)})`;
+    }
+    return null;
   },
 };
 

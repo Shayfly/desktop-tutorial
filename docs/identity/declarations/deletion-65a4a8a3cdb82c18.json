@@ -1,11 +1,11 @@
 {
  "kind": "deletion",
  "path": "omni_prod/assets/app.js",
- "deleted_sha256": "be393379d7e4f339a0b4bc109df3b22c2ae5622a9fceb825a0ba777d70426bef",
+ "deleted_sha256": "a2fef702ddc451673137d6d30d0e110efa63220919803fe41af39f43f65f5057",
  "reason": "sendChat: two lines are replaced by the same lines with an addition: the in-flight turn also gets a name so that the status line can follow it, and the finally block also clears the status line. chatBusy, S.inFlight and the send button are released exactly as before",
  "pr": "claude/e06-chat-stream",
  "author": "claude",
  "reviewer": "pending",
- "reviewed_at": "2026-12-24",
+ "reviewed_at": "2026-12-25",
  "signature_note": "pending: not signed. Prepared by Claude Code (track E06) for the owner's signature"
 }

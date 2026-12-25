@@ -879,6 +879,14 @@ Object.assign(T.en, { chatStSending:'Sending…', chatStWaiting:'Waiting for the
   chatStAnswering:'Reading your message and writing a reply…', chatStPreparing:'Finishing the reply…', chatStRetrying:'The connection dropped. Trying again…' });
 Object.assign(T.ar, { chatStSending:'جارٍ الإرسال…', chatStWaiting:'في انتظار الرد…', chatStReceived:'وصلت الرسالة. جارٍ إعداد الرد…', chatStQueued:'وصلت الرسالة. في انتظار الدور…',
   chatStAnswering:'جارٍ قراءة رسالتك وكتابة الرد…', chatStPreparing:'جارٍ إنهاء إعداد الرد…', chatStRetrying:'انقطع الاتصال. جارٍ المحاولة مرة أخرى…' });
+// the owner, 2026-12-11: a click on "כן, זה נכון" while the previous message was still being answered did nothing and said nothing
+Object.assign(T.he, { chatStillAnswering:'רגע, אני עוד עונה על ההודעה הקודמת. נסו שוב בעוד כמה שניות.' });
+Object.assign(T.en, { chatStillAnswering:'One moment, I am still answering the previous message. Try again in a few seconds.' });
+Object.assign(T.ar, { chatStillAnswering:'لحظة، ما زلت أردّ على الرسالة السابقة. حاولوا مرة أخرى بعد بضع ثوانٍ.' });
+// while a message waits for its answer (up to 100 s) the screen says so (2026-12-25)
+Object.assign(T.he, { chatAnswering:'עונה...' });
+Object.assign(T.en, { chatAnswering:'Answering...' });
+Object.assign(T.ar, { chatAnswering:'أكتب الرد...' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
@@ -1284,6 +1292,7 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); el.title = t(el.dataset.i18nLabel); });
   if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));
+  showAnswering();                    // another project or another language
   if ($('passwordToggle')) { const label = t($('password').type === 'password' ? 'showPassword' : 'hidePassword'); $('passwordToggle').setAttribute('aria-label', label); $('passwordToggle').title = label; }
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   for (const pick of [$('langBtn'), $('langBtn2')]) {
@@ -1630,6 +1639,7 @@ function openWorkspaceDialog(view) {
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
   S.projectId = p.id;
+  S.createdProject = p.id;            // submitChat asks whether the customer is still in it
   await loadProjects();
   // A new project starts with an empty conversation (selectProject cleared the
   // box before loading); never clear again here -- the user may already be typing.
@@ -3114,20 +3124,31 @@ function whenVisible() {
     if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); r(); }
   }));
 }
+// The element is always on the page and only its words change, once at the start and once at the end, so a screen reader says it once.
+function showAnswering() {
+  const el = $('chatAnswering'), words = S.inFlight && S.inFlight.project === S.projectId ? t('chatAnswering') : '';
+  if (el && el.textContent !== words) el.textContent = words;
+}
+let busyNotice = '';      // the exact words shown: the answer may change the language of the screen before they are cleared
 async function sendChat(body, shownText, path) {
-  if (chatBusy || !S.projectId) return;
+  if (!S.projectId) return false;
+  // the owner, 2026-12-11: a second click while the first message is answered is said, never a silent nothing
+  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }
   const retrySignature=JSON.stringify([S.projectId,body]);
   if(!S.chatRetry || S.chatRetry.signature!==retrySignature)S.chatRetry={signature:retrySignature,key:newKey()};
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
   const turn = S.inFlight = { project, text: String(body.message || '').trim() };
+  showAnswering();
   chatStage(turn, 'chatStSending');
   const progressUrl = `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`;
   followTurn(turn, progressUrl);
   voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
-  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
+    // inside the try (2026-12-11): a drawing error here used to leave chatBusy set for the rest of the visit, and every
+    // button that sends (approve, answers, readings) then did nothing, with no request and no message
+    if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
     const url = `${(path || convPath)()}?${convLangQuery()}`, payload = { ...body, request_key: S.chatRetry.key };
     let view;
     // 2026-11-09: iOS Safari drops an open request when the page goes to the background (switching apps to take a
@@ -3151,15 +3172,22 @@ async function sendChat(body, shownText, path) {
     if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }
     S.forceScroll = true;
     applyConversation(view);
-    if (body.message) $('chatInput').value = '';
+    // only what was sent leaves the box: words written while the answer was on its way are the next message (2026-12-25)
+    if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';
     autoGrow();
     if (S.projectId === project) setComposerExpanded(false);
     return true;
   } catch (e) {
-    if (pending) { S.chat.messages = S.chat.messages.filter(m => m !== pending); renderChat(); }
+    if (pending && S.chat && S.chat.messages) { S.chat.messages = S.chat.messages.filter(m => m !== pending); try { renderChat(); } catch { /* said below */ } }
     $('composerMsg').textContent = explain(e);
     return false;
-  } finally { chatBusy = false; S.inFlight = null; renderChatStatus(); $('chatSend').disabled = false; }
+  } finally {
+    chatBusy = false; S.inFlight = null; renderChatStatus(); $('chatSend').disabled = false;
+    showAnswering();
+    // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
+    if (busyNotice && $('composerMsg').textContent === busyNotice) $('composerMsg').textContent = '';
+    busyNotice = '';
+  }
 }
 async function submitChat(e) {
   if (e) e.preventDefault();
@@ -3175,21 +3203,35 @@ async function submitChat(e) {
     try { await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
+    if (S.projectId !== S.createdProject) {        // moved to another project while the new one loaded: its first words are its draft, and nothing is sent here
+      if (text) projectDrafts.set(S.createdProject, text);
+      if (window.VE) VE.clearPending();
+      return;
+    }
     const kept = voiceStored();         // words dictated before the project existed are now its draft
     if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
   if (S.chat && S.chat.fallback && !images) { startGuidedFallback(text); return; }
   let ids = [];
+  const project = S.projectId;
   if (images) {
     S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
     finally { S.uploading = false; }
+    // null: moved to another project while the pictures went up. The words stayed the draft of their own project, and nothing is sent
+    if (!ids || (!text && !ids.length)) return;
   }
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
-  if (sent && ids.length && window.VE) VE.clearPending();
+  if (sent && ids.length && window.VE) VE.clearPending(ids);
   // a send that failed gives the words back to the box (the project switch above had emptied it)
-  if (!sent && text && !$('chatInput').value) { $('chatInput').value = text; autoGrow(); }
+  // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
+  if (sent || !text) return;
+  const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
+  // still there as a line, or as the start of a line that was written further; a short answer that is only part of another word is not
+  if (`\n${now.trim()}\n`.split(`\n${text}`).slice(1).some(rest => /^[\s\p{P}]/u.test(rest))) return;
+  const kept = now.trim() ? `${text}\n${now}` : text;
+  if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
 async function startGuidedFallback(text) {
   // Only when the conversation API is not installed here: the existing guided
@@ -4158,6 +4200,8 @@ function isolateComposer(expanded) {
   if (backdrop) backdrop.hidden = !expanded;
   const lines = [$('voiceStatus'), $('voiceNote')];
   if (expanded) form.append(...lines); else form.after(...lines);
+  // the wide writing box covers the line that says an answer is on its way: it goes in with the box, beside the buttons
+  if ($('chatAnswering')) { if (expanded) form.append($('chatAnswering')); else $('attachTray').before($('chatAnswering')); }
   if (message && anchor) (expanded ? form : anchor.parentNode).insertBefore(message, expanded ? null : anchor.nextSibling);
   if (expanded) {
     form.setAttribute('role', 'dialog');
