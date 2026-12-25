@@ -67,7 +67,7 @@ A rule without enforcement is a wish. Each rule says what is forbidden, how it i
        this rule named (`test_preview_smoke.py`, `test_browser_probe.py`, `test_visual_qa.py`, `test_behavior_acceptance_in_build.py`,
        `test_acceptance_coverage.py`) use it;
      - `scripts/sandbox_doubles.py` (job `light`) fails a change that adds a `_run` double without the policy. It reads the older ones from main.
-   - *Missing:* 25 older doubles in 15 other test files still answer without the policy (the script prints the count on every run). The check
+   - *Missing:* 27 older doubles in 15 other test files still answer without the policy (the script prints the count on every run). The check
      does not see a fake `execute`, a double under another method name or the other forms its docstring lists, and `light` is not a required check.
 
 3. **Status is derived, never hand-written.**
