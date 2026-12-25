@@ -466,7 +466,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
     plan = state.art_plan
     state.backgrounds_asked = list(state.backgrounds)
-    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'human': True, 'moves': []}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
+    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'human': True, 'moves': ((getattr(state, 'characters', None) or {}).get('hero') or {}).get('moves', [])}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     try:
@@ -817,7 +817,7 @@ def _art_warning(state) -> str:
     if caps:
         notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])
     if failed:
-        notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
+        notes.append(f'{failed} motion(s) or live background(s) are not in the game: they did not come back, were refused or were not asked (the report lists each with its reason)')
     if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
         notes.append(R.sentence(art))
     notes += MV.gaps(art, getattr(state, 'code', '') or '')[:12]

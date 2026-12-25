@@ -158,9 +158,10 @@ def test_the_builder_declares_the_cartoon_of_the_customers_photo_a_person(monkey
     art = art_of(stages=0)
     art.hero = 'assets/148ai-hero-1.png'
     monkeypatch.setattr(B.GM, 'draw_videos', lambda *a, **k: None)
-    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={}, request='a game', backgrounds=[], photos=())
+    state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={'hero': {'human': True, 'moves': [{'name': 'dive', 'what': 'dives to the side'}]}}, request='a game', backgrounds=[], photos=())
     B._ensure_videos(state)
     assert MV.wanted(art.report, 'hero', 'hero', 'action')[:len(MV.BASE)] == MV.BASE
+    assert 'move-dive' in MV.wanted(art.report, 'hero', 'hero', 'action')          # the moves the model declared for the hero are bought
 
 
 def test_a_repair_answer_keeps_the_moves_already_bought():
@@ -188,3 +189,36 @@ def test_the_moving_background_is_asked_before_the_later_motions_of_people(googl
     asked = [c['role'] for c in google.calls]
     at = next(i for i, r in enumerate(asked) if r.startswith('stage'))
     assert asked[at - 1].endswith('strike-b') and any(r.endswith('-jump') for r in asked[at:])
+
+
+def test_a_move_added_later_is_taken_and_one_too_many_is_said():
+    def keeper(*names):
+        return MV.parse_characters([{'role': 'keeper', 'human': True, 'moves': [{'name': n, 'what': 'a movement long enough to draw'} for n in names]}])
+    merged = MV.merge(keeper('dive', 'punt'), keeper('catch', 'roll'))['keeper']
+    assert [m['name'] for m in merged['moves']] == ['dive', 'punt', 'catch'] and any("'roll'" in x and 'later answer' in x for x in merged['refused'])
+
+
+def test_one_of_walk_and_run_is_not_a_slide_and_a_prop_is_not_a_person(google):
+    art = football()
+    del art.motions['keeper']['walk']
+    assert not MV.slides(art) and not any('SLIDE' in x for x in MV.gaps(art, ''))
+    del art.motions['keeper']['run']
+    assert MV.slides(art)
+    report = {'characters': MV.parse_characters([{'role': 'crate', 'human': True}])}
+    assert MV.wanted(report, 'crate', 'obstacle', 'sport') == GM.motions_for('obstacle', 'sport') and MV.wanted(report, 'crate', 'prop', 'sport') == ()
+
+
+def test_a_human_fighter_keeps_the_words_of_the_fighting_genre():
+    report = {'characters': MV.parse_characters([{'role': 'ken', 'human': True}])}
+    assert all(MV.describe(report, 'ken', m, 'fight') is None for m in ('strike-a', 'strike-b', 'jump', 'fall'))
+    assert MV.describe(report, 'ken', 'run', 'fight') and MV.describe(report, 'ken', 'strike-a', 'sport')
+
+
+def test_an_animals_attack_is_not_behind_the_moving_background(google):
+    sprites = [{'role': 'striker', 'kind': 'hero', 'human': True}, {'role': 'bull', 'kind': 'enemy', 'human': False}]
+    art = art_of(*((x['role'], x['kind']) for x in sprites), stages=1)
+    art.report['characters'] = MV.parse_characters(sprites)
+    GM.draw_videos(SimpleNamespace(), art, looks={}, genre='sport', chars_limit=20_000_000, parallel=1, backgrounds=['the crowd waves'])
+    asked = [c['role'] for c in google.calls]
+    stage = next(i for i, r in enumerate(asked) if r.startswith('stage'))
+    assert asked.index('bull-attack') < stage
