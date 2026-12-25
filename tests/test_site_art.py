@@ -1272,7 +1272,7 @@ def test_pr4_the_real_worker_helper_reads_the_pool_of_the_build(monkeypatch):
 
 # ---- the build id crosses the worker seam (review of #843, 2026-12-21) ----------------------------------------------------------------
 # The real BuildGates.install on the worker's own chain; only site_art.install, the callee, is replaced to see what it was given.
-def _gates(core_build_id, user, env_extra, monkeypatch):
+def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
     import os
     from unittest import mock
     from omni_prod import worker_tasks as W
@@ -1295,7 +1295,7 @@ def _gates(core_build_id, user, env_extra, monkeypatch):
     env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
     env.update(env_extra)
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(W, 'carries_own_pictures', lambda e: True):
-        W.install_build_gates(eng, build_prompt=PROMPT, prompt=PROMPT, request={'user_id': user, 'public_project_id': None},
+        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None},
                               attempt_pool=None, workspace=None, gateway=None)
     return eng, calls
 
@@ -1312,6 +1312,12 @@ def test_the_owners_build_without_an_id_asks_nothing_and_says_why(monkeypatch):
     assert eng.site_art['images'] == [] and eng.site_art['failed'] == []
     assert [(f['role'], f['reason']) for f in eng.site_art['fallbacks']] == [(r, SA.NO_BUILD_ID) for r in SA.ROLES]
     assert [f['kept'] for f in eng.site_art['fallbacks']] == [SA.FALLBACK[r] for r in SA.ROLES]
+
+
+def test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, prompt='a command line tool that renames files')
+    assert calls == [] and 'fallbacks' not in eng.site_art
+    assert [(s['role'], s['reason']) for s in eng.site_art['skipped']] == [(r, 'not a website or landing page') for r in SA.ROLES]
 
 
 @pytest.mark.parametrize('user, env_extra', [(CUSTOMER, ON), (OWNER, {})])

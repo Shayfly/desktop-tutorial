@@ -2410,7 +2410,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            site_art.no_build_id(engine)                      # the owner's build with no id",
+     "old": "            site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id",
      "new": "            pass  # NEGATIVE CONTROL                          # the owner's build with no id"
     }
    ],
@@ -2454,6 +2454,23 @@
    "expect_failed": [
     "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_GCWlMxENgr9vpwph-env_extra1]",
     "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra0]"
+   ]
+  },
+  {
+   "id": "S137",
+   "what": "the no-id report skips the site check: a game or an app gets four website picture fallbacks in its evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if is_game_build(request) or not is_site(request.get('prompt') or prompt):     # as install(): a game or an app has no site pictures to fall back from",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback"
+   ],
+   "expect_failed": [
+    "test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback"
    ]
   }
  ]
