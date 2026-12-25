@@ -659,6 +659,7 @@ class Loaded:
                 'spec_sha256': r['spec']['sha256'], 'spec_fingerprint': r['spec']['fingerprint'],
                 'written_at': r.get('written_at'), 'written_by_worker': r.get('worker'), 'written_in_epoch': r.get('epoch'),
                 'source_commit': r.get('source_commit'), 'resumed_on_commit': source_commit(),
+                **({'written_unusable': r['written_unusable']} if r.get('written_unusable') else {}),
                 'paid_calls_at_checkpoint': (r.get('paid_calls') or {}).get('count'), **extra}
 
 
@@ -716,12 +717,13 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable('the stored spec is not the spec the checkpoint fingerprinted')
     if record['stage'] == 'spec' and isinstance(record.get('written'), dict):
         ref = record['written']
-        if not str(ref.get('key')).startswith(prefix) or any(p in ('', '.', '..') for p in str(ref.get('key')).split('/')):
-            raise CheckpointUnusable(f"the checkpoint names written {ref.get('key')!r}, which is not under {prefix}")
-        try:
+        try:                                    # the plan was read and checked: a game's answer that cannot be is said, and the build goes on from the plan alone
+            if not str(ref.get('key')).startswith(prefix) or any(p in ('', '.', '..') for p in str(ref.get('key')).split('/')):
+                raise CheckpointUnusable(f"the checkpoint names written {ref.get('key')!r}, which is not under {prefix}")
             written = json.loads(_read(store, ref['key'], ref['sha256'], 'written answer').decode('utf-8'))
-        except (ValueError, KeyError) as exc:
-            raise CheckpointUnusable(f'the stored answer does not parse: {exc}') from exc
+        except (CheckpointUnusable, ValueError, KeyError) as exc:
+            _LOG.error('GAME_ANSWER_UNREADABLE %s: the game is written again from the plan', exc)
+            return Loaded(ResumePoint('spec', spec), {**record, 'written_unusable': f'{type(exc).__name__}: {exc}'[:300]}, {}, [])
         return Loaded(ResumePoint('spec', spec, written=written), record, {}, [])
     if record['stage'] == 'spec':
         return Loaded(ResumePoint('spec', spec), record, {}, [])

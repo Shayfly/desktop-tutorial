@@ -27,16 +27,16 @@ class Road:
     def __init__(self, game):
         self.game, self.worker = game, P.TheWorkerDied()
 
-    def build(self, *, first=NOBODY, repairs=(), video=True, dies=None, **kw):
+    def build(self, *, first=NOBODY, repairs=(), video=True, dies=None, build='first', **kw):
         real, model = B.free_game_engine, P.Model([], repairs, first=first)
 
         def with_art(*a, **k):
-            return real(*a, **{**k, 'art_plan': self.game.state('first', video=video).art_plan, 'picture_build_id': 'first'})
+            return real(*a, **{**k, 'art_plan': self.game.state(build, video=video).art_plan, 'picture_build_id': 'first'})
         with mock.patch.object(B, 'free_game_engine', with_art):
             if dies is None:
                 try:
                     self.worker.job(model, P.OFF, **kw)
-                except (B.GameArtFailed, C.CheckpointUnusable):          # recorded by the job, and raised on to the queue
+                except (B.GameArtFailed, B.GameCodeRejected):          # recorded by the job, and raised on to the queue
                     self.worker.outcome = 'failed'
                 return model, self.worker.h
             with pytest.raises(P.WorkerLost):
@@ -114,32 +114,101 @@ def test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought(roa
     assert road.game.paid() == CLIPS == len(road.game.priced()) == len(videos(road.files(done)))
 
 
-def refuses(road, role_words):
-    """Google answers, and says it drew nothing, for the pictures whose request holds these words."""
+def pictures_do(road, words, do):
+    """What Google's side does with the pictures whose request holds these words; the others are drawn."""
     cls = road.game.pictures.__class__
     real = cls.__call__
 
     def call(self, req, **kw):
-        if role_words in json.loads(req.data)['contents'][0]['parts'][0]['text']:
+        if words in json.loads(req.data)['contents'][0]['parts'][0]['text']:
             self.calls.append({'url': req.full_url, 'body': json.loads(req.data)})
-            return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'text': 'no'}]}}]}).encode())
+            return do()
         return real(self, req, **kw)
     return mock.patch.object(cls, '__call__', call)
 
 
-def test_a_picture_that_failed_is_asked_again_without_writing_the_game_again_and_only_once(road):
-    words = SPRITES[-1]['look']
-    with refuses(road, words):
+def drew_nothing():
+    return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'text': 'no'}]}}]}).encode())
+
+
+def lost():
+    raise P.WorkerLost()
+
+
+def outage():
+    raise ConnectionResetError('the line is down')
+
+
+LOOK = SPRITES[-1]['look']
+
+
+def written(saved):
+    """The kept answer of a save point, None when it has only the plan."""
+    ref = saved[1].get('written')
+    return json.loads(saved[0].get_bytes(ref['key'])) if ref else None
+
+
+def test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try(road):
+    """The request may have been paid for, so the janitor's run of the same build must not send it again and stops. Google refused nothing: the answer stays, and the
+    customer's next try asks for that one picture under a new key and buys nothing else twice."""
+    with pictures_do(road, LOOK, lost):
+        saved = road.build(first=said(), dies=True, source='bld_1')      # the same build id, as the janitor's run has
+    before = road.pictures
+    _, done = road.build(resume=saved, epoch=1, record_at='spec')
+    assert road.worker.outcome == 'failed' and 'AmbiguousSubmission' in done.final['error_message'], done.final
+    kept = written(road.worker.saved)
+    assert kept['answer']['code'] == GAME and (kept['failed'], kept['stops']) == ({}, 1)
+    assert road.pictures <= before + len(SPRITES) - 1                # only pictures the lost worker had not asked yet
+    asked = road.pictures
+    _, done = road.build(resume=road.worker.saved, build='second')
+    assert road.worker.outcome == 'ready', done.final.get('error_message')
+    assert road.pictures == asked + 1 and road.game.paid() == CLIPS == len(videos(road.files(done)))
+
+
+def test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes(road):
+    with pictures_do(road, LOOK, drew_nothing):
         _, done = road.build(first=said(), record_at='spec')
-        assert road.worker.outcome == 'failed' and 'written' in road.worker.saved[1], done.final.get('error_message')
         first = road.worker.saved
-        _, done = road.build(resume=first, record_at='spec')         # the look is refused again: the answer is let go
-        assert road.worker.outcome == 'failed' and 'written' not in road.worker.saved[1]
+        assert road.worker.outcome == 'failed' and written(first)['failed'] == {SPRITES[-1]['role']: 1}, done.final
+        road.build(resume=first, build='second', record_at='spec')
+        assert road.worker.outcome == 'failed' and written(road.worker.saved) is None
         second = road.worker.saved
-    _, done = road.build(resume=first)                               # Google draws it this time
+    _, done = road.build(resume=first, build='third')                # had Google drawn it on the second try: the same game, no model call
     assert road.worker.outcome == 'ready', done.final.get('error_message')
-    _, done = road.build(resume=second, first=said())            # nothing was kept: the model writes the game
+    _, done = road.build(resume=second, build='fourth', first=said())
     assert road.worker.outcome == 'ready', done.final.get('error_message')
+
+
+def test_an_outage_does_not_cost_the_code_until_the_fifth_stop(road, monkeypatch):
+    from omni_prod import game_studio_art as GA
+    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
+    with pictures_do(road, LOOK, outage):
+        road.build(first=said(), record_at='spec')
+        for stop in range(1, K.MAX_STOPS):
+            kept = written(road.worker.saved)
+            assert (kept['failed'], kept['stops']) == ({}, stop)
+            road.build(resume=road.worker.saved, build=f'try-{stop}', record_at='spec')
+            assert road.worker.outcome == 'failed'
+    assert written(road.worker.saved) is None
+
+
+def test_the_failures_of_one_answer_are_not_counted_on_the_next(road):
+    with pictures_do(road, LOOK, drew_nothing):
+        road.build(first=said(), record_at='spec')
+        saved, real, seen = road.worker.saved, B.check_code, []
+
+        def stricter(code, limit):
+            seen.append(1)
+            return ['a new rule'] if len(seen) == 1 else real(code, limit)
+        with mock.patch.object(B, 'check_code', stricter):           # the kept answer is refused, the model writes another one
+            road.build(resume=saved, build='second', first=said(), record_at='spec')
+    assert written(road.worker.saved)['failed'] == {SPRITES[-1]['role']: 1} and written(road.worker.saved)['stops'] == 1
+
+
+def test_an_answer_the_checker_refused_is_never_kept(road):
+    with mock.patch.object(B, 'check_code', lambda code, limit: ['never good enough']):
+        road.build(first=said(), repairs=(said(), said(), said()), record_at='spec')
+    assert road.worker.saved is None or written(road.worker.saved) is None
 
 
 def test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_what_is_wrong(road):
@@ -162,14 +231,20 @@ def test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_w
     assert [a.get('problems') for a in asked] == [['a new rule']] and asked[0]['refused_answer']['code'] == GAME
 
 
-def test_a_kept_answer_whose_bytes_changed_is_not_used(road):
+def test_a_kept_answer_that_cannot_be_read_is_said_and_the_plan_still_serves(road):
+    """Its bytes changed, it is another build's, the storage did not answer, or another version wrote it: the model writes the game again and the build is not stopped."""
     with mock.patch.object(B, '_ensure_sprites', side_effect=P.WorkerLost()):
         store, record = road.build(first=said(), dies=True)
-    other = 'build-checkpoints/another/written-1.json'
-    store.put_bytes(other, store.get_bytes(record['written']['key']))
-    for ref in ({'key': record['written']['key'], 'sha256': '0' * 64}, {**record['written'], 'key': other}):
-        _, done = road.build(resume=(store, {**record, 'written': ref}))
-        assert road.worker.outcome == 'failed' and 'written' in done.final['error_message'], done.final
+    ref, other, newer = record['written'], 'build-checkpoints/another/written-1.json', 'build-checkpoints/bld_src/written-2.json'
+    store.put_bytes(other, store.get_bytes(ref['key']))
+    data = json.dumps({**json.loads(store.get_bytes(ref['key'])), 'version': 99}).encode()
+    store.put_bytes(newer, data)
+    for bad, said_in_evidence in (({**ref, 'sha256': '0' * 64}, True), ({**ref, 'key': other}, True), ({**ref, 'key': 'build-checkpoints/bld_src/none.json'}, True),
+                                  ({'key': newer, 'sha256': C.sha256_hex(data)}, False)):
+        _, done = road.build(resume=(store, {**record, 'written': bad}), first={**said(), 'title': 'Written again'})
+        assert road.worker.outcome == 'ready', done.final.get('error_message')
+        assert 'Written again' in road.files(done)['index.html']
+        assert ('written_unusable' in json.dumps(done.final['evidence_json'], default=str)) is said_in_evidence
 
 
 def test_a_game_with_no_generated_art_keeps_no_answer():
