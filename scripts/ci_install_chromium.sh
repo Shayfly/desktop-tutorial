@@ -4,7 +4,7 @@
 # The loop this replaces ran `timeout N playwright install --with-deps`. On a stalled apt mirror `timeout` ended playwright, but not the
 # apt-get it had started through sudo. That apt-get kept /var/lib/dpkg/lock-frontend, and each retry waited for the lock until its own
 # bound (jobs 159881962422 and 159849229320, rtl-verify). Here the processes an attempt started are followed while it runs, and what is
-# left of them is ended, as root, before the next attempt. apt keeps the packages it already fetched.
+# left of them is ended, as root, before the next attempt (they are looked up every 0.5 s: one that loses its parent sooner is missed). apt keeps the packages it already fetched.
 #
 # usage: ci_install_chromium.sh SECONDS CONSEQUENCE COMMAND...
 #   SECONDS      the bound of one attempt; there are 3, and together with everything between them they end within 3 * SECONDS + 50
@@ -28,6 +28,8 @@ dpkg_wait=20                          # a dpkg that is unpacking when the bound 
 printf 'DPkg::Lock::Timeout "%s";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\nAcquire::Retries "3";\n' $((bound * 9 / 10)) \
   | sudo tee /etc/apt/apt.conf.d/90-ci-install >/dev/null || { echo "::error title=$title::the apt settings could not be written"; exit 1; }
 broken_before=$(dpkg --audit)
+# What dpkg calls broken now and did not before, or nothing. A package that was broken before and is repaired since is no complaint.
+newly_broken() { dpkg --audit | grep -vxF -e "$broken_before" | grep .; }
 
 # The given pids and all their descendants that still run (a zombie does not), one line.
 running() {
@@ -77,9 +79,8 @@ for attempt in 1 2 3; do
     rc=$?
     if [ "$rc" -ne 0 ]; then
       why="exited $rc"
-    elif [ "$(dpkg --audit)" != "$broken_before" ]; then
+    elif newly_broken; then
       why='left a broken package'
-      dpkg --audit
     else
       echo "$title: ok on attempt $attempt"
       exit 0

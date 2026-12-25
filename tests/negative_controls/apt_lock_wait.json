@@ -182,7 +182,7 @@
     {
      "file": "scripts/ci_install_chromium.sh",
      "old": "could not be ended; $consequence\"\n    exit 1",
-     "new": "could not be ended; $consequence\""
+     "new": "could not be ended; $consequence\"\n    continue"
     }
    ],
    "targets": [
@@ -215,7 +215,7 @@
    "mutations": [
     {
      "file": "scripts/ci_install_chromium.sh",
-     "old": "    elif [ \"$(dpkg --audit)\" != \"$broken_before\" ]; then",
+     "old": "    elif newly_broken; then",
      "new": "    elif false; then"
     }
    ],
@@ -241,6 +241,23 @@
    ],
    "expect_failed": [
     "test_the_browser_tests_fit_the_job_after_the_install"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a package that was broken before the install and is repaired by it turns the step red",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "    elif newly_broken; then",
+     "new": "    elif [ \"$(dpkg --audit)\" != \"$broken_before\" ]; then"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_a_package_that_was_broken_before_and_is_repaired_does_not_fail_the_install"
+   ],
+   "expect_failed": [
+    "test_a_package_that_was_broken_before_and_is_repaired_does_not_fail_the_install"
    ]
   }
  ]

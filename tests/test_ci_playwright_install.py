@@ -193,6 +193,16 @@ esac
         r = self.run_script('9', 'the tests cannot run', 'bash', '-c', 'echo run >> "$T/runs"')
         self.assertEqual((r.returncode, len(self.lines('runs'))), (0, 1), r.stdout)
 
+    def test_a_package_that_was_broken_before_and_is_repaired_does_not_fail_the_install(self):
+        (self.dir / 'audit').write_text('old trouble of the image\n')
+        r = self.run_script('9', 'the tests cannot run', 'bash', '-c', 'echo run >> "$T/runs"; : > "$T/audit"')
+        self.assertEqual((r.returncode, len(self.lines('runs'))), (0, 1), r.stdout)
+
+    def test_new_trouble_beside_the_old_is_not_a_success(self):
+        (self.dir / 'audit').write_text('old trouble of the image\n')
+        r = self.run_script('9', 'the tests cannot run', 'bash', '-c', 'echo "libx must be reinstalled" >> "$T/audit"')
+        self.assertIn('attempt 1 left a broken package', r.stdout)
+
     def test_apt_waits_for_a_lock_of_others_inside_one_attempt_and_drops_a_silent_connection(self):
         self.run_script('100', 'the tests cannot run', 'true')
         conf = (self.dir / 'apt.conf').read_text()
