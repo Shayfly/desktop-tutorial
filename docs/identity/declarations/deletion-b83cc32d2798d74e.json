@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/verification_group.py",
+ "deleted_sha256": "1405c2b3ab75bd6be57ce08e71259134379045686dc89c0dc3da9af3f36d6827",
+ "reason": "the loop reads a check's report from the plan's layer runner when there is one; without it (flag off) the same _run_stage call runs in the same order",
+ "pr": "e02-parallel-layer",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "prepared by Claude Code; not signed. The owner signs, or orders the signature"
+}
