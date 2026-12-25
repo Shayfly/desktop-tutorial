@@ -16,7 +16,7 @@ const side = (g, P, T, dir, n) => SHAPE[n || 5].map(([x, y], i) => one(g, P, T, 
 const start = (P, T, o) => { const g = world(M); g.rand = () => 0.5; return { g, P, T, t: S.team(g, Object.assign({ dir: 1, pitch: P, goal: P.h / 3 }, o)), b: { x: P.x + P.w / 2, y: P.y + P.h / 2, vx: 0, vy: 0, r: T * 0.13 } }; };
 """
 # two sides over the kit exactly as the prompt has it. bot: a person on the left side who stands ('idle') or runs with the ball and shoots ('run'); rev: the right side is stepped first
-MATCH = SETUP + """function match(o) { let r = o.seed * 7919 + 1; const g = world(M); g.rand = () => (r = (r * 16807) % 2147483647) / 2147483647; const P = pitch(o.p), T = P.h * (o.tall || 0.15), q = [side(g, P, T, 1, o.n), side(g, P, T, -1, o.n)], t = [1, -1].map(dir => S.team(g, Object.assign({ dir, pitch: P, goal: P.h / 3 }, o.opt))), me = o.bot ? q[0].pop() : null, home = me && [me.x, me.y], b = { x: 0, y: 0, vx: 0, vy: 0, r: T * 0.13 };
+MATCH = SETUP + """function match(o) { let r = o.seed * 7919 + 1; const g = world(M); g.rand = () => (r = (r * 16807) % 2147483647) / 2147483647; const P = pitch(o.p), T = P.h * (o.tall || 0.15), q = [side(g, P, T, 1, o.n), side(g, P, T, -1, o.n)], t = [1, -1].map(dir => S.team(g, Object.assign({ dir, pitch: P, goal: P.h / 3 }, o.opt, dir < 0 ? o.them : null))), me = o.bot ? q[0].pop() : null, home = me && [me.x, me.y], b = { x: 0, y: 0, vx: 0, vy: 0, r: T * 0.13 }; (o.slow || []).forEach((k, i) => q[i].forEach(a => { a.limits.walk *= k; a.limits.run *= k; }));
   const l = { goals: [0, 0], kicks: 0, missed: 0, stuck: 0, own: 0, close: 0, at: [], left: 0, mine: 0, air: 0 }; let first = 0, still = 0, last = [0, 0], by = 0; const again = () => { t[0].kickoff(q[0], b, first === 0); t[1].kickoff(q[1], b, first === 1); if (me) me.place(home[0], home[1], 1); }; again();
   for (let i = 0; i < o.secs * 60; i++) { g.time += DT; const order = o.rev ? [1, 0] : [0, 1], mine = me ? q[0].concat(me) : q[0];
     if (me && o.bot === 'run') { const d = far(b, me), gx = P.x + P.w - me.x, gy = P.y + P.h / 2 - me.y, n = Math.hypot(gx, gy) || 1; if (d < T * 0.5) { me.go(gx / n, gy / n, true); if (n < P.w * 0.3 && !me.busy && i % 25 === 0) me.act('kick'); } else me.go((b.x - me.x) / d, (b.y - me.y) / d, true); }
@@ -45,11 +45,28 @@ class TheyPlayFootball(unittest.TestCase):
             for left, right in both:
                 self.assertLess(abs(left - right), 0.5 * (left + right) + 4, (n, both))
 
-    def test_a_person_who_stands_loses_and_one_who_plays_scores_but_not_at_will(self):
-        r = node(MATCH + "out.idle = total({ p: [40, 90, 987, 490], bot: 'idle' }, 16).goals; const run = total({ p: [40, 90, 987, 490], bot: 'run' }, 16); out.run = [run.goals[0], run.mine, run.air];")
-        self.assertGreater(r['idle'][1], r['idle'][0], r)
-        self.assertTrue(2 * r['idle'][0] < r['run'][0] <= 16 * 1.5 * 6, r)
-        self.assertGreater(r['run'][1], 2 * r['run'][2], r)          # what he presses meets the ball
+    def test_the_ordinary_level_is_won_by_playing_and_the_hard_one_is_not_a_gift(self):
+        """The level of the prompt. The review of 2026-12-25: with slower rivals alone, who never touched a key won 38 of 40. The person here only runs at the goal and shoots; no real person was measured."""
+        r = node(MATCH + f"const p = {json.dumps(PITCHES)}; const net = (bot, o) => {{ const z = [0, 0]; for (const n in p) {{ const g = total(Object.assign({{ p: p[n], bot }}, o), 16).goals; z[0] += g[0]; z[1] += g[1]; }} return z; }}; const easy = {{ slow: [0.7, 0.7], them: {{ miss: 0.6, rest: 0.9, keeper: 0.3 }} }};"
+                 + "out.play = net('run', easy); out.idle = net('idle', easy); out.hard = net('idle', {});")
+        self.assertGreater(r['play'][0], 1.3 * r['play'][1], r)
+        self.assertGreater(r['play'][0] - r['play'][1], r['idle'][0] - r['idle'][1], r)
+        self.assertLess(r['idle'][0], 1.25 * r['idle'][1], r)          # who stands does not win by himself
+        self.assertLess(r['hard'][0], r['hard'][1], r)
+        self.assertLessEqual(r['play'][0], 3 * 16 * 1.5 * 3, r)          # and not at will: at most three a minute
+
+    def test_a_man_beside_a_resting_ball_goes_to_it(self):
+        """The review of 2026-12-25: half a height behind it he stood for ever, and a match did not begin."""
+        r = node(SETUP + """out.never = 0; for (let dx = -60; dx <= 60; dx += 6) for (let dy = -60; dy <= 60; dy += 6) { const s = start(pitch([60, 60, 900, 600]), 90), q = [one(s.g, s.P, 90, 1, 0.04, 0.5, 'k'), one(s.g, s.P, 90, 1, 0.5, 0.5, 'a')]; s.t.step(0, q, s.b, []); q[1].place(s.b.x + dx, s.b.y + dy, 1); const x = s.b.x; let i = 0; for (; i < 180 && s.b.x === x; i++) { s.g.time += DT; s.t.step(DT, q, s.b, []); q.forEach(a => { if (a.update(DT).contact) s.t.kick(a, s.b); }); s.t.roll(DT, s.b); } if (i === 180) out.never++; }""")
+        self.assertEqual(r['never'], 0)
+
+    def test_nobody_kicks_the_ball_out_of_the_keepers_hands(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), k = one(s.g, s.P, 70, 1, 0.04, 0.5, 'k'), me = one(s.g, s.P, 70, -1, 0.5, 0.5, 'me'); s.t.kickoff([k], s.b, true); me.place(k.x + 40, k.y, -1); me.go(-1, 0); me.act('kick'); let mine = null, his = null; for (let i = 0; i < 60 && his === null; i++) { s.g.time += DT; const at = me.update(DT).contact; if (!at && mine === null) { s.b.x = me.x - 20; s.b.y = me.y; } if (mine === null) { if (at) { s.b.x = k.x + 20; s.b.y = k.y; s.b.vx = s.b.vy = 0; s.t.step(DT, [k], s.b, [me]); mine = [s.t.kick(me, s.b), s.b.vx]; } continue; } s.t.step(DT, [k], s.b, [me]); if (k.update(DT).contact) his = [s.t.kick(k, s.b), s.b.vx > 0]; } out.r = [mine, his];""")
+        self.assertEqual(r['r'], [[False, 0], [True, True]])
+
+    def test_a_fighter_who_turns_about_goes_on_running(self):
+        r = node(SETUP + """out.r = [[190, 280], [190, 330], [190, 400], [128, 197]].map(([walk, run]) => { const g = world(M), a = A(g, 'p', { x: 100, y: 0, tall: 120, walk, run }); let s = new Set(); for (let i = 0; i < 140; i++) { g.time += DT; a.go(i < 60 ? 1 : -1, 0, true); a.update(DT); if (i > 58) s.add(a.state); } a.go(0, 0); for (let i = 0; i < 40; i++) { g.time += DT; a.go(-0.2, 0); a.update(DT); } return [[...s].join(), a.state]; });""")
+        self.assertEqual(r['r'], [['run', 'walk']] * 4)
 
     def test_the_same_play_twice_is_the_same_match(self):
         r = node(MATCH + "const m = () => JSON.stringify(match({ seed: 5, secs: 60, p: [40, 90, 987, 490] })); out.same = m() === m();")

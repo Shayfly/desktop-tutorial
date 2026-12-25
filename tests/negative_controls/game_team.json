@@ -411,6 +411,57 @@
    "expect_failed": [
     "test_every_option_of_a_team_does_something"
    ]
+  },
+  {
+   "id": "GT25",
+   "what": "a match does not begin: he stands half a height behind the ball",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "near === 1 ? near :",
+     "new": "false ? near :"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_man_beside_a_resting_ball_goes_to_it"
+   ],
+   "expect_failed": [
+    "test_a_man_beside_a_resting_ball_goes_to_it"
+   ]
+  },
+  {
+   "id": "GT26",
+   "what": "the ball is kicked out of the keeper's hands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (b.held && b.held !== a) return false; b.held = null;",
+     "new": "b.held = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_nobody_kicks_the_ball_out_of_the_keepers_hands"
+   ],
+   "expect_failed": [
+    "test_nobody_kicks_the_ball_out_of_the_keepers_hands"
+   ]
+  },
+  {
+   "id": "GT27",
+   "what": "a fighter who turns about shows two frames of a walk",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "TURN = 0.3,",
+     "new": "TURN = 0.2,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_a_fighter_who_turns_about_goes_on_running"
+   ],
+   "expect_failed": [
+    "test_a_fighter_who_turns_about_goes_on_running"
+   ]
   }
  ]
 }

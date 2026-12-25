@@ -72,7 +72,7 @@
   //     and `follow` seconds later the character is free; a press that comes too early is kept for BUFFER seconds; a blow taken stops the strike, and what had not landed never lands.
   // The seconds below are choices, not measured on real players. Tests: tests/test_game_actor.py, tests/test_game_free_motion_browser.py. Mutations: tests/negative_controls/game_actor.json.
   var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, jump: 620, gravity: 1700, tall: 0 };
-  var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, TURN = 0.2, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
+  var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, TURN = 0.3, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
                 punch: ['strike-a', 'attack', 'strike-b'], kick: ['strike-b', 'strike-a', 'attack'], 'strike-a': ['strike-a', 'attack', 'strike-b'], 'strike-b': ['strike-b', 'strike-a', 'attack'],
@@ -216,7 +216,7 @@
     function away(a, x, y) { return Math.hypot(a.x - x, a.y - y); }
     function player(a) { if (!a || !a.limits || !a.limits.above || !(a.limits.tall > 0)) no('every player is a Studio.actor with tall and above: true'); }
     function nearer(list, a, b) { return list.some(function (r) { return r !== a && !r.down && away(r, b.x, b.y) < away(a, b.x, b.y); }); }
-    function to(a, x, y, near, run) { var d = away(a, x, y); if (d <= (a.vx || a.vy ? near : near + a.limits.tall * 0.35)) return;          // who stands does not set out for half a step
+    function to(a, x, y, near, run) { var d = away(a, x, y); if (d <= (a.vx || a.vy || near === 1 ? near : near + a.limits.tall * 0.35)) return;          // who stands does not set out for half a step, unless it is to the ball
       var k = Math.min(1, d / (a.limits.tall * 0.4)); a.go((x - a.x) / d * k, (y - a.y) / d * k, run); }
     // he has the ball: it goes on just ahead of him the way he runs, and while his leg goes back it waits at his foot. Every step, for the person's player too. others: those who are after the same ball; it is his who is nearest to it
     function touch(a, b, others) {
@@ -239,7 +239,7 @@
       enlist(list); rivals.forEach(player); if (person) player(person); men.forEach(function (m) { m.rest = Math.max(0, m.rest - dt); if ((m.mood -= dt) <= 0) mood(m); });
       var keeper = men[0], field = men.slice(1).filter(function (m) { return !m.a.down && m.rest <= 0; }), soonX = b.x + b.vx * 0.25, soonY = b.y + b.vy * 0.25;
       function near(m) { return away(m.a, soonX, soonY); }
-      if (keeper && b.held === keeper.a && !(keeper.aim && keeper.a.state === 'strike')) b.held = null;          // he was knocked down, or his kick is over
+      if (b.held && homes.some(function (n) { return n.a === b.held; }) && !(keeper && b.held === keeper.a && keeper.aim && keeper.a.state === 'strike')) b.held = null;          // he was knocked down or replaced, or his kick is over
       var best = field.slice().sort(function (p, q) { return near(p) - near(q); })[0] || null;
       if (field.indexOf(chaser) < 0 || best && near(best) < near(chaser) * 0.8) chaser = best;          // not two who take turns at being the nearest
       var held = rivals.filter(function (r) { return !r.down && away(r, b.x, b.y) < r.limits.tall * 0.6 + b.r; }).sort(function (p, q) { return away(p, b.x, b.y) - away(q, b.x, b.y); })[0], all = person ? rivals.concat(person) : rivals;
@@ -277,7 +277,7 @@
       open.sort(function (p, q) { return (q.x - p.x) * C.dir; }); return open.length ? { x: open[0].x + C.dir * T * 0.5, y: open[0].y } : null; }
     // on the step of the contact: the ball leaves the foot to where he meant it; the person's own player kicks the way he runs. false: he did not reach it
     function kick(a, b) {
-      player(a); var m = men.filter(function (n) { return n.a === a; })[0], aim = m && m.aim; if (m) { m.rest = C.rest; m.aim = null; } if (b.held === a) b.held = null; if (m && !aim || !a.hits(b)) return false;
+      player(a); var m = men.filter(function (n) { return n.a === a; })[0], aim = m && m.aim; if (m) { m.rest = C.rest; m.aim = null; } if (b.held && b.held !== a) return false; b.held = null; if (m && !aim || !a.hits(b)) return false;
       var d = aim ? away(b, aim.x, aim.y) || 1 : 1, v = !aim || m.shot ? P.w * C.power : Math.min(P.w * C.power, d * DRAG + P.w * 0.16); b.vx = (aim ? (aim.x - b.x) / d : a.dir.x) * v; b.vy = (aim ? (aim.y - b.y) / d : a.dir.y) * v; return true; }
     // the ball on the grass: it slows down, and comes back from the side lines; from the goal lines too, except between the posts: then the answer is 1 (the right goal) or -1
     function roll(dt, b) {
