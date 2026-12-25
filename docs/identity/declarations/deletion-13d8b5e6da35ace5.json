@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/generated_images.py",
  "deleted_sha256": "8962fe071984c7537021fb7976a08abbd3fedfe642e853ababe9a83b59806693",
- "reason": "Generated website pictures keep a short side of at least 780 px (owner 2026-12-24): these lines are rewritten to pass the floor, to cap it and to measure quality at the carried size; in test_web_rendition a 3:2 gallery picture changes from 1024x683 to 1170x780 by that order, the other assertions stay",
+ "reason": "The owner's order, said in chat on 2026-12-24 (it is not in inbox/): website pictures of at least 780p quality. These lines are rewritten for the short-side floor, its caps, measuring quality at the carried size and the off-by-default 2K setting; in test_web_rendition a 3:2 gallery picture changes from 1024x683 to 1170x780, the other assertions stay",
  "pr": "#959",
  "author": "claude",
  "reviewer": "pending",
