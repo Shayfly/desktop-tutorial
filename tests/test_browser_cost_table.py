@@ -54,7 +54,8 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
                 if not m or m.group(2) != prefix:
                     continue
                 # nothing around the step may switch it off, let it fail quietly or change what it runs
-                self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy', 'defaults') if k in job}, set(), name)
+                self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy') if k in job}, set(), name)
+                self.assertNotIn('defaults', job, name)
                 self.assertNotIn('continue-on-error', step, name)
                 self.assertNotIn('shell', step, name)
                 self.assertEqual([s['with'].get('ref') for s in job['steps'] if 'actions/checkout@' in s.get('uses', '')],
@@ -91,6 +92,8 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
             for spec, _ in self.shares(prefix)[0][4]:
                 have[spec] = have.get(spec, 0) + 1
         self.assertEqual((table['controls'], set(table['costs'])), (have, set(have)), self.what_to_write(table, have))
+        self.assertEqual(table['controls'], have, 'measure the step again in CI and write its seconds and its number of controls')
+        self.assertEqual(set(table['costs']), set(have))
 
     @staticmethod
     def what_to_write(table, have):
