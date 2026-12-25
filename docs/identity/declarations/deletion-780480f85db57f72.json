@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_hero_preview.py",
+ "deleted_sha256": "fc684ca8bde984d2e685613cb8c4210ec6c22a5faef300c799c280fc9a7bc898",
+ "reason": "The one call that makes the preview's hero now passes patient=False: inside a web request there is no long wait and no second ask.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

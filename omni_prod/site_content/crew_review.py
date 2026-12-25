@@ -578,7 +578,12 @@ class ReviewStage:
         if not patch:
             entry.update(rejected='the developer returned no change', spent=self._ledger_since(mark))
             return False, None, None
-        candidate = apply_patch(repo, patch)
+        try:
+            candidate = apply_patch(repo, patch, max_total_chars=core.max_repo_chars)     # the build's own ceiling, as in the engine: a free game of the owner may pass 8,000,000 (#905)
+        except Exception as exc:                    # the answer was paid: its cost is in the return's report
+            reraise_control(exc)
+            entry.update(spent=self._ledger_since(mark))
+            raise ReturnFailed('developer_error', f'{type(exc).__name__}: {exc}'[:300]) from exc
         if transform is not None:
             candidate = transform(candidate)
         ledger = getattr(core, 'test_edits', None)

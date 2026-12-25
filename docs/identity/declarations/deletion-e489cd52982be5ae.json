@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "592826f89fd4d4cf8a193d9dcb3752844ddf1077cac145dc4fa65308b57c44b1",
+ "reason": "Two lines of _dismissal_plan_keys rewritten: its docstring, and its return, which now also lists the infrastructure kinds of the compiled contract. Nothing is removed.",
+ "pr": "unasked-scheduled-work",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a game brief is no longer blocked by parts nobody asked for (matchmaking and multiplayer read out of 'שילובים'), and the customer can remove what the plan adds. The owner wrote on 2026-12-24, about this block on his own brief: 'תתקן את הבעיה'. A separate reviewer agent found the ten declarations exact and true at 9ae2c479; their digests are unchanged at ddc1e12c1. The author did not decide this: the owner did."
+}

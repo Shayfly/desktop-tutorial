@@ -159,6 +159,16 @@ grep -q '^OMNI_GAME_PLAYTEST=.' .env || echo "OMNI_GAME_PLAYTEST=owner" >> .env
 # and an unknown value raises). Information only: it never fails a build. The cap is held in the submission journal, across restarts. `off` in WORKER_ENV_OVERRIDES
 # and a redeploy turns it off.
 grep -q '^OMNI_GAME_PLAYTEST_REVIEW=.' .env || echo "OMNI_GAME_PLAYTEST_REVIEW=owner" >> .env
+# The owner 2026-12-23 (in chat: "כן", to turning on the reviewer that returns defects to repair, up to about 1 USD a game, an estimate): a concrete finding the
+# picture reviewer is sure of in two looks goes back to the game's repairer before delivery (game_free/picture_returns.py, #914) for HIS account only
+# (OMNI_GAME_PLAYTEST_RETURNS=owner; it needs the playtest and the reviewer above; the code default is off and an unknown value raises). At most two returns, no picture
+# is bought, and a revision that is not better is dropped for the version that passed. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo "OMNI_GAME_PLAYTEST_RETURNS=owner" >> .env
+# The owner 2026-12-23 (in chat: "כן וגם כלים לכותב הקוד זה נשמע מעולה", and "מאשר" to this line): the agent that writes the code runs its first version, reads the
+# errors, looks at the screenshots and edits it before the gates (codegen_tools.py, #916, #931) for HIS account only (OMNI_CODEGEN_TOOLS=owner; the code default is off
+# and an unknown value raises). Up to 3.00 USD a build, held before every request. Games and sites on the section library get no tools; when the tools break, the build
+# goes on with the best version that was run. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_CODEGEN_TOOLS=.' .env || echo "OMNI_CODEGEN_TOOLS=owner" >> .env
 # The owner 2026-12-21 (animation option 1: a frame sheet from Google) and 2026-12-22 ("אז תפרוס כל מה שאתה יכול שנוכל להתקדם"): the hero's walk and action are
 # drawn as sheets of four frames (game_studio_art, #888, #896). The value is `on`, not `owner`: the sheets exist only where the generated art runs, and that is
 # OMNI_GAME_FREE_ART=owner above. 2 pictures more for each hero (each asked again at most once), inside the same caps of MAX_IMAGES and MAX_BUILD_USD; a sheet
@@ -172,6 +182,13 @@ grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
 grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=google_video" >> .env
+# The owner 2026-12-24: the game's clips are asked in 360p (about a third of the 720p price, an estimate; a clip is carried at 384 px at most). A value from
+# WORKER_ENV or a secret wins; OMNI_GAME_VIDEO_RESOLUTION=720p in WORKER_ENV_OVERRIDES and a redeploy goes back.
+grep -q '^OMNI_GAME_VIDEO_RESOLUTION=.' .env || echo "OMNI_GAME_VIDEO_RESOLUTION=360p" >> .env
+# The owner 2026-12-24 (the game's motions were jumpy on his iPhone; each action as its own short video): the clips Google already made are also carried as MP4 and played
+# (OMNI_GAME_CLIPS=owner: HIS account only; the code default is off and an unknown value raises). No new request and no new cost. A value from WORKER_ENV or a secret wins;
+# OMNI_GAME_CLIPS=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_CLIPS=.' .env || echo "OMNI_GAME_CLIPS=owner" >> .env
 # The owner 2026-12-20 ("גוגל יצייר את הכול ! ... וכל מה שיש לנו", relayed by the coordinator): Google draws the site's own visuals (omni_prod/site_art:
 # a missing hero, the brand symbol and icons of a site with no logo kit, the share scene) for HIS account only (OMNI_SITE_ART=owner: pricing.owner_account,
 # never a list; the code default is off and an unknown value raises). Caps stay in the code (site_art: MAX_SITE_IMAGES, MAX_IMAGE_USD, MAX_BUILD_USD), checked

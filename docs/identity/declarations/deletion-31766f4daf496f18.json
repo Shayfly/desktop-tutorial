@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_world_art.json",
+ "deleted_sha256": "1cd9f14c7fcba29339d8e751446ae903c62eb75f54004ae7f93a6b299c04afe1",
+ "reason": "Controls whose mutated line or target test changed were moved to the new line or name; no control was removed.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

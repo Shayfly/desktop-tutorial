@@ -87,13 +87,13 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role)",
-     "new": "    handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role + str(id(spend)))"
+     "old": "        handle = provider.submit(req, idempotency_key=art_prefix(build_id) + (key_role or role))",
+     "new": "        handle = provider.submit(req, idempotency_key=art_prefix(build_id) + role + str(id(spend)))"
     },
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    handle = stored(art_prefix(build_id) + role) if callable(stored) else None",
-     "new": "    handle = None"
+     "old": "        handle = handle or (stored(art_prefix(build_id) + name) if callable(stored) else None)",
+     "new": "        handle = None"
     }
    ],
    "targets": [
@@ -247,8 +247,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "    handle = stored(art_prefix(build_id) + role) if callable(stored) else None",
-     "new": "    handle = None"
+     "old": "        handle = handle or (stored(art_prefix(build_id) + name) if callable(stored) else None)",
+     "new": "        handle = None"
     }
    ],
    "targets": [
@@ -315,8 +315,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "            done, late = wait(futures, timeout=max(0.0, deadline - time.monotonic()))",
-     "new": "            done, late = wait(futures, timeout=None)"
+     "old": "            waited(left, min(time.monotonic() + drain_s, hard_end))",
+     "new": "            waited(left, time.monotonic() + 1e9)"
     }
    ],
    "targets": [
@@ -402,8 +402,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "            journal = CappedJournal(PostgresSubmissionJournal(pool), prefix=GA.art_prefix(build_id), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))",
-     "new": "            journal = PostgresSubmissionJournal(pool)"
+     "old": "            journal = CappedJournal(rows, prefix=GA.art_prefix(pictures), cap=GA.MAX_IMAGES - (1 if ready is not None else 0))",
+     "new": "            journal = rows"
     }
    ],
    "targets": [

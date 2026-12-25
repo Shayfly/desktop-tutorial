@@ -4,6 +4,7 @@ art; the worker's compose entry passes both variables on and defaults to procedu
 Mutations: negative_controls/game_worker_host.json, negative_controls/game_art_google_transparent.json."""
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -102,6 +103,33 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_REVIEW'), ['off'])
         self.assertNotIn('OMNI_GAME_PLAYTEST_REVIEW', self.compose_worker_env())
+
+    def test_write_env_turns_the_reviewers_returns_on_for_the_owner_only(self):
+        # The owner 2026-12-23, after #914: OMNI_GAME_PLAYTEST_RETURNS=owner; it needs the playtest and the reviewer too. WORKER_ENV wins, `off` reverts.
+        from omni_prod.game_free.flag import playtest_returns_enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS'), ['owner'])
+        env = {'OMNI_GAME_PLAYTEST': 'owner', 'OMNI_GAME_PLAYTEST_REVIEW': 'owner',       # the values of these two have their own tests above
+               'OMNI_GAME_PLAYTEST_RETURNS': values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS')[0]}
+        self.assertEqual((playtest_returns_enabled(True, env), playtest_returns_enabled(False, env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_GAME_PLAYTEST_RETURNS=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS'), ['off'])
+        self.assertNotIn('OMNI_GAME_PLAYTEST_RETURNS', self.compose_worker_env())
+
+    def test_write_env_turns_the_code_writers_tools_on_for_the_owner_only(self):
+        # The owner 2026-12-23: OMNI_CODEGEN_TOOLS=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.pricing import codegen_tools
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_CODEGEN_TOOLS'), ['owner'])
+        with mock.patch.dict('os.environ', {'OMNI_CODEGEN_TOOLS': values(dotenv, 'OMNI_CODEGEN_TOOLS')[0]}):
+            self.assertEqual((codegen_tools('usr_GCWlMxENgr9vpwph'), codegen_tools('usr_someone_else')), (True, False))
+        code, out, dotenv = run(overrides='OMNI_CODEGEN_TOOLS=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_CODEGEN_TOOLS'), ['off'])
+        self.assertNotIn('OMNI_CODEGEN_TOOLS', self.compose_worker_env())
 
     def test_write_env_turns_the_site_motion_pack_on_for_the_owner_only(self):
         # The owner 2026-12-22: OMNI_SITE_MOTION=owner (the code default is off); WORKER_ENV wins, `off` reverts; compose does not override it.

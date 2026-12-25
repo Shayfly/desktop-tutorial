@@ -1,0 +1,1891 @@
+{
+ "pr": "fighting-roster",
+ "sha256": [
+  "tests/test_game_roster.py",
+  "tests/test_game_roster_browser.py",
+  "tests/test_continue_game_roster.py"
+ ],
+ "controls": [
+  {
+   "id": "GR1",
+   "what": "the rounds are bought fighter after fighter: the last ones get nothing when the money ends",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        by_motion.setdefault(j[3], []).append(j)",
+     "new": "        by_motion.setdefault((j[1], j[3]), []).append(j)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_when_the_money_ends_every_fighter_has_the_same_motions[5]"
+   ],
+   "expect_failed": [
+    "test_when_the_money_ends_every_fighter_has_the_same_motions[5]"
+   ]
+  },
+  {
+   "id": "GR2",
+   "what": "a round that costs more than what is left is begun anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        if why is None and money is not None and cost > max(Decimal('0'), money):",
+     "new": "        if False and money is not None and cost > max(Decimal('0'), money):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_when_the_money_ends_every_fighter_has_the_same_motions[3]"
+   ],
+   "expect_failed": [
+    "test_when_the_money_ends_every_fighter_has_the_same_motions[3]"
+   ]
+  },
+  {
+   "id": "GR3",
+   "what": "a round with no room in the repository is begun anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        if why is None and used + size > room:",
+     "new": "        if False and used + size > room:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_when_the_repository_has_no_room_every_fighter_has_the_same_motions"
+   ],
+   "expect_failed": [
+    "test_when_the_repository_has_no_room_every_fighter_has_the_same_motions"
+   ]
+  },
+  {
+   "id": "GR4",
+   "what": "a clip an earlier attempt paid for is counted again against the money",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "[Decimal('0') if paid(j) else usd(j) for j in group]",
+     "new": "[usd(j) for j in group]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_is_already_paid_takes_no_money_from_the_rounds"
+   ],
+   "expect_failed": [
+    "test_what_is_already_paid_takes_no_money_from_the_rounds"
+   ]
+  },
+  {
+   "id": "GR5",
+   "what": "the opponent of a fighting game gets the short set of an enemy",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        return R.fight_motions() if kind in R.GENRES[genre]['kinds'] else ()",
+     "new": "        return R.fight_motions() if kind == 'hero' else MOTIONS.get(kind or '', ())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_opponent_and_a_boss_get_exactly_the_players_set_and_other_games_keep_theirs"
+   ],
+   "expect_failed": [
+    "test_an_opponent_and_a_boss_get_exactly_the_players_set_and_other_games_keep_theirs"
+   ]
+  },
+  {
+   "id": "GR6",
+   "what": "any number of motions is taken in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if count not in SETS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number"
+   ],
+   "expect_failed": [
+    "test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number"
+   ]
+  },
+  {
+   "id": "GR7",
+   "what": "ten motions are bought before the owner answered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "FIGHT_SET = 7 ",
+     "new": "FIGHT_SET = 10 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number"
+   ],
+   "expect_failed": [
+    "test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number"
+   ]
+  },
+  {
+   "id": "GR8",
+   "what": "a phrase after \"not\" counts as a request for a fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        if any(not _negated(t, m.start()) and (rx",
+     "new": "        if any((rx"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[I don't want a fighting game]"
+   ],
+   "expect_failed": [
+    "test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[I don't want a fighting game]"
+   ]
+  },
+  {
+   "id": "GR9",
+   "what": "a clip still in the queue when the time ends is reported as sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if genre == 'fight':                                   # what is still",
+     "new": "        if False:                                              # what is still"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_when_the_time_ends_the_fighters_are_at_most_one_motion_apart_and_what_was_not_sent_says_so"
+   ],
+   "expect_failed": [
+    "test_when_the_time_ends_the_fighters_are_at_most_one_motion_apart_and_what_was_not_sent_says_so"
+   ]
+  },
+  {
+   "id": "GR10",
+   "what": "fewer than eight fighters are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if have < need:",
+     "new": "    if False and have < need:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model[few-this answer has 5]"
+   ],
+   "expect_failed": [
+    "test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model[few-this answer has 5]"
+   ]
+  },
+  {
+   "id": "GR11",
+   "what": "a fighting game without the choosing screen is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if not re.search(r'\\.\\s*roster\\s*\\(', code or ''):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model[no-screen-opens on the kit's choosing screen: call g.roster(]"
+   ],
+   "expect_failed": [
+    "test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model[no-screen-opens on the kit's choosing screen: call g.roster(]"
+   ]
+  },
+  {
+   "id": "GR12",
+   "what": "a fighter with another name, who would not be on the screen, is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if wrong:",
+     "new": "    if False and wrong:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model[dragon-not ['dragon']]"
+   ],
+   "expect_failed": [
+    "test_an_answer_with_fewer_fighters_without_the_screen_or_with_another_name_goes_back_to_the_model[dragon-not ['dragon']]"
+   ]
+  },
+  {
+   "id": "GR13",
+   "what": "an account without Google video is told to make a roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if getattr(state.art_plan, 'video', None) is None or not R.is_fight(state.request):",
+     "new": "    if not R.is_fight(state.request):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_account_without_video_is_not_a_roster_build"
+   ],
+   "expect_failed": [
+    "test_an_account_without_video_is_not_a_roster_build"
+   ]
+  },
+  {
+   "id": "GR14",
+   "what": "every game of the owner becomes a fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if getattr(state.art_plan, 'video', None) is None or not R.is_fight(state.request):",
+     "new": "    if getattr(state.art_plan, 'video', None) is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_another_game_and_another_account_are_untouched[a space courier game-studio]"
+   ],
+   "expect_failed": [
+    "test_another_game_and_another_account_are_untouched[a space courier game-studio]"
+   ]
+  },
+  {
+   "id": "GR15",
+   "what": "the page of a fighting game does not carry the choosing screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        (ROSTER_BLOCK if video.get('roster') else '') +",
+     "new": "        '' +"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_build_of_a_fighting_game_draws_eight_fighters_and_carries_the_choosing_screen"
+   ],
+   "expect_failed": [
+    "test_a_build_of_a_fighting_game_draws_eight_fighters_and_carries_the_choosing_screen"
+   ]
+  },
+  {
+   "id": "GR16",
+   "what": "an edit rebuilds the page without the roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    fighters = R.on_screen(doc.get('roles'), drawn) if (doc.get('video') or {}).get('genre') == 'fight' else {}",
+     "new": "    fighters = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_repair_and_an_edit_buy_no_motion_again_and_the_page_is_rebuilt_from_the_repository"
+   ],
+   "expect_failed": [
+    "test_a_repair_and_an_edit_buy_no_motion_again_and_the_page_is_rebuilt_from_the_repository"
+   ]
+  },
+  {
+   "id": "GR17",
+   "what": "the customer of the photo is not counted among the fighters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    least, most = (n - (1 if hero_given else 0) for n in _bounds(count))",
+     "new": "    least, most = _bounds(count)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_customer_on_the_photo_is_one_of_the_eight"
+   ],
+   "expect_failed": [
+    "test_the_customer_on_the_photo_is_one_of_the_eight"
+   ]
+  },
+  {
+   "id": "GR18",
+   "what": "the note tells the model about motions nobody buys",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    states = ' | '.join(f'\"{m}\"' for m in motions)",
+     "new": "    states = ' | '.join(f'\"{m}\"' for m in CORE + MORE)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_note_for_the_model_names_only_the_motions_that_are_bought"
+   ],
+   "expect_failed": [
+    "test_the_note_for_the_model_names_only_the_motions_that_are_bought"
+   ]
+  },
+  {
+   "id": "GR19",
+   "what": "the missing motions of a fighter are not in the summary the customer reads",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if not short:\n        return ''",
+     "new": "    if True:\n        return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_refused_strike_leaves_one_fighter_without_it_with_the_reason_and_nothing_in_its_place"
+   ],
+   "expect_failed": [
+    "test_a_refused_strike_leaves_one_fighter_without_it_with_the_reason_and_nothing_in_its_place"
+   ]
+  },
+  {
+   "id": "GR20",
+   "what": "the edge of the green key is cut one unit off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    soft = np.array([round(255 * min(1.0, max(0.0, 1 - (d - 36) / 70))) for d in range(256)], dtype=np.int16)",
+     "new": "    soft = np.array([int(255 * min(1.0, max(0.0, 1 - (d - 36) / 70))) for d in range(256)], dtype=np.int16)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_key_of_the_green_is_the_same_to_the_last_bit"
+   ],
+   "expect_failed": [
+    "test_the_key_of_the_green_is_the_same_to_the_last_bit"
+   ]
+  },
+  {
+   "id": "GR21",
+   "what": "every strip of every fighter is loaded with the page",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (ROSTER && ROSTER[r]) { motionImgs[r][m] = { im: null, d: d, kept: false }; return; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_the_keyboard_moves_over_all_eight_and_space_starts_the_fight_and_only_two_fighters_are_held"
+   ],
+   "expect_failed": [
+    "test_the_keyboard_moves_over_all_eight_and_space_starts_the_fight_and_only_two_fighters_are_held"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR22",
+   "what": "a beaten fighter keeps its strips in memory",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (!ROSTER || frozen) return; var held2",
+     "new": "      if (true) return; var held2"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_the_keyboard_moves_over_all_eight_and_space_starts_the_fight_and_only_two_fighters_are_held"
+   ],
+   "expect_failed": [
+    "test_the_keyboard_moves_over_all_eight_and_space_starts_the_fight_and_only_two_fighters_are_held"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR23",
+   "what": "a tap on a card does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "L.cards.forEach(function (c, i) { if (inside(P, c)) {",
+     "new": "L.cards.forEach(function (c, i) { if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_a_finger_on_a_phone_picks_a_card_and_the_button_starts"
+   ],
+   "expect_failed": [
+    "test_a_finger_on_a_phone_picks_a_card_and_the_button_starts"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR24",
+   "what": "the big button does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "if (inside(P, L.button)) pressed = true;",
+     "new": "if (inside(P, L.button)) pressed = false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_a_finger_on_a_phone_picks_a_card_and_the_button_starts"
+   ],
+   "expect_failed": [
+    "test_a_finger_on_a_phone_picks_a_card_and_the_button_starts"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR25",
+   "what": "a second tap on the card does not start",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "if (i === at && t > 0.3) pressed = true; else go(i);",
+     "new": "go(i);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_a_second_tap_on_the_same_card_starts_too"
+   ],
+   "expect_failed": [
+    "test_a_second_tap_on_the_same_card_starts_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR26",
+   "what": "the player meets himself on the ladder",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "ladder = men.filter(function (f) { return f !== me; });",
+     "new": "ladder = men.slice(0, men.length - 1);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheLadder::test_every_other_fighter_once_the_last_one_is_the_champion_and_the_win_comes_after_him"
+   ],
+   "expect_failed": [
+    "test_every_other_fighter_once_the_last_one_is_the_champion_and_the_win_comes_after_him"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR27",
+   "what": "the videos of earlier arenas stay in memory",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (ROSTER && liveWanted !== i) Object",
+     "new": "      if (false && liveWanted !== i) Object"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheLadder::test_only_the_arena_of_the_fight_holds_its_video"
+   ],
+   "expect_failed": [
+    "test_only_the_arena_of_the_fight_holds_its_video"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR28",
+   "what": "a strip that does not come holds the fight for the whole wait",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return !!im && im.complete; }); }",
+     "new": "return ready(im); }); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_a_strip_that_does_not_load_does_not_hold_the_fight"
+   ],
+   "expect_failed": [
+    "test_a_strip_that_does_not_load_does_not_hold_the_fight"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR29",
+   "what": "a fighter left out of the list is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "    if (missing.length) k.fail",
+     "new": "    if (false) k.fail"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_a_list_that_leaves_a_fighter_out_is_refused_by_name"
+   ],
+   "expect_failed": [
+    "test_a_list_that_leaves_a_fighter_out_is_refused_by_name"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR30",
+   "what": "a fighting game that never shows the choosing screen runs",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (ROSTER && g.steps === 30 &&",
+     "new": "      if (false && g.steps === 30 &&"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_a_game_that_never_shows_the_screen_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_game_that_never_shows_the_screen_is_refused"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR31",
+   "what": "the cartoon of the customer is not drawn when its strips are missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (!im && role === 'hero' && !spriteImgs.hero && heroImg) {",
+     "new": "if (false && role === 'hero' && !spriteImgs.hero && heroImg) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_the_customer_of_the_photo_stands_on_the_screen_and_fights_with_the_picture_of_g_hero"
+   ],
+   "expect_failed": [
+    "test_the_customer_of_the_photo_stands_on_the_screen_and_fights_with_the_picture_of_g_hero"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR32",
+   "what": "the choosing screen does not say what is played, so the check of every build refuses the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": " g.play = { x: 0, y: g.safe.top, w: g.W, h: g.H - g.safe.top - g.safe.bottom };",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_the_probe_of_every_build_finds_nothing_in_a_game_written_as_the_note_says"
+   ],
+   "expect_failed": [
+    "test_the_probe_of_every_build_finds_nothing_in_a_game_written_as_the_note_says"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR33",
+   "what": "the words of the screen are English in every language",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "var W = WORDS[g.lang]",
+     "new": "var W = WORDS.en"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_the_screen_speaks_hebrew"
+   ],
+   "expect_failed": [
+    "test_the_screen_speaks_hebrew"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR34",
+   "what": "the number the customer wrote does not decide",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return (ROSTER_MIN, ROSTER_MAX) if count is None else (min(count, ROSTER_MAX),) * 2",
+     "new": "    return (ROSTER_MIN, ROSTER_MAX)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_four_asked_are_exactly_four[4-True]"
+   ],
+   "expect_failed": [
+    "test_four_asked_are_exactly_four[4-True]"
+   ]
+  },
+  {
+   "id": "GR35",
+   "what": "the number the customer wrote is not enforced on the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "'count': decided['fighters']} if",
+     "new": "'count': None} if"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_an_account_without_video_is_not_a_roster_build",
+    "tests/test_game_roster.py::test_the_number_the_model_proved_is_enforced"
+   ],
+   "expect_failed": [
+    "test_an_account_without_video_is_not_a_roster_build",
+    "test_the_number_the_model_proved_is_enforced"
+   ]
+  },
+  {
+   "id": "GR36",
+   "what": "one hero with nobody to choose becomes a roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if _ONE.search(t) and",
+     "new": "    if False and"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_one_hero_with_nobody_to_choose_stays_the_game_it_was[a fighting game with one hero]"
+   ],
+   "expect_failed": [
+    "test_one_hero_with_nobody_to_choose_stays_the_game_it_was[a fighting game with one hero]"
+   ]
+  },
+  {
+   "id": "GR37",
+   "what": "a refused strike is bought again without the owner having chosen it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "AFTER_REFUSAL = 'stand'",
+     "new": "AFTER_REFUSAL = 'again'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_by_default_a_refused_strike_is_not_asked_again_and_has_no_stand_in"
+   ],
+   "expect_failed": [
+    "test_by_default_a_refused_strike_is_not_asked_again_and_has_no_stand_in"
+   ]
+  },
+  {
+   "id": "GR38",
+   "what": "a refused strike is asked again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": " == 'again' and (key, extra) not in again:",
+     "new": " == 'again' and len(futures) < 70:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[False-6]"
+   ],
+   "expect_failed": [
+    "test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[False-6]"
+   ]
+  },
+  {
+   "id": "GR39",
+   "what": "the second try carries the name of the first, so the paid and refused clip comes back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "*(('again',) if (role, motion) in again else ())",
+     "new": "*()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[True-7]"
+   ],
+   "expect_failed": [
+    "test_with_again_the_strike_is_bought_once_more_as_a_new_clip_and_never_a_third_time[True-7]"
+   ]
+  },
+  {
+   "id": "GR40",
+   "what": "the other strike is not put in the place of the refused one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if rule != 'other-strike':",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_with_other_strike_the_page_plays_the_strike_he_has_and_the_report_still_says_what_is_missing"
+   ],
+   "expect_failed": [
+    "test_with_other_strike_the_page_plays_the_strike_he_has_and_the_report_still_says_what_is_missing"
+   ]
+  },
+  {
+   "id": "GR41",
+   "what": "a build of a fighting game counts on another ceiling than the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "chars_limit=_repo_chars(state))",
+     "new": "chars_limit=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_ceiling_a_build_counts_on_is_the_owners"
+   ],
+   "expect_failed": [
+    "test_the_ceiling_a_build_counts_on_is_the_owners"
+   ]
+  },
+  {
+   "id": "GR42",
+   "what": "after a stop the clips still in the queue are said to have been asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if genre == 'fight':                                   # what is still",
+     "new": "        if genre == 'fight' and not halted:                    # what is still"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_stop_in_the_middle_leaves_the_fighters_equal_and_the_next_round_buys_only_what_is_missing"
+   ],
+   "expect_failed": [
+    "test_a_stop_in_the_middle_leaves_the_fighters_equal_and_the_next_round_buys_only_what_is_missing"
+   ]
+  },
+  {
+   "id": "GR43",
+   "what": "with the video time used up a fighting game buys new clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if collect or until - time.monotonic() < floor:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_and_nothing_new_is_sent"
+   ],
+   "expect_failed": [
+    "test_after_a_restart_with_the_video_time_used_up_what_was_paid_is_collected_and_nothing_new_is_sent"
+   ]
+  },
+  {
+   "id": "GR44",
+   "what": "the loops are reported in the order they came back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    rep['live'].sort(key=lambda x: x['stage'])",
+     "new": "    None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_loops_are_reported_by_stage_whichever_came_back_first"
+   ],
+   "expect_failed": [
+    "test_the_loops_are_reported_by_stage_whichever_came_back_first"
+   ]
+  },
+  {
+   "id": "GR45",
+   "what": "a request without a choice of character becomes a roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if chosen and all(chosen):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[fighting game without character selection]"
+   ],
+   "expect_failed": [
+    "test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[fighting game without character selection]"
+   ]
+  },
+  {
+   "id": "GR46",
+   "what": "the two fighters of a duel are taken for the whole roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "for _m, n in _counts(t)} - {0, 1, 2}",
+     "new": "for _m, n in _counts(t)} - {0, 1}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[two fighters face off; a fighting game with 8 fighters-8]"
+   ],
+   "expect_failed": [
+    "test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[two fighters face off; a fighting game with 8 fighters-8]"
+   ]
+  },
+  {
+   "id": "GR47",
+   "what": "the number beside \"to choose from\" does not come first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if n is not None:\n        return n\n    found",
+     "new": "    if False:\n        return n\n    found"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[2 fighters to choose from-2]"
+   ],
+   "expect_failed": [
+    "test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[2 fighters to choose from-2]"
+   ]
+  },
+  {
+   "id": "GR48",
+   "what": "a number of a team is the whole roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": " and not _AT_ONCE.search(_clause(t, m.start()))]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[a team of 3 fighters-None]",
+    "tests/test_game_roster.py::test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[5 fighters in a row-None]"
+   ],
+   "expect_failed": [
+    "test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[5 fighters in a row-None]",
+    "test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[a team of 3 fighters-None]"
+   ]
+  },
+  {
+   "id": "GR49",
+   "what": "words the customer never wrote count as proof",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    places = _quoted(t, quote)",
+     "new": "    places = _quoted(t, quote) or [(len(t) - 5, len(t))]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[invented-words]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[invented-words]"
+   ]
+  },
+  {
+   "id": "GR50",
+   "what": "the model declines a roster with a quote of the fighting game itself",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        return all(_negated(t, x) for x in said)",
+     "new": "        return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[owner-declined]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[declined-against-the-words]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[declined-against-the-words]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[owner-declined]"
+   ]
+  },
+  {
+   "id": "GR51",
+   "what": "a number that is not in its own quote is enforced",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "any(n == v and at <=",
+     "new": "any(at <="
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[number-not-in-the-quote]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[number-not-in-the-quote]"
+   ]
+  },
+  {
+   "id": "GR52",
+   "what": "the model's reading of the request is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        state.fight_choice = _read_fight(state, data)",
+     "new": "        state.fight_choice = R.choice(_req(state, state.request))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_the_model_says_is_another_game_is_built_as_that_game"
+   ],
+   "expect_failed": [
+    "test_a_request_the_model_says_is_another_game_is_built_as_that_game"
+   ]
+  },
+  {
+   "id": "GR53",
+   "what": "a request the model calls another game still gets the clips of a fight",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "genre=GM.genre_of(state.request or '', fight=_fight(state) is not None),",
+     "new": "genre=GM.genre_of(state.request or ''),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_the_model_says_is_another_game_is_built_as_that_game"
+   ],
+   "expect_failed": [
+    "test_a_request_the_model_says_is_another_game_is_built_as_that_game"
+   ]
+  },
+  {
+   "id": "GR54",
+   "what": "the customer is not told that twenty fighters became twelve",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "if asked is not None and asked > R.ROSTER_MAX else []",
+     "new": "if False else []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_twenty_asked_are_twelve_and_the_customer_reads_it[no-answer]"
+   ],
+   "expect_failed": [
+    "test_twenty_asked_are_twelve_and_the_customer_reads_it[no-answer]"
+   ]
+  },
+  {
+   "id": "GR55",
+   "what": "the lines for the customer do not reach the build's evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if self.last_behavior and lines:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_twenty_asked_are_twelve_and_the_customer_reads_it[no-answer]"
+   ],
+   "expect_failed": [
+    "test_twenty_asked_are_twelve_and_the_customer_reads_it[no-answer]"
+   ]
+  },
+  {
+   "id": "GR56",
+   "what": "the ready message does not show the lines of the game",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "Array.isArray(last.customer_lines) ?",
+     "new": "false ?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_twenty_asked_are_twelve_and_the_customer_reads_it[no-answer]"
+   ],
+   "expect_failed": [
+    "test_twenty_asked_are_twelve_and_the_customer_reads_it[no-answer]"
+   ]
+  },
+  {
+   "id": "GR57",
+   "what": "a late picture is not asked again before the clips are bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        if waiting:  ",
+     "new": "        if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_late_picture_is_asked_once_more_and_then_the_game_is_whole"
+   ],
+   "expect_failed": [
+    "test_a_late_picture_is_asked_once_more_and_then_the_game_is_whole"
+   ]
+  },
+  {
+   "id": "GR58",
+   "what": "a fighter without a picture is offered to the player",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    gone = [r for r in everybody if r not in pictured]",
+     "new": "    gone = []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_fighter_without_a_picture_cannot_be_chosen_and_the_reason_is_kept_and_said"
+   ],
+   "expect_failed": [
+    "test_a_fighter_without_a_picture_cannot_be_chosen_and_the_reason_is_kept_and_said"
+   ]
+  },
+  {
+   "id": "GR59",
+   "what": "the reason a fighter has no picture is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        if role in gone:  ",
+     "new": "        if False:  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_fighter_without_a_picture_cannot_be_chosen_and_the_reason_is_kept_and_said"
+   ],
+   "expect_failed": [
+    "test_a_fighter_without_a_picture_cannot_be_chosen_and_the_reason_is_kept_and_said"
+   ]
+  },
+  {
+   "id": "GR60",
+   "what": "a fighter without a picture is a card on the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "    men = men.filter(function (f) { return k.gone.indexOf(f.role) < 0; });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::WhatStopsAndWhatDoesNot::test_a_fighter_without_a_picture_is_no_card_and_no_opponent"
+   ],
+   "expect_failed": [
+    "test_a_fighter_without_a_picture_is_no_card_and_no_opponent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR61",
+   "what": "the customer is not told that a movement or a background is missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "choosing(art, lang)) + videos(art, lang, backgrounds)",
+     "new": "[])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-and-a-stage-a space courier game]"
+   ],
+   "expect_failed": [
+    "test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-and-a-stage-a space courier game]"
+   ]
+  },
+  {
+   "id": "GR62",
+   "what": "a still background is not counted because the build does not say what was to move",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "backgrounds=self.state.backgrounds_asked)",
+     "new": "backgrounds=())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-stages-a space courier game]"
+   ],
+   "expect_failed": [
+    "test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[two-stages-a space courier game]"
+   ]
+  },
+  {
+   "id": "GR63",
+   "what": "a game with every video has a line about missing ones",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "if gone else []) +",
+     "new": "if True else []) +"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[nothing-a space courier game]"
+   ],
+   "expect_failed": [
+    "test_what_a_game_misses_of_its_videos_is_in_the_message_the_customer_reads[nothing-a space courier game]"
+   ]
+  },
+  {
+   "id": "GR64",
+   "what": "the model drops the number the customer wrote",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    n = answer.get('fighters')",
+     "new": "    n = answer.get('fighters')\n    if n is None:\n        return dict(by_words, fighters=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[twenty-and-null]",
+    "tests/test_game_roster.py::test_four_asked_and_a_model_that_says_null_are_four",
+    "tests/test_game_roster.py::test_twenty_asked_are_twelve_and_the_customer_reads_it[null]"
+   ],
+   "expect_failed": [
+    "test_four_asked_and_a_model_that_says_null_are_four",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[twenty-and-null]",
+    "test_twenty_asked_are_twelve_and_the_customer_reads_it[null]"
+   ]
+  },
+  {
+   "id": "GR65",
+   "what": "a number of stages or of players is taken for the fighters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if number is None and type(n) is int and n >= 2 and any(n == v and at <= m.start() and m.end() <= to for m, v in _counts(t) for at, to in places):",
+     "new": "    if type(n) is int and n >= 2 and places and str(n) in quote:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[stages]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[players]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[players-alone]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[players-alone]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[players]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[stages]"
+   ]
+  },
+  {
+   "id": "GR66",
+   "what": "a piece of a number is taken for a number",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "any(n == v and at <= m.start() and m.end() <= to for m, v in _counts(t) for at, to in places)",
+     "new": "any(n == v for m, v in _counts(quote))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[part-of-a-number]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[part-of-a-number]"
+   ]
+  },
+  {
+   "id": "GR67",
+   "what": "any wish of the customer is taken for another game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return not strict and any(",
+     "new": "    return any("
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[only-a-wish]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[only-a-wish]"
+   ]
+  },
+  {
+   "id": "GR68",
+   "what": "a plain other game cannot be told",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return not strict and any(",
+     "new": "    return False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[gardens]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[gardens]"
+   ]
+  },
+  {
+   "id": "GR69",
+   "what": "a kind of game the customer refuses is taken for the game asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if any(m.start() <= _first_asked(t) and not _negated(t, m.start()) for",
+     "new": "    if any(m.start() <= _first_asked(t) for"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[race-no-puzzle]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[race-no-puzzle]"
+   ]
+  },
+  {
+   "id": "GR70",
+   "what": "another game named after the fighting game takes the roster away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    if any(m.start() <= _first_asked(t) and not _negated(t, m.start()) for",
+     "new": "    if any(not _negated(t, m.start()) for"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[bonus-game]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[race-too]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[like-a-name]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[bonus-game]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[like-a-name]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[race-too]"
+   ]
+  },
+  {
+   "id": "GR71",
+   "what": "to like fighting games is to ask for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "|\\bfighting game\\b|",
+     "new": "|\\bfighting games?\\b|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[likes-fighting-games]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[likes-fighting-games]"
+   ]
+  },
+  {
+   "id": "GR72",
+   "what": "a fighting game named with its fighters is not a request for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "if _COUNT.search(t, _start(t, m.start()), _end(t, m.end())))",
+     "new": "if False)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[name-and-count]"
+   ]
+  },
+  {
+   "id": "GR73",
+   "what": "the name of a fighting game alone is a request for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "if _COUNT.search(t, _start(t, m.start()), _end(t, m.end())))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[loved-as-a-kid]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[loved-as-a-kid]"
+   ]
+  },
+  {
+   "id": "GR74",
+   "what": "a word of another game that is not said of the game takes the roster away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "_OTHER_GAME = re.compile(",
+     "new": "_OTHER_GAME = re.compile(_KIND[1] + '|' + "
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ]
+  },
+  {
+   "id": "GR75",
+   "what": "a fighting game in space is a space game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "(?:(?!fight)\\w+ )?games?",
+     "new": "(?:\\w+ )?games?"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[space-fighting]"
+   ]
+  },
+  {
+   "id": "GR76",
+   "what": "the name of a fighting game hides that another game is asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "        return True                                               # \"a trivia",
+     "new": "        return not any(rx.search(t, a, b) for rx in (_FIGHT, _WEAK))   # \"a trivia"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[trivia]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[trivia-en]",
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[memory]",
+    "tests/test_game_roster.py::test_a_trivia_game_about_a_fighting_game_is_built_after_one_call"
+   ],
+   "expect_failed": [
+    "test_a_trivia_game_about_a_fighting_game_is_built_after_one_call",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[memory]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[trivia-en]",
+    "test_the_models_reading_counts_only_with_the_customers_own_words[trivia]"
+   ]
+  },
+  {
+   "id": "GR77",
+   "what": "a \"not\" anywhere before refuses the fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return start if at - start <= REACH else",
+     "new": "    return start if True else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_not_that_stands_far_away_says_nothing_about_the_fighting_game"
+   ],
+   "expect_failed": [
+    "test_a_not_that_stands_far_away_says_nothing_about_the_fighting_game"
+   ]
+  },
+  {
+   "id": "GR78",
+   "what": "a long request is read again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "@lru_cache(maxsize=8)\ndef _ends",
+     "new": "def _ends"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_long_request_is_read_in_a_moment[choose]"
+   ],
+   "expect_failed": [
+    "test_a_long_request_is_read_in_a_moment[choose]"
+   ]
+  },
+  {
+   "id": "GR79",
+   "what": "a quote is read without the rest of its sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    a, b = _start(t, at), _end(t, to)",
+     "new": "    a, b = at, to"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_the_models_reading_counts_only_with_the_customers_own_words[cut-quote]"
+   ],
+   "expect_failed": [
+    "test_the_models_reading_counts_only_with_the_customers_own_words[cut-quote]"
+   ]
+  },
+  {
+   "id": "GR80",
+   "what": "the corrected answer drops the roster to get through",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        return got if got['roster'] else R.choice(text)\n",
+     "new": "        return got\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_corrected_answer_cannot_drop_the_roster_to_get_through"
+   ],
+   "expect_failed": [
+    "test_a_corrected_answer_cannot_drop_the_roster_to_get_through"
+   ]
+  },
+  {
+   "id": "GR81",
+   "what": "a line break no longer ends a sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return re.sub(r' ?\\n[ \\n]*', '\\n', t).strip()",
+     "new": "    return re.sub(r' ?\\n[ \\n]*', ' ', t).strip()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[line-break]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[line-break]"
+   ]
+  },
+  {
+   "id": "GR82",
+   "what": "no experience is no fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "|\\b(?=(?:and|so) (?:i|we) (?:want|need|would)\\b)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[I have no experience and I want a fighting game]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[I have no experience and I want a fighting game]"
+   ]
+  },
+  {
+   "id": "GR83",
+   "what": "no experience is no fighting game, in Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "|(?<!\\w)(?=ו?(?:אני|אנחנו) (?:רוצ|צריכ?|מבקש|מחפש))|",
+     "new": "|"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[no-experience]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[no-experience]"
+   ]
+  },
+  {
+   "id": "GR84",
+   "what": "a level that is not chosen is taken for a fighter that is not chosen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return [m for m in _CHOOSE.finditer(t) if ",
+     "new": "    return [m for m in _CHOOSE.finditer(t) if True or "
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[no-level]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[no-level]"
+   ]
+  },
+  {
+   "id": "GR85",
+   "what": "a battle game with characters to choose from is not a fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    fighters = 'לוחמ' in t or fighters_asked(t) is not None or bool(chosen)",
+     "new": "    fighters = 'לוחמ' in t"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[battle-choice]",
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[battle-player]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[battle-choice]",
+    "test_a_request_for_a_fighting_game_is_one[battle-player]"
+   ]
+  },
+  {
+   "id": "GR86",
+   "what": "a battle game without any fighter is a fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "((_FIGHT_WITH,) if fighters else ())",
+     "new": "(_FIGHT_WITH,)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[battle-nobody]"
+   ],
+   "expect_failed": [
+    "test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[battle-nobody]"
+   ]
+  },
+  {
+   "id": "GR87",
+   "what": "a battle of tanks is a fighting game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": " and not _ELSE.search(t, at, people.start())",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[battle-tanks]"
+   ],
+   "expect_failed": [
+    "test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told_before[battle-tanks]"
+   ]
+  },
+  {
+   "id": "GR88",
+   "what": "the words of the customer are written in a file served with the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " for k, v in state.fight_choice.items() if k != 'quote'}",
+     "new": " for k, v in state.fight_choice.items()}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_the_model_says_is_another_game_is_built_as_that_game"
+   ],
+   "expect_failed": [
+    "test_a_request_the_model_says_is_another_game_is_built_as_that_game"
+   ]
+  },
+  {
+   "id": "GR89",
+   "what": "a background nobody was asked for is said to be missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "backgrounds=self.state.backgrounds_asked)",
+     "new": "backgrounds=self.state.backgrounds)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_background_named_after_the_last_video_step_is_not_said_to_be_missing"
+   ],
+   "expect_failed": [
+    "test_a_background_named_after_the_last_video_step_is_not_said_to_be_missing"
+   ]
+  },
+  {
+   "id": "GR90",
+   "what": "a \"without\" swallows the number that follows a \"with\"",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    return _negated(t[:at] if not (w := _WITHOUT_WITH.search(t, _start(t, at), at)) else ' ' * w.end() + t[w.end():at], at)",
+     "new": "    return _negated(t, at)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[fighting game with no blood with 4 fighters-4]"
+   ],
+   "expect_failed": [
+    "test_a_number_is_exact_only_when_it_is_clearly_the_number_to_choose_from[fighting game with no blood with 4 fighters-4]"
+   ]
+  },
+  {
+   "id": "GR91",
+   "what": "a second answer that says another game is refused like the first, and the build fails",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if got['roster'] and state.fight_denied and _said_roster(data) is False:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[adventure]",
+    "tests/test_game_roster.py::test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[rpg]"
+   ],
+   "expect_failed": [
+    "test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[adventure]",
+    "test_two_answers_in_a_row_that_say_another_game_build_that_game_and_the_customer_reads_it[rpg]"
+   ]
+  },
+  {
+   "id": "GR92",
+   "what": "one answer that says another game is enough without any proof",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if got['roster'] and state.fight_denied and _said_roster(data) is False:",
+     "new": "    if got['roster'] and _said_roster(data) is False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ],
+   "expect_failed": [
+    "test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ]
+  },
+  {
+   "id": "GR93",
+   "what": "two answers that say another game drop a roster an earlier answer confirmed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if state.fight_said:\n        return got if got['roster'] else R.choice(text)\n",
+     "new": "    if state.fight_said and not state.fight_denied:\n        return got if got['roster'] else R.choice(text)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ],
+   "expect_failed": [
+    "test_one_answer_between_two_that_says_nothing_starts_the_count_again"
+   ]
+  },
+  {
+   "id": "GR94",
+   "what": "the customer is not told that the model turned the choosing screen off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "if art.roster else choosing(art, lang)) +",
+     "new": "if art.roster else []) +"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[wrong]",
+    "tests/test_game_roster.py::test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[right]"
+   ],
+   "expect_failed": [
+    "test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[right]",
+    "test_every_time_the_model_turns_the_choosing_screen_off_the_customer_reads_it[wrong]"
+   ]
+  },
+  {
+   "id": "GR95",
+   "what": "what is asked instead of another game is refused with it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    t = _INSTEAD.sub(r'\\1,', t)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_request_for_a_fighting_game_is_one[instead]"
+   ],
+   "expect_failed": [
+    "test_a_request_for_a_fighting_game_is_one[instead]"
+   ]
+  },
+  {
+   "id": "GR96",
+   "what": "CONTINUE: the model may call a game that continues another game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None ",
+     "new": "    state.fight_choice = None "
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_another_game_the_model_told_apart_stays_another_game",
+    "tests/test_continue_game_roster.py::test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues"
+   ],
+   "expect_failed": [
+    "test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues",
+    "test_another_game_the_model_told_apart_stays_another_game"
+   ]
+  },
+  {
+   "id": "GR97",
+   "what": "CONTINUE: a game made before there was a roster is asked for one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " or ({'roster': False, 'fighters': None, 'basis': 'continued'} if 'video' in report and (rows or not refused) else None)",
+     "new": " or None"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues"
+   ],
+   "expect_failed": [
+    "test_a_game_made_before_there_was_a_roster_gets_none_when_it_continues"
+   ]
+  },
+  {
+   "id": "GR98",
+   "what": "CONTINUE: a refused first answer closes the question",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " and (rows or not refused) else None)",
+     "new": " else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_first_answer_that_was_refused_leaves_the_question_open"
+   ],
+   "expect_failed": [
+    "test_a_first_answer_that_was_refused_leaves_the_question_open"
+   ]
+  },
+  {
+   "id": "GR99",
+   "what": "CONTINUE: the game read back is not a game with a roster",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        art.roster = bool(choice and choice['roster'])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_fighting_game_read_back_is_the_same_game"
+   ],
+   "expect_failed": [
+    "test_a_fighting_game_read_back_is_the_same_game"
+   ]
+  },
+  {
+   "id": "GR100",
+   "what": "CONTINUE: a background that is missing is not said when no round runs",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "else None          # the quote is only in the evidence of the first build\n    state.backgrounds_asked = list(state.backgrounds)\n",
+     "new": "else None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_the_lines_the_customer_reads_are_the_same_when_no_round_runs"
+   ],
+   "expect_failed": [
+    "test_the_lines_the_customer_reads_are_the_same_when_no_round_runs"
+   ]
+  },
+  {
+   "id": "GR101",
+   "what": "CONTINUE: the strike played in the place of a refused one is taken for a clip of the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": " if x['path'] == MOTION_PATH.format(role=role, motion=m)}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_strike_that_was_refused_for_good_is_not_asked_again_and_its_stand_in_is_not_a_clip"
+   ],
+   "expect_failed": [
+    "test_a_strike_that_was_refused_for_good_is_not_asked_again_and_its_stand_in_is_not_a_clip"
+   ]
+  },
+  {
+   "id": "GR102",
+   "what": "CONTINUE: the pictures of the fighters are asked under the new build and paid twice",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=sprites, progress=state.progress, time_left=state.time_left)",
+     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=sprites, progress=state.progress, time_left=state.time_left)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_from_the_plan_the_model_writes_again_and_the_same_fighters_cost_nothing"
+   ],
+   "expect_failed": [
+    "test_from_the_plan_the_model_writes_again_and_the_same_fighters_cost_nothing"
+   ]
+  },
+  {
+   "id": "GR103",
+   "what": "CONTINUE: a fighter whose picture is asked once more is asked under the new build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.run_sprites(state.art_plan, state.art, build_id=state.picture_build_id, sprites=waiting, progress=state.progress, time_left=state.time_left)",
+     "new": "GA.run_sprites(state.art_plan, state.art, build_id=state.build_id, sprites=waiting, progress=state.progress, time_left=state.time_left)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_game_roster.py::test_a_late_fighter_that_was_paid_for_is_read_back_by_the_second_try"
+   ],
+   "expect_failed": [
+    "test_a_late_fighter_that_was_paid_for_is_read_back_by_the_second_try"
+   ]
+  },
+  {
+   "id": "GR104",
+   "what": "a long brief stops the build of a fighting game before its first picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "store=None, key='', room=GAME_ENGLISH_CHARS)",
+     "new": "store=None, key='')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_a_long_hebrew_brief_is_a_whole_fighting_game_and_every_request_opens_with_its_shortened_line"
+   ],
+   "expect_failed": [
+    "test_a_long_hebrew_brief_is_a_whole_fighting_game_and_every_request_opens_with_its_shortened_line"
+   ]
+  },
+  {
+   "id": "GR105",
+   "what": "a name that is too long stops the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/roster.js",
+     "old": "name: short(f.name.trim()) }; });",
+     "new": "name: f.name.trim().length > NAME_MAX ? k.fail('g.roster: the name') : f.name.trim() }; });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster_browser.py::TheChoosingScreen::test_a_name_that_is_too_long_is_cut_on_its_card_and_the_game_runs"
+   ],
+   "expect_failed": [
+    "test_a_name_that_is_too_long_is_cut_on_its_card_and_the_game_runs"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GR106",
+   "what": "clips that were paid are thrown away when less than nothing is left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "cost > max(Decimal('0'), money):",
+     "new": "cost > money:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_roster.py::test_clips_that_were_paid_are_collected_when_the_money_left_is_below_zero"
+   ],
+   "expect_failed": [
+    "test_clips_that_were_paid_are_collected_when_the_money_left_is_below_zero"
+   ]
+  }
+ ]
+}

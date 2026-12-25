@@ -88,6 +88,18 @@ SCHEDULE_WORDS = (
     'cron', 'recurring job*', 'background job*', 'scheduled job*', 'scheduled task*', 'daily digest', 'weekly digest',
     'reminder*', 'follow-up*', 'recurring', 'every day at', 'every morning at', 'every week on', 'nightly',
     'תזכורת', 'תזכורות', 'להזכיר', 'יזכיר', 'תזמון', 'מתוזמן', 'מתוזמנת', 'מתוזמנות', 'משימה מתוזמנת',
+    # 2026-12-24, only ADDED (everything main ordered scheduled work for, the head does too): the other forms of the same words, and the
+    # phrases with what is scheduled, so that the blocked answer quotes them whole ("משימות מתוזמנות", not "מתוזמנות").
+    # "תזמון מכות מדויק" in a fighting game still orders scheduled work: three attempts to read game timing out of the words each dropped real
+    # requests without a word (reviews of #946). The customer removes it with one sentence or one button (capability_dismissal), and the
+    # automatic reading is left to the model-led intake.
+    'תזמונים', 'מתוזמנים',
+    'משימות מתוזמנות', 'עבודה מתוזמנת', 'עבודות מתוזמנות', 'הודעה מתוזמנת', 'הודעות מתוזמנות', 'התראה מתוזמנת', 'התראות מתוזמנות',
+    'פוסט מתוזמן', 'פוסטים מתוזמנים', 'שליחה מתוזמנת', 'מייל מתוזמן', 'מיילים מתוזמנים', 'דוח מתוזמן', 'דוחות מתוזמנים',
+    'גיבוי מתוזמן', 'גיבויים מתוזמנים', 'סריקה מתוזמנת', 'סריקות מתוזמנות', 'פרסום מתוזמן', 'תזמון משימות', 'תזמון המשימות',
+    'תזמון הודעות', 'תזמון ההודעות', 'תזמון פוסטים', 'תזמון הפוסטים', 'תזמון שליחה', 'תזמון השליחה', 'תזמון מיילים',
+    'תזמון המיילים', 'תזמון דוחות', 'תזמון הדוחות', 'תזמון תזכורות', 'תזמון התזכורות', 'תזמון פרסום', 'תזמון הפרסום',
+    'תזמון גיבויים', 'תזמון הגיבויים',
     'שליחה אוטומטית', 'דוח יומי', 'דוח שבועי', 'סיכום יומי', 'סיכום שבועי', 'כל יום בשעה', 'כל בוקר בשעה',
     'פעם ביום לשלוח', 'פעם בשבוע לשלוח',
 )
@@ -127,3 +139,18 @@ PERSONAL_DATA_COLLECT = (
     r'(?:(?:טלפון|נייד|מייל|אימייל|כתובת|phone|e-?mail|address)(?:ים)?\s+(?:של|of)\s+'
     r'(?:ה?לקוחות|ה?משתמשים|ה?נרשמים|ה?מטופלים|ה?תלמידים|ה?חברים|customers|users|members|patients|students))'
 )
+
+
+def _bare(found: str, words) -> str:
+    """The matched text without the Hebrew letters attached in front of it ("ותזכורת" -> "תזכורת"), so it can be quoted back."""
+    flat = ' '.join(found.split())
+    for w in sorted((w for w in words if not w.endswith('*')), key=len, reverse=True):
+        if flat.endswith(w):
+            return w
+    return flat
+
+
+def schedule_words(text: str) -> list[str]:
+    """The words of `text` that ask for scheduled work (SCHEDULE_WORDS), in the order they stand, each once and without attached prefix
+    letters. No word is ever left out for what stands near it."""
+    return list(dict.fromkeys(_bare(m.group(0), SCHEDULE_WORDS) for m in _compiled(SCHEDULE_WORDS).finditer(text or '')))

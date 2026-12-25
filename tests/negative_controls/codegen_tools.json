@@ -1057,6 +1057,125 @@
    "expect_failed": [
     "test_a_look_the_limit_refuses_is_said_to_the_writer"
    ]
+  },
+  {
+   "id": "CT63",
+   "what": "a request is cut to the build's budget and not to the stage's limit",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "remaining = self._call_policy().external_budget_usd",
+     "new": "remaining = self.policy.external_budget_usd"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::EveryLimitStopsLoudlyAndKeepsTheBest::test_a_request_that_does_not_fit_the_limit_is_cut_to_what_fits_it"
+   ],
+   "expect_failed": [
+    "test_a_request_that_does_not_fit_the_limit_is_cut_to_what_fits_it"
+   ]
+  },
+  {
+   "id": "CT64",
+   "what": "a use that could not be written is not listed",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        self.errors.append({'stage': stage, 'round': rounds, 'error': f'the use",
+     "new": "        ({'stage': stage, 'round': rounds, 'error': f'the use"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AWorkerThatDiesDoesNotRenewTheLimits::test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "CT65",
+   "what": "without the flag a failed checkpoint writes a use",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        if not used:\n            return\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AWorkerThatDiesDoesNotRenewTheLimits::test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "CT66",
+   "what": "the evidence of the build keeps the use of the older checkpoint",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "                self.last = self.last and {**self.last, 'codegen_tools': used}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AWorkerThatDiesDoesNotRenewTheLimits::test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_a_use_that_cannot_be_written_either_is_listed_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "CT67",
+   "what": "the stage does not know the spec it keeps",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        session.spec = spec\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWriterRunsAndFixes::test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0"
+   ],
+   "expect_failed": [
+    "test_it_reads_the_failure_fixes_it_and_the_gates_pass_in_round_0"
+   ]
+  },
+  {
+   "id": "CT68",
+   "what": "a product past the size limit is given to the tools",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        why = self.too_large()\n",
+     "new": "        why = ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::AProductTooLargeToEdit::test_no_step_is_paid_for_when_every_edit_would_be_refused"
+   ],
+   "expect_failed": [
+    "test_no_step_is_paid_for_when_every_edit_would_be_refused"
+   ]
+  },
+  {
+   "id": "CT69",
+   "what": "the use inside a save point that cannot be continued from is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "(row[1] or {}).get('codegen_tools') or manual.get('codegen_tools')",
+     "new": "manual.get('codegen_tools')"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_save_point.py::ALostWorkerOfAContinuedBuild::test_what_its_lost_worker_used_of_the_tools_is_read_from_either_place"
+   ],
+   "expect_failed": [
+    "test_what_its_lost_worker_used_of_the_tools_is_read_from_either_place"
+   ]
   }
  ]
 }

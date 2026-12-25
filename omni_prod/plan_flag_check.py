@@ -4,6 +4,8 @@ An unknown value (the old '1' included) ends every build by name, other customer
 which nobody can read, so this runs in the new image with the new environment BEFORE the workers are drained
 (.github/workflows/deploy-worker.yml): the deploy stops and the old workers keep serving. The reader is the build's own,
 feature_flags.plan_driven. The value itself is never printed.
+
+OMNI_CODEGEN_TOOLS (pricing.codegen_tools) is read here too, for the same reason: every build reads it before it knows the account.
 """
 from __future__ import annotations
 
@@ -12,15 +14,17 @@ import sys
 
 def main() -> int:
     from .feature_flags import plan_driven
-    from .pricing import OWNER_ACCOUNT_ID
-    try:
-        on = plan_driven(OWNER_ACCOUNT_ID)
-    except ValueError:                            # its text quotes the value, which came from a secret
-        print("::error title=plan flag::OMNI_PLAN_DRIVEN is neither 'off' nor 'owner': every build would fail. Correct or remove "
-              'it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
-        return 1
-    print('::notice title=plan flag::PASS OMNI_PLAN_DRIVEN is ' + ("owner: the plan drives the owner's builds" if on else 'off'))
-    return 0
+    from .pricing import OWNER_ACCOUNT_ID, codegen_tools
+    said, refused = [], []
+    for title, name, read, on in (('plan flag', 'OMNI_PLAN_DRIVEN', plan_driven, "the plan drives the owner's builds"),
+                                  ('code tools flag', 'OMNI_CODEGEN_TOOLS', codegen_tools, "the owner's code writer gets its tools")):
+        try:
+            said.append(f'::notice title={title}::PASS {name} is ' + (f'owner: {on}' if read(OWNER_ACCOUNT_ID) else 'off'))
+        except ValueError:                        # its text quotes the value, which came from a secret
+            refused.append(f"::error title={title}::{name} is neither 'off' nor 'owner': every build would fail. Correct or remove "
+                           'it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
+    print('\n'.join(refused or said))
+    return 1 if refused else 0
 
 
 if __name__ == '__main__':

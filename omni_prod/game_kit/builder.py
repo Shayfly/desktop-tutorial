@@ -318,8 +318,22 @@ class GameRepairer:
     def __init__(self, gateway, state: GameState):
         self.gateway, self.state = gateway, state
 
+    def restore(self, repository: dict) -> None:
+        """A build that continues: the model's own definition (version 1) read back from the stored version. Its theme is not stored, so with an art source
+        the pictures already made are read by their keys, whatever words asked for them (ProviderImageSource.reuse_stored): none is paid for twice."""
+        if self.state.definition is not None:
+            return
+        try:
+            full = json.loads(repository[DEFINITION_FILE])
+            self.state.definition = builder_validate({**{k: v for k, v in full.items() if k not in ('art', 'polish')}, 'schema': SCHEMA})
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:      # InvalidGame is a ValueError
+            _LOG.warning('GAME_STATE_NOT_RESTORED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
+            return
+        if self.state.art_source is not None:
+            self.state.art_source.reuse_stored = True
+
     def can_repair(self) -> bool:
-        """False in a build that continues after its worker died: the game's definition was in that worker's memory."""
+        """False when there is no definition to repair: a build that continues, from a version whose definition could not be read back (restore)."""
         return self.state.definition is not None
 
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
@@ -333,7 +347,7 @@ class GameRepairer:
         # the request hash, and a new theme made every role's idempotency key 'reused for a different request', so a repair
         # round dropped all the paid art to procedural (review of #751, S1). Procedural art keeps main's behaviour.
         if self.state.art_source is not None:
-            theme = self.state.theme
+            theme = self.state.theme or theme      # '' only after restore(): the stored version does not name its theme
         return _patch(self.state, defn, theme or self.state.theme)
 
 

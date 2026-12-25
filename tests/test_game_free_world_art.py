@@ -244,26 +244,27 @@ def test_a_google_that_drew_nothing_and_charged_nothing_is_asked_once_more_on_th
     assert p.submits == 2
 
 
-def test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_never_sent_twice_on_the_real_connector_errors():
+def test_an_unknown_outcome_and_a_picture_that_is_not_transparent_are_asked_once_more_and_never_a_third_time(monkeypatch):
+    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0.0)
     from omni_prod.providers.google_image import GoogleImageNotTransparent, GoogleImageRefused
     for exc in (GoogleImageRefused('Google image request failed (HTTP 503); whether it was charged is unknown', definite=False).as_capability_error(),
                 GoogleImageNotTransparent('Google answered a transparent request of m with an image that is not transparent (image/png: x)').as_capability_error()):
-        p = GoogleSays(exc, exc)
-        with pytest.raises(type(exc)):
+        p = GoogleSays(exc, exc, exc)
+        with pytest.raises(GA.ArtError, match='after one retry'):
             ask_with(p)
-        assert p.submits == 1
+        assert p.submits == 2
 
 
 # ---- the loud stop of a sprite that failed, in the generate step and in a repair round (the review of #876, S2) -------------------------------------------------
 def test_a_sprite_google_could_not_draw_stops_the_generate_step_after_the_model_answered():
-    t = Transport(fail_on={GA.STAGES + 2})                                              # the 'rock' request: 5 backgrounds, the pilot, then the rock
+    t = Transport(fail_on={GA.STAGES + 2, GA.STAGES + 3})                               # the 'rock' request and its one new ask: 5 backgrounds, the pilot, then the rock twice
     with pytest.raises(B.GameArtFailed) as stopped:
         built(t)
     assert stopped.value.roles == ['rock'] and 'nothing was drawn in code instead' in str(stopped.value)
 
 
 def test_a_sprite_google_could_not_draw_stops_a_repair_round_too():
-    t = Transport(fail_on={GA.STAGES + 3})                                              # round 1 asked 5 backgrounds, pilot and rock: the next request is the new 'bat'
+    t = Transport(fail_on={GA.STAGES + 3, GA.STAGES + 4})                               # round 1 asked 5 backgrounds, pilot and rock: the next two requests are the new 'bat'
     s, gw, _ = built(t)
     gw.answers = [answer(sprites_=SPRITES + [{'role': 'bat', 'kind': 'enemy', 'look': 'a small bat'}])]
     with pytest.raises(B.GameArtFailed) as stopped:

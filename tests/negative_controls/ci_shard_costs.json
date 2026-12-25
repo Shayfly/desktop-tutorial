@@ -38,6 +38,7 @@
     "tests/test_shard_cost_table.py"
    ],
    "expect_failed": [
+    "test_by_size_the_same_files_are_far_less_balanced_which_is_what_the_table_fixes",
     "test_the_slowest_shard_is_within_fifteen_percent_of_the_mean_on_the_real_files",
     "test_a_new_file_is_placed_once_at_the_size_weight_and_never_dropped",
     "test_a_new_file_is_weighed_at_the_median_seconds_per_byte_not_the_first_or_the_mean"

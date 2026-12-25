@@ -185,6 +185,7 @@
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[down]",
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[empty]",
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[http400]",
+    "test_the_customers_words_are_masked_however_the_provider_hands_them_back[upper]",
     "test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew[refusal]"
    ]
   },

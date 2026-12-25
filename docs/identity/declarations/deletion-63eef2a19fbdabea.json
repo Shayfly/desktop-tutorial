@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_poses.py",
+ "deleted_sha256": "7042ec0040a8614e9e4c25d9e431c749059361d758ad840cddcba930b2a45822",
+ "reason": "Expected counts follow the one new ask (it takes a slot of the cap) and the characters-first order of the requests.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}
