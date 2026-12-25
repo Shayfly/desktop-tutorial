@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_clips.json",
+ "deleted_sha256": "682861c9a3c88f4b4789308b7fb9f9ec1a949ed5f5e1027ef72a4765512ba1fe",
+ "reason": "GCL5 retargeted to the changed line. The control still drops the room of left-out clips.",
+ "pr": "961",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}
