@@ -82,15 +82,18 @@
    "mutations": [
     {
      "file": "omni_prod/modification_engine.py",
-     "old": "        repository = move_creative_records(repository)     # once, before anything is checked or repaired\n",
-     "new": ""
+     "old": "        current = move_creative_records(repository)     # once, before anything is checked or repaired\n",
+     "new": "        current = repository\n"
     }
    ],
    "targets": [
     "tests/test_creative_records_change.py"
    ],
    "expect_failed": [
-    "test_a_readme_change_passes_with_no_repair_round_and_moves_only_the_records"
+    "test_a_free_repair_that_changes_nothing_is_still_failed_and_runs_on_the_moved_site",
+    "test_a_readme_change_passes_with_no_repair_round_and_moves_only_the_records",
+    "test_a_screenshot_fix_starts_from_the_moved_site",
+    "test_the_record_of_the_change_names_what_the_platform_moved"
    ]
   },
   {
@@ -125,6 +128,40 @@
    ],
    "expect_failed": [
     "test_a_file_of_the_persons_own_is_never_overwritten"
+   ]
+  },
+  {
+   "id": "CRA8",
+   "what": "the move is not named in the record of the change",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "            **({'platform_moved': dict(self.platform_moved)} if self.platform_moved else {}),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_creative_records_change.py"
+   ],
+   "expect_failed": [
+    "test_the_record_of_the_change_names_what_the_platform_moved"
+   ]
+  },
+  {
+   "id": "CRA9",
+   "what": "only a change request gets the moved site",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        outcome = self._propose(spec=spec, repository=current, followup=followup,",
+     "new": "        outcome = self._propose(spec=spec, repository=(current if followup == 'change the readme' else repository), followup=followup,"
+    }
+   ],
+   "targets": [
+    "tests/test_creative_records_change.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_starts_from_the_moved_site"
    ]
   }
  ]

@@ -11,6 +11,7 @@ from pathlib import Path
 from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
 from omni_prod.media_pipeline import CREATIVE_README, CreativeDirector, move_creative_records
 from omni_prod.modification_engine import CandidateModificationEngine
+from omni_prod import shot_fix as SF
 from omni_prod.repository_patch import FilePatch
 from omni_prod.site_content import render as R
 from test_m4_modification_engine import _spec
@@ -54,13 +55,16 @@ class ReadmeOnly:
 
 
 class Classifier:
+    def __init__(self, category):
+        self.category = category
+
     def classify(self, *, spec, followup):
         from omni_prod.change_policy import ChangeAssessment
-        return ChangeAssessment('change_request', 'a change', (), True)
+        return ChangeAssessment(self.category, 'a change', (), self.category == 'change_request')
 
 
-def engine():
-    one = CandidateModificationEngine(classifier=Classifier(), repairer=NoRepair(), executor=SiteTests(), evolver=ReadmeOnly(),
+def engine(category='change_request'):
+    one = CandidateModificationEngine(classifier=Classifier(category), repairer=NoRepair(), executor=SiteTests(), evolver=ReadmeOnly(),
                                       quality_fn=None, security_fn=None, rights_engine=None)
     one._evaluate_gates = lambda **kw: _Gates(kw['report'].passed)
     return one
@@ -70,10 +74,29 @@ class _Gates:
     def __init__(self, passed):
         self.passed, self.blocking_gate, self.detail = passed, None, None
 
+    def to_dict(self):
+        return {'passed': self.passed}
+
 
 class AChangeOfAStoredSite(unittest.TestCase):
-    def change(self, repository):
-        return engine().propose(spec=_spec(), repository=repository, followup='change the readme')
+    def change(self, repository, category='change_request', followup='change the readme'):
+        return engine(category).propose(spec=_spec(), repository=repository, followup=followup)
+
+    def test_the_record_of_the_change_names_what_the_platform_moved(self):
+        outcome = self.change(stored(fixed_repository()))
+        self.assertEqual(outcome.to_evidence_dict()['platform_moved'], dict(zip(OLD, NEW)))
+        self.assertNotIn('platform_moved', self.change({**fixed_repository(), **records()}).to_evidence_dict())
+
+    def test_a_free_repair_that_changes_nothing_is_still_failed_and_runs_on_the_moved_site(self):
+        outcome = self.change(stored(fixed_repository()), category='missing_requirement')
+        self.assertTrue(outcome.report.passed, outcome.report.failures)
+        self.assertEqual(outcome.status, 'failed')
+        self.assertFalse(set(OLD) & set(outcome.candidate_repository))
+
+    def test_a_screenshot_fix_starts_from_the_moved_site(self):
+        outcome = self.change(stored(fixed_repository()), followup=SF.REF_MARK + '\nprj:' + '0' * 64)
+        self.assertEqual(outcome.kind, 'shot_fix')
+        self.assertFalse(set(OLD) & set(outcome.candidate_repository))
 
     def test_a_readme_change_passes_with_no_repair_round_and_moves_only_the_records(self):
         for name, files in sites().items():
