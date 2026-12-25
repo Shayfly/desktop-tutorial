@@ -669,6 +669,14 @@ function inParts() {
       console.log(`::error title=phone chat::${bad} of ${PARTS} parts failed; ran ${ran[0]}/${wanted[0]} checks and ${ran[1]}/${wanted[1]} faults`);
       process.exit(1);
     }
+    // the totals alone let work done twice hide work not done: every check on each device and every fault, by name, once
+    const all = [...Object.keys(CHECKS).flatMap(name => [`check ${name}/phone`, `check ${name}/computer`]), ...FAULTS.map(f => `fault ${f.id}`)];
+    const did = results.flatMap(r => [...r.out.matchAll(/^part did: (.+)$/gm)].map(m => m[1]));
+    const wrong = [...new Set([...all, ...did])].map(unit => [unit, did.filter(d => d === unit).length]).filter(([unit, n]) => n !== 1 || !all.includes(unit));
+    if (wrong.length) {
+      console.log(`::error title=phone chat::every check and fault must run exactly once: ${wrong.map(([unit, n]) => `${unit} ran ${n} times`).join('; ')}`);
+      process.exit(1);
+    }
     console.log(`::notice title=phone chat::${wanted[0] / 2} checks hold on the phone and the computer; ${ran[1]}/${wanted[1]} faults caught, in ${PARTS} parts`);
     process.exit(0);
   });
@@ -690,6 +698,7 @@ function inParts() {
       await page.context().close();
       if (problem) failures.push(`${name} (${phone ? 'phone' : 'computer'}): ${problem}`);
       didChecks += 1;
+      if (PART !== null) console.log(`part did: check ${name}/${phone ? 'phone' : 'computer'}`);
     }
     for (const f of FAULTS) {
       if (!myFaults.has(f.id)) continue;
@@ -699,6 +708,7 @@ function inParts() {
       if (!problem) failures.push(`fault ${f.id} was NOT caught by "${f.check}"`);
       else console.log(`::notice title=phone chat fault::${f.id}: caught (${problem.slice(0, 90)})`);
       didFaults += 1;
+      if (PART !== null) console.log(`part did: fault ${f.id}`);
     }
   } finally { await browser.close(); }
   if (failures.length) { for (const f of failures) console.log(`::error title=phone chat::${f}`); process.exit(1); }
