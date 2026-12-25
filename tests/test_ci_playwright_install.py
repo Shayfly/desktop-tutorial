@@ -33,6 +33,10 @@ class PlaywrightInstallTests(unittest.TestCase):
         self.assertIn(version, cache['with']['key'])
         self.assertLess(self.steps.index(cache), self.steps.index(self.step(lambda s: 'playwright install' in s.get('run', ''))))
 
+    def test_the_browser_tests_fit_the_job_after_the_install(self):
+        inst = self.step(lambda s: 'playwright install' in s.get('run', ''))
+        self.assertLessEqual(inst['timeout-minutes'] + 6, self.job['timeout-minutes'])
+
     def test_browser_tests_still_run_after_install(self):
         runs = [s.get('run', '') for s in self.steps]
         self.assertIn('node tests/customer_flow_browser.cjs', runs)
@@ -77,32 +81,40 @@ class EveryInstallUsesTheOneScript(unittest.TestCase):
 # What the stalled install looked like: a parent the timeout ended, and a child in a session of its own that kept the lock.
 STALLED = """#!/usr/bin/env bash
 echo run >> "$T/runs"
-[ "$(wc -l < "$T/runs")" -gt "${STALLS:-1}" ] && { flock -n "$T/lock" true && echo free >> "$T/lock_seen" || echo held >> "$T/lock_seen"; exit "${THEN:-0}"; }
-setsid bash -c '%s exec 9> "$T/lock"; flock 9; echo $$ > "$T/holder"; while :; do sleep 0.2; done' &
-wait
+[ "$(wc -l < "$T/runs")" -gt "${STALLS:-1}" ] && { flock -n "$T/lock" true && echo free >> "$T/lock_seen" || echo held >> "$T/lock_seen"; exit 0; }
+setsid bash -c '%s exec 9> "$T/lock"; flock 9; echo $$ > "$T/holder"; while :; do sleep 0.2 9>&-; done' &
+%s
 """
 
 
 class AStalledAttemptDoesNotLockOutTheRetries(unittest.TestCase):
     """#449 (run 44259745208) and, on 2026-12-25, rtl-verify of #949 and #951 (jobs 159881962422, 159849229320): attempt 1 passed its bound
     on a stalled apt mirror, its apt-get lived on and held /var/lib/dpkg/lock-frontend, and attempts 2 and 3 waited for that lock until
-    their own bounds. The real script runs here with a real lock and real processes; only `sudo` is a stand-in (it notes each call, sends
-    the apt settings to a file and does not run dpkg)."""
+    their own bounds. The real script runs here with a real lock and real processes. Two stand-ins: `sudo` notes each call, sends the apt
+    settings to a file and runs the rest without root; `dpkg` notes each call and answers --audit from a file."""
 
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.dir = pathlib.Path(d.name)
-        self.write('sudo', """#!/usr/bin/env bash
-echo "$*" >> "$T/sudo"
-case "$1" in tee) cat > "$T/apt.conf";; timeout) exit 0;; *) exec "$@";; esac
+        (self.dir / 'bin').mkdir()      # apart from the notes: a script must never append to itself
+        self.write('bin/sudo', """#!/usr/bin/env bash
+echo "$*" >> "$T/calls"
+case "$1" in tee) cat > "$T/apt.conf";; kill) [ -n "${NO_KILL:-}" ] || exec "$@";; *) exec "$@";; esac
 """)
-        self.addCleanup(self.end_the_holder)
+        self.write('bin/dpkg', """#!/bin/bash
+case "$1" in
+  --audit) cat "$T/audit" 2>/dev/null; exit 0;;
+  --configure) echo configure >> "$T/dpkg_calls";;
+  --unpack) sleep "$2"; echo unpacked >> "$T/dpkg_calls";;
+esac
+""")
+        self.addCleanup(self.end_what_is_left)
 
-    def end_the_holder(self):
-        if (self.dir / 'holder').exists():
+    def end_what_is_left(self):
+        for pid in self.lines('holder') + self.lines('parent'):
             try:
-                os.kill(int((self.dir / 'holder').read_text()), signal.SIGKILL)
+                os.kill(int(pid), signal.SIGKILL)
             except ProcessLookupError:
                 pass
 
@@ -112,49 +124,74 @@ case "$1" in tee) cat > "$T/apt.conf";; timeout) exit 0;; *) exec "$@";; esac
 
     def run_script(self, *args, **env):
         started = time.monotonic()
-        r = subprocess.run(['bash', str(SCRIPT), *args], capture_output=True, text=True, timeout=90,
-                           env={**os.environ, 'PATH': f'{self.dir}:{os.environ["PATH"]}', 'T': str(self.dir), **env})
+        with open(self.dir / 'out', 'w+', encoding='utf-8') as out:      # a file: a process that outlives the script must not hold a pipe open
+            r = subprocess.run(['bash', str(SCRIPT), *args], stdout=out, stderr=subprocess.STDOUT, timeout=90,
+                               env={**os.environ, 'PATH': f'{self.dir}/bin:{os.environ["PATH"]}', 'T': str(self.dir), 'CI_INSTALL_PAUSE': '0', **env})
+            out.seek(0)
+            r.stdout = out.read()
         r.seconds = time.monotonic() - started
         return r
+
+    def stalled(self, bound, then='echo $$ > "$T/parent"; wait', child='', **env):
+        self.write('install', STALLED % (child, then))
+        return self.run_script(bound, 'the tests cannot run', str(self.dir / 'install'), **env)
 
     def lines(self, name):
         return (self.dir / name).read_text().split('\n')[:-1] if (self.dir / name).exists() else []
 
     def test_the_retry_after_a_stall_finds_the_lock_free(self):
-        self.write('install', STALLED % '')
-        r = self.run_script('2', 'the tests cannot run', str(self.dir / 'install'))
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.stalled('2')
+        self.assertEqual(r.returncode, 0, r.stdout)
         self.assertIn('attempt 1 passed its 2 s bound', r.stdout)
         self.assertIn('ok on attempt 2', r.stdout)
         self.assertEqual(self.lines('lock_seen'), ['free'])
-        calls = self.lines('sudo')
-        self.assertTrue(any(c.startswith('kill -s TERM ') for c in calls), calls)     # apt-get is root's process on a runner
-        self.assertIn('timeout 10 dpkg --configure -a', calls)     # a half-installed package is finished before the retry
+        self.assertTrue(any(c.startswith('kill -s TERM ') for c in self.lines('calls')))     # apt-get is root's process on a runner
 
     def test_a_child_that_ignores_term_is_killed(self):
-        self.write('install', STALLED % 'trap "" TERM;')
-        r = self.run_script('2', 'the tests cannot run', str(self.dir / 'install'))
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        r = self.stalled('2', child='trap "" TERM;')
+        self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.lines('lock_seen'), ['free'])
 
+    def test_a_child_left_by_an_install_that_failed_is_ended_too(self):
+        r = self.stalled('30', then='sleep 2; exit 7')
+        self.assertIn('attempt 1 exited 7', r.stdout)
+        self.assertEqual((r.returncode, self.lines('lock_seen')), (0, ['free']), r.stdout)
+
+    def test_a_process_that_cannot_be_ended_stops_the_step_loudly(self):
+        r = self.stalled('1', NO_KILL='1')
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('a process it left could not be ended; the tests cannot run', r.stdout)
+        self.assertEqual(len(self.lines('runs')), 1)      # no retry against a lock that is still held
+
     def test_three_stalls_fail_loudly_inside_the_time_the_step_leaves(self):
-        self.write('install', STALLED % 'trap "" TERM;')
-        r = self.run_script('1', 'the tests cannot run', str(self.dir / 'install'), STALLS='9')
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        r = self.stalled('1', child='trap "" TERM;', STALLS='9')
+        self.assertEqual(r.returncode, 1, r.stdout)
         self.assertEqual(len(self.lines('runs')), 3)
         self.assertIn('::error title=playwright install::failed 3 times; the tests cannot run', r.stdout)
         self.assertLess(r.seconds, 3 * 1 + 50)
         self.assertEqual(subprocess.run(['flock', '-n', str(self.dir / 'lock'), 'true']).returncode, 0)   # nothing is left behind
 
+    def test_a_dpkg_that_is_unpacking_when_the_bound_passes_may_finish(self):
+        r = self.run_script('1', 'the tests cannot run', 'bash', '-c', 'echo run >> "$T/runs"; dpkg --unpack 4; true')
+        self.assertEqual((r.returncode, len(self.lines('runs')), self.lines('dpkg_calls')), (0, 1, ['unpacked']), r.stdout)
+
     def test_an_install_that_fails_is_tried_three_times_and_is_not_a_success(self):
         r = self.run_script('9', 'the tests cannot run', 'bash', '-c', 'echo run >> "$T/runs"; exit 7')
-        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertEqual(r.returncode, 1, r.stdout)
         self.assertEqual(len(self.lines('runs')), 3)
         self.assertIn('attempt 3 exited 7', r.stdout)
+        self.assertEqual(self.lines('dpkg_calls'), ['configure'] * 2)     # an unfinished dpkg is finished before EVERY retry
 
-    def test_an_install_that_works_runs_once(self):
+    def test_an_install_that_leaves_a_broken_package_is_not_a_success(self):
+        r = self.run_script('9', 'the tests cannot run', 'bash', '-c', 'echo run >> "$T/runs"; echo "libx must be reinstalled" > "$T/audit"')
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn('attempt 1 left a broken package', r.stdout)
+        self.assertIn('libx must be reinstalled', r.stdout)
+
+    def test_a_package_that_was_broken_before_does_not_fail_the_install(self):
+        (self.dir / 'audit').write_text('old trouble of the image\n')
         r = self.run_script('9', 'the tests cannot run', 'bash', '-c', 'echo run >> "$T/runs"')
-        self.assertEqual((r.returncode, len(self.lines('runs'))), (0, 1), r.stdout + r.stderr)
+        self.assertEqual((r.returncode, len(self.lines('runs'))), (0, 1), r.stdout)
 
     def test_apt_waits_for_a_lock_of_others_inside_one_attempt_and_drops_a_silent_connection(self):
         self.run_script('100', 'the tests cannot run', 'true')
@@ -162,7 +199,7 @@ case "$1" in tee) cat > "$T/apt.conf";; timeout) exit 0;; *) exec "$@";; esac
         self.assertIn('DPkg::Lock::Timeout "90";', conf)     # below the 100 s bound: apt names the lock itself
         self.assertIn('Acquire::http::Timeout "20";', conf)
         self.assertIn('Acquire::Retries "3";', conf)
-        self.assertIn('tee /etc/apt/apt.conf.d/90-ci-install', self.lines('sudo'))
+        self.assertIn('tee /etc/apt/apt.conf.d/90-ci-install', self.lines('calls'))
 
     def test_wrong_arguments_are_an_error(self):
         for args in ((), ('160', 'x'), ('0', 'x', 'true'), ('abc', 'x', 'true')):

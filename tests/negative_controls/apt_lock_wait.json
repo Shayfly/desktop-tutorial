@@ -45,8 +45,8 @@
    "mutations": [
     {
      "file": "scripts/ci_install_chromium.sh",
-     "old": "lock_wait=$((bound * 9 / 10))",
-     "new": "lock_wait=$((bound * 4))"
+     "old": "$((bound * 9 / 10))",
+     "new": "$((bound * 4))"
     }
    ],
    "targets": [
@@ -62,8 +62,8 @@
    "mutations": [
     {
      "file": "scripts/ci_install_chromium.sh",
-     "old": "    if ! end_tree \"$child\"; then",
-     "new": "    if ! sudo kill -s TERM \"$child\"; then"
+     "old": "  if ! end_all $child $seen; then",
+     "new": "  if ! sudo kill -s TERM \"$child\"; then"
     }
    ],
    "targets": [
@@ -113,15 +113,15 @@
    "mutations": [
     {
      "file": "scripts/ci_install_chromium.sh",
-     "old": "sudo timeout 10 dpkg --configure -a",
+     "old": "sudo timeout -k 2 20 dpkg --configure -a",
      "new": "true"
     }
    ],
    "targets": [
-    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_the_retry_after_a_stall_finds_the_lock_free"
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_an_install_that_fails_is_tried_three_times_and_is_not_a_success"
    ],
    "expect_failed": [
-    "test_the_retry_after_a_stall_finds_the_lock_free"
+    "test_an_install_that_fails_is_tried_three_times_and_is_not_a_success"
    ]
   },
   {
@@ -130,8 +130,8 @@
    "mutations": [
     {
      "file": "scripts/ci_install_chromium.sh",
-     "old": "echo \"::error title=$title::failed 3 times; $consequence\"\nexit 1",
-     "new": "echo \"::error title=$title::failed 3 times; $consequence\"\nexit 0"
+     "old": "failed $attempt times; $consequence\"\nexit 1",
+     "new": "failed $attempt times; $consequence\"\nexit 0"
     }
    ],
    "targets": [
@@ -156,6 +156,91 @@
    ],
    "expect_failed": [
     "test_three_attempts_fit_the_step_and_the_step_fits_the_job"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the processes an attempt started are not followed while it runs: one whose parent has ended is never found",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "    seen=$(running $child $seen)      #",
+     "new": "    seen=$(running $child)      #"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_a_child_left_by_an_install_that_failed_is_ended_too"
+   ],
+   "expect_failed": [
+    "test_a_child_left_by_an_install_that_failed_is_ended_too"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a process that cannot be ended is ignored: the retries run against its lock",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "could not be ended; $consequence\"\n    exit 1",
+     "new": "could not be ended; $consequence\""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_a_process_that_cannot_be_ended_stops_the_step_loudly"
+   ],
+   "expect_failed": [
+    "test_a_process_that_cannot_be_ended_stops_the_step_loudly"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a dpkg that is unpacking is cut off at the bound",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "dpkg_wait=20 ",
+     "new": "dpkg_wait=0 "
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_a_dpkg_that_is_unpacking_when_the_bound_passes_may_finish"
+   ],
+   "expect_failed": [
+    "test_a_dpkg_that_is_unpacking_when_the_bound_passes_may_finish"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a package that was cut off half way is reported as installed",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "    elif [ \"$(dpkg --audit)\" != \"$broken_before\" ]; then",
+     "new": "    elif false; then"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_an_install_that_leaves_a_broken_package_is_not_a_success"
+   ],
+   "expect_failed": [
+    "test_an_install_that_leaves_a_broken_package_is_not_a_success"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the browser-tests job is too short for its tests after a slow install",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "    timeout-minutes: 20          # 2026-12-22: 16 -> 20 for tests/site_motion_browser.cjs",
+     "new": "    timeout-minutes: 10          # 2026-12-22: 16 -> 20 for tests/site_motion_browser.cjs"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::PlaywrightInstallTests::test_the_browser_tests_fit_the_job_after_the_install"
+   ],
+   "expect_failed": [
+    "test_the_browser_tests_fit_the_job_after_the_install"
    ]
   }
  ]
