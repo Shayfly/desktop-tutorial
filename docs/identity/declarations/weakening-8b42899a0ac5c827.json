@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_m4_acceptance.py",
+ "line_sha256": "febe772a5f37d10a40e843c8f9f89fc85ffed0491082a7ec503f474ae373a3ea",
+ "count": 1,
+ "reason": "only without the server packages (never in CI): there the first part already runs the whole suite by pytest, so the second would run all of it again",
+ "pr": "e16-acceptance-w-two-parts",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
