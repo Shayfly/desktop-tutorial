@@ -58,6 +58,12 @@ def parse_characters(raw) -> dict:
     return out
 
 
+def merge(old: dict, new: dict) -> dict:
+    """The characters after another answer of the model (a repair round). A character who was declared a person with moves stays that: its clips are bought under those names and the game may
+    already call them, so a later answer that drops or renames a move neither loses it nor buys it again."""
+    return {**old, **{role: old[role] if old.get(role, {}).get('moves') else rec for role, rec in new.items()}}
+
+
 def record(report: dict, role: str) -> dict | None:
     """What was declared about this role (the builder declares the cartoon of the customer's photo, 'hero', a person: it has no sprite entry of its own)."""
     return (report.get('characters') or {}).get(role)
@@ -109,6 +115,7 @@ def said(motion: str) -> str:
 
 
 _BUTTON = re.compile(r"""\bname\s*:\s*['"]action2?['"]""")
+_NOT_A_PRESS = ('idle', 'walk', 'run', 'win', 'hit', 'fall', 'get-up')      # motions no button of a player asks for: they do not make a button visible
 _PLAYS = re.compile(r"""['"](punch|kick|strike-a|strike-b|attack|special|action|jump|crouch)['"]""")
 
 
@@ -121,7 +128,7 @@ def slides(art) -> bool:
 def dead_button(art, code: str) -> bool:
     """The game has an action button and the player's character has no video of any action."""
     players = [r['role'] for r in art.report.get('roles') or () if r.get('kind') == 'hero'] + (['hero'] if art.hero else [])
-    return bool(_BUTTON.search(code or '')) and not any(m not in ('idle', 'walk', 'run', 'win') for r in players for m in art.motions.get(r, {}))
+    return bool(_BUTTON.search(code or '')) and not any(m not in _NOT_A_PRESS for r in players for m in art.motions.get(r, {}))
 
 
 def gaps(art, code: str) -> list:
@@ -148,6 +155,6 @@ def gaps(art, code: str) -> list:
     if _BUTTON.search(code or ''):
         if dead_button(art, code):
             out.append('the game has an action button and the player\'s character has no video of any action: a press shows NO movement')
-        elif not _PLAYS.search(code) and not any(f"'{n}'" in code or f'"{n}"' in code for n in move_names(art.report)):
+        elif not _PLAYS.search(_BUTTON.sub('', code)) and not any(f"'{n}'" in code or f'"{n}"' in code for n in move_names(art.report)):
             out.append('the game has an action button and its code never names an action motion (punch, kick, jump, ...): a press may show NO movement')
     return out

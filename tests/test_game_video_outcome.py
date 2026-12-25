@@ -45,7 +45,7 @@ def test_a_walk_the_limit_never_let_through_is_asked_again_later_and_said(monkey
     assert ('pilot', 'walk') not in art.video_done
     outcome = L.video_outcome(art)
     assert outcome['received'] == outcome['planned'] - 1
-    assert outcome['not_asked'] == [{'clip': 'pilot walk', 'reason': 'rate_limited: too many requests'}] and not outcome['failed']
+    assert outcome['failed'] == [{'clip': 'pilot walk', 'reason': 'rate_limited: too many requests'}] and not outcome['not_asked']          # it was asked: the limit refused it
     line = L.outcome_sentence(outcome)
     assert line.startswith('VIDEO OUTCOME:') and 'pilot walk: rate_limited' in line
     state = types.SimpleNamespace(art=art, backgrounds_asked=[], lang='he', video_said=None)

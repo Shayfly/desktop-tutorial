@@ -185,6 +185,11 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
             self.assertEqual(errors, [], (state, errors))
             self.assertGreater(seen.get(0, 0), 10, (state, seen))
 
+    def test_a_move_that_was_refused_or_dropped_is_drawn_standing(self):
+        seen, _, errors = run(page(game('dive'), art=self.ART), FILES, [IDLE])
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
     def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
         _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
         self.assertTrue(any('state must be idle, walk, jump or action' in e for e in errors), errors)

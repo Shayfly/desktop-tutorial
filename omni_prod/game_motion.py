@@ -839,9 +839,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             jobs.append(('motion', role, kinds.get(role), motion))
     if any(MV.is_person(rep, role) for role in sources):          # with people in the game, rounds: everybody's standing, walk and run before anybody's kick (a stable sort keeps hero, enemy, boss)
         jobs.sort(key=lambda j: MV.rank(j[3]))
-    for n, moving in enumerate(backgrounds or []):
-        if moving and n < len(art.stages):
-            jobs.append(('live', n, 'stage', moving))
+    live = [('live', n, 'stage', moving) for n, moving in enumerate(backgrounds or []) if moving and n < len(art.stages)]
+    at = len(jobs)
+    if any(MV.is_person(rep, role) for role in sources):          # a person has ten motions: the moving backgrounds come after standing, walk, run and the strikes, not after all of them
+        at = sum(MV.rank(j[3]) <= MV.rank('strike-b') for j in jobs)
+    jobs[at:at] = live
     fighters = R.GENRES[genre]['kinds'] if genre in R.GENRES else ()          # a fighter's standing is the first round of the fight, whoever plays them
     later = lambda j: j[0] == 'motion' and j[2] not in fighters and not MV.is_person(rep, j[1]) and ((j[2], j[3]) in LATER or (j[2] not in MOTIONS and MV.is_alive(rep, j[1])))          # noqa: E731
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
@@ -1015,7 +1017,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             art.video_done.add((key, extra) if what == 'motion' else ('stage', key))
         bucket_fail[:] = [x for x in bucket_fail if not all(x.get(k) == v for k, v in label.items())]          # one entry per clip, this round's; one that came back is no longer a failure
         if outcome != 'ok':
-            bucket_fail.append({**label, 'reason': value, 'asked': outcome not in ('skipped',), **({OPEN: True} if outcome in ('skipped', 'timeout') or free else {}), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
+            bucket_fail.append({**label, 'reason': value, 'asked': outcome != 'skipped' or value.startswith('rate_limited'), **({OPEN: True} if outcome in ('skipped', 'timeout') or free else {}), **({'problems': list(clip.problems)} if clip is not None and clip.problems else {})})
             if _after_refusal(art, what, key, extra, paid=clip is not None and outcome == 'failed') == 'again' and (key, extra) not in again:
                 again.add((key, extra))
                 f = pool.submit(one, job)
