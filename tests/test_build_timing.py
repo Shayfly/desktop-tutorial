@@ -16,7 +16,7 @@ import unittest
 from types import SimpleNamespace
 from unittest import mock
 
-from omni_prod import build_control, evidence_export, metrics, worker_tasks
+from omni_prod import build_control, evidence_export, metrics, product_review, worker_tasks
 from omni_prod.build_control import BuildCancelled, StageTimer
 from omni_prod.infrastructure_provisioner import InfrastructureProvisioningService, MemoryInfrastructureBindingRepository
 from omni_prod.product_architect import ProductArchitect
@@ -61,6 +61,13 @@ class TimedJobs(FakeJobs):
         self.clock.now += self.seconds[phase]      # the work of this phase
 
 
+def keep_the_workers_globals():
+    """The worker points product_review's quarantine lookup at its own jobs pool and leaves it there; a test that runs it
+    puts the lookup back, or a later test asks this file's fake pool (tests-shard 4 on 66680568: two tests of
+    test_gate_mutations_20261110 failed)."""
+    return mock.patch.object(product_review, '_QUARANTINE_HISTORY', None)
+
+
 def build(*, seconds=None, pool=None, contract=None, run=None, **harness):
     """One build through the real worker. Returns (the terminal write, the jobs double, the raised error or None)."""
     clock = Clock()
@@ -68,7 +75,8 @@ def build(*, seconds=None, pool=None, contract=None, run=None, **harness):
     h.jobs = TimedJobs(h.jobs.request, clock, pool or Pool(7.25),
                        seconds or {'PLANNING': 2, 'INFRASTRUCTURE': 3, 'ASSETS': 5, 'GENERATING': 60.5, 'VERIFYING': 4})
     real, raised = StageTimer, None
-    with mock.patch.object(build_control, 'StageTimer', lambda jobs, build_id: real(jobs, build_id, clock=clock)):
+    with keep_the_workers_globals(), \
+            mock.patch.object(build_control, 'StageTimer', lambda jobs, build_id: real(jobs, build_id, clock=clock)):
         try:
             h.run(**(run or {}))
         except Exception as exc:
@@ -204,7 +212,7 @@ class TimerNeverRaises(unittest.TestCase):
         h = ContractBuildHarness()
         claim = {'epoch': 1, 'checkpoint': None, 'recovery': {'decision': 'restart', 'recovery_attempt': 1},
                  'picture_build_id': 'bld_1'}
-        with mock.patch('omni_prod.build_checkpoint.read_claim', return_value=claim):
+        with keep_the_workers_globals(), mock.patch('omni_prod.build_checkpoint.read_claim', return_value=claim):
             with contextlib.suppress(Exception):          # the double pool stops the run later; the terminal write is what is read
                 h.run(attempt_pool=mock.MagicMock())
         self.assertTrue(h.final['evidence_json']['stage_timing']['partial'])

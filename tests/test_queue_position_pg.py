@@ -12,6 +12,14 @@ import os
 import pathlib
 import unittest
 import uuid
+from unittest import mock
+
+
+def keep_the_workers_globals():
+    """The worker leaves product_review's quarantine lookup pointing at its jobs pool; put it back after the run."""
+    from omni_prod import product_review
+    return mock.patch.object(product_review, '_QUARANTINE_HISTORY', None)
+
 
 DATABASE_URL = os.getenv('M4D2_DATABASE_URL', '').strip()
 RUNNING = ('bld_5b2e8f58bee941ed82af9525c6324c11', '2026-11-09T05:52:27.083Z')
@@ -115,7 +123,8 @@ class QueuePosition(unittest.TestCase):
         harness = ContractBuildHarness()
         harness.workspace.commit.return_value.id = None      # no project_versions row in this test
         harness.jobs = self.jobs
-        self.assertEqual(harness.run(), 'ready')
+        with keep_the_workers_globals():
+            self.assertEqual(harness.run(), 'ready')
         with self.pool.connection() as conn:
             stored = conn.execute("SELECT evidence_json->'stage_timing' FROM build_jobs WHERE id = 'bld_1'").fetchone()[0]
             conn.rollback()
@@ -146,7 +155,7 @@ class QueuePosition(unittest.TestCase):
         harness = ContractBuildHarness()
         harness.workspace.commit.return_value.id = None
         harness.jobs = self.jobs
-        with contextlib.suppress(RuntimeError):
+        with keep_the_workers_globals(), contextlib.suppress(RuntimeError):
             harness.run(**({'preflight': preflight} if preflight else {}))
         with self.pool.connection() as conn:
             return conn.execute("SELECT evidence_json->'stage_timing' FROM build_jobs WHERE id = 'bld_1'").fetchone()[0]

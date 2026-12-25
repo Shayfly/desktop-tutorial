@@ -519,6 +519,25 @@
    "expect_failed": [
     "test_a_continued_build_that_fails_in_preflight_is_stored_partial"
    ]
+  },
+  {
+   "id": "BT28",
+   "what": "a test build leaves the worker's quarantine lookup on its fake pool",
+   "mutations": [
+    {
+     "file": "tests/test_build_timing.py",
+     "old": "    return mock.patch.object(product_review, '_QUARANTINE_HISTORY', None)\n",
+     "new": "    return contextlib.nullcontext()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py",
+    "tests/test_gate_mutations_20261110.py"
+   ],
+   "expect_failed": [
+    "test_critical_quarantine_is_flagged_and_waste_is_measured",
+    "test_third_identical_static_finding_is_quarantined"
+   ]
   }
  ]
 }
