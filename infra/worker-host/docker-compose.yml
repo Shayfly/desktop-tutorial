@@ -89,6 +89,11 @@ services:
       # The owner 2026-12-14 (bld_590d9bc2): the build rescue for his account only. write-env.sh writes OMNI_BUILD_RESCUE=owner
       # unless WORKER_ENV sets it; unset on the host = the code default, off.
       OMNI_BUILD_RESCUE: ${OMNI_BUILD_RESCUE:-off}
+      # E14 step 2: one game video is cut at a time on the whole server (omni_prod/video_cut_lock.py). Every service that builds
+      # mounts this same volume; it holds no data, only the kernel's lock on the directory.
+      OMNI_VIDEO_CUT_LOCK_DIR: /var/lib/omni-video-cut
+    volumes:
+      - video-cut-lock:/var/lib/omni-video-cut
     depends_on:
       sandbox-runner:
         condition: service_healthy
@@ -223,6 +228,7 @@ services:
         condition: service_healthy
 
 volumes:
+  video-cut-lock:
   caddy-data:
   caddy-config:
 

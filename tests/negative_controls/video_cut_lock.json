@@ -1,0 +1,163 @@
+{
+ "pr": "e14-cut-lock",
+ "sha256": [
+  "omni_prod/video_cut_lock.py",
+  "omni_prod/game_motion.py",
+  "tests/test_video_cut_lock.py"
+ ],
+ "controls": [
+  {
+   "id": "VC1",
+   "what": "a clip is cut under the lock of its own process alone (main before E14)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "with _CUT_LOCK, cutting():\n                    made",
+     "new": "with _CUT_LOCK:\n                    made"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_two_builds_never_cut_at_once"
+   ],
+   "expect_failed": [
+    "test_two_builds_never_cut_at_once"
+   ]
+  },
+  {
+   "id": "VC2",
+   "what": "the ffmpeg of a killed build keeps the lock",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "        held = True\n        yield\n",
+     "new": "        held = True\n        os.set_inheritable(fd, True)\n        import subprocess as sp\n        sp.Popen(['sleep', '20'], close_fds=False)\n        yield\n"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_a_build_that_is_killed_leaves_the_lock_free_even_while_its_ffmpeg_still_runs"
+   ],
+   "expect_failed": [
+    "test_a_build_that_is_killed_leaves_the_lock_free_even_while_its_ffmpeg_still_runs"
+   ]
+  },
+  {
+   "id": "VC3",
+   "what": "a paid clip that waited in vain is marked as failed for good",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            return job, 'timeout', f'{exc}: the clip",
+     "new": "            return job, 'failed', f'{exc}: the clip"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_a_clip_that_could_not_be_cut_in_time_is_open_not_lost_and_a_later_round_cuts_it"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_could_not_be_cut_in_time_is_open_not_lost_and_a_later_round_cuts_it"
+   ]
+  },
+  {
+   "id": "VC4",
+   "what": "a stopped build waits for the lock to the end",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "if stopped() or time.monotonic() >= until:",
+     "new": "if time.monotonic() >= until - 53:"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_a_stopped_build_does_not_wait_for_the_lock"
+   ],
+   "expect_failed": [
+    "test_a_stopped_build_does_not_wait_for_the_lock"
+   ]
+  },
+  {
+   "id": "VC5",
+   "what": "clips are bought although the lock cannot be opened",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        video_cut_lock.ready()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_without_a_lock_nothing_is_bought"
+   ],
+   "expect_failed": [
+    "test_without_a_lock_nothing_is_bought"
+   ]
+  },
+  {
+   "id": "VC6",
+   "what": "the build worker does not mount the lock",
+   "mutations": [
+    {
+     "file": "infra/worker-host/docker-compose.yml",
+     "old": "      - video-cut-lock:/var/lib/omni-video-cut\n",
+     "new": "      - /tmp:/tmp\n"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_every_service_that_builds_mounts_the_same_lock"
+   ],
+   "expect_failed": [
+    "test_every_service_that_builds_mounts_the_same_lock"
+   ]
+  },
+  {
+   "id": "VC7",
+   "what": "a build with ready clips takes the lock again at once",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "GIVE_WAY_S = 0.05 ",
+     "new": "GIVE_WAY_S = 0.0 "
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_between_two_cuts_of_one_build_the_lock_is_free_for_longer_than_a_waiting_build_sleeps"
+   ],
+   "expect_failed": [
+    "test_between_two_cuts_of_one_build_the_lock_is_free_for_longer_than_a_waiting_build_sleeps"
+   ]
+  },
+  {
+   "id": "VC8",
+   "what": "the lock is opened but not tried before a clip is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "    try:\n        _take(fd)\n    finally:",
+     "new": "    try:\n        pass\n    finally:"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_a_lock_that_does_not_work_here_is_found_before_a_clip_is_bought"
+   ],
+   "expect_failed": [
+    "test_a_lock_that_does_not_work_here_is_found_before_a_clip_is_bought"
+   ]
+  },
+  {
+   "id": "VC9",
+   "what": "a cut waits on after its step ended with an error",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        over.append(True)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_a_step_that_ends_with_an_error_leaves_no_cut_waiting"
+   ],
+   "expect_failed": [
+    "test_a_step_that_ends_with_an_error_leaves_no_cut_waiting"
+   ]
+  }
+ ]
+}
