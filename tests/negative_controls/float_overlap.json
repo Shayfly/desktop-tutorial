@@ -766,6 +766,66 @@
    ]
   },
   {
+   "id": "FW1",
+   "what": "the rule that may shrink also holds at 1440",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "BETWEEN = '@media (min-width: 391px) and (max-width: 1439px)'",
+     "new": "BETWEEN = '@media (min-width: 391px) and (max-width: 1440px)'"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::TheWidthsThatMayShrinkMoveNothingAtTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_every_box_stays_at_390_and_1440_and_a_tablet_no_longer_overflows"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW2",
+   "what": "the rule that may shrink also holds on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "BETWEEN = '@media (min-width: 391px) and (max-width: 1439px)'",
+     "new": "BETWEEN = '@media (min-width: 390px) and (max-width: 1439px)'"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::TheWidthsThatMayShrinkMoveNothingAtTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_every_box_stays_at_390_and_1440_and_a_tablet_no_longer_overflows"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FW3",
+   "what": "the rule holds on a small tablet only",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/fluid_widths.py",
+     "old": "BETWEEN = '@media (min-width: 391px) and (max-width: 1439px)'",
+     "new": "BETWEEN = '@media (min-width: 391px) and (max-width: 800px)'"
+    }
+   ],
+   "targets": [
+    "tests/test_visual_qa.py::TheWidthsThatMayShrinkMoveNothingAtTheTwoSizes"
+   ],
+   "expect_failed": [
+    "test_every_box_stays_at_390_and_1440_and_a_tablet_no_longer_overflows"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
    "id": "FO40",
    "what": "the replay's skipped_pages is never summed",
    "mutations": [

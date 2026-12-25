@@ -591,5 +591,62 @@ class FloatOverlapPolicyTests(unittest.TestCase):
         self.assertIn('counts as incomplete', visual_qa.FLOAT_PROMOTION)
 
 
+
+@unittest.skipUnless(CHROMIUM, 'chromium not available')
+class TheWidthsThatMayShrinkMoveNothingAtTheTwoSizes(unittest.TestCase):
+    """The promise that makes site_content/fluid_widths.py safe, on pages of the real library route (stub answers): with fixed widths in the
+    developer's stylesheet, every box at 390 and at 1440 is where it is without the rewrite. Each page is opened in a frame of each width;
+    nothing outside is reached (no DNS), so the fonts are the machine's own and the same for both, and the
+    entrance animations are finished first (measured half way, a page differs from itself)."""
+    PLANTED = {'opening': '.actions{min-width:24rem}@media (min-width:600px){.hero-copy{width:800px}.split{display:grid;grid-template-columns:560px 480px}}',
+               'offer': '@media (min-width:600px){.cards,.svc-list{display:grid;grid-template-columns:repeat(3,300px)}}',
+               'proof': '@media (min-width:600px){.steps{display:grid;grid-template-columns:repeat(4,minmax(240px,1fr))}.faq{width:900px}}',
+               'contact': '@media (min-width:600px){.form{min-width:40rem}}'}
+    MEASURE = """<script>addEventListener('load', () => setTimeout(() => {document.getAnimations().forEach(a => a.finish());
+      parent.postMessage([location.hash, document.documentElement.scrollWidth,
+      [...document.body.querySelectorAll('*')].map(e => {const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(v => v.toFixed(2)).join()})], '*')}, 300))</script>"""
+    PARENT = """<!DOCTYPE html><body><pre id="out"></pre><script>const all = {}; addEventListener('message', e => {all[e.data[0].slice(1)] = e.data.slice(1);
+      document.getElementById('out').textContent = JSON.stringify(all)})</script>%s"""
+
+    def boxes(self, pages: dict, widths) -> dict:
+        """{(page, width): (the page's scroll width, the box of every element)}."""
+        with tempfile.TemporaryDirectory() as d:
+            frames = []
+            for name, html in pages.items():
+                (Path(d) / f'{name}.html').write_text(html.replace('</body>', self.MEASURE + '</body>'), encoding='utf-8')
+                frames += [f'<iframe src="{name}.html#{name}@{w}" width="{w}" height="900" style="border:0"></iframe>' for w in widths]
+            (Path(d) / 'all.html').write_text(self.PARENT % ''.join(frames), encoding='utf-8')
+            out = subprocess.run([CHROMIUM, '--headless', '--no-sandbox', '--disable-gpu', f'--user-data-dir={d}/profile', '--window-size=1600,1000', '--hide-scrollbars',
+                                  '--host-resolver-rules=MAP * ~NOTFOUND', '--virtual-time-budget=15000', '--dump-dom', f'file://{d}/all.html'],
+                                 capture_output=True, text=True, timeout=120).stdout
+        import html as H
+        got = json.loads(H.unescape(out.partition('<pre id="out">')[2].partition('</pre>')[0]) or '{}')
+        self.assertEqual(len(got), len(pages) * len(widths), 'a page did not answer')
+        return {tuple(k.split('@')): v for k, v in got.items()}
+
+    def test_every_box_stays_at_390_and_1440_and_a_tablet_no_longer_overflows(self):
+        from omni_prod.site_content.fluid_widths import BETWEEN
+        from omni_prod.site_content.render import PAGE
+        from tests import design_language_briefs as B
+        from tests.test_design_language import build
+        pages = {}
+        with patch.dict(B.STYLE, {g: B.STYLE[g] + css for g, css in self.PLANTED.items()}):
+            for name in (B.LAW, B.BAKERY, B.GYM):
+                for language in ('off', 'owner'):
+                    for flag in ('off', 'owner'):
+                        pages[f'{name}-{language}-{flag}'] = build(name, flag=language, OMNI_SITE_TABLET=flag)[2][PAGE]
+        got = self.boxes(pages, (390, 768, 1024, 1440))
+        for page in [p[:-len('-owner')] for p in pages if p.endswith('-owner')]:
+            with self.subTest(page=page):
+                self.assertEqual((pages[f'{page}-off'].count(BETWEEN), pages[f'{page}-owner'].count(BETWEEN) > 3), (0, True))
+                at = lambda flag, width: got[f'{page}-{flag}', str(width)]
+                for width in (390, 1440):
+                    self.assertGreater(len(at('off', width)[1]), 200)
+                    self.assertEqual(at('owner', width), at('off', width), width)
+                for width in (768, 1024):
+                    self.assertGreater(at('off', width)[0], width)             # the planted widths do break the page between the two sizes
+                    self.assertLessEqual(at('owner', width)[0], width)
+
+
 if __name__ == '__main__':
     unittest.main()
