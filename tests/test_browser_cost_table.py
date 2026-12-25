@@ -44,9 +44,9 @@ class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
 
         import yaml
         workflow = yaml.safe_load((ROOT / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))
+        jobs = yaml.safe_load((ROOT / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))['jobs']
         self.assertNotIn('defaults', workflow)
         self.assertEqual([k for k in workflow.get('env') or {} if k.startswith('NC_')], [])
-        jobs = workflow['jobs']
         out = []
         for name, job in jobs.items():
             for step in job['steps']:
