@@ -41,7 +41,7 @@ _JSON_KEY = re.compile(r'\\?["\']([\w.-]+)\\?["\']\]?\s*([:=])')                
 _AUTH_QUOTE = re.compile(r'(?i)(authorization:\s*)\\?["\'`]')         # "Authorization": "Bearer x" -> Authorization: Bearer x
 _STRING_START = re.compile(r'(?:[bBrRfFuU]{0,2}|\\)["\'`]+')
 _IDENTIFIER = re.compile(r'[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*')
-_WORD = r'(?:[a-z]{1,14}|[a-z]{0,3}\d{1,4}[a-z]{0,2})'
+_WORD = r'(?:[a-z]{1,14}\d{0,2}|[a-z]{0,3}\d{1,4}[a-z]{0,2})'
 _WORDS = re.compile(rf'{_WORD}(?:[-_./]{_WORD}){{2,}}')            # color-primary-500-dark, tests/test_x2.py: a name, not a key
 _PEM_BODY = re.compile(r'[A-Za-z0-9+/=]{40}')
 _NO_TEXT = ('.png', '.jpg', '.jpeg', '.webp', '.avif', '.gif', '.pdf', '.zip', '.gz', '.woff', '.woff2', '.mp4', '.mp3')
@@ -73,8 +73,10 @@ def _literal(value: str, path: str, least: int, before: str = '') -> bool:
         return False
     if start or not path.endswith(_CODE):
         return True
+    if text[len(token):][:1] in ('(', '[', '{'):                  # a call or an index, also in code quoted by a test
+        return False
     inside = '#' in before or '//' in before or any(before.count(q) % 2 for q in '"\'`')
-    return inside or not (_IDENTIFIER.fullmatch(token) or text[len(token):][:1] in ('(', '[', '{'))
+    return inside or not _IDENTIFIER.fullmatch(token)
 
 
 def _matches(name: str, pattern: re.Pattern, text: str):
