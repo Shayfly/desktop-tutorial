@@ -731,7 +731,7 @@ def room_chars(art, limit: int | None = None) -> int:
     return limit - RESERVE_CHARS - held
 
 
-_CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel
+_CUT_LOCK = threading.Lock()          # one clip is cut at a time: three loops decoded together held 978 MB; the waits for Google stay parallel. The threads of this process; video_cut_lock holds back the other builds of the server (E14 step 2)
 
 
 CLIP_START_S = 120.0    # no new clip is bought with less video time left: a clip bought then would mostly not be back in time (an estimate; the ordinary simulated build takes some 74 s a clip)
@@ -769,6 +769,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     and reported, and its exception leaves this call. `before_asking`: called once when there is a clip to ask for, before art.english is read.
     `collect_only` (a time.monotonic() moment): nothing is bought and nothing else is asked; only clips that are paid for, with an id in the journal, are waited for, until that moment."""
     from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+    from . import video_cut_lock
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
@@ -778,9 +779,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
     try:
         exe = _ffmpeg()
+        video_cut_lock.ready()
         rep['video']['ffmpeg'] = {'path': exe, 'version': _ffmpeg_version(exe)}
         logging.getLogger('omni.game_motion').info('game video: ffmpeg %s (%s)', rep['video']['ffmpeg']['version'], exe)
-    except VideoError as exc:
+    except (VideoError, video_cut_lock.CutLockError) as exc:
         rep['video']['blocked'] = str(exc)
         logging.getLogger('omni.game_motion').error('game video: nothing is asked, %s', exc)
         return
@@ -874,6 +876,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if stopped():
         raise halted[0]
 
+    def cutting():
+        return video_cut_lock.cutting(until=until, stopped=lambda: bool(halted))
+
     def tick_of_a_clip():
         return 'the build was stopped' if stopped() else None
 
@@ -901,7 +906,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None, references=(),
                            description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
-                with _CUT_LOCK:
+                with _CUT_LOCK, cutting():
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
                 return job, 'ok', made, clip
             n = key
@@ -910,13 +915,15 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             cartoon_only, (about,) = _for_a_person(art.look, p, english)
             clip = ask(role=_role_name('stage', n, 'loop'), first_frame=(still, 'image/png'), last_frame=(still, 'image/png'), references=(), description=background_prompt(extra, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only)),
                        seconds=seconds_background, aspect_ratio='16:9', shows_person=p, consent=consent if p else None)
-            with _CUT_LOCK:
+            with _CUT_LOCK, cutting():
                 return job, 'ok', make_live_background(clip.data, stage=n), clip
         except ProviderError as exc:
             if exc.code == 'cap':
                 with lock:
                     capped['cap'] = f'{exc.code}: {exc.reason}'
             return job, {'cap': 'cap', 'held': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
+        except (video_cut_lock.CutLockBusy, video_cut_lock.CutLockError) as exc:
+            return job, 'timeout', f'{exc}: the clip is paid for and is collected by a later round', None          # None: the round that cuts it counts its price
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 

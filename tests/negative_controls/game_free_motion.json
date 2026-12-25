@@ -466,7 +466,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "with _CUT_LOCK:\n                    made = make_motion(",
+     "old": "with _CUT_LOCK, cutting():\n                    made = make_motion(",
      "new": "if True:\n                    made = make_motion("
     }
    ],
