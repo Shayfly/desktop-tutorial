@@ -21,6 +21,7 @@ content and checked by sha256 when it is read back:
 The record (version 1):
   stage            'spec' | 'code' | 'round' | 'finished'  (autonomous_core.RESUME_STAGES); 'code' names a snapshot and
                    no state, and is written only when a plan drives the build
+                   (and always for a game, which no plan drives)
   round            repair rounds covered (0 = round 0); None for 'spec'
   spec             {key, sha256 of the bytes, fingerprint of the spec}
   snapshot, state  {key, sha256, ...} for 'round' and 'finished'
