@@ -269,7 +269,10 @@ jobs:
   pg:
     # Preserve the required check name and fail closed if classification fails.
     needs: [changes, pg-tests]
-    if: always()
+    # 2026-12-25: `!cancelled()`, not `always()`. It still runs, and fails, when a job it needs failed or was skipped (cancelled by its own time limit: not verified);
+    # only a cancelled RUN stops it. With always() this job kept a superseded run alive until it got a runner (up to about 100
+    # minutes), and the new head's run waited behind it. Not a required check: `test` and `validate` keep always().
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:

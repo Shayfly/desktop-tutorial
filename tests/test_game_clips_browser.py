@@ -270,12 +270,21 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
             self.assertEqual(pg.evaluate('() => window.__studio.clips().failed'), 0)
 
 
-# a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 400 ms and lands behind
+# a video that does not go on, three ways: its clock stands; play() is refused as interrupted for ever; every seek takes 200 ms and lands behind
 STANDS = "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return 0.1; }, set: function () {} });"
 ABORTS = "HTMLMediaElement.prototype.play = function () { return Promise.reject(new DOMException('interrupted', 'AbortError')); };"
+# The position this video says is the last one it was sought to, 3 s behind, going on with the wall clock from that seek. Until 2026-12-25
+# it was the REAL position less 0.4 s: on a slow machine the game's clock fell behind the real video, the 0.4 s shrank inside the drift the
+# page allows (CLIP_DRIFT 0.25), the page rightly kept the video and this test timed out (game-clips, run 51627217937). The clip is
+# declared 9 s long below, so that 3 s behind is never near the game's clock across the loop. 200 ms a seek: several seeks end inside
+# the 0.75 s the page waits for progress, so a page that took its own seek for progress would keep the video (control GCB7). It goes on
+# by itself, so a page that never pulls it back to the game's clock keeps it (control GCB8).
 SEEKS = ("(() => { const d = Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype, 'currentTime'); "
-         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { return Math.max(0, d.get.call(this) - 0.4); }, set: function (v) { this.__until = performance.now() + 400; d.set.call(this, v); } }); "
+         "Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', { configurable: true, get: function () { const on = this.__until ? (performance.now() - this.__until + 200) / 1000 : 0; "
+         "return (((this.__at || 0) - 3 + on) % 9 + 9) % 9; }, "
+         "set: function (v) { this.__at = v; this.__until = performance.now() + 200; d.set.call(this, v % 1); } }); "
          "Object.defineProperty(HTMLMediaElement.prototype, 'seeking', { configurable: true, get: function () { return performance.now() < (this.__until || 0); } }); })()")
+LONG_CLIPS = {r: {m: motion(r, m, d['loop'], clip_s=9.0) for m, d in by.items()} for r, by in TWO.items()}
 # a phone that says it has a frame and draws nothing
 BLANK = ("(() => { const d = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (im) { if (im instanceof HTMLVideoElement) return; return d.apply(this, arguments); }; })()")
 
@@ -292,8 +301,8 @@ _WATCH = """([colors, count]) => new Promise(done => { const S = window.__studio
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class AVideoThatStopsGivesWayToTheStrip(unittest.TestCase):
-    def gives_way(self, init_script):
-        with Served(TWO, films(), GAME % FOE, init_script=init_script) as pg:
+    def gives_way(self, init_script, motions=TWO):
+        with Served(motions, films(), GAME % FOE, init_script=init_script) as pg:
             pg.click('#screen-btn')
             pg.wait_for_function('() => window.__studio.clips().failed === 2', timeout=15000)          # the walk of each of the two
             pg.wait_for_selector('#clipnote', timeout=2000)
@@ -309,7 +318,7 @@ class AVideoThatStopsGivesWayToTheStrip(unittest.TestCase):
         self.gives_way(ABORTS)
 
     def test_seeks_that_never_catch_up(self):
-        self.gives_way(SEEKS)
+        self.gives_way(SEEKS, LONG_CLIPS)
 
     def test_a_frame_that_draws_nothing_is_never_shown(self):
         self.gives_way(BLANK)
