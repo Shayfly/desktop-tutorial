@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "47a618e3156e1f40242de47269da80c24a64b89cd92f87c97528f7886332f0f4",
+ "reason": "Lines rewritten in the kit's measurement of what a game fills with code: a large fill is counted when draw() ends, by the part of it that is still seen, instead of at once. The threshold (8%), the warning's words and what it does are unchanged.",
+ "pr": "claude/e09-world-code-measure",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
