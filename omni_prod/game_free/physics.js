@@ -71,12 +71,13 @@
   //   - a strike is shown from at most `windup` seconds before Google's frame of contact (a clip can take a second to get there; a press is answered now), ev.contact is said once, on that frame,
   //     and `follow` seconds later the character is free; a press that comes too early is kept for BUFFER seconds; a blow taken stops the strike, and what had not landed never lands.
   // The seconds below are choices, not measured on real players. Tests: tests/test_game_actor.py, tests/test_game_free_motion_browser.py. Mutations: tests/negative_controls/game_actor.json.
-  var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, tall: 0 };
-  var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40;
+  var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, jump: 620, gravity: 1700, tall: 0 };
+  var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
                 punch: ['strike-a', 'attack', 'strike-b'], kick: ['strike-b', 'strike-a', 'attack'], 'strike-a': ['strike-a', 'attack', 'strike-b'], 'strike-b': ['strike-b', 'strike-a', 'attack'],
                 attack: ['attack', 'strike-a', 'strike-b'], action: ['strike-a', 'attack', 'strike-b'], special: ['special', 'strike-a', 'attack'] };
+  var NOT_A_STRIKE = ['idle', 'walk', 'run', 'jump', 'block', 'crouch', 'win', 'hit', 'fall', 'get-up'], HELD = ['block', 'crouch', 'win'];
   // where a body is and what a strike covers, in shares of the character's height (`tall`): [how far in front of his feet, from this high, to this high]. Choices, not measured on Google's pictures
   var BODY = 0.15, LOW = 0.54, REACH = { punch: [0.5, 0.55, 0.88], 'strike-a': [0.5, 0.55, 0.88], action: [0.5, 0.55, 0.88], kick: [0.6, 0, 0.7], 'strike-b': [0.6, 0, 0.7], attack: [0.6, 0.2, 0.9], special: [0.75, 0.1, 0.95] };
   function actor(g, role, o) {
@@ -85,12 +86,13 @@
     function options(p, names, where) { Object.keys(p).forEach(function (k) { if (names.indexOf(k) < 0) no(where + ': unknown option ' + k + '; options: ' + names.join(', ')); }); }
     if (!g || typeof g.poseRole !== 'function' || typeof role !== 'string' || !role) no('call Studio.actor(g, "the role of a sprite", {x, y})');
     options(o || {}, ['x', 'y', 'face', 'id'].concat(Object.keys(ACTOR)), 'Studio.actor');
-    var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, -Infinity); });
-    var a = { role: role, limits: C }, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
+    var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
+    if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
+    var a = { role: role, limits: C }, name = (C.id === undefined ? 'actor-' + (made += 1) : C.id), ends = 0, rise, act, want, held, gait, still, goX, goY, fast, went, looked, pushX, lastX, lastY, airSince;
 
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
-      a.x = number(x, 'x', -Infinity); a.y = number(y, 'y', -Infinity); a.vx = a.vy = 0; if (face !== undefined && face !== 1 && face !== -1) no('face is 1 or -1');
+      a.x = number(x, 'x', -Infinity); a.y = number(y, 'y', -Infinity); a.vx = a.vy = a.lift = rise = 0; if (face !== undefined && face !== 1 && face !== -1) no('face is 1 or -1');
       a.face = face || a.face || 1; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; };
     a.place(C.x, C.y, C.face);
 
@@ -104,37 +106,40 @@
     function begin(kind, word, pose, lead) { var m = find(word, pose), l = m.own ? Math.max(0, lead(m)) : 0; act = { kind: kind, word: word, m: m, start: g.time, since: g.time - l - 1e-6, lead: l }; }
     function whole() { return 0; }
     function strike(q) {
-      begin('strike', q.word, 'action', function (m) { return (m.hitAt || 0) - q.windup; });
-      act.at = act.m.own && act.m.hitAt !== null ? act.m.hitAt - act.lead : q.windup; act.end = act.at + q.follow; act.moving = q.moving; act.landed = false; }
+      begin('strike', q.word, 'action', whole);
+      act.at = q.windup; if (act.m.own && act.m.hitAt !== null) act.since = act.start + q.windup - act.m.hitAt - 1e-6;      // a warning longer than the clip's own: its first frame is held (pose), then it plays
+      act.end = act.at + q.follow; act.moving = q.moving; act.landed = false; }
 
     // this way for this step: x, y are -1..1 (input.x, input.y); y is for a pitch or a street seen from above
-    a.go = function (x, y, run) { goX = clamp(number(x, 'go x', -Infinity), -1, 1); goY = clamp(number(y === undefined ? 0 : y, 'go y', -Infinity), -1, 1); var n = Math.hypot(goX, goY); if (n > 1) { goX /= n; goY /= n; } fast = !!run; went = true; };
+    a.go = function (x, y, run) { goX = clamp(number(x, 'go x', -Infinity), -1, 1); goY = clamp(number(y === undefined ? 0 : y, 'go y', -Infinity), -1, 1); var n = Math.hypot(goX, goY); if (n < DEAD) goX = goY = 0; if (n > 1) { goX /= n; goY /= n; } fast = !!run; went = true; };
     // a strike, or a move of the role's own. true: it began; false: he is busy, and the press is kept for a moment (on the ground it is not)
     a.act = function (word, p) {
-      known(word); p = p || {}; options(p, ['windup', 'follow', 'moving'], 'act'); var q = { word: word, left: BUFFER };
+      known(word); if (NOT_A_STRIKE.indexOf(word) >= 0) no('act is for a strike or a move of the role, not ' + word); p = p || {}; options(p, ['windup', 'follow', 'moving'], 'act'); var q = { word: word, left: BUFFER };
       ['windup', 'follow', 'moving'].forEach(function (k) { q[k] = number(p[k] === undefined ? C[k] : p[k], k, 0); });
       if (!act) { strike(q); return true; }
       if (!a.down) want = q; return false; };
-    a.hold = function (word) { known(word); if (!held || held.word !== word) held = { word: word, since: g.time - 1e-6 }; held.now = true; };      // kept while it is called in every step: 'block', 'crouch', 'win'
+    a.hold = function (word) { known(word); if (HELD.indexOf(word) < 0) no('hold takes block, crouch or win, not ' + word); if (!held || held.word !== word) held = { word: word, since: g.time - 1e-6 }; held.now = true; };      // kept while it is called in every step: 'block', 'crouch', 'win'
+    // a jump: true when it began. The kit takes him up and down: a.lift is how high he is above his feet's place (x, y), which go on being his place on the ground
+    a.jump = function (speed) { if (act || held && held.now || a.air || a.lift > 0) return false; rise = number(speed === undefined ? C.jump : speed, 'jump', 0); a.lift = rise > 0 ? 1e-6 : 0; return rise > 0; };
     a.lookAt = function (x) { looked = true; if (!act && Math.abs(number(x, 'lookAt', -Infinity) - a.x) > 1) a.face = x > a.x ? 1 : -1; };          // never turns in the middle of a strike, a blow or a fall
     // a blow taken. false: he is on the ground or getting up, and nothing happened
     a.hurt = function (p) {
       p = p || {}; options(p, ['dir', 'push', 'stun', 'down', 'out'], 'hurt'); if (p.dir !== undefined && p.dir !== 1 && p.dir !== -1) no('hurt: dir is 1 or -1');
       var push = number(p.push === undefined ? PUSH : p.push, 'push', 0), stun = number(p.stun === undefined ? STUN : p.stun, 'stun', 0); if (a.down) return false;
       want = null; a.vx = a.vy = 0; pushX = (p.dir || -a.face) * push; a.down = !!(p.down || p.out);
-      if (a.down) { begin('down', 'fall', null, whole); act.end = p.out ? Infinity : Math.min(FALL_MAX, act.m.seconds) + LIE; } else { begin('hurt', 'hit', null, whole); act.end = stun; }
+      if (a.down) { begin('down', 'fall', null, whole); act.end = p.out ? Infinity : Math.max(push / PUSH_FRICTION, Math.min(FALL_MAX, act.m.seconds) + (act.m.own && act.m.state !== 'fall' ? 0 : LIE)); } else { begin('hurt', 'hit', null, whole); act.end = Math.max(stun, push / PUSH_FRICTION); }      // pushed back, he is not free before he has stopped
       a.state = act.kind; a.busy = true; return true; };
 
     function tall(where) { if (!(C.tall > 0)) no(where + ' needs the option tall: how tall he is drawn, in units'); return C.tall; }
-    // where he can be hit: a box around him, lower while he crouches; null on the ground and while he gets up
-    a.body = function () { var t = tall('body'), h = a.state === 'crouch' ? t * LOW : t; return a.down ? null : { x: a.x - BODY * t, y: a.y - h, w: 2 * BODY * t, h: h }; };
+    // where he can be hit: a box around him, lower while he crouches, higher in a jump; null on the ground and while he gets up
+    a.body = function () { var t = tall('body'), h = a.state === 'crouch' ? t * LOW : t; return a.down ? null : { x: a.x - BODY * t, y: a.y - a.lift - h, w: 2 * BODY * t, h: h }; };
     // does this strike reach the target (an actor, a box {x, y, w, h} from its top-left corner, or a ball {x, y, r})? Asked on the step of ev.contact. null, or { x, y: where they meet, blocked }
     a.hits = function (target, p) {
       p = p || {}; options(p, ['word', 'reach', 'low', 'high'], 'hits'); var word = p.word || act && act.word, t = tall('hits'); if (!word) no('hits is asked on the step of ev.contact, or with {word}'); known(word);
       var R = Object.prototype.hasOwnProperty.call(REACH, word) ? REACH[word] : REACH.attack, reach = number(p.reach === undefined ? R[0] * t : p.reach, 'reach', 0), low = number(p.low === undefined ? R[1] * t : p.low, 'low', 0), high = number(p.high === undefined ? R[2] * t : p.high, 'high', 0);
       if (high <= low) no('hits: high must be above low');
       if (!target || typeof target !== 'object') no('hits(target): an actor, a box {x, y, w, h} or a ball {x, y, r}'); if (target === a) return null;
-      var arm = { x: a.face > 0 ? a.x : a.x - reach, y: a.y - high, w: reach, h: high - low }, b = typeof target.body === 'function' ? target.body() : target, ball = b && b.r !== undefined; if (!b) return null;
+      var arm = { x: a.face > 0 ? a.x : a.x - reach, y: a.y - a.lift - high, w: reach, h: high - low }, b = typeof target.body === 'function' ? target.body() : target, ball = b && b.r !== undefined; if (!b) return null;
       number(b.x, 'the target x', -Infinity); number(b.y, 'the target y', -Infinity); if (ball) number(b.r, 'the target r', 0); else { number(b.w, 'the target w', 0); number(b.h, 'the target h', 0); }
       var x, y; if (ball) { x = clamp(b.x, arm.x, arm.x + arm.w); y = clamp(b.y, arm.y, arm.y + arm.h); if (Math.hypot(b.x - x, b.y - y) >= b.r) return null; }
       else { if (!overlap(arm, b)) return null; x = a.face > 0 ? Math.min(arm.x + arm.w, Math.max(b.x, a.x)) : Math.max(arm.x, Math.min(b.x + b.w, a.x)); y = (Math.max(arm.y, b.y) + Math.min(arm.y + arm.h, b.y + b.h)) / 2; }
@@ -142,14 +147,15 @@
 
     // once in every update, after go, act, hold and lookAt: moves him and says what happened in this step: { began, contact, ended }, each a word or null. contact: the arm or the foot is there NOW
     a.update = function (dt) {
-      var ev = { began: null, contact: null, ended: null }, t = act ? g.time - act.start + 1e-6 : 0;
+      number(dt, 'update(dt)', 0); var had = !!act, ev = { began: null, contact: null, ended: null }, t = act ? g.time - act.start + 1e-6 : 0;
       if (act && act.kind === 'strike') {
         if (!act.said) { act.said = true; ev.began = act.word; }
         if (!act.landed && t >= act.at) { act.landed = true; ev.contact = act.word; }
         else if (act.landed && (t >= act.end || want && t >= act.at + CHAIN)) { ev.ended = act.word; act = null; }
       } else if (act && t >= act.end) {
-        if (act.kind === 'down') { begin('up', 'get-up', null, function (m) { return m.seconds - RISE; }); act.end = act.m.own ? act.m.seconds - act.lead : 0.3; }
-        else { ev.ended = act.word; act = null; a.down = false; } }
+        if (act.kind === 'down') { ends = (ends + 1) % TRACKS; begin('up', 'get-up', null, function (m) { return m.seconds - RISE; }); act.end = act.m.own ? act.m.seconds - act.lead : 0.3; }
+        else { ev.ended = act.word; act = null; a.down = false; pushX = 0; } }
+      if (had && !act && !want) ends = (ends + 1) % TRACKS;      // his strike or blow is over NOW: the next motion is another track of the kit's, which would else play the old clip to its end while he walks
       if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && (want.left -= dt) <= 0) want = null;
       if (held && !held.now) held = null;
       var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
@@ -158,22 +164,24 @@
       else { a.vx = approach(a.vx, goX * top, k * dt); a.vy = approach(a.vy, goY * top, k * dt); dx = a.x; dy = a.y;
         a.x = clamp(a.x + a.vx * dt, C.left, C.right); a.y = clamp(a.y + a.vy * dt, C.top, C.bottom); dx = a.x - dx; dy = a.y - dy; if (!dx) a.vx = 0; if (!dy) a.vy = 0; }      // an edge stops him
       if (pushX) { a.x = clamp(a.x + pushX * dt, C.left, C.right); pushX = approach(pushX, 0, PUSH_FRICTION * dt); }
-      lastX = a.x; lastY = a.y; var speed = Math.hypot(dx, dy) / dt;
+      lastX = a.x; lastY = a.y; var speed = dt ? Math.hypot(dx, dy) / dt : 0;
+      if (a.lift > 0) { a.lift = Math.max(0, a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt; }
       if (!act && !looked && Math.abs(dx) > SLOW * dt) a.face = dx > 0 ? 1 : -1;
       if (speed > SLOW) { still = 0; gait = C.run > C.walk && speed > C.walk + (C.run - C.walk) * (gait === 'run' ? 0.25 : 0.5) ? 'run' : 'walk'; }      // a band between them, so that they do not flicker
       else if ((still += dt) >= STILL) gait = 'idle';
-      if (!a.air) airSince = null; else if (airSince === null) airSince = g.time - 1e-6;
-      a.state = act ? act.kind : held ? held.word : a.air ? 'jump' : gait; a.busy = !!act;
+      if (!a.air && !(a.lift > 0)) airSince = null; else if (airSince === null) airSince = g.time - 1e-6;
+      a.state = act ? act.kind : held ? held.word : airSince !== null ? 'jump' : gait; a.busy = !!act;
       if (held) held.now = false; goX = goY = 0; fast = went = looked = false; return ev; };
 
     // the motion he is in: { state, since } for g.poseRole and g.drawSprite. A motion that goes round has no `since`: its frame is the game clock's
     a.pose = function () {
-      if (act) return { state: act.m.state, since: act.m.own ? act.since : undefined };
+      if (act) return { state: act.m.state, since: act.m.own ? Math.min(act.since, g.time) : undefined };
       var m = find(held ? held.word : airSince !== null ? 'jump' : gait, held ? null : airSince !== null ? 'jump' : gait === 'idle' ? null : 'walk');
       return { state: m.state, since: !m.own ? undefined : held ? held.since : airSince !== null ? airSince : undefined }; };
     a.draw = function (c, h, p, fallback) {
-      var s = a.pose(), q = Object.assign({ face: a.face }, p || {}); if (s.since !== undefined) q.since = s.since; if (C.id !== undefined && q.id === undefined) q.id = C.id;
-      return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y, h, q, fallback); };
+      var s = a.pose(), q = Object.assign({ face: a.face }, p || {}, { id: name + ':' + ends }); if (s.since !== undefined) q.since = s.since;
+      if (!window.__art && typeof fallback !== 'function') no('draw(c, height, options, function (c) { draw him here }): this game has no generated pictures, so without the function nobody is seen');
+      return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y - a.lift, h, q, fallback); };
     return a; }
   window.StudioPhysics.actor = actor;
   // ---- the opponents the game plays (2026-12-25): each a Studio.actor. They come near, stand off out of reach, strike one after the other and step back; nobody waits inside another. It only decides:

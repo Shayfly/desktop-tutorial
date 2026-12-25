@@ -10,8 +10,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "return (m.hitAt || 0) - q.windup; }",
-     "new": "return 0; }"
+     "old": "act.since = act.start + q.windup - act.m.hitAt - 1e-6;",
+     "new": "act.since = act.start;"
     }
    ],
    "targets": [
@@ -163,8 +163,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "(?:sprite|drawSprite|actor)",
-     "new": "(?:sprite|drawSprite)"
+     "old": "|\\bStudio\\s*\\.\\s*actor\\s*\\(\\s*[\\w$.]+\\s*,\\s*)",
+     "new": ")"
     }
    ],
    "targets": [
@@ -193,12 +193,148 @@
   },
   {
    "id": "GA12",
+   "what": "a push is cut in the middle when the stun is over",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "act.end = Math.max(stun, push / PUSH_FRICTION); }",
+     "new": "act.end = stun; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_who_is_pushed_back_is_not_shown_standing_while_he_still_moves"
+   ],
+   "expect_failed": [
+    "test_who_is_pushed_back_is_not_shown_standing_while_he_still_moves"
+   ]
+  },
+  {
+   "id": "GA13",
+   "what": "a push goes past the edge of the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (pushX) { a.x = clamp(a.x + pushX * dt, C.left, C.right);",
+     "new": "if (pushX) { a.x = a.x + pushX * dt;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_push_stops_at_the_edge_and_so_does_a_walk_up_or_down"
+   ],
+   "expect_failed": [
+    "test_a_push_stops_at_the_edge_and_so_does_a_walk_up_or_down"
+   ]
+  },
+  {
+   "id": "GA14",
+   "what": "a diagonal is faster than a straight line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (n > 1) { goX /= n; goY /= n; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_diagonal_is_not_faster_and_a_trembling_stick_moves_nobody"
+   ],
+   "expect_failed": [
+    "test_a_diagonal_is_not_faster_and_a_trembling_stick_moves_nobody"
+   ]
+  },
+  {
+   "id": "GA15",
+   "what": "between a walk and a run he flickers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(gait === 'run' ? 0.25 : 0.5)",
+     "new": "0.5"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_between_a_walk_and_a_run_he_does_not_flicker"
+   ],
+   "expect_failed": [
+    "test_between_a_walk_and_a_run_he_does_not_flicker"
+   ]
+  },
+  {
+   "id": "GA16",
+   "what": "he turns round in the middle of his strike",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "looked = true; if (!act && Math",
+     "new": "looked = true; if (Math"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_he_does_not_turn_in_the_middle_of_a_strike_and_a_strike_is_seen_over_a_held_word"
+   ],
+   "expect_failed": [
+    "test_he_does_not_turn_in_the_middle_of_a_strike_and_a_strike_is_seen_over_a_held_word"
+   ]
+  },
+  {
+   "id": "GA17",
+   "what": "an old strike plays on under his walk",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (had && !act && !want) ends = (ends + 1) % TRACKS;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_after_a_strike_the_kit_is_given_another_track_so_no_old_clip_plays_on_under_his_walk"
+   ],
+   "expect_failed": [
+    "test_after_a_strike_the_kit_is_given_another_track_so_no_old_clip_plays_on_under_his_walk"
+   ]
+  },
+  {
+   "id": "GA18",
+   "what": "a jump never comes down",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt;",
+     "new": "a.lift + rise * dt);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_jump_rises_and_lands_on_the_ground_he_stood_on_and_he_may_strike_in_it"
+   ],
+   "expect_failed": [
+    "test_a_jump_rises_and_lands_on_the_ground_he_stood_on_and_he_may_strike_in_it"
+   ]
+  },
+  {
+   "id": "GA19",
+   "what": "in a game with no pictures nobody is seen and nothing says so",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!window.__art && typeof fallback !== 'function') no(",
+     "new": "if (false) no("
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::WhatTheReviewFound::test_a_game_without_generated_pictures_must_say_how_he_is_drawn"
+   ],
+   "expect_failed": [
+    "test_a_game_without_generated_pictures_must_say_how_he_is_drawn"
+   ]
+  },
+  {
+   "id": "GA20",
    "what": "a strike reaches whoever stands behind the one who strikes",
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "x: a.face > 0 ? a.x : a.x - reach, y: a.y - high",
-     "new": "x: a.x - reach, y: a.y - high"
+     "old": "x: a.face > 0 ? a.x : a.x - reach, y: a.y - a.lift - high",
+     "new": "x: a.x - reach, y: a.y - a.lift - high"
     }
    ],
    "targets": [
@@ -209,7 +345,7 @@
    ]
   },
   {
-   "id": "GA13",
+   "id": "GA21",
    "what": "who lies on the ground can still be hit",
    "mutations": [
     {
@@ -226,7 +362,7 @@
    ]
   },
   {
-   "id": "GA14",
+   "id": "GA22",
    "what": "who crouches is as tall as who stands",
    "mutations": [
     {
@@ -243,7 +379,7 @@
    ]
   },
   {
-   "id": "GA15",
+   "id": "GA23",
    "what": "a guard stops a blow from behind",
    "mutations": [
     {
@@ -260,7 +396,7 @@
    ]
   },
   {
-   "id": "GA16",
+   "id": "GA24",
    "what": "a ball out of reach is kicked",
    "mutations": [
     {
@@ -277,7 +413,7 @@
    ]
   },
   {
-   "id": "GA17",
+   "id": "GA25",
    "what": "an actor with no height hits nothing and says nothing",
    "mutations": [
     {
@@ -291,6 +427,23 @@
    ],
    "expect_failed": [
     "test_a_missing_height_and_a_wrong_target_are_errors_at_once"
+   ]
+  },
+  {
+   "id": "GA26",
+   "what": "who jumps over a kick is hit by it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "y: a.y - a.lift - h, w",
+     "new": "y: a.y - h, w"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_who_jumps_over_a_low_kick_is_not_hit"
+   ],
+   "expect_failed": [
+    "test_who_jumps_over_a_low_kick_is_not_hit"
    ]
   }
  ]

@@ -86,24 +86,29 @@ PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):
         It gives acceleration and friction, a jump whose height follows how long the button is held, coyote time, a jump buffer, separate rise and fall gravity. body.onGround, body.face, body.hitWall.
   Studio.moveBody(box, dx, dy, map) moves any box (an enemy) through the map: sets box.onGround, box.hitWall (-1|0|1). Studio.overlap(a, b) on {x,y,w,h}. Studio.ball(ball, dt, {floor, gravity, bounce, roll, left, right}) for {x, y, vx, vy, r}.
 CHARACTERS THAT MOVE AND FIGHT (do not write this yourself): every character that walks, runs, strikes, kicks, is hit or falls is a Studio.actor, the player, the opponent and each team-mate. It moves him, picks the
-  motion that fits what he really does (nobody slides), holds a strike until it lands and answers a press at once. It replaces your own calls of g.poseRole and g.motionInfo and your own timers for strikes.
+  motion that fits what he really does, holds a strike until it lands and answers a press at once. Where a note about the pictures or the motions tells you to call g.poseRole, g.drawSprite or g.motionInfo for a character,
+  or to time its strikes, the actor does exactly that: call the actor instead.
   (s is g.state, s.p the player, s.r the opponent) in init: s.p = Studio.actor(g, 'hero', {x, y, walk: 190, run: 330, left: 40, right: g.W - 40}); g.track(s.p);  options: x, y (the feet; required), face (1|-1), walk and run (units a second; without run he only walks),
-     accel, friction, left, right, top, bottom (where he may stand; change them later in s.p.limits), windup, follow, moving (below), id (a different one for each when one sprite is drawn for several players).
+     accel, friction, left, right, top, bottom (where he may stand; change them later in s.p.limits), windup, follow, moving (below), jump 620 (its speed) and gravity 1700.
+     Several players drawn from one sprite: draw them in the same order in every frame (do not sort them by y).
   in update, in this order: s.p.lookAt(s.r.x) (a fight: the two always face each other; without it he looks where he walks); s.p.go(input.x) or s.p.go(input.x, input.y, running) (y: a pitch or a street seen from above);
      if (input.pressed('action')) s.p.act('punch');  act takes 'punch' | 'kick' | 'attack' | 'special' or a move of the role; options {windup: 0.16 (seconds from the press until it lands; give an opponent 0.35-0.6 so that
      the player can see it coming), follow: 0.26 (seconds after it until he is free), moving: 0.25 (his share of walking speed during it; 1 for a kick while running)}. A press a little too early is kept for him.
-     s.p.hold('block') in every step the button is held ('crouch' and 'win' too).  A jump: move s.p.y yourself and keep s.p.air = true while he is off the ground.
+     s.p.hold('block') in every step the button is held ('crouch' and 'win' too).  A jump: if (input.pressed('up')) s.p.jump();  the actor takes him up and down, and s.p.lift is his height above the ground now;
+     x, y (his place on the ground), vx and vy are the actor's: never write them in a jump.
      var ev = s.p.update(dt);  ONCE a step, for every actor. ev.contact is 'punch' (the word) on the one step the fist or the foot arrives, else null: the blow, the kicked ball, the sound, g.hitstop and g.shake happen THEN, never at the press:
         var hit = ev.contact && s.p.hits(s.r);  null: it did not reach him. {x, y, blocked}: x, y is where the fist meets the body: the sparks and the sound go THERE. An actor that hits needs the option tall: the height he is drawn at.
         if (hit && hit.blocked) { a guard sound, a small g.burst at hit.x, hit.y } else if (hit && s.r.hurt({dir: s.p.face, push: 300})) { health, sound, g.hitstop(70), g.burst(hit.x, hit.y) }
         hits also takes a box {x, y, w, h} or a ball {x, y, r}: if (ev.contact === 'kick' && s.p.hits(ball)) { ball.vx = s.p.face * 600; ball.vy = -200; }  options {reach, low, high} in units change what the strike covers (a sword is longer than a fist).
-     hurt({dir: 1|-1 the way it pushes, push, stun: 0.45, down: true (he falls and gets up), out: true (a knockout: he stays down)}) stops his own strike; it returns false while he is on the ground: then nothing hit him.
-  in draw: s.p.draw(c, height);  read: s.p.x, y, face, state ('idle' | 'walk' | 'run' | 'strike' | 'hurt' | 'down' | 'up' | 'jump' | the held word), busy, down. s.p.place(x, y, face) starts him again (a new round).
+     hurt({dir: 1|-1 the way it pushes, push, stun: 0.45, down: true (he falls and gets up), out: true (a knockout: he does not get up)}) stops his own strike; it returns false while he is on the ground: then nothing hit him.
+     A role with no "fall" motion (an ordinary enemy) is seen taking the blow and not falling: after out: true remove him from the game about half a second later, with a g.burst.
+  in draw: s.p.draw(c, height, {}, function (c) { A.character(c, s.p.x, s.p.y - s.p.lift, {pose: {walk: 'run', run: 'run', jump: 'jump', strike: 'kick', hurt: 'hurt', down: 'fall'}[s.p.state] || 'idle', face: s.p.face, t: g.time}) });  the function draws him in a game that has no generated pictures, and is
+     required there; when this request says that the art is generated, leave it out: s.p.draw(c, height).  read: s.p.x, y, face, state ('idle' | 'walk' | 'run' | 'strike' | 'hurt' | 'down' | 'up' | 'jump' | the held word), busy, down. s.p.place(x, y, face) starts him again (a new round).
   THE OPPONENTS (do not write their behaviour yourself): in init: s.gang = Studio.foes(g, {turns: 1});  options: turns (how many strike at the same time), windup 0.45 (seconds the player has to see a strike coming), rest 0.7 (seconds between
      two turns), back 0.55 (seconds of stepping back after a strike), hold 1.1 (how far off they wait, in heights), guard 0.25 (the chance to guard against a strike), words ['punch', 'kick']. An easier level: a longer windup and rest.
      in update, with s.foes the array of the opponents still in the fight (one in a duel, several in a street fight), each an actor with tall: s.gang.step(dt, s.foes, s.p); then for each foe f: ev = f.update(dt); if (ev.contact) { hit = f.hits(s.p); ... as for the player }.
      They come near, wait out of reach, strike one after the other and step back. For a game seen from the side.
-  A character the game moves by itself (a body of Studio.platformer): set s.p.x and s.p.y before s.p.update(dt) and do not call go; he walks and runs by the ground he covered.
+  A character the game moves by itself (a body of Studio.platformer): set s.p.x and s.p.y before s.p.update(dt) and s.p.air = !body.onGround, and do not call go or jump; he walks and runs by the ground he covered.
 THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer gave (a child, a pet, a logo), or null while it loads or when there is none. When the request came with pictures, they are the point of the game:
   put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.
 
