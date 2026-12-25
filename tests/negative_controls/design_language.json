@@ -563,6 +563,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
     "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
     "test_a_wrong_director_does_not_turn_a_clear_wish_round",
@@ -778,6 +779,7 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
     "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
     "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
     "test_only_a_wish_with_the_customers_own_words_counts",
@@ -1048,6 +1050,128 @@
     "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
    ],
    "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a look of the other side after a change of mind is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "any(last != side and look.search(_REFUSED[side].sub(' ', sentence)) for side, look in _LOOKS.items()) or follows",
+     "new": "follows"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a \"never mind\" after a change of mind is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "or follows and _NEVER_MIND.fullmatch(sentence)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a \"never mind\" about something else gives the wish back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "or follows and _NEVER_MIND",
+     "new": "or _NEVER_MIND"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "any look word gives the wish back, the same one too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "any(last != side and look",
+     "new": "any(look"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a look they refuse gives the wish back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "_REFUSED[side].sub(' ', sentence)",
+     "new": "sentence"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "\"not sharp enough\" is read as a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?! enough| ?[א-ת]* מספיק)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "\"למה לא חד\" is read as a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?<!למה )",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
     "test_a_wrong_director_does_not_turn_a_clear_wish_round"
    ]
   }
