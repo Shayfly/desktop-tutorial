@@ -24,8 +24,11 @@
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_at_the_payment_question_a_release_with_start_after_it_is_the_same_answer_as_without",
     "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked",
+    "test_bring_back_the_payment_by_its_short_name",
     "test_clear_words_release_although_the_models_flag_is_false",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_every_name_the_chat_shows_is_read_back",
@@ -44,8 +47,10 @@
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
     "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
+    "test_the_mutants_remove_nothing_on_the_real_turn_either",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag",
     "test_the_words_keep_one_part_and_release_the_other_without_a_model",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
@@ -103,6 +108,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
     "test_every_way_of_saying_it_releases_all_that_blocks",
@@ -124,6 +130,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_the_block_text_is_never_the_answer_to_a_release_sentence"
@@ -208,9 +215,12 @@
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_at_the_payment_question_a_release_with_start_after_it_is_the_same_answer_as_without",
     "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked",
+    "test_bring_back_the_payment_by_its_short_name",
     "test_clear_words_release_although_the_models_flag_is_false",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
     "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
@@ -225,6 +235,7 @@
     "test_the_planner_honours_exactly_what_the_record_may_hold",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
@@ -283,9 +294,12 @@
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_an_app_asked_beside_a_website_is_released_and_the_chat_says_what_is_built_instead",
     "test_at_the_payment_question_a_release_with_start_after_it_is_the_same_answer_as_without",
     "test_at_the_payment_question_the_mail_goes_and_the_payment_is_still_asked",
+    "test_bring_back_the_payment_by_its_short_name",
     "test_clear_words_release_although_the_models_flag_is_false",
     "test_no_approval_is_promised_while_something_else_still_holds_the_build",
     "test_one_free_sentence_releases_everything_that_blocks_names_it_and_opens_the_approval",
@@ -299,6 +313,7 @@
     "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
@@ -333,7 +348,9 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_question_a_wish_for_the_part_or_another_change_releases_nothing"
+    "test_a_question_a_wish_for_the_part_or_another_change_releases_nothing",
+    "test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -355,12 +372,14 @@
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
     "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_clear_words_release_although_the_models_flag_is_false",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
     "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
     "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag",
     "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
@@ -381,13 +400,17 @@
     "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_clear_words_release_although_the_models_flag_is_false",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
     "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
+    "test_the_mutants_remove_nothing_on_the_real_turn_either",
     "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
-    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn"
+    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -410,8 +433,12 @@
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
     "test_a_question_is_never_a_release_whatever_the_model_says",
     "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
     "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
+    "test_the_mutants_remove_nothing_on_the_real_turn_either",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag",
     "test_the_stored_question_is_a_state_and_not_a_search_in_the_previous_text"
    ]
   },
@@ -439,7 +466,6 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_name_the_model_made_up_releases_nothing",
     "test_the_model_not_saying_it_or_saying_it_as_text_releases_nothing"
    ]
   },
@@ -655,8 +681,11 @@
    ],
    "expect_failed": [
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
     "test_the_model_names_which_to_drop_and_only_those_leave",
-    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -673,7 +702,6 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_name_the_model_made_up_releases_nothing",
     "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   },
@@ -843,15 +871,16 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "            if g is not None and g.lastgroup in ('keep', 'wish'):\n                kept.add(k)",
-     "new": "            if g is not None and g.lastgroup in ('keep', 'wish'):\n                pass"
+     "old": "            elif g is not None and g.lastgroup in ('keep', 'wish'):\n                kept.add(k)",
+     "new": "            elif g is not None and g.lastgroup in ('keep', 'wish'):\n                pass"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -870,7 +899,8 @@
    "expect_failed": [
     "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
     "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
-    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
+    "test_the_mutants_remove_nothing_on_the_real_turn_either"
    ]
   },
   {
@@ -921,7 +951,8 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -938,7 +969,6 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
     "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   },
@@ -974,8 +1004,10 @@
    ],
    "expect_failed": [
     "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
     "test_clear_words_release_although_the_models_flag_is_false",
-    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn"
+    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -1012,7 +1044,7 @@
    ],
    "expect_failed": [
     "test_the_one_table_holds_for_the_flag_true_false_and_missing",
-    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn"
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -1099,8 +1131,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
-    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn"
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   },
   {
@@ -1117,25 +1148,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval"
-   ]
-  },
-  {
-   "id": "NC57",
-   "what": "a part with something after it that narrows it (\"תשלום מראש\", \"מהתפריט\") is released",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "                elif not _TRAIL.fullmatch(tail):\n                    narrowed.append(k)",
-     "new": "                elif False:\n                    narrowed.append(k)"
-    }
-   ],
-   "targets": [
-    "tests/test_release_any_block.py"
-   ],
-   "expect_failed": [
-    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
-    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn"
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   },
   {
@@ -1152,7 +1165,6 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
     "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   },
@@ -1170,7 +1182,12 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part"
+    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -1179,7 +1196,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "                                               **({'release_offer': list(_OFFER.get())} if _OFFER.get() else {}),\n",
+     "old": "                                               **({'release_offer': list(_OFFER.get())} if self._offer_shown(turn.reply, lang) else {}),\n",
      "new": ""
     }
    ],
@@ -1188,7 +1205,11 @@
    ],
    "expect_failed": [
     "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
-    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part"
+    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
   {
@@ -1197,8 +1218,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            removed = (self._offer_yes(project_id, account_id, row, message, lang) if not items else None) \\\n                or self._chat_removal(",
-     "new": "            removed = self._chat_removal("
+     "old": "            removed = (self._offer_answer(project_id, account_id, row, message, lang, offer) if offer      # the stored question is answered first\n                       else self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None))",
+     "new": "            removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)"
     }
    ],
    "targets": [
@@ -1206,7 +1227,11 @@
    ],
    "expect_failed": [
     "test_a_bare_yes_releases_only_when_the_previous_message_offered_it",
-    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part"
+    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
    ]
   },
   {
@@ -1232,7 +1257,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        if (it and (_IT.match(rest) or _ALL.match(rest))) or any(_part(k).match(rest) or _first_word(k).match(rest) for k in keys):",
+     "old": "        if (it and (_IT.match(first) or _ALL.match(first))) or any(_part(k).search(rest) or _first_word(k).search(rest) for k in keys):",
      "new": "        if True:"
     }
    ],
@@ -1240,8 +1265,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_models_answer_about_something_else_is_left_as_it_wrote_it",
-    "test_the_stored_question_is_a_state_and_not_a_search_in_the_previous_text"
+    "test_the_models_answer_about_something_else_is_left_as_it_wrote_it"
    ]
   },
   {
@@ -1260,40 +1284,6 @@
    "expect_failed": [
     "test_no_problem_is_not_a_release_at_the_payment_question_or_anywhere",
     "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn"
-   ]
-  },
-  {
-   "id": "NC65",
-   "what": "a soft word about a part (\"לא אכפת לי מהמיילים\") releases it without the model's reading",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "                elif g.lastgroup == 'soft':\n                    soft.append(k)",
-     "new": "                elif False:\n                    soft.append(k)"
-    }
-   ],
-   "targets": [
-    "tests/test_release_any_block.py"
-   ],
-   "expect_failed": [
-    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
-   ]
-  },
-  {
-   "id": "NC66",
-   "what": "a part that is only named releases on the model's flag, with no word about going on",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        return Weighed(release=about) if go else Weighed(ask=about)",
-     "new": "        return Weighed(release=about)"
-    }
-   ],
-   "targets": [
-    "tests/test_release_any_block.py"
-   ],
-   "expect_failed": [
-    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   },
   {
@@ -1344,7 +1334,10 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part"
+    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
    ]
   },
   {
@@ -1366,12 +1359,12 @@
   },
   {
    "id": "NC71",
-   "what": "\"ולא תשלום\" after \"לא רוצה מיילים\" is not read",
+   "what": "\"remove the mail and not the payment\" asks about the payment too",
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        if said_before and not tokens:        # ",
-     "new": "        if False and not tokens:        # "
+     "old": "                else:                         # \"תוריד את המיילים ולא את התשלום\": the release stops before this part\n                    kept.add(parts[0][2])",
+     "new": "                else:\n                    order.append(parts[0][2])"
     }
    ],
    "targets": [
@@ -1387,15 +1380,295 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=offer) if offer else None",
-     "new": "        return self._chat_removal(project_id, account_id, row, 'תשחרר', lang) if offer else None"
+     "old": "            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)\n        if CR.NO_TO_OFFER",
+     "new": "            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang)\n        if CR.NO_TO_OFFER"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part"
+    "test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_the_model_names_which_to_drop_and_only_those_leave"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "the default is turned back: a part named beside a release word leaves at once, with no whole order",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    return Weighed(ask=list(dict.fromkeys(about.release + about.ask)))",
+     "new": "    return about"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further",
+    "test_the_mutants_remove_nothing_on_the_real_turn_either",
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "an order need not be the whole message: one that is found inside any sentence releases",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    if not whole.fullmatch(text):\n        return None\n",
+     "new": "    if not whole.search(text):\n        return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves",
+    "test_the_model_names_which_to_drop_and_only_those_leave",
+    "test_the_mutants_remove_nothing_on_the_real_turn_either",
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "what the order keeps by name leaves with the rest",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    return [k for k in blocked if k in took and k not in kept]",
+     "new": "    return [k for k in blocked if k in took]"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves",
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
+   ]
+  },
+  {
+   "id": "NC77",
+   "what": "\"it\" in an order is everything that blocks, also after a question about one part",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    took = list(blocked) if everything else list(dict.fromkeys(out + (list(scope) if pointed else [])))",
+     "new": "    took = list(blocked) if everything else list(dict.fromkeys(out + (list(blocked) if pointed else [])))"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only",
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
+   ]
+  },
+  {
+   "id": "NC78",
+   "what": "a part that is only described (\"שיעור ניסיון בלי תשלום\") is asked about",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "            elif g is not None and g.lastgroup in ('decl', 'no') and _described(clause[:g.start()], blocked):\n                continue",
+     "new": "            elif False:\n                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "\"release, but not the payment\" asks about the payment too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "                    or (re.search(r'אבל|אך|but', sep, re.I) and re.fullmatch(r'(?:את\\s+|the\\s+)?', lead, re.I))):",
+     "new": "                    or False):"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "a question the final reply does not show is stored: a yes to it removes parts the customer never saw named",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        return bool(offer) and CR.ask_note(list(offer), lang) in (reply or '')",
+     "new": "        return bool(offer)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_answers_only_a_question_the_final_reply_showed"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "the question is dropped by the checks of the model's words: the customer sees \"no new details\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if _OFFER.get():       # this turn's one question is the code's own sentence: no check of the MODEL's words drops it\n            reply = interp.reply.strip()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_answers_only_a_question_the_final_reply_showed"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "a no to the stored question is read on as a release sentence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if CR.NO_TO_OFFER.match(said):\n            return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "after a question about one part a pointing answer takes everything that blocks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        return self._chat_removal(project_id, account_id, row, message, lang, only=[k for k in offer if k in may])",
+     "new": "        return self._chat_removal(project_id, account_id, row, message, lang)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_after_a_question_about_the_mail_every_pointing_answer_is_about_the_mail_only"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "\"but keep\" followed by a word no reader knows is still an order",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "            return None      # \"אבל תשאיר לא תשלום\"",
+     "new": "            pass      # \"אבל תשאיר לא תשלום\""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "\"תחזיר את התשלום\" brings nothing back: the short name is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        wanted = [k for k in dismissed if re.search(_words(k) + (('|' + _LOOSE[k]) if k in _LOOSE else '')      # \"תחזיר את התשלום\": the short name too",
+     "new": "        wanted = [k for k in dismissed if re.search(_words(k)      # \"תחזיר את התשלום\": the short name too"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_bring_back_the_payment_by_its_short_name"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "a description of the product with \"בלי\" in it is taken as a claim about the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "_CLAIM = re.compile(_B + r'[ושה]{0,2}(?:הסרתי|",
+     "new": "_CLAIM = re.compile(_B + r'[ושה]{0,2}(?:בלי|ללא|without|הסרתי|"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_the_models_text_never_claims_a_release_that_did_not_happen_or_went_further"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "credit (\"אשראי\") is not a name of the payment: \"הכל חוץ מהאשראי\" keeps nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "_LOOSE = {'integration.payment': r'תשלומים|תשלום|סליקה|אשראי|payments?|checkout|credit\\s+cards?',",
+     "new": "_LOOSE = {'integration.payment': r'תשלומים|תשלום|סליקה|payments?|checkout',"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_bring_back_the_payment_by_its_short_name",
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing",
+    "test_the_sentences_that_removed_a_part_at_ac27c2b5_remove_nothing_whatever_the_flag"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "\"לא\" between two parts of a list joins them: \"remove the mail, not the payment\" removes both",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "(?:(?:את|גם|על|בלי|ללא|the|without)\\s+)*' + part + r')*'\n    obj = ",
+     "new": "(?:(?:את|גם|על|בלי|ללא|לא|not|the|without)\\s+)*' + part + r')*'\n    obj = "
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves",
+    "test_the_one_table_holds_for_the_flag_true_false_and_missing"
    ]
   }
  ]

@@ -1512,8 +1512,9 @@ class ConversationSupervisor:
             if CR.RELEASE.fullmatch(plain) or CR.GO_ON.fullmatch(plain):
                 without_said = CR.without_note(items, lang)
         if row and (not answers or items) and message and not attachments:
-            removed = (self._offer_yes(project_id, account_id, row, message, lang) if not items else None) \
-                or self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
+            offer = self._release_offer(project_id) if not items else []
+            removed = (self._offer_answer(project_id, account_id, row, message, lang, offer) if offer      # the stored question is answered first
+                       else self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None))
             if removed is not None:
                 row, removal_said = removed
                 if not items:
@@ -1631,7 +1632,7 @@ class ConversationSupervisor:
         self.store.add_message(project_id=project_id, account_id=account_id, role='assistant', content=turn.reply,
                                brief_revision=turn.brief_row.revision if turn.brief_row else None,
                                interpretation={'intent': turn.intent, **(turn.interpretation or {}),
-                                               **({'release_offer': list(_OFFER.get())} if _OFFER.get() else {}),
+                                               **({'release_offer': list(_OFFER.get())} if self._offer_shown(turn.reply, lang) else {}),
                                                'asked': [q.id for q in turn.questions]
                                                         + list(getattr(turn, 'asked_in_words', None) or ()),
                                                # R1/8.6: every time the system asks the persistence decision it is
@@ -2871,20 +2872,41 @@ class ConversationSupervisor:
             return []
         return [display_name(k, lang) for k in blocked if CD.releasable(k, blocked)]
 
+    @staticmethod
+    def _offer_shown(reply, lang) -> bool:
+        """The question of this turn is stored only when the FINAL reply shows it: a yes can answer only a question the customer saw."""
+        from . import chat_removal as CR
+        offer = _OFFER.get()
+        return bool(offer) and CR.ask_note(list(offer), lang) in (reply or '')
+
     def _release_offer(self, project_id) -> list[str]:
         """The part ids of the question the previous assistant message asked, or []. A stored state, not a search in its text."""
         before = next((m for m in reversed(self.store.messages_for(project_id, limit=6)) if m.get('role') == 'assistant'), None)
         offer = ((before or {}).get('interpretation') or {}).get('release_offer')
         return [str(k) for k in offer] if isinstance(offer, list) else []
 
-    def _offer_yes(self, project_id, account_id, row, message, lang):
-        """A yes ("כן", "כן תתחיל", "יאללה", "yes go") to the stored question releases exactly its parts, whatever a model would say: no model
-        is asked. (row, sentence) as `_chat_removal`, or None when no question is stored or the message is not a yes to it."""
+    def _offer_answer(self, project_id, account_id, row, message, lang, offer):
+        """The answer to the stored question, read before any other reader and about ITS parts only. A yes ("כן", "כן תתחיל", "יאללה") or a
+        whole order that points ("תוריד את זה") releases exactly the question's parts; an order that names parts releases those; a no
+        releases nothing; any other release sentence is read as the words always were, limited to the question's parts. No model is asked.
+        (row, sentence) as `_chat_removal`, or None."""
         from . import chat_removal as CR
-        if self.admission is None or not row.complete or not CR.YES_TO_OFFER.fullmatch((message or '').strip()):
+        from .. import capability_dismissal as CD
+        said = (message or '').strip()
+        if self.admission is None or not row.complete or not said:
             return None
-        offer = self._release_offer(project_id)
-        return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=offer) if offer else None
+        try:
+            blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+        except Exception:
+            logging.getLogger(__name__).warning('release offer check failed for %s', project_id, exc_info=True)
+            return None
+        may = [k for k in blocked if CD.releasable(k, blocked)]
+        weighed = CR.weigh(said, may, None, lang, offer=offer)
+        if weighed.release:
+            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)
+        if CR.NO_TO_OFFER.match(said):
+            return None
+        return self._chat_removal(project_id, account_id, row, message, lang, only=[k for k in offer if k in may])
 
     def _led_release(self, project_id, account_id, row, interp, message, lang):
         """A release in a led turn: `chat_removal.weigh` gives one of three outcomes from the model's reading (rule 11) and the customer's own
@@ -3142,6 +3164,8 @@ class ConversationSupervisor:
                 reply = ' '.join(s for s in ML.sentences(reply) if s not in promise)
                 log.error('LED_SAY_DROPPED kind=promise project=%s sentences=%s', project_id, len(promise))
 
+        if _OFFER.get():       # this turn's one question is the code's own sentence: no check of the MODEL's words drops it
+            reply = interp.reply.strip()
         # 5. the summary: declared defaults, what is not built said by name, the price, the approve action -- all from the brief
         lines, note, issued, carried = None, None, False, False
         asks_change = bool(shown_fp is not None and not will_close and not changes and not answered and not progress and not fp_changed
@@ -3158,11 +3182,11 @@ class ConversationSupervisor:
             carried = lines is not None and (turn.gate == 'spec' or any(a.get('type') == 'show_plan' for a in turn.actions))
             issued = bool(will_close and carried)
         if will_close and lines is not None:
-            prose = FC.drop_questions(reply) if reply else ''
+            prose = reply if _OFFER.get() else (FC.drop_questions(reply) if reply else '')
             body = lines[2:] if (prose and turn.gate == 'spec' and len(lines) > 2) else lines
             out = '\n'.join(x for x in [prose, *body] if x)
         elif will_close:
-            out = '\n'.join(x for x in [FC.drop_questions(reply) if reply else '', ML.note(note, lang) if note in ('incomplete', 'contract') else ''] if x)
+            out = '\n'.join(x for x in [reply if _OFFER.get() else (FC.drop_questions(reply) if reply else ''), ML.note(note, lang) if note in ('incomplete', 'contract') else ''] if x)
         else:
             out = reply
         if asks_change:
