@@ -1512,9 +1512,9 @@ class ConversationSupervisor:
             if CR.RELEASE.fullmatch(plain) or CR.GO_ON.fullmatch(plain):
                 without_said = CR.without_note(items, lang)
         if row and (not answers or items) and message and not attachments:
-            offer = self._release_offer(project_id) if not items else []
-            removed = (self._offer_answer(project_id, account_id, row, message, lang, offer) if offer      # the stored question is answered first
-                       else self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None))
+            # the release is read FIRST, before the approval path and before any other reader: the stored question's answer, or a whole order
+            removed = (self._words_release(project_id, account_id, row, message, lang) if not items
+                       else self._chat_removal(project_id, account_id, row, message, lang, decided=answers))
             if removed is not None:
                 row, removal_said = removed
                 if not items:
@@ -2885,28 +2885,52 @@ class ConversationSupervisor:
         offer = ((before or {}).get('interpretation') or {}).get('release_offer')
         return [str(k) for k in offer] if isinstance(offer, list) else []
 
-    def _offer_answer(self, project_id, account_id, row, message, lang, offer):
-        """The answer to the stored question, read before any other reader and about ITS parts only. A yes ("כן", "כן תתחיל", "יאללה") or a
-        whole order that points ("תוריד את זה") releases exactly the question's parts; an order that names parts releases those; a no
-        releases nothing; any other release sentence is read as the words always were, limited to the question's parts. No model is asked.
-        (row, sentence) as `_chat_removal`, or None."""
+    def _names_block(self, project_id, blocked) -> bool:
+        """The previous assistant message stored the question or named one of the parts that hold the build: a pointing word ("זה", a verb
+        alone) then has something in the chat to point at."""
+        from ..build_readiness import display_name
+        before = next((m for m in reversed(self.store.messages_for(project_id, limit=6)) if m.get('role') == 'assistant'), None)
+        if before is None:
+            return False
+        if ((before.get('interpretation') or {}).get('release_offer')):
+            return True
+        said = str(before.get('content') or '')
+        return any(display_name(k, lg) in said for k in blocked for lg in ('he', 'en', 'ar'))
+
+    def _words_release(self, project_id, account_id, row, message, lang):
+        """The customer's own words, read before the approval path and before any model. With no question stored: the reader of whole
+        sentences first, as always, then the grammar of orders, which also reads an order that ends in "ותתחיל לבנות" and releases the
+        parts it NAMES. The answer to a stored question is about ITS parts only: a yes or a pointing order releases exactly them, a no
+        releases nothing, an order that names a part releases that part. (row, sentence) or None."""
         from . import chat_removal as CR
         from .. import capability_dismissal as CD
         said = (message or '').strip()
-        if self.admission is None or not row.complete or not said:
-            return None
+        offer = self._release_offer(project_id)
+        waiting = bool(d.pending_unavailable(row.brief))      # "build without it?" is open: its own reader answers it
+        if self.admission is None or waiting or not row.complete or not said or not (offer or CR.led_candidate(said)):
+            return self._chat_removal(project_id, account_id, row, message, lang)
         try:
             blocked = CD.blocking(self.admission(project_id, row, lang) or {})
         except Exception:
-            logging.getLogger(__name__).warning('release offer check failed for %s', project_id, exc_info=True)
+            logging.getLogger(__name__).warning('release order check failed for %s', project_id, exc_info=True)
             return None
         may = [k for k in blocked if CD.releasable(k, blocked)]
-        weighed = CR.weigh(said, may, None, lang, offer=offer)
-        if weighed.release:
-            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)
-        if CR.NO_TO_OFFER.match(said):
+        pointable = bool(offer) or self._names_block(project_id, blocked)
+        if not offer:                # the reader of whole sentences first, as always; the grammar of orders reads what it does not
+            first = self._chat_removal(project_id, account_id, row, message, lang, pointable=pointable)
+            if first is not None:
+                return first
+        weighed = CR.weigh(said, may, None, lang, offer=offer, pointable=pointable) if may else CR.Weighed()
+        by_name = [k for k in weighed.release if CR._part(k).search(said)]
+        if any(k in CR.NOT_BY_NAME for k in by_name):         # the words about sign-in itself go to the sign-in question
             return None
-        return self._chat_removal(project_id, account_id, row, message, lang, only=[k for k in offer if k in may])
+        if weighed.release and len(by_name) == len(weighed.release):      # the parts NAMED leave, with what depends on them
+            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, named=weighed.release)
+        if weighed.release:                                   # a pointing order, or a yes: exactly these
+            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)
+        if not offer or CR.NO_TO_OFFER.match(said):
+            return None
+        return self._chat_removal(project_id, account_id, row, message, lang, only=[k for k in offer if k in may] or None, pointable=pointable)
 
     def _led_release(self, project_id, account_id, row, interp, message, lang):
         """A release in a led turn: `chat_removal.weigh` gives one of three outcomes from the model's reading (rule 11) and the customer's own
@@ -2930,7 +2954,8 @@ class ConversationSupervisor:
         may = [k for k in blocked if CD.releasable(k, blocked)]
         if not may:
             return row
-        weighed = CR.weigh(message, may, said if flagged else None, lang, offer=self._release_offer(project_id))
+        weighed = CR.weigh(message, may, said if flagged else None, lang, offer=self._release_offer(project_id),
+                           pointable=self._names_block(project_id, blocked))
         released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release) if weighed.release else None
         if released is not None:
             if CR.claims(reply, [k for k in may if k not in weighed.release], kept=weighed.release, it=False):
@@ -3148,6 +3173,7 @@ class ConversationSupervisor:
         subject = self._fc_subject_named(project_id, row.brief, message)
         asks_now = FC.question_count(reply) > 0
         repeated = bool(reply) and ML.normal(reply) in ML.previous_replies(messages)
+        repeated = repeated and not _OFFER.get()      # the order restated gets its one question again, in the same words
         forced = subject and shown_fp is None and ((not progress and streak + 1 >= ML.LED_NO_PROGRESS_AT_MOST) or repeated)
         implied = subject and not asks_now and not open_now and shown_fp is None and interp.ready is not True
         reissue = shown_fp is not None and fp_changed and progress        # the customer's words changed the request: the summary is said again
@@ -3492,7 +3518,7 @@ class ConversationSupervisor:
         return {'he': 'בחרו למטה, או כתבו כאן "בלי זה".', 'ar': 'اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".'}.get(
             lang, 'Choose below, or write "without it" here.')
 
-    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None, only=None):
+    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None, only=None, pointable=True, named=None):
         """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
         screen's button (capability_dismissal.with_dismissed); a model is never called. While "build without it?" is open (#753) the plan is read as
         it will be once that is answered; `decided`: this very message answered it, so only what else it removes is added here."""
@@ -3523,7 +3549,8 @@ class ConversationSupervisor:
         from ..product_architect import scheduled_words
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
                           causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
-                          built=bool((self.context(project_id) or {}).get('latest_version_id')), only=only)
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')), only=only,
+                          pointable=pointable or bool(open_items) or decided is not None, named_keys=named)
         if reading is None or (open_items and not reading.keys):
             return None
         if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
@@ -3723,6 +3750,8 @@ class ConversationSupervisor:
     def _not_repeated(self, project_id, turn, T) -> str:
         """Warehouse 113: the assistant never sends the same message twice in a row. When nothing moved, it says so in
         other words (and, with a question card, points at the card) instead of repeating itself."""
+        if _OFFER.get():                 # the one release question may be asked again: a restated order is never answered with silence
+            return turn.reply
         try:
             prev = self.store.messages_for(project_id, limit=6)
         except Exception:

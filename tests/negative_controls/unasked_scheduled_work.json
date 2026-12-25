@@ -213,10 +213,10 @@
     }
    ],
    "targets": [
-    "tests/test_unasked_scheduled_work.py"
+    "tests/test_release_any_block.py::TheReaderOfWholeSentencesAlone::test_every_sentence_the_owner_wrote_about_scheduled_work"
    ],
    "expect_failed": [
-    "test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start"
+    "test_every_sentence_the_owner_wrote_about_scheduled_work"
    ]
   },
   {
@@ -276,12 +276,10 @@
     }
    ],
    "targets": [
-    "tests/test_unasked_scheduled_work.py"
+    "tests/test_release_any_block.py::TheReaderOfWholeSentencesAlone::test_naming_multiplayer_takes_its_lobby"
    ],
    "expect_failed": [
-    "test_a_removed_key_that_is_in_the_plan_can_still_be_removed",
-    "test_naming_multiplayer_takes_its_lobby_with_it",
-    "test_the_way_back_the_answer_gives_brings_back_both"
+    "test_naming_multiplayer_takes_its_lobby"
    ]
   },
   {
@@ -611,10 +609,10 @@
     }
    ],
    "targets": [
-    "tests/test_unasked_scheduled_work.py"
+    "tests/test_release_any_block.py::TheReaderOfWholeSentencesAlone::test_a_removed_key_that_is_in_the_plan_again"
    ],
    "expect_failed": [
-    "test_a_removed_key_that_is_in_the_plan_can_still_be_removed"
+    "test_a_removed_key_that_is_in_the_plan_again"
    ]
   },
   {

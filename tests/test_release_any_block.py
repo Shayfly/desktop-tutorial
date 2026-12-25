@@ -14,6 +14,7 @@ supervisor, the real planner (ProductArchitect.compile) and the app's own admiss
 import json
 import re
 import unittest
+from unittest.mock import patch
 
 from fastapi import HTTPException
 
@@ -691,6 +692,61 @@ TO_THE_QUESTION = (('כן', [M, P]), ('yes please', [M, P]), ('יאללה', [M, 
                    ('לא עזוב את זה', []), ('לא צריך', []))
 
 
+class TheReaderOfWholeSentencesAlone(unittest.TestCase):
+    """The order grammar reads some of the sentences the older reader of whole sentences (`chat_removal.read`) reads, and on the real turn
+    it would answer where that reader fell silent: a defect in the older reader would hide behind it. So the older reader's own tests run
+    here once more with the grammar switched off, and the controls of unasked-scheduled-work that break that reader (NC10, NC13, NC31)
+    point at these. The last test is the other way round: a part an ORDER names leaves with what depends on it."""
+
+    @staticmethod
+    def _alone(cls, name):
+        case = getattr(scheduled, cls)(name)
+        with patch.object(CR, 'weigh', lambda *a, **k: CR.Weighed()):
+            case.setUp()
+            try:
+                getattr(case, name)()
+            finally:
+                case.doCleanups()
+
+    def test_every_sentence_the_owner_wrote_about_scheduled_work(self):
+        self._alone('ScheduledWorkInTheChat', 'test_every_sentence_the_owner_wrote_removes_it_and_the_build_can_start')
+
+    def test_naming_multiplayer_takes_its_lobby(self):
+        self._alone('ThePair', 'test_naming_multiplayer_takes_its_lobby_with_it')
+
+    def test_a_removed_key_that_is_in_the_plan_again(self):
+        self._alone('ThePair', 'test_a_removed_key_that_is_in_the_plan_can_still_be_removed')
+
+    def test_an_order_that_names_multiplayer_takes_its_lobby_with_it(self):
+        for said in ('אמרתי לך בלי מרובה משתתפים', 'תתחיל לבנות בלי מרובה משתתפים'):
+            case = scheduled.ThePair('test_naming_multiplayer_takes_its_lobby_with_it')
+            case.setUp()
+            try:
+                case.blocked_start()
+                turn = case.say(said)
+                self.assertEqual(set(case.dismissed()), scheduled.GAME, said)
+                self.assertNotIn(scheduled.PARAGRAPH, turn.reply)
+                self.assertTrue(case.plan()['can_build'])
+            finally:
+                case.doCleanups()
+
+NAMES_THE_MAIL = 'התוכנית חסומה בגלל שליחה החוצה (מייל / הודעות).'      # an assistant message that names the block
+ABOUT_SOMETHING_ELSE = ('מה רואים אחרי ההזמנה?', 'אחרי ההזמנה הלקוח רואה מסך סיכום עם פרטי ההזמנה.')
+# the review of b3be6ba7, blocker 1: an order that names one part and then points. The part NAMED leaves, and nothing else
+NAMED_THEN_POINTED = (('לא צריך תשלום תוריד', [P]), ('לא צריך תשלום תוריד את זה', [P]), ('תוריד את התשלום אני לא צריך אותו', [P]),
+                      ("don't need emails, drop it", [M]), ('לא צריך מיילים, תוריד אותם', [M]), ('בלי תשלום תוריד את זה', [P]),
+                      ('תוריד את התשלום, תוריד', [P]))
+# blocker 2: the words that only point. They release where the chat just named the block, and are asked back anywhere else
+ONLY_POINTS = ('לא רוצה את זה', 'לא צריך את זה', 'תמחק את זה', 'עזוב את זה', 'בלי זה', 'תוריד', 'תוריד את זה')
+# blocker 4a: the common direct orders, with their openings and small words. At once, no question, no model
+DIRECT = (('תוריד בבקשה את התשלום', [P]), ('תוריד רק את התשלום', [P]), ('תבנה לי בלי תשלום', [P]), ('תתחיל בלי תשלום', [P]),
+          ('תתחיל לבנות בלי תשלום', [P]), ('כרגע בלי תשלום', [P]), ('אמרתי בלי תשלום', [P]), ('אני רוצה שתוריד את התשלום', [P]),
+          ('את התשלום תוריד ואת המיילים תשאיר', [P]), ('תוריד לי את התשלום ותתחיל לבנות את האתר', [P]), ('אני מוותר על התשלום', [P]),
+          ('אמרתי לך תוריד את התשלום', [P]), ('תוציא את התשלום', [P]), ('תעזוב את התשלום', [P]), ('בוא נוריד את התשלום', [P]),
+          ('בוא נוותר על המיילים', [M]), ('תוריד את התשלום בכלל', [P]), ('תשאיר את המיילים אבל בלי התשלום', [P]),
+          ('i said drop the payment', [P]), ('start building without emails', [M]))
+
+
 class TheModelReadsTheMeaning(unittest.TestCase):
     """The led conversation (OMNI_INTAKE_CONVERSATION=owner_led) on the REAL supervisor turn. The model is a script whose JSON goes through the real
     parser and validator (interpreter.validate_model_output), as in tests/test_led_conversation.py; the admission is a stand-in that reports
@@ -721,6 +777,34 @@ class TheModelReadsTheMeaning(unittest.TestCase):
             sup.admission = admission
             turns = [sup.turn(project_id=led.PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he') for m in (led.SITE, 'תחליטו אתם', *([before[0]] if before else []), said)]
         return turns[-1], CD.dismissed_keys(sup.briefs.latest(led.PROJECT).brief), model.leds[-1]
+
+    def _talk(self, said, script, blocked=(M, P)):
+        """A whole conversation on the real turn: after the opening, every message of `said` in turn. `script` gives the model's JSON by
+        message. Returns, for each message of `said`, (the first paragraph of the reply, what is dismissed after it)."""
+        import tests.test_led_conversation as led
+        from omni_prod import conversation_rehearsal as R
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+
+        def model_says(n, message, ctx, brief):
+            if message in script:
+                return script[message]
+            return led.reply('הבנתי, מסעדה בשם הפלפל. איזה סגנון תרצו?') if n == 0 else led.reply('מצוין, אסכם.', ready=True)
+
+        def admission(project_id, row, lang):
+            left = [k for k in blocked if k not in CD.dismissed_keys(row.brief)]
+            return {'can_build': not left,
+                    'blockers': [{'code': f'infrastructure_{k}_not_configured'} if k in INFRASTRUCTURE_KINDS else
+                                 {'code': 'cost_quote_unknown', 'capability_keys': [k]} for k in left],
+                    'infrastructure': [{'kind': k, 'required': True} for k in left if k in INFRASTRUCTURE_KINDS],
+                    'capabilities': [{'key': k, 'purpose': 'asked'} for k in left if k not in INFRASTRUCTURE_KINDS]}
+        out = []
+        with led.T._env('owner_led', **led.ENV):
+            sup = R._Supervisor(led.LedModel(model_says))
+            sup.admission = admission
+            for m in (led.SITE, 'תחליטו אתם', *said):
+                turn = sup.turn(project_id=led.PROJECT, account_id=OWNER_ACCOUNT_ID, message=m, lang='he')
+                out.append((turn.reply.split('\n\n')[0], sorted(CD.dismissed_keys(sup.briefs.latest(led.PROJECT).brief))))
+        return out[2:]
 
     def test_the_sentence_is_one_no_reader_of_words_knows(self):
         self.assertIsNone(CR.read(FREE, plan_keys=['outbound'], blocked=['outbound'], dismissed=[]))
@@ -783,8 +867,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
     def test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name(self):
         import tests.test_led_conversation as led
         turn, dismissed, ctx = self._run({**led.reply('בסדר, בלי תשלום.'), 'release': True}, said='עזוב את הסליקה הזאת, נתקדם', blocked=('integration.payment',))
-        self.assertEqual(ctx['blocking'], ['תשלום באתר'])
-        self.assertEqual(dismissed, ['integration.payment'])
+        self.assertEqual(dismissed, ['integration.payment'])      # a whole order that names the part: read before the model, whatever it says
         self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: תשלום באתר'), turn.reply)
 
     def test_the_one_table_holds_for_the_flag_true_false_and_missing(self):
@@ -861,8 +944,15 @@ class TheModelReadsTheMeaning(unittest.TestCase):
             turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said)
             self.assertEqual(dismissed, [], said)
             self.assertNotIn('הסרתי מהתוכנית', turn.reply)
-        for said in ('עזוב את זה', 'no emails please just build it', 'נו תוריד כבר את המיילים האלה ותתקדם', 'עזוב את זה ותתחיל לבנות'):
+        for said in ('no emails please just build it', 'נו תוריד כבר את המיילים האלה ותתקדם'):
             turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said)      # and the releases it missed, with the flag missing
+            self.assertEqual(dismissed, ['outbound'], said)
+        for said in ('עזוב את זה', 'עזוב את זה ותתחיל לבנות'):      # R1: "זה" points only at a block the chat just named
+            turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said)
+            self.assertEqual(dismissed, [], said)
+            if 'לבנות' not in said:            # asked, not dropped ("ותתחיל לבנות" with nothing to point at is the approval path's)
+                self.assertEqual(turn.reply.split('\n\n')[0], 'להוריד את שליחה החוצה (מייל / הודעות) ולבנות בלי זה?')
+            turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said, before=('מה חוסם?', led.reply(NAMES_THE_MAIL)))
             self.assertEqual(dismissed, ['outbound'], said)
 
     def test_the_reviewers_sentences_release_the_mail_through_the_whole_reply(self):
@@ -945,10 +1035,13 @@ class TheModelReadsTheMeaning(unittest.TestCase):
 
     # -- the review of ac27c2b5 -----------------------------------------------------------------------------------------------------------
 
-    WORDS = ('לא', 'אל', 'אבל', 'חוץ', 'אולי', 'מחר', 'אם', 'כאשר', 'למה', 'מתי', 'רק', 'כמעט', 'לקוחות', 'שיעור', 'מהתפריט', 'מראש', 'חינם',
-             'בטופס', 'אמרתי', 'תגיד', 'קריטי', 'חשוב', 'חייב', 'אף פעם', 'שלא',
-             'not', 'never', 'but', 'except', 'maybe', 'tomorrow', 'if', 'when', 'why', 'customers', 'lesson', 'menu', 'free', 'said',
-             'critical', 'must', "don't", 'unless', '?')
+    WORDS = ('לא', 'אל', 'אבל', 'חוץ', 'אולי', 'מחר', 'אם', 'כאשר', 'למה', 'מתי', 'כמעט', 'לקוחות', 'שיעור', 'מהתפריט', 'מראש', 'חינם',
+             'בטופס', 'תגיד', 'קריטי', 'חשוב', 'חייב', 'אף פעם', 'שלא', 'הלקוח', 'ביום', 'בננה', 'כשהלקוח', 'ממש',
+             'not', 'never', 'but', 'except', 'maybe', 'tomorrow', 'if', 'when', 'why', 'customers', 'lesson', 'menu', 'free', 'says',
+             'critical', 'must', "don't", 'unless', 'banana', 'xyzzy', '?')
+    # the words the grammar knows as small words of an order (the review of b3be6ba7 judged them safe): with one of them put anywhere a
+    # sentence may still be an order, and then it takes nothing the original did not
+    SMALL = ('רק', 'אמרתי', 'בבקשה', 'בכלל', 'כרגע', 'please', 'only', 'said')
 
     @staticmethod
     def _leaves(said):
@@ -960,24 +1053,153 @@ class TheModelReadsTheMeaning(unittest.TestCase):
     def test_one_unknown_or_negating_word_anywhere_in_an_order_and_nothing_leaves(self):
         """GENERATED, not a table: every sentence that releases, with each of the words above put at every position. None of them may remove
         a part silently. One exception, checked the other way: "אבל"/"but" straight before "תשאיר"/"keep" is the grammar's own two-clause
-        order ("תוריד מיילים אבל תשאיר תשלום"), and there the mutant may take nothing the original did not."""
-        made = wrong = 0
-        for said, goes, _ask in RELEASED:
+        order ("תוריד מיילים אבל תשאיר תשלום", "את התשלום תוריד אבל את המיילים תשאיר"), and there the mutant may take nothing the original did not. The same holds for the small
+        words the grammar knows."""
+        made = 0
+        for said, goes in self.ORDERS:
             self.assertEqual(self._leaves(said), goes, said)             # the original releases, with or without a model
             words = said.split()
-            for word in self.WORDS:
+            for word in self.WORDS + self.SMALL:
                 for at in range(len(words) + 1):
                     mutant = ' '.join(words[:at] + [word] + words[at:])
                     made += 1
                     took = self._leaves(mutant)
-                    if word in ('אבל', 'but') and at < len(words) and re.fullmatch(r'ו?תשאירו?|keep', words[at], re.I):
+                    if word in self.SMALL or (word in ('אבל', 'but') and re.search(r'תשאיר|keep', ' '.join(words[at:]), re.I)):
                         self.assertLessEqual(set(took), set(goes), mutant)
-                        continue
-                    if took:
-                        wrong += 1
+                    elif took:
                         self.fail(f'{mutant!r} removed {took}')
-        self.assertGreaterEqual(made, 10000)                             # sentences x words x positions
-        self.assertEqual(wrong, 0)
+        self.assertGreaterEqual(made, 24000)                             # sentences x words x positions
+
+    def test_two_orders_in_one_message_take_only_the_parts_the_two_name(self):
+        """GENERATED: every PAIR of the sentences that release, joined by a comma and by a space. Whatever the pair is read as, nothing
+        leaves that neither order would take alone: only named parts leave."""
+        made = 0
+        for first, a in self.ORDERS:
+            for second, b in self.ORDERS:
+                for joined in (first + ', ' + second, first + ' ' + second):
+                    made += 1
+                    self.assertLessEqual(set(self._leaves(joined)), set(a) | set(b), joined)
+        self.assertGreaterEqual(made, 10000)
+        for said, goes in NAMED_THEN_POINTED:                             # the review of b3be6ba7, blocker 1, by name
+            self.assertEqual(self._leaves(said), goes, said)
+            self.assertEqual(CR.weigh(said, [M, P], True, offer=[M]).release, goes, said)      # also while a question about the other is open
+
+    def test_a_pointing_word_releases_only_where_the_chat_named_the_block(self):
+        for said in self.ONLY_POINTS:
+            self.assertEqual(CR.weigh(said, [M, P], True, pointable=False).release, [], said)
+            self.assertEqual(CR.weigh(said, [M, P], True, pointable=False).ask, [M, P], said)      # it is asked, never dropped
+            self.assertIsNone(CR.read(said, plan_keys=[M, P], blocked=[M, P], dismissed=[], own=[M, P], pointable=False), said)
+            self.assertEqual(CR.weigh(said, [M, P], None, offer=[M]).release, [M], said)           # the stored question is what "זה" is
+        for said in ('תשחרר', 'תעשה מה שאתה יכול', 'תבנה איך שאתה יכול', 'תשחרר הכל', 'תוריד הכל', 'תבנה בלי זה', 'תבנה בלי',
+                     'build without it'):                         # about the build or the block itself: always, whatever was said before
+            self.assertEqual(self._leaves(said), [M, P], said)
+            reading = CR.read(said, plan_keys=[M, P], blocked=[M, P], dismissed=[], own=[M, P], pointable=False)
+            self.assertEqual((reading.keys if reading else None) or CR.weigh(said, [M, P], None, pointable=False).release, [M, P], said)
+        for said in ('תעשה מה שאתה יכול', 'תבנה איך שאתה יכול', 'תשחרר', 'תבנה בלי זה'):                    # and by the led reading alone
+            self.assertEqual(CR.weigh(said, [M, P], None, pointable=False).release, [M, P], said)
+        for said in ('לא צריך הכל', 'אני לא צריך את הכל', "i don't need everything"):                # "not everything" is no order to drop all
+            self.assertEqual(self._leaves(said), [], said)
+
+    ONLY_POINTS = ONLY_POINTS
+    ORDERS = tuple((r[0], r[1]) for r in RELEASED) + NAMED_THEN_POINTED + DIRECT      # every sentence that releases at once
+
+    def test_on_the_real_turn_a_pointing_word_after_a_message_about_something_else_removes_nothing(self):
+        import tests.test_led_conversation as led
+        other = (ABOUT_SOMETHING_ELSE[0], led.reply(ABOUT_SOMETHING_ELSE[1]))
+        for said in ONLY_POINTS + ('לא צריך הכל',):
+            for flag in (None, True):
+                with self.subTest(said=said, flag=flag):
+                    last = {**led.reply('הבנתי.'), **({'release': True} if flag else {})}
+                    turn, dismissed, _ctx = self._run(last, said=said, blocked=(M, P), before=other)
+                    self.assertEqual(dismissed, [])
+                    self.assertNotIn('הסרתי מהתוכנית', turn.reply)
+                    self.assertEqual(turn.reply.split('\n\n')[0], CR.ask_note([P, M], 'he'))       # asked, not dropped
+        for said, goes in (('תשחרר', [P, M]), ('תעשה מה שאתה יכול', [P, M]), ('תבנה בלי זה', [P, M]), ('תוריד את התשלום', [P])):
+            turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said, blocked=(M, P), before=other)
+            self.assertEqual(dismissed, goes, said)
+
+    def test_on_the_real_turn_a_direct_order_leaves_at_once_and_takes_only_the_part_it_names(self):
+        """Blockers 1 and 4 of the review of b3be6ba7 on the real turn, with no flag from the model: the release is read before the approval
+        path ("ותתחיל לבנות את האתר") and before any other reader."""
+        import tests.test_led_conversation as led
+        for said, goes in NAMED_THEN_POINTED + DIRECT:
+            with self.subTest(said=said):
+                turn, dismissed, _ctx = self._run(led.reply('אם הסיכום נכון, הכפתור למטה מאשר.'), said=said, blocked=(M, P))
+                self.assertEqual(dismissed, goes)
+                self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: ' + ('תשלום באתר.' if goes == [P] else 'שליחה החוצה')), turn.reply)
+                self.assertEqual(CR.weigh(said, [M, P], None, pointable=False).release, goes)       # and the table reading agrees
+
+    def test_every_row_of_the_one_table_does_on_the_real_turn_what_the_table_says(self):
+        """The table is read by `weigh`; the customer meets the TURN. Every row, on the real turn: what leaves, and the question shown."""
+        import tests.test_led_conversation as led
+        other = (ABOUT_SOMETHING_ELSE[0], led.reply(ABOUT_SOMETHING_ELSE[1]))
+        for row in LED_TABLE:
+            if row[0] in ('לא צריך', 'עזוב, תבנה'):      # main's reader of whole sentences answers these where the chat named the block
+                self.assertEqual(self._run(led.reply('הבנתי.'), said=row[0], blocked=(M, P))[1], [P, M], row[0])       # (owner, 2026-12-21)
+                elsewhere = [P, M] if 'תבנה' in row[0] else []          # "עזוב, תבנה" speaks of the build; "לא צריך" answers the last message
+                self.assertEqual(self._run(led.reply('הבנתי.'), said=row[0], blocked=(M, P), before=other)[1], elsewhere, row[0])
+                continue
+            flag = None if row in RELEASED else True                     # an order needs no model; the rest with the worst flag
+            release, ask = row[3][True] if len(row) > 3 and flag is True else row[1:3]
+            with self.subTest(said=row[0]):
+                last = {**led.reply('הבנתי.'), **({'release': True} if flag else {})}
+                turn, dismissed, _ctx = self._run(last, said=row[0], blocked=(M, P))
+                self.assertEqual(sorted(dismissed), sorted(release))
+                first = turn.reply.split('\n\n')[0]
+                if ask:
+                    self.assertEqual(first, CR.ask_note([k for k in (P, M) if k in ask], 'he'))
+                else:
+                    self.assertNotIn('ולבנות בל', first)
+
+    def test_the_question_lives_as_long_as_the_order_does(self):
+        import tests.test_led_conversation as led
+        flagged = {**led.reply('הבנתי.'), 'release': True}
+        button = led.reply('אם הסיכום נכון, הכפתור למטה מאשר.')
+        asked, both = 'נראה לי שהתשלום מיותר', 'המיילים והתשלום מיותרים לי'
+        ask_p, ask_both = CR.ask_note([P], 'he'), CR.ask_note([P, M], 'he')
+        # the order restated right after its question releases the part it names; no "כן" is needed
+        got = self._talk([asked, 'אמרתי לך תוריד את התשלום'], {asked: flagged, 'אמרתי לך תוריד את התשלום': button})
+        self.assertEqual([g[1] for g in got], [[], [P]])
+        self.assertEqual(got[0][0], ask_p)
+        # said again in the same words, the question is shown again and stays stored: never silence, never the summary's button
+        got = self._talk([asked, asked, asked, 'בטח'], {asked: flagged, 'בטח': button})
+        self.assertEqual([g[0] for g in got[:3]], [ask_p] * 3)
+        self.assertEqual(got[3][1], [P])
+        for yes in ('ברור', 'נכון', 'כן בטח תוריד', 'כן'):
+            self.assertEqual(self._talk([asked, yes], {asked: flagged, yes: button})[1][1], [P], yes)
+        # a yes with a condition takes exactly what it says
+        got = self._talk([both, 'כן אבל תשאיר את התשלום'], {both: flagged, 'כן אבל תשאיר את התשלום': button})
+        self.assertEqual((got[0][0], got[1][1]), (ask_both, [M]))
+        got = self._talk([both, 'כן אבל רק את המיילים'], {both: flagged, 'כן אבל רק את המיילים': button})
+        self.assertEqual(got[1][1], [M])
+        got = self._talk([both, 'לא', 'כן'], {both: flagged, 'לא': button, 'כן': button})           # a no ends it: a later yes is about nothing
+        self.assertEqual([g[1] for g in got], [[], [], []])
+
+    def test_the_ways_back_in_the_customers_own_words(self):
+        for order, back, left in (('תוריד את התשלום', 'אני רוצה את התשלום בחזרה', []), ('תוריד את התשלום', 'לא התכוונתי תשאיר את התשלום', []),
+                                  ('תשחרר', 'תחזיר הכל', []), ('תשחרר', 'טעות התכוונתי רק למיילים', [M]),
+                                  ('תשחרר', 'תחזיר את התשלום', [M]), ('תוריד את המיילים', 'i want the emails back', [])):
+            with self.subTest(back=back):
+                got = self._talk([order, back], {})
+                self.assertTrue(got[0][1], order)
+                self.assertEqual(got[1][1], left)
+                self.assertTrue(got[1][0].startswith('החזרתי לתוכנית: '), got[1][0])
+        for said in ('אני רוצה את הלוגו בחזרה', 'טעות התכוונתי רק לצבע', 'אני רוצה תשלום'):       # nothing was removed under that name
+            self.assertIsNone(CR.read(said, plan_keys=[M], blocked=[M], dismissed=[P], own=[M]) if 'תשלום' not in said else None, said)
+
+    def test_a_claim_of_removal_is_seen_with_the_part_before_the_word_or_after_it(self):
+        for reply in ('התשלום הוסר מהתוכנית.', 'הוצאתי את התשלום מהתוכנית.', 'Payment has been removed from the plan.', 'התשלום כבר לא בתוכנית.',
+                      'מחקתי את התשלום.', 'התשלום ירד מהתוכנית.', 'The payment is gone.', 'בסדר. הסרתי את התשלום.', 'ממשיכים בלי תשלום.'):
+            self.assertTrue(CR.claims(reply, [P]), reply)
+        for reply in ('ההזמנה נשלחת, והלקוח רואה מסך סיכום. התשלום בקופה.', 'המחיר ירד.', 'ברקע לבן, בלי תמונות.', 'התשלום נשאר בתוכנית.',
+                      'הסרתי את התמונה. התשלום יהיה בביט.'):
+            self.assertFalse(CR.claims(reply, [P], it=False), reply)
+        import tests.test_led_conversation as led
+        for said in ('המיילים בטח יגיעו לספאם', 'מה עם התשלום'):                                     # on the real turn the false claim never goes out
+            for claim in ('התשלום הוסר מהתוכנית.', 'הוצאתי את התשלום מהתוכנית.', 'Payment has been removed from the plan.'):
+                turn, dismissed, _ctx = self._run(led.reply(claim), said=said, blocked=(M, P))
+                self.assertEqual(dismissed, [], (said, claim))
+                self.assertNotIn(claim, turn.reply)
 
     def test_the_mutants_remove_nothing_on_the_real_turn_either(self):
         import tests.test_led_conversation as led
