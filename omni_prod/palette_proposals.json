@@ -1,0 +1,14 @@
+{
+ "_about": "Proposals only, read by nothing on any build path (2026-12-25, the orchestrator: 'Propose a truly neutral look ... Do not switch it on'). Today a business no catalogue word, near word or construct form recognises takes vertical_palettes.NO_SIGNAL, the 'counsel' palette of the lawyers (navy and gold). 'neutral' would replace it: light and calm, sage grey and warm brown on an off-white page, the same roles, the same declared dark and light variants and the same WCAG AA checks as every palette of vertical_palettes.json (tests/test_palette_near_families.py), with the 'warm' direction of the section library and its sans display face. Switching it on is one change: add it to vertical_palettes.json and section_library/directions.json and point NO_SIGNAL at a category that uses it -- the owner decides.",
+ "neutral": {
+  "he": "שקט וניטרלי",
+  "primary": "#4a5a52",
+  "accent": "#6b5b4e",
+  "background": "#f7f6f3",
+  "ink": "#1f2421",
+  "dark": {"primary": "#9fb3a8", "accent": "#c2ab97", "background": "#151917", "ink": "#eceeea"},
+  "light": {"primary": "#4a5a52", "accent": "#6b5b4e", "background": "#fdfcfa", "ink": "#1f2421"},
+  "direction": {"direction": "warm", "placement": "split", "display": "'Heebo', system-ui, sans-serif",
+                "sections": ["hero", "services", "about", "faq", "cta", "contact"]}
+ }
+}

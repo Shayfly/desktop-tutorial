@@ -140,17 +140,25 @@ class TheRule(unittest.TestCase):
 
 class TheTable(unittest.TestCase):
     def test_every_business_of_the_table_takes_the_palette_the_table_says(self):
+        # a row the construct form decides takes its palette; any other row is what the rest of identify() says, construct form or not (the
+        # near words may grow: tests/test_palette_near_families.py)
         for business, _before, now in TABLE:
             with self.subTest(business):
-                self.assertEqual(VP.identify(brief(business))['palette_category'], now)
+                if VP.construct_category(brief(business)) and main_identify(brief(business))['found'] == 'none':
+                    self.assertEqual(VP.identify(brief(business))['palette_category'], now)
+                else:
+                    got, main = VP.identify(brief(business)), main_identify(brief(business))
+                    self.assertEqual((got['category'], got['palette_category']), (main['category'], main['palette_category']))
 
     def test_without_the_construct_form_the_table_is_main_s(self):
         for business, before, _now in TABLE:
-            with self.subTest(business):
-                self.assertEqual(main_identify(brief(business))['palette_category'], before)
+            if VP.construct_category(brief(business)):
+                with self.subTest(business):
+                    self.assertEqual(main_identify(brief(business))['palette_category'], before)
 
     def test_the_construct_forms_fix_the_restaurants_bakeries_and_salons_that_took_the_neutral_look(self):
-        fixed = sorted(b for b, before, _now in TABLE if before == VP.NO_SIGNAL and VP.identify(brief(b))['palette_category'] != VP.NO_SIGNAL)
+        fixed = sorted(b for b, before, _now in TABLE if before == VP.NO_SIGNAL and VP.construct_category(brief(b))
+                       and VP.identify(brief(b))['palette_category'] != VP.NO_SIGNAL)
         self.assertEqual(fixed, sorted(['מסעדת דגים', 'מסעדת שף', 'מסעדת בשרים', 'מאפיית לחם', 'מספרת גברים']))
 
     def test_no_business_of_the_table_is_named_differently(self):

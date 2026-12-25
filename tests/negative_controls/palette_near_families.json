@@ -1,0 +1,101 @@
+{
+ "pr": "palette-near-families-1",
+ "sha256": [
+  "tests/test_palette_near_families.py",
+  "omni_prod/vertical_palettes.json",
+  "omni_prod/palette_proposals.json"
+ ],
+ "controls": [
+  {
+   "id": "PN1",
+   "what": "a pizzeria spelled with two yods takes the lawyers' look again",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"פיצרייה\", \"פיצריות\"",
+     "new": "\"פיצריות\""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_lends_the_palette_and_names_no_business",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says",
+    "test_lawyers_look_counts_before_and_now",
+    "test_the_common_ones_that_took_the_lawyers_look_have_their_family_now"
+   ]
+  },
+  {
+   "id": "PN2",
+   "what": "\"ברים\" lends the bar look (\"שברים\", fractures, becomes a bar)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"בר יין\", ",
+     "new": "\"בר יין\", \"ברים\", "
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_inside_another_word_lends_nothing"
+   ]
+  },
+  {
+   "id": "PN3",
+   "what": "a bridal salon takes the lawyers' look again (no bridal word)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": ", \"כלות\", \"שמלות כלה\", \"סלון כלות\", \"bridal\"",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_lends_the_palette_and_names_no_business",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says",
+    "test_lawyers_look_counts_before_and_now",
+    "test_the_common_ones_that_took_the_lawyers_look_have_their_family_now"
+   ]
+  },
+  {
+   "id": "PN4",
+   "what": "the neutral proposal's accent does not read on its page",
+   "mutations": [
+    {
+     "file": "omni_prod/palette_proposals.json",
+     "old": "\"accent\": \"#6b5b4e\",\n  \"background\"",
+     "new": "\"accent\": \"#b0a090\",\n  \"background\""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_it_has_every_role_and_variant_and_passes_the_contrast_checks_of_every_palette"
+   ]
+  },
+  {
+   "id": "PN5",
+   "what": "the neutral proposal is navy, the lawyers' look by another name",
+   "mutations": [
+    {
+     "file": "omni_prod/palette_proposals.json",
+     "old": "\"primary\": \"#4a5a52\",\n  \"accent\"",
+     "new": "\"primary\": \"#1e3a5f\",\n  \"accent\""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_it_is_no_navy_and_gold"
+   ]
+  }
+ ]
+}
