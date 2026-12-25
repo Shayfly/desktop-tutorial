@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "d672ee8ccea245a41dadba59d83ab6a92f6d8393d5181682f75bd20188f6253f",
+ "reason": "the same controls, with the new shard list and divisor in the text they change",
+ "pr": "nc-shards-45",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
