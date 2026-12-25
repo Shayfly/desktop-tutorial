@@ -329,6 +329,23 @@
    "expect_failed": [
     "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed"
    ]
+  },
+  {
+   "id": "NC20",
+   "what": "a page of site pictures over budget is reported as a failed fit again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    if total > budget and not any(getattr(img, 'source', None) for img in images):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_a_page_of_site_pictures_over_budget_is_recorded_as_not_refitted_not_as_a_failure"
+   ]
   }
  ]
 }

@@ -218,3 +218,15 @@ def test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed():
                              source=(data, 'image/png'), rendition=W.record(light)) for i in range(1, 2 + 1_500_000 // light['bytes'] + 1)]
     out = a4._fit_page(SimpleNamespace(), [], images)
     assert not out['fits'] and f'The page is {out["over_bytes"] / 1000:,.0f} KB over' in out['warning']
+
+
+def test_a_page_of_site_pictures_over_budget_is_recorded_as_not_refitted_not_as_a_failure():
+    from types import SimpleNamespace
+    from omni_prod import a4
+    from omni_prod.generated_images import GeneratedImage
+    images = [GeneratedImage(index=i, requirement_id=f'site-art-{i}', purpose='main', mime='image/webp', width=1045, height=780,
+                             sha256='0' * 64, alt='x', data=bytes(n)) for i, n in enumerate((900_000, 700_000, 100_000), 1)]
+    out = a4._fit_page(SimpleNamespace(), [], images)
+    assert out['note'].startswith('not refitted') and 'error' not in out and not out['fits']
+    assert (out['count'], out['bytes_after'], out['budget'], out['above_share']) == (3, 1_700_000, a4.PAGE_IMAGE_BUDGET_BYTES, 2)
+    assert out['warning'].startswith(a4.PAGE_WEIGHT_WARNING) and [len(g.data) for g in images] == [900_000, 700_000, 100_000]
