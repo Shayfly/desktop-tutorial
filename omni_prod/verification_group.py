@@ -135,7 +135,7 @@ class VerificationGroup:
         """One run of a check -> (report, kept from running by a busy runner?, had a command of it started?)."""
         from .remote_sandbox import SandboxBusy, this_check
         mine = this_check()
-        gave_up, cut, mine.until = mine.gave_up, mine.cut, until
+        gave_up, cut, mine.until, mine.answered = mine.gave_up, mine.cut, until, set()
         try:
             r = check()
         except SandboxBusy as exc:                                       # the threshold's own; a stage's is in its report
@@ -172,6 +172,7 @@ class VerificationGroup:
                 raise base                      # as before: the build ends, nothing is repaired
         if not base.passed:
             return base                         # a threshold failure: the post-build checks do not run
+        ran_again = False
         results = {}                            # order -> (report, busy, started)
 
         def check(order):
@@ -180,7 +181,9 @@ class VerificationGroup:
 
         def busy_ones_again():
             """After the others, and only while none of them refused the product: a real failure needs the time for its repair."""
-            for order in [i for i, (_, busy, _) in results.items() if busy]:
+            nonlocal ran_again
+            waiting, ran_again = [i for i, (_, busy, _) in results.items() if busy and not ran_again], True    # once a round
+            for order in waiting:
                 if any(not r.passed and not busy for r, busy, _ in results.values()):
                     return
                 r, _, started = results[order]

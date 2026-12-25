@@ -399,6 +399,40 @@
    "expect_failed": [
     "test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end"
    ]
+  },
+  {
+   "id": "NR25",
+   "what": "the review stage doubles how often a busy check runs again",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "if busy and not ran_again], True",
+     "new": "if busy], True"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end"
+   ],
+   "expect_failed": [
+    "test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end"
+   ]
+  },
+  {
+   "id": "NR26",
+   "what": "a probe that ran and said nothing is said to be one that never ran",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "if started or build_id in mine.answered:",
+     "new": "if started:"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_probe_whose_first_try_ran_and_said_nothing_is_never_said_to_be_one_that_never_ran"
+   ],
+   "expect_failed": [
+    "test_a_probe_whose_first_try_ran_and_said_nothing_is_never_said_to_be_one_that_never_ran"
+   ]
   }
  ]
 }

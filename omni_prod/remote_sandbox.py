@@ -51,9 +51,10 @@ _THREAD = threading.local()
 
 def this_check():
     """What belongs to the check running in this thread, whichever client it uses (a game's probe has its own): how many of its commands
-    a busy runner kept from ending, how many of those had started, and when it must be over (VerificationGroup, when it runs a check again)."""
+    a busy runner kept from ending, how many of those had started, which commands were
+    answered, and when it must be over (VerificationGroup, when it runs a check again)."""
     if not hasattr(_THREAD, 'gave_up'):
-        _THREAD.gave_up, _THREAD.cut, _THREAD.until = 0, 0, float('inf')
+        _THREAD.gave_up, _THREAD.cut, _THREAD.until, _THREAD.answered = 0, 0, float('inf'), set()
     return _THREAD
 
 
@@ -120,24 +121,30 @@ class RemoteSandboxRepositoryExecutor:
         ends=this_check().until-began
         limit=min(self.config.timeout_seconds,ends)
         if ends<LEAST_LEFT_SECONDS:
-            this_check().gave_up+=1
+            self._gave_up(build_id)
             raise SandboxBusy(BUSY_WORDS)
         left=limit                          # the first request gets all of it, as before
         while True:
             try:
-                return self._run_once(repository,argv,build_id,profile,left)
+                answer=self._run_once(repository,argv,build_id,profile,left)
+                this_check().answered.add(build_id)
+                return answer
             except RemoteSandboxError as exc:
                 if not isinstance(exc,SandboxBusy):
                     if left<self.config.timeout_seconds and _timed_out(exc.__cause__):    # it got its place late: the wait took the time, or the command hangs. Not known which
-                        this_check().gave_up+=1; this_check().cut+=1
+                        self._gave_up(build_id,started=True)
                         raise SandboxBusy(BUSY_WORDS) from exc
                     raise
                 if limit-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:
                     LOG.warning('sandbox runner busy for %.0f s: %s did not run',time.monotonic()-began,build_id)
-                    this_check().gave_up+=1
+                    self._gave_up(build_id)
                     raise SandboxBusy(BUSY_WORDS) from exc
                 time.sleep(BUSY_PAUSE_SECONDS)
                 left=limit-(time.monotonic()-began)
+    @staticmethod
+    def _gave_up(build_id: str, started: bool=False):
+        mine=this_check(); mine.gave_up+=1
+        if started or build_id in mine.answered: mine.cut+=1        # a probe asks twice: its first try ran and said nothing
     def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str, seconds: float) -> dict:
         validate_snapshot(repository)
         validate_command(argv, build_id=build_id, profile=profile, repository=repository)

@@ -100,6 +100,8 @@ def skill_focus_on() -> bool:
 # OMNI_CHECK_NOT_RUN_ENDS = off | on, default off. A check that found the sandbox runner busy runs again (verification_group), with this on or
 # off. When it never ran: off, the round goes to repair as it always did; on, the build ends as failed with the reason
 # check_not_run and no repair is paid for. Any other value raises.
+# Before it is switched on: a modification (modifier_engine.run_free_repair) does not know this ending, and would throw away a repaired
+# version whose check never ran and pay for a second repair.
 def check_not_run_ends() -> bool:
     value = (os.getenv('OMNI_CHECK_NOT_RUN_ENDS') or 'off').strip().lower()
     if value in ('off', 'on'):

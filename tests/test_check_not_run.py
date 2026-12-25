@@ -309,6 +309,19 @@ class ACheckThatDidNotRun(unittest.TestCase):
         result = self.build(runner, rounds=1)
         self.assertEqual((self.repairer.received[0], result.stop_reason == 'check_not_run'), (['BROWSER_UNVERIFIED'], False))
 
+    def test_a_probe_whose_first_try_ran_and_said_nothing_is_never_said_to_be_one_that_never_ran(self):
+        runner = Runner(answers={'browser-probe': 'nothing'})
+        real = runner.open
+
+        def then_busy(req, timeout):
+            name = json.loads(req.data)['build_id']
+            if name == 'browser-probe':
+                runner.busy[name] = 0 if runner.asked[-1] != name else FOREVER
+            return real(req, timeout)
+        runner.open = then_busy
+        result = self.build(runner, rounds=1)
+        self.assertEqual((len(self.repairer.received), result.stop_reason == 'check_not_run'), (1, False))
+
     def test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end(self):
         told = []
 
@@ -327,8 +340,10 @@ class ACheckThatDidNotRun(unittest.TestCase):
             return made
         with mock.patch.object(investor_app, '_verification_executor', with_review):
             self.build(Runner(busy={'preview-smoke': ONE_CALL}))
-            self.build(Runner(busy={'preview-smoke': FOREVER}))
+            self.last = Runner(busy={'preview-smoke': FOREVER})
+            self.build(self.last)
         self.assertEqual(told, [False, True])
+        self.assertEqual(self.last.asked.count('preview-smoke'), 3 * ONE_CALL)                    # twice more a round, review or not
 
     def test_a_build_check_that_ran_again_ends_before_the_builds_end_or_as_a_round_of_the_last_second_would(self):
         for takes in (5, 170):
