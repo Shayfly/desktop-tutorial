@@ -496,3 +496,23 @@ def test_card_words_add_nothing_beside_a_no_or_a_later(text):
 def test_a_sale_from_the_site_keeps_the_payment():
     _brief, _full, contract = plan('אתר לאמנית. תשלום על ציורים מקוריים בהעברה בנקאית, לא דרך האתר. הדפסים נמכרים ישירות מהאתר.')
     assert 'integration.payment' in keys(contract)
+
+
+# ---- the sixth review of 2026-12-25 ---------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    "חנות אונליין לתכשיטים. שלב ב': סליקה",
+    'חנות אונליין לתכשיטים. סליקה נחבר מאוחר יותר',
+    'חנות אונליין לתכשיטים. סליקה בגרסה הבאה',
+    'חנות תכשיטים. שלב א: קטלוג ועגלה. שלב ב: סליקה באשראי',
+    'מוסך: הזמנת טיפול. הלקוח משלם באשראי בדלפק',
+    'פיצרייה: הזמנת משלוח. הלקוח משלם באשראי לנהג',
+])
+def test_a_deferred_clearing_or_a_card_in_person_plans_no_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
+
+
+@pytest.mark.parametrize('text', ['CRM לסוכנות נדל"ן. אפשר להוסיף ליד ולשייך אותו לסוכן', 'אתר לעורך דין. ליד שמגיע מהטופס נשמר במערכת'])
+def test_one_lead_is_still_a_lead(text):
+    _brief, _full, contract = plan(text)
+    assert 'leads' in contract.data_requirements

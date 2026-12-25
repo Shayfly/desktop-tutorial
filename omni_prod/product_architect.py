@@ -21,7 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
-from .intent_terms import hears_the_customer, asks_sign_in, orders_taken, paid_elsewhere, card_payment, has_exact_word, has_hebrew_word, lead_form, shop_orders, technician_works
+from .intent_terms import hears_the_customer, asks_sign_in, orders_taken, paid_elsewhere, card_payment, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -863,7 +863,7 @@ class ProductArchitect:
             if any(term in low for term in terms):
                 result.append(name)
         # Hebrew read as whole words: "ליד" is also "next to", "נהג" stands inside "התנהגות"
-        if has_hebrew_word(low, "לידים", "ליד חדש", "ליד שנכנס", "כל ליד") or lead_form(low):
+        if has_hebrew_word(low, "לידים", "ליד חדש", "ליד שנכנס", "כל ליד") or has_lead(low) or lead_form(low):
             result.append("leads")
         if has_exact_word(low, "driver"):
             result.append("drivers")
