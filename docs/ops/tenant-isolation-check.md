@@ -38,13 +38,14 @@ A product with no organisations in its approved text is not attacked; its report
 
 **Limits: these fail although nothing leaks.**
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
+- A page that lists who opened what and when: the reads of this check are added to it.
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.
 - A page about a record that is public by design, such as a business's booking page.
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.
 - A product that limits sign-ins by the address of the socket and not by `X-Forwarded-For`: this check adds two sign-ups and two sign-ins.
 
 **Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner, and up to
-three more of a page that differs. It stops
+nine more of a page that differs. It stops
 at 90 seconds, sign-ups included, or 150 seconds after the sandbox run it is part of began (that run has 180), and says so;
 the results of the plan are kept.
 
