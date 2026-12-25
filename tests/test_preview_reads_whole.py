@@ -8,7 +8,7 @@ from unittest import mock
 
 from omni_prod import preview_smoke
 from omni_prod.preview_smoke import READ_BYTES
-from tests.test_game_serve import STAGE, WEBP, _free_repo, _page_with, _smoke
+from tests.test_game_serve import JPG, STAGE, WEBP, _free_repo, _page_with, _smoke
 
 
 class ThePreviewReadsTheWholePage(unittest.TestCase):
@@ -61,7 +61,9 @@ class ThePreviewReadsTheWholePage(unittest.TestCase):
         """A game's repository whose server sends `page` and then does `then` (python, with `send(bytes)`); every other path is a file."""
         repo = _free_repo(files)
         repo['app.py'] = ('import http.server, os, time\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n\n'
-                          "    def do_GET(self):\n        if self.path != '/':\n            return super().do_GET()\n"
+                          "    def do_GET(self):\n"
+                          "        if self.path == '/no-length.js':\n            self.send_response(200)\n            self.end_headers()\n            self.wfile.write(b'var a;')\n            return\n"
+                          "        if self.path != '/':\n            return super().do_GET()\n"
                           "        self.send_response(200)\n        self.send_header('Content-Type', 'text/html')\n        self.end_headers()\n"
                           "        def send(data):\n            self.wfile.write(data)\n            self.wfile.flush()\n"
                           f"        try:\n            send({page!r})\n            {then}\n        except OSError:\n            pass\n\n\n"
@@ -99,6 +101,27 @@ class ThePreviewReadsTheWholePage(unittest.TestCase):
         page_note, script_note = ex.last_smoke['not_read_whole']
         self.assertRegex(page_note, r'^GET /: .*\(it was sent too slowly\)$')
         self.assertEqual(script_note, 'app.js: only the first 200000 bytes were read and checked (it was sent too slowly)')       # one time for all of them
+
+    def test_a_short_script_read_after_the_time_was_spent_was_read_whole(self):
+        page = self.LONG.replace(b'<body>', b'<body><script src="no-length.js"></script>')
+        with mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 1}', 1)):
+            _, ex = self.smoke(self.served_by(page, "for _ in range(12): send(b'x'); time.sleep(1)"))
+        self.assertEqual([n.split(':')[0] for n in ex.last_smoke['not_read_whole']], ['GET /'])
+
+    def test_the_verdict_stays_first_when_the_server_talks_and_a_note_is_added(self):
+        page = self.LONG.replace(b'<body>', b'<body><img src="assets/148ai-stage-2.webp">')
+        files = self.served_by(page, "print('noise ' * 2000, flush=True); time.sleep(60)", {JPG: '\xff\xd8\xff\xe0' + 'x' * 16})
+        report, _ = self.smoke(files)
+        self.assertFalse(report.passed)
+        self.assertIn('assets/148ai-stage-2.webp is not in the work directory', report.failures[0].message)
+        self.assertIn('PREVIEW-CUT GET /', report.build_log)
+
+    def test_a_page_whose_script_stands_in_a_comment_is_still_a_page(self):
+        """The text that counts as visible is counted as it was: this page passed before 2026-12-25."""
+        files = _free_repo()
+        files['index.html'] = '<!doctype html><html><body><h1>Hi</h1><p>short</p><!-- <script>' + 'var a = 1; ' * 60 + '</script> --></body></html>'
+        report, _ = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
 
 
 if __name__ == '__main__':

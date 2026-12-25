@@ -179,6 +179,57 @@
    "targets": [
     "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_script_of_a_page_that_never_ends_is_still_read"
    ]
+  },
+  {
+   "id": "PW10",
+   "what": "a script that was read whole is said to be cut once the time is spent",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "while size >= 200000 and parts[-1]",
+     "new": "while parts[-1]"
+    }
+   ],
+   "expect_failed": [
+    "test_a_short_script_read_after_the_time_was_spent_was_read_whole"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_short_script_read_after_the_time_was_spent_was_read_whole"
+   ]
+  },
+  {
+   "id": "PW11",
+   "what": "the notes stand before the server output and push the verdict out of what the repair reads",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "print(\"\\n\".join([out.decode(\"utf-8\", \"replace\")] + [\"PREVIEW-CUT \" + note for note in cut])[-1500:])",
+     "new": "print(\"\\n\".join([\"PREVIEW-CUT \" + note for note in cut] + [out.decode(\"utf-8\", \"replace\")[-1790:]]))"
+    }
+   ],
+   "expect_failed": [
+    "test_the_verdict_stays_first_when_the_server_talks_and_a_note_is_added"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_verdict_stays_first_when_the_server_talks_and_a_note_is_added"
+   ]
+  },
+  {
+   "id": "PW12",
+   "what": "the visible text is counted another way: an ordinary page with a script in a comment is called a placeholder",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "|<[^>]+>\", \" \", page[:end])",
+     "new": "|<[^<>]+>\", \" \", page[:end])"
+    }
+   ],
+   "expect_failed": [
+    "test_a_page_whose_script_stands_in_a_comment_is_still_a_page"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_whose_script_stands_in_a_comment_is_still_a_page"
+   ]
   }
  ]
 }

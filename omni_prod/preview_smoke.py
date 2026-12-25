@@ -51,7 +51,7 @@ def whole_body(r, what):
     length = r.length
     parts = [r.read(200000)]
     size, began, why = len(parts[0]), time.time(), ""
-    while parts[-1] and size != length and not why:
+    while size >= 200000 and parts[-1] and size != length and not why:
         if left["bytes"] <= 0:
             why = "it did not end"
         elif time.time() - began >= left["seconds"]:
@@ -110,7 +110,8 @@ if verdict == "OK":
                     "createelement('table", 'createelement("table')
         # A website/landing page is real UI without form controls (2026-11-09: a café page whose only action is a
         # WhatsApp link was rejected 6 rounds as "placeholder"): headings plus real visible text also count.
-        visible = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>|<[^<>]+>", " ", page)
+        end = page.rfind(">") + 1                     # no tag ends after it: searching there took minutes on a long unclosed script
+        visible = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", page[:end]) + page[end:]
         content_site = len(" ".join(visible.split())) >= 300 and ("<h1" in low or "<h2" in low)
         if "text/html" not in ctype.lower() or ("<html" not in low and "<!doctype" not in low):
             verdict = "GET / did not return an HTML page (Content-Type %%r, starts %%r)" %% (ctype, page[:60])
@@ -225,9 +226,8 @@ try:
 except Exception:
     p.kill(); out = b""
 print("PREVIEW-SMOKE " + verdict)
-for note in cut:
-    print("PREVIEW-CUT " + note)
-print(out.decode("utf-8", "replace")[-1500:])
+# the notes last: a failure keeps the end of the output, and the verdict above must stay in it
+print("\n".join([out.decode("utf-8", "replace")] + ["PREVIEW-CUT " + note for note in cut])[-1500:])
 if verdict == "OK":
     # 2026-11-10 (Michael): the gates judge the page the product SERVES, not its source. The rendered page and its
     # same-origin assets go back to the review as the last line (stdout keeps its tail).
