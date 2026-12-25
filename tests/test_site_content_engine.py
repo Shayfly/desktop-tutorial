@@ -16,6 +16,7 @@ import io
 import json
 import os
 import signal
+import socket
 import subprocess
 import tempfile
 import unittest
@@ -62,6 +63,19 @@ def _kill_inside(tmp: str) -> None:
                 continue
 
 
+def use_a_free_port(root: str) -> None:
+    """In the sandbox every run has the manifest's port 8000 to itself; on one machine two test modules side by side do not
+    (2026-12-25, "Address already in use" inside acceptance W). Every sandbox script reads the port from this file."""
+    path = Path(root) / '.omni' / 'project.json'
+    if path.is_file():
+        manifest = json.loads(path.read_text(encoding='utf-8'))
+        if 'port' in manifest:
+            with socket.socket() as probe:
+                probe.bind(('127.0.0.1', 0))
+                manifest['port'] = probe.getsockname()[1]
+            path.write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+
+
 def local_urlopen(req, timeout=None):
     """The sandbox runner's /run, locally: the repository written to a fresh directory, argv run there."""
     body = json.loads(req.data.decode())
@@ -70,6 +84,7 @@ def local_urlopen(req, timeout=None):
             target = Path(tmp) / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding='utf-8')
+        use_a_free_port(tmp)
         env = dict(os.environ, HOME=tmp, PYTHONDONTWRITEBYTECODE='1', OMNI_CHROMIUM=CHROMIUM or '')
         proc = subprocess.Popen(body['argv'], cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                 env=env, start_new_session=True)
