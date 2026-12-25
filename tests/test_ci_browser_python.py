@@ -23,6 +23,7 @@ BROWSER_ONLY = ('test_every_variant_in_every_direction_passes_every_gate_and_nev
                 'test_the_production_visual_check_finds_nothing_it_enforces_on_a_phone_or_a_desktop',
                 'test_the_purged_page_is_pixel_identical_to_the_full_stylesheet',
                 'test_the_render_check_sees_every_element_settled_after_300ms',
+                'test_the_render_check_waits_for_animations_that_start_late',
                 # site-structure (2026-12-01): the multi-page site in Chromium (menu sheet, every page, whole-page capture)
                 'test_no_page_scrolls_sideways_and_the_production_visual_check_finds_nothing_it_enforces',
                 'test_on_a_phone_the_menu_opens_as_a_sheet_that_fills_the_screen_and_leads_to_a_page',
@@ -60,12 +61,9 @@ class TheBrowserJob(unittest.TestCase):
         self.assertIn('pull_request', self.events)
         self.assertLessEqual(self.job['timeout-minutes'], 34)     # 20 until the library's 24 controls (2026-11-21), 27 until run 45982884969 (2026-11-27)
         install = self.run_of('Install Chromium (bounded attempts, retried)')
-        per_try = int(re.search(r'timeout (\d+) python -m playwright install --with-deps chromium', install['run']).group(1))
-        self.assertLessEqual(per_try * 3 + 30, install['timeout-minutes'] * 60)
-        wait = int(re.search(r'DPkg::Lock::Timeout "(\d+)"', install['run']).group(1))
-        self.assertLess(wait, per_try)
-        self.assertLess(install['run'].index('DPkg::Lock::Timeout'), install['run'].index('for attempt in 1 2 3'))
-        self.assertTrue(install['run'].rstrip().endswith('exit 1'))
+        # the last command, so its status is the step's; the script itself: tests/test_ci_playwright_install.py
+        per_try = int(re.search(r'\nbash scripts/ci_install_chromium\.sh (\d+) "[^"]+" python -m playwright install --with-deps chromium\s*$', install['run']).group(1))
+        self.assertLessEqual(per_try * 3 + 50, install['timeout-minutes'] * 60)
         for k in self.shards():       # 2026-11-30: the steps of ONE shard fit the cap (the shards are separate jobs)
             self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in self.steps_of(k)) + 1, self.job['timeout-minutes'])
 
@@ -109,6 +107,7 @@ class TheBrowserJob(unittest.TestCase):
         ran = sorted((x for k in self.shards() for x in self.nc_runs(k)), key=str)
         self.assertEqual(ran, sorted([
             ('section_library', '1/3', None), ('section_library', '2/3', None), ('section_library', '3/3', None),
+            ('section_library_render', None, 'declared'),   # #1003: the render check's NC26 and NC27, on the shard with room
             ('library_cookie_banner', None, None),
             ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 13 controls, all in Chromium
             ('typography_126_129', None, 'declared'),      # bundle 2 (warehouse 126): its 4 browser controls
@@ -140,6 +139,17 @@ class TheBrowserJob(unittest.TestCase):
             with self.subTest(control=control['id']):
                 # a control that only a browser test can catch runs only where the browser is
                 self.assertEqual(control.get('envs') == ['browser'], needs_browser)
+
+    def test_the_render_check_controls_stand_in_a_spec_of_their_own(self):
+        # #1003: in section_library.json they moved the cut of its three parts, and shard 4 ran past its 14 minutes twice
+        def ids(name):
+            return [c['id'] for c in json.loads((ROOT / 'tests/negative_controls' / name).read_text(encoding='utf-8'))['controls']]
+        self.assertEqual(ids('section_library_render.json'), ['NC26', 'NC27'])
+        self.assertEqual(set(ids('section_library.json')) & {'NC26', 'NC27'}, set())
+        render = json.loads((ROOT / 'tests/negative_controls/section_library_render.json').read_text(encoding='utf-8'))
+        for control in render['controls']:
+            self.assertEqual(control['envs'], ['browser'])
+            self.assertLessEqual(set(control['expect_failed']), set(BROWSER_ONLY))
 
 
 if __name__ == '__main__':
