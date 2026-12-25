@@ -3,7 +3,12 @@ import json
 
 from .evidence_json import dumps_evidence, dumps_evidence_for_terminal_state
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from .models import BuildStatus
+
+# A queued job older than this is abandoned: the janitor re-sends only younger ones (maintenance.queued_too_long) and
+# nothing ends it afterwards.
+ABANDONED_AFTER = timedelta(hours=6)
 
 
 class StaleWorker(BaseException):
@@ -518,11 +523,12 @@ class PostgresBuildRepository:
                 row = cur.fetchone()
                 return bool(row and row[0])
 
-    def queue_ahead(self, build_id: str, internal_project_id: str) -> int | None:
+    def queue_ahead(self, build_id: str, internal_project_id: str, *, now: datetime | None = None) -> int | None:
         """Michael 2026-11-15 ("מקביליות -- חיווי תור"): one worker runs one job at a time from omni-builds, builds and
         modifications alike, first in first out. For a QUEUED build: how many builds and modifications that are QUEUED
         or RUNNING were created before it (a count only -- nothing of another account is shown). None when the build
-        is not queued. Scoped by project like get_details: a build of another project raises KeyError."""
+        is not queued, or is itself abandoned (no position to promise). An abandoned queued job is not ahead of anyone.
+        Scoped by project like get_details: a build of another project raises KeyError."""
         with self.pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT status, created_at FROM build_jobs WHERE id = %s AND project_id = %s",
@@ -532,10 +538,13 @@ class PostgresBuildRepository:
                     raise KeyError("Job not found or access denied")
                 if row[0] != BuildStatus.QUEUED.value:
                     return None
+                cutoff = (now or datetime.now(timezone.utc)) - ABANDONED_AFTER
+                if row[1] <= cutoff:
+                    return None
                 cur.execute("SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('queued', 'running') "
-                            "AND created_at < %s AND created_at > %s - interval '6 hours' AND id <> %s) + (SELECT count(*) FROM modification_requests "
-                            "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s AND created_at > %s - interval '6 hours')",
-                            (row[1], row[1], build_id, row[1], row[1]))
+                            "AND created_at < %s AND (status = 'running' OR created_at > %s) AND id <> %s) + (SELECT count(*) FROM modification_requests "
+                            "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s AND (status = 'RUNNING' OR created_at > %s))",
+                            (row[1], cutoff, build_id, row[1], cutoff))
                 return int(cur.fetchone()[0])
 
     def get_details(self, build_id: str, internal_project_id: str) -> BuildJobDetails:

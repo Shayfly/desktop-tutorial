@@ -129,6 +129,24 @@ class Gate(unittest.TestCase):
             idle_gate.mark_url(f'redis://127.0.0.1:{server.getsockname()[1]}/0')
         self.assertLess(time.monotonic() - start, 3.5)
 
+    def test_a_tick_that_with_the_idle_period_passes_the_re_send_window_is_refused(self):
+        with self.assertRaises(RuntimeError):
+            gate(Clock(), Redis(), idle=4 * HOUR, tick=3 * HOUR)
+        gate(Clock(), Redis(), idle=4 * HOUR, tick=1800)
+
+    @unittest.mock.patch.object(queueing, 'queue')
+    def test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds(self, queue):
+        server = socket.socket()
+        self.addCleanup(server.close)
+        server.bind(('127.0.0.1', 0))
+        server.listen(8)
+        url = f'redis://127.0.0.1:{server.getsockname()[1]}/0'
+        queue.return_value.connection = queueing.redis_connection(url)       # the queue's own, slow to give up
+        start = time.monotonic()
+        with self.assertLogs('omni_prod.idle_gate', 'WARNING'):
+            queueing.enqueue_build(url, 'a.b', 'bld_1')
+        self.assertLess(time.monotonic() - start, 3.5)
+
     def test_a_mark_that_fails_never_fails_the_enqueue(self):
         redis = Redis()
         redis.fail = True

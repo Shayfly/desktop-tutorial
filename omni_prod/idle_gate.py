@@ -30,6 +30,7 @@ DEFAULT_IDLE_SECONDS = 2 * 3600
 # The janitor re-sends a lost queued job only while it is under 6 hours old (maintenance.queued_too_long), and an idle
 # loop can go one idle period plus one tick between passes: a longer period would strand such a job.
 MAX_IDLE_SECONDS = 4 * 3600
+RESEND_WINDOW_SECONDS = 6 * 3600
 # Longer than the longest thing a sweep watches: the owner's build is stale after queueing.OWNER_STALE_BUILD_MINUTES.
 ACTIVE_WINDOW_SECONDS = 4 * 3600
 NOTE_EVERY_SECONDS = 60
@@ -95,6 +96,10 @@ class SweepGate:
 
     def __init__(self, redis_url: str, *, tick_seconds: float, idle: int, connect=None, clock=time.time):
         self.redis_url, self.tick, self.idle, self._clock = redis_url, tick_seconds, idle, clock
+        # the longest gap between passes (one idle period plus one tick), and a margin for the lost-job age, must fit
+        if idle > tick_seconds and idle + tick_seconds + 600 > RESEND_WINDOW_SECONDS:
+            raise RuntimeError(f'{IDLE_ENV}={idle} with a {tick_seconds} s tick could strand a lost queued job: '
+                               f'together they must stay under {RESEND_WINDOW_SECONDS - 600} s')
         self._connect, self._conn = connect, None
         self._last: float | None = None
         self._busy = False

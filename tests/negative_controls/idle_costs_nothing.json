@@ -39,6 +39,7 @@
     "tests/test_idle_costs_nothing.py"
    ],
    "expect_failed": [
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds",
     "test_every_enqueue_marks_the_activity"
    ]
   },
@@ -178,6 +179,7 @@
     "test_a_hung_redis_holds_a_mark_for_seconds_not_tens",
     "test_a_status_poll_marks_a_waiting_job_at_most_once_a_minute",
     "test_a_status_poll_never_fails_on_a_redis_that_is_down",
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds",
     "test_every_enqueue_marks_the_activity"
    ]
   },
@@ -280,7 +282,42 @@
     "tests/test_idle_costs_nothing.py"
    ],
    "expect_failed": [
-    "test_a_hung_redis_holds_a_mark_for_seconds_not_tens"
+    "test_a_hung_redis_holds_a_mark_for_seconds_not_tens",
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "enqueue marks over the queue connection again: 20 s on a hung Redis",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    idle_gate.mark_url(redis_url)\n",
+     "new": "    idle_gate.mark(q.connection)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a tick and idle period that together strand a lost job are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "        if idle > tick_seconds and idle + tick_seconds + 600 > RESEND_WINDOW_SECONDS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_tick_that_with_the_idle_period_passes_the_re_send_window_is_refused"
    ]
   }
  ]
