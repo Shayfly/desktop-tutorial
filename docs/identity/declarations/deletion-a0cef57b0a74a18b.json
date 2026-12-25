@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/owner_costs.py",
+ "deleted_sha256": "33040d03af2b89952f6ea96734a059eeccfb27eecec779285cf1c7388e5bedf5",
+ "reason": "cost_report returned _assemble(...) directly; the one line becomes 'report = _assemble(...)' so the quality section (E04) is added to the same report. Nothing is removed from the report.",
+ "pr": "E04",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "NOT SIGNED. Waiting for the owner."
+}
