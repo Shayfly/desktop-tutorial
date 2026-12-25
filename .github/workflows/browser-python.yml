@@ -678,7 +678,7 @@ jobs:
   # What a game with Google's pictures still draws with code (tests/test_game_free_drawn_browser.py and its browser controls). A job of its own, as game-roster is.
   game-drawn:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -690,17 +690,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the tests of what is drawn with code cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the tests of what is drawn with code cannot run" python -m playwright install --with-deps chromium
       - name: Drawn in code tests
         timeout-minutes: 8
         run: python -m pytest -q -rs -s --junitxml=drawn.xml tests/test_game_free_drawn_browser.py
@@ -720,9 +711,9 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
-      - name: Negative controls (browser, drawn in code)
+      - name: Negative controls (browser, drawn in code)          # 36 controls, about 9 minutes on 4 cores with NC_JOBS 2: 20 is an estimate for this machine
         if: always()
-        timeout-minutes: 10
+        timeout-minutes: 20
         env:
           NC_ENV: browser
           NC_SCOPE: declared
