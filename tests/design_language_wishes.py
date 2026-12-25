@@ -67,7 +67,16 @@ WRONG_DIRECTOR = (
     (f'{CLEAR} Actually rounded. We open at nine. Actually sharp.', 'actually rounded'),
     (f'{CLEAR} No rounded edges.', 'no rounded edges'), ('אתר עם פינות חדות. לא עגול', 'לא עגול'),
     (f'{CLEAR} On second thought, sharp.', 'on second thought, sharp'),
+    # changed back in words the code does not read: it names the other look, or is nothing but a "never mind" right after
+    (f'{CLEAR} Actually rounded. No wait, sharp', 'actually rounded'), (f'{CLEAR} Actually rounded. No, keep it sharp', 'actually rounded'),
+    (f'{CLEAR} Actually rounded. Forget it, sharp is better', 'actually rounded'), (f'{CLEAR} Actually rounded. Scratch that', 'actually rounded'),
+    (f'{CLEAR} Actually rounded. We open at nine. Let us stay with the square ones', 'actually rounded'), (f'{CLEAR} Actually rounded. Never mind.', 'actually rounded'),
+    (f'{CLEAR} Actually rounded. {CLEAR}', 'actually rounded'),
+    ('אתר עם פינות חדות. בעצם עגול. לא משנה, תשאירו חד', 'בעצם עגול'), ('אתר עם פינות חדות. לא, עגול. סתם', 'לא, עגול'),
 )
+# ... and what does not change it back: other words, the same look, a "never mind" about something else
+STILL_BACK = ((f'{CLEAR} Actually rounded. We open at nine.', 'actually rounded'), (f'{CLEAR} Actually rounded. We sell round tables.', 'actually rounded'),
+              (f'{CLEAR} Actually rounded. We open at nine. Forget it', 'actually rounded'), ('אתר עם פינות חדות. בעצם עגול. המאפייה נפתחה מחדש, בחדר חדש', 'בעצם עגול'))
 
 BUSINESS = (
     'אריחים. פינות ישרות, ללא צללים. משלוח חינם', 'Glass shelves. Rounded corners and no shadows',

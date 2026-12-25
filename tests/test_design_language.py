@@ -470,7 +470,7 @@ class WhatTheCustomerDecided(unittest.TestCase):
         for picks in ({}, {'corners': 'square'}, {'corners': 'soft'}):
             got, source = self.settled(L.TAKEN_BACK, {'language': picks, 'language_wishes': rounded})
             self.assertIn(got['corners'], L.ROUND)
-        for text, quote in L.TAKEN_BACK_TOO:
+        for text, quote in (*L.TAKEN_BACK_TOO, *L.STILL_BACK):
             self.assertIn(self.settled(text, {'language_wishes': {'corners': {'choices': L.ROUND, 'quote': quote}}})[0]['corners'], L.ROUND, text)
         for wishes in ({}, {'corners': {'choices': L.ROUND, 'quote': 'rounded corners please'}}):       # silent, or words that are not theirs
             self.assertEqual(self.settled(L.TAKEN_BACK, {'language_wishes': wishes})[0]['corners'], 'square')

@@ -1050,6 +1050,74 @@
    "expect_failed": [
     "test_a_wrong_director_does_not_turn_a_clear_wish_round"
    ]
+  },
+  {
+   "id": "NC59",
+   "what": "a look of the other side after a change of mind is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "any(last != side and look.search(sentence) for side, look in _LOOKS.items()) or follows",
+     "new": "follows"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a \"never mind\" after a change of mind is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "or follows and _NEVER_MIND.fullmatch(sentence)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a \"never mind\" about something else gives the wish back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "or follows and _NEVER_MIND",
+     "new": "or _NEVER_MIND"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "any look word gives the wish back, the same one too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "any(last != side and look",
+     "new": "any(look"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
   }
  ]
 }
