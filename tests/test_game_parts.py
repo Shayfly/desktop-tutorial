@@ -74,8 +74,8 @@ def test_a_loose_speck_neither_moves_the_rim_nor_stays_in_the_hole():
     for name, at in (('panel', (250, 900, 253, 903)), ('panel', (250, 750, 253, 753)), ('bar', (536, 766, 540, 770))):
         got = GP.cut_parts(sheet_png(change=lambda d, box: d.rectangle(box(*at), fill=white)))[name]
         assert (got['w'], got['h']) == (clean[name]['w'], clean[name]['h'])
-        near(got['window'], clean[name]['window'])
-        near([got['r']], [clean[name]['r']])
+        assert near(got['window'], clean[name]['window'])
+        assert near([got['r']], [clean[name]['r']])
         x, y, w, h = got['window']
         assert max(Image.open(io.BytesIO(got['png'])).getchannel('A').crop((x + w // 3, y + h // 3, x + 2 * w // 3, y + 2 * h // 3)).getdata()) == 0
 
