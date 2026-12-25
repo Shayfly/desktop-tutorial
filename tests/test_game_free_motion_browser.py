@@ -169,10 +169,15 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
     ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {}}
 
     def test_a_state_of_the_motions_with_no_motion_draws_the_standing_picture(self):
-        for state in ('strike-a', 'hit', 'win', 'attack', 'dive'):          # dive: a move the model named and the check or a repair dropped
+        for state in ('strike-a', 'hit', 'win', 'attack'):
             seen, _, errors = run(page(game(state), art=self.ART), FILES, [IDLE])
             self.assertEqual(errors, [], (state, errors))
             self.assertGreater(seen.get(0, 0), 10, (state, seen))
+
+    def test_a_move_that_was_refused_or_dropped_is_drawn_standing(self):
+        seen, _, errors = run(page(game('dive'), art=self.ART), FILES, [IDLE])
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
 
     def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
         _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])
