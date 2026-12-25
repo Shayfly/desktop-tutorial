@@ -336,6 +336,8 @@
    "expect_failed": [
     "test_a_correction_keeps_the_choices_the_first_answer_made",
     "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses",
+    "test_only_a_wish_with_the_customers_own_words_counts",
+    "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else",
     "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else",
     "test_their_words_win_over_the_default_and_over_the_art_director"
    ]
@@ -346,8 +348,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/art_director.py",
-     "old": "if k not in ('language_why', 'language_values')}",
-     "new": "if k != 'language_values'}"
+     "old": "if k not in ('language_why', 'language_wishes', 'language_values')}",
+     "new": "if k not in ('language_wishes', 'language_values')}"
     }
    ],
    "targets": [
@@ -561,63 +563,64 @@
     "tests/test_design_language.py"
    ],
    "expect_failed": [
-    "test_their_words_win_over_the_default_and_over_the_art_director",
-    "test_the_customers_words_win_on_the_code_builder_too"
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_only_a_wish_with_the_customers_own_words_counts",
+    "test_the_customers_words_win_on_the_code_builder_too",
+    "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else",
+    "test_their_words_win_over_the_default_and_over_the_art_director"
    ]
   },
   {
    "id": "NC32",
-   "what": "the Hebrew for sharp corners is not read",
+   "what": "the Hebrew of the net is not read",
    "mutations": [
     {
      "file": "omni_prod/site_content/language_wishes.py",
-     "old": "(?:חדות|ישרות|מרובעות)",
-     "new": "(?:מרובעות)"
+     "old": "'(?:(?:sharp|square) corners|פינות (?:חדות|ישרות))'",
+     "new": "'(?:(?:sharp|square) corners)'"
     }
    ],
    "targets": [
     "tests/test_design_language.py"
    ],
    "expect_failed": [
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
     "test_the_customers_words_win_on_the_code_builder_too",
-    "test_their_words_win_over_the_default_and_over_the_art_director",
-    "test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design"
+    "test_their_words_win_over_the_default_and_over_the_art_director"
    ]
   },
   {
    "id": "NC33",
-   "what": "a negation is not heard",
-   "mutations": [
-    {
-     "file": "omni_prod/site_content/language_wishes.py",
-     "old": "allowed = None if negated is None else (no if negated else yes)",
-     "new": "allowed = yes"
-    }
-   ],
-   "targets": [
-    "tests/test_design_language.py"
-   ],
-   "expect_failed": [
-    "test_the_customers_words_win_on_the_code_builder_too",
-    "test_their_words_win_over_the_default_and_over_the_art_director",
-    "test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design"
-   ]
-  },
-  {
-   "id": "NC34",
    "what": "a sentence with two readings is decided for the customer",
    "mutations": [
     {
      "file": "omni_prod/site_content/language_wishes.py",
-     "old": "return (None if _AND.search(",
-     "new": "return (True if _AND.search("
+     "old": "            return []                                              # \"without",
+     "new": "            pass                                              # \"without"
     }
    ],
    "targets": [
     "tests/test_design_language.py"
    ],
    "expect_failed": [
-    "test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design"
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a question is read as a wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "[^.!?;\\n]+\\??",
+     "new": "[^.!?;\\n]+"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_an_axis_named_twice_is_read_only_when_both_agree"
    ]
   },
   {
@@ -700,8 +703,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/art_director.py",
-     "old": "kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_values')}\n        palette = brief.get('palette')\n        background = str(palette.get('background')) if isinstance(palette, dict) else ''\n        if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why\n            return {**kept, 'language': picks}\n        return {**kept, 'language': picks, 'language_values': language_values(picks, background)}",
-     "new": "kept = {k: v for k, v in brief.items() if k != 'language_why'}\n        return {'language_values': language_values(picks, brief['palette']['background']), **kept, 'language': picks}"
+     "old": "kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_wishes', 'language_values')}\n        palette = brief.get('palette')\n        background = str(palette.get('background')) if isinstance(palette, dict) else ''\n        if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why\n            return {**kept, 'language': picks}\n        return {**kept, 'language': picks, 'language_values': language_values(picks, background)}",
+     "new": "kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_wishes')}\n        return {'language_values': language_values(picks, brief['palette']['background']), **kept, 'language': picks}"
     }
    ],
    "targets": [
@@ -743,6 +746,94 @@
    ],
    "expect_failed": [
     "test_a_language_with_no_shadow_of_its_own_gets_no_extra_one"
+   ]
+  },
+  {
+   "id": "NC42",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_only_a_wish_with_the_customers_own_words_counts"
+   ],
+   "what": "a wish counts without the customer's own words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": " and re.search(rf'(?<!\\w){re.escape(words)}(?!\\w)', text)",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "id": "NC43",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_only_a_wish_with_the_customers_own_words_counts",
+    "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else"
+   ],
+   "what": "the director's wishes are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "    out = quoted(brief, prompt)\n",
+     "new": "    out = {}\n"
+    }
+   ]
+  },
+  {
+   "id": "NC44",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_sentence_about_the_business_says_nothing_about_the_design",
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one"
+   ],
+   "what": "a bare phrase that may be about a product is read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "    if alone and not ('corners' in axes and len(axes) > 1):",
+     "new": "    if False:"
+    }
+   ]
+  },
+  {
+   "id": "NC45",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_an_axis_named_twice_is_read_only_when_both_agree"
+   ],
+   "what": "an axis mentioned elsewhere is still decided",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "if axis not in unread}",
+     "new": "}"
+    }
+   ]
+  },
+  {
+   "id": "NC46",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_keeps_the_wishes_of_the_first_answer"
+   ],
+   "what": "a correction drops the wishes",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "{**part(earlier, 'language_wishes'), **part(said, 'language_wishes')}",
+     "new": "part(said, 'language_wishes')"
+    }
    ]
   }
  ]

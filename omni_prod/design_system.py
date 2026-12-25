@@ -104,7 +104,12 @@ LANGUAGE_RULE = (
     'Also write `language`, the design language of THIS project: exactly one name from choices.language for each of type, '
     'density, corners, surface and motion. Each is chosen for a reason that comes from the idea and the customer\'s words, as the '
     'colours and the fonts are; two businesses with different ideas do not get the same five, and the middle name of every axis '
-    'is not a safe answer. What `language_from_customer.stated` names was decided by the customer: choose only from it. '
+    'is not a safe answer. What the customer asked for about the look of the site wins: in `language_wishes` write, only for an axis '
+    'on which they did, `choices` (every name their request leaves open) and `quote` (the words it rests on, copied exactly from the '
+    'request), and choose from it in `language`. Read what they mean: of "sharp corners instead of rounded corners" the wish is '
+    'sharp, a dislike rules a name out, "no flashy animations" still leaves gentle motion. Words about what the business makes, '
+    'sells or does (tables with rounded corners, a lamp with no shadows) are not a wish; with no wish write {}. '
+    'What `language_from_customer.stated` names was already read: choose only from it. '
     '`language_from_customer.style` is the style they approved and what it stands for: start there, and leave it on an axis only '
     'for a reason in their words. In `language_why` write for each axis one short reason that quotes or points at the customer\'s words.')
 
@@ -148,7 +153,8 @@ def carry_language(earlier: dict, said: dict) -> dict:
         before = part(earlier, 'language').get(axis)
         if not named(axis, language.get(axis)) and named(axis, before):
             language[axis], why[axis] = before, part(earlier, 'language_why').get(axis)
-    return {**said, 'language': language, 'language_why': why}
+    wishes = {**part(earlier, 'language_wishes'), **part(said, 'language_wishes')}
+    return {**said, 'language': language, 'language_why': why, **({'language_wishes': wishes} if wishes else {})}
 
 
 def language_tokens(language: dict) -> dict[str, str]:
@@ -201,6 +207,8 @@ def ask_language(payload: dict, *, style: str | None = None, stated: dict | None
     return {**payload, 'language_rule': LANGUAGE_RULE, 'language_from_customer': decided,
             'choices': {**payload['choices'], 'language': {a: {k: v[0] for k, v in LANGUAGE[a].items()} for a in LANGUAGE_AXES}},
             'shape': {**payload['shape'], 'language': {a: f'one of choices.language.{a}' for a in LANGUAGE_AXES},
+                      'language_wishes': {'an axis the customer asked about': {'choices': ['names from choices.language'],
+                                                                               'quote': 'their words, copied exactly'}},
                       'language_why': {a: 'one short reason, from the customer\'s words' for a in LANGUAGE_AXES}}}
 
 

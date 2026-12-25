@@ -250,7 +250,7 @@ class ArtDirector:
         self.profile = profile
         self.system = _SYSTEMS[profile]
         self.language = language                  # also asks for the project's design language (OMNI_SITE_DESIGN_LANGUAGE)
-        self.wishes: dict = {}                    # {'style', 'stated'}: what the customer decided about it (language_wishes)
+        self.approved = ''                        # the approved request: what the customer decided about it (language_wishes)
         self.language_source: dict | None = None  # {axis: who chose it, and why}, for the evidence
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
@@ -268,9 +268,11 @@ class ArtDirector:
         if not self.language:
             return brief
         from ..design_system import language_evidence, language_values, settle_language
-        picks, source = settle_language(brief, **self.wishes)
-        self.language_source = language_evidence(brief, source, self.wishes.get('stated'))
-        kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_values')}
+        from . import language_wishes as W
+        stated = W.decided(brief, self.approved)
+        picks, source = settle_language(brief, style=W.approved_style(self.approved), stated=stated)
+        self.language_source = language_evidence(brief, source, stated)
+        kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_wishes', 'language_values')}
         palette = brief.get('palette')
         background = str(palette.get('background')) if isinstance(palette, dict) else ''
         if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why
@@ -283,8 +285,8 @@ class ArtDirector:
         if self.language:
             from ..design_system import ask_language
             from . import language_wishes as W
-            self.wishes = {'style': W.approved_style(approved), 'stated': W.stated(approved)}
-            payload = ask_language(payload, **self.wishes)
+            self.approved = approved
+            payload = ask_language(payload, style=W.approved_style(approved), stated=W.stated(approved))
         said = self._ask(json.dumps(payload, ensure_ascii=False), 'art_director')
         brief = self._settled(said)
         problems = check(brief)

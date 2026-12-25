@@ -28,6 +28,8 @@ from omni_prod.g_apple import static
 from omni_prod.site_content import design_brief as DB
 from omni_prod.site_content import render as R
 from tests import design_language_briefs as B
+from tests import design_language_wishes as L
+from omni_prod.site_content import language_wishes as W
 from tests import test_site_crew_code as T
 from tests.test_site_crew_route import Provider, crew_engine
 
@@ -394,20 +396,82 @@ class WhatTheCustomerDecided(unittest.TestCase):
         got, source = self.language(B.BAKERY, answer, words='בלי צללים')
         self.assertEqual((got['surface'], source['surface']['by']), ('flat', 'art_director'))
 
-    def test_wording_is_read_with_its_negation_and_only_when_it_is_about_the_design(self):
-        from omni_prod.site_content import language_wishes as W
-        for text, wanted in (
-                ('הפינות לא עגולות', {'corners': ['square']}), ('לא רוצה פינות חדות', {'corners': ['soft', 'round']}),
-                ('The corners should not be rounded', {'corners': ['square']}), ('בפינות ישרות וללא הצללות', {'corners': ['square'], 'surface': ['outlined', 'flat']}),
-                ('בלי צללים ועם פינות חדות', {'corners': ['square'], 'surface': ['outlined', 'flat']}),
-                ('without shadows and sharp corners', {'surface': ['outlined', 'flat']}),            # two readings: the director's
-                ('rounded corners please.\nactually sharp corners', {'corners': ['square']}),
-                ('כרטיסים עם צללים עדינים', {'surface': ['raised']}), ('no heavy shadows', {}), ('אין צללים כבדים', {}),
-                ('דף לא צפוף', {'density': ['regular', 'airy']}), ('בלי אנימציות', {'motion': ['still']}), ('huge headlines', {'type': ['dramatic']}),
-                ('a shadow boxing club', {}), ('גינה עם צל נעים ואולם מרווח', {}), ('פינות ישיבה נעימות', {}), ('a sharp-looking barber', {})):
+    def settled(self, text, brief):
+        """(picks, who chose) of the director's answer to a request that holds `text`; no build."""
+        from omni_prod.site_content.art_director import ArtDirector
+        director = ArtDirector(None, language=True)
+        director.approved = asking(B.GYM, text)
+        got = director._settled({**B.brief(B.GYM, language=False), **brief})
+        self.assertNotIn('language_wishes', got)
+        return got['language'], director.language_source
+
+    def test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one(self):
+        plain, _ = self.settled('', {})
+        for text, axis, leaves, quote in L.WISHES:
+            opposite = next(n for n in DS.LANGUAGE[axis] if n not in leaves)
+            wish = {axis: {'choices': leaves, 'quote': quote}}
+            with self.subTest(text=text):
+                for said in ({}, {'language': {axis: opposite}}):              # the wish is understood; the pick beside it is not there, or wrong
+                    got, source = self.settled(text, {**said, 'language_wishes': wish})
+                    self.assertIn(got[axis], leaves)
+                    if said:
+                        self.assertEqual(source[axis]['by'], 'customer')
+                right, _ = self.settled(text, {'language': {axis: leaves[-1]}, 'language_wishes': wish})
+                self.assertEqual(right[axis], leaves[-1])
+                read = L.NET.get(text, {})
+                for said, before in (({}, plain[axis]), ({'language': {axis: opposite}}, opposite), ({'language': {axis: leaves[-1]}}, leaves[-1])):
+                    got, _ = self.settled(text, said)                          # no wish written: the net reads it rightly, or not at all
+                    self.assertTrue(got[axis] in leaves if axis in read else got[axis] == before, (said, got[axis]))
+                self.assertEqual({a: w['allowed'] for a, w in W.stated(asking(B.GYM, text)).items()}, read)
+
+    def test_a_sentence_about_the_business_says_nothing_about_the_design(self):
+        self.assertGreaterEqual(len(L.BUSINESS), 40)
+        plain, _ = self.settled('', {})
+        for text in L.BUSINESS:
+            with self.subTest(text=text):
+                self.assertEqual(W.stated(asking(B.GYM, text)), {})
+                self.assertEqual(self.settled(text, {})[0], plain)
+                for picks in B.LANGUAGES.values():                             # right or wrong, the director's five stay as they are
+                    got, source = self.settled(text, {'language': picks, 'language_wishes': {}})
+                    self.assertEqual((got, {v['by'] for v in source.values()}), (picks, {'art_director'}))
+
+    def test_only_a_wish_with_the_customers_own_words_counts(self):
+        text, picks = 'We hate  rounded “corners”', B.LANGUAGES[B.BAKERY]
+        self.assertEqual(picks['corners'], 'round')
+        def corners(wish):
+            got, source = self.settled(text, {'language': picks, 'language_wishes': wish})
+            return got['corners'], source['corners']
+        self.assertEqual(corners({'corners': {'choices': ['square'], 'quote': 'Hate rounded "corners".'}}),
+                         ('square', {'by': 'customer', 'why': 'hate rounded "corners'}))
+        for wish in ({'corners': {'choices': ['square'], 'quote': 'sharp corners please'}},                       # not their words
+                     {'corners': {'choices': ['square'], 'quote': 'ate rounded'}}, {'corners': {'choices': ['square'], 'quote': 'rounded'}},
+                     {'corners': {'choices': ['square'], 'quote': ''}}, {'corners': {'choices': ['square']}}, {'corners': {'quote': 'hate rounded'}},
+                     {'corners': {'choices': ['pointy'], 'quote': 'hate rounded'}}, {'corners': {'choices': [], 'quote': 'hate rounded'}},
+                     {'corners': {'choices': [['square']], 'quote': 'hate rounded'}}, {'corners': {'choices': 'square', 'quote': 'hate rounded'}},
+                     {'corners': 'square'}, {'colour': {'choices': ['red'], 'quote': 'hate rounded'}}, [], 'square', None, 7):
+            self.assertEqual(corners(wish)[0], 'round', wish)
+
+    def test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else(self):
+        answer = {**B.brief(B.BAKERY), 'language_wishes': {'corners': {'choices': ['square'], 'quote': 'I hate rounded corners'}}}
+        got, source = self.language(B.BAKERY, answer, words='I hate rounded corners')
+        self.assertEqual((got['corners'], source['corners']), ('square', {'by': 'customer', 'why': 'i hate rounded corners'}))
+        self.assertIn('language_wishes', Provider.log[0]['user']['shape'])
+        engine, spec, files = build(B.BAKERY, answer=[answer], request=asking(B.BAKERY, 'I hate rounded corners'))
+        self.assertNotIn('language_wishes', json.dumps(spec.to_dict()) + files[R.PAGE])
+
+    def test_a_correction_keeps_the_wishes_of_the_first_answer(self):
+        first = {'corners': {'choices': ['square'], 'quote': 'hate rounded corners'}}
+        self.assertEqual(DS.carry_language({'language_wishes': first}, {})['language_wishes'], first)
+        again = {'corners': {'choices': ['soft'], 'quote': 'x y'}, 'motion': {'choices': ['still'], 'quote': 'a b'}}
+        self.assertEqual(DS.carry_language({'language_wishes': first}, {'language_wishes': again})['language_wishes'], again)
+
+    def test_an_axis_named_twice_is_read_only_when_both_agree(self):
+        for text, wanted in (('sharp corners, no shadows. I hate rounded corners', {'surface': L.NO_SHADOW}),
+                             ('sharp corners, no shadows.\nA website with rounded corners', {'surface': L.NO_SHADOW}),
+                             ('sharp corners, no shadows.\nA website with no rounded corners', {'corners': L.SHARP, 'surface': L.NO_SHADOW}),
+                             ('no shadows but with sharp corners', {'corners': L.SHARP, 'surface': L.NO_SHADOW}),
+                             ('sharp corners, no shadows?', {})):
             self.assertEqual({a: v['allowed'] for a, v in W.stated(asking(B.GYM, text)).items()}, wanted, text)
-        self.assertEqual(W.stated(asking(B.GYM).replace('Visual references (inspiration only): ', 'Visual references (inspiration only): פינות חדות, ')
-                                  )['corners']['allowed'], ['square'])
 
     def test_the_approved_style_sets_what_the_director_left_out(self):
         seen = {}
@@ -547,7 +611,6 @@ class TheCodeBuildersCrew(unittest.TestCase):
         self.assertEqual(engine.apple_gate.contract['language'], DS.LANGUAGE_BY_DIRECTION['warm'])
 
     def test_the_customers_words_win_on_the_code_builder_too(self):
-        from omni_prod.site_content import language_wishes as W
         with mock.patch.object(W, 'customer_words', lambda prompt: 'פינות חדות, בלי צללים'):
             _, engine, outcome = T.run_worker(env=self.ENV, briefs=[T.code_brief(language=self.PICKS)])
         self.assertEqual(outcome, 'ready')
