@@ -36,13 +36,15 @@ _MIN = {'_PGURL': 8, '_URL_CREDENTIALS': 8}                       # a database p
 _PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern)}
 # The *_KEY names
 _PATTERNS['_KEY_NAME'] = re.compile(r'(?i)((?:secret|private|signing|encryption)[_-]?key\s*[=:]\s*)([^\s,;]+)')
-_MARKED = re.compile(r'example|fixture|placeholder|dummy|fake|sample|change[_-]?me|redacted|your[_-]|not[_-]?a[_-]?real', re.I)
+_MARKED = re.compile(r'(?-i:^[a-z-]{0,40}password[a-z-]{0,40}\d{0,3}$)|example|fixture|'
+                     r'placeholder|dummy|fake|sample|change[_-]?me|redacted|your[_-]|not[_-]?a[_-]?real', re.I)
 _CODE = ('.py', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx')
 _JSON_KEY = re.compile(r'\\?["\']([^"\'\\]{1,80})\\?["\']\]?\s{0,8}([:=])')      # "password": "x", env["password"] = "x" -> password: "x"
 # "Authorization": "Bearer x", h["Authorization"] = "Bearer x", set("Authorization", "Bearer x") -> Authorization: Bearer x
 _AUTH_QUOTE = re.compile(r'(?i)\b(authorization)\\?["\'`]?\]?\s{0,8}[:=,]\s{0,8}[bfru]{0,2}\\?["\'`]')
 # password: str = "v", env.TOKEN || "v"
-_TYPED = re.compile(r'(\w)(?:\s{0,8}:\s{0,8}[\w\[\]., |]{1,40}?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
+_TYPED = re.compile(r'(?i)((?:key|secret|password|token)\w{0,20})'
+                    r'(?:\s{0,8}:\s{0,8}[\w\[\]., |]{1,40}?=|["\']?[\])]?\s{0,8}(?:\|\||\?\?))\s{0,8}(?=["\'`])')
 _MARKUP = re.compile(r'\*\*|</?(?:code|b|i|em|strong|kbd|span|pre)(?:\s[^<>]{0,120})?>')                       # **password:** v
 _URLS = ('_PGURL', '_URL_CREDENTIALS')
 _STRING_START = re.compile(r'(?:[bBrRfFuU]{0,2}|\\)["\'`]+')
@@ -107,9 +109,9 @@ def secrets_in(lines: list[tuple[int, str]], path: str) -> list[tuple[int, str]]
     for i, (number, text) in enumerate(lines):
         if not path.endswith(_CODE):
             text = _MARKUP.sub('', text)
-        text = _JSON_KEY.sub(r'\1\2', _TYPED.sub(r'\1=', _AUTH_QUOTE.sub(r'\1: ', text)))
+        plain, text = text, _JSON_KEY.sub(r'\1\2', _TYPED.sub(r'\1=', _AUTH_QUOTE.sub(r'\1: ', text)))
         for name, pattern in _PATTERNS.items():
-            for m in _matches(name, pattern, text):
+            for text, m in [(t, m) for t in dict.fromkeys((text, plain)) for m in _matches(name, pattern, t)]:
                 if name == '_PEM':                                # the header alone is a word in a doc or a regex
                     body = _PEM_BODY.search('\n'.join(t for _, t in lines[i:i + 8])[m.start():])
                     real = body is not None and not _is_filler(body.group())

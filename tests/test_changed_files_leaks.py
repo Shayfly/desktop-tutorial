@@ -119,6 +119,11 @@ class Repository(unittest.TestCase):
         self.assertNotIn(BODY[:8], out)
         self.assertNotIn(person, out)
 
+    def test_json_too_deep_to_parse_is_reported(self):
+        self.commit({'deep.json': '[' * 200_000})
+        code, out = self.scan()
+        self.assertEqual((code, 'deep.json: invalid json' in out), (1, True), out)
+
     def test_a_nul_byte_does_not_hide_personal_data(self):
         self.commit({'smoke/l.log': b'a\x00b\n' + b'dana.' + b'levi@' + b'gmail.com\n'})
         self.assertIn('smoke/l.log:2: personal data (email)', self.scan()[1])
@@ -157,6 +162,15 @@ class Shapes(unittest.TestCase):
         for text in ('**password:** %s', 'password: <code class="x">%s</code>'):
             self.assertEqual(self.kinds(text % BODY), {'named'}, text)
 
+    def test_a_colon_or_a_quoted_name_before_it_does_not_hide_a_name(self):
+        for text in ('def connect(host: str, password="%s")', 'if True: token = "%s"', '- run: export API_KEY="%s"', "{'db password': 'DB_PASSWORD = \"%s\"'}"):
+            self.assertEqual(self.kinds(text % BODY, 'a.py'), {'named'}, text)
+
+    def test_a_name_of_many_words_is_read_quickly(self):
+        started = time.monotonic()
+        self.assertEqual(self.kinds('token: color-' + 'a1-' * 25 + 'Z' + 'z'), {'named'})          # doubled in time with every word
+        self.assertLess(time.monotonic() - started, 3)
+
     def test_what_a_person_types_as_a_password(self):
         for value in ('Xk7' + '?mQ2)vL9:rT4|wZ8a', 'tulip-mango' + '-river-stone-42', 'xk4f-9q2m' + '-7hd3-p8wz'):
             self.assertEqual(self.kinds('"password": "%s"' % value), {'named'}, value)
@@ -172,7 +186,6 @@ class Shapes(unittest.TestCase):
         for unit in ('a1b2c3d4-e5_f6', 'a.b-', 'deadbeef01', 'postgres://a:', 'x://a:', '"password": "', 'a: b |'):
             line = unit * (100_000 // len(unit))
             self.assertEqual((self.kinds(line), self.personal(line)), (set(), []))
-        self.assertEqual(self.kinds('token: ' + 'a1-' * 40 + 'Zz'), {'named'})          # doubled in time with every word
         self.assertLess(time.monotonic() - started, 20)
 
     def test_what_cannot_be_a_credential(self):
@@ -182,7 +195,7 @@ class Shapes(unittest.TestCase):
                            ('a.md', 'postgresql://postgres:postgres@localhost/db'), ('a.md', 'Authorization: Bearer <token>'),
                            ('a.md', 'the header -----BEGIN ' + 'PRIVATE KEY----- starts a key'), ('a.css', '.sk-button-primary-2xl {}'),
                            ('a.json', '{"token": "color-primary-500-dark"}'), ('a.md', 'token: tests/test_x2_long_name.py'),
-                           ('a.md', 'password: Short1pass'), ('a.py', 'secret = make2secretValue(x)'), ('a.py', 'token = f"{prefix2}{make_a_token}"'),
+                           ('a.md', 'password: Short1pass'), ('a.py', 'password="a-long-password-123"'), ('a.py', 'secret = make2secretValue(x)'), ('a.py', 'token = f"{prefix2}{make_a_token}"'),
                            ('a.html', '<p>token: "${user.token2.value}"</p>'),
                            ('a.py', '"session_token": base64.b64encode((x).encode())')):
             self.assertEqual(self.kinds(text, path), set(), text)
