@@ -1,0 +1,209 @@
+{
+ "pr": "palette-construct-form-1",
+ "sha256": [
+  "tests/test_palette_construct_form.py",
+  "omni_prod/vertical_palettes.py"
+ ],
+ "controls": [
+  {
+   "id": "PC1",
+   "what": "no construct form (מסעדת דגים takes the lawyers' look again)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "    construct = _construct_hit(text) if construct_category(text) else None",
+     "new": "    construct = None"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_lends_its_palette_and_names_no_business",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says",
+    "test_the_construct_forms_fix_the_restaurants_bakeries_and_salons_that_took_the_neutral_look"
+   ]
+  },
+  {
+   "id": "PC2",
+   "what": "a masculine word gets a construct form (גורמה/גורמת, the verb \"causes\")",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "NOT_FEMININE = ('קפה', 'גורמה')",
+     "new": "NOT_FEMININE = ()"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_verb_a_narrator_or_a_gerund_lends_nothing",
+    "test_no_construct_for_a_masculine_word_a_gerund_an_abstract_noun_a_phrase_or_a_word_not_ending_in_he"
+   ]
+  },
+  {
+   "id": "PC3",
+   "what": "a construct form needs no noun after it",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "re.escape(word) + _CONSTRUCT_NEXT, t)",
+     "new": "re.escape(word) + _END, t)"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_lends_its_palette_and_names_no_business",
+    "test_a_verb_a_narrator_or_a_gerund_lends_nothing"
+   ]
+  },
+  {
+   "id": "PC4",
+   "what": "a final יה is not doubled (קונדיטורית, not קונדיטוריית)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "    if w.endswith('יה') and not w.endswith('ייה'):\n        return w[:-1] + 'ית'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_lends_its_palette_and_names_no_business",
+    "test_the_final_he_of_a_feminine_word_reads_as_tav"
+   ]
+  },
+  {
+   "id": "PC5",
+   "what": "a quoted name after the construct form is not seen (מסעדת \"הדג\")",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "[\"\\u05f4\\u05f3\\'\\u201c\\u201e\\u00ab]?",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_lends_its_palette_and_names_no_business"
+   ]
+  },
+  {
+   "id": "PC6",
+   "what": "ה or ש before a construct form is allowed (המספרת, שמספרת: a narrator, a verb)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "(?:ו?[בלמכ]?|ו)')",
+     "new": "(?:[הובשלמכ]{0,2})')"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_verb_a_narrator_or_a_gerund_lends_nothing"
+   ]
+  },
+  {
+   "id": "PC7",
+   "what": "a subject pronoun before the form does not make it a verb (היא מספרת לך)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "r'(?<!היא )(?<!הוא )(?<!אני )(?<!את )(?<!אתה )(?<!אנחנו )(?<!הן )(?<!הם )'",
+     "new": "r''"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_verb_a_narrator_or_a_gerund_lends_nothing"
+   ]
+  },
+  {
+   "id": "PC8",
+   "what": "the construct form beats a declared near phrase (a dog groomer, near vets, takes the hair-salon look)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "        first = min(hits + ([construct] if construct else []))",
+     "new": "        first = construct or min(hits)"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_declared_near_phrase_beats_the_construct_form",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says"
+   ]
+  },
+  {
+   "id": "PC9",
+   "what": "a construct form names the business (its domain questions and required sections follow)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "    named = category_of(text)\n",
+     "new": "    named = category_of(text) or construct_category(text)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_lends_its_palette_and_names_no_business",
+    "test_a_declared_near_phrase_beats_the_construct_form",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says",
+    "test_no_business_of_the_table_is_named_differently",
+    "test_no_text_of_the_test_set_changes_its_business_and_a_palette_changes_only_to_its_construct_form"
+   ]
+  },
+  {
+   "id": "PC10",
+   "what": "a gerund and an abstract noun get a construct form (הובלת צוותים, אסתטיקת יוקרה)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "NO_CONSTRUCT = ('הובלה', 'אסתטיקה')",
+     "new": "NO_CONSTRUCT = ()"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_verb_a_narrator_or_a_gerund_lends_nothing",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says",
+    "test_no_construct_for_a_masculine_word_a_gerund_an_abstract_noun_a_phrase_or_a_word_not_ending_in_he",
+    "test_the_construct_forms_fix_the_restaurants_bakeries_and_salons_that_took_the_neutral_look"
+   ]
+  },
+  {
+   "id": "PC11",
+   "what": "a maqaf between the construct form and its noun is not seen (מסעדת־דגים)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "(?=[\\s\\u05be-]+",
+     "new": "(?=\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_lends_its_palette_and_names_no_business"
+   ]
+  }
+ ]
+}
