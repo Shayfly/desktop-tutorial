@@ -143,10 +143,13 @@ def _is_continuation(record) -> bool:
 
 
 def model_call_evidence(gateway) -> dict:
-    """What one worker run asked of its models and of its checks, from the attempts its gateway already recorded in memory
-    (attempt_ledger.AttemptRecorder). No database, no provider. It never raises: what could not be read is said.
+    """What one worker run asked of its text and vision models and of its checks, from the attempts its gateway already
+    recorded in memory (attempt_ledger.AttemptRecorder). No database, no provider. It never raises: what could not be read
+    is said. Image and video generation does not go through that gateway, so it is NOT in these figures.
 
-    `model_ms` adds up the time inside each call. Calls made side by side each count in full, so it can be longer than the
+    `answered` is a call whose provider gave a readable answer; the build may still have rejected what it said. A call
+    stopped before it was sent (its ledger row could not be written) is only in `not_sent`.
+    `model_ms` adds up the time inside each call, the ledger write before it included. Calls made side by side each count in full, so it can be longer than the
     build. A continuation is an attempt with its own tokens, but its time is already inside the call it continues. A call
     with no recorded time (one still open when the build ended) is in `untimed`, never 0 ms. The cache figures cover only
     the attempts whose provider reported cached tokens (`reported`); silence is not a miss."""
@@ -156,7 +159,9 @@ def model_call_evidence(gateway) -> dict:
             return {'version': 1, 'not_measured': 'the run ended before its model gateway existed' if gateway is None
                     else 'the gateway records no attempts'}
         records = list(records)
-        calls = [r for r in records if r.kind == 'provider_call']
+        asked = [r for r in records if r.kind == 'provider_call']
+        # the gateway times every call it sent; an error without a time never left (RoutedModelGateway._attempt)
+        calls = [r for r in asked if not (r.outcome == 'error' and r.latency_ms is None)]
         whole = [r for r in calls if not _is_continuation(r)]
         checks = [r for r in records if r.kind == 'verification']
         cache = [r for r in calls if r.cached_tokens is not None and r.input_tokens is not None]
@@ -165,7 +170,8 @@ def model_call_evidence(gateway) -> dict:
                 'untimed': sum(r.latency_ms is None for r in whole),
                 'attempts': len(calls), 'continuations': len(calls) - len(whole),
                 'fallbacks': sum((r.fallback_rank or 0) > 0 for r in whole),
-                **{outcome: sum(r.outcome == outcome for r in calls) for outcome in ('ok', 'error', 'unknown')},
+                'answered': sum(r.outcome == 'ok' for r in calls), 'error': sum(r.outcome == 'error' for r in calls),
+                'unknown': sum(r.outcome == 'unknown' for r in calls), 'not_sent': len(asked) - len(calls),
                 'cache': {'reported': len(cache), 'hits': sum(r.cached_tokens > 0 for r in cache),
                           'input_tokens': sum(r.input_tokens for r in cache), 'read_tokens': sum(r.cached_tokens for r in cache)},
                 'checks': {'runs': len(checks), 'passed': sum(r.verification_class == 'PASS' for r in checks),
@@ -174,7 +180,7 @@ def model_call_evidence(gateway) -> dict:
         return {'version': 1, 'not_measured': type(exc).__name__}
 
 
-_CALL_COUNTS = ('attempts', 'continuations', 'fallbacks', 'ok', 'error', 'unknown', 'untimed')
+_CALL_COUNTS = ('attempts', 'continuations', 'fallbacks', 'answered', 'error', 'unknown', 'untimed', 'not_sent')
 _CACHE_COUNTS = ('reported', 'hits', 'input_tokens', 'read_tokens')
 _CHECK_COUNTS = ('runs', 'passed', 'ms')
 
@@ -199,7 +205,7 @@ def model_report(builds) -> dict:
     `model`: per group, as in timing_report, the median, P95 and P99 over builds of the model time (`model_ms`, only builds
     in which every call was timed), of the attempts, and of the share of prompt tokens read from the cache (`cache_share`,
     only builds whose provider reported it). `left_out` beside each says how many builds of the group are not in it.
-    `totals`: all measured calls of the group added up, with the share that succeeded. A recovered or continued run saw only
+    `totals`: all measured calls of the group added up, with the share that was answered. A recovered or continued run saw only
     its own calls, so it is left out of all of these."""
     state_of = lambda export: str(export['build'].get('status')).lower()                                     # noqa: E731
     builds = list(builds)
@@ -223,7 +229,7 @@ def model_report(builds) -> dict:
         checks = {k: sum(r['checks'][k] for r in rows) for k in _CHECK_COUNTS}
         out['model'][group] = {
             **{name: {**summarise(values), 'left_out': len(mine) - len(values)} for name, values in figures.items()},
-            'totals': {'builds': len(rows), 'left_out': len(mine) - len(rows), **calls, 'ok_rate': _share(calls['ok'], calls['attempts']),
+            'totals': {'builds': len(rows), 'left_out': len(mine) - len(rows), **calls, 'answered_rate': _share(calls['answered'], calls['attempts']),
                        'cache': {**cache, 'hit_rate': _share(cache['hits'], cache['reported']),
                                  'read_share': _share(cache['read_tokens'], cache['input_tokens'])},
                        'checks': {**checks, 'pass_rate': _share(checks['passed'], checks['runs'])}}}

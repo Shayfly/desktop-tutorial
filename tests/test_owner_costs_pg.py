@@ -355,7 +355,7 @@ class OwnerCostsOnTheRealPath(unittest.TestCase):
         r = build_time_report(self.pool)
         self.assertEqual(r['success'], {'ready': 2, 'failed': 1, 'cancelled': 0, 'unfinished': 0, 'rate': 2 / 3})
         ready = r['model']['ready']
-        self.assertEqual((ready['totals']['attempts'], ready['totals']['ok'], ready['attempts']['n']), (6, 6, 2))
+        self.assertEqual((ready['totals']['attempts'], ready['totals']['answered'], ready['attempts']['n']), (6, 6, 2))
         self.assertEqual((ready['totals']['cache']['reported'], ready['totals']['cache']['hits']), (6, 0))
         self.assertEqual(r['stages']['ready']['GENERATING']['n'], 2)
         self.assertEqual(r['queue_wait']['n'], 3)

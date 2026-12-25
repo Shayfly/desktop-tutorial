@@ -22,7 +22,8 @@
     "test_a_build_records_its_model_time_attempts_and_cache",
     "test_a_failed_build_keeps_its_model_calls_and_the_failed_ones_are_counted",
     "test_a_measurement_that_breaks_does_not_fail_the_build",
-    "test_the_workers_own_evidence_reaches_the_printed_report"
+    "test_the_workers_own_evidence_reaches_the_printed_report",
+    "test_the_customer_never_receives_our_measurements"
    ]
   },
   {
@@ -286,6 +287,57 @@
    ],
    "envs": [
     "pg"
+   ]
+  },
+  {
+   "id": "BM17",
+   "what": "the customer receives the model calls",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_views.py",
+     "old": "'stage_timing', 'model_calls',",
+     "new": "'stage_timing',"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_never_receives_our_measurements"
+   ]
+  },
+  {
+   "id": "BM18",
+   "what": "the customer receives the stage times",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_views.py",
+     "old": "'stage_timing', 'model_calls',",
+     "new": "'model_calls',"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_never_receives_our_measurements"
+   ]
+  },
+  {
+   "id": "BM19",
+   "what": "a call that was never sent counts as an attempt",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "if not (r.outcome == 'error' and r.latency_ms is None)]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_call_that_was_never_sent_is_not_an_attempt"
    ]
   }
  ]

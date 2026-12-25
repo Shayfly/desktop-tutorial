@@ -23,6 +23,7 @@ INTERNAL_SECTIONS = frozenset({
     'provider_spend_usd', 'provider_spend_basis', 'external_model_calls',
     'estimated_cost_usd', 'maximum_authorized_cost_usd',
     'build_incident',     # warehouse 156: repo, issue number, worker commit, error lines are the platform's, not the customer's
+    'stage_timing', 'model_calls',       # E13: our own measurement of a build (metrics.py)
     'measurement',       # 2026-11-29: what one change cost us, per account (worker_tasks.change_measurement)
 })
 # Customer-facing plan fields (plan price, allowance, limits) are allowed by

@@ -15,6 +15,7 @@ from unittest import mock
 from omni_prod import evidence_export, metrics, product_review, routed_gateway
 from omni_prod.attempt_ledger import AttemptRecord, AttemptRecorder, TaskTaggedGateway
 from omni_prod.build_cost_profile import CONTINUATION_MARK
+from omni_prod.customer_views import strip_internal_economics
 from omni_prod.model_policy import ModelUsePolicy
 from omni_prod.model_router import RoutingPolicy
 from omni_prod.provider_usage import ProviderUsage
@@ -80,14 +81,14 @@ class WorkerRecordsModelCalls(unittest.TestCase):
         final = build([(2.5, 0, None), (4, 600, None), (1, None, None)])
         self.assertEqual(final['target'].value, 'ready')
         said = final['evidence_json']['model_calls']
-        self.assertEqual((said['model_ms'], said['untimed'], said['attempts'], said['ok']), (7500, 0, 3, 3))
+        self.assertEqual((said['model_ms'], said['untimed'], said['attempts'], said['answered']), (7500, 0, 3, 3))
         self.assertEqual(said['cache'], {'reported': 2, 'hits': 1, 'input_tokens': 2000, 'read_tokens': 600})
 
     def test_a_failed_build_keeps_its_model_calls_and_the_failed_ones_are_counted(self):
         final = build([(3, 0, None), (2, None, ValueError('bad answer'))], after=RuntimeError('boom'))
         self.assertEqual(final['target'].value, 'failed')
         said = final['evidence_json']['model_calls']
-        self.assertEqual((said['attempts'], said['ok'], said['ok'] + said['error'] + said['unknown']), (2, 1, 2))
+        self.assertEqual((said['attempts'], said['answered'], said['answered'] + said['error'] + said['unknown']), (2, 1, 2))
         self.assertEqual(said['model_ms'], 5000)
 
     def test_a_measurement_that_breaks_does_not_fail_the_build(self):
@@ -97,6 +98,15 @@ class WorkerRecordsModelCalls(unittest.TestCase):
         self.assertEqual(final['target'].value, 'ready')
         self.assertEqual(final['evidence_json']['model_calls'], {'version': 1, 'not_measured': 'TypeError'})
         self.assertIn('stages', final['evidence_json']['stage_timing'])         # the other measurements are kept
+
+
+class CustomerView(unittest.TestCase):
+    def test_the_customer_never_receives_our_measurements(self):
+        evidence = build([(1, 0, None)])['evidence_json']
+        self.assertTrue({'model_calls', 'stage_timing'} <= set(evidence))
+        seen = strip_internal_economics(evidence)
+        self.assertEqual({'model_calls', 'stage_timing'} & set(seen), set())
+        self.assertIn('gates', seen)                          # what the customer does see is kept
 
 
 def record(**kw):
@@ -126,13 +136,17 @@ class Evidence(unittest.TestCase):
         self.assertEqual((said['attempts'], said['fallbacks'], said['error'], said['model_ms']), (2, 1, 1, 200))
         self.assertEqual(said['checks'], {'runs': 2, 'passed': 1, 'ms': 50})
 
+    def test_a_call_that_was_never_sent_is_not_an_attempt(self):
+        said = evidence(record(), record(outcome='error', latency_ms=None))
+        self.assertEqual((said['attempts'], said['error'], said['untimed'], said['not_sent']), (1, 0, 0, 1))
+
     def test_a_run_without_a_gateway_says_so(self):
         self.assertIn('not_measured', metrics.model_call_evidence(None))
         self.assertIn('not_measured', metrics.model_call_evidence(SimpleNamespace()))
 
 
 def export(build_id, status='ready', *, partial=False, calls=None, **changed):
-    said = {'version': 1, 'model_ms': 1000, 'untimed': 0, 'attempts': 4, 'continuations': 0, 'fallbacks': 0, 'ok': 3, 'error': 1, 'unknown': 0,
+    said = {'version': 1, 'model_ms': 1000, 'untimed': 0, 'attempts': 4, 'continuations': 0, 'fallbacks': 0, 'answered': 3, 'error': 1, 'unknown': 0, 'not_sent': 0,
             'cache': {'reported': 4, 'hits': 1, 'input_tokens': 100, 'read_tokens': 25}, 'checks': {'runs': 2, 'passed': 1, 'ms': 5}, **changed}
     return {'build': {'id': build_id, 'status': status}, 'model_calls': said if calls is None else calls,
             'stage_timing': {'version': 1, 'partial': partial, 'queue_wait_ms': 1, 'run_ms': 5, 'stages': [{'stage': 'GENERATING', 'ms': 5}]}}
@@ -161,12 +175,12 @@ class Report(unittest.TestCase):
 
     def test_the_totals_give_the_rates(self):
         said = metrics.timing_report([export('a', 'failed'), export('b', 'cancelled')])['model']['not_ready']['totals']
-        self.assertEqual((said['attempts'], said['ok_rate']), (8, 0.75))
+        self.assertEqual((said['attempts'], said['answered_rate']), (8, 0.75))
         self.assertEqual((said['cache']['hit_rate'], said['cache']['read_share'], said['checks']['pass_rate']), (0.25, 0.25, 0.5))
 
     def test_no_call_has_no_rate_instead_of_zero(self):
         said = metrics.timing_report([])['model']['ready']['totals']
-        self.assertEqual((said['ok_rate'], said['cache']['hit_rate'], said['checks']['pass_rate']), (None, None, None))
+        self.assertEqual((said['answered_rate'], said['cache']['hit_rate'], said['checks']['pass_rate']), (None, None, None))
 
     def test_the_workers_own_evidence_reaches_the_printed_report(self):
         """The whole way: the worker's evidence, the exporter, the script."""
@@ -181,7 +195,8 @@ class Report(unittest.TestCase):
         self.assertIn('Success rate: 100% (1 ready, 0 failed)', done.stdout)
         self.assertIn('MODEL TIME     median 6.0 s (n=1)', done.stdout)
         self.assertIn('CACHE SHARE    median 25% (n=1)', done.stdout)
-        self.assertIn('2 attempts, 100% ok', done.stdout)
+        self.assertIn('image and video generation is not included', done.stdout)
+        self.assertIn('2 attempts, 100% answered', done.stdout)
 
 
 if __name__ == '__main__':

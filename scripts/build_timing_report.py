@@ -63,7 +63,8 @@ def percent(value) -> str:
 def model_lines(report: dict) -> list[str]:
     done = report['success']
     out = ['', f"Success rate: {percent(done['rate'])} ({done['ready']} ready, {done['failed']} failed); not counted: {done['cancelled']} stopped, "
-               f"{done['unfinished']} not finished"]
+               f"{done['unfinished']} not finished",
+           'Model calls below are text and vision calls; image and video generation is not included']
     shown = {'model_ms': ('MODEL TIME', cell), 'attempts': ('MODEL ATTEMPTS', lambda v: 'not enough builds' if v is None else f'{v:g}'),
              'cache_share': ('CACHE SHARE', lambda v: 'not enough builds' if v is None else percent(v))}
     for group, title in (('ready', 'Model calls, ready builds'), ('not_ready', 'Model calls, failed or stopped builds')):
@@ -74,8 +75,8 @@ def model_lines(report: dict) -> list[str]:
             out.append(f'  {name:<15}' + ''.join(f"{label} {words(row[k])} (n={row['n']})".ljust(34)
                                                  for label, k in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) + f"left out: {row['left_out']}")
         cache, checks = all_of['cache'], all_of['checks']
-        out.append(f"  over {all_of['builds']} build(s), left out: {all_of['left_out']}: {all_of['attempts']} attempts, {percent(all_of['ok_rate'])} ok "
-                   f"({all_of['error']} failed, {all_of['unknown']} with no known end); {all_of['fallbacks']} on a fallback route; "
+        out.append(f"  over {all_of['builds']} build(s), left out: {all_of['left_out']}: {all_of['attempts']} attempts, {percent(all_of['answered_rate'])} answered "
+                   f"({all_of['error']} failed, {all_of['unknown']} with no known end), {all_of['not_sent']} never sent; {all_of['fallbacks']} on a fallback route; "
                    f"cache hit in {percent(cache['hit_rate'])} of the {cache['reported']} that reported it; "
                    f"checks passed {percent(checks['pass_rate'])} of {checks['runs']}")
     return out
