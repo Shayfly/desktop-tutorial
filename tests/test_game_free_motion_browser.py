@@ -133,6 +133,17 @@ class TheEnginePlaysTheMotionOfTheState(unittest.TestCase):
         a, b = self.walk[0], self.tilt[0]
         self.assertEqual(sorted(k for k in a if k >= 1), sorted(k for k in b if k >= 1))
 
+    def test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video(self):
+        """The owner 2026-12-23: it plays when the game says "idle", when the game says nothing and the character does not move, and for a state with no video of its own."""
+        for kind in ('enemy', 'boss', 'npc'):
+            art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': kind}, 'video_on': True, 'motions': {'hero': {'idle': entry('idle', 4, True)}}}
+            files = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip(WALK)}
+            for code in (game('idle'), game('idle').replace("g.poseRole('hero', 'idle', g.time)", "'hero'"), game('jump')):
+                seen, stats, errors = run(page(code, art=art), files, [IDLE] + WALK)
+                self.assertEqual(errors, [], (kind, errors))
+                self.assertGreaterEqual(len([k for k in seen if k >= 1]), 3, (kind, seen))
+                self.assertEqual(seen.get(0, 0), 0, (kind, seen))
+
 
 _BOX = """() => { const cv = document.getElementById('game'), x = cv.getContext('2d'), w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0;
   for (let i = 0; i < d.length; i += 4) { if (d[i] > 40 || d[i + 1] > 40 || d[i + 2] > 40) { const px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; } }
@@ -173,6 +184,19 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
             seen, _, errors = run(page(game(state), art=self.ART), FILES, [IDLE])
             self.assertEqual(errors, [], (state, errors))
             self.assertGreater(seen.get(0, 0), 10, (state, seen))
+
+    def test_a_move_that_was_refused_or_dropped_is_drawn_standing(self):
+        seen, _, errors = run(page(game('dive'), art=self.ART), FILES, [IDLE])
+        self.assertEqual(errors, [])
+        self.assertGreater(seen.get(0, 0), 10, seen)
+
+    def test_a_hit_named_once_gives_way_to_the_walk(self):
+        """A hit named once while the character keeps walking shows briefly and the walk takes over: it does not slide in the hit pose."""
+        art = {**ART, 'video_on': True, 'motions': {'hero': {'walk': entry('walk', 4, True), 'hit': {**entry('hit', 2, False), 'fps': 1}}}}
+        moving = pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'hit')").replace('g.W * 0.5, g.H * 0.8', 'g.W * 0.2 + (g.state.n || 0), g.H * 0.8')
+        seen, _, errors = run(page(moving, art=art), FILES, HIT, seconds_before=0.6)
+        self.assertEqual(errors, [])
+        self.assertLess(sum(seen.values()), 5, seen)
 
     def test_without_video_a_state_that_is_not_a_pose_is_still_an_error(self):
         _, _, errors = run(page(game('strike-a'), art=NO_MOTION), FILES, [IDLE])

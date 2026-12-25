@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/game_lines.py",
  "deleted_sha256": "64f6ed067a9db3b687b99723891fe83964049a9a9eda88cd5e7bfaa0f072f70d",
- "reason": "Video counts use game_moves.wanted; the customer lines also report sliding characters and buttons with no visible motion.",
- "pr": "landscape-only",
- "author": "claude-code",
- "reviewer": "pending",
+ "reason": "Missing motions are counted from the list each character is to have (people included), and the customer lines gain the sliding and dead-button lines.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-25",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
 }

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_moves.py",
+ "deleted_sha256": "36f8ef929184c918cb7fe01f7a85b2ee88e062a048c34a13a53a1b42a6e051b6",
+ "reason": "The character and move reading is rewritten in place: \"alive\" creatures, renamed moves that keep their paid clip, a reused name that gets its own clip, and the new names on the page. A declared person keeps the same motions.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}

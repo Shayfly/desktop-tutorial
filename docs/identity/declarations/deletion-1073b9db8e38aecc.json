@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_moves.json",
+ "deleted_sha256": "6f6390ce2551f9fc1aef93aa83e3a95ee45f822455eee63f53f40df395b0bf9c",
+ "reason": "Five controls (HM1, HM9, HM12, HM14, HM17) retargeted to the changed lines; each still breaks the same guard.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}

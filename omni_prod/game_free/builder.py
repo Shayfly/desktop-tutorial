@@ -31,7 +31,7 @@ from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
-from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
+from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
@@ -102,6 +102,7 @@ class FreeState(GameState):
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.fight_said = False              # a refused answer of the model said that this is a fighting game with a roster (_read_fight)
         self.fight_denied = False            # the last answer was refused and said that this is NOT a fighting game with a roster (_read_fight)
+        self.video_off_by_version = False    # this account buys videos, and the version being continued was made without any: none is added (restore_state)
         self.characters = {}         # which sprites are people and their own moves (game_moves.parse_characters), from the model's accepted answers
         self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
@@ -231,7 +232,7 @@ def _take_sprites(state: FreeState, data) -> None:
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
     if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
-        state.characters = {**MV.parse_characters(data.get('sprites')), **state.characters}      # the first decision holds: a move renamed by a repair round would be bought again
+        state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')]))          # photo_hero: game_studio_art.fit_answer
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
@@ -465,7 +466,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
     plan = state.art_plan
     state.backgrounds_asked = list(state.backgrounds)
-    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'human': True, 'moves': []}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
+    declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'moves': [], **((getattr(state, 'characters', None) or {}).get('hero') or {}), 'human': True}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     try:
@@ -620,10 +621,12 @@ def restore_state(state: FreeState, repository: dict) -> None:
     state.characters = dict((report or {}).get('characters') or {})
     state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None          # the quote is only in the evidence of the first build
     state.backgrounds_asked = list(state.backgrounds)
+    state.video_off_by_version = art is None and getattr(state.art_plan, 'video', None) is not None
     if art is None:
         state.art_plan = None
     elif getattr(state.art_plan, 'video', None) is not None and 'video' not in report:
         state.art_plan = replace(state.art_plan, video=None)
+        state.video_off_by_version = True
     if refused:
         state.rejections, state.rejection = 1, check_code(code, limits_for(state.owner)[0]) or ['the answer that carried this code was not in the required shape']
 
@@ -692,6 +695,8 @@ def _sprite_note(state: FreeState) -> dict:
         note['fighting_game'] = told
         note['poses'] = 'No poses in a fighting game: every fighter has its own video motions.'
         note['video'] = dict(note['video'], use=told['motions'] + ' A fighter you mark "human": true also has "run", "jump", "crouch" and "get-up". A character with motions is drawn by its frames only: no sx, sy, rot or bob on it. A second strike in a row starts again only when you pass {since: g.time of its start} in the options of g.drawSprite.')
+    if state.art and state.art.hero and getattr(state.art_plan, 'video', None) is not None:
+        note['video'] = dict(note['video'], photo_hero='g.hero() is a person and already has a picture: to give it moves of its own add {"role": "hero", "human": true, "moves": [...]} to "sprites", with no "kind" and no "look".')
     note['world_rule'] = ('GENERATED ART IS ON: every thing the player sees in the world is a picture from the art studio, not a drawing of yours. The ground is part of each stage background (g.stage(i): a continuous '
                           f'walkway in the band from {GA.WALK_TOP:.0%} to {GA.WALK_BOTTOM:.0%} of its height, from the top): stand the characters on that band. Do NOT draw the ground, a wall, a post, a pillar, a prop or any scenery with fillRect, arc or path, '
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
@@ -791,11 +796,14 @@ class FreeRepairer:
         return _patch(self.state, got)
 
 
+NO_VIDEO_VERSION = 'this version was made without video and continuing it adds none: nothing in it moves by video'
+
+
 def _art_warning(state) -> str:
     """One sentence for the build's evidence when generated art was asked for and some of it is missing, or the photo was not used; '' otherwise."""
     art = getattr(state, 'art', None)
     if art is None:
-        return ''
+        return 'VIDEO WARNING: ' + NO_VIDEO_VERSION + '.' if getattr(state, 'video_off_by_version', False) else ''
     rep = art.report or {}
     parts = [f"{f.get('role')}: {str(f.get('reason'))[:120]}" for f in rep.get('failed', [])]
     photo = rep.get('photo') or {}
@@ -811,10 +819,16 @@ def _art_warning(state) -> str:
     if caps:
         notes.append('the spend cap of the build stopped the video step: ' + caps[0][:120])
     if failed:
-        notes.append(f'{failed} motion(s) or live background(s) did not come back or were refused and are not in the game (the report lists each with its reason)')
+        notes.append(f'{failed} motion(s) or live background(s) are not in the game: they did not come back, were refused or were not asked (the report lists each with its reason)')
     if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
         notes.append(R.sentence(art))
     notes += MV.gaps(art, getattr(state, 'code', '') or '')[:12]
+    if stills := unanimated(art):
+        notes.append('no video was asked for any character: none is of a kind that gets one (' + ', '.join(stills[:12]) + ')')
+    elif lost := no_kind(art):
+        notes += [f'{role} has a picture and no kind: no video was asked for it' for role in lost[:12]]
+    if getattr(state, 'video_off_by_version', False):
+        notes.append(NO_VIDEO_VERSION)
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
     return text
@@ -892,7 +906,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None or getattr(getattr(self, 'state', None), 'video_off_by_version', False) else []
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence

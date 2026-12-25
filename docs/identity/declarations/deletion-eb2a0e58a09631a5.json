@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "f9c38173f15a98741c17e99945f62b66808342d213d7f9eec297c4b9a82d6949",
+ "reason": "Lines replaced in the video buying: rivals, bosses and npcs stand (and npcs walk) in video, bought last; the money cap is kept per clip kind; every paid clip that fits is collected; a refusal that sent nothing is asked again; the prompt keeps held things and four legs; the model note names \"alive\" and \"was\". No clip that was bought before is dropped.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}

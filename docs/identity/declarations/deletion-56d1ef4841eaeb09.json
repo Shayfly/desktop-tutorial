@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_roster.py",
+ "deleted_sha256": "f5412443c580c1cc431124d438746368ec52a4b0e9d7301cde65ee6cba91dad6",
+ "reason": "Lines of plan() replaced: paid clips are taken first, the clips a game can do without are a last group one by one, and one that could never fit keeps nothing from the others. Whole rounds stay whole.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_motion.json",
+ "deleted_sha256": "f86c90d6360381e2b2cc791983f341b6811f6485862a931137d3a2c0df050a5b",
+ "reason": "Two controls rewritten for the changed lines; each still breaks the same guard.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}
