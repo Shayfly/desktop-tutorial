@@ -47,7 +47,7 @@ class TheRightToLeftChecksRunWhereASkipFails(unittest.TestCase):
         self.assertLessEqual(JOB['timeout-minutes'], 20)
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
         install = STEPS['Install Chromium (bounded attempts, retried)']
-        self.assertTrue(install['run'].rstrip().endswith('exit 1'))
+        self.assertTrue(install['run'].rstrip().splitlines()[-1].startswith('bash scripts/ci_install_chromium.sh 100 '))   # exits 1 after 3 failures
 
     def test_browser_python_keeps_its_cap(self):
         self.assertLessEqual(WORKFLOW['jobs']['browser-python']['timeout-minutes'], 34)

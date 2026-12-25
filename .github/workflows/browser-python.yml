@@ -47,18 +47,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          # the same bounded install as a2-offline: apt waits for the dpkg lock inside one attempt (#449)
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the browser tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the browser tests cannot run" python -m playwright install --with-deps chromium
       - name: Browser tests
         if: matrix.shard == 1
         # 2026-11-30: 12 minutes (was 4): 208 s of the 240 on main with 4 vCPU, so about 410 s with 2 (#620: cut at 4 minutes)
@@ -173,17 +163,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the hero overlay tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the hero overlay tests cannot run" python -m playwright install --with-deps chromium
       - name: Hero overlay tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=hero.xml tests/test_hero_overlay_stacking.py
@@ -221,17 +202,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the site crew facts tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the site crew facts tests cannot run" python -m playwright install --with-deps chromium
       - name: Site crew facts tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=crew.xml tests/test_site_crew_facts_browser.py
@@ -272,17 +244,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the game tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the game tests cannot run" python -m playwright install --with-deps chromium
       - name: Game tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=games.xml tests/test_game_kit.py tests/test_game_art.py tests/test_game_quality_browser.py
@@ -328,17 +291,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the rider tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the rider tests cannot run" python -m playwright install --with-deps chromium
       - name: Rider tests
         timeout-minutes: 4
         run: python -m pytest -q -rs -s --junitxml=rider.xml tests/test_game_rider.py
@@ -394,17 +348,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
       - name: Free game tests
         timeout-minutes: 16
         run: python -m pytest -q -rs -s --junitxml=free-a.xml tests/test_game_free_browser.py tests/test_game_hero_preview_browser.py
@@ -447,17 +392,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
       # the old step ran 233 tests in 1163 s on CI (main run 51154060206); this part has 139 of the 238 now (the poses file adds 5; about 679 s by count, an estimate; measured: 9 min 6 s on #909's run), and keeps the old step's limit of 22 minutes.
       - name: Free game tests
         timeout-minutes: 22
@@ -503,17 +439,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
       # Why the studio spec has a step of its own (measured on #765, run 49687879308): 13 browser controls took 5 min 13 s, about 24 s a control, and it now has 47 (NCB1-NCB47); `game_free.json` is exactly that file.
       # 940 s on main run 51154060206; the budget is the old 20 minutes (the worst ratio of a run to its plan on record is 1.645).
       - name: Negative controls (browser)
@@ -539,17 +466,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the free-form game tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
       # 2026-12-20 (the real-controls probe, PR #817): 28 browser controls (tests/negative_controls/game_free_real_controls.json), each runs only the tests it must break, about 20 s; 330 s on main run 51154060206 with two workers.
       - name: Negative controls (browser, real controls)
         if: always()
@@ -605,17 +523,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the playtest tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the playtest tests cannot run" python -m playwright install --with-deps chromium
       - name: Playtest tests
         timeout-minutes: 8
         run: python -m pytest -q -rs -s --junitxml=playtest.xml tests/test_game_free_playtest_browser.py tests/test_game_free_playtest.py tests/test_game_free_playtest_review.py
@@ -661,17 +570,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the tests of the fighting game cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the tests of the fighting game cannot run" python -m playwright install --with-deps chromium
       - name: Fighting game tests
         timeout-minutes: 8
         run: python -m pytest -q -rs -s --junitxml=roster.xml tests/test_game_roster_browser.py
@@ -715,17 +615,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the tests of the motion clips cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the tests of the motion clips cannot run" python -m playwright install --with-deps chromium
       - name: Motion clip tests
         timeout-minutes: 8
         run: python -m pytest -q -rs -s --junitxml=clips.xml tests/test_game_clips_browser.py
@@ -774,17 +665,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the click-through tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the click-through tests cannot run" python -m playwright install --with-deps chromium
       - name: Click-through tests
         timeout-minutes: 9
         run: python -m pytest -q -rs --junitxml=clickflow.xml tests/test_click_flow.py
@@ -819,17 +701,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the click-through controls cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the click-through controls cannot run" python -m playwright install --with-deps chromium
       - name: Negative controls (browser)
         timeout-minutes: 9
         env:
@@ -867,17 +740,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the game build tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the game build tests cannot run" python -m playwright install --with-deps chromium
       # Review of #646 (B1, 2026-12-04): a game goes through the production verification chain, which runs every stage in the
       # SANDBOX RUNNER, so the job runs the real one, built and started as infra/worker-host/docker-compose.yml builds and starts
       # it in production (the same contexts, tags, environment and volumes; tests/test_game_build_in_ci.py keeps them equal):
@@ -966,17 +830,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the change screen tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the change screen tests cannot run" python -m playwright install --with-deps chromium
       - name: Change screen tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=modscreen.xml tests/test_modification_failure_screen.py
@@ -1024,17 +879,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the channel tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the channel tests cannot run" python -m playwright install --with-deps chromium
       - name: Channel tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=channels.xml tests/test_channels_browser.py
@@ -1080,17 +926,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the video tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the video tests cannot run" python -m playwright install --with-deps chromium
       - name: Video tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=video.xml tests/test_hero_video_browser.py
@@ -1136,17 +973,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the legal-chain tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the legal-chain tests cannot run" python -m playwright install --with-deps chromium
       - name: Legal-chain tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=legal.xml tests/test_domain_legal_chain_127.py
@@ -1193,17 +1021,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the font tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the font tests cannot run" python -m playwright install --with-deps chromium
       - name: Font range tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=fonts.xml tests/test_font_pair_range_live.py
@@ -1260,17 +1079,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 6
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 100 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (100s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the right-to-left tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 100 "the right-to-left tests cannot run" python -m playwright install --with-deps chromium
       - name: Right-to-left tests
         timeout-minutes: 8
         run: python -m pytest -q -rs --durations=8 --junitxml=rtl.xml tests/test_rtl_verify.py
@@ -1321,17 +1131,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the probe crash tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the probe crash tests cannot run" python -m playwright install --with-deps chromium
       - name: Probe crash tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=probe-crash.xml tests/test_browser_probe_crash_real.py
@@ -1377,17 +1178,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the customer-view tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "the customer-view tests cannot run" python -m playwright install --with-deps chromium
       - name: Customer view tests
         timeout-minutes: 8
         run: python -m pytest -q -rs --junitxml=customer-view.xml tests/test_customer_view_probe_real.py
@@ -1437,17 +1229,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 6
         run: |
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 100 python -m playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (100s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; the motion tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 100 "the motion tests cannot run" python -m playwright install --with-deps chromium
       - name: Motion tests
         timeout-minutes: 6
         run: python -m pytest -q -rs --durations=8 --junitxml=motion.xml tests/test_visual_motion.py

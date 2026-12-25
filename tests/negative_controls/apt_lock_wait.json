@@ -1,60 +1,161 @@
 {
  "pr": "apt-lock-wait",
  "sha256": [
-  "tests/test_ci_playwright_install.py"
+  "tests/test_ci_playwright_install.py",
+  "scripts/ci_install_chromium.sh"
  ],
  "controls": [
   {
    "id": "NC1",
-   "what": "a2-offline as it was in run 44259745208: no dpkg lock wait, a stalled attempt locks out the retries",
+   "what": "a2-offline installs with a plain timeout again: a stalled apt-get outlives it and locks out the retries",
    "mutations": [
     {
      "file": ".github/workflows/a2-offline.yml",
-     "old": "          echo 'DPkg::Lock::Timeout \"150\";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null\n",
-     "new": "          true  # NEGATIVE CONTROL\n"
+     "old": "          bash scripts/ci_install_chromium.sh 160 \"the A2 browser tests cannot run\" python -m playwright install --with-deps chromium\n",
+     "new": "          timeout 160 python -m playwright install --with-deps chromium\n"
     }
    ],
    "targets": [
-    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries"
+    "tests/test_ci_playwright_install.py::EveryInstallUsesTheOneScript::test_every_install_is_the_last_command_of_its_step_and_goes_through_the_script"
    ],
    "expect_failed": [
-    "test_apt_waits_for_the_dpkg_lock_before_the_first_attempt",
-    "test_the_lock_wait_ends_inside_one_attempt"
+    "test_every_install_is_the_last_command_of_its_step_and_goes_through_the_script"
    ]
   },
   {
    "id": "NC2",
-   "what": "browser-tests in v24-ci without the dpkg lock wait",
+   "what": "the browser-tests job of v24-ci ignores a failed install",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "          echo 'DPkg::Lock::Timeout \"150\";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null\n",
-     "new": "          true  # NEGATIVE CONTROL\n"
+     "old": "          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium\n",
+     "new": "          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium || true\n"
     }
    ],
    "targets": [
-    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries"
+    "tests/test_ci_playwright_install.py::EveryInstallUsesTheOneScript::test_every_install_is_the_last_command_of_its_step_and_goes_through_the_script"
    ],
    "expect_failed": [
-    "test_apt_waits_for_the_dpkg_lock_before_the_first_attempt",
-    "test_the_lock_wait_ends_inside_one_attempt"
+    "test_every_install_is_the_last_command_of_its_step_and_goes_through_the_script"
    ]
   },
   {
    "id": "NC3",
-   "what": "the lock wait outlasts one attempt: the attempt bound kills apt while it waits, and the waiter is orphaned in turn",
+   "what": "the lock wait outlasts one attempt: the bound ends apt before it can name the lock",
    "mutations": [
     {
-     "file": ".github/workflows/a2-offline.yml",
-     "old": "DPkg::Lock::Timeout \"150\"",
-     "new": "DPkg::Lock::Timeout \"600\""
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "lock_wait=$((bound * 9 / 10))",
+     "new": "lock_wait=$((bound * 4))"
     }
    ],
    "targets": [
-    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries"
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_apt_waits_for_a_lock_of_others_inside_one_attempt_and_drops_a_silent_connection"
    ],
    "expect_failed": [
-    "test_the_lock_wait_ends_inside_one_attempt"
+    "test_apt_waits_for_a_lock_of_others_inside_one_attempt_and_drops_a_silent_connection"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the defect of 2026-12-25: only the command itself is ended, its apt-get lives on with the lock",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "    if ! end_tree \"$child\"; then",
+     "new": "    if ! sudo kill -s TERM \"$child\"; then"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_the_retry_after_a_stall_finds_the_lock_free"
+   ],
+   "expect_failed": [
+    "test_the_retry_after_a_stall_finds_the_lock_free"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a process that ignores TERM is not killed",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "for signal in TERM KILL; do",
+     "new": "for signal in TERM; do"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_a_child_that_ignores_term_is_killed"
+   ],
+   "expect_failed": [
+    "test_a_child_that_ignores_term_is_killed"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the processes are signalled without root: the apt-get of a runner cannot be ended",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "    sudo kill -s \"$signal\"",
+     "new": "    kill -s \"$signal\""
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_the_retry_after_a_stall_finds_the_lock_free"
+   ],
+   "expect_failed": [
+    "test_the_retry_after_a_stall_finds_the_lock_free"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a package left half installed is not finished before the retry",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "sudo timeout 10 dpkg --configure -a",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_the_retry_after_a_stall_finds_the_lock_free"
+   ],
+   "expect_failed": [
+    "test_the_retry_after_a_stall_finds_the_lock_free"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "three failed attempts end the step green",
+   "mutations": [
+    {
+     "file": "scripts/ci_install_chromium.sh",
+     "old": "echo \"::error title=$title::failed 3 times; $consequence\"\nexit 1",
+     "new": "echo \"::error title=$title::failed 3 times; $consequence\"\nexit 0"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::AStalledAttemptDoesNotLockOutTheRetries::test_an_install_that_fails_is_tried_three_times_and_is_not_a_success"
+   ],
+   "expect_failed": [
+    "test_an_install_that_fails_is_tried_three_times_and_is_not_a_success"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "three attempts no longer fit the step: GitHub ends the step before the script can say what failed",
+   "mutations": [
+    {
+     "file": ".github/workflows/a2-offline.yml",
+     "old": "          bash scripts/ci_install_chromium.sh 160 \"the A2 browser tests cannot run\" python -m playwright install --with-deps chromium\n",
+     "new": "          bash scripts/ci_install_chromium.sh 200 \"the A2 browser tests cannot run\" python -m playwright install --with-deps chromium\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_playwright_install.py::EveryInstallUsesTheOneScript::test_three_attempts_fit_the_step_and_the_step_fits_the_job"
+   ],
+   "expect_failed": [
+    "test_three_attempts_fit_the_step_and_the_step_fits_the_job"
    ]
   }
  ]
