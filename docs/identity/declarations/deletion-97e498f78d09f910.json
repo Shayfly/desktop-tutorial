@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/chat_removal.py",
+ "deleted_sha256": "6b9e6fd67a1a06ff58ead38c29da0cbd00cc01c8a2e92a29169f0790bdff638e",
+ "reason": "Edited in place: the candidates of a removal are the keys releasable now (CD.releasable with what blocks) and not only the always-dismissible ones; candidate() and read() also read the release sentences that name nothing (RELEASE, GO_ON), which count only while something blocks. Every sentence that removed something before still does (tests/test_capability_dismissal_chat.py and tests/test_unasked_scheduled_work.py, with the tests of the old must-stay rule rewritten to the new rule).",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}

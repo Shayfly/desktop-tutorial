@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "85afaefcd1774f775d549dd31909841db1e464fc05b8de0a3a8136fb944c542c",
+ "reason": "Edited in place: the inline computation of what blocks moved to capability_dismissal.blocking (one rule shared with the plan screen), and the chat's write passes what blocks to with_dismissed. No behaviour of the removed lines is lost: the same codes are read.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}

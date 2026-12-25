@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_capability_dismissal_chat.py",
+ "deleted_sha256": "bc5ce572e1a2a6b1b8e959de319d01d6990366f5ea2d14c6e8131986d4b106e0",
+ "reason": "Three tests pinned the rule the owner replaced on 2026-12-24 ('what must stay is never removed, also while it blocks the build'). They are rewritten to the new rule and keep the protective half: a part that works stays, a key that is not a feature is never removed and no approval is promised for it. One test is added for the not-a-feature case.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}
