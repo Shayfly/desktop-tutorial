@@ -104,7 +104,7 @@ class WhatIsABypass(unittest.TestCase):
     CANNED = ("OK = {'returncode': 0}\ndef canned(repository, argv, build_id):\n    return OK\n"
               "def kept(repository, argv, build_id):\n    check(argv)\n    return real._run(repository, argv, build_id)\n")
 
-    def test_every_way_to_replace_a_run_is_read(self):
+    def test_each_listed_way_to_replace_a_run_is_read(self):
         for line, name in (("ex._run = canned", ': ex._run ='), ("ex._run = lambda *a, **k: OK", ': ex._run ='),
                            ("mock.patch.object(E, '_run', canned)", ': mock.patch.object(E, _run)'),
                            ("patch('a.b.E._run', return_value={'returncode': 0})", ": patch('a.b.E._run')"),
@@ -116,6 +116,13 @@ class WhatIsABypass(unittest.TestCase):
                            ("class Fake:\n    _run = lambda self, repo, argv, tag: OK", 'Fake: _run =')):
             with self.subTest(line=line):
                 self.assertEqual(self.names(self.CANNED + line + '\n'), [name])
+
+    def test_a_name_means_the_nearest_definition(self):
+        fake = "    def fake(repository, argv, t):\n        return {'returncode': 0}\n"
+        real = "    def fake(repository, argv, t):\n        return real._run(repository, argv, t)\n"
+        other = "    def fake():\n        return 1\n"
+        self.assertEqual(self.names(f"def a():\n{fake}    ex._run = fake\ndef b():\n{real}    ex._run = fake\n"), ['a: ex._run ='])
+        self.assertEqual(self.names(f"def a():\n{other}    probe._run = fake\ndef b():\n{fake}    fake(1, 2, 3)\n"), [])
 
     def test_a_named_replacement_that_hands_the_request_on_is_none(self):
         for line in ("ex._run = kept", "mock.patch.object(E, '_run', kept)", "setattr(E, '_run', PassedInner()._run)"):

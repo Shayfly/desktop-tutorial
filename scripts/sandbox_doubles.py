@@ -17,8 +17,9 @@ they are read from the merge base, not from a list in the branch, so a branch ca
 than main has fails. A file that is moved carries its doubles as new ones: replace them then.
 
 What it does not see (said, not hidden): a double under another method name, a `_run` whose parameters carry no argv, a
-fake `execute`, a replacement imported from another file or named through two steps, a patch whose target is not
-written out, and a double that calls the validators and ignores what they say.
+fake `execute`, a replacement imported from another file, held by an object (self.fake) or named through two steps, a
+patch given its answer later (`as m: m.return_value = ...`), patch.multiple, patch(target=...), an annotated assignment,
+and a double that calls the validators and ignores what they say.
 
     python3 scripts/sandbox_doubles.py ANCHOR       # the light job (v24-ci.yml)
 
@@ -74,6 +75,20 @@ def _answers(node: ast.AST) -> bool:
                or (isinstance(n, ast.keyword) and n.arg == 'returncode') for n in ast.walk(node))
 
 
+def _defined(scope: ast.AST) -> dict[str, ast.AST]:
+    """name -> the function or the value it is bound to directly in this scope, not inside a function or class in it."""
+    out, todo = {}, list(ast.iter_child_nodes(scope))
+    while todo:
+        n = todo.pop(0)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            out[n.name] = n
+        elif not isinstance(n, (ast.ClassDef, ast.Lambda)):
+            if isinstance(n, ast.Assign):
+                out.update((t.id, n.value) for t in n.targets if isinstance(t, ast.Name))
+            todo.extend(ast.iter_child_nodes(n))
+    return out
+
+
 def bypasses(source: str, path: str) -> list[tuple[str, int]]:
     """[(name of the double, line)] of every bypass in one file."""
     try:
@@ -82,7 +97,6 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
         raise Unreadable(f'{path} does not parse: {exc}') from exc
     functions = {n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
                  and n.name != '_run'}
-    values = {t.id: n.value for n in ast.walk(tree) if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
     out = []
 
     def through_the_policy(node) -> bool:
@@ -91,10 +105,10 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
             called |= _called(functions[name])
         return VALIDATORS <= called or _hands_on(node)
 
-    def replaces(node) -> bool:
+    def replaces(node, seen) -> bool:
         """The replacement answers for the sandbox, itself or in what it names in this file, and nothing of it goes through the policy."""
         names = {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
-        parts = [node] + [functions[n] for n in sorted(names & set(functions))] + [values[n] for n in sorted(names & set(values))]
+        parts = [node] + [seen[n] for n in sorted(names & set(seen))]
         return any(map(_answers, parts)) and not any(map(through_the_policy, parts))
 
     def target_of(t):
@@ -103,7 +117,7 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
             return ast.unparse(t) if isinstance(t.value, ast.Attribute) and t.value.attr == '_run' else None
         return ast.unparse(t) if isinstance(t, ast.Attribute) and t.attr == '_run' else None
 
-    def walk(node, where: str) -> None:
+    def walk(node, where: str, seen: dict) -> None:           # seen: the names of the scopes around node, the nearest wins
         for child in ast.iter_child_nodes(node):
             place = where
             if isinstance(child, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -117,18 +131,19 @@ def bypasses(source: str, path: str) -> list[tuple[str, int]]:
                 for target in child.targets:
                     in_a_class = isinstance(node, ast.ClassDef) and isinstance(target, ast.Name) and target.id == '_run'
                     text = '_run' if in_a_class else target_of(target)
-                    if text and replaces(child.value):
+                    if text and replaces(child.value, seen):
                         out.append((f'{place}: {text} =', child.lineno))
             elif isinstance(child, ast.Call) and getattr(child.func, 'attr', getattr(child.func, 'id', '')) in SETTERS:
                 name = getattr(child.func, 'attr', getattr(child.func, 'id', ''))
                 texts = [a.value for a in child.args[:2] if isinstance(a, ast.Constant) and isinstance(a.value, str)]
                 rest = ast.Tuple(elts=child.args[1:] + [k.value for k in child.keywords], ctx=ast.Load())
-                if name in ('object', 'setattr') and '_run' in texts and replaces(rest):
+                if name in ('object', 'setattr') and '_run' in texts and replaces(rest, seen):
                     out.append((f'{place}: {ast.unparse(child.func)}({ast.unparse(child.args[0])}, _run)', child.lineno))
-                elif texts and texts[0].endswith('._run') and replaces(rest):
+                elif texts and texts[0].endswith('._run') and replaces(rest, seen):
                     out.append((f"{place}: {ast.unparse(child.func)}('{texts[0]}')", child.lineno))
-            walk(child, place)
-    walk(tree, '')
+            inner = {**seen, **_defined(child)} if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)) else seen
+            walk(child, place, inner)
+    walk(tree, '', _defined(tree))
     return out
 
 
@@ -166,7 +181,7 @@ def main(argv: list[str], cwd: str | None = None) -> int:
         base = _git('merge-base', argv[0], 'HEAD', cwd=cwd).decode().strip()
         before = Counter({key: len(lines) for key, lines in at(base, cwd).items()})
         now = at('HEAD', cwd)
-    except (Unreadable, OSError) as exc:
+    except (Unreadable, OSError, RecursionError) as exc:
         print(f'::error title={title}::nothing measured, which is never a pass: {exc}')
         return 2
     failed = 0

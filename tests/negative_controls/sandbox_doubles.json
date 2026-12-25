@@ -72,7 +72,7 @@
    ],
    "expect_failed": [
     "test_a_run_replaced_from_outside_is_one",
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -90,7 +90,7 @@
    ],
    "expect_failed": [
     "test_a_run_replaced_from_outside_is_one",
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -292,7 +292,7 @@
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -326,7 +326,7 @@
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -343,7 +343,7 @@
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -360,7 +360,7 @@
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
    ]
   },
   {
@@ -377,7 +377,24 @@
     "tests/test_sandbox_doubles.py"
    ],
    "expect_failed": [
-    "test_every_way_to_replace_a_run_is_read"
+    "test_each_listed_way_to_replace_a_run_is_read"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "rule 2: a name is looked up in the module only, not in the function around it",
+   "mutations": [
+    {
+     "file": "scripts/sandbox_doubles.py",
+     "old": "{**seen, **_defined(child)}",
+     "new": "{**seen}"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_doubles.py"
+   ],
+   "expect_failed": [
+    "test_a_name_means_the_nearest_definition"
    ]
   }
  ]
