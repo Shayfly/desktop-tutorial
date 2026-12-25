@@ -65,10 +65,18 @@ class WorkUnits(unittest.TestCase):
         rows = [call('codegen', 'a'), check(), call('review', 'r'), call('repair', 'b'), check()]
         want = [('codegen', 'a', 'returned_by_review'), ('review', 'r', None), ('repair', 'b', 'passed')]
         self.assertEqual(self.results(rows, OK, OK), want)
-        self.assertEqual(self.results(rows[:-1], OK), want[:2] + [('repair', 'b', 'not_judged')])      # a return nobody checked
+        self.assertEqual(self.results(rows[:-1], OK), want[:2] + [('repair', 'b', 'failed_check')])      # a return that changed nothing
         # newer code refused the version that had passed: the repair answers that check, not a reviewer
         self.assertEqual(self.results([call('codegen', 'a'), check(), check(FAIL, 't2'), call('repair', 'b', trace='t2'), check(trace='t2')],
                                       OK, rnd('A1'), OK), [('codegen', 'a', 'passed'), ('repair', 'b', 'passed')])
+
+    def test_a_last_repair_that_changed_nothing_failed_and_keeps_its_cost(self):
+        rows = [call('codegen', 'a'), check(FAIL), call('repair', 'b', '0.04')]
+        self.assertEqual(self.results(rows, rnd('A1'))[-1], ('repair', 'b', 'failed_check'))
+        self.assertEqual(self.results(rows)[-1], ('repair', 'b', 'not_judged'))                   # a stopped build stores no rounds
+        good = ('ready', [call('codegen', 'a'), check(FAIL), call('repair', 'b', '0.04'), check()], [rnd('A1'), OK])
+        row = rows_of(quality_report({'b1': good, 'b2': ('failed', rows, [rnd('A1')])}), 'repair')['b']
+        self.assertEqual((row['pass_rate'], row['cost_per_completed_usd']), (0.5, '0.080000'))
 
     def test_a_damaged_record_is_not_judged_and_never_an_error(self):
         for rounds in (5, 'x', {'round': 0}, [1], None):

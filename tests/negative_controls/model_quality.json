@@ -21,6 +21,7 @@
       "expect_failed": [
         "test_a_broken_check_is_left_out_of_the_pass_rate",
         "test_a_damaged_record_is_not_judged_and_never_an_error",
+        "test_a_last_repair_that_changed_nothing_failed_and_keeps_its_cost",
         "test_a_restarted_worker_judges_stored_code_and_never_a_lost_repair",
         "test_a_round_an_outer_gate_refused_is_not_a_pass_though_the_ledger_row_says_so",
         "test_cost_and_time_are_per_completed_task_and_include_the_failed_ones",
@@ -117,6 +118,7 @@
       ],
       "expect_failed": [
         "test_a_build_nobody_could_judge_does_not_make_the_others_dearer",
+        "test_a_last_repair_that_changed_nothing_failed_and_keeps_its_cost",
         "test_a_product_carries_its_reviews_and_its_game_playtest",
         "test_a_stage_without_a_check_is_never_called_passed",
         "test_an_unknown_cost_makes_the_figure_a_minimum_and_never_a_zero",
@@ -177,6 +179,24 @@
     },
     {
       "id": "NC10",
+      "what": "a last repair that changed nothing is left out, with its cost",
+      "mutations": [
+        {
+          "file": "omni_prod/model_quality.py",
+          "old": "close(FAILED if nothing_to_check else NOT_JUDGED, False)",
+          "new": "close(NOT_JUDGED, False)"
+        }
+      ],
+      "targets": [
+        "tests/test_model_quality.py"
+      ],
+      "expect_failed": [
+        "test_a_last_repair_that_changed_nothing_failed_and_keeps_its_cost",
+        "test_what_a_reviewer_sends_back_after_the_checks_passed_was_returned"
+      ]
+    },
+    {
+      "id": "NC11",
       "what": "one damaged evidence row takes the page down",
       "mutations": [
         {
@@ -193,7 +213,7 @@
       ]
     },
     {
-      "id": "NC11",
+      "id": "NC12",
       "what": "the cost of work nobody judged is spread over the tasks that passed",
       "mutations": [
         {
@@ -210,7 +230,7 @@
       ]
     },
     {
-      "id": "NC12",
+      "id": "NC13",
       "what": "a repair lost with its worker is judged by a check that never saw it",
       "mutations": [
         {
@@ -227,7 +247,7 @@
       ]
     },
     {
-      "id": "NC13",
+      "id": "NC14",
       "what": "the product is credited to code that was never checked",
       "mutations": [
         {
@@ -244,7 +264,7 @@
       ]
     },
     {
-      "id": "NC14",
+      "id": "NC15",
       "what": "a failed build counts as a product that passed",
       "mutations": [
         {
@@ -262,7 +282,7 @@
       ]
     },
     {
-      "id": "NC15",
+      "id": "NC16",
       "what": "a build still running is counted as finished",
       "mutations": [
         {
@@ -279,7 +299,7 @@
       ]
     },
     {
-      "id": "NC16",
+      "id": "NC17",
       "what": "a file read twice counts its build again without a word",
       "mutations": [
         {
@@ -296,7 +316,7 @@
       ]
     },
     {
-      "id": "NC17",
+      "id": "NC18",
       "what": "on the real engine: a round the outer gate refused counts as a pass",
       "envs": [
         "pg"
@@ -316,7 +336,7 @@
       ]
     },
     {
-      "id": "NC18",
+      "id": "NC19",
       "what": "the owner's page reads no round record",
       "envs": [
         "pg"
@@ -336,7 +356,7 @@
       ]
     },
     {
-      "id": "NC19",
+      "id": "NC20",
       "what": "the export lists the workers of a recovered build by id and not by time",
       "envs": [
         "pg"
@@ -356,7 +376,7 @@
       ]
     },
     {
-      "id": "NC20",
+      "id": "NC21",
       "what": "the page lists the workers of a recovered build by id and not by time",
       "envs": [
         "pg"
@@ -376,7 +396,7 @@
       ]
     },
     {
-      "id": "NC21",
+      "id": "NC22",
       "what": "the owner's page loses the quality section",
       "envs": [
         "pg"

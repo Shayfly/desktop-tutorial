@@ -129,10 +129,14 @@ def work_units(rows: Iterable[dict], rounds=()) -> list[dict]:
     Code a worker wrote and died before checking is stored (a checkpoint) and judged by the next worker's first verification. A repair
     in the same place is lost with its worker, so nothing judges it.
 
+    The last repair of a build that ended by itself and was never checked changed nothing the engine could check: it failed.
+
     A repair asked for after a round that PASSED comes from a reviewer that runs once the checks are done (the site crew's, a game's
     picture review): what passed was returned."""
     rows = list(rows)
-    verdicts = iter(_verdicts(rows, rounds))
+    results = _verdicts(rows, rounds)
+    verdicts = iter(results)
+    complete = bool(results) and NOT_JUDGED not in results      # the build ended by itself: a stopped one stores no rounds
     units: list[dict] = []
     unchecked_code: list[dict] = []
     just_passed: list[dict] = []
@@ -171,7 +175,8 @@ def work_units(rows: Iterable[dict], rounds=()) -> list[dict]:
                 else:
                     units.append(_unit(stage, [row], None))
         if open_calls:
-            close(NOT_JUDGED, False)
+            nothing_to_check = complete and run[-1] is rows[-1] and set(open_calls) == {'repair'}
+            close(FAILED if nothing_to_check else NOT_JUDGED, False)
     return units
 
 
