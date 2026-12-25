@@ -4,7 +4,9 @@ It read the first 200000 bytes of each. The kit of a game grew, the page of a ga
 checked: a missing one passed. The real smoke runs here against the real server the game builder writes (the helpers of test_game_serve).
 """
 import unittest
+from unittest import mock
 
+from omni_prod import preview_smoke
 from omni_prod.preview_smoke import READ_BYTES
 from tests.test_game_serve import STAGE, WEBP, _free_repo, _page_with, _smoke
 
@@ -55,17 +57,48 @@ class ThePreviewReadsTheWholePage(unittest.TestCase):
         report, _ = self.smoke(files)
         self.assertTrue(report.passed, [f.message for f in report.failures])
 
+    def served_by(self, page, then, files=None):
+        """A game's repository whose server sends `page` and then does `then` (python, with `send(bytes)`); every other path is a file."""
+        repo = _free_repo(files)
+        repo['app.py'] = ('import http.server, os, time\n\n\nclass H(http.server.SimpleHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n\n'
+                          "    def do_GET(self):\n        if self.path != '/':\n            return super().do_GET()\n"
+                          "        self.send_response(200)\n        self.send_header('Content-Type', 'text/html')\n        self.end_headers()\n"
+                          "        def send(data):\n            self.wfile.write(data)\n            self.wfile.flush()\n"
+                          f"        try:\n            send({page!r})\n            {then}\n        except OSError:\n            pass\n\n\n"
+                          "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
+        return repo
+
+    LONG = b'<!doctype html><html><body><button>go</button>' + b'x' * 205_000
+
     def test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so(self):
-        files = _free_repo()
-        files['app.py'] = ('import http.server, os\n\n\nclass H(http.server.BaseHTTPRequestHandler):\n    def log_message(self, *a):\n        pass\n\n'
-                           "    def do_GET(self):\n        self.send_response(200)\n        self.send_header('Content-Type', 'text/html')\n        self.end_headers()\n"
-                           "        try:\n            self.wfile.write(b'<!doctype html><html><body><button>go</button>')\n"
-                           "            while True:\n                self.wfile.write(b'x' * 65536)\n        except OSError:\n            pass\n\n\n"
-                           "http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), H).serve_forever()\n")
-        report, ex = self.smoke(files)
+        report, ex = self.smoke(self.served_by(self.LONG, "while True: send(b'x' * 65536)"))
         self.assertTrue(report.passed, [f.message for f in report.failures])          # its size alone stops no build
-        self.assertEqual(ex.last_smoke, {'status': 'PASS', 'not_read_whole': [f'GET /: only the first {READ_BYTES} bytes were read and checked']})
+        (note,) = ex.last_smoke['not_read_whole']
+        self.assertRegex(note, r'^GET /: only the first \d+ bytes were read and checked \(it did not end\)$')
+        read = int(note.split('first ')[1].split()[0])
+        self.assertTrue(READ_BYTES <= read < READ_BYTES + 300_000, read)
         self.assertTrue(ex.last_pages['/'].startswith('<!doctype html>'))
+
+    def test_the_script_of_a_page_that_never_ends_is_still_read(self):
+        page = b'<!doctype html><html><body><script src="app.js"></script>'
+        report, ex = self.smoke(self.served_by(page, "while True: send(b'x' * 65536)", {'app.js': "document.createElement('button');"}))
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(len(ex.last_smoke['not_read_whole']), 1)
+
+    def test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came(self):
+        report, ex = self.smoke(self.served_by(self.LONG, 'time.sleep(60)'))
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(ex.last_smoke['not_read_whole'], [f'GET /: only the first {len(self.LONG)} bytes were read and checked (timed out)'])
+
+    def test_a_page_that_drips_is_left_after_the_time_of_the_check(self):
+        with mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 2}', 1)):
+            self.assertIn('"seconds": 2}', preview_smoke._SMOKE)
+            page = self.LONG.replace(b'<body>', b'<body><script src="app.js"></script>')
+            report, ex = self.smoke(self.served_by(page, "for _ in range(12): send(b'x'); time.sleep(1)", {'app.js': '/*' + 'x' * 250_000 + '*/'}))
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        page_note, script_note = ex.last_smoke['not_read_whole']
+        self.assertRegex(page_note, r'^GET /: .*\(it was sent too slowly\)$')
+        self.assertEqual(script_note, 'app.js: only the first 200000 bytes were read and checked (it was sent too slowly)')       # one time for all of them
 
 
 if __name__ == '__main__':

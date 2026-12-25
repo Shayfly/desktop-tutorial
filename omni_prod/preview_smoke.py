@@ -20,8 +20,8 @@ from .sandbox_script import staged_script
 
 PREVIEW_FAILURE_ID = 'PREVIEW'
 SMOKE_SECONDS = 20
-# How much of one page, script or stylesheet the smoke reads. A file the product carries is never longer: a repository over
-# MAX_REPO_BYTES in all never reaches the sandbox. So this stops only a server that never stops sending, and it fails no build.
+# How much the smoke reads of the page, its scripts and its stylesheets together. The files a product carries are never more: a
+# repository over MAX_REPO_BYTES in all never reaches the sandbox. So this stops only a server that never stops sending.
 READ_BYTES = MAX_REPO_BYTES
 
 PREVIEW_SHAPE = (
@@ -44,20 +44,30 @@ port, path = int(c["port"]), c.get("health_path", "/")
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
 p = subprocess.Popen(c["start"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 # A page, a script or a stylesheet is read whole (2026-12-25: only the first 200000 bytes were, and a broken picture named after them
-# passed). A server that never stops sending is left after %(bytes)d bytes, or %(seconds)d seconds of reading in all, and the output says so.
-cut, reading = [], [%(seconds)d]
+# passed). Those first bytes are read exactly as before. What follows is read until the end, %(bytes)d bytes or %(seconds)d seconds of
+# reading for all of them together, or a server that goes silent: then what came is checked, and the output says what was not read.
+cut, left, bodies = [], {"bytes": %(bytes)d, "seconds": %(seconds)d}, {}
 def whole_body(r, what):
-    parts, size, began = [], 0, time.time()
-    while size <= %(bytes)d and time.time() - began < reading[0]:
-        part = r.read(65536)
-        if not part:
-            break
-        parts.append(part)
-        size += len(part)
-    else:
-        cut.append("%%s: only the first %%d bytes were read and checked" %% (what, min(size, %(bytes)d)))
-    reading[0] -= time.time() - began
-    return b"".join(parts)[:%(bytes)d].decode("utf-8", "replace")
+    length = r.length
+    parts = [r.read(200000)]
+    size, began, why = len(parts[0]), time.time(), ""
+    while parts[-1] and size != length and not why:
+        if left["bytes"] <= 0:
+            why = "it did not end"
+        elif time.time() - began >= left["seconds"]:
+            why = "it was sent too slowly"
+        else:
+            try:
+                parts.append(r.read1(65536))
+            except Exception as e:
+                why = str(e) or type(e).__name__
+                break
+            size += len(parts[-1])
+            left["bytes"] -= len(parts[-1])
+    if why:
+        cut.append("%%s: only the first %%d bytes were read and checked (%%s)" %% (what, size, why))
+    left["seconds"] -= time.time() - began
+    return b"".join(parts).decode("utf-8", "replace")
 deadline, verdict = time.time() + %(seconds)d, "no answer within %(seconds)ds"
 while time.time() < deadline:
     if p.poll() is not None:
@@ -89,7 +99,9 @@ if verdict == "OK":
                 continue
             try:
                 with urllib.request.urlopen("http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./")), timeout=3) as a:
-                    assets += whole_body(a, ref)
+                    text = whole_body(a, ref)
+                    bodies["http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./"))] = (a.geturl(), text)
+                    assets += text
             except Exception:
                 pass
         whole = low + assets.lower()
@@ -98,7 +110,7 @@ if verdict == "OK":
                     "createelement('table", 'createelement("table')
         # A website/landing page is real UI without form controls (2026-11-09: a café page whose only action is a
         # WhatsApp link was rejected 6 rounds as "placeholder"): headings plus real visible text also count.
-        visible = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", page)
+        visible = re.sub(r"(?s)<(script|style)[^>]*>.*?</\1>|<[^<>]+>", " ", page)
         content_site = len(" ".join(visible.split())) >= 300 and ("<h1" in low or "<h2" in low)
         if "text/html" not in ctype.lower() or ("<html" not in low and "<!doctype" not in low):
             verdict = "GET / did not return an HTML page (Content-Type %%r, starts %%r)" %% (ctype, page[:60])
@@ -163,7 +175,9 @@ if verdict == "OK" and names:
     sources = [(base, page)]
     for ref in re.findall(r"""<link[^>]*\shref\s*=\s*["']([^"'#?]+\.css)""", page, re.I)[:6]:
         u = urllib.parse.urljoin(base, ref)
-        if u.startswith(origin):
+        if u in bodies:
+            sources.append(bodies[u])                  # read a moment ago: not read twice
+        elif u.startswith(origin):
             try:
                 with urllib.request.urlopen(u, timeout=3) as a:
                     sources.append((a.geturl(), whole_body(a, ref)))

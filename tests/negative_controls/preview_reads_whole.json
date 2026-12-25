@@ -16,17 +16,28 @@
    ],
    "targets": [
     "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_missing_picture_is_found_wherever_the_page_names_it",
-    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_drips_is_left_after_the_time_of_the_check",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_script_of_a_page_that_never_ends_is_still_read"
    ],
    "expect_failed": [
     "test_a_missing_picture_is_found_wherever_the_page_names_it",
-    "test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+    "test_a_page_that_drips_is_left_after_the_time_of_the_check",
+    "test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came",
+    "test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so",
+    "test_the_script_of_a_page_that_never_ends_is_still_read"
    ]
   },
   {
    "id": "PW2",
    "what": "the smoke reads only the first 200000 bytes of a stylesheet again",
    "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "        if u in bodies:",
+     "new": "        if False:"
+    },
     {
      "file": "omni_prod/preview_smoke.py",
      "old": "sources.append((a.geturl(), whole_body(a, ref)))",
@@ -46,15 +57,19 @@
    "mutations": [
     {
      "file": "omni_prod/preview_smoke.py",
-     "old": "assets += whole_body(a, ref)",
-     "new": "assets += a.read(200000).decode(\"utf-8\", \"replace\")"
+     "old": "text = whole_body(a, ref)",
+     "new": "text = a.read(200000).decode(\"utf-8\", \"replace\")"
     }
    ],
    "targets": [
-    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_long_script_that_makes_the_controls_at_its_end_is_not_a_placeholder"
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_long_script_that_makes_the_controls_at_its_end_is_not_a_placeholder",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_missing_picture_is_found_wherever_a_stylesheet_names_it",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_drips_is_left_after_the_time_of_the_check"
    ],
    "expect_failed": [
-    "test_a_long_script_that_makes_the_controls_at_its_end_is_not_a_placeholder"
+    "test_a_long_script_that_makes_the_controls_at_its_end_is_not_a_placeholder",
+    "test_a_missing_picture_is_found_wherever_a_stylesheet_names_it",
+    "test_a_page_that_drips_is_left_after_the_time_of_the_check"
    ]
   },
   {
@@ -85,10 +100,84 @@
     }
    ],
    "targets": [
-    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_drips_is_left_after_the_time_of_the_check",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_script_of_a_page_that_never_ends_is_still_read"
    ],
    "expect_failed": [
-    "test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so"
+    "test_a_page_that_drips_is_left_after_the_time_of_the_check",
+    "test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came",
+    "test_a_server_that_never_stops_sending_is_left_and_the_evidence_says_so",
+    "test_the_script_of_a_page_that_never_ends_is_still_read"
+   ]
+  },
+  {
+   "id": "PW6",
+   "what": "a page that drips is read for as long as it drips",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "time.time() - began >= left[\"seconds\"]",
+     "new": "False"
+    }
+   ],
+   "expect_failed": [
+    "test_a_page_that_drips_is_left_after_the_time_of_the_check"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_drips_is_left_after_the_time_of_the_check"
+   ]
+  },
+  {
+   "id": "PW7",
+   "what": "each file gets the whole time again, so many slow files pass the limit of the sandbox",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "    left[\"seconds\"] -= time.time() - began\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_a_page_that_drips_is_left_after_the_time_of_the_check"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_drips_is_left_after_the_time_of_the_check"
+   ]
+  },
+  {
+   "id": "PW8",
+   "what": "a page that goes silent after it was sent fails the build",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "                why = str(e) or type(e).__name__\n                break\n",
+     "new": "                raise\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_that_goes_silent_after_it_was_sent_is_checked_as_it_came"
+   ]
+  },
+  {
+   "id": "PW9",
+   "what": "the first 200000 bytes of a script are not read once a page took all the bytes",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "parts = [r.read(200000)]",
+     "new": "parts = [r.read(200000 if left[\"bytes\"] > 0 else 0)]"
+    }
+   ],
+   "expect_failed": [
+    "test_the_script_of_a_page_that_never_ends_is_still_read"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_script_of_a_page_that_never_ends_is_still_read"
    ]
   }
  ]
