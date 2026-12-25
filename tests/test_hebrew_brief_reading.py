@@ -349,7 +349,7 @@ def test_a_refused_or_shown_phone_is_no_leads_form(text):
 
 
 def test_a_public_system_whose_staff_have_no_sign_up_is_not_told_its_pages_are_public():
-    text = 'Booking system for my clinic. Staff log in with a password, no sign up.'
+    text = 'Booking system for my clinic. Staff log in with a password. No sign up.'
     brief = d.answer(d.start(text, d.RECOMMEND), {'login': 'simple', 'audience': 'both', 'personal_data': 'yes'})
     assert 'Access: sign-in is only' not in d.requirements_text(brief)
 
@@ -357,3 +357,61 @@ def test_a_public_system_whose_staff_have_no_sign_up_is_not_told_its_pages_are_p
 def test_paying_on_the_site_too_keeps_the_payment():
     _brief, _full, contract = plan('אתר לסדנה. התשלום בפייפאל או במזומן, לא דרך האפליקציה.')
     assert 'integration.payment' in keys(contract)
+
+
+# ---- the second review of 2026-12-25 --------------------------------------------------------------
+@pytest.mark.parametrize('text', [
+    'אתר לקייטרינג. תשלום המקדמה בהעברה, לא דרך האתר. את היתרה אפשר לשלם באתר.',
+    'אתר לחנות הקרמיקה שלי. כרגע התשלום בהעברה, לא דרך האתר. צריך להוסיף אפשרות לשלם בביט ובכרטיס.',
+    'Online shop. Payment by bank transfer, not through the website. Subscriptions pay with Stripe.',
+    'היום התשלום בביט ולא דרך האתר. אני רוצה שהלקוחות ישלמו באתר החדש.',
+    'אתר לחוג. התשלום בביט ולא דרך האתר הישן',
+    'אתר לחוג. תשלום בביט דרך קישור, לא דרך האתר',
+])
+def test_a_payment_asked_anywhere_in_the_request_stays(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' in keys(contract)
+
+
+def test_orders_paid_elsewhere_are_still_kept():
+    _brief, _full, contract = plan('פיצריה. לקוחות מזמינים מהתפריט ומשאירים כתובת, תשלום במזומן, לא דרך האתר')
+    assert 'integration.payment' not in keys(contract)
+    assert contract.persistence == 'records'
+
+
+@pytest.mark.parametrize('text', [
+    'Clinic app. Customers get a confirmation email after booking. Do not send SMS.',
+    'חנות. הלקוח מקבל אישור הזמנה במייל. לא לשלוח הודעות.',
+])
+def test_a_refused_channel_keeps_the_requested_one(text):
+    _brief, _full, contract = plan(text)
+    assert 'email' in contract.required_integrations
+
+
+def test_everyone_signing_in_is_not_told_others_need_not():
+    text = 'פורטל לבית ספר עם הרשאות. ההורים נכנסים עם סיסמה בלי הרשמה ורואים ציונים'
+    brief = d.answer(d.start(text, d.RECOMMEND), {'login': 'simple', 'audience': 'both', 'personal_data': 'yes'})
+    assert 'Access: sign-in is only' not in d.requirements_text(brief)
+
+
+@pytest.mark.parametrize('text', [
+    "Online bakery. I don't want customers to be forced to log in before ordering.",
+    "Event page. Guests shouldn't need to create an account or log in.",
+    'אתר להזמנת עוגות. הלקוחות מזמינים כאורחים, התחברות לאתר היא אופציונלית',
+    'אתר לצימר. האורחים נכנסים עם קוד אישי ומקבלים הסבר איך להגיע',
+    'אתר לסטודיו עם כפתור כניסה עם סיסמה למערכת ארבוקס',
+    'אתר תדמית לחברת סייבר, אנחנו עוזרים לעסקים עם התחברות מאובטחת',
+])
+def test_a_sign_in_that_is_optional_or_somewhere_else_is_not_added(text):
+    _brief, full, _contract = plan(text)
+    assert sign_in_line(full).startswith('Sign-in: NONE')
+
+
+@pytest.mark.parametrize('text', [
+    'אתר לחברת סליקה',
+    'בלוג פיננסי עם מאמרים על כרטיסי אשראי, סליקה ועמלות',
+    'אפליקציית הוצאות משפחתית, רושמים מי שילם באשראי וכמה',
+])
+def test_cards_as_a_subject_plan_no_payment(text):
+    _brief, _full, contract = plan(text)
+    assert 'integration.payment' not in keys(contract)
