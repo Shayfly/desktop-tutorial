@@ -2840,6 +2840,16 @@ class ConversationSupervisor:
         from ..capability_planner import read_picture_answer
         return bool(re.search(r'[,،\n]', (message or '').strip())) and read_picture_answer(message, 'image_items')[0] == 'answer'
 
+    def _same_list_again(self, project_id, message) -> bool:
+        """The customer sent this list, was asked "which items get a picture?" beside a decision only mentioned, and sends the same list
+        again. Any other text with commas ("תודה, זה טוב", names of people) is not taken as a list of pictures."""
+        if not self._only_mentioned(project_id) or not self._lists_items(message):
+            return False
+        rows = self._messages(project_id)
+        last = max((i for i, m in enumerate(rows) if m.get('role') == 'assistant'), default=0)
+        before = next((str(m.get('content') or '') for m in reversed(rows[:last]) if m.get('role') != 'assistant'), '')
+        return ' '.join(before.split()) == ' '.join(message.split())
+
     def _only_mentioned(self, project_id) -> list:
         """The ids the last reply only mentioned in the short line."""
         last = next((m for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), None)
@@ -4137,8 +4147,8 @@ class ConversationSupervisor:
         if numbered:
             message = part
             edited = ()        # what the interpreter set came from the OTHER parts of the reply, not from this line
-        elif set(order) - set(self._only_mentioned(project_id)) == {qid} and len(order) > 1 and self._lists_items(message):
-            pass         # the one question asked in full, beside a decision only mentioned: a plain list is its answer
+        elif len(order) > 1 and not edited and self._same_list_again(project_id, message):
+            pass         # the very list this question was asked again for: the customer repeats it, so it is the answer
         elif len(order) > 1 and qid in order and not (
                 read_picture_answer(message, qid)[0] == 'answer'
                 and re.search(r'תמונ|picture|image|photo|صور', message.partition(':')[0], re.I) and ':' in message):

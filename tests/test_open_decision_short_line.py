@@ -236,6 +236,12 @@ class ALateAnswerIsRead(Chat):
         self.sup.turn(project_id='p', account_id='a', lang='he', message='המבורגר, פיצה, סלט')
         self.assertIn('המבורגר, פיצה, סלט', str(self.briefs.latest('p').brief.to_dict()))
         self.assertEqual(self.field('content_only'), {})
+        start = (shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'דג, עוף')
+        for words in ('תודה, זה טוב', 'אני, אשתי, המזכירה', 'דף הבית, אודות, צור קשר', 'כחול, לבן', 'ok, thanks'):       # third review, F1
+            self.talk(*start, words)
+            self.assertNotIn('image_items', self.briefs.latest('p').brief.assets.get('pictures') or {}, words)      # no items and no default
+            self.sup.turn(project_id='p', account_id='a', lang='he', message='תמונות: המבורגר, פיצה')         # and a named list is still read
+            self.assertIn('המבורגר, פיצה', str(self.briefs.latest('p').brief.to_dict()), words)
         said = self.talk(shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'תוסיף גלריה', 'תוסיף עמוד צוות, ועמוד מחירים')
         for r in said[-2:]:                                     # no list of items: only the short line
             self.assertNotIn('לאילו פריטים', r['content'])
