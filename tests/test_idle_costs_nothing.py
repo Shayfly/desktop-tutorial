@@ -6,7 +6,6 @@ import io
 import json
 import os
 import pathlib
-import importlib.util
 import socket
 import time
 import unittest
@@ -120,7 +119,6 @@ class Gate(unittest.TestCase):
         worst = idle_gate.MAX_IDLE_SECONDS + 1800 + maintenance.LOST_QUEUED_MINUTES * 60
         self.assertLess(worst, 6 * HOUR)
 
-    @unittest.skipUnless(importlib.util.find_spec('redis'), 'needs the redis client')
     def test_a_hung_redis_holds_a_mark_for_seconds_not_tens(self):
         server = socket.socket()
         self.addCleanup(server.close)
@@ -170,8 +168,6 @@ class Callers(unittest.TestCase):
         with mock.patch.dict(idle_gate._noted, clear=True), self.assertLogs('omni_prod.idle_gate', 'WARNING'):
             idle_gate.note_waiting('redis://127.0.0.1:1/0')       # the real client, a closed port
 
-    @unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('psycopg'),
-                         'needs fastapi and psycopg')
     def test_the_build_status_poll_notes_a_job_that_still_waits(self):
         from omni_prod import investor_app as app
         from omni_prod.job_repository import BuildJobDetails
@@ -194,8 +190,6 @@ class Callers(unittest.TestCase):
                 self.assertEqual(note.call_count, noted)
                 self.assertEqual(out['queue_ahead'], 3 if noted else None)
 
-    @unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('psycopg'),
-                         'needs fastapi and psycopg')
     def test_the_modification_status_poll_notes_a_job_that_still_waits(self):
         from omni_prod import investor_app as app
         for status, noted in (('QUEUED', 1), ('RUNNING', 0)):

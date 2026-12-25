@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/queue_position.json",
+ "deleted_sha256": "394394107bc64b3d4d1ecd3afd91c670562af9c8c0391a734956d0805a859f23",
+ "reason": "NC2 follows the lowercase statuses in the query it mutates; two controls added, none removed",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
