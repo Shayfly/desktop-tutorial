@@ -1443,22 +1443,6 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-23",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a build resumed by another worker no longer starts the code writer's tools with a new money limit when the checkpoint could not be stored; the flag is off by default in code and this pull request turns it on (OMNI_CODEGEN_TOOLS=owner) for the owner's account only, as he approved."
-  },
-  {
-    "id": "contrast-colour-reading",
-    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
-    "to_digest": "eed2950f2bb2ec03482c4dbc21666d011e089925cb7a8e548b821359baa3c4a8",
-    "added": [],
-    "removed": [],
-    "changed": [
-      "omni_prod/visual_qa.py"
-    ],
-    "data_changed": [],
-    "reason": "The visual check read the browser's color(srgb 0.95 ...) (what a color-mix() background computes to) as channels of 0..255, so a near-white tinted section counted as black: 29 low_contrast findings on a law page and 21 on a bakery page (test doubles), none real. low_contrast is advisory and blocks no build, but the code writer's tools read these findings and compare versions by their number. The channels are now read as 0..1, and text over a gradient or a picture, see-through text and unread colours are counted as not measured. No rule is added, removed or enforced.",
-    "author": "claude",
-    "reviewer": "pending",
-    "reviewed_at": "2026-12-25",
-    "signature_note": "pending: prepared by Claude Code, waits for the owner's signature"
   }
  ]
 }
