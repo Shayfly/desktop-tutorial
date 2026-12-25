@@ -190,6 +190,31 @@ class WhatTheReviewFound(unittest.TestCase):
         self.assertAlmostEqual(r.pop('n'), 44, delta=2)
         self.assertEqual(r, {'took': [True, False], 'state': 'jump', 'drawn': True, 'y': 300, 'lift': 0, 'end': 'walk', 'x': True, 'kick': 1})
 
+    def test_a_kick_in_a_ball_game_is_googles_kick(self):
+        """Google is asked for the kick at the ball as strike-a in a ball game (game_motion.SPORT_STRIKES) and as strike-b in a fight."""
+        from omni_prod import game_motion as GM
+        self.assertIn('kicks the ball', GM.SPORT_STRIKES['strike-a'])
+        self.assertIn('throws', GM.SPORT_STRIKES['strike-b'])
+        r = node("""const g = world(M); for (const [n, o] of [['ball', { sport: true }], ['fight', {}]]) { out[n] = ['kick', 'throw'].map(w => { const a = A(g, 'hero', Object.assign({ x: 0, y: 0 }, o)); a.act(w); return a.pose().state; }); }""")
+        self.assertEqual(r, {'ball': ['strike-a', 'strike-b'], 'fight': ['strike-b', 'strike-b']})
+
+    def test_who_is_put_outside_walks_in_and_is_not_thrown_in(self):
+        r = node("""const g = world(M), a = A(g, 'foe', { x: 900, y: 0, right: 760 }); step(g, a, b => b.go(1)); out.stays = a.x; step(g, a, b => b.go(-1)); out.first = a.x > 890; for (let i = 0; i < 120; i++) step(g, a, b => b.go(-1)); out.inside = a.x < 760; for (let i = 0; i < 200; i++) step(g, a, b => b.go(1)); out.edge = a.x;""")
+        self.assertEqual(r, {'stays': 900, 'first': True, 'inside': True, 'edge': 760})
+
+    def test_nobody_crouches_in_the_air_and_a_jump_is_not_begun_in_a_strike_or_a_guard(self):
+        r = node("""const g = world(Object.assign({ jump: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 0 }); a.act('punch'); out.strike = a.jump(); for (let i = 0; i < 60; i++) step(g, a); a.hold('block'); out.guard = a.jump(); step(g, a); step(g, a); a.jump(); step(g, a, b => b.hold('crouch')); out.state = a.state; a.place(0, 0); out.lift = a.lift;""")
+        self.assertEqual(r, {'strike': False, 'guard': False, 'state': 'jump', 'lift': 0})
+
+    def test_a_body_of_the_games_own_that_lands_straight_down_does_not_walk(self):
+        r = node("""const g = world(Object.assign({ jump: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 100 }); const s = []; let y = 100, v = -500; step(g, a); for (let i = 0; i < 60; i++) { v += 1700 * DT; y = Math.min(100, y + v * DT); step(g, a, b => { b.y = y; b.air = y < 100; }); if (s[s.length - 1] !== a.state) s.push(a.state); } out.s = s;""")
+        self.assertEqual(r['s'], ['jump', 'idle'])
+
+    def test_a_blow_stops_his_own_walk_and_a_long_push_of_a_fall_is_seen_to_its_end(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }); for (let i = 0; i < 30; i++) step(g, a, b => b.go(1)); a.hurt({ push: 0 }); const x = a.x; step(g, a); out.still = a.x === x; for (let i = 0; i < 60; i++) step(g, a);
+          a.place(0, 0, 1); a.hurt({ dir: 1, push: 3600, down: true }); for (let i = 0; i < 170; i++) step(g, a); out.down = a.state; for (let i = 0; i < 60; i++) step(g, a); out.x = Math.round(a.x / 100);""")
+        self.assertEqual(r, {'still': True, 'down': 'down', 'x': 54})
+
     def test_a_game_without_generated_pictures_must_say_how_he_is_drawn(self):
         r = node("""const g = world(null), a = A(g, 'hero', { x: 1, y: 2 }); delete window.__art; try { a.draw({}, 100); out.threw = false; } catch (e) { out.threw = /no generated pictures/.test(e.message); }
           g.drawSprite = (c, role, x, y, h, o, f) => { f(c); return false; }; a.draw({}, 100, {}, () => { out.drawn = true; }); out.told = true;""")
@@ -242,10 +267,19 @@ class AStrikeReachesOrItDoesNot(unittest.TestCase):
           out.sword = a.hits({ x: 500, y: 300, w: 40, h: 200 }, { word: 'punch', reach: 220 }) !== null;""")
         self.assertEqual(r, {'ball': [True, True, False, False], 'box': {'x': 390, 'y': 460, 'blocked': False}, 'sword': True})
 
+    def test_a_strike_from_the_air_passes_over_and_a_ball_behind_him_is_not_kicked(self):
+        r = node(self.TWO + """const low = { word: 'kick', high: 60 }, ball = x => a.hits({ x, y: 488, r: 12 }, { word: 'kick' }) !== null; out.balls = [ball(400), ball(250)]; a.place(300, 500, -1); out.left = [ball(200), ball(350), a.hits({ x: 200, y: 488, r: 12 }, { word: 'kick' }).x];
+          a.place(300, 500, 1); const crate = { x: 350, y: 440, w: 40, h: 60 }; out.ground = a.hits(crate, low) !== null; a.jump(); for (let i = 0; i < 20; i++) step(g, a); out.over = a.hits(crate, low);""")
+        self.assertEqual(r, {'balls': [True, False], 'left': [True, False, 200], 'ground': True, 'over': None})
+
+    def test_how_far_each_strike_reaches(self):
+        r = node(self.TWO + """const far = w => { let x = 0; while (a.hits({ x: 300 + x, y: 300, w: 1, h: 200 }, { word: w })) x += 1; return x; }; ['punch', 'throw', 'kick', 'attack', 'special'].forEach(w => { out[w] = far(w); });""")
+        self.assertEqual(r, {'punch': 100, 'throw': 100, 'kick': 120, 'attack': 120, 'special': 150})
+
     def test_a_missing_height_and_a_wrong_target_are_errors_at_once(self):
         r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }), b = A(g, 'hero', { x: 0, y: 0, tall: 100 }); out.threw = [() => a.hits(b, { word: 'punch' }), () => b.hits(a, { word: 'punch' }), () => b.hits({ x: 1 }, { word: 'punch' }), () => b.hits(null, { word: 'punch' }),
-          () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', far: 3 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', low: 90, high: 10 })].map(f => { try { f(); return false; } catch (e) { return /^Studio.actor: /.test(e.message); } });""")
-        self.assertEqual(r['threw'], [True] * 6)
+          () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', far: 3 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'punch', low: 90, high: 10 }), () => b.hits({ x: 0, y: 0, r: 1 }, { word: 'idle' })].map(f => { try { f(); return false; } catch (e) { return /^Studio.actor: /.test(e.message); } });""")
+        self.assertEqual(r['threw'], [True] * 7)
 
 
 class TheModelIsTold(unittest.TestCase):
