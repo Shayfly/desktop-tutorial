@@ -116,6 +116,17 @@ jobs:
           NC_COSTS: scripts/nc_browser_costs.json
           NC_SHARD: "1/3"
         run: python scripts/run_negative_controls.py section_library
+      # 2026-12-25 (#1003): the two controls of the render check (NC26, NC27) in a spec and a step of their own, on the shard
+      # with room. Inside section_library.json they moved the cut of its three parts, and shard 4 met its 14 minutes twice
+      # (jobs 160090811117 and 160104648688) with every finished control green.
+      - name: Negative controls (browser, shard 2, render check)
+        if: always() && matrix.shard == 2
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render
       # 2026-12-13 (float_overlap, bld_85c75f5d): the 27 browser controls of the floating-element rule run after part 2 of
       # section_library, on the shard with room (its 330 s of section_library on 2 vCPU in a 12-minute step); the step is
       # 14 minutes, and the spec's cost is an estimate (27 controls of 1 to 2 browser tests), not yet a measurement.
