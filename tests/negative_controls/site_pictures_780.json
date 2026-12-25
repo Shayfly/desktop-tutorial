@@ -219,7 +219,8 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "x"
+    "test_over_budget_neither_floor_is_crossed_and_the_picture_is_carried_heavier",
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095"
    ]
   },
   {
@@ -236,7 +237,11 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "x"
+    "test_over_budget_neither_floor_is_crossed_and_the_picture_is_carried_heavier",
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
+    "test_site_art_still_holds_its_byte_bound",
+    "test_the_page_fit_keeps_the_floor",
+    "test_the_page_fit_says_how_far_over_the_floors_left_it"
    ]
   },
   {
@@ -253,7 +258,7 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "x"
+    "test_the_page_fit_says_how_far_over_the_floors_left_it"
    ]
   },
   {
@@ -270,7 +275,7 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "x"
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095"
    ]
   },
   {
@@ -287,7 +292,8 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
-    "x"
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
+    "test_site_art_still_holds_its_byte_bound"
    ]
   }
  ]
