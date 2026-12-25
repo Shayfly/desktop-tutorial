@@ -197,15 +197,15 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "&& (!guard || guard.own)) {",
-     "new": ") {"
+     "old": "if (guard && guard.own) {",
+     "new": "if (threat && m.guards && far < tall && (!guard || guard.own)) {"
     }
    ],
    "targets": [
-    "tests/test_game_foes.py::TheyFightInTurns::test_a_role_with_no_guard_motion_does_not_stand_still_instead"
+    "tests/test_game_foes.py::TheyFightInTurns::test_an_enemy_as_google_draws_him_has_no_guard_and_shows_none"
    ],
    "expect_failed": [
-    "test_a_role_with_no_guard_motion_does_not_stand_still_instead"
+    "test_an_enemy_as_google_draws_him_has_no_guard_and_shows_none"
    ]
   },
   {
@@ -223,6 +223,91 @@
    ],
    "expect_failed": [
     "test_he_uses_every_strike_he_was_given_and_looks_at_the_player"
+   ]
+  },
+  {
+   "id": "GO14",
+   "what": "he who is hit again and again never strikes back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (C.answer && a.blows - m.blows >= C.answer",
+     "new": "if (false && a.blows - m.blows >= C.answer"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_only_walks_on_and_presses_is_struck_back"
+   ],
+   "expect_failed": [
+    "test_who_only_walks_on_and_presses_is_struck_back"
+   ]
+  },
+  {
+   "id": "GO15",
+   "what": "a blow stops the strike that answers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (act && act.firm && !act.landed && !p.down && !p.out) return true;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_blow_does_not_stop_the_strike_that_answers_and_a_fall_does"
+   ],
+   "expect_failed": [
+    "test_a_blow_does_not_stop_the_strike_that_answers_and_a_fall_does"
+   ]
+  },
+  {
+   "id": "GO16",
+   "what": "the player stands inside his opponent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "list.forEach(function (a) { apart(a, target); });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ],
+   "expect_failed": [
+    "test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ]
+  },
+  {
+   "id": "GO17",
+   "what": "nobody can jump over an opponent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " || Math.abs(a.lift - target.lift) > room) return;",
+     "new": ") return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ],
+   "expect_failed": [
+    "test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ]
+  },
+  {
+   "id": "GO18",
+   "what": "he strikes from outside the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " && a.x >= L.left && a.x <= L.right && ",
+     "new": " && "
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_strikes_from_where_he_is_not_seen"
+   ],
+   "expect_failed": [
+    "test_nobody_strikes_from_where_he_is_not_seen"
    ]
   }
  ]

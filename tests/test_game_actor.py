@@ -202,6 +202,19 @@ class WhatTheReviewFound(unittest.TestCase):
         r = node("""const g = world(M), a = A(g, 'foe', { x: 900, y: 0, right: 760 }); step(g, a, b => b.go(1)); out.stays = a.x; step(g, a, b => b.go(-1)); out.first = a.x > 890; for (let i = 0; i < 120; i++) step(g, a, b => b.go(-1)); out.inside = a.x < 760; for (let i = 0; i < 200; i++) step(g, a, b => b.go(1)); out.edge = a.x;""")
         self.assertEqual(r, {'stays': 900, 'first': True, 'inside': True, 'edge': 760})
 
+    def test_the_other_edges_and_a_push_leave_him_outside_too(self):
+        r = node("""const g = world(M), at = (x, y, o) => A(g, 'foe', Object.assign({ x, y, left: 40, right: 760, top: 100, bottom: 400 }, o)); out.left = (a => (step(g, a, b => b.go(-1)), a.x))(at(-90, 200)); out.top = (a => (step(g, a, b => b.go(0, -1)), a.y))(at(200, 10));
+          out.bottom = (a => (step(g, a, b => b.go(0, 1)), a.y))(at(200, 900)); const p = at(900, 200); p.hurt({ dir: 1, push: 300 }); for (let i = 0; i < 40; i++) step(g, p); out.out = p.x; const q = at(900, 200); q.hurt({ dir: -1, push: 300 }); step(g, q); out.in = q.x > 890 && q.x < 900;""")
+        self.assertEqual(r, {'left': -90, 'top': 10, 'bottom': 900, 'out': 900, 'in': True})
+
+    def test_a_new_round_in_the_middle_of_a_strike_does_not_play_it_on(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 0, y: 0 }), id = () => (a.draw(null, 100, {}, () => {}), g.drawn.o.id); a.act('punch'); for (let i = 0; i < 4; i++) step(g, a); const strike = id(); a.place(5, 0); step(g, a); out.other = id() !== strike; out.state = a.pose().state;""")
+        self.assertEqual(r, {'other': True, 'state': 'idle'})
+
+    def test_a_body_of_the_games_own_in_the_air_does_not_guard(self):
+        r = node("""const g = world(Object.assign({ jump: [8, 8, false, null], block: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 0 }); a.air = true; step(g, a, b => b.hold('block')); out.air = a.state; a.air = false; step(g, a, b => b.hold('block')); out.ground = a.state;""")
+        self.assertEqual(r, {'air': 'jump', 'ground': 'block'})
+
     def test_nobody_crouches_in_the_air_and_a_jump_is_not_begun_in_a_strike_or_a_guard(self):
         r = node("""const g = world(Object.assign({ jump: [8, 8, false, null] }, M)), a = A(g, 'hero', { x: 0, y: 0 }); a.act('punch'); out.strike = a.jump(); for (let i = 0; i < 60; i++) step(g, a); a.hold('block'); out.guard = a.jump(); step(g, a); step(g, a); a.jump(); step(g, a, b => b.hold('crouch')); out.state = a.state; a.place(0, 0); out.lift = a.lift;""")
         self.assertEqual(r, {'strike': False, 'guard': False, 'state': 'jump', 'lift': 0})
@@ -257,6 +270,28 @@ class AStrikeReachesOrItDoesNot(unittest.TestCase):
     def test_who_jumps_over_a_low_kick_is_not_hit(self):
         r = node(self.TWO + """const low = { word: 'kick', high: 60 }; out.ground = a.hits(b, low) !== null; b.jump(); for (let i = 0; i < 15; i++) step(g, b); out.lift = b.lift > 60; out.air = a.hits(b, low);""")
         self.assertEqual(r, {'ground': True, 'lift': True, 'air': None})
+
+    def test_a_jump_goes_over_a_kick_and_a_punch_at_every_size(self):
+        """The review of 2026-12-25: with the prompt's own size a jump avoided nothing."""
+        r = node("""for (const tall of [60, 150, 220, 400]) { const g = world(M), a = A(g, 'hero', { x: 0, y: 0, tall }), b = A(g, 'foe', { x: tall * 0.4, y: 0, face: -1, tall }); const n = { air: 0, kick: 0, punch: 0 }; b.jump(); for (let i = 0; i < 90; i++) { step(g, b); if (b.lift > 0) { n.air++; for (const w of ['kick', 'punch']) if (!a.hits(b, { word: w })) n[w]++; } }
+          out[tall] = [n.kick / n.air > 0.4, n.punch > 0, b.lift]; } const own = A(world(M), 'hero', { x: 0, y: 0, tall: 200, jump: 300 }); out.own = own.limits.jump;""")
+        self.assertEqual(r, {**{str(t): [True, True, 0] for t in (60, 150, 220, 400)}, 'own': 300})
+
+    ABOVE = """const g = world(M), a = A(g, 'hero', { x: 0, y: 0, tall: 80, sport: true, above: true }), ball = (x, y) => ({ x, y, r: 10 }), kick = (x, y) => a.hits(ball(x, y), { word: 'kick' }) !== null, run = (x, y) => { a.place(0, 0); step(g, a, b => b.go(x, y)); a.x = a.y = 0; }; """
+
+    def test_seen_from_above_a_kick_reaches_the_ball_whichever_way_he_runs(self):
+        """The review of 2026-12-25: a ball in front of a player who ran down the screen was missed."""
+        r = node(self.ABOVE + """for (const [n, x, y] of [['down', 0, 1], ['up', 0, -1], ['left', -1, 0], ['slant', 1, 1]]) { run(x, y); const l = Math.hypot(x, y), at = d => kick(x / l * d, y / l * d); out[n] = [at(5), at(40), at(57), at(59), at(-15), at(-30), Math.abs(a.dir.x - x / l) + Math.abs(a.dir.y - y / l) < 1e-9]; }""")
+        self.assertEqual(r, {n: [True, True, True, False, True, False, True] for n in ('down', 'up', 'left', 'slant')})
+
+    def test_seen_from_above_a_man_a_box_a_guard_and_what_means_nothing_there(self):
+        r = node(self.ABOVE + """const b = A(g, 'foe', { x: 0, y: 50, tall: 80, above: true }); run(0, 1); const p = () => a.hits(b, { word: 'kick' }); out.at = p(); b.place(0, 61); out.far = p(); b.place(0, 50); b.dir = { x: 0, y: -1 }; b.state = 'block'; out.front = p().blocked; b.dir = { x: 0, y: 1 }; out.back = p().blocked; b.hurt({ down: true }); out.down = p();
+          out.box = [a.hits({ x: -20, y: 30, w: 40, h: 10 }, { word: 'kick' }), a.hits({ x: -20, y: 60, w: 40, h: 10 }, { word: 'kick' })]; try { a.hits(ball(0, 5), { word: 'kick', high: 9 }); out.threw = false; } catch (e) { out.threw = true; }""")
+        self.assertEqual(r, {'at': {'x': 0, 'y': 38, 'blocked': False}, 'far': None, 'front': True, 'back': False, 'down': None, 'box': [{'x': 0, 'y': 30, 'blocked': False}, None], 'threw': True})
+
+    def test_a_body_the_game_moves_and_one_who_looks_at_someone_head_that_way(self):
+        r = node(self.ABOVE + """for (let i = 0; i < 5; i++) step(g, a, b => { b.y += 4; }); out.moved = [Math.round(a.dir.x), Math.round(a.dir.y)]; step(g, a, b => { b.lookAt(-90); b.go(0, 1); }); out.looks = a.dir; a.act('kick'); step(g, a, b => b.go(1, 0)); out.strike = a.dir; a.place(0, 0, 1); out.new = a.dir;""")
+        self.assertEqual(r, {'moved': [0, 1], 'looks': {'x': -1, 'y': 0}, 'strike': {'x': -1, 'y': 0}, 'new': {'x': 1, 'y': 0}})
 
     def test_a_guard_stops_what_comes_from_the_front_only(self):
         r = node(self.TWO + """step(g, b, z => z.hold('block')); out.front = a.hits(b, { word: 'punch' }).blocked; a.place(440, 500, -1); step(g, b, z => z.hold('block')); out.back = a.hits(b, { word: 'punch' }).blocked;""")
