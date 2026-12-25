@@ -111,6 +111,56 @@ class TheyPlayFootball(unittest.TestCase):
           const after = rest => { const s = start(P, 70, { rest }), q = [one(s.g, P, 70, 1, 0.04, 0.5, 'k'), one(s.g, P, 70, 1, 0.8, 0.5, 's')]; s.b.x = q[1].x + 20; let done = 0, went = 0; for (let i = 0; i < 100; i++) { s.g.time += DT; s.t.step(DT, q, s.b, []); q[0].update(DT); if (q[1].update(DT).contact) { s.t.kick(q[1], s.b); done = 1; s.b.x = q[1].x; s.b.y = q[1].y + 200; } if (done) { s.b.vx = s.b.vy = 0; if (++done === 30) went = q[1].y; } } return went; }; out.rest = after(3) < after(0) - 20;""")
         self.assertEqual(r, {'shots': [40, 40], 'exact': 0, 'wide': True, 'rest': True})
 
+    def test_nobody_walks_the_ball_through_the_keeper(self):
+        """The review of 2026-12-25: on a long, low pitch who only ran at the goal took the ball off the keeper's foot, 16 times of 16. What he has stopped is his until he has kicked it."""
+        r = node(SETUP + f"const p = {json.dumps(PITCHES)};" + """out.goals = 0; out.cleared = 0; for (const n in p) for (const tall of [0.1, 0.15, 0.2]) for (let y = 0.1; y < 0.95; y += 0.1) { const P = pitch(p[n]), T = P.h * tall, s = start(P, T, { dir: -1 }), me = one(s.g, P, T, 1, 0.6, y, 'me'), k = one(s.g, P, T, -1, 0.05, 0.5, 'k'), b = s.b; s.t.kickoff([k], b, true); b.x = me.x + T * 0.3; b.y = me.y; const us = S.team(s.g, { pitch: P, goal: P.h / 3 });
+          for (let i = 0, end = 0; i < 900 && !end; i++) { s.g.time += DT; const d = far(me, b), x = d < T * 0.5 ? P.x + P.w + 20 - me.x : b.x - me.x, w = d < T * 0.5 ? P.y + P.h / 2 - me.y : b.y - me.y, q = Math.hypot(x, w) || 1; me.go(x / q, w / q, true); s.t.step(DT, [k], b, [me]); us.touch(me, b, [k]); me.update(DT); if (k.update(DT).contact) s.t.kick(k, b); if (us.roll(DT, b)) end = ++out.goals; else if (b.vx < -P.w * 0.2) end = ++out.cleared; } }""")
+        self.assertEqual(r, {'goals': 0, 'cleared': 3 * 3 * 9})
+
+    def test_a_keeper_who_is_knocked_down_does_not_keep_the_ball(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), k = one(s.g, s.P, 70, 1, 0.04, 0.5, 'k'), me = one(s.g, s.P, 70, -1, 0.93, 0.5, 'me'); s.t.kickoff([k], s.b, true); s.b.x = k.x + 20; for (let i = 0; i < 20; i++) { s.g.time += DT; me.go(0.3, 0); me.update(DT); } me.place(s.b.x + 5, s.b.y, -1); const run = () => { s.g.time += DT; me.go(-1, 0, true); s.t.step(DT, [k], s.b, [me]); const t = s.t.touch(me, s.b, []); me.update(DT); k.update(DT); return t; };
+          out.his = [run(), run(), run(), run()].some(t => t); k.hurt({ dir: -1, push: 0, down: true }); me.place(s.b.x + 5, s.b.y, -1); out.free = [run(), run(), run()].some(t => t);""")
+        self.assertEqual(r, {'his': False, 'free': True})
+
+    def test_their_motions_do_not_flicker(self):
+        """How often a man goes from one motion to another and back within a fifth of a second. Before: 47 times a minute, the keeper 53."""
+        r = node(MATCH.replace('if (a.update(DT).contact) {', 'const e = a.update(DT); note(a, i); if (e.contact) {') + """const seen = new Map(); let back = 0; function note(a, i) { const m = seen.get(a) || { at: -99, was: '', now: 'idle' }; seen.set(a, m); if (a.state === m.now) return; const gait = x => /idle|walk|run/.test(x); if (gait(a.state) && gait(m.now) && a.state === m.was && i - m.at <= 12) back++; m.was = m.now; m.now = a.state; m.at = i; }
+          for (let n = 1; n <= 4; n++) { seen.clear(); match({ seed: n, secs: 60, p: [40, 90, 987, 490] }); } out.back = back / 40;""")
+        self.assertTrue(0 < r['back'] < 18, r)
+
+    def test_every_option_of_a_team_does_something(self):
+        r = node(SETUP + """const P = pitch([40, 90, 987, 490]); const go = (o, x) => { const s = start(P, 70, o), k = one(s.g, P, 70, 1, 0.04, 0.5, 'k'), a = one(s.g, P, 70, 1, x, 0.5, 's'); s.b.x = a.x + 20; let began = null; for (let i = 0; i < 400; i++) { s.g.time += DT; s.t.step(DT, [k, a], s.b, []); if (began === null && a.busy) began = [i, (P.x + P.w - s.b.x) / P.w]; k.update(DT); if (a.update(DT).contact && s.t.kick(a, s.b)) return { from: began[1], wait: i - began[0], v: Math.hypot(s.b.vx, s.b.vy) / P.w }; s.t.roll(DT, s.b); } return {}; };
+          out.shoot = +(go({ shoot: 0.35 }, 0.5).from - go({ shoot: 0.15 }, 0.5).from).toFixed(1); out.power = [0.4, 0.8].map(power => +go({ power }, 0.8).v.toFixed(2)); out.windup = go({ windup: 0.5 }, 0.8).wait - go({ windup: 0.1 }, 0.8).wait;
+          const clear = windup => { const s = start(P, 70, { windup }), k = one(s.g, P, 70, 1, 0.04, 0.5, 'k'); s.b.x = k.x + 20; for (let i = 0; i < 90; i++) { s.g.time += DT; s.t.step(DT, [k], s.b, []); if (k.update(DT).contact) return i; } }; out.clears = clear(0.5) - clear(0.1);
+          const saved = keeper => { let n = 0; for (let q = 1; q <= 60; q++) { let r = q * 7919 + 1; const g = world(M); g.rand = () => (r = (r * 16807) % 2147483647) / 2147483647; const t = S.team(g, { pitch: P, goal: 163, keeper }), k = one(g, P, 70, 1, 0.04, 0.5, 'k'), b = { x: 300, y: 335, vx: 0, vy: 0, r: 9 }; t.step(DT, [k], b, []); b.vx = -600; b.vy = (q % 2 ? 1 : -1) * 140; let v = 0; for (let i = 0; i < 60 && !v; i++) { g.time += DT; t.step(DT, [k], b, []); k.update(DT); v = t.roll(DT, b); } if (!v) n++; } return n; }; out.saves = [saved(0), saved(1)];""")
+        self.assertEqual(r['shoot'], 0.2, r)          # he shoots on the next touch, so a little nearer than he was told; the two settings lie as far apart as they say
+        self.assertEqual(r['power'], [0.4, 0.8])
+        self.assertTrue(20 <= r['windup'] <= 28 and 20 <= r['clears'] <= 28, r)          # 0.4 seconds are 24 steps
+        self.assertGreater(r['saves'][1], r['saves'][0] + 15, r)
+
+    def test_who_does_not_reach_the_ball_does_not_kick_it(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = side(s.g, s.P, 70, 1), me = one(s.g, s.P, 70, 1, 0.5, 0.8, 'me'); s.t.kickoff(q, s.b, true); const strike = (a, x) => { a.go(1, 0); a.act('kick'); for (let i = 0; i < 60; i++) { s.g.time += DT; if (a.update(DT).contact) { s.b.x = a.x + x; s.b.y = a.y; s.b.vx = s.b.vy = 0; return [s.t.kick(a, s.b), s.b.vx > 0]; } } }; out.far = strike(me, 200); out.near = strike(me, 25); out.told = strike(q[2], 25);""")
+        self.assertEqual(r, {'far': [False, False], 'near': [True, True], 'told': [False, False]})          # one of the men kicks only where the team sent it
+
+    def test_the_kick_off_begins_from_nothing(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = side(s.g, s.P, 70, 1); s.b.vx = 400; s.b.vy = 90; s.b.held = q[0]; s.t.kickoff(q, s.b, false); out.still = [s.b.vx, s.b.vy, s.b.held]; const d = far(q[3], s.b); let i = 0; while (i < 400 && d - Math.min(far(q[3], s.b), far(q[4], s.b)) < 20) { i++; s.g.time += DT; s.b.x = 533; s.b.y = 335; s.t.step(DT, q, s.b, []); q.forEach(a => a.update(DT)); } out.wait = i;""")
+        self.assertEqual(r['still'], [0, 0, None])
+        self.assertTrue(72 <= r['wait'] <= 96, r)          # 1.2 seconds are 72 steps, then he sets out
+
+    def test_the_keeper_goes_with_the_ball_and_stays_between_the_posts(self):
+        r = node(SETUP + """out.y = [120, 335, 550].map(y => { const s = start(pitch([40, 90, 987, 490]), 70), k = one(s.g, s.P, 70, 1, 0.04, 0.5, 'k'); let most = 0; for (let i = 0; i < 200; i++) { s.g.time += DT; s.b.x = 300; s.b.y = y; s.t.step(DT, [k], s.b, []); k.update(DT); most = Math.max(most, Math.abs(k.y - 335)); } return [Math.sign(Math.round((k.y - 335) / 10)), most <= 490 / 6 + 1]; });""")
+        self.assertEqual(r['y'], [[-1, True], [0, True], [1, True]])
+
+    def test_who_is_down_does_not_go_for_the_ball_and_a_fast_one_is_not_caught(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = [one(s.g, s.P, 70, 1, 0.04, 0.5, 'k'), one(s.g, s.P, 70, 1, 0.45, 0.5, 'a'), one(s.g, s.P, 70, 1, 0.3, 0.5, 'b')], me = one(s.g, s.P, 70, 1, 0.5, 0.6, 'me'); const run = (n, person) => { const x = q[2].x; for (let i = 0; i < n; i++) { s.g.time += DT; s.b.x = 533; s.b.y = 335; s.b.vx = s.b.vy = 0; s.t.step(DT, q, s.b, [], person); q.concat(person || []).forEach(a => a.update(DT)); } return q[2].x - x; }; s.t.step(0, q, s.b, []);
+          q[1].hurt({ dir: -1, push: 0, down: true }); out.other = run(30) > 40; q[2].place(336, 335, 1); me.hurt({ dir: 1, push: 0, down: true }); out.forHim = run(30, me) > 40;
+          const z = start(pitch([40, 90, 987, 490]), 70), a = one(z.g, z.P, 70, 1, 0.5, 0.5, 'a'); for (let i = 0; i < 20; i++) { z.g.time += DT; a.go(1, 0); a.update(DT); } const at = v => { z.b.x = a.x + 10; z.b.y = a.y; z.b.vx = v; z.b.vy = 0; return z.t.touch(a, z.b, []); }; out.caught = [at(0), at(900)];""")
+        self.assertEqual(r, {'other': True, 'forHim': True, 'caught': [True, False]})
+
+    def test_who_strikes_as_he_turns_faces_the_way_he_strikes(self):
+        r = node(SETUP + """const g = world(M), a = one(g, pitch([40, 90, 987, 490]), 70, 1, 0.5, 0.5, 'a'); for (let i = 0; i < 20; i++) { g.time += DT; a.go(1, 0, true); a.update(DT); } g.time += DT; a.go(-1, 0, true); a.act('kick'); a.update(DT); out.way = [a.state, a.dir.x, a.face];""")
+        self.assertEqual(r['way'], ['strike', -1, -1])
+
     def test_two_at_the_same_distance_do_not_take_turns(self):
         r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = [one(s.g, s.P, 70, 1, 0.04, 0.5, 'k'), one(s.g, s.P, 70, 1, 0.3, 0.2, 'a'), one(s.g, s.P, 70, 1, 0.3, 0.8, 'b')]; let who = null, turns = 0; for (let i = 0; i < 60; i++) { s.g.time += DT; s.b.x = 533; s.b.y = 335 + (i % 10 < 5 ? 12 : -12); s.b.vx = s.b.vy = 0; const d = q.map(a => far(a, s.b)); s.t.step(DT, q, s.b, []); q.forEach(a => a.update(DT)); const w = d[1] - far(q[1], s.b) > d[2] - far(q[2], s.b) ? 1 : 2; if (i > 20) { if (who !== null && w !== who) turns++; who = w; } } out.turns = turns;""")
         self.assertEqual(r['turns'], 0)

@@ -112,8 +112,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "      to(a, line, Math.max(midY - half",
-     "new": "      if (false) to(a, line, Math.max(midY - half"
+     "old": "to(a, line, y, T * 0.08",
+     "new": "if (false) to(a, line, y, T * 0.08"
     }
    ],
    "targets": [
@@ -359,6 +359,57 @@
    ],
    "expect_failed": [
     "test_the_one_with_the_ball_loses_it_to_who_stays_beside_him"
+   ]
+  },
+  {
+   "id": "GT22",
+   "what": "the ball is taken off the keeper's foot",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "{ b.held = a; b.vx",
+     "new": "{ b.vx"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_nobody_walks_the_ball_through_the_keeper"
+   ],
+   "expect_failed": [
+    "test_nobody_walks_the_ball_through_the_keeper"
+   ]
+  },
+  {
+   "id": "GT23",
+   "what": "who turns while he runs is drawn walking for a moment",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "gait === 'run' && fast && slowFor < TURN",
+     "new": "false"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_their_motions_do_not_flicker"
+   ],
+   "expect_failed": [
+    "test_their_motions_do_not_flicker"
+   ]
+  },
+  {
+   "id": "GT24",
+   "what": "the option shoot does nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "P.w * C.shoot * m.bold",
+     "new": "P.w * 0.26 * m.bold"
+    }
+   ],
+   "targets": [
+    "tests/test_game_team.py::TheyPlayFootball::test_every_option_of_a_team_does_something"
+   ],
+   "expect_failed": [
+    "test_every_option_of_a_team_does_something"
    ]
   }
  ]
