@@ -42,6 +42,7 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
+    "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed",
     "test_the_page_fit_keeps_the_floor",
     "test_the_page_fit_says_how_far_over_the_floors_left_it"
    ]
@@ -258,6 +259,7 @@
     "tests/test_picture_short_side.py"
    ],
    "expect_failed": [
+    "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed",
     "test_the_page_fit_says_how_far_over_the_floors_left_it"
    ]
   },
