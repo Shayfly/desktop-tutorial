@@ -196,3 +196,25 @@ def test_a_transparent_wide_picture_stays_1k_under_the_2k_setting():
     provider.env = {'OMNI_GOOGLE_IMAGE_SIZE': '2K'}
     assert provider._size_for('16:9', None) == '2K'
     assert provider._size_for('16:9', 'transparent') == '1K'
+
+
+def test_every_site_picture_is_written_on_its_report_row_with_size_similarity_and_bytes():
+    from tests.test_site_art import Transport, engine, install, make_provider
+    from tests.test_site_art_items import run
+    eng = engine()
+    install(eng, lambda: make_provider(Transport()))
+    for rep in (eng.core.site_art, run().rep):      # the site roles, then the item pictures of the second pass
+        assert rep['images'] and all(set(row['picture']) == {'size', 'similarity', 'bytes'} for row in rep['images'])
+
+
+def test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed():
+    from types import SimpleNamespace
+    from omni_prod import a4
+    from omni_prod.generated_images import GeneratedImage
+    data = png((1376, 768), noise=True)
+    light = W.rendition(data, 'image/png', min_short=W.MIN_SHORT_SIDE)
+    images = [GeneratedImage(index=i, requirement_id='r', purpose='hero', mime=light['mime'], width=light['width'],
+                             height=light['height'], sha256='0' * 64, alt='x', data=light['data'],
+                             source=(data, 'image/png'), rendition=W.record(light)) for i in range(1, 2 + 1_500_000 // light['bytes'] + 1)]
+    out = a4._fit_page(SimpleNamespace(), [], images)
+    assert not out['fits'] and f'The page is {out["over_bytes"] / 1000:,.0f} KB over' in out['warning']

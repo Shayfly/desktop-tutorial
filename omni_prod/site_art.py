@@ -509,9 +509,11 @@ _LAST = threading.local()          # what checked() last said about a picture un
 
 
 def _checked_noted(note: dict, data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
-    """checked(), with a picture under 780 or under similarity 0.98 written on its row of the build's report."""
-    _LAST.below = None
+    """checked(), with the picture's final size, similarity and bytes written on its row of the build's report (`below_target`
+    repeats them when it is under 780 or under similarity 0.98)."""
+    _LAST.below = _LAST.picture = None
     out = checked(data, mime, role=role, place=place)
+    note['picture'] = _LAST.picture
     if _LAST.below:
         note['below_target'] = _LAST.below
     return out
@@ -548,11 +550,12 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
     why = check_image('background', r['data'], r['mime'])
     if why:
         raise SiteArtError(f'{role} failed check_image: {why}')
+    _LAST.picture = {'size': [r['width'], r['height']], 'similarity': r['similarity'], 'bytes': r['bytes']}
     under = floor and min(r['width'], r['height']) < min(floor, *r['original_size'])
     if floor and (under or r['similarity'] < r['threshold']):     # named in the build's report
         _LOG.warning('SITE_ART_BELOW_TARGET role=%s size=%sx%s similarity=%s bytes=%s', role, r['width'], r['height'],
                      r['similarity'], r['bytes'])
-        _LAST.below = {'size': [r['width'], r['height']], 'similarity': r['similarity'], 'bytes': r['bytes']}
+        _LAST.below = dict(_LAST.picture)
     return r['data'], r['mime'], r['width'], r['height']
 
 

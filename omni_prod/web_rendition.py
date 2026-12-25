@@ -506,7 +506,7 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
         r = rendition(data, mime, place=place, max_bytes=max_bytes, keep_mime=img.mime, search=search,
                       label=f'{img.marker} ({why})',
                       min_short=img.rendition.get('min_short', 0))
-        if r['min_short'] and r['bytes'] >= len(img.data):
+        if r['min_short'] and (r['bytes'] >= len(img.data) or r['similarity'] < r['threshold']):
             return                  # nothing lighter holds both floors: the picture stays as it is
         img.refit(r)
         done.append({'marker': img.marker, 'why': why, 'place': place, 'bytes_before': before[img.marker],
@@ -518,16 +518,17 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
         if place is not None and PLACE_SIDE[place] < PLACE_SIDE[made_for(img)]:
             redo(img, place, BUDGET_BYTES, f'made for {made_for(img)}, shown as {place}', True)
     total = sum(len(img.data) for img in images)
+    held = 0                        # pictures with a floor that stayed over their share
     if total > budget:
         for img in images:
             share = max(1, budget * len(img.data) // total)
             redo(img, made_for(img), share, f'page over {budget:,} bytes: its share is {share:,}', False)
+            held += bool((getattr(img, 'rendition', None) or {}).get('min_short')) and len(img.data) > share
     after = sum(len(img.data) for img in images)
     out = {'budget': budget, 'bytes_before': sum(before.values()), 'bytes_after': after, 'fits': after <= budget,
            'images': done}
-    floored = sum(1 for img in images if (getattr(img, 'rendition', None) or {}).get('min_short'))
-    if floored and after > budget:     # the page is heavier so that no picture goes under its floors: said
-        out.update(over_bytes=after - budget, held_at_floor=floored)
+    if held and after > budget:     # the page is heavier, and pictures could not go to their share without crossing a floor
+        out.update(over_bytes=after - budget, held_at_floor=held)
     _LOG.log(logging.INFO if out['fits'] else logging.WARNING, 'IMAGE_PAGE_FIT budget=%s bytes_before=%s '
              'bytes_after=%s fits=%s remade=%s', budget, out['bytes_before'], after, out['fits'], len(done))
     return out

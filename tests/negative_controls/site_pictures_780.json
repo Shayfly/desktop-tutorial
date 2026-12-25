@@ -250,7 +250,7 @@
    "mutations": [
     {
      "file": "omni_prod/web_rendition.py",
-     "old": "        out.update(over_bytes=after - budget, held_at_floor=floored)\n",
+     "old": "        out.update(over_bytes=after - budget, held_at_floor=held)\n",
      "new": "        pass\n"
     }
    ],
@@ -294,6 +294,40 @@
    "expect_failed": [
     "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
     "test_site_art_still_holds_its_byte_bound"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a site picture row no longer carries its size, similarity and bytes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    note['picture'] = _LAST.picture\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_every_site_picture_is_written_on_its_report_row_with_size_similarity_and_bytes"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the build warning no longer says the excess",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "    if out['warning'] and out.get('held_at_floor'):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed"
    ]
   }
  ]
