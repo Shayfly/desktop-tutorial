@@ -1,0 +1,95 @@
+{
+ "pr": "game-video-all-states",
+ "sha256": [
+  "tests/test_game_video_states.py"
+ ],
+ "controls": [
+  {
+   "id": "VS1",
+   "what": "the rival has no video of standing still",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    'enemy': ('idle', 'walk', 'attack', 'hit'),",
+     "new": "    'enemy': ('walk', 'attack', 'hit'),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_states.py::test_the_rival_the_boss_and_a_non_player_character_have_a_video_of_standing_still"
+   ],
+   "expect_failed": [
+    "test_the_rival_the_boss_and_a_non_player_character_have_a_video_of_standing_still"
+   ]
+  },
+  {
+   "id": "VS2",
+   "what": "the new clips are bought among the old ones, so a short room drops a clip the game had",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    jobs.sort(key=later)          # a stable sort",
+     "new": "    pass          # a stable sort"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_states.py::test_when_the_room_ends_it_is_the_new_clips_that_are_left_out",
+    "tests/test_game_video_states.py::test_the_clips_a_game_cannot_do_without_are_all_bought_before_the_new_ones"
+   ],
+   "expect_failed": [
+    "test_when_the_room_ends_it_is_the_new_clips_that_are_left_out",
+    "test_the_clips_a_game_cannot_do_without_are_all_bought_before_the_new_ones"
+   ]
+  },
+  {
+   "id": "VS3",
+   "what": "the clips are not asked to keep the hand and the four legs",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "and drawing style. {STEADY} The character",
+     "new": "and drawing style. The character"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_states.py::test_every_character_clip_is_asked_to_keep_the_hand_and_the_four_legs"
+   ],
+   "expect_failed": [
+    "test_every_character_clip_is_asked_to_keep_the_hand_and_the_four_legs"
+   ]
+  },
+  {
+   "id": "VS4",
+   "what": "a non-player character of a fighting game stays a still picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if genre in R.GENRES and kind != 'npc':",
+     "new": "    if genre in R.GENRES:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_states.py::test_in_a_fighting_game_a_non_player_character_moves_too_and_is_bought_after_the_fighters_and_the_arenas"
+   ],
+   "expect_failed": [
+    "test_in_a_fighting_game_a_non_player_character_moves_too_and_is_bought_after_the_fighters_and_the_arenas"
+   ]
+  },
+  {
+   "id": "VS5",
+   "what": "in a fighting game a non-player character clip joins the rounds of the fighters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_roster.py",
+     "old": "    motions = [j for j in jobs if j[0] == 'motion' and not later(j)]\n",
+     "new": "    motions = [j for j in jobs if j[0] == 'motion']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_video_states.py::test_in_a_fighting_game_a_non_player_character_moves_too_and_is_bought_after_the_fighters_and_the_arenas"
+   ],
+   "expect_failed": [
+    "test_in_a_fighting_game_a_non_player_character_moves_too_and_is_bought_after_the_fighters_and_the_arenas"
+   ]
+  }
+ ]
+}

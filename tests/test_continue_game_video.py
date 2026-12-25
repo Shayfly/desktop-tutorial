@@ -179,6 +179,7 @@ def test_a_game_made_without_video_is_given_none(game):
     second = game.state('second')
     fixed = game.repair(second, files)
     assert game.paid() == 0 and not videos(fixed) and second.art_plan.video is None
+    assert second.video_off_by_version and 'made without video' in B._art_warning(second)          # and the build says so
 
 
 def test_a_priced_row_keeps_its_key_whatever_prefixes_a_continued_build_wraps():

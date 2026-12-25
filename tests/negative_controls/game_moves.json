@@ -4,7 +4,7 @@
   "tests/test_game_moves.py"
  ],
  "controls": [
-  {"id": "HM1", "what": "a person gets only the motions of their kind", "mutations": [{"file": "omni_prod/game_moves.py", "old": "    if not (rec or {}).get('human') or kind == 'pose':", "new": "    if True:"}],
+  {"id": "HM1", "what": "a person gets only the motions of their kind", "mutations": [{"file": "omni_prod/game_moves.py", "old": "    if not (rec or {}).get('human'):\n        return ALIVE", "new": "    if True:\n        return ALIVE"}],
    "targets": ["tests/test_game_moves.py::test_every_person_gets_the_base_set_a_teammate_too_and_the_keeper_their_own_move"], "expect_failed": ["test_every_person_gets_the_base_set_a_teammate_too_and_the_keeper_their_own_move"]},
   {"id": "HM2", "what": "clips are bought one whole character at a time, so the money can end before another walks", "mutations": [{"file": "omni_prod/game_motion.py", "old": "        jobs.sort(key=lambda j: MV.rank(j[3]))", "new": "        pass"}],
    "targets": ["tests/test_game_moves.py::test_everybody_stands_walks_and_runs_before_anybody_punches"], "expect_failed": ["test_everybody_stands_walks_and_runs_before_anybody_punches"]},

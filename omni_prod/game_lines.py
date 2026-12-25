@@ -91,6 +91,8 @@ def video_outcome(art, backgrounds=()) -> dict | None:
         clip = f'{role} {what}'
         if (role, what) in why:
             reason, asked = why[(role, what)]
+        elif (role, None) in why:          # the whole role had no picture to start from
+            reason, asked = why[(role, None)]
         elif (role, what) in left:
             reason, asked = left[(role, what)], False
         else:
@@ -117,6 +119,28 @@ def video_live_line(outcome, lang: str) -> str:
     return VIDEO_LIVE[lang].format(received=outcome['received'], planned=outcome['planned'], failed=len(outcome['failed']), not_asked=len(outcome['not_asked']))
 
 
-def customer_lines(art, *, lang: str, backgrounds=(), code: str = '') -> list:
+def unanimated(art) -> list:
+    """'role (kind)' of every pictured sprite that no video was planned for because of its kind, when NOT ONE character of the game has a planned video; [] otherwise."""
+    video = art.report.get('video')
+    if not video:
+        return []
+    genre = video.get('genre') or ('fight' if art.roster else 'action')
+    kinds = {r['role']: r.get('kind') for r in art.report.get('roles') or ()} | ({'hero': 'hero'} if art.hero else {})
+    pictured = sorted(R.pictured(art))
+    if not pictured or any(MV.wanted(art.report, role, kinds.get(role), genre) for role in pictured):
+        return []
+    return [f'{role} ({kinds.get(role) or "no kind"})' for role in pictured]
+
+
+def no_kind(art) -> list:
+    """The pictured sprites with no kind on the report: no video is planned for them."""
+    if not art.report.get('video'):
+        return []
+    kinds = {r['role'] for r in art.report.get('roles') or () if r.get('kind')} | ({'hero'} if art.hero else set())
+    return sorted(set(R.pictured(art)) - kinds)
+
+
+def customer_lines(art, *, lang: str, backgrounds=(), code: str = '', video_off: bool = False) -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
-    return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)
+    still = [LINES[lang]['no_videos']] if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []
+    return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds) + still

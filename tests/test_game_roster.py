@@ -119,7 +119,7 @@ def test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number():
 def test_an_opponent_and_a_boss_get_exactly_the_players_set_and_other_games_keep_theirs():
     assert {GM.motions_for(k, 'fight') for k in ('hero', 'enemy', 'boss')} == {R.fight_motions()} and GM.motions_for('obstacle', 'fight') == ()
     for genre in ('action', 'sport'):
-        assert {k: GM.motions_for(k, genre) for k in ('hero', 'enemy', 'boss')} == GM.MOTIONS
+        assert {k: GM.motions_for(k, genre) for k in ('hero', 'enemy', 'boss', 'npc')} == GM.MOTIONS
 
 
 # ---- the whole game inside the money, the room and the time -------------------------------------------------------------------------------------------------

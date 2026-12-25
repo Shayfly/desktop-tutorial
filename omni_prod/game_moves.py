@@ -31,7 +31,7 @@ DESCRIBE = {
 
 
 def parse_characters(raw) -> dict:
-    """{role: {'human': bool, 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
+    """{role: {'human': bool, 'alive': True (not a person, moves its own body), 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
     out: dict = {}
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict) or not isinstance(item.get('role'), str) or not isinstance(item.get('human'), bool):
@@ -49,7 +49,8 @@ def parse_characters(raw) -> dict:
             else:
                 named.add(name)
                 moves.append({'name': name, 'what': ' '.join(what.split())})
-        out[item['role']] = {'human': item['human'], 'moves': moves, **({'refused': refused[:8]} if refused else {})}
+        alive = not item['human'] and item.get('alive') is True
+        out[item['role']] = {'human': item['human'], **({'alive': True} if alive else {}), 'moves': moves, **({'refused': refused[:8]} if refused else {})}
     return out
 
 
@@ -62,14 +63,20 @@ def is_person(report: dict, role: str) -> bool:
     return bool((record(report, role) or {}).get('human'))
 
 
+def is_alive(report: dict, role: str) -> bool:
+    return bool((record(report, role) or {}).get('alive'))
+
+
 def wanted(report: dict, role: str, kind, genre: str) -> tuple:
     """Every motion this character is to have. Not a person: what its kind always had. A person: BASE, what its kind had besides (a fighter's special, a boss's special, the hero's win) and its moves.
     A person's "attack" is the punch: it is not bought twice."""
-    from .game_motion import motions_for
+    from .game_motion import ALIVE, MOTIONS, motions_for
     old = motions_for(kind, genre)
     rec = record(report, role)
-    if not (rec or {}).get('human') or kind == 'pose':
+    if kind == 'pose':
         return old
+    if not (rec or {}).get('human'):
+        return ALIVE if (rec or {}).get('alive') and kind not in MOTIONS else old
     more = tuple(m for m in old if m not in BASE and m != 'attack')
     return BASE + more + tuple(MOVE_PREFIX + m['name'] for m in rec['moves'])
 

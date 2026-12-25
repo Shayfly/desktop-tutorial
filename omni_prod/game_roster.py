@@ -306,19 +306,19 @@ def picture_look(look: str) -> str:
 
 
 # ---- what is bought ----------------------------------------------------------------------------------------------------------------------------------------
-def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid) -> tuple:
+def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid, later=lambda j: False) -> tuple:
     """(jobs in the order they are asked, jobs left out as [(job, reason)], characters used). `jobs`: ('motion', role, kind, motion) and ('live', n, 'stage', moving), without the ones already made.
-    The groups: the seven core rounds, then the arenas one by one, then the three more rounds. A round is one motion for every fighter that still misses it and is taken WHOLE or not at all; after
+    The groups: the seven core rounds, then the arenas one by one, then the three more rounds, then the clips `later` names, one by one. A round is one motion for every fighter that still misses it and is taken WHOLE or not at all; after
     a round that does not fit no later round is taken, so no fighter is ahead of another. `room`: characters left in the repository, `chars(job)` the most a job may take of them. `money`: what is
     left under the build's cap (None: not known here, the journal's own cap still holds), `usd(job)` its price (None: unknown), `paid(job)`: bought by an earlier attempt of this build, costs nothing now."""
-    motions = [j for j in jobs if j[0] == 'motion']
+    motions = [j for j in jobs if j[0] == 'motion' and not later(j)]
     order = {m: i for i, m in enumerate(PRIORITY)}          # without a declared person this is CORE then MORE, as ever
     by_motion: dict = {}
     for j in sorted(motions, key=lambda j: (order.get(j[3], len(order)), j[3], _order(j[1]))):
         by_motion.setdefault(j[3], []).append(j)
     rounds = list(by_motion.values())
     first = (*CORE, 'run')
-    groups = [('round', g) for g in rounds if g[0][3] in first] + [('arena', [j]) for j in jobs if j[0] == 'live'] + [('round', g) for g in rounds if g[0][3] not in first]
+    groups = [('round', g) for g in rounds if g[0][3] in first] + [('arena', [j]) for j in jobs if j[0] == 'live'] + [('round', g) for g in rounds if g[0][3] not in first] + [('later', [j]) for j in jobs if later(j)]
     kept, left, used, closed = [], [], 0, None
     for what, group in groups:
         size = sum(chars(j) for j in group)

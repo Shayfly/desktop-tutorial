@@ -31,7 +31,7 @@ from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
-from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
+from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
@@ -102,6 +102,7 @@ class FreeState(GameState):
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.fight_said = False              # a refused answer of the model said that this is a fighting game with a roster (_read_fight)
         self.fight_denied = False            # the last answer was refused and said that this is NOT a fighting game with a roster (_read_fight)
+        self.video_off_by_version = False    # this account buys videos, and the version being continued was made without any: none is added (restore_state)
         self.characters = {}         # which sprites are people and their own moves (game_moves.parse_characters), from the model's accepted answers
         self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
@@ -624,6 +625,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
         state.art_plan = None
     elif getattr(state.art_plan, 'video', None) is not None and 'video' not in report:
         state.art_plan = replace(state.art_plan, video=None)
+        state.video_off_by_version = True
     if refused:
         state.rejections, state.rejection = 1, check_code(code, limits_for(state.owner)[0]) or ['the answer that carried this code was not in the required shape']
 
@@ -815,6 +817,12 @@ def _art_warning(state) -> str:
     if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
         notes.append(R.sentence(art))
     notes += MV.gaps(art, getattr(state, 'code', '') or '')[:12]
+    if stills := unanimated(art):
+        notes.append('no video was asked for any character: none is of a kind that gets one (' + ', '.join(stills[:12]) + ')')
+    elif lost := no_kind(art):
+        notes += [f'{role} has a picture and no kind: no video was asked for it' for role in lost[:12]]
+    if getattr(state, 'video_off_by_version', False):
+        notes.append('this version was made without video and continuing it adds none: nothing in it moves by video')
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
     return text
@@ -892,7 +900,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None else []
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence

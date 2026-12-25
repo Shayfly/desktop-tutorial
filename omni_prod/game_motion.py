@@ -603,9 +603,14 @@ def make_live_background(mp4: bytes, *, stage: int) -> LiveBackground:
 # ---- what is asked of the provider -----------------------------------------------------------------------------------------------------------------------
 MOTIONS = {
     'hero': ('idle', 'walk', 'strike-a', 'strike-b', 'jump', 'hit', 'win'),
-    'enemy': ('walk', 'attack', 'hit'),
-    'boss': ('walk', 'attack', 'special', 'hit', 'fall'),
+    'enemy': ('idle', 'walk', 'attack', 'hit'),
+    'boss': ('idle', 'walk', 'attack', 'special', 'hit', 'fall'),
+    'npc': ('idle', 'walk'),
 }
+# The clips a game can do without when the character is not declared a person, bought after every other clip (the backgrounds too): until the owner asked for everything in video (2026-12-23) these
+# characters showed their still picture in these states, so when the room, the money or the time ends it is these that are missing.
+LATER = frozenset({('enemy', 'idle'), ('boss', 'idle'), ('npc', 'walk'), ('npc', 'idle')})
+ALIVE = ('idle', 'walk')                              # a sprite that is no character (an obstacle, a prop) and moves its own body (game_moves: "alive"): a creature, an animal, a vehicle
 LOOPING = frozenset({'idle', 'walk', 'run'})                 # the others play once and stop on their last frame
 IN_PLACE = frozenset({'idle', 'walk', 'run', 'hit', 'win', 'block', 'crouch'})   # the body stays on one middle; a strike, a jump and a fall are allowed to travel in the frame
 SPORT = ('football', 'soccer', 'basketball', 'tennis', 'baseball', 'volleyball', 'rugby', 'hockey', 'כדורגל', 'כדורסל', 'טניס', 'בייסבול', 'כדורעף', 'רוגבי', 'הוקי')
@@ -652,10 +657,15 @@ def _cartoon_line(cartoon_only: bool) -> str:
     return '\n' + CARTOON_ONLY if cartoon_only else ''
 
 
+# The owner 2026-12-23, from a game he played: the hero's staff vanished while walking, and a four-legged creature has to walk as one.
+STEADY = ('Whatever the character holds stays in the same hand in every frame: it never disappears, never appears and never changes hands. '
+          'A four-legged creature stays on all four legs and walks on four legs, never upright.')
+
+
 def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '', what: str | None = None) -> str:
     what = what or (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
-            f'and drawing style. The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
+            f'and drawing style. {STEADY} The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
             'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.' + (' ' + keep if keep else '') + _cartoon_line(cartoon_only))
 
@@ -713,7 +723,7 @@ OPEN = 'open'                        # in a row of motions_failed / live_failed:
 
 def motions_for(kind, genre: str) -> tuple:
     """The motions of a character of this kind: MOTIONS, or the genre's own row in game_roster.GENRES (a fighting game: one set for every fighter, whoever plays it)."""
-    if genre in R.GENRES:
+    if genre in R.GENRES and kind != 'npc':                 # a non-player character is no fighter: its own two motions, in every genre
         return R.fight_motions() if kind in R.GENRES[genre]['kinds'] else ()
     return MOTIONS.get(kind or '', ())
 
@@ -723,7 +733,7 @@ def worst_case_chars(motions: int, loops: int) -> int:
     return motions * -(-STRIP_MAX_BYTES * 4 // 3) + loops * -(-BG_MAX_BYTES * 4 // 3)
 
 
-KIND_RANK = {'hero': 0, 'enemy': 1, 'boss': 2}
+KIND_RANK = {'hero': 0, 'enemy': 1, 'boss': 2, 'npc': 3}
 MOTION_RANK = {m: i for i, m in enumerate(('walk', 'idle', 'strike-a', 'hit', 'strike-b', 'jump', 'win', 'attack', 'special', 'fall'))}      # a game with nobody declared a person (game_moves.PRIORITY for one with)
 REPAIR_PICTURES = 5                  # pictures a repair round may still add (measured by the review of #905: 5 new drawings take 8,389,669 characters of a game with 23 clips): their room is kept
 MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap of one carried picture (not imported: that module needs the image libraries at import)
@@ -826,6 +836,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     for n, moving in enumerate(backgrounds or []):
         if moving and n < len(art.stages):
             jobs.append(('live', n, 'stage', moving))
+    fighters = R.GENRES[genre]['kinds'] if genre in R.GENRES else ()          # a fighter's standing is the first round of the fight, whoever plays them
+    later = lambda j: j[0] == 'motion' and j[2] not in fighters and not MV.is_person(rep, j[1]) and ((j[2], j[3]) in LATER or (j[2] not in MOTIONS and MV.is_alive(rep, j[1])))          # noqa: E731
+    jobs.sort(key=later)          # a stable sort: the order above stands, and these go to the end
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     if collect_only is not None:
         jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
@@ -837,7 +850,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     reasons = {}
     if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
         price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
-        jobs, dropped, used = R.plan(jobs, room=room, chars=lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))), money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]],
+        jobs, dropped, used = R.plan(jobs, room=room, chars=lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))), money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later,
                                      paid=lambda j: R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop')))
         left_out, reasons = [j for j, _why in dropped], {j: why for j, why in dropped}
     else:
@@ -862,7 +875,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if callable(before_asking) and collect_only is None:
         before_asking()
     english = art.english or 'a 2D game'
-    capped = {'cap': None}
+    capped = {'motion': None, 'live': None}          # why the money ran out: for character clips (the cheapest, so for everything) or for the loops alone
     lock = threading.Lock()
     floor = min(CLIP_START_S, budget_s / 10)
     allowed = budget_s - art.video_seconds
@@ -914,8 +927,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def one(job):
         what, key, kind, extra = job
         clip = None
-        if capped['cap']:
-            return job, 'skipped', capped['cap'], None
+        broke = capped['motion'] or (capped['live'] if what == 'live' else None)
+        if broke and not R.is_paid(studio, _role_name(key, extra) if what == 'motion' else _role_name('stage', key, 'loop')):
+            return job, 'skipped', broke, None
         try:
             if what == 'motion':
                 role, motion = key, extra
@@ -943,8 +957,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except ProviderError as exc:
             if exc.code == 'cap':
                 with lock:
-                    capped['cap'] = f'{exc.code}: {exc.reason}'
-            return job, {'cap': 'cap', 'held': 'skipped', 'rate_limited': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
+                    capped[what] = f'{exc.code}: {exc.reason}'
+            return job, {'cap': 'cap', 'held': 'skipped', 'rate_limited': 'skipped', 'spend_disabled': 'skipped', 'no_price': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
@@ -1155,10 +1169,11 @@ def model_note() -> dict:
                            'kick, jump, crouch, hit, fall, get-up. Decide from the role the character has in the customer_request what else it must do and add "moves": [{"name": "dive", "what": '
                            f'"dives to the side with both hands to stop a ball"}}], at most {MV.MAX_MOVES} per character, only what the game really plays (name: one lowercase word, not one of the base names; '
                            f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters). Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
-                           'or another look is another sprite.'),
+                           'or another look is another sprite. To a sprite that is not a person but moves its own body (an animal, a creature, a vehicle; not an object that only slides, falls or spins) add '
+                           '"alive": true: it gets idle and walk videos.'),
             'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face, id}, fallback). state of a person: '
                     '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero also "win", a boss "special". Not a person: hero '
-                    '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "walk" | "attack" | "hit"; boss "walk" | "attack" | "special" | "hit" | "fall". '
+                    '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "idle" | "walk" | "attack" | "hit"; boss "idle" | "walk" | "attack" | "special" | "hit" | "fall"; npc "idle" | "walk"; a sprite marked "alive" "idle" | "walk". '
                     'Pass the state the GAME is in: "walk" or "run" WHENEVER the character moves over the ground (never move it in "idle"), and for every button the player presses the motion that '
                     'shows it. When one sprite is drawn for several players give each its own id in the options ({id: 3}). A motion with no video shows the standing picture. A character with motions '
                     'is drawn by its frames only: no sx, sy, rot or bob on it. g.motionInfo(role, state) says how long a motion is and, for a strike, when it lands ({seconds, hit, hitAt}: the '

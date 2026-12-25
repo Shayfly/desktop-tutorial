@@ -1,0 +1,31 @@
+{
+  "pr": "video-missing-clips",
+  "controls": [
+    {"id": "VM1", "what": "a rival, a boss and a non-player character stand as still pictures again", "mutations": [{"file": "omni_prod/game_motion.py", "old": "    'npc': ('idle', 'walk'),\n}\n", "new": "}\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_rival_a_boss_and_a_non_player_character_stand_in_video_bought_after_every_other_clip"], "expect_failed": ["test_a_rival_a_boss_and_a_non_player_character_stand_in_video_bought_after_every_other_clip"]},
+    {"id": "VM2", "what": "the new clips are bought before the ones a game had", "mutations": [{"file": "omni_prod/game_motion.py", "old": "    jobs.sort(key=later)          # a stable sort", "new": "    pass          # a stable sort"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_rival_a_boss_and_a_non_player_character_stand_in_video_bought_after_every_other_clip"], "expect_failed": ["test_a_rival_a_boss_and_a_non_player_character_stand_in_video_bought_after_every_other_clip"]},
+    {"id": "VM3", "what": "a fighting game buys its non-player character among the fighters' rounds", "mutations": [{"file": "omni_prod/game_roster.py", "old": "    motions = [j for j in jobs if j[0] == 'motion' and not later(j)]\n", "new": "    motions = [j for j in jobs if j[0] == 'motion']\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_fighting_game_buys_its_non_player_character_after_the_fighters_and_the_arenas"], "expect_failed": ["test_a_fighting_game_buys_its_non_player_character_after_the_fighters_and_the_arenas"]},
+    {"id": "VM4", "what": "a creature that is no character gets no video", "mutations": [{"file": "omni_prod/game_moves.py", "old": "return ALIVE if (rec or {}).get('alive') and kind not in MOTIONS else old", "new": "return old"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_creature_that_is_an_obstacle_stands_and_walks_and_a_rock_does_not"], "expect_failed": ["test_a_creature_that_is_an_obstacle_stands_and_walks_and_a_rock_does_not"]},
+    {"id": "VM5", "what": "a loop that does not fit the cap stops the cheaper character clips", "mutations": [{"file": "omni_prod/game_motion.py", "old": "        broke = capped['motion'] or (capped['live'] if what == 'live' else None)\n", "new": "        broke = capped['motion'] or capped['live']\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_loop_that_does_not_fit_the_cap_does_not_take_the_cheaper_clips_after_it"], "expect_failed": ["test_a_loop_that_does_not_fit_the_cap_does_not_take_the_cheaper_clips_after_it"]},
+    {"id": "VM6", "what": "a clip that is already paid is dropped when the cap is spent", "mutations": [{"file": "omni_prod/game_motion.py", "old": "        if broke and not R.is_paid(studio, _role_name(key, extra) if what == 'motion' else _role_name('stage', key, 'loop')):\n", "new": "        if broke:\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_clip_that_is_already_paid_is_received_after_the_cap"], "expect_failed": ["test_a_clip_that_is_already_paid_is_received_after_the_cap"]},
+    {"id": "VM7", "what": "a clip refused because spending was off is closed for good", "mutations": [{"file": "omni_prod/game_motion.py", "old": "'spend_disabled': 'skipped', 'no_price': 'skipped',", "new": ""}],
+     "targets": ["tests/test_game_video_missing.py::test_a_clip_refused_before_anything_was_sent_is_asked_again_later"], "expect_failed": ["test_a_clip_refused_before_anything_was_sent_is_asked_again_later"]},
+    {"id": "VM8", "what": "a game in which nothing can move says nothing in the technical line", "mutations": [{"file": "omni_prod/game_free/builder.py", "old": "    if stills := unanimated(art):\n", "new": "    if stills := []:\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_game_in_which_nothing_can_move_says_so"], "expect_failed": ["test_a_game_in_which_nothing_can_move_says_so"]},
+    {"id": "VM9", "what": "a game in which nothing can move says nothing to the customer", "mutations": [{"file": "omni_prod/game_lines.py", "old": "if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []", "new": "if video_off else []"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_game_in_which_nothing_can_move_says_so"], "expect_failed": ["test_a_game_in_which_nothing_can_move_says_so"]},
+    {"id": "VM10", "what": "a picture with no kind is silently left still", "mutations": [{"file": "omni_prod/game_lines.py", "old": "    return sorted(set(R.pictured(art)) - kinds)\n", "new": "    return []\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_picture_with_no_kind_is_not_silently_left_still"], "expect_failed": ["test_a_picture_with_no_kind_is_not_silently_left_still"]},
+    {"id": "VM11", "what": "the reason of a photo hero with no figure is lost", "mutations": [{"file": "omni_prod/game_lines.py", "old": "        elif (role, None) in why:", "new": "        elif False:"}],
+     "targets": ["tests/test_game_video_missing.py::test_a_hero_of_a_photo_with_no_clean_figure_says_that_reason"], "expect_failed": ["test_a_hero_of_a_photo_with_no_clean_figure_says_that_reason"]},
+    {"id": "VM12", "what": "a continued game without video says nothing", "mutations": [{"file": "omni_prod/game_free/builder.py", "old": "    if getattr(state, 'video_off_by_version', False):\n", "new": "    if False:\n"}],
+     "targets": ["tests/test_game_video_missing.py::test_continuing_a_game_made_without_video_says_that_it_has_none"], "expect_failed": ["test_continuing_a_game_made_without_video_says_that_it_has_none"]},
+    {"id": "VM13", "what": "continuing a game made without video does not record that it has none", "mutations": [{"file": "omni_prod/game_free/builder.py", "old": "        state.video_off_by_version = True\n", "new": "        pass\n"}],
+     "targets": ["tests/test_continue_game_video.py::test_a_game_made_without_video_is_given_none"], "expect_failed": ["test_a_game_made_without_video_is_given_none"]}
+  ]
+}

@@ -58,7 +58,7 @@ def _quick(data, *, role, motion, loop, **kw):
 def test_every_person_gets_the_base_set_a_teammate_too_and_the_keeper_their_own_move(google):
     art = football()
     assert set(art.motions['striker']) == BASE | {'win'} and set(art.motions['keeper']) == BASE | {'move-dive'}
-    assert set(art.motions.get('dog', {})) == set()          # not a person, an npc: no video, as before
+    assert set(art.motions.get('dog', {})) == {'idle', 'walk'}          # not a person, an npc: it stands and walks in video
     prompts = {c['role']: c['prompt'] for c in google.calls}
     assert 'punch with the right fist' in prompts['striker-strike-a'] and 'kicks with a full swing' in prompts['striker-strike-b'] and 'throws or hits the ball' not in ''.join(prompts.values())
     assert 'dives to the side' in prompts['keeper-move-dive']
@@ -93,8 +93,10 @@ def test_a_person_without_walk_and_a_button_with_nothing_to_show_are_said(google
 
 def test_a_character_nobody_declared_is_said_and_its_list_is_the_old_one(google):
     art = football(sprites=[{'role': 'mate', 'kind': 'npc'}, {'role': 'pilot', 'kind': 'hero'}])
-    assert set(art.motions['pilot']) == set(GM.MOTIONS['hero']) and 'mate' not in art.motions
+    assert set(art.motions['pilot']) == set(GM.MOTIONS['hero']) and set(art.motions['mate']) == {'idle', 'walk'}
+    art.motions['mate'].pop('walk')
     assert any(x.startswith('mate has no walk video and was not declared') for x in MV.gaps(art, ''))
+    art.motions['mate']['walk'] = {}
     assert LI.videos(art, 'en', []) == []          # nothing that was to be asked is missing
 
 
