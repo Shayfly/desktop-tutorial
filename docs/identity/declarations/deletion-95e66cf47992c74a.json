@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/vertical_palettes.py",
+ "deleted_sha256": "dfca6c58fbfe9dfe534f96f1b280dfeca7ca010892dab2cd28c22345d0accd75",
+ "reason": "PR #1007 (near families, after its review): nearest_category's 'near word first, construct form after' lines are replaced by one rule, the first in the brief decides (at the same place the longer wins), and construct_category's search moves to _construct_hit, which keeps the place; nothing is loosened (PN6, PC1, PC8, NC2).",
+ "pr": "1007",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

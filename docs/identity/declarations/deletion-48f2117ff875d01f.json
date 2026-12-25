@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/vertical_palettes.json",
+ "deleted_sha256": "a4e8ae0bf255b00bad76567e5f2a6491d0880a146a41b14d15325757a6ede8ff",
+ "reason": "PR #1007 (near families, after its review): the near table lines are each replaced by the same list with words added for pizzeria and ice-cream spellings, wine bars and pubs, bridal salons, nurseries, pet shops, optics shops, doulas, lactation and sleep advisers, laundries; no word of main is removed; the 'pub', bare 'אופטיקה', 'כלות', mortgage and couriers words of the first push were dropped after the review (tests/test_palette_near_families.py, PN1-PN9).",
+ "pr": "1007",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
