@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_pair_range_live.py",
+ "deleted_sha256": "78c3482b24dc973f75192a5114a06364f0416a1feab51945bb11bad7d17208fb",
+ "reason": "the two raise lines and the import line are replaced: the same error is raised, now after three more requests when the server was busy (429, 5xx) or the connection failed; no assertion is removed",
+ "pr": "font-range-503",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
