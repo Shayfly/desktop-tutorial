@@ -540,8 +540,10 @@ class ProductArchitect:
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)
+        from .business_kit import files_in_product                # E07 stage 5: the same requirements unless OMNI_BUSINESS_KIT is on
+        infrastructure = files_in_product(infrastructure, {"prompt": clean, "user_roles": roles, "defaults": role_defaults})
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
-        profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
+        profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" and r.kind != "object_storage" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,

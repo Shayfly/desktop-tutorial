@@ -1,10 +1,11 @@
 """A tested kit of users, organisations and permissions, placed in the business systems 148AI builds (E07 stage 3).
 
 OMNI_BUSINESS_KIT = off | on, default off; any other value raises. Off, a build is byte for byte what it was. On, in a
-build whose approved text asks for separate organisations or for staff permissions:
+build whose approved text asks for separate organisations, for staff permissions or for uploaded files:
   * the generator is told how to use the kit (one requirement in the spec), instead of writing sign-in again each time;
   * `business_kit.py` is put in the product after generation and after every repair, always these exact bytes;
   * a product that does not use it, or opens the database around it, fails its round with the reason;
+  * uploaded files are kept in the product's own folder, so a request for them needs no storage service (stage 5);
   * the behavioural acceptance signs in as a browser does. The kit's cookie is `Secure`, and the standard library's
     client does not send such a cookie to http://127.0.0.1, so a correct product would fail.
 
@@ -23,6 +24,7 @@ FLAG = 'OMNI_BUSINESS_KIT'
 FILE = 'business_kit.py'
 SOURCE = Path(__file__).with_name(FILE).read_text(encoding='utf-8')
 REQUIREMENT = 'BUSINESS-KIT'
+FILES = 'uploaded files in the folder of the generated app'
 ACCEPTANCE_PREFIX = 'business-kit:'
 PERMISSION_WORDS = ('permissions', 'user roles', 'role-based', 'access control', 'הרשאות', 'הרשאה', 'ניהול משתמשים',
                     'תפקידי משתמשים')
@@ -38,7 +40,10 @@ RULE = (
     '{password, new_password}; for an admin GET members, POST invitations {role} -> {invitation}, PATCH members/<id> {role}, '
     'DELETE members/<id>, GET activity?before=<n> -> {rows: [{n, at, email, action, what, record_id, fields}], before: <n or null>}, '
     'and GET activity.csv, the same as a file. Give the admin a screen of the activity log that reads /auth/activity, with a '
-    'link to the file and a button for older lines. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
+    'link to the file and a button for older lines. Files, when the product has them: POST files {name, data: <the file in base64>} -> 201 '
+    '{id, name, type, size}, then save the id in a `file` field of a record with store.create or store.update; the link to download is '
+    '/auth/files/<id>; DELETE files/<id> only before it is in a record. A picture is shown with <img src="/auth/files/<id>">. '
+    f'Taken: pdf, png, jpg, gif, webp, docx, xlsx, pptx, txt, csv. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
     'Record ids are strings; times are seconds since 1970. In web_saas_acceptance each persona signs up first, then logs in.')
 
 
@@ -77,6 +82,7 @@ def browser_sign_in(runner_source: str, script: str) -> tuple[str, str]:
 def applies(contract) -> tuple[bool, str]:
     """(does this build get the kit, the reason), from the approved contract only."""
     from ..product_architect import content_only_approved
+    from ..vocabulary import UPLOAD_WORDS
     from ..web_saas_acceptance import _has_any, _no_login
     from ..web_saas_tenant_isolation import organisations_required
     prompt = str((contract or {}).get('prompt') or '')
@@ -88,6 +94,8 @@ def applies(contract) -> tuple[bool, str]:
         return False, 'no sign-in was approved'
     if organisations_required(contract):
         return True, 'separate organisations'
+    if _has_any(prompt.casefold(), UPLOAD_WORDS):
+        return True, 'files that its users upload'
     return (True, 'permissions') if _has_any(prompt, PERMISSION_WORDS) else (False, 'neither organisations nor permissions')
 
 
@@ -130,6 +138,20 @@ def check(repository: dict, source: str = SOURCE) -> list[dict]:
         found.append({'code': 'KIT_NO_ACTIVITY_SCREEN', 'why': 'no page asks for /auth/activity: an admin needs a screen that '
                       'shows who did what and when, with a link to /auth/activity.csv'})
     return found
+
+
+def files_in_product(infrastructure: tuple, contract) -> tuple:
+    """The infrastructure of a new contract. In a product with the kit the uploaded files are in its own folder, beside its
+    database, so no storage service is needed."""
+    if not enabled() or not applies(contract)[0]:
+        return infrastructure
+    return tuple(replace(r, purpose=FILES, connection_mode='SELF_CONTAINED')
+                 if r.kind == 'object_storage' and r.connection_mode == 'PLATFORM_MANAGED' else r for r in infrastructure)
+
+
+def _holds_files(contract) -> bool:
+    return any(r.get('kind') == 'object_storage' and r.get('connection_mode') == 'SELF_CONTAINED'
+               for r in (contract or {}).get('infrastructure') or ())
 
 
 class _Placed:
@@ -189,7 +211,8 @@ class BusinessKitArchitect:
 
 def install(engine, *, contract, is_game: bool = False) -> str:
     """'flag_off' (nothing touched), 'not_applicable', or 'on'."""
-    if not enabled():
+    # A contract approved with its files inside the product is built that way: without the kit nothing would keep them.
+    if not enabled() and not _holds_files(contract):
         return 'flag_off'
     core = getattr(engine, 'core', engine)
     ok, why = (False, 'game') if is_game else applies(contract)

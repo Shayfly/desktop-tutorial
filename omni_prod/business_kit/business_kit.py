@@ -5,7 +5,7 @@ This file belongs to the owner of the product, like the rest of it. Use it from 
     from business_kit import Kit, Refused
     kit = Kit(os.path.join(os.environ["DATA_DIR"], "app.db"),
               tables={"customers": {"name": "text required", "phone": "text"},
-                      "orders": {"customer_id": "ref customers required", "total": "real", "done": "bool"}},
+                      "orders": {"customer_id": "ref customers required", "total": "real", "done": "bool", "invoice": "file"}},
               roles={"admin": "*", "member": {"customers": "read create update", "orders": "read create"}})
 
     In every do_GET, do_POST, do_PUT, do_PATCH and do_DELETE of an http.server handler, before anything is read:
@@ -23,10 +23,15 @@ What it guarantees: every record belongs to one organisation and every query nam
 organisation answers 404 even to someone who knows its id. What a role was not given is refused. A `ref` must point to a
 record of the same organisation. One user belongs to one organisation. Signing up opens a new organisation, whose first
 user is its admin; others join only with an invitation from an admin.
+A `file` field holds the id of an uploaded file: the page posts the file to /auth/files, then saves the id in the record.
+Whoever may read the record may download the file, always as a download, never shown as a page. The file goes with its
+record. `store.file(id)` gives its name, type and size. Only documents, pictures and text are taken, by what is inside them; a file has 7 MB at most.
 The activity log: every record created, changed or deleted through the store, and every sign-in and change of members, is
 written with who, what, when and which record, together with the change itself. It holds the names of the changed fields,
 never their values. Nothing in the kit changes or deletes a line of it, and the database refuses to.
 """
+import base64
+import binascii
 import collections
 import contextlib
 import csv
@@ -42,6 +47,7 @@ import sqlite3
 import threading
 import time
 import urllib.parse
+import zipfile
 
 COOKIE = "__Host-sid"
 SESSION_SECONDS = 30 * 24 * 3600
@@ -51,9 +57,14 @@ MAX_TEXT = 20000
 MAX_ROWS = 1000
 MAX_BODY = 100_000
 MAX_EXPORT = 50_000
+MAX_FILE = 7_000_000                                           # 148AI carries requests of up to 10 MB; base64 adds a third
+MAX_ORG_FILES = 200_000_000
+MAX_ALL_FILES = 500_000_000
+MAX_DATABASE = 500_000_000
+UNUSED_SECONDS = 24 * 3600
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 _EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
-_TYPES = {"text": "TEXT", "integer": "INTEGER", "real": "REAL", "bool": "INTEGER", "ref": "TEXT"}
+_TYPES = {"text": "TEXT", "integer": "INTEGER", "real": "REAL", "bool": "INTEGER", "ref": "TEXT", "file": "TEXT"}
 _OWN = ("id", "org_id", "created_at", "updated_at")
 
 
@@ -75,7 +86,7 @@ class _Column:
         self.required = rest == ["required"]
         if not _NAME.fullmatch(name) or name in _OWN or self.kind not in _TYPES or rest not in ([], ["required"]) \
                 or (self.kind == "ref") != (self.target in tables):
-            raise ValueError(f"{table}.{name}: {text!r} is not text|integer|real|bool|ref <table>, with an optional 'required'")
+            raise ValueError(f"{table}.{name}: {text!r} is not text|integer|real|bool|file|ref <table>, with an optional 'required'")
 
     def read(self, value):
         """The value as stored, or Refused."""
@@ -83,7 +94,7 @@ class _Column:
             if self.required:
                 raise Refused(400, f"{self.name} is required")
             return None
-        if self.kind in ("text", "ref"):
+        if self.kind in ("text", "ref", "file"):
             ok = isinstance(value, str) and len(value) <= MAX_TEXT
         elif self.kind == "bool":
             ok = isinstance(value, bool)
@@ -98,7 +109,8 @@ class _Column:
 
 class Kit:
     def __init__(self, path, *, tables, roles):
-        self.path = path
+        self.path, self.files = path, os.path.join(os.path.dirname(os.path.abspath(path)), "files")
+        os.makedirs(self.files, exist_ok=True)
         for table, columns in tables.items():
             if not _NAME.fullmatch(table) or table.startswith(("kit_", "sqlite_")) or not columns:
                 raise ValueError(f"{table!r} is not a table name of small letters, digits and _, with at least one column")
@@ -120,6 +132,11 @@ class Kit:
             db.execute("CREATE TABLE IF NOT EXISTS kit_log(n INTEGER PRIMARY KEY AUTOINCREMENT, org_id TEXT NOT NULL, at REAL NOT NULL, "
                        "user_id TEXT NOT NULL, email TEXT NOT NULL, action TEXT NOT NULL, what TEXT, record_id TEXT, fields TEXT)")
             db.execute("CREATE INDEX IF NOT EXISTS kit_log_org ON kit_log(org_id, n)")
+            # `held_by` is the record that holds the file; empty until one does.
+            db.execute("CREATE TABLE IF NOT EXISTS kit_files(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES kit_orgs(id), "
+                       "user_id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL, created_at REAL NOT NULL, "
+                       "in_table TEXT, held_by TEXT)")
+            db.execute("CREATE INDEX IF NOT EXISTS kit_files_org ON kit_files(org_id, held_by)")
             for change in ("UPDATE", "DELETE"):
                 db.execute(f"CREATE TRIGGER IF NOT EXISTS kit_log_no_{change.lower()} BEFORE {change} ON kit_log "
                            "BEGIN SELECT RAISE(ABORT, 'the activity log is not changed'); END")
@@ -128,6 +145,10 @@ class Kit:
                 db.execute(f'CREATE TABLE IF NOT EXISTS "{table}"(id TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES '
                            f'kit_orgs(id), created_at REAL NOT NULL, updated_at REAL NOT NULL, ' + ", ".join(parts) + ")")
                 db.execute(f'CREATE INDEX IF NOT EXISTS "kit_{table}_org" ON "{table}"(org_id, created_at)')
+
+        with self._read() as db:                               # what a crash left on the disk with no line in the database
+            known = {r["id"] for r in db.execute("SELECT id FROM kit_files")}
+        self._unlink(e.name for e in os.scandir(self.files) if e.name not in known and time.time() - e.stat().st_mtime > 3600)
 
     def _permissions(self, role, given):
         if not _NAME.fullmatch(role):
@@ -147,6 +168,7 @@ class Kit:
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
+        db.execute(f"PRAGMA max_page_count={MAX_DATABASE // db.execute('PRAGMA page_size').fetchone()[0]}")
         return db
 
     @contextlib.contextmanager
@@ -156,8 +178,11 @@ class Kit:
             db.execute("BEGIN IMMEDIATE")
             try:
                 yield db
-            except BaseException:
-                db.execute("ROLLBACK")
+            except BaseException as error:
+                if db.in_transaction:                          # a full database has already undone it
+                    db.execute("ROLLBACK")
+                if isinstance(error, sqlite3.OperationalError) and "is full" in str(error):
+                    raise Refused(507, "there is no room for more records") from None
                 raise
             db.execute("COMMIT")
         finally:
@@ -234,6 +259,89 @@ class Kit:
             raise Refused(401, "sign in first")
         return Store(self, user)
 
+    # ---- files
+    def _upload(self, user, body):
+        """A file of the signed-in user, not yet in a record."""
+        given = self.roles[user["role"]]
+        if not any(c.kind == "file" and (given == "*" or given.get(table, set()) & {"create", "update"})
+                   for table, columns in self.tables.items() for c in columns.values()):
+            raise Refused(403, "your role may not add files here")
+        name, data = body.get("name"), body.get("data")
+        if not isinstance(name, str) or not isinstance(data, str) or not 1 <= len(name) <= 1000:
+            raise Refused(400, "send {name, data}, the data in base64")
+        name = re.sub(r"[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", re.split(r"[/\\]", name)[-1])[-150:].strip(" .")
+        try:
+            content = base64.b64decode(data.partition(",")[2] if data.startswith("data:") else data, validate=True)
+        except (binascii.Error, ValueError):
+            raise Refused(400, "the data is not base64") from None
+        if len(content) > MAX_FILE:
+            raise Refused(413, f"a file has {MAX_FILE // 1_000_000} MB at most")
+        kind = _kind(name, content)
+        file_id, now = secrets.token_hex(16), time.time()
+        path = os.path.join(self.files, file_id)
+        try:
+            with self._write() as db:
+                unused = self._forget(db, "held_by IS NULL AND created_at < ?", (now - UNUSED_SECONDS,))
+                for most, clause, given, whose in ((MAX_ALL_FILES, "", (), "of this product"),
+                                                   (MAX_ORG_FILES, " WHERE org_id = ?", (user["org_id"],), "of your organisation")):
+                    if db.execute("SELECT coalesce(sum(max(size, 4096)), 0) FROM kit_files" + clause, given).fetchone()[0] + len(content) > most:
+                        raise Refused(507, f"the files {whose} take all the room there is: delete some first")
+                db.execute("INSERT INTO kit_files VALUES(?, ?, ?, ?, ?, ?, ?, NULL, NULL)",
+                           (file_id, user["org_id"], user["id"], name, kind, len(content), now))
+                with open(path, "xb") as out:
+                    out.write(content)
+                self._log(db, user, "uploaded a file", None, file_id)
+        except BaseException as error:
+            self._unlink([file_id])
+            if isinstance(error, OSError):
+                raise Refused(507, "there is no room for more files") from None
+            raise
+        self._unlink(unused)
+        return 201, {"id": file_id, "name": name, "type": kind, "size": len(content)}, []
+
+    def _file(self, user, file_id):
+        """The row of a file this user may read: their own upload, or the file of a record their role may read."""
+        with self._read() as db:
+            row = db.execute("SELECT * FROM kit_files WHERE id = ? AND org_id = ?", (file_id, user["org_id"])).fetchone()
+        given = self.roles[user["role"]]
+        if row is None or not (row["user_id"] == user["id"] if row["held_by"] is None else
+                               given == "*" or "read" in given.get(row["in_table"], ())):
+            raise Refused(404, "no such file")
+        return row
+
+    def _download(self, user, file_id):
+        row = self._file(user, file_id)
+        try:
+            with open(os.path.join(self.files, row["id"]), "rb") as saved:
+                content = saved.read()
+        except FileNotFoundError:
+            raise Refused(404, "no such file") from None
+        # A download, whatever is in it: no browser shows it as a page of this product or runs it.
+        plain = re.sub(r"[^A-Za-z0-9._-]", "_", row["name"])
+        return 200, content, [("Content-Type", row["kind"]), ("X-Content-Type-Options", "nosniff"),
+                              ("Content-Security-Policy", "default-src 'none'; sandbox"),
+                              ("Content-Disposition", f"attachment; filename=\"{plain}\"; filename*=UTF-8''"
+                                                      + urllib.parse.quote(row["name"], safe=""))]
+
+    def _remove_file(self, user, file_id):
+        if self._file(user, file_id)["held_by"] is not None:
+            raise Refused(409, "the file is in a record: change or delete the record")
+        with self._write() as db:
+            gone = self._forget(db, "id = ? AND held_by IS NULL", (file_id,))
+            self._log(db, user, "deleted a file", None, file_id)
+        self._unlink(gone)
+        return 200, {"ok": True}, []
+
+    @staticmethod
+    def _forget(db, clause, given):
+        """Takes files out of the database. Their ids: the files themselves go once the change is kept."""
+        return [r["id"] for r in db.execute(f"DELETE FROM kit_files WHERE {clause} RETURNING id", given).fetchall()]
+
+    def _unlink(self, file_ids):
+        for file_id in file_ids:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(os.path.join(self.files, file_id))
+
     # ---- the activity log
     @staticmethod
     def _log(db, user, action, what=None, record_id=None, fields=()):
@@ -275,20 +383,23 @@ class Kit:
         """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
         if not request.path.startswith("/auth/"):
             return False
-        extra = []
+        extra, most = [], MAX_BODY
+        if request.command == "POST" and request.path == "/auth/files" and self.user(request.headers):
+            most = MAX_FILE * 4 // 3 + 10_000
         try:
             size = int(request.headers.get("Content-Length") or 0)
-            if not 0 <= size <= MAX_BODY:
+            if not 0 <= size <= most:
                 raise ValueError
             body = json.loads(request.rfile.read(size) or b"{}")
         except ValueError:                                     # not JSON, not UTF-8, or too long: what was not read stays
             request.close_connection = True
-            status, data = 400, {"error": "the request must be a short JSON object"}
+            status, data = 400, {"error": "the request must be a JSON object, and not too long"}
         else:
             status, data, extra = self.auth(request.command, request.path, body, request.headers, request.client_address[0])
-        content = b"" if data is None else (data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)).encode()
+        content = b"" if data is None else data if isinstance(data, bytes) else (
+            data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)).encode()
         request.send_response(status)
-        kind = [] if isinstance(data, str) else [("Content-Type", "application/json; charset=utf-8")]
+        kind = [] if isinstance(data, (str, bytes)) else [("Content-Type", "application/json; charset=utf-8")]
         for name, value in [*kind, ("Cache-Control", "no-store"), ("Content-Length", str(len(content))), *extra]:
             request.send_header(name, value)
         request.end_headers()
@@ -298,13 +409,14 @@ class Kit:
 
     def auth(self, method, path, body, headers, peer):
         """(status, data, extra response headers) for an /auth/ address, or None for any other path. The data is sent as JSON;
-        None is an empty answer, and a text is sent as it is (its Content-Type is in the headers)."""
+        None is an empty answer; a text or bytes are sent as they are (their Content-Type is in the headers)."""
         if not path.startswith("/auth/"):
             return None
         path, _, query = path.partition("?")
         path = path.rstrip("/")
         body = body if isinstance(body, dict) else {}
         member = re.fullmatch(r"/auth/members/([0-9a-f]{32})", path)
+        file = re.fullmatch(r"/auth/files/([0-9a-f]{32})", path)
         try:
             if method == "POST" and path in ("/auth/signup", "/auth/login"):
                 self._limit((path, self.client(headers, peer)), 5, 60)
@@ -319,6 +431,13 @@ class Kit:
                 return 200, user, []
             if (method, path) == ("POST", "/auth/password"):
                 return self._change_password(user, body)
+            if (method, path) == ("POST", "/auth/files"):
+                self._limit(("files", user["id"]), 30, 60)
+                return self._upload(user, body)
+            if file and method == "GET":
+                return self._download(user, file.group(1))
+            if file and method == "DELETE":
+                return self._remove_file(user, file.group(1))
             if user["role"] != "admin":
                 raise Refused(403, "only an admin of the organisation may do this")
             if (method, path) == ("GET", "/auth/members"):
@@ -477,6 +596,18 @@ class Store:
                     raise Refused(404, f"{name}: no such record")
         return out
 
+    def _hold(self, db, table, record_id, values, before=None):
+        """The record takes the files in `values`: new uploads of this user. Those it no longer holds are forgotten (their ids)."""
+        columns = [c for c in self._kit.tables[table].values() if c.kind == "file"]
+        for c in columns:
+            file_id = values.get(c.name)
+            if file_id is not None and file_id != (before or {}).get(c.name) and db.execute(
+                    "UPDATE kit_files SET in_table = ?, held_by = ? WHERE id = ? AND org_id = ? AND user_id = ? AND held_by IS NULL",
+                    (table, record_id, file_id, self.user["org_id"], self.user["id"])).rowcount != 1:
+                raise Refused(404, f"{c.name}: no such new file")
+        gone = [before[c.name] for c in columns if before and c.name in values and values[c.name] != before[c.name]]
+        return [x for old in gone if old for x in self._kit._forget(db, "id = ? AND held_by = ?", (old, record_id))]
+
     def _row(self, db, table, record_id):
         return db.execute(f'SELECT * FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"])).fetchone()
 
@@ -498,6 +629,7 @@ class Store:
             names = ["id", "org_id", "created_at", "updated_at", *values]
             db.execute(f'INSERT INTO "{table}"({", ".join(chr(34) + n + chr(34) for n in names)}) '
                        f'VALUES({", ".join("?" * len(names))})', (record_id, self.user["org_id"], now, now, *values.values()))
+            self._hold(db, table, record_id, values)
             self._kit._log(db, self.user, "created", table, record_id, [k for k, v in values.items() if v is not None])
             return self._found(db, table, record_id)
 
@@ -505,6 +637,11 @@ class Store:
         self._may("read", table)
         with self._kit._read() as db:
             return self._found(db, table, record_id)
+
+    def file(self, file_id):
+        """The name, type and size of a file of a record, to show beside its link /auth/files/<id>."""
+        row = self._kit._file(self.user, str(file_id))
+        return {"id": row["id"], "name": row["name"], "type": row["kind"], "size": row["size"]}
 
     def list(self, table, where=None, *, limit=100, offset=0):
         """Newest first. `where` is {field: exact value}; at most 1000 rows a call."""
@@ -527,8 +664,11 @@ class Store:
             sets = "".join(f'"{k}" = ?, ' for k in values)
             db.execute(f'UPDATE "{table}" SET {sets}updated_at = ? WHERE id = ? AND org_id = ?',
                        (*values.values(), time.time(), str(record_id), self.user["org_id"]))
+            gone = self._hold(db, table, record_id, values, before)
             self._kit._log(db, self.user, "changed", table, record_id, [k for k, v in values.items() if v != before[k]])
-            return self._found(db, table, record_id)
+            after = self._found(db, table, record_id)
+        self._kit._unlink(gone)
+        return after
 
     def delete(self, table, record_id):
         self._may("delete", table)
@@ -541,8 +681,55 @@ class Store:
                             (self.user["org_id"], str(record_id))).fetchone():
                         raise Refused(409, f"records in {other} still point to it")
             db.execute(f'DELETE FROM "{table}" WHERE id = ? AND org_id = ?', (str(record_id), self.user["org_id"]))
+            files = self._kit._forget(db, "in_table = ? AND held_by = ?", (table, str(record_id)))
             self._kit._log(db, self.user, "deleted", table, record_id)
-            return gone
+        self._kit._unlink(files)
+        return gone
+
+
+def _office(content):
+    """What a package of Office holds: "word", "xl", "ppt", or None."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(content)) as package:
+            names = package.namelist()
+    except (zipfile.BadZipFile, ValueError, NotImplementedError):
+        return None
+    if "[Content_Types].xml" not in names or any("vbaproject" in n.lower() for n in names):
+        return None
+    return next((d for d in ("word", "xl", "ppt") if any(n.startswith(d + "/") for n in names)), None)
+
+
+def _is_text(content):
+    try:
+        return "\x00" not in content.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+
+
+_OFFICE = "application/vnd.openxmlformats-officedocument."
+_KINDS = {                                                     # ending: (type, is the content really that)
+    "pdf": ("application/pdf", lambda c: c.startswith(b"%PDF-")),
+    "png": ("image/png", lambda c: c.startswith(b"\x89PNG\r\n\x1a\n")),
+    "jpg": ("image/jpeg", lambda c: c.startswith(b"\xff\xd8\xff")),
+    "gif": ("image/gif", lambda c: c.startswith((b"GIF87a", b"GIF89a"))),
+    "webp": ("image/webp", lambda c: c[:4] == b"RIFF" and c[8:12] == b"WEBP"),
+    "docx": (_OFFICE + "wordprocessingml.document", lambda c: _office(c) == "word"),
+    "xlsx": (_OFFICE + "spreadsheetml.sheet", lambda c: _office(c) == "xl"),
+    "pptx": (_OFFICE + "presentationml.presentation", lambda c: _office(c) == "ppt"),
+    "txt": ("text/plain; charset=utf-8", _is_text),
+    "csv": ("text/csv; charset=utf-8", _is_text),
+}
+_KINDS["jpeg"] = _KINDS["jpg"]
+
+
+def _kind(name, content):
+    ending = name.rpartition(".")[2].lower()
+    if "." not in name or ending not in _KINDS:
+        raise Refused(415, "these files are taken: " + ", ".join(_KINDS))
+    kind, really = _KINDS[ending]
+    if not really(content):
+        raise Refused(415, f"what is in the file is not {ending}" + (" in UTF-8" if ending in ("txt", "csv") else ""))
+    return kind
 
 
 def _gateways(table="/proc/net/route"):

@@ -1,10 +1,11 @@
-# Business kit: users, organisations, permissions and activity log in built products
+# Business kit: users, organisations, permissions, activity log and files in built products
 
-E07 stages 3 and 4. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
+E07 stages 3 to 5. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
 the workers are drained. With the flag off a build is byte for byte what it was.
 
 ## What it does when on
-A build gets the kit when its approved text asks for separate organisations or for permissions. A content-only site, a
+A build gets the kit when its approved text asks for separate organisations, for permissions, or for files that signed-in
+users upload. A content-only site, a
 game and a product approved with no sign-in do not get it. The decision and its reason are in the build evidence
 (`business_kit`).
 
@@ -20,6 +21,24 @@ customer's phone number cannot reach the log. The line and the change are one tr
 database refuses to change or delete a line. An admin reads it at `/auth/activity` and takes it as a file from
 `/auth/activity.csv` (at most 50,000 lines a file; the file says when there are older ones). A product with no screen for
 it fails its round. The check looks for the address in the product's pages; it does not judge the screen.
+
+## Files
+Uploaded files are kept in the folder of the product, beside its database. A request for uploads therefore needs no
+storage service: the contract says `object_storage: SELF_CONTAINED`, and the build does not stop at
+`infrastructure_not_configured`. The flag has to be on where the contract is made (the API) and in the worker. A contract
+made with it on is built with the kit even if the flag is off by then.
+
+- **Who gets a file:** whoever may read the record that holds it. Before a record holds it, only the user who sent it.
+- **Never a page:** every file is sent as a download, with `nosniff` and a policy that runs nothing. Pictures still show in
+  an `<img>`.
+- **What is taken:** pdf, png, jpg, gif, webp, docx, xlsx, pptx, txt, csv. The content has to be what the name says. Office
+  files with macros are refused. No virus scan is made.
+- **On the disk** a file has a random name. The name its user gave is kept in the database only.
+- **Limits:** 7 MB a file, 200 MB an organisation, 500 MB of files and 500 MB of database a product, 30 uploads a minute a
+  user. Past them the answer is 413, 429 or 507, and what was there stays.
+- **Removal:** a file goes when its record goes or gets another file. One that no record took goes after a day.
+
+A form that visitors fill without signing in gets no kit, so uploads in it still need a storage service.
 
 A later change to a product that holds the kit is checked the same way, whatever the flag says at that time.
 
@@ -40,6 +59,9 @@ two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests
 - **Limits on sign-in are in memory.** A restart clears them, and 20 attempts an hour on one e-mail lock that e-mail for
   the rest of the hour, whoever made them.
 - **Changing the tables of a product that already has data** is not handled: an existing table stays as it is (stage 6).
+- **The limits on room are the kit's.** Code of the product that writes files by itself passes them; the preview folder of a
+  product (`/data`) has no limit of its own on the server.
+- **The files are not in the daily copy's per-product restore** until stage 7; today's copy takes the preview folder whole.
 - **The check that the database is not opened elsewhere reads imports.** It stops a mistake, not code written to hide.
 
 ## Turning it off
