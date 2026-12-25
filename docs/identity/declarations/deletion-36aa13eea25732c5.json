@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/remote_sandbox.py",
  "deleted_sha256": "3e5c3a42d950446089093aefa64a72fa2395647d70a2714fb29ee2565c09334a",
- "reason": "the request is given the time that is left of the call instead of the whole of it again; a first request still gets all of it",
+ "reason": "the request is given the time that is left of the call; the first request still gets all of it",
  "pr": "e02-runner-slots",
  "author": "claude",
  "reviewer": "pending",

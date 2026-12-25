@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_build_in_ci.py",
+ "deleted_sha256": "8703884f363f03c4d8a8a385836bc9b118271ec3814b495edd16f8ada433aa53",
+ "reason": "the runner's compose service has one more variable; the list stays exact and its default is checked",
+ "pr": "e02-runner-slots",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "prepared by Claude Code; not signed. The owner signs, or orders the signature"
+}
