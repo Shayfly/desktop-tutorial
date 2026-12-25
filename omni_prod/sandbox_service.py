@@ -1,4 +1,6 @@
 from __future__ import annotations
+import asyncio
+from contextlib import asynccontextmanager
 import hmac
 import json
 import os
@@ -10,6 +12,7 @@ from .sandbox_request_policy import (MAX_BODY_BYTES, SandboxRequestRejected, val
 from .repair_contracts import sanitized_tail
 from .repository_assets import file_bytes
 from .remote_sandbox import sign_body
+from .remote_sandbox import ASKS_AGAIN, BUSY_HEADER, SLOT_WAIT_SECONDS, parallel_runs_from_env
 from .sandbox import SandboxLimits, run_sandbox
 
 app=FastAPI(title='Omni Isolated Sandbox Runner',version='1.0')
@@ -47,6 +50,22 @@ def health():
         raise HTTPException(503, reason)
     return {'ok':True,'runner':'docker-isolated'}
 
+# A run used to block the event loop, so runs were one at a time by accident and /health did not answer during one. Now a run is
+# in a thread, and how many there are at once is said here: 1 unless OMNI_SANDBOX_PARALLEL_RUNS says more.
+_slots = asyncio.Semaphore(parallel_runs_from_env())
+
+@asynccontextmanager
+async def _slot(asks_again: bool):
+    """One place to run in. A client that can ask again hears `busy` after a bounded wait; any other waits, as before."""
+    try:
+        await asyncio.wait_for(_slots.acquire(), SLOT_WAIT_SECONDS if asks_again else None)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(503, 'busy', headers={BUSY_HEADER: 'busy'}) from exc
+    try:
+        yield
+    finally:
+        _slots.release()
+
 @app.post('/run')
 async def run(req: Request):
     secret=os.getenv('OMNI_SANDBOX_SHARED_SECRET','')
@@ -83,7 +102,11 @@ async def run(req: Request):
         # 2" in the first deploy sandbox probe, 2026-10-07). Same fix as
         # SandboxRepositoryExecutor (M4.9): readable source, writable output.
         os.chmod(root,0o755); os.chmod(out,0o777)
-        r=run_sandbox(source_dir=root,build_id=payload.build_id,limits=PROFILES[payload.profile],command=payload.argv,output_dir=out)
+        def isolated():
+            r=run_sandbox(source_dir=root,build_id=payload.build_id,limits=PROFILES[payload.profile],command=payload.argv,output_dir=out)
+            return r
+        async with _slot(req.headers.get(ASKS_AGAIN) == '1'):
+            r=await asyncio.to_thread(isolated)
         return {'returncode':r.returncode,
                 'stdout':sanitized_tail(r.stdout or '',limit=100000),
                 'stderr':sanitized_tail(r.stderr or '',limit=100000)}

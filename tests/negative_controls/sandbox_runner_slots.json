@@ -1,0 +1,165 @@
+{
+ "pr": "e02-runner-slots",
+ "sha256": [
+  "tests/test_sandbox_runner_slots.py",
+  "omni_prod/remote_sandbox.py",
+  "omni_prod/sandbox_service.py"
+ ],
+ "controls": [
+  {
+   "id": "RS1",
+   "what": "a run blocks the event loop again: one at a time whatever the setting",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_service.py",
+     "old": "r=await asyncio.to_thread(isolated)",
+     "new": "r=isolated()"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_as_many_run_at_once_as_the_setting_says_and_no_more",
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_health_answers_during_a_run"
+   ],
+   "expect_failed": [
+    "test_as_many_run_at_once_as_the_setting_says_and_no_more",
+    "test_health_answers_during_a_run"
+   ]
+  },
+  {
+   "id": "RS2",
+   "what": "nothing bounds how many run at once",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_service.py",
+     "old": "        async with _slot(req.headers.get(ASKS_AGAIN) == '1'):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_as_many_run_at_once_as_the_setting_says_and_no_more"
+   ],
+   "expect_failed": [
+    "test_as_many_run_at_once_as_the_setting_says_and_no_more"
+   ]
+  },
+  {
+   "id": "RS3",
+   "what": "unset is more than one run at a time",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "'').strip() or '1'",
+     "new": "'').strip() or '2'"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::HowMany::test_unset_is_one_and_a_value_that_is_not_a_number_of_runs_is_refused"
+   ],
+   "expect_failed": [
+    "test_unset_is_one_and_a_value_that_is_not_a_number_of_runs_is_refused"
+   ]
+  },
+  {
+   "id": "RS4",
+   "what": "a wrong value is silently read as one",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "        raise ValueError(f'OMNI_SANDBOX_PARALLEL_RUNS must",
+     "new": "        return 1\n        raise ValueError(f'OMNI_SANDBOX_PARALLEL_RUNS must"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::HowMany::test_unset_is_one_and_a_value_that_is_not_a_number_of_runs_is_refused"
+   ],
+   "expect_failed": [
+    "test_unset_is_one_and_a_value_that_is_not_a_number_of_runs_is_refused"
+   ]
+  },
+  {
+   "id": "RS5",
+   "what": "a busy runner is reported as a failed transport and not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": ".get(BUSY_HEADER)=='busy':",
+     "new": ".get(BUSY_HEADER)=='never':"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_busy_runner_is_asked_again_and_the_check_runs_once"
+   ],
+   "expect_failed": [
+    "test_a_busy_runner_is_asked_again_and_the_check_runs_once"
+   ]
+  },
+  {
+   "id": "RS6",
+   "what": "the client asks a busy runner for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "if waited+BUSY_PAUSE_SECONDS>=BUSY_LIMIT_SECONDS:",
+     "new": "if waited>=30:"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_runner_that_stays_busy_ends_in_an_error_that_says_so"
+   ],
+   "expect_failed": [
+    "test_a_runner_that_stays_busy_ends_in_an_error_that_says_so"
+   ]
+  },
+  {
+   "id": "RS7",
+   "what": "a client that cannot ask again is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_service.py",
+     "old": "SLOT_WAIT_SECONDS if asks_again else None",
+     "new": "SLOT_WAIT_SECONDS"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_client_that_cannot_ask_again_waits_as_before"
+   ],
+   "expect_failed": [
+    "test_a_client_that_cannot_ask_again_waits_as_before"
+   ]
+  },
+  {
+   "id": "RS8",
+   "what": "a run that breaks keeps its place",
+   "mutations": [
+    {
+     "file": "omni_prod/sandbox_service.py",
+     "old": "    try:\n        yield\n    finally:\n        _slots.release()",
+     "new": "    yield\n    _slots.release()"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_a_run_that_breaks_gives_its_place_back_and_is_not_busy"
+   ],
+   "expect_failed": [
+    "test_a_run_that_breaks_gives_its_place_back_and_is_not_busy"
+   ]
+  },
+  {
+   "id": "RS9",
+   "what": "every 503 is taken for busy",
+   "mutations": [
+    {
+     "file": "omni_prod/remote_sandbox.py",
+     "old": "if code==503 and (getattr(exc,'headers',None) or {}).get(BUSY_HEADER)=='busy':",
+     "new": "if code==503:"
+    }
+   ],
+   "targets": [
+    "tests/test_sandbox_runner_slots.py::TheRunner::test_another_503_is_not_taken_for_busy"
+   ],
+   "expect_failed": [
+    "test_another_503_is_not_taken_for_busy"
+   ]
+  }
+ ]
+}

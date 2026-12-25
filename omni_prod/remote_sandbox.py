@@ -3,6 +3,7 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import time
 from urllib import request, error
 from .autonomous_core import ExecutionReport, AcceptanceFailure
 from .product_spec import ProductSpec
@@ -11,6 +12,26 @@ from .repair_contracts import sanitized_tail
 from .project_manifest import ProjectManifest, invalid_manifest_report, uncovered_acceptance_failures
 
 class RemoteSandboxError(RuntimeError): pass
+
+class SandboxBusy(RemoteSandboxError):
+    """Every slot of the runner stayed taken: nothing ran, and nothing is known about the product."""
+
+# A runner whose slots are all taken answers 503 with this header after SLOT_WAIT_SECONDS, but only to a client that says it can
+# ask again (ASKS_AGAIN). The wait and the longest run (SandboxLimits: 180 s) stay inside the client's 240 s.
+BUSY_HEADER, ASKS_AGAIN = 'x-omni-sandbox', 'x-omni-busy-retry'
+SLOT_WAIT_SECONDS = 30.0
+BUSY_LIMIT_SECONDS, BUSY_PAUSE_SECONDS = 600.0, 1.0
+MOST_PARALLEL_RUNS = 8
+
+
+def parallel_runs_from_env(env=None) -> int:
+    """OMNI_SANDBOX_PARALLEL_RUNS: how many sandbox runs the runner does at once, read by the runner and by its client. Unset = 1.
+    Above 1 only after a measurement on the host (memory and CPU of one run: omni_prod/sandbox.py) and the owner's word."""
+    import os
+    raw = ((os.environ if env is None else env).get('OMNI_SANDBOX_PARALLEL_RUNS') or '').strip() or '1'
+    if not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= MOST_PARALLEL_RUNS):
+        raise ValueError(f'OMNI_SANDBOX_PARALLEL_RUNS must be a whole number from 1 to {MOST_PARALLEL_RUNS}, not {raw[:20]!r}')
+    return int(raw)
 
 @dataclass(frozen=True)
 class RemoteSandboxConfig:
@@ -68,7 +89,19 @@ def remote_executor_from_env(env=None):
 class RemoteSandboxRepositoryExecutor:
     def __init__(self, config: RemoteSandboxConfig, *, urlopen=None):
         self.config=config; self._urlopen=urlopen or request.urlopen
+        self.parallel_runs=parallel_runs_from_env()
     def _run(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
+        """One command in the sandbox. A runner that is busy is asked again, for BUSY_LIMIT_SECONDS at most."""
+        began=time.monotonic()
+        while True:
+            try:
+                return self._run_once(repository,argv,build_id,profile)
+            except SandboxBusy as exc:
+                waited=time.monotonic()-began
+                if waited+BUSY_PAUSE_SECONDS>=BUSY_LIMIT_SECONDS:
+                    raise SandboxBusy(f'the sandbox runner was busy for {waited:.0f} s; this command did not run') from exc
+                time.sleep(BUSY_PAUSE_SECONDS)
+    def _run_once(self, repository: dict[str,str], argv: tuple[str,...], build_id: str, profile: str='default') -> dict:
         validate_snapshot(repository)
         validate_command(argv, build_id=build_id, profile=profile, repository=repository)
         payload={'repository':repository,'argv':list(argv),'build_id':build_id}
@@ -77,6 +110,7 @@ class RemoteSandboxRepositoryExecutor:
         if len(body) > MAX_BODY_BYTES:
             raise SandboxRequestRejected('serialized sandbox request exceeds byte ceiling')
         req=request.Request(self.config.base_url.rstrip('/')+'/run',data=body,method='POST',headers={'content-type':'application/json','x-omni-signature':sign_body(self.config.shared_secret,body)})
+        req.add_header(ASKS_AGAIN,'1')
         try:
             with self._urlopen(req,timeout=self.config.timeout_seconds) as resp:
                 raw = resp.read(MAX_RESPONSE_BYTES + 1)
@@ -85,6 +119,8 @@ class RemoteSandboxRepositoryExecutor:
                 data = json.loads(raw.decode())
         except (error.URLError,TimeoutError,json.JSONDecodeError) as exc:
             code=getattr(exc,'code',None)
+            if code==503 and (getattr(exc,'headers',None) or {}).get(BUSY_HEADER)=='busy':
+                raise SandboxBusy('the sandbox runner is busy') from exc
             raise RemoteSandboxError('sandbox transport failed' +
                                      (f' (HTTP {code})' if type(code) is int else '')) from exc
         if not isinstance(data,dict) or not all(k in data for k in ('returncode','stdout','stderr')):

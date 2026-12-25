@@ -1,0 +1,176 @@
+"""How many sandbox runs the runner does at once (OMNI_SANDBOX_PARALLEL_RUNS, default 1), and what a client is told when every
+place is taken. The real runner app behind a real server on loopback, the real client, real concurrent requests. What stands in
+is run_sandbox (there is no Docker here): it takes a moment and says so."""
+import asyncio
+import importlib.util
+import json
+import os
+import socket
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+from urllib import error, request
+
+from omni_prod import remote_sandbox as R
+from omni_prod.sandbox import SandboxLimits
+
+SECRET = 'x' * 40
+
+
+class HowMany(unittest.TestCase):
+    def test_unset_is_one_and_a_value_that_is_not_a_number_of_runs_is_refused(self):
+        for env, runs in (({}, 1), ({'OMNI_SANDBOX_PARALLEL_RUNS': ''}, 1), ({'OMNI_SANDBOX_PARALLEL_RUNS': ' 2 '}, 2)):
+            with self.subTest(env):
+                self.assertEqual(R.parallel_runs_from_env(env), runs)
+        for bad in ('0', '-1', '9', '1.5', 'two', 'true'):
+            with self.subTest(bad), self.assertRaisesRegex(ValueError, 'OMNI_SANDBOX_PARALLEL_RUNS'):
+                R.parallel_runs_from_env({'OMNI_SANDBOX_PARALLEL_RUNS': bad})
+
+    def test_the_client_says_how_many_the_runner_can_do(self):
+        for value, runs in ((None, 1), ('3', 3)):
+            with self.subTest(value), mock.patch.dict(os.environ, {'OMNI_SANDBOX_PARALLEL_RUNS': value} if value else {}):
+                if value is None:
+                    os.environ.pop('OMNI_SANDBOX_PARALLEL_RUNS', None)
+                self.assertEqual(R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig('http://x', SECRET)).parallel_runs, runs)
+
+    def test_the_wait_and_the_longest_run_fit_in_the_clients_time(self):
+        self.assertLess(R.SLOT_WAIT_SECONDS + SandboxLimits().timeout_seconds, R.RemoteSandboxConfig('http://x', SECRET).timeout_seconds)
+
+
+@unittest.skipUnless(importlib.util.find_spec('fastapi') and importlib.util.find_spec('uvicorn'), 'FastAPI/uvicorn not installed')
+class TheRunner(unittest.TestCase):
+    def serve(self, runs: int, *, slot_wait=R.SLOT_WAIT_SECONDS):
+        import uvicorn
+        from omni_prod import sandbox_service as V
+        self.lock, self.now, self.most, self.ran, self.go = threading.Lock(), 0, 0, [], threading.Event()
+
+        def run_sandbox(*, build_id, **_):
+            with self.lock:
+                self.now, self.most = self.now + 1, max(self.most, self.now + 1)
+                self.ran.append(build_id)
+            self.go.wait(20)
+            with self.lock:
+                self.now -= 1
+            if build_id == 'breaks':
+                raise RuntimeError('docker broke')
+            return SimpleNamespace(returncode=0, stdout=build_id, stderr='')
+        for target, name, value in ((V, 'run_sandbox', run_sandbox), (V, '_slots', asyncio.Semaphore(runs)),
+                                    (V, 'SLOT_WAIT_SECONDS', slot_wait), (V, '_runner_ready', lambda: (True, 'ready'))):
+            self.enterContext(mock.patch.object(target, name, value))
+        self.enterContext(mock.patch.dict(os.environ, {'OMNI_SANDBOX_SHARED_SECRET': SECRET}))
+        sock = socket.create_server(('127.0.0.1', 0))
+        server = uvicorn.Server(uvicorn.Config(V.app, log_level='critical'))
+        thread = threading.Thread(target=server.run, kwargs={'sockets': [sock]}, daemon=True)
+        thread.start()
+
+        def close():
+            self.go.set()
+            server.should_exit = True
+            thread.join(20)
+        self.addCleanup(close)
+        self.url = f'http://127.0.0.1:{sock.getsockname()[1]}'
+        self.until(lambda: server.started)
+        return R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig(self.url, SECRET, timeout_seconds=20))
+
+    def until(self, true, seconds=10):
+        end = time.monotonic() + seconds
+        while not true():
+            self.assertLess(time.monotonic(), end, 'it did not happen in time')
+            time.sleep(0.01)
+
+    def send(self, client, *names):
+        out = {}
+
+        def one(name):
+            try:
+                out[name] = client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), name)['stdout']
+            except Exception as exc:
+                out[name] = exc
+        threads = [threading.Thread(target=one, args=(n,), daemon=True) for n in names]
+        for t in threads:
+            t.start()
+        return out, threads
+
+    def test_as_many_run_at_once_as_the_setting_says_and_no_more(self):
+        for runs in (1, 2):
+            with self.subTest(runs):
+                client = self.serve(runs)
+                out, threads = self.send(client, 'b1', 'b2', 'b3')
+                self.until(lambda: self.now == runs)
+                time.sleep(0.3)                          # room for one more to start, if anything lets it
+                self.assertEqual(self.most, runs)
+                self.go.set()
+                for t in threads:
+                    t.join(20)
+                self.assertEqual((out, self.most), ({n: n for n in ('b1', 'b2', 'b3')}, runs))
+
+    def test_health_answers_during_a_run(self):
+        client = self.serve(1)
+        _, threads = self.send(client, 'b1')
+        self.until(lambda: self.now == 1)
+        with request.urlopen(self.url + '/health', timeout=3) as r:
+            self.assertEqual((r.status, self.now), (200, 1))
+
+    def test_a_busy_runner_is_asked_again_and_the_check_runs_once(self):
+        client, answers, real = self.serve(1, slot_wait=0.1), [], R.RemoteSandboxRepositoryExecutor._run_once
+
+        def once(self_, *a):
+            try:
+                return real(self_, *a)
+            except R.RemoteSandboxError as exc:
+                answers.append(type(exc))
+                raise
+        with mock.patch.object(R, 'BUSY_PAUSE_SECONDS', 0.05), mock.patch.object(R.RemoteSandboxRepositoryExecutor, '_run_once', once):
+            first, a = self.send(client, 'b1')
+            self.until(lambda: self.now == 1)
+            second, b = self.send(client, 'b2')
+            self.until(lambda: len(answers) >= 2)
+            self.go.set()
+            for t in a + b:
+                t.join(20)
+        self.assertEqual((first, second, self.ran, set(answers)), ({'b1': 'b1'}, {'b2': 'b2'}, ['b1', 'b2'], {R.SandboxBusy}))
+
+    def test_a_runner_that_stays_busy_ends_in_an_error_that_says_so(self):
+        client = self.serve(1, slot_wait=0.05)
+        with mock.patch.object(R, 'BUSY_PAUSE_SECONDS', 0.05), mock.patch.object(R, 'BUSY_LIMIT_SECONDS', 0.5):
+            self.send(client, 'b1')
+            self.until(lambda: self.now == 1)
+            out, threads = self.send(client, 'b2')
+            threads[0].join(20)
+        self.assertIsInstance(out['b2'], R.SandboxBusy)
+        self.assertRegex(str(out['b2']), 'was busy for .* did not run')
+        self.assertEqual(self.ran, ['b1'])
+
+    def test_a_client_that_cannot_ask_again_waits_as_before(self):
+        self.serve(1, slot_wait=0.05)
+        client = R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig(self.url, SECRET, timeout_seconds=20))
+        first, a = self.send(client, 'b1')
+        self.until(lambda: self.now == 1)
+        body = json.dumps({'repository': {'a.py': 'x = 1\n'}, 'argv': ['python', 'a.py'], 'build_id': 'old'}).encode()
+        asked = request.Request(self.url + '/run', data=body, headers={'x-omni-signature': R.sign_body(SECRET, body)})
+        threading.Timer(0.6, self.go.set).start()
+        with request.urlopen(asked, timeout=20) as r:
+            self.assertEqual(json.loads(r.read())['stdout'], 'old')
+
+    def test_a_run_that_breaks_gives_its_place_back_and_is_not_busy(self):
+        client = self.serve(1, slot_wait=0.1)
+        self.enterContext(mock.patch.object(R, 'BUSY_LIMIT_SECONDS', 1.5))
+        self.go.set()
+        out, threads = self.send(client, 'breaks')
+        threads[0].join(20)
+        self.assertIs(type(out['breaks']), R.RemoteSandboxError)
+        self.assertEqual(client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), 'next')['stdout'], 'next')
+
+    def test_another_503_is_not_taken_for_busy(self):
+        def refuse(req, timeout):
+            raise error.HTTPError(req.full_url, 503, 'sandbox shared secret not configured', {}, None)
+        client = R.RemoteSandboxRepositoryExecutor(R.RemoteSandboxConfig('http://x', SECRET), urlopen=refuse)
+        with self.assertRaisesRegex(R.RemoteSandboxError, r'transport failed \(HTTP 503\)') as said:
+            client._run({'a.py': 'x = 1\n'}, ('python', 'a.py'), 'b1')
+        self.assertIs(type(said.exception), R.RemoteSandboxError)
+
+
+if __name__ == '__main__':
+    unittest.main()
