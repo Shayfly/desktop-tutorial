@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/queueing.py",
+ "deleted_sha256": "67e9b657977bd75a79c066ae9d34249f6552fcd0b9b1d24cd77cb18b4ce7a41b",
+ "reason": "enqueue_build keeps the job in a variable so it can mark activity after a successful enqueue",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
