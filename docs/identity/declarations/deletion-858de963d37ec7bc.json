@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_motion.json",
+ "deleted_sha256": "4dc40a4e15331b20c760c58d8120a5ff30e75487cd4704f4423e6f0bef1cef55",
+ "reason": "Control GV8's mutation text follows the replaced line (the cap state is split in two), plus #957's edit. No control removed.",
+ "pr": "961",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waiting for the owner"
+}
