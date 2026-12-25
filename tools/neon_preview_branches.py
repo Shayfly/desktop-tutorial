@@ -435,10 +435,10 @@ def check_schema_only(a, branches: list[dict], neon_key: str, gh_token: str) -> 
     """warehouse 110, acceptance 2: no preview branch keeps customer rows. Dry run: red for each, saying what --apply would
     do. --apply: delete the old ones, REPLACE (delete, wait, create schema-only) the old ones whose PR is open, keep the
     young ones with a warning, fail on an unknown age. The first failed replace stops the run: the rest is untouched."""
-    delete, replace, keep = schema_only_plan(branches, open_pr_refs(a.repo, gh_token), min_age_hours=a.min_age_hours,
+    delete, replace, keep = schema_only_plan(branches, refs := open_pr_refs(a.repo, gh_token), min_age_hours=a.min_age_hours,
                                              now=dt.datetime.now(dt.timezone.utc))
     holding = delete + replace + [b for b, why in keep if why != 'protected']
-    if a.apply and delete and not open_pr_refs(a.repo, gh_token):  # it would delete the branches it should replace
+    if a.apply and delete and not refs:                # it would delete the branches it should replace
         print(f'::error title=prune refused::{NO_OPEN_PRS}')
         return 1
     failed, still = 0, 0
@@ -579,9 +579,9 @@ def main(argv=None) -> int:
             print(f'::notice title=keep::{b["name"]} (its PR opened during this run)')
             continue
         st = delete_branch(a.project, b['id'], neon_key)
-        if st in (200, 202):
+        if st in (200, 202, 404):                      # 404: someone else deleted it; it is gone
             deleted += 1
-            print(f'::notice title=deleted::{b["name"]} {b["id"]} created {b["created_at"]}')
+            print(f'::notice title=deleted::{b["name"]} {b["id"]} created {b["created_at"]} (HTTP {st})')
         else:
             failed += 1
             print(f'::error title=not deleted::{b["name"]} {b["id"]}: HTTP {st}')

@@ -57,6 +57,11 @@ class Prune(unittest.TestCase):
         self.assertEqual((rc, asked), (0, ['br-0'] * 3))
         self.assertIn('0 remaining; 1 deleted', out)
 
+    def test_a_branch_that_is_already_gone_is_not_a_failure(self):
+        rc, _, out = prune([404], branches=1)
+        self.assertEqual(rc, 0)
+        self.assertIn('0 remaining; 1 deleted', out)
+
     def test_the_retry_is_bounded_and_another_status_is_not_retried(self):
         _, asked, out = prune([423], branches=1)
         self.assertEqual(len(asked), len(N.CREATE_BACKOFF_SECONDS) + 1)
