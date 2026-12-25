@@ -321,6 +321,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -338,6 +341,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -355,6 +361,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -372,6 +381,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -389,6 +401,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -406,6 +421,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -423,6 +441,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -440,6 +461,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -457,6 +481,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -474,6 +501,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -491,6 +521,9 @@
    ],
    "expect_failed": [
     "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -508,6 +541,9 @@
    ],
    "expect_failed": [
     "test_a_fighter_that_fills_the_screen_is_a_character"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -525,6 +561,9 @@
    ],
    "expect_failed": [
     "test_letters_on_a_background_of_code_do_not_hide_it"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -542,6 +581,9 @@
    ],
    "expect_failed": [
     "test_a_game_that_ends_at_once_is_not_measured"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
