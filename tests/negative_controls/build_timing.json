@@ -2,7 +2,8 @@
  "pr": "build-timing",
  "sha256": [
   "tests/test_build_timing.py",
-  "tests/test_queue_position_pg.py"
+  "tests/test_queue_position_pg.py",
+  "tests/test_customer_economics_views.py"
  ],
  "controls": [
   {
@@ -537,6 +538,23 @@
    "expect_failed": [
     "test_critical_quarantine_is_flagged_and_waste_is_measured",
     "test_third_identical_static_finding_is_quarantined"
+   ]
+  },
+  {
+   "id": "BT29",
+   "what": "the customer's build view returns the stage timing",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_views.py",
+     "old": "    'stage_timing',      # E13",
+     "new": "    # E13"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_economics_views.py"
+   ],
+   "expect_failed": [
+    "test_build_status_endpoint_does_not_return_stage_timing"
    ]
   }
  ]
