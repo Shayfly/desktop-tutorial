@@ -53,7 +53,7 @@ class TheGeneratedArt(unittest.TestCase):
 
     def test_a_world_filled_with_code_while_generated_art_is_on_is_warned_never_refused(self):
         """Owner 2026-12-21: with generated art on, a big fillRect in the game's own draw() (a floor, a wall, a backdrop) is warned as world_drawn_in_code."""
-        r = run(game(USING))
+        r = run(game(USING + " c.fillStyle = '#884400'; c.fillRect(0, g.H * 0.7, g.W, g.H * 0.3);"))          # over the picture: the fill below it is covered, and nobody sees it
         warned = r['measures']['computer'].get('art_warnings') or []
         self.assertTrue(any(w.startswith('world_drawn_in_code') for w in warned), r['measures']['computer'])
         self.assertGreaterEqual(r['measures']['computer']['world_code']['big_rects'], 1)
@@ -67,6 +67,42 @@ class TheGeneratedArt(unittest.TestCase):
         r = run(only_pictures)
         self.assertFalse(r['measures']['computer'].get('art_warnings'), r['measures']['computer'])
         self.assertEqual(r['measures']['computer']['world_code']['big_rects'], 0)
+
+    def world(self, *draws, **kw):
+        """Is a game warned that draws exactly this? One page a case, on the computer's screen."""
+        out = []
+        for draw in draws:
+            code = game('').replace("c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); ", draw).replace('input.dx || 0', 'input.pointer.dx')
+            m = P.probe_html(assemble.build_page(declared(code), title='t', lang='en', art=kw.get('art', ART)), files=kw.get('files', FILES), passes=('computer',))['measures']['computer']
+            out.append(any(w.startswith('world_drawn_in_code') for w in m.get('art_warnings') or []))
+        return out
+
+    FILL = "c.fillStyle = '#204060'; c.fillRect(0, 0, g.W, g.H); "
+    PICTURE = "Studio.art.backdrop(c, g, g.stage(0), { parallax: 0.2 }); "
+
+    def test_a_fill_that_a_picture_covers_at_once_is_not_a_world_drawn_in_code(self):
+        """2026-12-25: all seven false alarms measured by E03 were this one: a safety fill, then the picture over all of it."""
+        self.assertEqual(self.world(self.FILL + self.PICTURE, self.FILL + "var s = g.stage(0); if (s) c.drawImage(s, 0, 0, g.W, g.H); "), [False, False])
+
+    def test_a_see_through_fill_over_a_picture_leaves_it_a_picture(self):
+        """A.vignette, which the prompt recommends, warned in a game of nothing but pictures."""
+        self.assertEqual(self.world(self.PICTURE + "Studio.art.vignette(c, g, 0.6); ", self.PICTURE + "c.fillStyle = 'rgba(0, 0, 40, 0.4)'; c.fillRect(0, 0, g.W, g.H); ",
+                                    self.PICTURE + "c.save(); c.globalAlpha = 0.3; c.fillStyle = '#000000'; c.fillRect(0, 0, g.W, g.H); c.restore(); "), [False, False, False])
+
+    def test_what_the_player_sees_drawn_in_code_still_warns(self):
+        self.assertEqual(self.world(self.FILL, self.PICTURE + self.FILL, self.PICTURE + "c.fillStyle = '#884400'; c.fillRect(0, g.H * 0.6, g.W, g.H * 0.085); ",
+                                    self.FILL + "var s = g.stage(0); if (s) c.drawImage(s, 0, 0, 4, 4); ", self.FILL + "c.save(); c.globalAlpha = 0.2; " + self.PICTURE + "c.restore(); ",
+                                    "c.fillStyle = 'rgba(0, 80, 120, 0.5)'; c.fillRect(0, 0, g.W, g.H); ", "Studio.art.sky(c, g, 'day', g.time); "), [True] * 7)
+
+    def test_a_picture_that_does_not_load_or_has_holes_covers_nothing(self):
+        holes = Image.new('RGBA', (320, 180), (60, 120, 200, 255))
+        holes.paste((0, 0, 0, 0), (0, 0, 160, 180))
+        out = io.BytesIO()
+        holes.save(out, format='PNG')
+        broken, seen_through = dict(FILES), dict(FILES)
+        broken['assets/148ai-stage-1.png'] = b'not a picture'
+        seen_through['assets/148ai-stage-1.png'] = out.getvalue()
+        self.assertEqual(self.world(self.FILL + "if (g.stage(0)) { " + self.PICTURE + "} ", files=broken) + self.world(self.FILL + self.PICTURE, files=seen_through), [True, True])
 
     def test_a_game_with_no_generated_art_gets_no_world_warning(self):
         r = P.probe_html(assemble.build_page(declared(game('')).replace('input.dx || 0', 'input.pointer.dx'), title='t', lang='en'), passes=('computer',))
