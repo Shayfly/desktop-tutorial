@@ -1,0 +1,246 @@
+{
+ "pr": "game-frames",
+ "sha256": [
+  "tests/test_game_parts.py"
+ ],
+ "controls": [
+  {
+   "id": "GP1",
+   "what": "a frame whose only hole is a small one is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "MIN_HOLE = {'panel': (0.6, 0.45), 'bar': (0.6, 0.3)}",
+     "new": "MIN_HOLE = {'panel': (0, 0), 'bar': (0, 0)}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_small_hole_beside_a_filled_middle_is_not_the_middle"
+   ],
+   "expect_failed": [
+    "test_a_small_hole_beside_a_filled_middle_is_not_the_middle"
+   ]
+  },
+  {
+   "id": "GP2",
+   "what": "the first hole found is taken, not the largest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "if best is None or area > best[5]:",
+     "new": "if best is None or area < best[5]:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_dot_of_green_in_the_rim_is_not_taken_for_the_middle"
+   ],
+   "expect_failed": [
+    "test_a_dot_of_green_in_the_rim_is_not_taken_for_the_middle"
+   ]
+  },
+  {
+   "id": "GP3",
+   "what": "a button with a hole is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "> 0.01 * im.width * im.height",
+     "new": "> 9 * im.width * im.height"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_button_with_a_hole_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_button_with_a_hole_is_refused"
+   ]
+  },
+  {
+   "id": "GP4",
+   "what": "a part cut off at the edge of its cell is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "if box is None or box[0] < EDGE",
+     "new": "if box is None or box[0] < -EDGE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_part_that_reaches_the_edge_of_its_cell_is_refused_by_name"
+   ],
+   "expect_failed": [
+    "test_a_part_that_reaches_the_edge_of_its_cell_is_refused_by_name"
+   ]
+  },
+  {
+   "id": "GP5",
+   "what": "a part of any shape is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "<= shape <= SHAPE[name][1]:",
+     "new": "<= shape <= 99 or shape:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_part_of_another_shape_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_part_of_another_shape_is_refused"
+   ]
+  },
+  {
+   "id": "GP6",
+   "what": "a set is read without comparing its pictures with its list",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "if hashlib.sha256(png).hexdigest() != row['sha256']:",
+     "new": "if 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_set_whose_picture_is_not_the_one_listed_is_an_error_not_a_set"
+   ],
+   "expect_failed": [
+    "test_a_set_whose_picture_is_not_the_one_listed_is_an_error_not_a_set"
+   ]
+  },
+  {
+   "id": "GP7",
+   "what": "a set that cannot be read stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_parts.py",
+     "old": "except (OSError, ValueError, KeyError, TypeError) as exc:",
+     "new": "except OSError as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_set_that_cannot_be_read_is_said_and_the_game_is_built_without_it"
+   ],
+   "expect_failed": [
+    "test_a_set_that_cannot_be_read_is_said_and_the_game_is_built_without_it"
+   ]
+  },
+  {
+   "id": "GP8",
+   "what": "the writer is told of the bars without a set",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if state.art and state.art.ui:\n        note['bars']",
+     "new": "if state.art:\n        note['bars']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_without_a_shared_set_nothing_of_it_reaches_a_build"
+   ],
+   "expect_failed": [
+    "test_without_a_shared_set_nothing_of_it_reaches_a_build"
+   ]
+  },
+  {
+   "id": "GP9",
+   "what": "a continued build loses the frames",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        art.ui = dict(at.get('ui', {}))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_build_carries_the_two_frames_tells_the_writer_and_a_continued_build_keeps_them"
+   ],
+   "expect_failed": [
+    "test_a_build_carries_the_two_frames_tells_the_writer_and_a_continued_build_keeps_them"
+   ]
+  },
+  {
+   "id": "GP10",
+   "what": "the page takes any file as a frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "and d['path'] == f'assets/148ai-ui-{name}.png'",
+     "new": "and d['path']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_the_page_carries_the_frames_and_refuses_any_other_file_or_a_hole_outside_the_frame"
+   ],
+   "expect_failed": [
+    "test_the_page_carries_the_frames_and_refuses_any_other_file_or_a_hole_outside_the_frame"
+   ]
+  },
+  {
+   "id": "GP11",
+   "what": "a hole outside its frame is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "return min(x, y, w, h) > 0 and x + w < d['w']",
+     "new": "return min(x, y, w, h) > 0 and x < d['w']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_the_page_carries_the_frames_and_refuses_any_other_file_or_a_hole_outside_the_frame"
+   ],
+   "expect_failed": [
+    "test_the_page_carries_the_frames_and_refuses_any_other_file_or_a_hole_outside_the_frame"
+   ]
+  },
+  {
+   "id": "GP12",
+   "what": "the button pays at any price",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "if cost > MAX_PARTS_USD:",
+     "new": "if cost > 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_price_over_the_cap_is_refused_before_any_call"
+   ],
+   "expect_failed": [
+    "test_a_price_over_the_cap_is_refused_before_any_call"
+   ]
+  },
+  {
+   "id": "GP13",
+   "what": "a refused sheet is not kept",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    (folder / 'sheet.bin').rename(",
+     "new": "    (folder / 'sheet.bin').unlink() if b'' else (folder / 'sheet.bin').write_bytes(b'')\n    (folder / 'sheet.bin').rename("
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_refused_sheet_is_kept_to_be_seen_and_is_no_set"
+   ],
+   "expect_failed": [
+    "test_a_refused_sheet_is_kept_to_be_seen_and_is_no_set"
+   ]
+  },
+  {
+   "id": "GP14",
+   "what": "a missing library is found after the picture was paid",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "        import numpy  # noqa: F401\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_parts.py::test_a_missing_library_is_found_before_any_call"
+   ],
+   "expect_failed": [
+    "test_a_missing_library_is_found_before_any_call"
+   ]
+  }
+ ]
+}

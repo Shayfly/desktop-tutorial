@@ -27,6 +27,7 @@ from ..game_kit.builder import GAME_PROBE_FAILURE_ID, GameArchitect, GameProbeEx
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import probe as P
+from .. import game_parts as GP
 from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_moves as MV
@@ -335,6 +336,8 @@ def art_paths(repository: dict) -> dict:
     found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
     if isinstance(doc, dict) and (doc.get('motions') or doc.get('live') or doc.get('video')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
         found.update(GM.paths_from_file(doc, repository))
+    if isinstance(doc, dict) and (doc.get('ui') or {}).get('parts'):          # the frames of the score and of a health bar (game_parts)
+        found['ui'] = doc['ui']['parts']
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
     return found
 
@@ -374,6 +377,7 @@ def _ensure_art(state: 'FreeState'):
         state.art = GA.run_plan(state.art_plan, build_id=state.picture_build_id, description=GA.art_description(_req(state, state.request)), char_room=_picture_room(state))
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
+        GP.attach(state.art)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
         from ..verification_verdict import reraise_control
         reraise_control(exc)                  # the owner's stop and the build's time limit end the build as what they are
@@ -533,6 +537,8 @@ def _files(state: FreeState) -> dict[str, str]:
         art['walk'] = stage_walk(list(state.art.stages), art_file(state)['stages'])
         if 'video' in state.art.report:                       # the build asked for Google video (even when nothing came back: the page then knows the states are legal)
             art.update(GM.paths_of(state.art))
+        if state.art.ui:
+            art['ui'] = dict(state.art.ui)
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
@@ -575,6 +581,8 @@ def art_file(state: FreeState) -> dict:
         out['sheet_numbers'] = {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference': GA.SHEET_MIN_DIFFERENCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS}
     if 'video' in state.art.report:                                                 # only a build that asked for video says so: with the flag off the file is main's, letter for letter
         out.update(GM.file_entries(state.art))
+    if state.art.ui:
+        out['ui'] = {'set': 'shared', 'parts': dict(state.art.ui)}
     return out
 
 
@@ -595,13 +603,14 @@ def restore_state(state: FreeState, repository: dict) -> None:
     report, art, dropped, choice = notes.get('generated_art'), None, [], None
     if report is not None:
         at = art_paths(repository)
-        paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at)]
+        paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at), *(d['path'] for d in at.get('ui', {}).values())]
         rows = [r for r in report.get('roles', []) if r.get('kind') != 'background' and not (at['hero'] and r.get('path') == at['hero'])]
         pending = lambda r: str(r.get('reason') or '').startswith(GA.ART_NOT_DONE)
         art = GA.ArtResult(files={p: (decode(p, repository[p]), EXT_MIME['.' + p.rsplit('.', 1)[1]]) for p in paths}, hero=at['hero'], stages=list(at['stages']), report=report,
                            sprites=dict(at['sprites']), sheets={r: {a: by[a] for a in GA.SHEET_ACTIONS if a in by} for r, by in at['sheets'].items()}, look=(report.get('look') or {}).get('look'),
                            extra=sum(1 for i in report.get('images', []) if i.get('source') == 'approved-preview'))
         art.decided = {r['role'] for r in rows if not pending(r)} | {f"sheet-{s['role']}-{s['action']}" for s in [*report.get('sheets', []), *report.get('sheets_failed', [])] if not pending(s)}
+        art.ui = dict(at.get('ui', {}))
         art.spend['quoted'] = Decimal(str((report.get('cost') or {}).get('quoted_usd') or '0'))
         # the count of a provider that keeps no journal (with one, the journal is counted: game_studio_art._used)
         art.local = {('sprite-' if 'kind' in i else '') + i['role'] for i in report.get('images', []) if i.get('source') != 'approved-preview'}      # only a sprite's row names its kind
@@ -680,6 +689,8 @@ def _sprite_note(state: FreeState) -> dict:
                       f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
                       f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
                       f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
+    if state.art and state.art.ui:
+        note['bars'] = GP.NOTE
     if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
         note['video'] = GM.model_note()
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
