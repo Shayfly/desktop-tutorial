@@ -147,6 +147,88 @@ class TurningThePhone(unittest.TestCase):
             self.assertEqual((w1['W'], w1['H']), (w0['W'], w0['H']))
             self.assertTrue(page.evaluate("() => document.getElementById('screen').hidden"))
 
+    def _nothing_is_cut(self, page, say):
+        got = page.evaluate("""() => { const w = window.__studio.world(), rot = document.body.style.transform !== '', vw = innerWidth, vh = innerHeight;
+          const r = document.getElementById('game').getBoundingClientRect();
+          const cut = [].slice.call(document.querySelectorAll('button')).filter(b => b.offsetParent !== null && !b.closest('[hidden]')).map(b => [b.id || b.className, b.getBoundingClientRect()])
+            .filter(([n, q]) => q.width > 0 && (q.left < -1 || q.top < -1 || q.right > vw + 1 || q.bottom > vh + 1)).map(([n]) => n);
+          return { w, cw: rot ? vh : vw, ch: rot ? vw : vh, canvas: [r.left, r.top, r.width, r.height], vw, vh, cut }; }""")
+        w = got['w']
+        self.assertGreater(w['W'], w['H'], (say, 'a wide world'))
+        self.assertGreaterEqual(w['vox'], -0.5, say)
+        self.assertGreaterEqual(w['voy'], -0.5, say)
+        self.assertLessEqual(w['vox'] + w['W'] * w['s'], got['cw'] + 0.5, (say, 'the whole world is inside the screen'))
+        self.assertLessEqual(w['voy'] + w['H'] * w['s'], got['ch'] + 0.5, (say, 'the whole world is inside the screen'))
+        self.assertEqual([round(v) for v in got['canvas']], [0, 0, got['vw'], got['vh']], say)
+        self.assertEqual(got['cut'], [], (say, 'no button is cut'))
+
+    def test_no_screen_needs_a_fit_button_the_whole_game_is_seen_on_every_shape(self):
+        """"Fit to screen" began a play again in the screen's shape. With a world that is always wide nothing is ever cut, on a screen met at the start or changed in a play."""
+        for touch, sizes in ((False, ((450, 974), (500, 1400), (974, 450), (450, 974))), (True, ((820, 1180), (1180, 820), (820, 1180))),
+                             (True, (PHONE, (390, 420), (420, 390), SIDEWAYS, PHONE)), (True, ((390, 380), (320, 700)))):
+            with self.subTest(touch=touch, sizes=sizes), opened(game(), sizes[0], touch=touch) as page:
+                for size in sizes:
+                    turn(page, size)
+                    self._nothing_is_cut(page, size)
+                    self.assertEqual(self._status(page), 'playing', size)
+
+    def test_a_stick_on_the_left_and_a_button_on_the_right_answer_a_finger_on_a_phone_held_both_ways(self):
+        code = game().replace("controls: { move: 'lr',", "controls: { move: 'stick',").replace("g.track(g.state.f); }", "g.track(g.state.f); window.__probeG = g; }")
+        for size in (PHONE, SIDEWAYS):
+            with self.subTest(size=size), sync_playwright() as p:
+                browser = P._launch(p)
+                try:
+                    context = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=True, is_mobile=True)
+                    page = context.new_page()
+                    with mock.patch.object(assemble, 'check_code', lambda c: []):
+                        page.set_content(assemble.build_page(code, title='t', lang='en'))
+                    page.wait_for_function('() => window.__studio')
+                    finger = context.new_cdp_session(page)
+                    def touch(kind, at=None):
+                        finger.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if at is None else [{'x': at[0], 'y': at[1]}]})
+                        page.wait_for_timeout(200)
+                    centre = lambda sel: page.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }", sel)
+                    turned = size == PHONE
+                    local = lambda q: (q[1], size[0] - q[0]) if turned else (q[0], q[1])          # the page's own coordinates of a point of the screen
+                    width = max(size)
+                    page.touchscreen.tap(*centre('#screen-btn'))
+                    page.wait_for_timeout(500)
+                    self.assertEqual(self._status(page), 'playing', 'the start screen answers a finger')
+                    stick, action = centre('.stick'), centre('#touch .padside.right .tb')
+                    self.assertLess(local(stick)[0], width / 2, 'the stick is on the left of the game')
+                    self.assertGreater(local(action)[0], width / 2, 'the button is on the right of the game')
+                    touch('touchStart', action)
+                    self.assertTrue(page.evaluate('() => window.__probeG.input.action'))
+                    touch('touchEnd')
+                    for name, (dx, dy) in (('right', (60, 0)), ('left', (-60, 0)), ('up', (0, -60))):
+                        to = (stick[0] - dy, stick[1] + dx) if turned else (stick[0] + dx, stick[1] + dy)          # a drag in the game's direction, as the screen shows it
+                        touch('touchStart', stick)
+                        touch('touchMove', to)
+                        got = page.evaluate('() => { const i = window.__probeG.input; return ["left", "right", "up", "down"].filter(k => i[k]); }')
+                        self.assertEqual(got, [name], (size, name))
+                        touch('touchEnd')
+                finally:
+                    browser.close()
+
+    def test_a_pause_the_player_chose_stays_a_pause_however_the_screen_turns(self):
+        with opened(game(), touch=False) as page:
+            page.click('#pausebtn')
+            for size in (SIDEWAYS, PHONE):
+                turn(page, size)
+                self.assertEqual(self._status(page), 'paused', size)
+                self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"), size)
+            page.click('#screen-btn')
+            self.assertEqual(self._status(page), 'playing')
+
+    def test_the_end_screen_stays_when_the_screen_turns(self):
+        code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
+        with opened(code, touch=False) as page:
+            page.evaluate('() => window.__studio.advance(100)')
+            page.wait_for_timeout(700)
+            turn(page, SIDEWAYS)
+            self.assertEqual(self._status(page), 'lost')
+            self.assertFalse(page.evaluate("() => document.getElementById('screen').hidden"))
+
     def test_a_running_play_keeps_its_world_when_the_window_changes_shape(self):
         with opened(game(), (1200, 600), touch=False) as page:
             w0 = world(page)

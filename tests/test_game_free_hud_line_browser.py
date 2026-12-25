@@ -123,7 +123,8 @@ class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
                 if not touch:      # the narrowest window: the 40-letter word is wider than the room, the long sentences take more than one row
                     self.assertTrue(any('\u2026' in t for t in st['hud']['rendered']), ('a word wider than the room is cut with an ellipsis', st['hud']['rendered']))
                     self.assertGreater(len(st['hud']['rendered']), 4, ('the long lines were wrapped into more rows', st['hud']['rendered']))
-                self.assertGreaterEqual(st['safe']['top'] * st['scale'] + 0.5, box['y'] + box['h'], 'and the band still covers it')
+                voy = page.evaluate('() => window.__studio.world().voy')          # a wide world in a tall window begins below the top of the screen
+                self.assertGreaterEqual(voy + st['safe']['top'] * st['scale'] + 0.5, box['y'] + box['h'], 'and the band still covers it')
 
     def test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused(self):
         code = ("window.__r = []; var T = function (f) { try { f(); window.__r.push('ok'); } catch (e) { window.__r.push('error'); } }; "
