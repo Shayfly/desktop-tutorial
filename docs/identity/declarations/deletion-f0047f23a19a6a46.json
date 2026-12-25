@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/click_flow.py",
  "deleted_sha256": "c9449a2e90f7d7fe43525988611d72c2f72f0931aa6a7e0bbc61a1f526c873a3",
- "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): ELSTATE's return line gains the menu's box; the probe's LIMITS line gains ctl_settle_ms; the toggle branch's pass gains a check before it. Nothing is loosened: every finding of main stays (click_flow controls 63/63), a new one is added (FD1-FD12).",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): ELSTATE's return line gains the menu's box; the probe's LIMITS line gains ctl_settle_ms; the toggle branch's pass gains a check before it (a button that names a menu; the right-edge rule at a phone's width). Nothing is loosened: every finding of main stays (click_flow controls 63/63), a new one is added (FD1-FD12).",
  "pr": "999",
  "author": "claude",
  "reviewer": "pending",

@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/site_content/render.py",
  "deleted_sha256": "36bed4d9adfe2452eac9cad69a82cdfe46556bfb8574bfd5ee1d9f9c11e79a5b",
- "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): to_library, render and render_site signatures and their calls gain menu_accordion=False; every existing argument is passed as before (site_motion NC27-NC29 retargeted, 40/40).",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): to_library, render and render_site signatures and their calls gain menu_accordion=False; every existing argument is passed as before (site_motion NC27-NC29 retargeted, 40/40); to_library's return gains the owner-only removal of a small line that repeats its title (SR32, SR33).",
  "pr": "999",
  "author": "claude",
  "reviewer": "pending",
