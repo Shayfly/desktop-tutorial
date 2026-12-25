@@ -54,6 +54,23 @@
    "expect_failed": [
     "test_a_finding_is_labelled_with_the_whole_first_selector_of_its_list"
    ]
+  },
+  {
+   "id": "NC4",
+   "what": "only the outer pseudo name is lower-cased (`:not(:HOVER)` no longer matches `:not(:hover)`, which main matched)",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    return _PSEUDO_NAME.sub(lambda m: m.group(1) or m.group(0).lower(), token)",
+     "new": "    return re.sub(r'^::?[\\w-]+', lambda m: m.group(0).lower(), token)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_name_of_a_pseudo_class_is_lower_cased_and_its_arguments_are_not"
+   ]
   }
  ]
 }

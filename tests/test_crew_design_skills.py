@@ -474,6 +474,8 @@ class TheSelectorSitesThatHadNoTest(unittest.TestCase):
         self.assertEqual(S._lower_pseudo_name(':NOT(.X)'), ':not(.X)')
         self.assertEqual(S._lower_pseudo_name('::AFTER'), '::after')
         self.assertEqual(S._lower_pseudo_name('.Btn'), '.Btn')
+        self.assertEqual(S._lower_pseudo_name(':NOT(.X:HOVER)'), ':not(.X:hover)')
+        self.assertEqual(S._lower_pseudo_name(':NOT([data-a=":A"], .B\\:C)'), ':not([data-a=":A"], .B\\:C)')
         self.assertEqual(S._simple_selectors('.btn:NOT(.X)'), ({'.btn', ':not(.X)'}, set()))
         self.assertNotEqual(S._simple_selectors('.btn:NOT(.X)'), S._simple_selectors('.btn:not(.x)'))
         named = lambda a, b: self.micro(a + '{transition-property:opacity}' + b + '{transition-duration:.2s}')['status']

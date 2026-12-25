@@ -1359,10 +1359,15 @@ def _tokens(compound: str) -> list[str]:
     return out
 
 
+_PSEUDO_NAME = re.compile(r"""(\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[(?:"[^"]*"|'[^']*'|[^\]"'])*\])|::?[A-Za-z-][\w-]*""")
+
+
 def _lower_pseudo_name(token: str) -> str:
-    """A pseudo-class or pseudo-element token with its NAME in lower case and its arguments as written: `:NOT(.X)` is `:not(.X)`
-    (the name is case-insensitive in CSS, a class name inside the arguments is not)."""
-    return re.sub(r'^::?[\w-]+', lambda m: m.group(0).lower(), token) if token.startswith(':') else token
+    """A pseudo-class or pseudo-element token with every pseudo NAME in lower case, nested ones too, and the rest as written:
+    `:NOT(.X:HOVER)` is `:not(.X:hover)` (the names are case-insensitive in CSS; a class name, a string and an attribute are not)."""
+    if not token.startswith(':'):
+        return token
+    return _PSEUDO_NAME.sub(lambda m: m.group(1) or m.group(0).lower(), token)
 
 
 def _simple_selectors(selector: str) -> tuple[set[str], set[str]]:
