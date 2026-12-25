@@ -27,8 +27,8 @@ that changes the text of a function breaks them, and a move that keeps the text 
    stops reaching its target can leave a test green that checks nothing.
 4. **Controls change their `file`, nothing else.** The same mutation must fail the same tests. The count of controls before
    and after is equal.
-5. **Proof in the PR:** the moved text equals the old text (a script compares the two), no undefined name in either file (`pyflakes`: in step 1 an
-   import taken out too early passed the nearby tests and would have failed every live build), the suite, the controls of the moved
+5. **Proof in the PR:** the moved text equals the old text (a script compares the two), no undefined name in either file (`tests/test_preview_jobs.py`
+   checks it, and each step adds its module there: in step 1 an import taken out too early passed the nearby tests and would have failed every live build), the suite, the controls of the moved
    functions, and the deletion declarations, unsigned.
 6. **The registry follows the function.** The capability registry names functions by module (`omni_prod.worker_tasks:resolve_m5_billing`,
    `:metered_llm_cost`, `:evaluate_release_gates` in `agent_os/`), and an evidence is stale when that module's file changes. After a move the
@@ -37,6 +37,9 @@ that changes the text of a function breaks them, and a move that keeps the text 
 7. **The queue's names stay.** Jobs are enqueued by the text `omni_prod.worker_tasks.<function>`; that path must keep working, also for jobs
    already waiting during a deploy.
 8. **No open PR touches the moved lines.** Checked on the day, because a move turns every other edit of those lines into a conflict.
+9. **What reads the file by path is told.** A rollback image is accepted by the hash of three files (`VERIFY_FILES` in
+   `infra/worker-host/drain.sh` and `snapshot-rollback.sh`), and moved code is no longer among them. The new module is added one release
+   later: the container that runs during the first deploy does not have the file, and the check would refuse it. The logger name of moved lines changes with them.
 
 ## The steps
 
@@ -45,7 +48,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 | Step | What moves | Lines | Controls | Patches | Waits for |
 |---|---|---|---|---|---|
 | 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 12 new | - | #951 |
-| 1 | Preview launch and stop, to `preview_jobs.py` | 266 | 0 | 0 | #977 |
+| 1 | Preview launch and stop, to `preview_jobs.py` | 266 | 0 | 1 | #977 |
 | 2 | Changes to an existing product, to `modification_job.py` | 385 | 37 | 4 | - |
 | 3 | Money: budget binding, metering, settlement, to `build_billing.py` | 504 | 17 | 3 | - |
 | 4 | Readers of evidence, to `build_evidence.py` | 455 | 15 | 1 | #949 |

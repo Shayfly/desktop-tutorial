@@ -20,6 +20,40 @@
    "expect_failed": [
     "test_the_acceptance_scope_is_the_workers_own_lookup"
    ]
+  },
+  {
+   "id": "PJ2",
+   "what": "worker_tasks.py loses an import that only a live run reads",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "import socket\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_jobs.py"
+   ],
+   "expect_failed": [
+    "test_no_module_of_the_split_reads_a_name_it_does_not_have"
+   ]
+  },
+  {
+   "id": "PJ3",
+   "what": "preview_jobs.py loses an import that only a live run reads",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_jobs.py",
+     "old": "import socket\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_jobs.py"
+   ],
+   "expect_failed": [
+    "test_no_module_of_the_split_reads_a_name_it_does_not_have"
+   ]
   }
  ]
 }
