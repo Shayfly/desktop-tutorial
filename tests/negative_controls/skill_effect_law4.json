@@ -43,7 +43,8 @@
    "expect_failed": [
     "test_a_check_that_did_not_run_again_clears_nothing",
     "test_another_check_of_the_same_skill_clears_nothing",
-    "test_still_open_in_last_round"
+    "test_still_open_in_last_round",
+    "test_a_fragment_does_not_clear_an_unstyled_page"
    ]
   },
   {
@@ -115,7 +116,8 @@
    ],
    "expect_failed": [
     "test_a_check_that_did_not_run_again_clears_nothing",
-    "test_a_skill_is_executed_if_any_round_completed_its_checks"
+    "test_a_skill_is_executed_if_any_round_completed_its_checks",
+    "test_a_fragment_does_not_clear_an_unstyled_page"
    ]
   },
   {
@@ -285,7 +287,8 @@
     "tests/test_skill_effect.py"
    ],
    "expect_failed": [
-    "test_a_page_check_with_no_page_did_not_run"
+    "test_a_page_check_with_no_page_did_not_run",
+    "test_a_fragment_does_not_clear_an_unstyled_page"
    ]
   },
   {
