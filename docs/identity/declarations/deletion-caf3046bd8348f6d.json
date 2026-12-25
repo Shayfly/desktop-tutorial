@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_spec_costs_refresh.py",
+ "deleted_sha256": "db4555091b6f29805a61fc293d906426a159d08fb20b2f8b7da1451974048fc5",
+ "reason": "one sentence of the table's header: it named the table's mean as the weight of an unlisted spec, while the runner uses SECONDS_PER_CONTROL",
+ "pr": "nc-shards-45",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
