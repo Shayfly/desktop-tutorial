@@ -242,7 +242,7 @@
         if (off < T * 0.35 + b.r) {
           var pressed = rivals.some(function (r) { return !r.down && away(r, a.x, a.y) < T * 1.1 && (r.x - a.x) * C.dir > -T * 0.2; }), mate = pressed && pass(m, rivals), shot = gd < P.w * C.shoot;
           if (shot || mate) { a.go(gx, gy); if (a.act('kick', { windup: C.windup, moving: 1 })) { m.shot = shot; m.aim = shot ? { x: theirs, y: midY + (g.rand() < 0.5 ? -1 : 1) * C.goal * 0.36 + (g.rand() * 2 - 1) * C.miss * C.goal / 2 } : mate; } return; }
-          a.go(gx, gy, false); touch(a, b, rivals); return; }
+          a.go(gx, gy, false); if (a.dir.x * gx + a.dir.y * gy > 0.5) touch(a, b, rivals); return; }          // not before he has turned
         to(a, soonX - gx * T * 0.2, soonY - gy * T * 0.2, 1, true); }); }
     // the mate who is further on, with nobody between
     function pass(m, rivals) {
