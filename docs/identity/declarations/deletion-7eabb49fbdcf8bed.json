@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "738d5e09d7868dab312e047be784b7b6a730d8ecbf0de47abf39bcd38191e009",
+ "reason": "the typography and hero control specs move from shard 4 to a step of their own on shard 2; every control still runs once and no limit changes",
+ "pr": "e16-five-pytest-shards",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

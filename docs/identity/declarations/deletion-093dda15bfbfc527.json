@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_test_coverage.py",
+ "deleted_sha256": "286a2e2312ada190de203d36f3059442e973112b983dcb78114f0b2d84e319db",
+ "reason": "the shard count of tests-shard goes from 4 to 5, and the line names it",
+ "pr": "e16-five-pytest-shards",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
