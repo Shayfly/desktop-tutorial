@@ -74,6 +74,9 @@ _TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_tur
 _PROPOSAL: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_proposal', default=None)
 # what the turn removed because the chat's model read the message as a release (interpreter rule 11): said in front of the model's reply
 _RELEASED: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_released', default=None)
+# the part ids of the one question this turn asks ("להוריד את ... ולבנות בלעדיהם?"): stored on the assistant message, so that a yes to it
+# releases exactly those parts and nothing is guessed from the text of the previous message
+_OFFER: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_release_offer', default=None)
 
 
 def _platform_truth(account_id) -> dict:
@@ -911,7 +914,8 @@ def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str],
     # the owner, 2026-12-24: "אם בצ'אט אני אומר לו לשחרר, אז הוא משחרר". "תשחרר", "תבטל", "תעשה מה שאתה יכול" at this very question were answered
     # "עוד לא קיבלתי תשובה לשאלה הזאת" (second review of #979, 2). They are the answer "build without it" to what the question named.
     from . import chat_removal as CR
-    if CR.RELEASE.fullmatch(said) or CR.GO_ON.fullmatch(said):
+    plain = CR._plain_removal(said)      # "תוריד את זה ותתחיל": the same answer with "start" after it
+    if CR.RELEASE.fullmatch(plain) or CR.GO_ON.fullmatch(plain):
         return list(pending), later
     if (whole and courtesies_only(whole.group('tail') or '')) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch(said))):
         return list(pending), later
@@ -1500,13 +1504,16 @@ class ConversationSupervisor:
         # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
         removal_said = None
         _RELEASED.set(None)
+        _OFFER.set(None)
         without_said = None
         if items and message:      # a release sentence answered "build without it?": said plainly, by name, before anything else
             from . import chat_removal as CR
-            if CR.RELEASE.fullmatch(message.strip()) or CR.GO_ON.fullmatch(message.strip()):
+            plain = CR._plain_removal(message.strip())
+            if CR.RELEASE.fullmatch(plain) or CR.GO_ON.fullmatch(plain):
                 without_said = CR.without_note(items, lang)
         if row and (not answers or items) and message and not attachments:
-            removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
+            removed = (self._offer_yes(project_id, account_id, row, message, lang) if not items else None) \
+                or self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
             if removed is not None:
                 row, removal_said = removed
                 if not items:
@@ -1624,6 +1631,7 @@ class ConversationSupervisor:
         self.store.add_message(project_id=project_id, account_id=account_id, role='assistant', content=turn.reply,
                                brief_revision=turn.brief_row.revision if turn.brief_row else None,
                                interpretation={'intent': turn.intent, **(turn.interpretation or {}),
+                                               **({'release_offer': list(_OFFER.get())} if _OFFER.get() else {}),
                                                'asked': [q.id for q in turn.questions]
                                                         + list(getattr(turn, 'asked_in_words', None) or ()),
                                                # R1/8.6: every time the system asks the persistence decision it is
@@ -2863,21 +2871,34 @@ class ConversationSupervisor:
             return []
         return [display_name(k, lang) for k in blocked if CD.releasable(k, blocked)]
 
+    def _release_offer(self, project_id) -> list[str]:
+        """The part ids of the question the previous assistant message asked, or []. A stored state, not a search in its text."""
+        before = next((m for m in reversed(self.store.messages_for(project_id, limit=6)) if m.get('role') == 'assistant'), None)
+        offer = ((before or {}).get('interpretation') or {}).get('release_offer')
+        return [str(k) for k in offer] if isinstance(offer, list) else []
+
+    def _offer_yes(self, project_id, account_id, row, message, lang):
+        """A yes ("כן", "כן תתחיל", "יאללה", "yes go") to the stored question releases exactly its parts, whatever a model would say: no model
+        is asked. (row, sentence) as `_chat_removal`, or None when no question is stored or the message is not a yes to it."""
+        from . import chat_removal as CR
+        if self.admission is None or not row.complete or not CR.YES_TO_OFFER.fullmatch((message or '').strip()):
+            return None
+        offer = self._release_offer(project_id)
+        return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=offer) if offer else None
+
     def _led_release(self, project_id, account_id, row, interp, message, lang):
-        """A release in a led turn. The model's reading (rule 11) and the customer's own words meet in `chat_removal.led_parts`: with the flag
-        the words can only narrow it, without it clear words decide alone, and a bare "yes" counts only when the previous assistant message
-        offered the release. The removal itself is the one the words "תשחרר" make (`_chat_removal`: the same record, the same sentence).
-        What was removed and what still holds the build is always said by code from the real state: the model's text never claims it. When
-        nothing went and the model said it goes on without something, its text is replaced by what holds the build and the question; when
-        something went, a model text about going on without is dropped (the code's sentence is the true one). Returns the row to go on with."""
+        """A release in a led turn: `chat_removal.weigh` gives one of three outcomes from the model's reading (rule 11) and the customer's own
+        words. Release: the removal is the one the words "תשחרר" make (`_chat_removal`: the same record, the same sentence). Ask: the reply is
+        one question that names the parts, stored with their ids, and nothing changes. Nothing: the turn goes on. The model's own text is
+        replaced only when it says a part left the plan and the state says otherwise. Returns the row to go on with."""
         from . import chat_removal as CR
         from .. import capability_dismissal as CD
         if row is None or self.admission is None or interp is None or not row.complete or not (message or '').strip() or _RELEASED.get():
             return row
         said = getattr(interp, 'release', None)
         flagged = said is True or (isinstance(said, list) and bool(said))
-        claims = bool(CR.CLAIMS.search(getattr(interp, 'reply', None) or ''))
-        if not (flagged or claims or CR.led_candidate(message)):
+        reply = getattr(interp, 'reply', None) or ''
+        if not (flagged or CR.led_candidate(message) or CR.claim_word(reply)):
             return row                                       # nothing about a release in this turn: no plan is computed
         try:
             blocked = CD.blocking(self.admission(project_id, row, lang) or {})
@@ -2887,18 +2908,20 @@ class ConversationSupervisor:
         may = [k for k in blocked if CD.releasable(k, blocked)]
         if not may:
             return row
-        before = next((m for m in reversed(self.store.messages_for(project_id, limit=6)) if m.get('role') == 'assistant'), None)
-        offered = bool(before and CR.OFFERED.search(str(before.get('content') or '')))
-        only = CR.led_parts(message, may, said if flagged else None, lang, offered=offered)
-        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=only) if only else None
-        if released is None:
-            if flagged or claims:
-                interp.reply = CR.not_released(may, lang)
-            return row
-        if claims:      # never empty: an empty reply reads as "the model did not answer"
-            interp.reply = CR.go_on_note(lang)
-        _RELEASED.set(released[1])
-        return released[0]
+        weighed = CR.weigh(message, may, said if flagged else None, lang, offer=self._release_offer(project_id))
+        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release) if weighed.release else None
+        if released is not None:
+            if CR.claims(reply, [k for k in may if k not in weighed.release], kept=weighed.release, it=False):
+                interp.reply = CR.go_on_note(lang)           # never empty: an empty reply reads as "the model did not answer"
+            _RELEASED.set(released[1])
+            return released[0]
+        if weighed.ask:
+            interp.reply = CR.ask_note(weighed.ask, lang)
+            _OFFER.set(list(weighed.ask))
+        elif CR.claims(reply, may):
+            interp.reply = CR.not_released(may, lang)
+            _OFFER.set(list(may))
+        return row
 
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
@@ -3123,6 +3146,7 @@ class ConversationSupervisor:
         lines, note, issued, carried = None, None, False, False
         asks_change = bool(shown_fp is not None and not will_close and not changes and not answered and not progress and not fp_changed
                            and ML.looks_like_a_change(message) and not previous.get('asked_change')
+                           and not _OFFER.get()      # this turn already asks its one question ("להוריד את ... ולבנות בלי זה?")
                            and ML.normal(message) not in ML.normal(row.brief.prompt))      # already in the request: nothing to ask
         if asks_change:                         # a change the model did not quote: not claimed as done, the old button is not carried, one question
             log.warning('LED_CHANGE_NOT_QUOTED project=%s', project_id)

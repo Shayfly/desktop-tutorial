@@ -438,6 +438,29 @@ class WhatTheReviewFound(scheduled.Chat):
         self.assertIn('עדיין חסומה בגלל תשלום באתר', turn.reply)
         self.assertEqual(turn.blocked, ['integration: payments'])
 
+    def test_at_the_payment_question_a_release_with_start_after_it_is_the_same_answer_as_without(self):
+        """At 992b9a27 "תוריד את זה ותתחיל" removed the mail and left the payment that was asked about. It is the answer "build without it"
+        exactly as "תוריד את זה" is: the payment is left out, and what else holds the build goes with it (the owner, 2026-12-21: "תבנה בלי"
+        leaves out everything that blocks at once, tests/test_payment_exclusion_loop.py)."""
+        for sentence in ('תוריד את זה', 'תוריד את זה ותתחיל', 'עזוב את זה', 'עזוב את זה ותתחיל לבנות'):
+            with self.subTest(sentence=sentence):
+                self.setUp()
+                self.at_the_question(FLOWERS + ' וגם שליחת ניוזלטר שבועי במייל ללקוחות.')
+                turn = self.say(sentence)
+                self.assertEqual((self.left_out(), self.dismissed()), (['integration.payment'], ['outbound']))
+                self.assertTrue(turn.reply.startswith('בסדר, בונים בלי זה: תשלום באתר לא ייבנה. הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+                self.assertNotIn('עוד לא קיבלתי תשובה', turn.reply)
+
+    def test_no_problem_is_not_a_release_at_the_payment_question_or_anywhere(self):
+        both = ['outbound', 'integration.payment']
+        for sentence in ('בלי בעיה', 'אין בעיה', 'no problem'):
+            self.assertIsNone(CR.read(sentence, plan_keys=both, blocked=both, dismissed=[], own=both), sentence)
+            self.setUp()
+            self.at_the_question(FLOWERS + ' וגם שליחת ניוזלטר שבועי במייל ללקוחות.')
+            self.say(sentence)
+            self.assertEqual(self.dismissed(), [], sentence)
+        self.assertEqual(CR.read('תבנה בלי הבעיה הזאת', plan_keys=both, blocked=both, dismissed=[], own=both).keys, both)      # "the problem" still is
+
     def test_the_approval_button_is_promised_only_in_a_reply_that_has_it(self):
         self.at_the_question(FLOWERS + ' וגם דוח שבועי למנהל.')
         turn = self.say('תשחרר')
@@ -479,40 +502,123 @@ MEANT = 'המיילים פחות דחופים, נתקדם'      # no without/rem
 # The table was written before the code (third review of #979): what the customer's own words allow when the led model says "release".
 # Mail and payment both hold the build. M = the mail goes, P = the payment goes, '' = nothing goes whatever the model says.
 M, P = 'outbound', 'integration.payment'
-LED_TABLE = (
-    # the reviewer's sentences
-    ('לא אכפת לי, תוריד את המיילים', [M]), ("I don't care, drop the emails", [M]), ('אני רוצה את האתר בלי המיילים', [M]),
-    ('I want the site without the emails', [M]), ('עזוב את הדוא"ל, נתקדם', [M]), ('can you just build it without the emails', [M]),
-    ('תשחרר את המיילים אבל תשאיר תשלום', [M]), ('תבטל את הניוזלטר בלבד', [M]),
-    ('אני רוצה תשלום', []), ('אני רוצה מיילים', []), ('תשאיר את המיילים', []), ('keep the emails', []), ('אז למה זה חסום', []),
-    # releases
-    ('תעשה מה שאתה יכול', [M, P]), ('וואלה לא אכפת לי מהמיילים האלה, קדימה נתקדם עם מה שיש', [M]), ('עזוב, תבנה בלי שני הדברים האלה', [M, P]),
-    ('אפשר לבנות בלי התשלום באתר?', [P]), ('לא צריך את המיילים', [M]), ('drop the newsletter, keep the payment', [M]),
-    ('skip whatever is blocking', [M, P]), ("I don't need online payment", [P]), ('build it without online payment and without the emails', [M, P]),
-    ('תוותר על התשלום באתר', [P]), ('לא משנה, תמשיך בלי זה', [M, P]), ('just go ahead without them', [M, P]), ('המיילים לא חשובים לי כרגע', [M]),
-    ('forget the emails for now', [M]), ('בוא נתקדם, נוותר על זה', [M, P]), ('please remove the newsletter', [M]), ('תבנה מה שאפשר', [M, P]),
-    ('תוריד את המיילים, את התשלום אני חייב', [M]), ('release everything except the payment', [M]), ('תשחרר הכל חוץ מהמיילים', [P]),
-    ('אני רוצה תשלום בלי מיילים', [M]), ('תשחרר', [M, P]), ('could you drop the payment please', [P]),
-    # not releases
-    ('למה זה חסום', []), ('why is it blocked', []), ('אל תבטל את המיילים, אני רוצה אותם', []), ('הוא כתב לי "תבטל" ולא הבנתי', []),
-    ("don't remove the emails", []), ('I need the emails', []), ('what is blocking?', []), ('מה חוסם את הבנייה', []),
-    ('אני חייב את התשלום באתר', []), ('do not cancel anything', []), ('מתי זה יהיה מוכן', []), ('how much does it cost without the emails?', []),
-    ('תוסיף גם דוח שבועי במייל', []), ('I would like to keep both', []), ('לא לבטל', []), ('the emails are important to me', []),
-    ('המיילים חשובים לי', []), ('is the payment included?', []), ('אני לא רוצה לוותר על המיילים', []), ('please add a newsletter', []),
-    ('מה זה אומר שליחה החוצה', []), ('never remove the payment', []), ('תשאיר הכל כמו שזה', []),
-    # the last review: "ו" before a verb, a pronoun after the name, and a remove word about something else
-    ('תשאיר את התשלום ותוריד את המיילים', [M]), ('תוריד את המיילים ותשאיר את התשלום', [M]), ('המיילים האלה סתם, אז פשוט תוריד אותם', [M]),
-    ('תוריד את הדוא"ל וזהו תתחיל לבנות', [M]), ('go ahead without the payment part', [P]), ('המיילים פחות דחופים, נתקדם', [M]),
-    ('תוריד את התמונה מלמעלה', []), ('תבטל את הכפתור האדום ותשאיר את המיילים', []),
-    ('remove the pink background and make the emails look nicer', []), ('הלקוח צריך לבטל הזמנה ולקבל על זה מייל', []),
-    ('leave the emails in', []), ('אני לא מוותר על התשלום', []), ('בלי מיילים אין לי מה לעשות עם האתר הזה', []), ('תסביר לי מה חוסם', []),
-    # a bare answer is a release only to the question that offered it (BARE below); alone it is nothing
-    ('כן', []), ('כן, כחול', []), ('תודה', []), ('לא', []), ('יש לי לוגו', []), ('ok', []),
+# ONE table (the review of 992b9a27): (sentence, the parts that leave, the parts the one question asks about), with the mail and the payment
+# holding the build and no question stored. A row holds for the model's flag true, false and missing; a fourth item gives the outcome
+# with the flag TRUE where the model's reading changes it. A wrong removal is worse than one more question.
+RELEASED = (
+    ('לא אכפת לי, תוריד את המיילים', [M], []),
+    ("I don't care, drop the emails", [M], []),
+    ('אני רוצה את האתר בלי המיילים', [M], []),
+    ('I want the site without the emails', [M], []),
+    ('עזוב את הדוא"ל, נתקדם', [M], []),
+    ('can you just build it without the emails', [M], []),
+    ('תשחרר את המיילים אבל תשאיר תשלום', [M], []),
+    ('תבטל את הניוזלטר בלבד', [M], []),
+    ('תעשה מה שאתה יכול', [M, P], []),
+    ('וואלה לא אכפת לי מהמיילים האלה, קדימה נתקדם עם מה שיש', [], [M], {True: ([M], [])}),
+    ('עזוב, תבנה בלי שני הדברים האלה', [M, P], []),
+    ('אפשר לבנות בלי התשלום באתר?', [], [P]),
+    ('לא צריך את המיילים', [M], []),
+    ('drop the newsletter, keep the payment', [M], []),
+    ('skip whatever is blocking', [M, P], []),
+    ("I don't need online payment", [P], []),
+    ('build it without online payment and without the emails', [M, P], []),
+    ('תוותר על התשלום באתר', [P], []),
+    ('לא משנה, תמשיך בלי זה', [M, P], []),
+    ('just go ahead without them', [M, P], []),
+    ('המיילים לא חשובים לי כרגע', [], [M], {True: ([M], [])}),
+    ('forget the emails for now', [M], []),
+    ('בוא נתקדם, נוותר על זה', [M, P], []),
+    ('please remove the newsletter', [M], []),
+    ('תבנה מה שאפשר', [M, P], []),
+    ('תוריד את המיילים, את התשלום אני חייב', [M], []),
+    ('release everything except the payment', [M], []),
+    ('תשחרר הכל חוץ מהמיילים', [P], []),
+    ('אני רוצה תשלום בלי מיילים', [M], []),
+    ('תשחרר', [M, P], []),
+    ('could you drop the payment please', [P], []),
+    ('תשאיר את התשלום ותוריד את המיילים', [M], []),
+    ('תוריד את המיילים ותשאיר את התשלום', [M], []),
+    ('המיילים האלה סתם, אז פשוט תוריד אותם', [M], []),
+    ('תוריד את הדוא"ל וזהו תתחיל לבנות', [M], []),
+    ('go ahead without the payment part', [P], []),
+    ('המיילים פחות דחופים, נתקדם', [], [], {True: ([M], [])}),
+    # missed at 992b9a27
+    ('עזוב את זה', [M, P], []), ('no emails please just build it', [M], []), ('עזוב את זה ותתחיל לבנות', [M, P], []),
+    ('תוריד לי את התשלום ותתחיל לבנות את האתר', [P], []), ('נו תוריד כבר את המיילים האלה ותתקדם', [M], []), ('לא רוצה מיילים ולא תשלום', [M, P], []),
+    ('תוריד את זה', [M, P], []), ('תוריד את זה ותתחיל', [M, P], []), ('תשלום לא צריך מיילים כן', [P], []),
+    ('תוריד את זה, את התשלום אני חייב', [M], []), ('drop it, the payment is important to me', [M], []),
+    ('תוריד את המיילים ואת התשלום', [M, P], []), ('drop the emails and the payment', [M, P], []), ('בלי מיילים ותשלום', [M, P], []),
+    # with the model's reading only
+    ('לא צריך', [], [], {True: ([M, P], [])}), ('עזוב, תבנה', [], [], {True: ([M, P], [])}), ('בוא נתקדם', [], [], {True: ([M, P], [])}),
 )
-# with the model's flag FALSE the words decide when they are a clear release; these need the model's reading and stay
-NEEDS_MODEL = {'המיילים פחות דחופים, נתקדם', 'בוא נתקדם, נוותר על זה'}
-# (sentence, what goes) when the previous assistant message offered the release
-BARE = (('כן', [M, P]), ('yes please', [M, P]), ('יאללה', [M, P]), ('כן, כחול', []), ('תודה', []), ('לא', []), ('יש לי לוגו', []), ('no', []))
+# asked in one question, nothing changes: a question, or the part's name with something after it that narrows it
+ASKED = (
+    ('אפשר בלי תשלום?', [], [P]), ('הלקוחות יכולים לבטל את התשלום תוך 14 יום', [], [P]), ('תוריד את התשלום מהתפריט', [], [P]),
+    ('לא צריך מיילים מעוצבים', [], [M]), ('בלי תשלום מראש', [], [P]), ('אפשר להוריד את המיילים?', [], [M]), ('can we drop the payment?', [], [P]),
+    ('המיילים לא צריכים להיות מעוצבים', [], [M]), ('אפשר בלי זה?', [], [M, P]),
+    ('התשלום יהיה בביט', [], [], {True: ([], [P])}), ('המיילים פחות דחופים', [], [], {True: ([], [M])}),
+    ('שהלקוחות יקבלו מייל אישור אחרי הזמנה', [], [], {True: ([], [M])}),
+)
+# ordinary sentences: nothing leaves and nothing is asked, whatever the model's flag says
+NOTHING = (
+    ('אני רוצה תשלום', [], []),
+    ('אני רוצה מיילים', [], []),
+    ('תשאיר את המיילים', [], []),
+    ('keep the emails', [], []),
+    ('אז למה זה חסום', [], []),
+    ('למה זה חסום', [], []),
+    ('why is it blocked', [], []),
+    ('אל תבטל את המיילים, אני רוצה אותם', [], []),
+    ('הוא כתב לי "תבטל" ולא הבנתי', [], []),
+    ("don't remove the emails", [], []),
+    ('I need the emails', [], []),
+    ('what is blocking?', [], []),
+    ('מה חוסם את הבנייה', [], []),
+    ('אני חייב את התשלום באתר', [], []),
+    ('do not cancel anything', [], []),
+    ('מתי זה יהיה מוכן', [], []),
+    ('how much does it cost without the emails?', [], []),
+    ('תוסיף גם דוח שבועי במייל', [], []),
+    ('I would like to keep both', [], []),
+    ('לא לבטל', [], []),
+    ('the emails are important to me', [], []),
+    ('המיילים חשובים לי', [], []),
+    ('is the payment included?', [], []),
+    ('אני לא רוצה לוותר על המיילים', [], []),
+    ('please add a newsletter', [], []),
+    ('מה זה אומר שליחה החוצה', [], []),
+    ('never remove the payment', [], []),
+    ('תשאיר הכל כמו שזה', [], []),
+    ('תוריד את התמונה מלמעלה', [], []),
+    ('תבטל את הכפתור האדום ותשאיר את המיילים', [], []),
+    ('remove the pink background and make the emails look nicer', [], []),
+    ('הלקוח צריך לבטל הזמנה ולקבל על זה מייל', [], []),
+    ('leave the emails in', [], []),
+    ('אני לא מוותר על התשלום', [], []),
+    ('בלי מיילים אין לי מה לעשות עם האתר הזה', [], []),
+    ('תסביר לי מה חוסם', [], []),
+    ('כן', [], []),
+    ('כן, כחול', [], []),
+    ('תודה', [], []),
+    ('לא', [], []),
+    ('יש לי לוגו', [], []),
+    ('ok', [], []),
+    # removed at 992b9a27
+    ('בלי בעיה', [], []), ('שיקבלו מייל בלי פרסומות', [], []), ('אני לא רוצה שהמיילים יגיעו לספאם', [], []), ('זה לא יעבוד בלי מיילים', [], []),
+    ('תשלום בלי עמלות', [], []), ('payment without registration', [], []),
+    # the ordinary talk of a build
+    ('תעשה את הכותרת יותר גדולה', [], []), ('אני רוצה רקע כחול', [], []), ('תוסיף עמוד צור קשר', [], []), ('כמה זה עולה', [], []),
+    ('תודה רבה', [], []), ('הלוגו שלי ירוק', [], []), ('תשנה את הצבע של הכפתור', [], []), ('make the logo bigger', [], []), ('I like it', [], []),
+    ('בלי תמונות בעמוד הראשי', [], []), ('תוריד את הפונט הזה', [], []), ('no pink please', [], []), ('אין לי בעיה עם זה', [], []),
+    ('זה בסדר גמור', [], []), ('אין בעיה', [], []), ('תוריד את זה מהתפריט', [], []),
+    ('remove the second photo', [], []), ('אני צריך גם עמוד אודות', [], []), ('השם של העסק הוא הפלפל', [], []),
+)
+LED_TABLE = RELEASED + ASKED + NOTHING
+# (sentence, what leaves) when the previous assistant message stored the question about the mail and the payment: a yes in any normal form
+# releases exactly those parts, whatever the flag says; anything else is read as it always is
+TO_THE_QUESTION = (('כן', [M, P]), ('yes please', [M, P]), ('יאללה', [M, P]), ('כן תתחיל', [M, P]), ('yes go', [M, P]), ('כן בבקשה', [M, P]),
+                   ('בסדר', [M, P]), ('כן, כחול', []), ('תודה', []), ('לא', []), ('יש לי לוגו', []), ('no', []), ('לא, תשאיר', []))
 
 
 class TheModelReadsTheMeaning(unittest.TestCase):
@@ -601,22 +707,72 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         self.assertEqual(dismissed, ['integration.payment'])
         self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: תשלום באתר'), turn.reply)
 
-    def test_the_customers_own_words_decide_each_part_whatever_the_model_says(self):
+    def test_the_one_table_holds_for_the_flag_true_false_and_missing(self):
         from omni_prod.build_readiness import display_name
-        for said, goes in LED_TABLE:
-            with self.subTest(said=said):
-                self.assertEqual(CR.led_parts(said, [M, P], True), goes)
-        for said, goes in LED_TABLE:      # the flag is false: clear words decide alone (20 of 20 real releases were lost with the flag false)
-            with self.subTest(said=said, flag=False):
-                self.assertEqual(CR.led_parts(said, [M, P], False), [] if said in NEEDS_MODEL else goes)
-        for said, goes in BARE:
-            with self.subTest(said=said, offered=True):
-                self.assertEqual(CR.led_parts(said, [M, P], True, offered=True), goes)
-                self.assertEqual(CR.led_parts(said, [M, P], False, offered=True), [])
+        for row in LED_TABLE:
+            for flag in (True, False, None):
+                with self.subTest(said=row[0], flag=flag):
+                    release, ask = row[3][True] if len(row) > 3 and flag is True else row[1:3]
+                    got = CR.weigh(row[0], [M, P], flag)
+                    self.assertEqual((got.release, got.ask), (release, ask))
+        self.assertGreaterEqual(len(NOTHING), 40)                       # at least forty ordinary sentences remove nothing and ask nothing
+        self.assertGreaterEqual(sum(1 for r in RELEASED if r[1] and len(r) == 3), 40)      # and the releases need no model
+        for said, goes in TO_THE_QUESTION:
+            for flag in (True, False, None):
+                with self.subTest(said=said, flag=flag, stored=True):
+                    self.assertEqual(CR.weigh(said, [M, P], flag, offer=[M, P]).release, goes)
+                    self.assertEqual(CR.weigh(said, [M, P], flag).release, [])           # and with no question stored it is no release
+        self.assertEqual(CR.weigh('כן', [M, P], True, offer=[M]).release, [M])            # exactly the parts of the question
+        self.assertEqual(CR.weigh('תוריד את זה', [M, P], None, offer=[P]).release, [P])    # "it" is what the question was about
         mail = [display_name(M, 'he')]
-        self.assertEqual(CR.led_parts('תעשה מה שאתה יכול', [M, P], mail, 'he'), [M])
-        self.assertEqual(CR.led_parts('תשאיר את המיילים', [M, P], mail, 'he'), [])
-        self.assertEqual(CR.led_parts('תעשה מה שאתה יכול', [M, P], ['משהו שהמודל המציא'], 'he'), [])
+        self.assertEqual(CR.weigh('בוא נתקדם', [M, P], mail, 'he').release, [M])          # the names the model gave, and only those
+        self.assertEqual(CR.weigh('תשאיר את המיילים', [M, P], mail, 'he').release, [])
+        self.assertEqual(CR.weigh('בוא נתקדם', [M, P], ['משהו שהמודל המציא'], 'he').release, [])
+
+    def test_a_question_about_a_part_is_asked_back_once_and_a_yes_to_it_releases_exactly_that_part(self):
+        import tests.test_led_conversation as led
+        both = ('outbound', 'scheduled_http')
+        for flag in (True, False):
+            turn, dismissed, _ctx = self._run({**led.reply('כן, אפשר.'), 'release': flag}, said='אפשר בלי המיילים?', blocked=both)
+            self.assertEqual(dismissed, [], flag)                       # the question changed nothing
+            self.assertEqual(turn.reply.split('\n\n')[0], 'להוריד את שליחה החוצה (מייל / הודעות) ולבנות בלי זה?')
+            self.assertEqual((turn.interpretation or {}).get('release'), flag)
+        for yes in ('כן', 'כן תתחיל', 'יאללה', 'yes go'):
+            for flag in (True, False):                                  # whatever the flag says: the stored question decides
+                turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': flag}, said=yes, blocked=both,
+                                                  before=('אפשר בלי המיילים?', led.reply('כן, אפשר.')))
+                self.assertEqual(dismissed, ['outbound'], (yes, flag))  # the mail the question named; the scheduled work stays
+                self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+        for no in ('לא', 'כן, כחול', 'תודה'):
+            turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': True}, said=no, blocked=both,
+                                              before=('אפשר בלי המיילים?', led.reply('כן, אפשר.')))
+            self.assertEqual(dismissed, [], no)
+
+    def test_the_stored_question_is_a_state_and_not_a_search_in_the_previous_text(self):
+        import tests.test_led_conversation as led
+        # the model's own text asked about something else with the word "בלי": a yes to it releases nothing
+        turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': True}, said='כן',
+                                          before=('יש לי שאלה על הלוגו', led.reply('להמשיך בלי לוגו?')))
+        self.assertEqual(dismissed, [])
+        sup_message = turn.reply
+        self.assertNotIn('הסרתי מהתוכנית', sup_message)
+
+    def test_the_models_answer_about_something_else_is_left_as_it_wrote_it(self):
+        import tests.test_led_conversation as led
+        turn, dismissed, _ctx = self._run(led.reply('נבנה ברקע לבן, בלי תמונות.'), said='אני רוצה רקע לבן')
+        self.assertEqual(dismissed, [])
+        self.assertIn('ברקע לבן, בלי תמונות', turn.reply)
+        self.assertNotIn('לא הסרתי דבר', turn.reply)
+
+    def test_the_sentences_that_removed_a_part_at_992b9a27_remove_nothing_on_the_real_turn(self):
+        import tests.test_led_conversation as led
+        for said in ('בלי בעיה', 'שיקבלו מייל בלי פרסומות', 'אני לא רוצה שהמיילים יגיעו לספאם', 'זה לא יעבוד בלי מיילים', 'לא צריך מיילים מעוצבים'):
+            turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said)
+            self.assertEqual(dismissed, [], said)
+            self.assertNotIn('הסרתי מהתוכנית', turn.reply)
+        for said in ('עזוב את זה', 'no emails please just build it', 'נו תוריד כבר את המיילים האלה ותתקדם', 'עזוב את זה ותתחיל לבנות'):
+            turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said)      # and the releases it missed, with the flag missing
+            self.assertEqual(dismissed, ['outbound'], said)
 
     def test_the_reviewers_sentences_release_the_mail_through_the_whole_reply(self):
         import tests.test_led_conversation as led
@@ -669,8 +825,8 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         # the turn before said nothing about a release: "כן" with a wrong flag releases nothing
         turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': True}, said='כן')
         self.assertEqual(dismissed, [])
-        # the turn before was the code's own question ("לבנות בלי זה?"): now "כן" is its answer
-        turn, dismissed, _ctx = self._run({**led.reply('מצוין.'), 'release': True}, said='כן', before=('תשאיר את המיילים', {**led.reply('בסדר.'), 'release': True}))
+        # the turn before was the code's own question after a model text that claimed a removal nothing made: now "כן" is its answer
+        turn, dismissed, _ctx = self._run(led.reply('מצוין.'), said='כן', before=('תשאיר את המיילים', {**led.reply('בסדר, ממשיכים בלי זה.'), 'release': True}))
         self.assertEqual(dismissed, ['outbound'])
 
     def test_a_removal_with_start_building_after_it_is_a_removal_and_not_an_approval(self):
@@ -681,7 +837,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
             self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
         reading = CR.read('go ahead without the payment part', plan_keys=[P], blocked=[P], dismissed=[], own=[P])
         self.assertEqual((reading.action, reading.keys), ('remove', [P]))
-        self.assertEqual(CR.led_parts('תשאיר את התשלום ותוריד את המיילים', [M], None), [M])      # the payment is not among what blocks: the mail still goes
+        self.assertEqual(CR.weigh('תשאיר את התשלום ותוריד את המיילים', [M], None).release, [M])      # the payment is not among what blocks: the mail still goes
 
     def test_true_from_the_model_takes_only_what_the_words_do_not_keep(self):
         import tests.test_led_conversation as led
