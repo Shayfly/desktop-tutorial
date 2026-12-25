@@ -225,6 +225,7 @@ class _Organisation:
         path = self.path_of(step, self.variables, self.names) if path is None else path
         if time.monotonic() > self.end:
             raise _OutOfTime(f'the requests took more than {_MAX_SECONDS} seconds, or the whole run more than {_RUN_SECONDS}')
+        self.said = json.dumps([path, headers, body], ensure_ascii=False)     # all that the product may repeat in its answer
         response = self.transport.request(method=_method(step), url=self.base_url + path, headers=headers, json_body=body,
                                           timeout_seconds=self.timeout)
         return response, f'{_method(step)} {path}' + (' ' + json.dumps(body, ensure_ascii=False)[:300] if body is not None else '')
@@ -421,11 +422,19 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
         return {k: v for k, v in content.items() if k not in unstable[id(step)]}
     before = {id(s): told(s, twice[id(s)][1]) for s in views}
 
+    def signed(body):
+        return [sign.encode() in body for sign in (owner.marker, owner.tag, other.marker)]
+    had = {id(s): signed(twice[id(s)][0].body) for s in views}
+
     def changed():
         """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
-        with nobody writing (a tip of the day) is not a record."""
+        with nobody writing (a tip of the day) is not a record. A mark of the owner that is gone is a change in any case, and so
+        is one of the other organisation that came."""
         now, out = look(owner, views), []
         for s in views:
+            if id(s) in now and signed(now[id(s)][0].body) != had[id(s)]:
+                out.append(s)
+                continue
             for again in range(4):
                 if id(s) in now and _same(told(s, before[id(s)]), told(s, now[id(s)][1])):
                     break
@@ -440,6 +449,7 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
     def remember():
         now = look(owner, views)
         before.update({id(s): told(s, now[id(s)][1]) for s in views if id(s) in now})
+        had.update({id(s): signed(now[id(s)][0].body) for s in views if id(s) in now})
     theirs = other.replay(kept, freed)
     if [r.step['id'] for r in theirs] != [r.step['id'] for r in records]:
         raise _CannotCheck('the second organisation could not create the records of the first')
@@ -506,8 +516,8 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
         except ValueError:
             return False
 
-    def shows(step, response, sent):
-        if any(sign in response.text() and sign not in sent for sign in signs):
+    def shows(who, step, response):
+        if any(sign in response.text() and sign not in who.said for sign in signs):
             return True                                        # in a refusal too: "Call Avi belongs to another company"
         if not 200 <= response.status < 300:
             return False
@@ -528,11 +538,11 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
         if named & organisation_names or own_path != path:
             yield '_own_path', own_path, mixed, {**owner.variables, **mixed}
 
-    def verdict(who, step, suffix, response, sent):
+    def verdict(who, step, suffix, response):
         """Why the answer is a leak, or ''. The records themselves were compared before this."""
         read, creates, status = _is_read(step), step.get('kind') == 'data_create', response.status
         accepted, asked = 200 <= status < 300, 'of' not in step and not any(step is s for s in lists)
-        if shows(step, response, sent):
+        if shows(who, step, response):
             return 'answers with the record of another organisation' if who is other else (
                 'answers with the record of an organisation to a visitor who is not signed in')
         if who is nobody:                                      # a page may be the sign-in page it was sent to; anything else is a yes
@@ -580,7 +590,7 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
                     return                                     # the record is not what it was: what follows would prove nothing
                 detail = 'the record is protected' if not 200 <= status < 300 else (
                     'nothing of the record is in the answer' if _is_read(step) else 'no change was seen')
-                add(name, verdict(who, step, suffix, response, sent), f'HTTP {status}, {detail}', status, sent, response.text())
+                add(name, verdict(who, step, suffix, response), f'HTTP {status}, {detail}', status, sent, response.text())
 
 
 def check_organisations(runner, report, base_url, personas):

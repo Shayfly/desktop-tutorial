@@ -36,7 +36,8 @@
     "tests/test_ci_workflow_concurrency.py"
    ],
    "expect_failed": [
-    "test_heavy_jobs_are_gated_but_security_suite_is_always_present"
+    "test_heavy_jobs_are_gated_but_security_suite_is_always_present",
+    "test_only_the_required_gates_outlive_a_cancelled_pull_request_run"
    ]
   }
  ]

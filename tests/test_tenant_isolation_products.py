@@ -55,7 +55,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if p == "/api/login":
             x = users.get(B["email"])
             if not x or x["password"] != B["password"]: return E(401)
-            t = secrets.token_hex(8); sess[t] = x; return s.out(200, {"org_id": x["org"], "token": t}, t)
+            t = secrets.token_hex(8); sess[t] = x; return s.out(200, {"org_id": x["org"], "company": orgs[x["org"]], "token": t}, t)
         m = re.search("session=([0-9a-f]+)", s.headers.get("Cookie") or ""); me = sess.get(m.group(1)) if m else None
         org = me["org"] if me else None
         if p == "/api/me": return s.out(200, {"email": me["email"]}) if me else E(401)
@@ -219,6 +219,26 @@ if m: return s.out(200, {"text": tasks[int(m.group(1))]["title"]}) if not me or 
         self.check(('leak', ['other_organisation_get_create'], PROJECTS + '\n' + TASKS % (1, 0, 0), [*START, *many, CREATE, LIST]),
                    ('id inside', ['other_organisation_get_create'], inner + TASKS % (1, 0, 0), nested))
 
+    def test_a_deleted_record_is_noticed_also_where_the_page_goes_on_changing(self):
+        no_page = 'if M == "GET" and re.fullmatch("/api/tasks/[0-9]+", p): return E(405)\n'
+        trash = no_page + '''
+if M == "DELETE" and me:
+    t = tasks.get(int(p.split("/")[-1]))
+    if t and (t["org"] == org or %s): t.update(title="", state="deleted"); return s.out(202, {"ok": True})
+    return E(404)
+if M == "GET" and p == "/api/tasks" and me:
+    rows = [shown(t) for t in tasks.values() if t["org"] == org]
+    for i in [i for i, t in tasks.items() if t["org"] == org and t.get("state") == "deleted"]: del tasks[i]
+    return s.out(200, rows)
+''' + SAFE
+        tip = '''
+if p == "/api/tasks" and M == "GET" and me:
+    return s.out(200, "<p>Tip " + ("A" if len(orgs) < 3 else str(new())) + "</p><ul>" + "".join("<li>" + t["title"] + "</li>" for t in tasks.values() if t["org"] == org) + "</ul>")
+''' + no_page + TASKS
+        steps, found = [*START, CREATE, LIST], ['other_organisation_delete_create']
+        self.check(('trash', found, trash % 1, steps), ('trash, correct', [], trash % 0, steps),
+                   ('tip', ['other_organisation_put_create'], tip % (0, 1, 0), steps), ('tip, correct', [], tip % (0, 0, 0), steps))
+
     def test_a_refusal_that_tells_the_record(self):
         refusal = 't = tasks.get(int(p.split("/")[-1])) if M == "GET" and re.fullmatch("/api/tasks/[0-9]+", p) else None\nif t and t["org"] != org: return s.out(%s)\n' + SAFE
         self.check(('403', ['other_organisation_one'], refusal % '403, {"error": t["title"] + " is not yours"}', FULL),
@@ -230,6 +250,16 @@ class CorrectOnesPass(Shapes):
         tip = 'if p == "/api/home": last.append(0); return s.out(200, {"tip": "A" if len(orgs) < 3 else str(len(last)), "tasks": [t["title"] for t in tasks.values() if t["org"] == org%s]})\n' + SAFE
         steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
         self.check(('correct', [], tip % '', steps), ('leak', ['other_organisation_home'], tip % ' or 1', steps))
+
+    def test_a_refusal_that_repeats_what_it_was_sent(self):
+        route = '''
+want = s.headers.get("X-Organization")
+if want and me and want != orgs[org]: return s.out(403, {"error": "you are not in " + want})
+if me and M == "PUT" and tasks[int(p.split("/")[-1])]["org"] != org: return s.out(403, {"error": "not yours", "you_sent": B})
+''' + SAFE
+        login = {**START[3], 'capture': {**START[3].get('capture', {}), 'company': 'company'}}
+        steps = [*({**s, 'headers': {'X-Organization': '${company}'}} for s in (CREATE, LIST, ONE)), {**UPDATE, 'json': {'about': 'x' * 400, 'title': '${company}'}}, DELETE]
+        self.check(('correct', [], route, [*START[:3], login, *START[4:], *steps]))
 
     def test_a_page_that_counts_the_seconds(self):
         page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE
