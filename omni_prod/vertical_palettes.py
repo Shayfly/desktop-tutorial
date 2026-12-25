@@ -85,14 +85,51 @@ def load() -> dict:
     return data
 
 
+# Catalogue words that end in ה and are not feminine nouns: they have no construct form in ת ("קפה" is masculine; "גורמה" is a loan word, and
+# "גורמת" is the verb "causes").
+NOT_FEMININE = ('קפה', 'גורמה')
+# A construct form is followed by the noun it binds ("מסעדת דגים"); some of them are also verbs ("היא מספרת שהעסק..."), so a construct form names a
+# category only when a Hebrew word follows that is not a function word or a ש-clause.
+_CONSTRUCT_NEXT = (r'(?=\s+["\u05f4\u05f3\'\u201c\u201e]?'                       # an opening quote may stand before the name: מסעדת "הדג"
+                   r'(?!(?:על|את|אם|כי|מה|איך|לי|לו|לה|לנו|לכם|להם)(?![\u05d0-\u05ea]))'      # not a function word
+                   r'(?!ש[הא][\u05d0-\u05ea])[\u05d0-\u05ea])')                                   # not a ש-clause: שהעסק, שאנחנו
+
+
+def construct_form(word: str) -> str | None:
+    """The Hebrew construct state (סמיכות) of a one-word feminine catalogue word: the final ה is read as ת -- מסעדה/מסעדת,
+    מספרה/מספרת, מאפייה/מאפיית, קונדיטוריה/קונדיטוריית (a final יה after a consonant doubles the yod). None for a word of two or
+    more words, a word not ending in ה, a word in NOT_FEMININE, or a word that is not Hebrew. 2026-12-25 (the orchestrator, from the
+    review of #999: "מסעדת דגים" named no category, so the owner's fish restaurant took the neutral palette, the lawyers' look)."""
+    w = (word or '').strip()
+    if (' ' in w or len(w) < 3 or not w.endswith('ה') or w in NOT_FEMININE
+            or not all('\u05d0' <= c <= '\u05ea' for c in w)):
+        return None
+    if w.endswith('יה') and not w.endswith('ייה'):
+        return w[:-1] + 'ית'
+    return w[:-1] + 'ת'
+
+
+def words_of(entry: dict) -> list:
+    """[(word, construct)] of a category: its own words, then the construct form of each one-word feminine word among them
+    (construct_form) -- only words the catalogue has already; a business the catalogue does not list stays unnamed."""
+    out = [(w, False) for w in entry['words']]
+    seen = {w for w, _ in out}
+    for w in entry['words']:
+        c = construct_form(w)
+        if c and c not in seen:
+            seen.add(c)
+            out.append((c, True))
+    return out
+
+
 def category_of(text: str) -> str | None:
     """The catalogue category a brief names, by the first category word in it (longest word first at a tie); None
-    when it names none -- never a guess."""
+    when it names none -- never a guess. A category word in its construct form names it too (words_of)."""
     t = (text or '').lower()
     hits = []
     for slug, entry in load()['categories'].items():
-        for word in entry['words']:
-            m = re.search(_PRE + re.escape(word.lower()) + _END, t)
+        for word, construct in words_of(entry):
+            m = re.search(_PRE + re.escape(word.lower()) + _END + (_CONSTRUCT_NEXT if construct else ''), t)
             if m:
                 hits.append((m.start(), -len(word), slug))
     return min(hits)[2] if hits else None

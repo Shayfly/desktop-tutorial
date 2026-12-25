@@ -1,0 +1,98 @@
+{
+ "pr": "palette-construct-form-1",
+ "sha256": [
+  "tests/test_palette_construct_form.py",
+  "omni_prod/vertical_palettes.py"
+ ],
+ "controls": [
+  {
+   "id": "PC1",
+   "what": "no construct form at all (מסעדת דגים takes the lawyers' look again)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "    for w in entry['words']:\n        c = construct_form(w)",
+     "new": "    for w in ():\n        c = construct_form(w)"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_names_its_category_with_any_prefix_and_a_quoted_name",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says",
+    "test_the_construct_forms_fix_the_restaurants_bakeries_salons_and_movers_that_took_the_neutral_look"
+   ]
+  },
+  {
+   "id": "PC2",
+   "what": "a masculine word gets a construct form (גורמה/גורמת, the verb \"causes\", names a deli)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "NOT_FEMININE = ('קפה', 'גורמה')",
+     "new": "NOT_FEMININE = ()"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_verb_that_looks_like_a_construct_form_names_nothing",
+    "test_no_construct_for_a_masculine_word_a_phrase_or_a_word_not_ending_in_he"
+   ]
+  },
+  {
+   "id": "PC3",
+   "what": "a construct form needs no noun after it (היא מספרת שהעסק... names a hair salon)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "_END + (_CONSTRUCT_NEXT if construct else '')",
+     "new": "_END"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_verb_that_looks_like_a_construct_form_names_nothing"
+   ]
+  },
+  {
+   "id": "PC4",
+   "what": "a final יה is not doubled (קונדיטוריה/קונדיטורית, not קונדיטוריית)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "    if w.endswith('יה') and not w.endswith('ייה'):\n        return w[:-1] + 'ית'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_names_its_category_with_any_prefix_and_a_quoted_name",
+    "test_the_final_he_of_a_feminine_word_reads_as_tav"
+   ]
+  },
+  {
+   "id": "PC5",
+   "what": "a quoted name after the construct form is not seen (מסעדת \"הדג\")",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.py",
+     "old": "(?=\\s+[\"\\u05f4\\u05f3\\'\\u201c\\u201e]?",
+     "new": "(?=\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_construct_form.py"
+   ],
+   "expect_failed": [
+    "test_a_construct_form_names_its_category_with_any_prefix_and_a_quoted_name"
+   ]
+  }
+ ]
+}
