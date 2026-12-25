@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "e96641983a64d99e150432b85f64ad258926ebbe59653afef9353bf0bda6c43e",
+ "reason": "Lines replaced to keep which sprites are people, a photo hero's moves and refusals, to read the photo hero's declaration, to pass the live note and the video outcome, to tell the model the motion names, to give the warning the game code and to say that some missing clips were never asked.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
+}
