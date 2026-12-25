@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/CI_ACTIONS_COST_OPTIMIZATION_2026-10-14.md",
+ "deleted_sha256": "bdcf1dd5f5d9057c458109fde3a20f1e117a6389ada15bdcc8bdf204361ebb73",
+ "reason": "the document names the condition the two gate jobs run with; it is now !cancelled()",
+ "pr": "e16-cancel-frees-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
