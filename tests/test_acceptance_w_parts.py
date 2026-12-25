@@ -96,6 +96,17 @@ def test_neither_part_is_skipped_where_the_server_packages_are_installed():
         assert run.call_count == 1
 
 
+def test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips():
+    from tests import test_m4_acceptance_w2 as second
+    for ci, failures, skips in (('true', 1, 0), ('', 0, 1)):
+        result = unittest.TestResult()
+        env = {'OMNI_M4_ACCEPTANCE_W_NESTED': '0', 'OMNI_M4_ACCEPTANCE_W_DISCOVERY': '0', 'CI': ci}
+        with mock.patch.dict(os.environ, env), mock.patch.object(acceptance, 'find_spec', side_effect=lambda m: None if m == 'boto3' else object()), \
+                mock.patch.object(acceptance.subprocess, 'run') as run:
+            second.AcceptanceWSecondPart(slow_w.METHOD).run(result)
+        assert (len(result.failures), len(result.skipped), len(result.errors), run.call_count) == (failures, skips, 0, 0), ci
+
+
 # collects the files as a shard does and prints every one that has a test which no skip mark switches off here
 COLLECT = """
 import re, sys, pytest

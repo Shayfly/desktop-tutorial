@@ -739,6 +739,7 @@ class AcceptanceW(unittest.TestCase):
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         if any(find_spec(module) is None for module in ('fastapi', 'psycopg', 'boto3')):
             if self.PART:
+                self.assertFalse(os.environ.get('CI'), 'a CI job without fastapi, psycopg or boto3: half of W would run nothing there')
                 self.skipTest('without the server packages the first part runs the whole suite by pytest, not a part of it')
             # Reuse the repository's measured dependency exclusions. unittest
             # cannot apply the manifest's per-test selection.
