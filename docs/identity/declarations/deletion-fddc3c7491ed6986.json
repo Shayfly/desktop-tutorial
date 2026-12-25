@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "tests/negative_controls/skill_effect_law4.json",
- "deleted_sha256": "54f9fa4853ce76fa50bccb86296b1a338007590e31167b86e616d87d706a048e",
+ "deleted_sha256": "603905b3c274397a54977432e987daa77540a024ce1fe978ba7a8a7257c0ae42",
  "reason": "NC1, NC2, NC6 and NC8 follow the rewritten lines and expect more failing tests; controls added, none removed; one more locked test file",
  "pr": "claude/e03-skills-truth",
  "author": "claude",
