@@ -159,3 +159,11 @@ def test_the_builder_declares_the_cartoon_of_the_customers_photo_a_person(monkey
     state = SimpleNamespace(owner=True, art_plan=SimpleNamespace(video='studio', photo=None, consent=None), art=art, sprites=[], characters={}, request='a game', backgrounds=[], photos=())
     B._ensure_videos(state)
     assert MV.wanted(art.report, 'hero', 'hero', 'action')[:len(MV.BASE)] == MV.BASE
+
+
+def test_a_repair_round_cannot_rename_a_move_that_would_be_bought_again():
+    state = SimpleNamespace(art_plan=SimpleNamespace(video=object()), art=None, fight_choice=None, request='a football game', backgrounds=[], characters={}, sprites=[], dropped=[], picture_build_id='b')
+    keeper = next(x for x in FOOTBALL if x['role'] == 'keeper')
+    for name in ('dive', 'leap'):
+        B._take_sprites(state, {'sprites': [{**keeper, 'look': 'a player in red', 'moves': [{'name': name, 'what': 'a dive to the side'}]}]})
+    assert [m['name'] for m in state.characters['keeper']['moves']] == ['dive']

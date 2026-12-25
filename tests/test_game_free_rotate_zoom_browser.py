@@ -78,6 +78,27 @@ class TurningThePhone(unittest.TestCase):
             turn(page, PHONE)
             self.assertEqual(world(page), w0)
 
+    def test_init_behind_the_start_screen_sees_the_layout_of_the_play_on_an_upright_phone(self):
+        code = game().replace("init: function (g) {", "init: function (g) { window.__first = window.__first || [g.H - g.safe.top - g.safe.bottom, g.W]; new Array(Math.floor((g.H - g.safe.top - g.safe.bottom) / 60));", 1)
+        with sync_playwright() as p:
+            browser = P._launch(p)
+            try:
+                page = browser.new_context(viewport={'width': PHONE[0], 'height': PHONE[1]}, has_touch=True, is_mobile=True).new_page()
+                errors = []
+                page.on('pageerror', lambda e: errors.append(str(e)))
+                page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+                with mock.patch.object(assemble, 'check_code', lambda c: []):
+                    page.set_content(assemble.build_page(code, title='t', lang='en'))
+                page.wait_for_function('() => window.__studio')
+                page.wait_for_timeout(200)
+                between, width = page.evaluate('() => window.__first')
+                self.assertEqual(errors, [])
+                self.assertGreater(between, 120, 'there is room between the HUD and the controls')
+                page.evaluate('() => window.__studio.start()')
+                self.assertEqual(page.evaluate('() => window.__studio.stats().W'), width, 'and it is the width of the play')
+            finally:
+                browser.close()
+
     def test_a_touch_lands_where_it_is_seen_on_the_turned_page(self):
         code = game().replace("update: function (g) { ", "update: function (g) { if (g.input.pointer.down) { g.state.f.x = g.input.pointer.x; g.state.f.y = g.input.pointer.y; } ")
         with opened(code) as page:
@@ -216,7 +237,7 @@ class TurningThePhone(unittest.TestCase):
 
     def test_the_end_screen_has_no_fit_button(self):
         code = game().replace("update: function (g) {", "update: function (g) { g.state.n = (g.state.n || 0) + 1; if (g.state.n > 90) g.lose();")
-        with opened(code) as page:
+        with opened(code, touch=False) as page:
             turn(page, SIDEWAYS)
             page.click('#screen-btn')
             page.evaluate('() => window.__studio.advance(100)')
@@ -226,7 +247,7 @@ class TurningThePhone(unittest.TestCase):
             self.assertTrue(page.evaluate("() => document.getElementById('screen-fit').hidden"))
 
     def test_a_new_play_lays_out_for_the_screen_as_it_is(self):
-        with opened(game()) as page:
+        with opened(game(), touch=False) as page:
             turn(page, SIDEWAYS)
             page.evaluate('() => window.__studio.start()')
             w = world(page)
@@ -318,7 +339,7 @@ class TurningThePhone(unittest.TestCase):
         from omni_prod.game_free import builder as B
         two = game().replace("move: 'lr', buttons: [{ name: 'action', label: 'A', aria: 'a' }]", "move: 'dpad', buttons: [{ name: 'action', label: 'A', aria: 'a' }, { name: 'action2', label: 'B', aria: 'b' }]")
         script = "() => { const g = window.__probeG, i = 0, yourLine = 7; return { got: %s, far: g.groundY(0, 0, 7), near: g.groundY(0, 1, 7), line: g.H - g.safe.bottom, bottom: g.safe.bottom }; }" % B.GROUND_FORMULA
-        for size in ((844, 390), (568, 320), (667, 375), (740, 360), PHONE):
+        for size in ((844, 390), (568, 320), (667, 375), (740, 360), PHONE, (800, 600), (1024, 768)):      # the last two: tablets, where the button line lies ON the floor
             with self.subTest(size=size), with_stage(DECLARED_BAND, size, two) as page:
                 r = page.evaluate(script)
                 self.assertGreater(r['bottom'], 0, 'the buttons are on the screen: the test is not vacuous')

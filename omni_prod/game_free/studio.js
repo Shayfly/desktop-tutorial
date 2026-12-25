@@ -637,8 +637,8 @@
     var BASE = 600, onResize = null;
     // the bottom safe-area inset of the device (a notch phone's home bar), read from a hidden probe element: the joystick at rest stands above it (assemble.py .stick.rest)
     var safeProbe = document.createElement('div'); safeProbe.id = 'studio-safe-probe'; safeProbe.setAttribute('aria-hidden', 'true');
-    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(safeProbe);
-    function insetBottom() { return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0; }
+    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)'; document.body.appendChild(safeProbe);
+    function insetBottom() { var cs = getComputedStyle(safeProbe); return parseFloat(view.rot ? cs.paddingLeft : cs.paddingBottom) || 0; }      // a turned page's bottom edge is the screen's left one
     // the screen pixels the on-screen controls really cover above the bottom of the world, MEASURED (their top edges), plus 8 spare: a layout of two rows (the d-pad's cross, two stacked buttons)
     // is taller than the fixed floors above, and whatever the game keeps above g.safe.bottom must not sit under a button. 0 when nothing is shown or nothing can be measured (the floors stand)
     function controlsCover(ch, worldPx) {
@@ -663,9 +663,10 @@
       setTimeout(function () { viewMeta.setAttribute('content', VIEW_OK); }, 60); }
     function fit() {
       if (zoomed() && view.cw) { resetZoom(); return; }
-      // LANDSCAPE ONLY on a touch screen (the owner 2026-12-24): the world is always wide, and a play on a screen held upright is drawn turned a quarter (the whole page body, so canvas,
-      // buttons and screens turn together). Turning the phone then changes nothing in the world. The start screen is not turned.
-      var vw = window.innerWidth, vh = window.innerHeight, rot = inPlay && isTouchScreen() && vh > vw;
+      // LANDSCAPE ONLY on a touch screen (the owner 2026-12-24): the world is always wide, and a screen held upright is drawn turned a quarter (the whole page body, so canvas,
+      // buttons and screens turn together). Turning the phone then changes nothing in the world. The start screen is turned too: init() runs behind it and must see the layout the play will have
+      // (unturned, the wide world was drawn at 30% and the fixed pixel bands left less than nothing between g.safe.top and g.safe.bottom: a game that sized an array by it died before the start).
+      var vw = window.innerWidth, vh = window.innerHeight, rot = isTouchScreen() && vh > vw;
       var cw = rot ? vh : vw, ch = rot ? vw : vh, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = isTouchScreen() ? Math.max(vw, vh) / Math.min(vw, vh) : vw / vh;
       turnBody(rot, vw, vh);
       var W, H;
@@ -687,7 +688,7 @@
     }
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
-    var inPlay = false, turned = false;
+    var turned = false;
     function isTouchScreen() { return (navigator.maxTouchPoints || 0) > 0 || 'ontouchstart' in window || !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
     function turnBody(on, vw, vh) {
       if (on === false && !turned) return;
@@ -831,7 +832,7 @@
       try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
-      inPlay = true; lock = null; noticed = false; turnedShown = false; fit(); applyView(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
+      lock = null; noticed = false; turnedShown = false; fit(); applyView(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
@@ -925,9 +926,9 @@
       hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85) } };
       return hudCache.lay; }
     var topProbe = document.createElement('div'); topProbe.setAttribute('aria-hidden', 'true');
-    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)'; document.body.appendChild(topProbe);
+    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)'; document.body.appendChild(topProbe);
     var topInset = 0;
-    function readTopInset() { topInset = parseFloat(getComputedStyle(topProbe).paddingTop) || 0; }
+    function readTopInset() { var cs = getComputedStyle(topProbe); topInset = parseFloat(view.rot ? cs.paddingRight : cs.paddingTop) || 0; }      // a turned page's top edge is the screen's right one
     readTopInset();
     function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
       return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }

@@ -13,6 +13,7 @@
   {"id": "HM4", "what": "any number of moves a model names is bought", "mutations": [{"file": "omni_prod/game_moves.py", "old": "            elif len(moves) >= MAX_MOVES:", "new": "            elif False:"}],
    "targets": ["tests/test_game_moves.py::test_moves_are_checked_for_names_and_number"], "expect_failed": ["test_moves_are_checked_for_names_and_number"]},
   {"id": "HM5", "what": "a get-up clip that never went down is accepted", "mutations": [{"file": "omni_prod/game_motion.py", "old": "    if heights[low] > DOWN_SHARE * heights[0]:", "new": "    if False:"}],
-   "targets": ["tests/test_game_moves.py::test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused"], "expect_failed": ["test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused"]}
+   "targets": ["tests/test_game_moves.py::test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused"], "expect_failed": ["test_a_get_up_is_cut_from_the_ground_and_a_clip_that_never_went_down_is_refused"]},
+  {"id": "HM6", "what": "a repair round renames a move and it is bought again", "mutations": [{"file": "omni_prod/game_free/builder.py", "old": "state.characters = {**MV.parse_characters(data.get('sprites')), **state.characters}", "new": "state.characters = {**state.characters, **MV.parse_characters(data.get('sprites'))}"}], "targets": ["tests/test_game_moves.py::test_a_repair_round_cannot_rename_a_move_that_would_be_bought_again"], "expect_failed": ["test_a_repair_round_cannot_rename_a_move_that_would_be_bought_again"]}
  ]
 }

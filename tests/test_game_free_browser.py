@@ -550,7 +550,8 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
                 st = page.evaluate('() => window.__studio.stats()')
                 self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 140, (w, h, st['safe'], st['scale']))
                 # a phone with a home bar: the joystick at rest stands above the bottom inset, so the world reserves that inset as well
-                page.evaluate("() => { document.getElementById('studio-safe-probe').style.paddingBottom = '34px'; window.dispatchEvent(new Event('resize')); }")
+                # the page's bottom edge: on a turned page (an upright phone) it is the screen's left side
+                page.evaluate("() => { document.getElementById('studio-safe-probe').style[window.__studio.world().rot ? 'paddingLeft' : 'paddingBottom'] = '34px'; window.dispatchEvent(new Event('resize')); }")
                 st = page.evaluate('() => window.__studio.stats()')
                 self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 34 + 132 - 1, (w, h, 'with a 34 px inset', st['safe'], st['scale']))
 
