@@ -14,6 +14,7 @@ LINES = {
            'gone': '{gone} לוחמים לא נכנסו למשחק, כי לא התקבלו להם תמונות. אפשר לבחור מבין {have} לוחמים.',
            'no_choosing': 'במשחק הזה אין מסך לבחירת לוחם.',
            'no_videos': 'הדמויות והרקעים במשחק הם תמונות בלי תנועה.',
+           'no_video': 'במשחק הזה לא נוצרה תנועה מווידאו לדמויות ולרקעים.',
            'slides': 'יש במשחק דמות בלי הליכה וריצה: כשהיא זזה היא תיראה כאילו היא מחליקה.', 'dead_button': 'יש במשחק כפתור פעולה שלחיצה עליו לא תראה שום תנועה.',
            'one_motion': 'תנועה אחת של דמות חסרה במשחק.', 'motions': '{n} תנועות של דמויות חסרות במשחק.',
            'one_still': 'רקע אחד נשאר תמונה בלי תנועה.', 'stills': '{n} רקעים נשארו תמונות בלי תנועה.'},
@@ -22,6 +23,7 @@ LINES = {
            'gone': '{gone} fighters are not in the game because no pictures of them were received. There are {have} fighters to choose from.',
            'no_choosing': 'This game has no screen to choose a fighter.',
            'no_videos': 'The characters and the backgrounds of the game are pictures without movement.',
+           'no_video': 'No video movement was made for the characters and the backgrounds of this game.',
            'slides': 'A character of the game has no walking and no running: when it moves it will look like it slides.', 'dead_button': 'The game has an action button that shows no movement when pressed.',
            'one_motion': 'One movement of a character is missing from the game.', 'motions': '{n} movements of characters are missing from the game.',
            'one_still': 'One background stayed a picture without movement.', 'stills': '{n} backgrounds stayed pictures without movement.'},
@@ -30,6 +32,7 @@ LINES = {
            'gone': 'عدد المقاتلين غير الموجودين في اللعبة {gone}، لأننا لم نحصل على صور لهم. عدد المقاتلين المتاحين للاختيار {have}.',
            'no_choosing': 'لا توجد في هذه اللعبة شاشة لاختيار مقاتل.',
            'no_videos': 'الشخصيات والخلفيات في اللعبة صور بلا حركة.',
+           'no_video': 'لم تُصنع في هذه اللعبة حركة فيديو للشخصيات ولا للخلفيات.',
            'slides': 'في اللعبة شخصية بلا حركة مشي ولا جري: عندما تتحرك ستبدو كأنها تنزلق.', 'dead_button': 'في اللعبة زر حركة لا تظهر أي حركة عند الضغط عليه.',
            'one_motion': 'حركة واحدة لإحدى الشخصيات ناقصة في اللعبة.', 'motions': 'عدد حركات الشخصيات الناقصة في اللعبة: {n}.',
            'one_still': 'خلفية واحدة بقيت صورة بلا حركة.', 'stills': 'عدد الخلفيات التي بقيت صورًا بلا حركة: {n}.'},
@@ -143,6 +146,6 @@ def no_kind(art) -> list:
 def customer_lines(art, *, lang: str, backgrounds=(), code: str = '', video_off: bool = False) -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
     if art is None:          # a continued game with no generated art: all there is to say is that nothing in it moves by video
-        return [LINES[lang]['no_videos']] if video_off else []
-    still = [LINES[lang]['no_videos']] if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []
+        return [LINES[lang]['no_video']] if video_off else []
+    still = [LINES[lang]['no_video']] if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []
     return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds) + still

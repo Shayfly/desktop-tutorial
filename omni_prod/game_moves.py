@@ -7,6 +7,7 @@ Tests: tests/test_game_moves.py. Mutations: tests/negative_controls/game_moves.j
 from __future__ import annotations
 
 import re
+import unicodedata
 
 BASE = ('idle', 'walk', 'run', 'strike-a', 'strike-b', 'jump', 'crouch', 'hit', 'fall', 'get-up')
 # the order clips are bought in when a person is in the game: the money and the room end somewhere, and what a game cannot do without comes first
@@ -52,7 +53,8 @@ def parse_characters(raw) -> dict:
                 refused.append(f'move {name!r}: a character has at most {MAX_MOVES} moves of its own')
             else:
                 named.add(name)
-                moves.append({'name': name, 'what': ' '.join(what.split())})
+                old = m.get('was')
+                moves.append({'name': name, 'what': ' '.join(what.split()), **({'was': old} if isinstance(old, str) and MOVE_NAME.fullmatch(old) else {})})
         alive = not item['human'] and item.get('alive') is True
         out[item['role']] = {'human': item['human'], **({'alive': True} if alive else {}), **({'alive_only': True} if item.get('alive_only') and alive else {}), 'moves': moves, **({'refused': refused[:8]} if refused else {})}
     return out
@@ -67,16 +69,21 @@ def merge(old: dict, new: dict) -> dict:
         if was.get('human') and rec.get('alive_only'):          # an answer that only says "alive" does not say this person is none: it keeps the ten motions
             continue
         if not was.get('moves'):
-            out[role] = rec
+            out[role] = {**rec, 'moves': [{'name': m['name'], 'what': m['what']} for m in rec['moves']]} if rec.get('moves') else rec
             continue
         moves, refused, renamed = list(was['moves']), list(was.get('refused', [])), dict(was.get('renamed', {}))
         said_now = {m['name'] for m in rec.get('moves', [])}
         for m in rec.get('moves', []):
-            if m['name'] in {x['name'] for x in moves} | set(renamed):
+            old_name, m = m, {'name': m['name'], 'what': m['what']}
+            if m['name'] in {x['name'] for x in moves}:
                 continue
-            same = [x['name'] for x in moves if _same_move(x, m, dropped=x['name'] not in said_now)]
-            if len(same) == 1:          # the same movement under a new name: its clip is not bought again, the page plays it under both names (aliased)
-                renamed[m['name']] = same[0]
+            alias = renamed.get(m['name'])
+            if alias and (_same_move(alias['what'], m['what']) or old_name.get('was') == alias['was']):
+                continue
+            renamed.pop(m['name'], None)          # an old second name that now means something else
+            origin = _renamed_from(old_name, moves, renamed, said_now)
+            if origin:          # the same movement under a new name: its clip is not bought again, the page plays it under both names (aliased)
+                renamed[m['name']] = {'move': origin, 'what': m['what'], 'was': old_name.get('was') or origin}
                 continue
             if len(moves) < MAX_MOVES:
                 moves.append(m)
@@ -87,22 +94,33 @@ def merge(old: dict, new: dict) -> dict:
     return out
 
 
-_SMALL = frozenset('a an and at his her its in of on the their to with'.split())
+def _norm(what: str) -> str:
+    """A description for comparing: case, spaces and punctuation do not count, every letter of every script does, the order is kept."""
+    text = unicodedata.normalize('NFKC', what).casefold()
+    return ' '.join(''.join(' ' if unicodedata.category(c)[0] in 'PSZC' else c for c in text).split())
 
 
-def _same_move(old: dict, new: dict, *, dropped: bool) -> bool:
-    """A later answer's move is one the character already has: it is described by the same words, or it takes the place of a move the answer no longer names (`dropped`) and at least
-    half of the words of the two descriptions are shared. Anything else is another movement and gets its own clip."""
-    a, b = (set(re.findall(r'[a-z]+', m['what'].lower())) - _SMALL for m in (old, new))
-    return a == b or dropped and 2 * len(a & b) >= len(a | b)
+def _same_move(a: str, b: str) -> bool:
+    return bool(_norm(a)) and _norm(a) == _norm(b)          # nothing left to compare is never the same
+
+
+def _renamed_from(m: dict, moves: list, renamed: dict, said_now: set) -> str | None:
+    """The move this new name is another name of, or None (it is a movement of its own and gets its own clip): the model says so ("was": a name the character had, that this answer no longer
+    uses and that no other name has taken), or the description is that of exactly one move."""
+    was = m.get('was')
+    if was:
+        origin = was if was in {x['name'] for x in moves} else (renamed.get(was) or {}).get('move')
+        return origin if origin and was not in said_now and not any(x['was'] == was for x in renamed.values()) else None
+    same = [x['name'] for x in moves if _same_move(x['what'], m['what'])]
+    return same[0] if len(same) == 1 else None
 
 
 def aliased(motions: dict, report: dict) -> dict:
     """The motions of the page: a renamed move (merge) is also found under its new name, with the clip that was bought under the old one. The files and the report are not changed."""
     out = dict(motions)
     for role, rec in (report.get('characters') or {}).items():
-        for new, old in (rec.get('renamed') or {}).items():
-            by = out.get(role) or {}
+        for new, alias in (rec.get('renamed') or {}).items():
+            old, by = alias['move'], out.get(role) or {}
             if MOVE_PREFIX + old in by and MOVE_PREFIX + new not in by:
                 out[role] = {**by, MOVE_PREFIX + new: dict(by[MOVE_PREFIX + old])}
     return out

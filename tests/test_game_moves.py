@@ -253,7 +253,7 @@ def moved(fake, *answers):
     state = SimpleNamespace(art_plan=plan, art=None, fight_choice=None, request='a football game', backgrounds=[], characters={}, sprites=[], dropped=[], picture_build_id='b', owner=None, lang='en', photos=())
     for moves in answers:
         had, state.art = state.art, None
-        B._take_sprites(state, {'sprites': [{'role': 'keeper', 'kind': 'npc', 'human': True, 'moves': [{'name': n, 'what': w} for n, w in moves]}]})
+        B._take_sprites(state, {'sprites': [{'role': 'keeper', 'kind': 'npc', 'human': True, 'moves': [dict(zip(('name', 'what', 'was'), m)) for m in moves]}]})
         state.art = had or art
         B._ensure_videos(state)
     return state, [c['role'] for c in fake.calls if '-move-' in c['role']]
@@ -262,9 +262,9 @@ def moved(fake, *answers):
 DIVE = 'dives to the side with both hands to stop the ball'
 
 
-@pytest.mark.parametrize('again', [DIVE, 'leaps to the side with both hands to stop a ball'])
+@pytest.mark.parametrize('again', [(DIVE,), ('leaps to the side with both hands to stop a ball', 'dive')], ids=['same-words', 'was'])
 def test_a_renamed_move_is_not_bought_again_and_the_game_finds_it_under_its_new_name(google, again):
-    state, bought = moved(google, [('dive', DIVE)], [('leap', again)])
+    state, bought = moved(google, [('dive', DIVE)], [('leap', *again)])
     assert bought == ['keeper-move-dive']
     page = GM.paths_of(state.art)
     assert page['motions']['keeper']['move-leap'] == page['motions']['keeper']['move-dive'] and page['moves'] == ['dive', 'leap']
@@ -277,3 +277,75 @@ def test_a_renamed_move_is_not_bought_again_and_the_game_finds_it_under_its_new_
 def test_a_truly_different_move_gets_its_own_clip(google, moves):
     state, bought = moved(google, [('dive', DIVE)], moves)
     assert bought == ['keeper-move-dive', 'keeper-move-smash'] and 'renamed' not in state.characters['keeper']
+
+
+def plays(state, move):
+    """Which file the page plays when the game asks the keeper for this move."""
+    return (GM.paths_of(state.art)['motions']['keeper'].get('move-' + move) or {}).get('path', '')
+
+
+def own(move):
+    return f'assets/148ai-motion-keeper-move-{move}.webp'
+
+
+@pytest.mark.parametrize('old, new', [
+    ('צולל הצידה בשתי ידיים כדי לעצור את הכדור', 'בועט את הכדור רחוק ברגל שמאל'),
+    ('يغوص إلى الجانب بكلتا يديه ليوقف الكرة', 'يركل الكرة بعيدا بقدمه اليسرى'),
+    ('swings both arms from left to right', 'swings both arms from right to left'),
+    ('passes the ball with the right foot', 'shoots the ball with the right foot'),
+    ('jumps high with both arms raised up', 'jumps low with both arms raised up'),
+    ('steps forward with both arms raised', 'steps back with both arms raised'),
+    ('throws the ball with both hands', 'catches the ball with both hands')], ids=['hebrew', 'arabic', 'order', 'verb', 'high-low', 'forward-back', 'throw-catch'])
+def test_another_movement_plays_its_own_clip_whatever_words_it_shares(google, old, new):
+    state, bought = moved(google, [('dive', old)], [('leap', new)])
+    assert bought == ['keeper-move-dive', 'keeper-move-leap'] and plays(state, 'leap') == own('leap') and plays(state, 'dive') == own('dive')
+
+
+@pytest.mark.parametrize('old, new', [(DIVE, 'Dives to the side, with both hands, to stop the ball!'), ('צולל הצידה בשתי ידיים', 'צולל הצידה, בשתי ידיים.')], ids=['english', 'hebrew'])
+def test_the_same_description_in_any_script_is_the_same_movement(google, old, new):
+    state, bought = moved(google, [('dive', old)], [('leap', new)])
+    assert bought == ['keeper-move-dive'] and plays(state, 'leap') == own('dive')
+
+
+def answer(*moves):
+    return MV.parse_characters([{'role': 'keeper', 'human': True, 'moves': [dict(zip(('name', 'what', 'was'), m)) for m in moves]}])
+
+
+def after(*answers):
+    out = {}
+    for moves in answers:
+        out = MV.merge(out, answer(*moves))
+    return out['keeper']
+
+
+def names(rec):
+    return [m['name'] for m in rec['moves']], {k: v['move'] for k, v in rec.get('renamed', {}).items()}
+
+
+LEAP, PUNT = 'springs sideways for the ball', 'kicks the ball out of the hands'
+
+
+def test_the_model_can_say_that_a_move_was_renamed_and_only_a_dropped_free_name_is_taken():
+    assert names(after([('dive', DIVE)], [('leap', LEAP, 'dive')])) == (['dive'], {'leap': 'dive'})
+    assert names(after([('dive', DIVE)], [('dive', DIVE), ('leap', LEAP, 'dive')])) == (['dive', 'leap'], {})          # still used
+    assert names(after([('dive', DIVE)], [('leap', LEAP, 'roll')])) == (['dive', 'leap'], {})          # never had it
+    assert names(after([('dive', DIVE)], [('leap', LEAP, 'dive'), ('punt', PUNT, 'dive')])) == (['dive', 'punt'], {'leap': 'dive'})          # taken
+    assert names(after([('dive', DIVE)], [('leap', LEAP, 'dive')], [('punt', PUNT, 'dive')])) == (['dive', 'punt'], {'leap': 'dive'})
+    assert names(after([('dive', DIVE)], [('leap', LEAP, 'dive')], [('vault', PUNT, 'leap')])) == (['dive'], {'leap': 'dive', 'vault': 'dive'})
+
+
+def test_a_rename_is_kept_through_later_answers_and_forgotten_when_the_name_means_something_else():
+    kept = [('dive', DIVE)], [('leap', LEAP, 'dive')]
+    assert names(after(*kept, [('punt', PUNT)])) == (['dive', 'punt'], {'leap': 'dive'})
+    assert names(after(*kept, [('leap', LEAP)])) == (['dive'], {'leap': 'dive'})
+    assert names(after(*kept, [('leap', 'another wording of it', 'dive')])) == (['dive'], {'leap': 'dive'})
+    assert names(after(*kept, [('leap', PUNT)])) == (['dive', 'leap'], {})
+
+
+def test_an_answer_with_was_keeps_the_clip_and_the_prompt_asks_for_it():
+    assert '"was"' in GM.model_note()['characters'] and 'was' not in str(after([('dive', DIVE, 'roll')]))
+
+
+def test_a_third_round_still_plays_the_renamed_move(google):
+    state, bought = moved(google, [('dive', DIVE)], [('leap', DIVE)], [('smash', PUNT)])
+    assert bought == ['keeper-move-dive', 'keeper-move-smash'] and plays(state, 'leap') == own('dive') and plays(state, 'smash') == own('smash')

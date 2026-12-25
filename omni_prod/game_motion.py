@@ -871,8 +871,16 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     else:
         first, last = [j for j in jobs if not later(j)], [j for j in jobs if later(j)]
         jobs, left_out, used = _fit_in_room(first, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
-        more, over, also = ([], last, 0) if left_out else _fit_in_room(last, room - used - clip_room(jobs))          # a clip of higher priority left out for room: nothing later takes it
-        jobs, left_out, used = jobs + more, left_out + over, used + also
+        short = any(worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))) <= room for j in left_out)          # one that could never fit keeps nothing from the others
+
+        def paid(j):          # not known: not paid, so it is not asked while there is no room to give
+            try:
+                return R.is_paid(studio, _role_name(j[1], j[3]))
+            except Exception:        # noqa: BLE001
+                return False
+        buy = [j for j in last if not short or paid(j)]          # the room rule only stops purchases: a paid clip is collected when it fits
+        more, over, also = _fit_in_room(buy, room - used - clip_room(jobs))
+        jobs, left_out, used = jobs + more, left_out + over + [j for j in last if j not in buy], used + also
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if genre == 'fight':
         rep['video']['after_refusal'] = AFTER_REFUSAL
@@ -1219,7 +1227,7 @@ def model_note() -> dict:
                            f'"dives to the side with both hands to stop a ball"}}], at most {MV.MAX_MOVES} per character, only what the game really plays (name: one lowercase word, not one of the base names; '
                            f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters). Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
                            'or another look is another sprite. To a sprite that is not a person but moves its own body (an animal, a creature, a vehicle; not an object that only slides, falls or spins) add '
-                           '"alive": true: it gets idle and walk videos.'),
+                           '"alive": true: it gets idle and walk videos. A move a later answer only renames keeps its video when you add "was": "<its old name>" to it.'),
             'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face, id}, fallback). state of a person: '
                     '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero also "win", a boss "special". Not a person: hero '
                     '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "idle" | "walk" | "attack" | "hit"; boss "idle" | "walk" | "attack" | "special" | "hit" | "fall"; npc "idle" | "walk"; a sprite marked "alive" "idle" | "walk". '

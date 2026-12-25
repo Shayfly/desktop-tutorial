@@ -9,6 +9,7 @@ from omni_prod import game_motion as GM
 from omni_prod import game_moves as MV
 from omni_prod.game_free import builder as B
 from tests.test_game_moves import _quick
+from tests.test_game_free import MINIMAL
 from tests.test_game_motion import FakeVideo, art_of, use
 
 
@@ -85,9 +86,9 @@ def test_a_game_in_which_nothing_can_move_says_so(monkeypatch):
     state = SimpleNamespace(art=art, backgrounds_asked=[], lang='en', code='', video_off_by_version=False)
     text = B._art_warning(state)
     assert 'VIDEO WARNING' in text and 'rock (obstacle)' in text and 'gem (collectible)' in text
-    assert L.customer_lines(art, lang='en') == [L.LINES['en']['no_videos']]
+    assert L.customer_lines(art, lang='en') == [L.LINES['en']['no_video']]
     for lang in ('he', 'ar'):
-        assert L.customer_lines(art, lang=lang) == [L.LINES[lang]['no_videos']]
+        assert L.customer_lines(art, lang=lang) == [L.LINES[lang]['no_video']]
 
 
 def test_a_picture_with_no_kind_is_not_silently_left_still(monkeypatch):
@@ -109,7 +110,7 @@ def test_a_hero_of_a_photo_with_no_clean_figure_says_that_reason():
 def test_continuing_a_game_made_without_video_says_that_it_has_none():
     state = SimpleNamespace(art=art_of(('pilot', 'hero'), stages=0), backgrounds_asked=[], lang='en', code='', video_off_by_version=True)
     assert 'made without video' in B._art_warning(state)
-    assert L.customer_lines(state.art, lang='en', video_off=True) == [L.LINES['en']['no_videos']]
+    assert L.customer_lines(state.art, lang='en', video_off=True) == [L.LINES['en']['no_video']]
 
 
 def clipped(data, *, role, motion, loop, **kw):
@@ -237,4 +238,43 @@ def test_a_living_creature_with_no_kind_is_not_said_to_have_no_video(monkeypatch
 
 
 def test_a_continued_game_with_no_generated_art_tells_the_customer():
-    assert L.customer_lines(None, lang='en', video_off=True) == [L.LINES['en']['no_videos']] and L.customer_lines(None, lang='en') == []
+    assert L.customer_lines(None, lang='en', video_off=True) == [L.LINES['en']['no_video']] and L.customer_lines(None, lang='en') == []
+
+
+def test_a_paid_later_clip_is_collected_when_a_higher_clip_lacks_room(monkeypatch):
+    monkeypatch.setattr(GM.R, 'is_paid', lambda studio, name: name.startswith('npc0'))
+    for genre, cast, more in (('action', CAST + NPCS, {'stages': 1, 'backgrounds': ['water flows']}), ('fight', [('pilot', 'hero'), *((f'foe{i}', 'enemy') for i in range(3)), ('npc0', 'npc'), ('npc1', 'npc')], {})):
+        seen = False
+        for room in range(1_500_000, 7_000_001, 100_000):
+            art = game_at(monkeypatch, cast, room, genre=genre, **more)
+            left = art.report['video'].get('not_asked', [])
+            if any('stage' in x or x['role'] not in ('npc0', 'npc1', 'npc2') for x in left):
+                seen = seen or bool(art.motions.get('npc0'))
+                assert not art.motions.get('npc1'), (genre, room)
+        assert seen, genre
+
+
+def test_a_clip_that_could_never_fit_does_not_take_the_clips_that_do(monkeypatch):
+    def made(limit):
+        art = art_of(('dog', 'obstacle'), stages=1)
+        art.report['characters'] = MV.parse_characters([{'role': 'dog', 'alive': True}])
+        monkeypatch.setattr(GM, 'make_motion', clipped)
+        use(monkeypatch, FakeVideo())
+        GM.draw_videos(SimpleNamespace(), art, looks={}, parallel=1, chars_limit=limit, backgrounds=['water flows'])
+        return art
+    base = 6_000_000
+    limit = base - made(base).report['video']['room_chars'] + 387_814          # the room is smaller than a loop and holds every strip
+    art = made(limit)
+    assert art.report['video']['room_chars'] == 387_814 and not art.live and art.motions.get('dog')
+
+
+def test_a_stage_that_continues_without_video_and_without_art_says_so_in_the_summary():
+    from omni_prod.game_free.builder import FreeProbeExecutor
+    stage = FreeProbeExecutor(lambda page, files=None: {'ok': True, 'findings': [], 'measures': {}})
+    state = B.FreeState(build_id='b')
+    state.request = 'x'
+    repo = {f.path: f.content for f in B._patch(state, ('t', 'en', 'n', MINIMAL))}
+    state.video_off_by_version = True
+    stage.state = state
+    stage.check(repository=repo, spec=None, report=SimpleNamespace(passed=True, failures=(), tests_executed=1))
+    assert stage.last_behavior['customer_lines'] == [L.LINES['en']['no_video']]

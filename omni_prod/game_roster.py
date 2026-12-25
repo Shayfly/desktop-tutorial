@@ -325,11 +325,11 @@ def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid, late
         prices = [Decimal('0') if paid(j) else usd(j) for j in group]
         cost = sum((p for p in prices if p is not None), Decimal('0'))
         why = closed if what == 'round' else None
-        if what == 'later' and short:          # no room is given to a later clip while one of higher priority is left out for it: the next repair round needs it
+        if what == 'later' and short and not all(paid(j) for j in group):          # no room is given to a later clip while one of higher priority is left out for it: the next repair round needs it
             why = 'no room in the repository: a clip of higher priority was left out for it'
         if why is None and used + size + (keep(kept) if what == 'later' else 0) > room:          # `keep`: the room the clips already taken still need
             why = f'no room in the repository: {size:,} characters are needed and {max(0, room - used):,} are left'
-            short = short or what != 'later'
+            short = short or (what != 'later' and size <= room)          # one that could never fit keeps nothing from the others
         if why is None and money is not None and cost > max(Decimal('0'), money):          # what is paid costs 0 and is taken also when less than nothing is left
             why = f'the spend cap of the build: {cost} USD are needed and {max(Decimal("0"), money)} USD are left'
         if why is not None:
