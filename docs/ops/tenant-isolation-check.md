@@ -19,7 +19,7 @@ the behavioural acceptance of every build goes on after the plan's own steps:
 |---|---|
 | 403 or 404, and the records are as they were | pass |
 | to a read: an empty list, or a page with nothing of the owner in it | pass |
-| the owner's record, its e-mail or the name of its organisation; "done" to a write of the plan about it | the build fails and the repair round gets the request that was sent |
+| the owner's record, its e-mail or the name of its organisation, in a refusal too; "done" to a write of the plan about it | the build fails and the repair round gets the request that was sent |
 | the record changed, whatever the answer was | the build fails |
 | the check cannot be carried out (no sign-up step in the plan, a record its owner cannot read back, out of time) | the build fails with the reason |
 
@@ -31,6 +31,7 @@ A product with no organisations in its approved text is not attacked; its report
   organisation's id in its body, an `?org_id=` the plan never sends, joining an organisation by signing up with its name.
 - A link or a code that opens a record to whoever has it: a captured value named token, session, share, api_key, cancel_code
   and the like is taken for a key, unless it is the id of the record.
+- A name that is refused because another organisation has it ("already exists").
 - Creating records with no sign-in. Permissions of users inside one organisation.
 - An unusual address that the plan never names. The plan is written by the model.
 - Whether organisations were asked for is read from words in the approved text; an unusual wording is missed.
@@ -43,7 +44,8 @@ A product with no organisations in its approved text is not attacked; its report
 - A product that limits sign-ins by the address of the socket and not by `X-Forwarded-For`: this check adds two sign-ups and two sign-ins.
 
 **Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner. It stops
-at 90 seconds, sign-ups included, and says so; the results of the plan are kept. The sandbox run it is part of has 180.
+at 90 seconds, sign-ups included, or 150 seconds after the sandbox run it is part of began (that run has 180), and says so;
+the results of the plan are kept.
 
 **Item 149 (security gate before publishing)** needs the same requests without sign-in for every product, and the secret
 scan of `omni_prod/secret_scan.py`. It extends `omni_prod/web_saas_tenant_isolation.py` (the sender `nobody`); it does not
