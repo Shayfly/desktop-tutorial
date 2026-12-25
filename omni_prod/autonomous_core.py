@@ -277,9 +277,8 @@ def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
 
 
 def _ends_not_run(report) -> bool:
-    from .feature_flags import check_not_run_ends
-    from .verification_group import never_ran
-    return check_not_run_ends() and never_ran(report)
+    from .verification_group import never_ran        # only with OMNI_CHECK_NOT_RUN_ENDS on does the group write such a report
+    return never_ran(report)
 
 
 class AutonomousProductEngine:

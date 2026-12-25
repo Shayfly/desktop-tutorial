@@ -49,8 +49,8 @@
    "mutations": [
     {
      "file": "omni_prod/verification_group.py",
-     "old": "        return unverified(layer_id(stage), NEVER_RAN, r.build_log)",
-     "new": "        return ExecutionReport(True, (), r.build_log)"
+     "old": "for order, (r, *_) in results.items() if not r.passed]",
+     "new": "for order, (r, b, _) in results.items() if not r.passed and not b]"
     }
    ],
    "targets": [
@@ -116,9 +116,9 @@
    "what": "the new ending is on although nobody switched it on",
    "mutations": [
     {
-     "file": "omni_prod/autonomous_core.py",
-     "old": "return check_not_run_ends() and never_ran(report)",
-     "new": "return never_ran(report)"
+     "file": "omni_prod/verification_group.py",
+     "old": "if busy and not started} if self._ends_not_run else set()",
+     "new": "if busy and not started}"
     }
    ],
    "targets": [
@@ -134,8 +134,8 @@
    "mutations": [
     {
      "file": "omni_prod/verification_group.py",
-     "old": "key=lambda t: (never_ran(t[2]), *_rank_key(t))",
-     "new": "key=_rank_key"
+     "old": "(t[1] in never, *_rank_key(t))",
+     "new": "_rank_key(t)"
     }
    ],
    "targets": [
@@ -168,8 +168,8 @@
    "mutations": [
     {
      "file": "omni_prod/verification_group.py",
-     "old": "mine.gave_up == before or not _only_busy(r)",
-     "new": "not _only_busy(r)"
+     "old": "mine.gave_up > gave_up and _only_busy(r)",
+     "new": "_only_busy(r)"
     }
    ],
    "targets": [
@@ -185,8 +185,8 @@
    "mutations": [
     {
      "file": "omni_prod/verification_group.py",
-     "old": "mine.gave_up, None, self._round_ends",
-     "new": "mine.gave_up, None, self._round_ends if again else float('inf')"
+     "old": "self._once(check, time.monotonic() + left - ROOM_AFTER_SECONDS)",
+     "new": "self._once(check)"
     }
    ],
    "targets": [
@@ -283,36 +283,19 @@
   },
   {
    "id": "NR17",
-   "what": "the limit of a round stays on the thread",
+   "what": "the limit of a check that ran again stays on the thread",
    "mutations": [
     {
      "file": "omni_prod/verification_group.py",
-     "old": "                mine.until = float('inf')\n",
-     "new": "                pass\n"
+     "old": "            mine.until = float('inf')\n",
+     "new": "            pass\n"
     }
    ],
    "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_limit_of_one_round_is_gone_after_it"
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_limit_of_a_check_that_runs_again_is_gone_after_it"
    ],
    "expect_failed": [
-    "test_the_limit_of_one_round_is_gone_after_it"
-   ]
-  },
-  {
-   "id": "NR18",
-   "what": "the limit of a round is kept for the next",
-   "mutations": [
-    {
-     "file": "omni_prod/verification_group.py",
-     "old": "        self.group_failures, self._round_ends = (), float('inf')\n",
-     "new": "        self.group_failures, self._round_ends = (), getattr(self, '_round_ends', float('inf')) if '_round_ends' in self.__dict__ else float('inf')\n"
-    }
-   ],
-   "targets": [
-    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_limit_of_one_round_is_gone_after_it"
-   ],
-   "expect_failed": [
-    "test_the_limit_of_one_round_is_gone_after_it"
+    "test_the_limit_of_a_check_that_runs_again_is_gone_after_it"
    ]
   },
   {
@@ -330,6 +313,91 @@
    ],
    "expect_failed": [
     "test_the_end_of_the_build_keeps_its_ninety_seconds"
+   ]
+  },
+  {
+   "id": "NR20",
+   "what": "a busy check runs again beside a real failure and takes the time of its repair",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "if any(not r.passed and not busy for r, busy, _ in results.values()):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_real_failure_keeps_the_time_for_its_repair"
+   ],
+   "expect_failed": [
+    "test_a_real_failure_keeps_the_time_for_its_repair"
+   ]
+  },
+  {
+   "id": "NR21",
+   "what": "switched off, a busy check is renamed and its version is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "        if never.issuperset(",
+     "new": "        if True or never.issuperset("
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_switched_off_a_repair_whose_check_was_busy_is_kept_as_it_always_was"
+   ],
+   "expect_failed": [
+    "test_switched_off_a_repair_whose_check_was_busy_is_kept_as_it_always_was"
+   ]
+  },
+  {
+   "id": "NR22",
+   "what": "a command that hangs is said to be one that never ran",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "if busy and not started}",
+     "new": "if busy}"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_a_command_that_started_and_was_cut_is_never_said_to_be_one_that_never_ran"
+   ],
+   "expect_failed": [
+    "test_a_command_that_started_and_was_cut_is_never_said_to_be_one_that_never_ran"
+   ]
+  },
+  {
+   "id": "NR23",
+   "what": "a mistyped switch is found only after the build was paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "self._ends_not_run = check_not_run_ends()",
+     "new": "self.__class__._ends_not_run = property(lambda s: check_not_run_ends())"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did"
+   ],
+   "expect_failed": [
+    "test_unless_the_owner_switched_it_on_such_a_build_goes_to_repair_as_it_always_did"
+   ]
+  },
+  {
+   "id": "NR24",
+   "what": "the review counts a check that passed in the end as failed",
+   "mutations": [
+    {
+     "file": "omni_prod/verification_group.py",
+     "old": "                busy_ones_again()                               # before",
+     "new": "                pass                               # before"
+    }
+   ],
+   "targets": [
+    "tests/test_check_not_run.py::ACheckThatDidNotRun::test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end"
+   ],
+   "expect_failed": [
+    "test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end"
    ]
   }
  ]

@@ -106,9 +106,8 @@ NEVER_RAN = 'the sandbox runner had no place for it in the time this build had; 
 
 
 def never_ran(report) -> bool:
-    """No check of this round refused the product: every one that did not pass is one that never ran. The group puts such a check after
-    every real failure, so with one of them first its ALSO_FAILING line names only others like it; a failure that a gate outside
-    the group adds is a real one. The whole sentence is compared: words of a product inside a failure are never read as this one."""
+    """No check of this round refused the product: every one that did not pass is one that never ran. The group writes this
+    sentence only when that is so (and OMNI_CHECK_NOT_RUN_ENDS is on); a failure that a gate outside the group adds is a real one. The whole sentence is compared: words of a product inside a failure are never read as this one."""
     failures = [f for f in getattr(report, 'failures', None) or () if f.acceptance_id != SUMMARY_FAILURE_ID]
     return bool(failures) and not report.passed and report.failures[0] is failures[0] and all(
         f.acceptance_id.endswith('_UNVERIFIED') and f.message ==
@@ -120,9 +119,11 @@ class VerificationGroup:
     def __init__(self, threshold, stages):
         if not stages:
             raise ValueError('VerificationGroup needs at least one stage')
+        from .feature_flags import check_not_run_ends
         self._threshold = threshold
         self._stages = tuple(stages)
         self._inner = self._stages[-1]          # chain walkers (find_in_chain) and attribute lookups go through here
+        self._ends_not_run = check_not_run_ends()       # read here, before anything is paid for: a mistyped value raises
         self.group_failures = ()                # every failure of the last round, in full (failure taxonomy)
 
     def __getattr__(self, item):
@@ -130,50 +131,74 @@ class VerificationGroup:
             raise AttributeError(item)
         return getattr(self._inner, item)
 
-    def _when_free(self, stage, check):
-        """One check (stage None: the threshold), and again while all it says is that the sandbox runner was busy. No model is asked for
-        it: a check with a busy sandbox ends before its critic. It runs again only with room for a whole call before the
-        build's own end, and from then on no call of the round may pass that: the checks after it would otherwise start
-        later than without this and could be running when the queue kills the job. In the end it is a check that never ran: not a pass, and nothing to repair."""
+    def _once(self, check, until=float('inf')):
+        """One run of a check -> (report, kept from running by a busy runner?, had a command of it started?)."""
         from .remote_sandbox import SandboxBusy, this_check
-        from .verification_verdict import unverified
         mine = this_check()
+        gave_up, cut, mine.until = mine.gave_up, mine.cut, until
+        try:
+            r = check()
+        except SandboxBusy as exc:                                       # the threshold's own; a stage's is in its report
+            return exc, True, mine.cut > cut
+        finally:
+            mine.until = float('inf')
+        return r, mine.gave_up > gave_up and _only_busy(r), mine.cut > cut
+
+    def _again(self, name, check, r, started):
+        """A check that only said that the sandbox runner was busy runs again, at most RUNS_AGAIN times, with no model asked: such a
+        check ends before its critic. Only with room for a whole call before the build's own end, and no call of it may pass that end."""
         client = getattr(getattr(self._threshold, '_run', None), '__self__', None)
         room = getattr(getattr(client, 'config', None), 'timeout_seconds', 240.0) + ROOM_AFTER_SECONDS
         time_left = self.seconds_to_run_again if callable(self.seconds_to_run_again) else lambda: 0.0
-        for again in range(RUNS_AGAIN + 1):
-            before, busy, mine.until = mine.gave_up, None, self._round_ends
-            try:
-                r = check()
-            except SandboxBusy as exc:                                   # the threshold's own; a stage's is in its report
-                r, busy = None, exc
-            finally:
-                mine.until = float('inf')
-            left = time_left() if again or busy or mine.gave_up > before else 0.0
-            if busy is None and (mine.gave_up == before or not _only_busy(r)):
-                return r
-            if again == RUNS_AGAIN or left < room:
+        for again in range(RUNS_AGAIN):
+            left = time_left()
+            if left < room:
                 break
-            log.warning('the sandbox runner was busy: %s runs again (%d of %d)', layer_id(stage) if stage else 'the build check', again + 1, RUNS_AGAIN)
-            self._round_ends = min(self._round_ends, time.monotonic() + left - ROOM_AFTER_SECONDS)
-        if busy is not None:
-            raise busy                                                   # as before: the build ends, nothing is repaired
-        return unverified(layer_id(stage), NEVER_RAN, r.build_log)
+            log.warning('the sandbox runner was busy: %s runs again (%d of %d)', name, again + 1, RUNS_AGAIN)
+            r, busy, cut = self._once(check, time.monotonic() + left - ROOM_AFTER_SECONDS)
+            started = started or cut
+            if not busy:
+                return r, False, started
+        log.warning('the sandbox runner was busy each time: %s did not run', name)
+        return r, True, started
 
     def execute(self, *, repository, spec):
-        self.group_failures, self._round_ends = (), float('inf')
-        base = self._when_free(None, lambda: self._threshold.execute(repository=repository, spec=spec))
+        self.group_failures = ()
+        threshold = lambda: self._threshold.execute(repository=repository, spec=spec)
+        base, busy, started = self._once(threshold)
+        if busy:
+            base, busy, _ = self._again('the build check', threshold, base, started)
+            if busy:
+                raise base                      # as before: the build ends, nothing is repaired
         if not base.passed:
             return base                         # a threshold failure: the post-build checks do not run
-        failed = []
+        results = {}                            # order -> (report, busy, started)
+
+        def check(order):
+            stage, others = self._stages[order], any(not r.passed for i, (r, *_) in results.items() if i != order)
+            return lambda: _run_stage(stage, repository=repository, spec=spec, base=base, others_failed=others)
+
+        def busy_ones_again():
+            """After the others, and only while none of them refused the product: a real failure needs the time for its repair."""
+            for order in [i for i, (_, busy, _) in results.items() if busy]:
+                if any(not r.passed and not busy for r, busy, _ in results.values()):
+                    return
+                r, _, started = results[order]
+                results[order] = self._again(layer_id(self._stages[order]), check(order), r, started)
         for order, stage in enumerate(self._stages):          # every stage runs; none returns early
-            r = self._when_free(stage, lambda: _run_stage(stage, repository=repository, spec=spec, base=base,
-                                                          others_failed=bool(failed)))
-            if not r.passed:                                    # _run_stage guarantees at least one failure record
-                failed.append((_stage_rank(r), order, r))
+            if getattr(type(stage), 'group_context', False):
+                busy_ones_again()                               # before the review: it is told whether the others failed
+            results[order] = self._once(check(order))
+        busy_ones_again()
+        failed = [(_stage_rank(r), order, r) for order, (r, *_) in results.items() if not r.passed]   # _run_stage guarantees a failure record
         if not failed:
             return base
-        failed.sort(key=lambda t: (never_ran(t[2]), *_rank_key(t)))     # a check that never ran comes after every real failure; then 0-3 always first; within 4-9 the pointer wins, the rank only breaks ties
+        never = {order for order, (r, busy, started) in results.items() if busy and not started} if self._ends_not_run else set()
+        if never.issuperset(order for _, order, _ in failed):       # nothing that ran refused the product
+            from .verification_verdict import unverified
+            failed = [(_stage_rank(u), order, u) for _, order, r in failed
+                      for u in [unverified(layer_id(self._stages[order]), NEVER_RAN, r.build_log)]]
+        failed.sort(key=lambda t: (t[1] in never, *_rank_key(t)))    # 0-3 always first; within 4-9 the pointer wins, the rank only breaks ties
         self.group_failures = tuple(f for _, _, r in failed for f in r.failures)
         worst = failed[0][2]
         failures = list(worst.failures)                         # the most severe stage in full

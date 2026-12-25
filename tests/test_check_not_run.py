@@ -13,6 +13,7 @@ from omni_prod import build_control, investor_app
 from omni_prod import remote_sandbox as R
 from omni_prod import verification_group as G
 from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport, ResumePoint
+from omni_prod.behavior_acceptance import find_in_chain
 from omni_prod.preview_smoke import PreviewReadyExecutor
 from omni_prod.repository_patch import FilePatch
 from omni_prod.verification_verdict import unverified
@@ -117,10 +118,11 @@ class ACheckThatDidNotRun(unittest.TestCase):
             runner = Runner(busy={'preview-smoke': 3 * ONE_CALL})
             with self.subTest(value), mock.patch.dict(self.ENV, {'OMNI_CHECK_NOT_RUN_ENDS': value}):
                 result = self.build(runner)
-                self.assertEqual((result.status, self.repairer.received), ('ready', [['PREVIEW_UNVERIFIED']]))
+                self.assertEqual((result.status, self.repairer.received), ('ready', [['PREVIEW']]))
                 self.assertTrue(any('מתקן' in line for line in self.jobs.said))
-        with mock.patch.dict(self.ENV, {'OMNI_CHECK_NOT_RUN_ENDS': 'yes'}), self.assertRaisesRegex(ValueError, 'OMNI_CHECK_NOT_RUN_ENDS'):
-            self.build(Runner(busy={'preview-smoke': FOREVER}))
+        with mock.patch.dict(self.ENV, {'OMNI_CHECK_NOT_RUN_ENDS': 'yes'}), self.assertRaisesRegex(ValueError, 'OMNI_CHECK_NOT_RUN_ENDS'), \
+                mock.patch.object(Generator, 'generate', side_effect=AssertionError('paid for before the flag was read')):
+            self.build(Runner())
 
     def test_a_build_that_continues_it_runs_the_checks_first_and_asks_no_model(self):
         saved = {}
@@ -148,8 +150,8 @@ class ACheckThatDidNotRun(unittest.TestCase):
             with self.subTest(name):
                 result = self.build(Runner(busy={name: FOREVER}, answers={'browser-probe': BROWSER_DEAD_FORM}), rounds=1)
                 self.assertEqual(self.repairer.received[0], ['BROWSER', 'ALSO_FAILING'])
-                self.assertIn(CHECKS[name] + '_UNVERIFIED', self.repairer.messages[0]['ALSO_FAILING'])
-                self.assertEqual(result.status, 'failed')
+                self.assertIn(f'{CHECKS[name]}: ', self.repairer.messages[0]['ALSO_FAILING'])
+                self.assertEqual((result.status, result.stop_reason == 'check_not_run'), ('failed', False))
 
     def test_after_the_real_failure_is_repaired_the_repaired_version_is_the_one_that_is_kept(self):
         runner = Runner(answers={'browser-probe': [BROWSER_DEAD_FORM, BROWSER_OK]})
@@ -178,7 +180,8 @@ class ACheckThatDidNotRun(unittest.TestCase):
     def test_running_again_never_keeps_a_build_longer_than_it_would_have_taken_or_than_its_own_end(self):
         seen = set()
         for busy in ({n: FOREVER for n in CHECKS}, {'preview-smoke': FOREVER}, {'preview-smoke': ONE_CALL}, {'browser-probe': FOREVER},
-                     {'preview-smoke': 2 * ONE_CALL, 'behavior-acceptance': FOREVER}):
+                     {'preview-smoke': 2 * ONE_CALL, 'behavior-acceptance': FOREVER},
+                     {'visual-desktop': FOREVER, 'visual-mobile': FOREVER}):                  # two calls in one check
             for takes in (5, 170):
                 for used in range(0, 780, 60):
                     ends = []
@@ -205,7 +208,7 @@ class ACheckThatDidNotRun(unittest.TestCase):
         real = runner.open
 
         def stopped(req, timeout):
-            self.jobs.stop = json.loads(req.data)['build_id'] == 'preview-smoke'
+            self.jobs.stop = self.jobs.stop or json.loads(req.data)['build_id'] == 'visual-mobile'      # the last one of the first pass
             return real(req, timeout)
         runner.open = stopped
         with self.assertRaises(build_control.BuildCancelled):
@@ -269,20 +272,76 @@ class ACheckThatDidNotRun(unittest.TestCase):
                 self.build(again, used=used, rounds=0)
             self.assertLessEqual(max(runner.ends), max(STOP - 90, max(again.ends)))
 
-    def test_the_limit_of_one_round_is_gone_after_it(self):
-        runner = Runner(busy={'preview-smoke': ONE_CALL}, answers={'browser-probe': [BROWSER_DEAD_FORM, BROWSER_OK]})
-        ends, real = [], G.VerificationGroup.execute
+    def test_the_limit_of_a_check_that_runs_again_is_gone_after_it(self):
+        self.build(Runner(busy={'preview-smoke': ONE_CALL}))
+        self.assertEqual(R.this_check().until, float('inf'))
 
-        def execute(this, **kw):
-            ends.append(R.this_check().until)
-            r = real(this, **kw)
-            ends.append((R.this_check().until, this._round_ends))
-            return r
-        with mock.patch.object(G.VerificationGroup, 'execute', execute):
-            self.assertEqual(self.build(runner).status, 'ready')
-        inf = float('inf')
-        self.assertEqual((ends[0], ends[1][0], ends[2], ends[3]), (inf, inf, inf, (inf, inf)))
-        self.assertLess(ends[1][1], STOP)
+    def test_a_real_failure_keeps_the_time_for_its_repair(self):
+        runner = Runner(busy={'preview-smoke': ONE_CALL}, takes=30, answers={'browser-probe': [BROWSER_DEAD_FORM, BROWSER_OK]})
+        result = self.build(runner, used=300)
+        self.assertEqual((result.status, len(self.repairer.received)), ('ready', 1))
+        self.assertEqual(runner.asked.count('preview-smoke'), ONE_CALL + 1)                      # not again beside the real failure; once after the repair
+
+    def test_switched_off_a_repair_whose_check_was_busy_is_kept_as_it_always_was(self):
+        failed = BEHAVIOUR_PASS.replace('"passed": true', '"passed": false')
+        self.assertNotEqual(failed, BEHAVIOUR_PASS)
+        runner, repair = Runner(answers={'behavior-acceptance': failed}), Repairer.repair
+
+        def then_busy(this, **kw):
+            runner.busy['behavior-acceptance'] = FOREVER
+            return repair(this, **kw)
+        with mock.patch.dict(self.ENV, {'OMNI_CHECK_NOT_RUN_ENDS': 'off'}), mock.patch.object(Repairer, 'repair', then_busy):
+            result = self.build(runner, rounds=1)
+        self.assertEqual((result.status, result.repository['app.py']), ('failed', 'print("v1")\n'))
+        self.assertEqual([f.acceptance_id for f in result.full_failures], ['BEHAVIOR'])
+
+    def test_a_command_that_started_and_was_cut_is_never_said_to_be_one_that_never_ran(self):
+        runner = Runner()
+        real = runner.open
+
+        def late_and_hangs(req, timeout):
+            if json.loads(req.data)['build_id'] == 'browser-probe':
+                runner.busy['browser-probe'], runner.takes = (3, 5) if timeout == 240 else (runner.busy['browser-probe'], 1000)
+            else:
+                runner.takes = 5
+            return real(req, timeout)
+        runner.open = late_and_hangs
+        result = self.build(runner, rounds=1)
+        self.assertEqual((self.repairer.received[0], result.stop_reason == 'check_not_run'), (['BROWSER_UNVERIFIED'], False))
+
+    def test_the_review_is_told_that_the_others_passed_when_the_busy_one_did_in_the_end(self):
+        told = []
+
+        class Review:
+            group_context = True
+
+            def check(self, *, repository, spec, report, others_failed):
+                told.append(others_failed)
+                return report
+        real = investor_app._verification_executor
+
+        def with_review(gateway):
+            made = real(gateway)
+            group = find_in_chain(made, G.VerificationGroup)
+            group._stages += (Review(),)
+            return made
+        with mock.patch.object(investor_app, '_verification_executor', with_review):
+            self.build(Runner(busy={'preview-smoke': ONE_CALL}))
+            self.build(Runner(busy={'preview-smoke': FOREVER}))
+        self.assertEqual(told, [False, True])
+
+    def test_a_build_check_that_ran_again_ends_before_the_builds_end_or_as_a_round_of_the_last_second_would(self):
+        for takes in (5, 170):
+            last = Runner(takes=takes)
+            self.build(last, used=779, rounds=0)
+            for used in range(0, 780, 60):
+                runner = Runner(busy={'t1': ONE_CALL}, takes=takes)
+                try:
+                    self.build(runner, used=used, rounds=0)
+                except R.SandboxBusy:
+                    pass
+                with self.subTest(takes=takes, used=used):
+                    self.assertLessEqual(max(runner.ends), max(STOP - G.ROOM_AFTER_SECONDS, *last.ends))
 
     def test_without_a_build_that_knows_its_time_nothing_runs_again(self):
         runner = Runner(busy={'preview-smoke': FOREVER})

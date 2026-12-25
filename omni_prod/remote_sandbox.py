@@ -51,9 +51,9 @@ _THREAD = threading.local()
 
 def this_check():
     """What belongs to the check running in this thread, whichever client it uses (a game's probe has its own): how many of its commands
-    a busy runner kept from ending, and when it must be over (VerificationGroup, when it runs a check again)."""
+    a busy runner kept from ending, how many of those had started, and when it must be over (VerificationGroup, when it runs a check again)."""
     if not hasattr(_THREAD, 'gave_up'):
-        _THREAD.gave_up, _THREAD.until = 0, float('inf')
+        _THREAD.gave_up, _THREAD.cut, _THREAD.until = 0, 0, float('inf')
     return _THREAD
 
 
@@ -128,8 +128,8 @@ class RemoteSandboxRepositoryExecutor:
                 return self._run_once(repository,argv,build_id,profile,left)
             except RemoteSandboxError as exc:
                 if not isinstance(exc,SandboxBusy):
-                    if left<self.config.timeout_seconds and _timed_out(exc.__cause__):    # it got its place late: the wait took the time, not the command
-                        this_check().gave_up+=1
+                    if left<self.config.timeout_seconds and _timed_out(exc.__cause__):    # it got its place late: the wait took the time, or the command hangs. Not known which
+                        this_check().gave_up+=1; this_check().cut+=1
                         raise SandboxBusy(BUSY_WORDS) from exc
                     raise
                 if limit-(time.monotonic()-began)-BUSY_PAUSE_SECONDS<LEAST_LEFT_SECONDS:
