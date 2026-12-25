@@ -75,7 +75,8 @@ PHONE_CSS = """
 #turn button{font:inherit;font-size:16px;min-height:48px;padding:0 22px;margin-top:14px;border-radius:14px;border:1px solid rgba(255,255,255,.4);background:none;color:#fff}
 @keyframes turn-phone{0%,25%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}@media (prefers-reduced-motion:reduce){#turn .phone{animation:none;transform:rotate(90deg)}}
 """
-PHONE_BLOCK = f'<style>{PHONE_CSS}</style>\n<script>window.__phone = true;</script>\n'
+PHONE_MARK = '<script>window.__phone = true;</script>\n'       # what says a stored page was built with phone play: the style beside it may change from one kit to the next
+PHONE_BLOCK = f'<style>{PHONE_CSS}</style>\n{PHONE_MARK}'
 
 
 # The wall of the page itself: the page may run its own inline script and style and show its own pictures, and nothing else. No network of any

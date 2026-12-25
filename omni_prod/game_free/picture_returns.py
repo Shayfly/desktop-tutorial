@@ -417,6 +417,7 @@ class PictureReturns(CR.ReviewStage):
         state = self.stage.state
         chain, game = CR._chain_state(core.executor), dict(vars(state))
         taken, labels = False, getattr(core, 'log_labels', None)
+        returns_before, mark = len(self.record['returns']), self._ledger_mark()
         try:
             state.picture_return = True
             if isinstance(labels, dict):
@@ -442,6 +443,8 @@ class PictureReturns(CR.ReviewStage):
             entry['adopted'] = taken = True
             return candidate, report, look
         finally:
+            for paid in self.record['returns'][returns_before:]:
+                paid.setdefault('spent', self._ledger_since(mark))          # a stop goes through _return before it writes the spend: it is written here
             calls = state.model_calls
             if not taken:
                 CR._restore(chain)

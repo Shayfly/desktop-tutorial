@@ -31,7 +31,7 @@ from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_roster as R
 from ..game_lines import customer_lines, size_lines
-from .assemble import PHONE_BLOCK, ROSTER_BLOCK, build_page, core
+from .assemble import PHONE_MARK, ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, PHONE_PLAY, SYSTEM
@@ -92,7 +92,7 @@ class FreeState(GameState):
         super().__init__(build_id=build_id)
         self.picture_build_id = picture_build_id or build_id      # whose id the pictures are kept and counted under (build_checkpoint.picture_build)
         self.owner = bool(owner)
-        self.phone = None          # False on a change of a version built without phone play (edit.py): the flag of today does not put it there
+        self.phone = None          # False on a change or a continuation of a version built without phone play (edit.py, reassemble): the flag of today does not put it there
         self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
         self.rejections = 0                            # refused answers in a row
         self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
@@ -746,6 +746,7 @@ class FreeRepairer:
             if not code or repository.get(PAGE_FILE) == unchecked_page(code):
                 return repository
             notes = json.loads(repository[NOTES_FILE])
+            self.state.phone = PHONE_MARK in (repository.get(PAGE_FILE) or '')          # as a change does (edit.py): the flag of today does not add phone play to a game built without it
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0], phone=_phone_play(self.state))
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
@@ -823,13 +824,13 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=PHONE_BLOCK in page_in_repo if self.as_built else _phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=PHONE_MARK in page_in_repo if self.as_built else _phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
-        if (PHONE_BLOCK in page_in_repo) != (PHONE_BLOCK in page):          # never in a replay of a stored version (as_built)
+        if (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):          # never in a replay of a stored version (as_built)
             return failed('index.html was assembled with the other value of OMNI_GAME_PHONE_PLAY: it is not the page that game.js assembles now')
         if art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')

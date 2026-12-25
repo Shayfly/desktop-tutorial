@@ -379,7 +379,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "if (PHONE_BLOCK in page_in_repo) != (PHONE_BLOCK in page):",
+     "old": "if (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):",
      "new": "if False:"
     }
    ],
@@ -1059,7 +1059,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/edit.py",
-     "old": "state.phone = B.PHONE_BLOCK in repository[B.PAGE_FILE]",
+     "old": "state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]",
      "new": "state.phone = None"
     }
    ],
@@ -1105,6 +1105,57 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "PP65",
+   "what": "a stop after a paid repair loses what it paid",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "paid.setdefault('spent', self._ledger_since(mark))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_stop_in_the_checks_after_a_paid_repair_keeps_its_spend"
+   ],
+   "expect_failed": [
+    "test_a_stop_in_the_checks_after_a_paid_repair_keeps_its_spend"
+   ]
+  },
+  {
+   "id": "PP66",
+   "what": "a phone page is known by its whole style",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]",
+     "new": "state.phone = __import__('omni_prod.game_free.assemble', fromlist=['PHONE_BLOCK']).PHONE_BLOCK in repository[B.PAGE_FILE]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::AChangeAfterTheBuild::test_a_game_built_with_an_older_style_is_still_a_phone_game"
+   ],
+   "expect_failed": [
+    "test_a_game_built_with_an_older_style_is_still_a_phone_game"
+   ]
+  },
+  {
+   "id": "PP67",
+   "what": "a continued build takes the flag of today",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "self.state.phone = PHONE_MARK in (repository.get(PAGE_FILE) or '')",
+     "new": "self.state.phone = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play.py::AChangeAfterTheBuild::test_a_continued_build_keeps_the_phone_play_of_its_stored_page"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_keeps_the_phone_play_of_its_stored_page"
    ]
   }
  ]

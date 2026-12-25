@@ -156,7 +156,7 @@ class FreeGameEditEngine:
         state = B.FreeState(build_id=self.modification_id, owner=self.owner, rejected_rounds=min(B.REJECTED_ROUNDS, max(1, self.max_repair_rounds)))
         state.code, state.title, state.lang, state.notes = repository[B.CODE_FILE], str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
         state.edit = True
-        state.phone = B.PHONE_BLOCK in repository[B.PAGE_FILE]          # a change keeps the page it was built as (gate_replay judges so): a game without phone play is not refused over its checks
+        state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]          # a change keeps the page it was built as (gate_replay judges so): a game without phone play is not refused over its checks
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         probe = B.FreeProbeExecutor(self.probe, self.sandbox)
         probe.state = state

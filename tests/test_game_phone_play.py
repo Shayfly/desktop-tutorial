@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import types
 import unittest
 from unittest import mock
 
@@ -90,7 +91,7 @@ class ThePageAndTheModel(unittest.TestCase):
 class AChangeAfterTheBuild(unittest.TestCase):
     """A change keeps the page the version was built as: the checks of phone play are not asked of a game that was built without it (review of #942, S3)."""
 
-    def change(self, built, today):
+    def change(self, built, today, css=None):
         from tests.test_game_free_edit import Gateway as Asked, answer, propose, version
 
         def probe(page, files=None):
@@ -98,7 +99,8 @@ class AChangeAfterTheBuild(unittest.TestCase):
             return {'ok': not dead, 'findings': [finding('direction_dead')] if dead else [], 'measures': {}}
         repo = version(owner=True)
         if built:
-            repo[B.PAGE_FILE] = repo[B.PAGE_FILE].replace('<script>', A.PHONE_BLOCK + '<script>', 1)
+            block = A.PHONE_BLOCK if css is None else f'<style>{css}</style>\n{A.PHONE_MARK}'
+            repo[B.PAGE_FILE] = repo[B.PAGE_FILE].replace('<script>', block + '<script>', 1)
         gateway = Asked(answer(repo[B.CODE_FILE].replace("title: 't'", "title: 'u'")))
         with environ(today):
             _engine, outcome = propose(gateway, probe=probe, repo=repo, owner=True)
@@ -114,6 +116,27 @@ class AChangeAfterTheBuild(unittest.TestCase):
         outcome, gateway = self.change(built=True, today='owner')
         self.assertEqual(outcome.status, 'failed')
         self.assertIn('phone_play', json.loads(gateway.calls[0]['user']))
+
+    def test_a_game_built_with_an_older_style_is_still_a_phone_game(self):
+        older = A.PHONE_CSS.replace('58px', '57px')
+        self.assertNotEqual(older, A.PHONE_CSS)
+        _outcome, gateway = self.change(built=True, today='owner', css=older)
+        self.assertIn('phone_play', json.loads(gateway.calls[0]['user']))
+
+    def test_a_continued_build_keeps_the_phone_play_of_its_stored_page(self):
+        for built in (False, True):
+            with self.subTest(built=built):
+                s = state()
+                s.code, s.title, s.lang = CODE, 'Game', 'en'
+                with environ('owner' if built else 'off'):
+                    stored = B._files(s)
+                stored[B.PAGE_FILE] = stored[B.PAGE_FILE].replace('</title>', ' </title>')          # the kit of yesterday
+                again = state()
+                again.code = CODE
+                with environ('owner'):
+                    page = B.FreeRepairer(None, again).reassemble(stored)[B.PAGE_FILE]
+                    self.assertEqual(B._phone_play(again), built)
+                self.assertEqual(A.PHONE_MARK in page, built)
 
 
 def finding(kind, where='phone_sideways'):
@@ -133,6 +156,7 @@ class TheSizeOfTheHero(unittest.TestCase):
 
         def answer(*, system, user, max_tokens):
             self.asked.append(json.loads(user))
+            gateway.recorder.records.append(types.SimpleNamespace(kind='provider_call', metered_cost_usd='0.07', model='m'))
             how = next(answers, 'new') if len(self.asked) > 1 else 'new'
             if how == 'none':
                 raise ModelGatewayError('all model routes failed')
@@ -140,8 +164,10 @@ class TheSizeOfTheHero(unittest.TestCase):
             return {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': code.replace('update(g', 'bad(g) { return eval("1"); }, update(g') if how == 'refused' else code}
         gateway = Gateway()
         gateway.complete_json = answer
+        gateway.recorder = types.SimpleNamespace(records=[])          # the ledger a return reads what it spent from
         with environ('owner'):
             engine = B.free_game_engine(gateway, build_id='b1', owner=True, probe=probe, max_repair_rounds=rounds)
+            self.built = engine
             engine.time_left, engine.out_of_time = (lambda: left), (lambda: over)
             result = Z.run(engine, engine.build('a platformer game'), recovered=recovered)
         self.engine, self.record = engine, Z.evidence(engine)['game_size_return']
@@ -223,6 +249,21 @@ class TheSizeOfTheHero(unittest.TestCase):
         returned = self.record['returns']
         self.assertIn('spent', returned[0])
         self.assertEqual(worker_tasks._aborted_review_evidence(self.engine)['game_size_return']['returns'], returned)
+
+    def test_a_stop_in_the_checks_after_a_paid_repair_keeps_its_spend(self):
+        from omni_prod import worker_tasks
+        from omni_prod.build_control import BuildCancelled
+        play, plays = B.FreeProbeExecutor.execute, []
+
+        def stopped_on_the_second(executor, **k):
+            plays.append(1)
+            if len(plays) > 1:
+                raise BuildCancelled('stop')
+            return play(executor, **k)
+        with mock.patch.object(B.FreeProbeExecutor, 'execute', stopped_on_the_second), self.assertRaises(BuildCancelled):
+            self.build([['hero_too_small']])
+        kept = worker_tasks._aborted_review_evidence(self.built)['game_size_return']['returns']
+        self.assertEqual([r['spent']['metered_usd'] for r in kept], ['0.07'])
 
     def test_every_new_finding_has_words_for_the_customer(self):
         for kind in ('direction_dead', *P.SIZE_KINDS):
