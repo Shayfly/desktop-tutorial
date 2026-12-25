@@ -13,6 +13,7 @@ secrets). Writing it is best effort: a log failure never changes a build.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 _log = logging.getLogger(__name__)
@@ -229,6 +230,97 @@ class BuildControl:
             self.recorder.on_model(task)
 
 
+QUEUE_WAIT_READ_SECONDS = 2.0      # the longest a build waits for the read of its own queue wait
+
+
+def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None, bool | None]:
+    """_read_queue_wait, given up after QUEUE_WAIT_READ_SECONDS. The read runs in its own thread, so nothing it waits for (a
+    pool with no free connection, a slow query, a dead network) can hold the build; a late answer is ignored."""
+    try:
+        answer: list = []
+        reader = threading.Thread(target=lambda: answer.append(_read_queue_wait(jobs, build_id)), daemon=True)
+        reader.start()
+        reader.join(QUEUE_WAIT_READ_SECONDS)
+        if answer:
+            return answer[0]
+        _log.warning('queue wait not read for %s: no answer in %s s', build_id, QUEUE_WAIT_READ_SECONDS)
+        return None, f'not read: no answer in {QUEUE_WAIT_READ_SECONDS:g} s', None
+    except Exception as exc:               # a measurement never fails a build
+        return None, f'not read: {type(exc).__name__}', None
+
+
+def _read_queue_wait(jobs, build_id: str) -> tuple[int | None, str | None, bool | None]:
+    """(milliseconds from the build's creation to its FIRST start, on the database clock, or None; why it is not known, or
+    None; whether this run goes on from an earlier one, or None when that was not read). started_at is kept across a
+    recovery requeue, so a recovered build still reads its first wait. A run goes on from an earlier one after a recovery
+    (recovery_attempts) or as a continued build (resume_from): read here because a run can end before it reads its claim."""
+    pool = getattr(jobs, 'pool', None)
+    if pool is None:
+        return None, 'this jobs repository has no database pool', None
+    try:
+        with pool.connection() as conn:
+            row = conn.execute('SELECT EXTRACT(EPOCH FROM (started_at - created_at))::float8, '
+                               'recovery_attempts > 0 '
+                               "OR COALESCE(jsonb_typeof(evidence_json->'resume_from') = 'object', false) "
+                               'FROM build_jobs WHERE id = %s', (build_id,)).fetchone()
+        if row is None:
+            return None, 'the build has no job row', None
+        if row[0] is None:
+            return None, 'the build row has no start time', bool(row[1])
+        return round(float(row[0]) * 1000), None, bool(row[1])
+    except Exception as exc:
+        _log.warning('queue wait not read for %s', build_id, exc_info=True)
+        return None, f'not read: {type(exc).__name__} from the database', None
+
+
+class StageTimer:
+    """How long each stage of ONE worker run took, for the build's evidence (`stage_timing`), and how long the build waited
+    in the queue. A stage is a phase the worker reports (worker_tasks._report_phase); STARTING is the time from the claim
+    to the first one, and the last stage runs until the terminal evidence is written, settlement included.
+
+    It costs a build one primary-key read (given up after QUEUE_WAIT_READ_SECONDS) and a clock read per phase. mark() and evidence() never raise: a stage that
+    could not be measured is named in the evidence, and the build goes on."""
+
+    def __init__(self, jobs, build_id: str, *, clock=time.monotonic):
+        self._jobs, self._clock, self._build_id = jobs, clock, build_id
+        self._marks: list[tuple[str, float]] = [('STARTING', clock())]
+        self._error: str | None = None
+        self._queue_wait_ms, self._queue_wait_note, self._continued = None, 'not read', None
+
+    def read_build(self) -> None:
+        """The queue wait and whether an earlier run exists. Apart from the constructor, so the clock starts at the claim
+        and the worker's first heartbeat does not wait for a database read."""
+        self._queue_wait_ms, self._queue_wait_note, self._continued = _queue_wait(self._jobs, self._build_id)
+
+    def mark(self, stage: str) -> None:
+        """`stage` starts now, so the stage before it ends now."""
+        try:
+            self._marks.append((str(stage), self._clock()))
+        except Exception as exc:
+            self._error = type(exc).__name__
+            _log.warning('stage %s not timed for %s', stage, self._build_id, exc_info=True)
+
+    def evidence(self, *, partial: bool = False) -> dict:
+        """`partial`: this run went on from an earlier one (a recovery or a continued build), so its stages are not the
+        whole build and the report leaves them out of the percentiles."""
+        try:
+            if self._error:
+                raise RuntimeError(self._error)
+            # offsets are rounded, not differences, so the stages always add up to run_ms
+            start = self._marks[0][1]
+            offsets = [round((at - start) * 1000) for _, at in self._marks] + [round((self._clock() - start) * 1000)]
+            stages: dict[str, int] = {}
+            for (stage, _), begin, end in zip(self._marks, offsets, offsets[1:]):
+                stages[stage] = stages.get(stage, 0) + end - begin
+            measured = {'stages': [{'stage': s, 'ms': ms} for s, ms in stages.items()], 'run_ms': offsets[-1],
+                        'ended_in': self._marks[-1][0]}
+        except Exception as exc:
+            _log.warning('stage timing failed for %s', self._build_id, exc_info=True)
+            measured = {'not_measured': str(exc) or type(exc).__name__}
+        return {'version': 1, 'partial': bool(partial) or self._continued is True, **measured, 'queue_wait_ms': self._queue_wait_ms,
+                **({'queue_wait_note': self._queue_wait_note} if self._queue_wait_note else {})}
+
+
 # bld_c64120ec (2026-11-30): the progress log showed the customer "remote verification failed: unit tests at
 # tests/test_site.py:143". The sandbox's own failures are said in a plain Hebrew sentence; any other failure keeps its text.
 _PLAIN_SANDBOX_REASONS = {
@@ -315,6 +407,7 @@ def install(engine, gateway, control: BuildControl):
         gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
         gateway.on_build_stop = control.log_stopped_in_a_model_step
         gateway.stop_check = control.checkpoint     # a step that buys for minutes asks before each paid request (the game's videos)
+        gateway.on_note = control.log               # a step says in the live log what it got (the game's videos)
         gateway.optional_time_left = control.room_for_optional_work
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
