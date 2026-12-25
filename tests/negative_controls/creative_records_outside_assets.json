@@ -1,7 +1,8 @@
 {
  "pr": "creative-records-outside-assets",
  "sha256": [
-  "tests/test_creative_records_outside_assets.py"
+  "tests/test_creative_records_outside_assets.py",
+  "tests/test_creative_records_change.py"
  ],
  "controls": [
   {
@@ -73,6 +74,57 @@
    ],
    "expect_failed": [
     "test_the_part_ledger_reads_the_manifest_where_it_is_written_and_where_it_was"
+   ]
+  },
+  {
+   "id": "CRA5",
+   "what": "a change starts from the stored version as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        repository = move_creative_records(repository)     # once, before anything is checked or repaired\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_creative_records_change.py"
+   ],
+   "expect_failed": [
+    "test_a_readme_change_passes_with_no_repair_round_and_moves_only_the_records"
+   ]
+  },
+  {
+   "id": "CRA6",
+   "what": "a file of the person at the new path is overwritten",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "            if moved.get(new,moved[old])==moved[old]:",
+     "new": "            if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_creative_records_change.py"
+   ],
+   "expect_failed": [
+    "test_a_file_of_the_persons_own_is_never_overwritten"
+   ]
+  },
+  {
+   "id": "CRA7",
+   "what": "a file of the person under assets is moved too",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if old not in moved or not _platform_written(name,moved[old]): continue",
+     "new": "        if old not in moved: continue"
+    }
+   ],
+   "targets": [
+    "tests/test_creative_records_change.py"
+   ],
+   "expect_failed": [
+    "test_a_file_of_the_persons_own_is_never_overwritten"
    ]
   }
  ]

@@ -5,6 +5,7 @@ from .product_spec import ProductSpec
 from .change_policy import ChangeAssessment
 from .autonomous_core import ExecutionReport, Executor
 from .repository_patch import apply_patch
+from .media_pipeline import move_creative_records
 from .modifier_engine import repo_summary, run_free_repair
 from .modification_diff import ModificationDiff, diff_modification
 from . import shot_fix as SF
@@ -237,6 +238,7 @@ class CandidateModificationEngine:
             raise ValueError('followup cannot be empty')
         if not repository:
             raise ValueError('repository cannot be empty -- nothing to modify')
+        repository = move_creative_records(repository)     # once, before anything is checked or repaired
         if SF.carries_mark(followup):                 # the mark is the server's: any text that holds it takes the exact path
             return self._propose_exact(spec=spec, repository=repository, followup=followup,        # or is refused there
                                        target_markets=target_markets, rights_evidence=rights_evidence)
