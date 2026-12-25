@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_rendition.py",
+ "deleted_sha256": "b21b29b2df6d13cd792162bea56ab42a0768598f176531718cbcb954898a88b7",
+ "reason": "Owner, said in chat 2026-12-24 (not in inbox/): website pictures of at least 780p. In web_rendition: the sizing line gives way to the short-side floor and its caps, similarity is measured at the carried size, rendition() takes min_short and max_side, and fit_page counts the phone copy.",
+ "pr": "#959",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed"
+}

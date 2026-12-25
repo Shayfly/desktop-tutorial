@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/google_image.py",
+ "deleted_sha256": "53472c10eb21a85a34ae5a045541951b6708d9a7cda4010c1a7e561ae4e47874",
+ "reason": "Owner, said in chat 2026-12-24 (not in inbox/): website pictures of at least 780p. In google_image: the fixed 1K size becomes _size_for, 2K only under OMNI_GOOGLE_IMAGE_SIZE for wide opaque pictures (off by default), with its price in the quote.",
+ "pr": "#959",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed"
+}
