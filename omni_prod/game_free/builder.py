@@ -245,6 +245,11 @@ def _take_sprites(state: FreeState, data) -> None:
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
+def _encodable(value):
+    """The same JSON value with '?' for half a character (a lone surrogate): what the model reads back and what a refused game is stored as must be text that can be sent."""
+    return json.loads(json.dumps(value, ensure_ascii=False).encode('utf-8', 'replace').decode('utf-8'))
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
@@ -263,6 +268,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
+        fix = _encodable(fix)
         data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
@@ -272,6 +278,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         except InvalidFreeGame as second:
             _refused_fight(state, data)
             message = f'the model returned game code the checker refused twice: {second} (first: {first})'
+            data = _encodable(data)
             lenient = _lenient(data, state)
             if state.rejected_rounds <= 0:
                 raise ValueError(message) from second
@@ -726,6 +733,9 @@ class FreeGenerator:
 
     def continue_with(self, written: dict) -> bool:
         return kept_answer.continue_with(self, written)
+
+    def build_failed(self, exc: Exception) -> None:
+        kept_answer.count_error(self, exc)
 
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)

@@ -2,6 +2,7 @@
 
 The worker's own job, the real engine, save points, picture and video providers and their journals; the model, Google's pictures and Google's videos are scripted
 (no network, no money). Mutations: tests/negative_controls/game_kept_answer.json."""
+import base64
 import io
 import json
 import urllib.error
@@ -28,7 +29,7 @@ class Road:
     def __init__(self, game):
         self.game, self.worker = game, P.TheWorkerDied()
 
-    def build(self, *, first=NOBODY, repairs=(), video=True, dies=None, build='first', **kw):
+    def build(self, *, first=NOBODY, repairs=(), video=True, dies=None, build='first', breaks=(), **kw):
         real, model = B.free_game_engine, P.Model([], repairs, first=first)
 
         def with_art(*a, **k):
@@ -37,7 +38,7 @@ class Road:
             if dies is None:
                 try:
                     self.worker.job(model, P.OFF, **kw)
-                except (B.GameArtFailed, B.GameCodeRejected):          # recorded by the job, and raised on to the queue
+                except (B.GameArtFailed, B.GameCodeRejected, *breaks):          # recorded by the job, and raised on to the queue
                     self.worker.outcome = 'failed'
                 return model, self.worker.h
             with pytest.raises(P.WorkerLost):
@@ -140,6 +141,14 @@ def outage():
     raise ConnectionResetError('the line is down')
 
 
+def _opaque_png():
+    from PIL import Image
+    out = io.BytesIO()
+    Image.new('RGB', (64, 64), (200, 30, 30)).save(out, 'PNG')
+    return out.getvalue()
+
+
+OPAQUE = _opaque_png()
 LOOK = SPRITES[-1]['look']
 
 
@@ -254,6 +263,89 @@ def test_the_failures_of_one_answer_are_not_counted_on_the_next(road):
         with mock.patch.object(B, 'check_code', stricter):           # the kept answer is refused, the model writes another one
             road.build(resume=saved, build='second', first=said(), record_at='spec')
     assert written(road.worker.saved)['failed'] == {SPRITES[-1]['role']: 1} and written(road.worker.saved)['stops'] == 1
+
+
+def opaque():
+    return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [{'inlineData': {'mimeType': 'image/png', 'data': base64.b64encode(OPAQUE).decode()}}]}}]}).encode())
+
+
+def test_a_picture_without_the_transparent_background_counts_against_the_picture(road, monkeypatch):
+    from omni_prod import game_studio_art as GA
+    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
+    with pictures_do(road, LOOK, opaque):
+        road.build(first=said(), record_at='spec')
+    kept = written(road.worker.saved)
+    assert (kept['failed'], kept['stops']) == ({SPRITES[-1]['role']: 1}, 1)
+
+
+def test_a_picture_that_does_not_fit_our_own_limit_counts_against_the_picture(road):
+    from omni_prod import game_studio_art as GA
+    real = GA._fit_png
+    with mock.patch.object(GA, '_fit_png', lambda data, label, **kw: real(data, label, **({**kw, 'max_bytes': 10} if label == SPRITES[-1]['role'] else kw))):
+        road.build(first=said(), record_at='spec')
+    kept = written(road.worker.saved)
+    assert (kept['failed'], kept['stops']) == ({SPRITES[-1]['role']: 1}, 1)
+
+
+def test_the_last_reason_decides_not_the_one_of_the_first_try(road, monkeypatch):
+    from omni_prod import game_studio_art as GA
+    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
+    tries = [drew_nothing]
+    with pictures_do(road, LOOK, lambda: tries.pop()() if tries else io.BytesIO(b'not json')):
+        _, done = road.build(first=said(), record_at='spec')
+    assert 'not valid JSON' in done.final['error_message'] and 'the first try: Google returned no image' in done.final['error_message']
+    kept = written(road.worker.saved)
+    assert (kept['failed'], kept['stops']) == ({}, 1)
+
+
+@pytest.mark.parametrize('error, tries', [(ValueError, 2), (RuntimeError, K.MAX_STOPS)], ids=['of-the-text', 'any-other'])
+def test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go(road, error, tries):
+    with mock.patch.object(B, '_patch', side_effect=error('broken after the pictures')):
+        for n in range(tries):
+            if n:
+                assert written(road.worker.saved)['stops'] == n
+            road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec', breaks=(error,))
+            assert road.worker.outcome == 'failed'
+    assert written(road.worker.saved) is None
+    _, done = road.build(resume=road.worker.saved, build='last', first=said())
+    assert road.worker.outcome == 'ready', done.final.get('error_message')
+
+
+def test_the_owners_stop_and_the_time_limit_are_not_counted(road):
+    from omni_prod.build_control import BuildCancelled, BuildDeadline
+    for n, error in enumerate([BuildCancelled('stop'), BuildDeadline('time')] * 3):
+        with mock.patch.object(B, '_patch', side_effect=error):
+            road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec', breaks=(BuildCancelled, BuildDeadline))
+        kept = written(road.worker.saved)
+        assert (kept['failed'], kept['stops']) == ({}, 0), error
+
+
+HALF = GAME.replace("title: 't'", "title: 't\ud83d'", 1)
+
+
+def test_half_a_character_goes_back_to_the_model_and_is_never_kept(road):
+    assert HALF != GAME and any('line 1: half of a character' in p for p in B.check_code(HALF)) and B.check_code(HALF.replace('\ud83d', '\U0001f600')) == []
+    asked, call = [], P.Model.complete_json
+
+    def model(self, **kw):
+        kw['user'].encode()                                          # what is sent can be sent
+        asked.append(json.loads(kw['user']))
+        out = call(self, **kw)
+        return {**out, 'code': HALF} if len(asked) == 1 else out
+    with mock.patch.object(P.Model, 'complete_json', model):
+        _, done = road.build(first=said(), record_at='spec')
+    assert road.worker.outcome == 'ready', done.final.get('error_message')
+    assert 'half of a character' in asked[1]['problems'][0] and written(road.worker.saved)['answer']['code'] == GAME
+
+
+def test_an_older_answer_with_half_a_character_does_not_hold_the_customer(road):
+    """The reviewer's probe: the checker of the day let it through, so every build that took it ended in an error of the text."""
+    real = B.check_code
+    with mock.patch.object(B, 'check_code', lambda code, limit: real(code.replace('\ud83d', ''), limit)):
+        for n in range(2):
+            road.build(first=NOBODY if n else {**said(), 'code': HALF}, resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec', breaks=(ValueError,))
+            assert road.worker.outcome == 'failed'
+        assert written(road.worker.saved) is None
 
 
 def test_an_answer_the_checker_refused_is_never_kept(road):

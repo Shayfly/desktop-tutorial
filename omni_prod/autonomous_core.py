@@ -605,6 +605,11 @@ class AutonomousProductEngine:
         try:
             result = self._build(prompt, resume)
             return result
+        except Exception as exc:
+            told = getattr(self.generator, 'build_failed', None)          # what the generator kept for the next try may be what breaks it (game_free/kept_answer.py)
+            if callable(told):
+                told(exc)
+            raise
         finally:
             self._refresh_taxonomy(result)
 
