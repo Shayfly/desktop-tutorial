@@ -198,8 +198,10 @@ class TheGeneratedArt(unittest.TestCase):
                  'a text beside the strip': PIC + rect('#101820', 0, 0, 1, 0.12) + word.format(0.5), 'a picture with a large hole': FILL + "if (g.stage(1)) c.drawImage(g.stage(1), 0, 0, g.W, g.H); ", 'its clear part, enlarged': FILL + "if (g.stage(1)) c.drawImage(g.stage(1), 0, 0, 100, 170, 0, 0, g.W, g.H); ",
                  'its hole over the left half, by a negative width': rect('#884400', 0, 0, 0.34, 1) + "if (g.stage(1)) c.drawImage(g.stage(1), g.W, 0, -g.W, g.H); ", 'the same by a negative cut': rect('#884400', 0, 0, 0.34, 1) + "if (g.stage(1)) c.drawImage(g.stage(1), 320, 0, -320, 180, 0, 0, g.W, g.H); ",
                  'a strip that ends before the text': PIC + rect('#101820', 0, 0, 0.8, 0.12) + "c.fillStyle = '#ffffff'; c.fillText('Level 1', g.W * 0.95, g.H * 0.08); ", 'a strip with an empty text': PIC + rect('#101820', 0, 0, 1, 0.12) + "c.fillText(' ', g.W * 0.1, g.H * 0.08); ",
-                 'a high wall with a text': PIC + rect('#335577', 0, 0, 1, 0.2) + word.format(0.1), 'by copy': "c.save(); c.globalCompositeOperation = 'copy'; " + FILL + "c.restore(); ", 'a picture at 0.6': FILL + "c.save(); c.globalAlpha = 0.6; " + PIC + "c.restore(); "}
+                 'a high wall with a text': PIC + rect('#335577', 0, 0, 1, 0.2) + word.format(0.1), 'by copy': PIC + "c.save(); c.globalCompositeOperation = 'copy'; " + FILL + "c.restore(); ", 'a picture at 0.6': FILL + "c.save(); c.globalAlpha = 0.6; " + PIC + "c.restore(); "}
         self.assertEqual(self.warned(cases, {**FILES, 'assets/148ai-stage-2.png': holed((0, 0, 110, 180))}), list(cases))
+        top = {'its hole at the top, by a negative height': rect('#884400', 0, 0, 1, 0.34) + "if (g.stage(1)) c.drawImage(g.stage(1), 0, g.H, g.W, -g.H); "}
+        self.assertEqual(self.warned(top, {**FILES, 'assets/148ai-stage-2.png': holed((0, 0, 320, 70))}), list(top))
 
     def test_a_picture_that_does_not_load_or_has_holes_covers_nothing(self):
         name, cases = 'assets/148ai-stage-1.png', {'fill, then the picture': FILL + "if (g.stage(0)) { " + PIC + "} "}
@@ -223,7 +225,7 @@ class TheGeneratedArt(unittest.TestCase):
             frames = "n => { const s = window.__studio && window.__studio.stats(); return s && s.frames > n; }"
             page.wait_for_function(frames, arg=20)
             waiting = page.evaluate('() => window.__studio.worldCode().big_rects')
-            self.assertTrue(late)          # they were asked for, and are still on their way
+            self.assertEqual(len(late), 3)          # they were asked for, and are still on their way
             for route, name in late:
                 route.fulfill(body=FILES[name], content_type='image/png')
             page.wait_for_function("() => window.__studio.worldCode && performance.getEntriesByType('navigation')[0].loadEventEnd > 0")
