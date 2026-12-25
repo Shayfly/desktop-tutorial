@@ -975,7 +975,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (f.top && y > 0 && y <= f.top) f.bar = true;",
+     "old": "if (f.top && y > 0 && y <= f.top && x >= f.from && x <= f.to) f.bar = true;",
      "new": ""
     }
    ],
@@ -1055,7 +1055,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "{ on: whole, x: a[1] / W, y: a[2] / H, w: a[3] / W, h: a[4] / H }",
+     "old": "{ on: whole, x: Math.min(a[1], a[1] + a[3]) / W, y: Math.min(a[2], a[2] + a[4]) / H, w: Math.abs(a[3]) / W, h: Math.abs(a[4]) / H }",
      "new": "{ on: whole, x: 0, y: 0, w: 1, h: 1 }"
     }
    ],
@@ -1071,12 +1071,12 @@
   },
   {
    "id": "WC13",
-   "what": "code over a picture off the screen is still the picture",
+   "what": "a negative width mirrors the hole",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "if (share >= WORLD_RECT_SHARE) offs.delete(cv);",
-     "new": ""
+     "old": "(u - Math.min(x, x + w)) / Math.abs(w)",
+     "new": "(u - x) / w"
     }
    ],
    "targets": [
@@ -1091,19 +1091,19 @@
   },
   {
    "id": "WC14",
-   "what": "a picture drawn off the screen first covers nothing",
+   "what": "a text anywhere at that height makes it a bar",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "offs.set(cv, true)",
-     "new": "0"
+     "old": " && x >= f.from && x <= f.to",
+     "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_a_bar_for_the_score_and_a_picture_that_nearly_covers_are_not_warned"
+    "tests/test_game_free_art_browser.py::TheGeneratedArt::test_what_only_looks_like_a_bar_a_tint_or_a_picture_is_warned"
    ],
    "expect_failed": [
-    "test_a_bar_for_the_score_and_a_picture_that_nearly_covers_are_not_warned"
+    "test_what_only_looks_like_a_bar_a_tint_or_a_picture_is_warned"
    ],
    "envs": [
     "browser"

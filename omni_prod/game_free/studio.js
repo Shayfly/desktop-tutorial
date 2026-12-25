@@ -173,40 +173,34 @@
     var codeDrawing = false, WORLD_RECT_SHARE = 0.08, worldCode = { bigRects: 0, largest: 0 }, rawFillRect = c2.fillRect;
     // What counts is what is still SEEN of those fills when draw() ends (2026-12-25): the screen is a grid of MASK_W x MASK_H points, each knows whether a picture or a fill lies on top. A picture drawn over a fill takes its points,
     // and only one that was really drawn, where it has no hole; a see-through fill (a night tint, a vignette, the glow of a lamp) leaves a point what it was. The parts still seen of all of them are added up.
-    // Not seen here: a floor drawn as a path (c.fill), and a picture cut by c.clip().
+    // Not seen here: a floor drawn as a path (c.fill), a picture cut by c.clip(), and what the game drew off the screen first.
     var MASK_W = 32, MASK_H = 18, TINT = 0.7, BAR = 0.16, mask = null, fills = [], solid = typeof WeakMap === 'function' ? new WeakMap() : null, thin = solid && new WeakMap();
-    function maskPoints(x, y, w, h, by, map) {          // by: a fill's number, -1 a picture, 0 a see-through fill of the last number (only where nothing lies yet). Only the points under the drawing are looked at; the answer is how many. map: where a picture with holes covers
+    function maskPoints(x, y, w, h, by, map) {          // by: a fill's number, -1 a picture, 0 a see-through fill of the last number (only where nothing lies yet). Only the points under the drawing are looked at; the answer is how many. map: where a picture with holes covers (a negative width turns nothing round: the canvas draws the same picture)
       var m = c2.getTransform(), det = m.a * m.d - m.b * m.c, sx = MASK_W / canvas.width, sy = MASK_H / canvas.height, n = 0; if (!det || !isFinite(det + x + y + w + h)) return 0;
       var xa = m.a * x + m.c * y + m.e, ya = m.b * x + m.d * y + m.f, xw = m.a * w, yw = m.b * w, xh = m.c * h, yh = m.d * h;
       var left = Math.max(0, Math.ceil((xa + Math.min(0, xw) + Math.min(0, xh)) * sx - 0.5)), right = Math.min(MASK_W - 1, Math.floor((xa + Math.max(0, xw) + Math.max(0, xh)) * sx - 0.5));
       var top = Math.max(0, Math.ceil((ya + Math.min(0, yw) + Math.min(0, yh)) * sy - 0.5)), low = Math.min(MASK_H - 1, Math.floor((ya + Math.max(0, yw) + Math.max(0, yh)) * sy - 0.5)), slant = map || m.b || m.c;
       for (var r = top; r <= low; r++) for (var q = left; q <= right; q++) {
         if (slant) { var px = (q + 0.5) / sx - m.e, py = (r + 0.5) / sy - m.f, u = (px * m.d - py * m.c) / det, v = (py * m.a - px * m.b) / det; if (u < Math.min(x, x + w) || u > Math.max(x, x + w) || v < Math.min(y, y + h) || v > Math.max(y, y + h)) continue;
-          if (map && !map.on[Math.min(15, Math.floor((map.y + (v - y) / h * map.h) * 16)) * 16 + Math.min(15, Math.floor((map.x + (u - x) / w * map.w) * 16))]) continue; }
+          if (map && !map.on[Math.min(15, Math.floor((map.y + (v - Math.min(y, y + h)) / Math.abs(h) * map.h) * 16)) * 16 + Math.min(15, Math.floor((map.x + (u - Math.min(x, x + w)) / Math.abs(w) * map.w) * 16))]) continue; }
         n += 1; var at = r * MASK_W + q; if (by) mask[at] = by; else if (!mask[at]) mask[at] = fills.length; }
       return n; }
     var PLAIN = { 'source-over': 1, 'source-atop': 1, copy: 1 }, CLEAR = 0.35;          // on a canvas without holes the second is the first
     function alpha(style) { var a = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style); return a ? +a[1] : 1; }          // the context gives every colour back as #rrggbb or rgba(r, g, b, a)
     function tint() { var st = c2.fillStyle; return !PLAIN[c2.globalCompositeOperation] || (typeof st === 'string' ? c2.globalAlpha * alpha(st) < TINT : c2.globalAlpha < TINT || !!thin && thin.get(st) === true); }
     function wholePicture(im) {          // true: no see-through part; a list: which of its 16 x 16 points cover, looked at once; false: not a picture
-      if (solid && offs && offs.has(im)) return offs.get(im);
       if (!solid || typeof HTMLImageElement !== 'function' || !(im instanceof HTMLImageElement) || !im.complete || !im.naturalWidth) return false;
       if (!solid.has(im)) { var on = [], cv = document.createElement('canvas'), x; cv.width = cv.height = 16; try { x = cv.getContext('2d'); x.drawImage(im, 0, 0, 16, 16); var d = x.getImageData(0, 0, 16, 16).data; for (var i = 3; i < d.length; i += 4) on.push(d[i] >= 250); } catch (e) { on = []; } solid.set(im, on.length > 0 && (on.every(Boolean) || on)); }
       return solid.get(im); }
-    // a canvas the game keeps off the screen counts as a picture from the moment a whole picture fills it until the game fills a large part of it with code
-    var offs = null;
-    if (window.__art && solid && typeof OffscreenCanvasRenderingContext2D === 'function') { offs = new WeakMap(); ['drawImage', 'fillRect'].forEach(function (n) { var own = OffscreenCanvasRenderingContext2D.prototype, raw = own[n];
-      own[n] = function (a, b, c, d) { var r = raw.apply(this, arguments), cv = this.canvas, m = this.getTransform(), l = arguments, k = l.length, w = n === 'fillRect' ? c : k >= 9 ? l[7] : k >= 5 ? d : a.width, h = n === 'fillRect' ? d : k >= 9 ? l[8] : k >= 5 ? l[4] : a.height, share = Math.abs(w * m.a * h * m.d) / Math.max(1, cv.width * cv.height);
-        if (n === 'fillRect') { if (share >= WORLD_RECT_SHARE) offs.delete(cv); } else if (share >= 0.95 && this.globalAlpha >= TINT && PLAIN[this.globalCompositeOperation] && wholePicture(a) === true) offs.set(cv, true); return r; }; }); }
     function maskStart() { if (window.__art && stageImgs.every(function (im) { return im.complete; })) {          // not while a picture is on its way; one that failed is complete too, and what the game fills then is seen
       mask = []; fills = []; } }
     // a bar at the top edge with a text on it (the score, the lives) is no world
-    function maskText(a) { if (!mask || !fills.length) return; var m = c2.getTransform(), y = m.b * a[1] + m.d * a[2] + m.f; fills.forEach(function (f) { if (f.top && y > 0 && y <= f.top) f.bar = true; }); }
+    function maskText(a) { if (!mask || !fills.length || !String(a[0]).trim()) return; var m = c2.getTransform(), x = m.a * a[1] + m.c * a[2] + m.e, y = m.b * a[1] + m.d * a[2] + m.f; fills.forEach(function (f) { if (f.top && y > 0 && y <= f.top && x >= f.from && x <= f.to) f.bar = true; }); }
     function maskEnd() { if (!mask) return; var left = fills.map(function () { return 0; }), all = 0, most = 0, parts = 0; if (fills.length) mask.forEach(function (n) { if (n > 0) left[n - 1] += 1; }); mask = null;
       fills.forEach(function (f, i) { var share = f.n && !f.bar ? f.share * left[i] / f.n : 0; if (share) parts += 1; all += share; most = Math.max(most, share); });
       if (all < WORLD_RECT_SHARE) return; worldCode.bigRects += parts; if (most > worldCode.largest) worldCode.largest = most; }
     function maskPicture(a) {          // called after the picture was drawn
-      var whole = mask && c2.globalAlpha >= TINT && PLAIN[c2.globalCompositeOperation] && wholePicture(a[0]); if (!whole) return; var n = a.length, im = a[0], W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, r = n >= 9 ? [a[5], a[6], a[7], a[8]] : n >= 5 ? [a[1], a[2], a[3], a[4]] : [a[1], a[2], a[0].width, a[0].height]; maskPoints(r[0], r[1], r[2], r[3], -1, whole === true ? null : n >= 9 ? { on: whole, x: a[1] / W, y: a[2] / H, w: a[3] / W, h: a[4] / H } : { on: whole, x: 0, y: 0, w: 1, h: 1 }); }
+      var whole = mask && c2.globalAlpha >= TINT && PLAIN[c2.globalCompositeOperation] && wholePicture(a[0]); if (!whole) return; var n = a.length, im = a[0], W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, r = n >= 9 ? [a[5], a[6], a[7], a[8]] : n >= 5 ? [a[1], a[2], a[3], a[4]] : [a[1], a[2], a[0].width, a[0].height]; maskPoints(r[0], r[1], r[2], r[3], -1, whole === true ? null : n >= 9 ? { on: whole, x: Math.min(a[1], a[1] + a[3]) / W, y: Math.min(a[2], a[2] + a[4]) / H, w: Math.abs(a[3]) / W, h: Math.abs(a[4]) / H } : { on: whole, x: 0, y: 0, w: 1, h: 1 }); }
     // a gradient is a tint when no stop of it covers, or when it is a round one that fades out (a glow, a vignette)
     if (window.__art && thin) {
       ['createLinearGradient', 'createRadialGradient', 'createConicGradient'].forEach(function (n) { var make = c2[n]; if (!make) return; c2[n] = function () { var gr = make.apply(c2, arguments), add = gr.addColorStop, full = 0, clear = 0, a;
@@ -216,7 +210,7 @@
         if (share >= WORLD_RECT_SHARE) { var f = { n: 0, share: 0, bar: false }; fills.push(f); f.n = maskPoints(x, y, w, h, tint() ? 0 : fills.length);
           var x0 = m.a * x + m.e, x1 = x0 + m.a * w, y0 = m.d * y + m.f, y1 = y0 + m.d * h, on = function (p, q, most) { return Math.max(0, Math.min(most, Math.max(p, q)) - Math.max(0, Math.min(p, q))) / most; };
           f.share = m.b || m.c ? f.n / (MASK_W * MASK_H) : on(x0, x1, canvas.width) * on(y0, y1, canvas.height);
-          f.top = !m.b && !m.c && Math.min(y0, y1) <= canvas.height * 0.01 && Math.max(y0, y1) <= canvas.height * BAR && Math.max(y0, y1); } }          // its part on the screen, exact: a floor of 8.5% may lie between two rows of the grid
+          f.top = !m.b && !m.c && Math.min(y0, y1) <= canvas.height * 0.01 && Math.max(y0, y1) <= canvas.height * BAR && Math.max(y0, y1); f.from = Math.min(x0, x1); f.to = Math.max(x0, x1); } }          // its part on the screen, exact: a floor of 8.5% may lie between two rows of the grid
       return rawFillRect.apply(c2, arguments); };
     var g = { def: def, lang: def.lang, rtl: rtl, theme: theme, seed: def.seed || 1, status: 'title', score: 0, lives: def.lives === undefined ? 0 : def.lives, time: 0,
               W: 960, H: 540, scale: 1, steps: 0, frames: 0, state: {}, cam: { x: 0, y: 0, zoom: 1 }, best: 0, isTouch: false };
