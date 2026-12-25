@@ -83,7 +83,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "(q.text(lang or key) or '')",
+     "old": "(q.text(key) or '')",
      "new": "(q.he or '')"
     }
    ],
