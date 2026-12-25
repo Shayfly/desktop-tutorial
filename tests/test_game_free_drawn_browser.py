@@ -88,6 +88,7 @@ NOTHING = {
     'a flash now and then': CLEAN + "if (s.t % 3 < 0.3) { c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); }",
     'an explosion now and then': CLEAN + "if (s.t % 3 < 0.5) ['#f00', '#fa0', '#ff0', '#fff', '#f55', '#fd8'].forEach(function (k, i) { c.fillStyle = k; g.gfx.circle(c, W * 0.6, H * 0.4, 90 - i * 12); c.fill(); });",
     'a hat on a character that is a picture': CLEAN + "['#111', '#a22', '#fd3', '#fff', '#22a', '#2a2'].forEach(function (k, i) { c.fillStyle = k; c.beginPath(); c.arc(x, H * 0.7 + i * 8, 40 - i * 3, 0, 7); c.fill(); });",
+    'a cape of one path on a character that is a picture': CLEAN + "c.fillStyle = '#a22'; c.beginPath(); c.moveTo(x - 30, H * 0.65); [[30, 0.65], [34, 0.7], [38, 0.78], [40, 0.88], [0, 0.86], [-40, 0.88], [-34, 0.72]].forEach(function (p) { c.lineTo(x + p[0], H * p[1]); }); c.fill();",
     'the lines of a pitch on the picture': CLEAN + "c.strokeStyle = '#fff'; c.lineWidth = 6; c.strokeRect(W * 0.1, H * 0.6, W * 0.8, H * 0.35); c.beginPath(); c.arc(W / 2, H * 0.78, 80, 0, 7); c.stroke();",
     'coins and a ball of the library': CLEAN + "for (var i = 0; i < 12; i++) A.coin(c, 60 + i * 90, H * 0.4, 14, g.time); A.ball(c, s.x + 90, H * 0.8, 40, g.time);",
     'a floor in drawUI': (CLEAN, "c.fillStyle = '#135'; c.fillRect(0, H * 0.7, W, H * 0.3);"),
@@ -137,7 +138,7 @@ class TheTable(unittest.TestCase):
                 self.assertAlmostEqual(out['single']['tall'], {'made off the screen': 180}.get(name, 170) / 540, delta=0.05)
 
     def test_a_ball_a_hat_letters_and_a_card_are_no_single_shape(self):
-        for name in ('pictures only', 'the score, a question and a button', 'two health bars', 'a hat on a character that is a picture', 'the lines of a pitch on the picture', 'coins and a ball of the library', 'a floor in drawUI', 'bursts of the kit'):
+        for name in ('pictures only', 'the score, a question and a button', 'two health bars', 'a hat on a character that is a picture', 'a cape of one path on a character that is a picture', 'the lines of a pitch on the picture', 'coins and a ball of the library', 'a floor in drawUI', 'bursts of the kit'):
             with self.subTest(name):
                 parts = NOTHING[name]
                 self.assertIsNone(measured(game(*((parts,) if isinstance(parts, str) else parts)))['single'])

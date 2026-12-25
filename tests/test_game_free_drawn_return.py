@@ -59,6 +59,8 @@ class Case(unittest.TestCase):
             if used:
                 passed = dataclasses.replace(passed, repair_rounds=used)
             self.passed, self.engine = passed, engine
+            if run.get('last_answer'):          # the engine kept another version than the developer's last answer
+                engine.game_state.code = run['last_answer']
             result = X.run(engine, passed, resumed_stage=run.get('resumed'), recovered=run.get('recovered', False))
         self.ev = X.evidence(engine).get('game_drawn_return')
         self.lines = (self.stage.last_behavior or {}).get('customer_lines') or []
@@ -107,6 +109,12 @@ class OneRepair(Case):
     def test_a_character_of_shapes_is_told_which_pictures_the_game_has(self):
         self.ships(self.build([seen(character=MAN), CLEAN], sprites=('keeper', 'striker')), 2, 'repaired')
         self.assertIn('(keeper, striker)', self.model.repair_calls[0]['findings'][0]['message'])
+
+    def test_the_developer_is_handed_the_version_that_ships_not_its_last_answer(self):
+        result = self.build([seen(WORLD), CLEAN], last_answer='// thrown away by the engine')
+        self.assertEqual(self.model.repair_calls[0]['current_code'], self.passed.repository['game.js'])
+        self.ships(result, 2, 'repaired')
+        self.ships(self.build([seen(WORLD), seen(WORLD)], last_answer='// thrown away by the engine'), 1, 'revision_rejected')
 
     def test_the_longest_message_reaches_the_developer_whole(self):
         roles = tuple(f'a-very-long-role-name-{n:02}' for n in range(20))

@@ -173,6 +173,23 @@
    "expect_failed": [
     "test_one_shape_that_may_be_a_character_is_said_not_repaired_and_not_called_clean"
    ]
+  },
+  {
+   "id": "DN11",
+   "what": "the developer is handed its last answer, also when the engine threw it away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "        self._developer_has(repo)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_the_developer_is_handed_the_version_that_ships_not_its_last_answer"
+   ],
+   "expect_failed": [
+    "test_the_developer_is_handed_the_version_that_ships_not_its_last_answer"
+   ]
   }
  ]
 }

@@ -9,6 +9,7 @@ owner's account, off by default). What is seen as drawn is measured in a play of
 from __future__ import annotations
 
 import dataclasses
+import json
 import tempfile
 from pathlib import Path
 
@@ -139,12 +140,19 @@ class DrawnReturn(X.PictureReturns):
         if why:
             self.record.update(status='stopped' if look['findings'] else 'not_sure' if look['not_sure'] else 'passed', reason=why)
             return
+        self._developer_has(repo)
         self.record['status'] = 'revision_rejected'
         adopted = self._one_return(core, result, repo, back, look['findings'], self._measures())
         if adopted:
             self._keep(adopted[2])
             self.record['status'] = 'partly_repaired' if self.kinds else 'repaired_not_sure' if adopted[2]['not_sure'] else 'repaired'
             yield adopted[0], adopted[1]
+
+    def _developer_has(self, repo: dict) -> None:
+        """The developer is handed the version that ships: the state keeps the code of its last ANSWER, which the engine may have thrown away."""
+        from . import builder as B
+        state, notes = self.stage.state, json.loads(repo[B.NOTES_FILE])
+        state.code, state.title, state.lang, state.notes, state.rejection = repo[B.CODE_FILE], notes['title'], notes['lang'], notes['design_notes'], None
 
     def _keep(self, look: dict) -> None:
         self.kinds = [f['kind'] for f in look['findings']]
