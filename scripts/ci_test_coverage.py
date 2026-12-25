@@ -29,8 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PG_JOB = ROOT / '.github' / 'workflows' / 'intake-budget-pg.yml'
 GENERAL_JOB = ROOT / '.github' / 'workflows' / 'v24-ci.yml'
 NOT_YET = ROOT / 'tests' / 'pg_not_yet_run.txt'
-GENERAL_RUN = 'python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml'
-SHARDS = [1, 2, 3, 4]   # the value of jobs.tests-shard.strategy.matrix.shard, parsed from the YAML (a comment is not a matrix)
+GENERAL_RUN = 'python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml'
+SHARDS = [1, 2, 3, 4, 5]   # the value of jobs.tests-shard.strategy.matrix.shard, parsed from the YAML (a comment is not a matrix)
 
 
 def shard_matrix(workflow_text: str):
@@ -38,7 +38,7 @@ def shard_matrix(workflow_text: str):
     old check looked for a substring, which a comment satisfies while the real matrix lost a shard)."""
     try:
         matrix = yaml.safe_load(workflow_text)['jobs']['tests-shard']['strategy']['matrix']
-        if set(matrix) != {'shard'}:   # `exclude` / `include` change the effective set: fail closed, not [1, 2, 3, 4]
+        if set(matrix) != {'shard'}:   # `exclude` / `include` change the effective set: fail closed, not [1, 2, 3, 4, 5]
             return None
         return matrix['shard']
     except (KeyError, TypeError, yaml.YAMLError):
@@ -218,7 +218,7 @@ def problems(root: Path = ROOT) -> list[str]:
     if GENERAL_RUN not in general:
         out.append(f'v24-ci no longer runs "{GENERAL_RUN}" (all tests, no paths): the general coverage is unknown')
     if shard_matrix(general) != SHARDS:
-        out.append(f'v24-ci tests-shard no longer has the matrix shard: {SHARDS} (every shard of the --ci-shard=I/4 run): '
+        out.append(f'v24-ci tests-shard no longer has the matrix shard: {SHARDS} (every shard of the --ci-shard=I/{len(SHARDS)} run): '
                    f'a shard that does not run leaves its test files unrun')
     listed = pg_listed((root / '.github' / 'workflows' / 'intake-budget-pg.yml').read_text(encoding='utf-8'))
     nyr_file = root / 'tests' / 'pg_not_yet_run.txt'
