@@ -3,7 +3,7 @@
 visual_qa looks at a page at 1440x900 and 390x844. Between them a site often breaks: three columns that no longer fit, a menu that is neither the desktop's nor the
 phone's. The owner's rule is that no new check stops a build, so this is not a gate of the chain. It runs when the build is over, on a version that passed every gate:
 
-  1. one look (visual_qa.tablet_look: the same audit, one browser run, no model);
+  1. one look (tablet_look: visual_qa's own script and audit at a third size, one browser run, no model);
   2. the layout findings (RETURN_KINDS, what the check already enforces at its two sizes) go back to the build's own developer on the site crew's return road
      (crew_review.ReviewStage._return: the repairer, the guards of a repair round, then the WHOLE chain), at most MAX_RETURNS times;
   3. a revision replaces the version before it only when the whole chain passed, no check of the chain says less than it said, and a second look shows fewer
@@ -14,6 +14,9 @@ Nothing here fails a build that passed: a look, a repair, a budget, a deadline o
 limit and a lost claim go up. No return is started on a build that continued from a checkpoint or already used its one recovery (a second lost worker would fail a
 site that passed), on a plan-governed build, or with less of the build's time left than a return needs. Those builds still get the look. The money of a return is the
 build's own budget. One reserve and one comparison are shared with the free game's returns (game_free/picture_returns.py), which take the same road.
+
+visual_qa.py is part of the gates' identity (pipeline_identity) and is not touched: its script is opened at TABLET here, so with the flag off every build is checked
+by the very bytes of main.
 """
 from __future__ import annotations
 
@@ -23,15 +26,46 @@ import logging
 from collections import Counter
 from types import SimpleNamespace
 
-from ..visual_qa import DEFAULT_ENFORCED, TABLET, VISUAL_FAILURE_ID, VisualQAExecutor, tablet_look
+from ..browser_probe import BROWSER_PROFILE
+from ..sandbox_script import staged_script
+from ..visual_qa import DEFAULT_ENFORCED, SCRIPT, VISUAL_FAILURE_ID, VisualQAExecutor, _counts, parse
 from . import crew_review as CR
 
 _LOG = logging.getLogger(__name__)
+TABLET = {'width': 768, 'height': 1024, 'mobile': True}
 MAX_RETURNS = 2                         # as the crew's reviewer and the page developer's rounds
 MAX_SENT = 8                            # findings in one return, as visual_qa sends at its two sizes
 MAX_KEPT = 40
 RETURN_KINDS = DEFAULT_ENFORCED         # layout only; the other kinds are recorded, not returned
 SIZE = f"{TABLET['width']}x{TABLET['height']}"
+
+
+_SIZES = '"mobile": (390, 844, True)}[sys.argv[1]]'          # where visual_qa.SCRIPT names the sizes it opens
+
+
+def tablet_script() -> str:
+    """visual_qa.SCRIPT that also opens 'tablet'. Raises when the script no longer names its sizes there: never a look at another size."""
+    if SCRIPT.count(_SIZES) != 1:
+        raise ValueError('visual_qa.SCRIPT no longer names its sizes as tablet_returns._SIZES expects')
+    return SCRIPT.replace(_SIZES, _SIZES.replace('}', f', "tablet": ({TABLET["width"]}, {TABLET["height"]}, {TABLET["mobile"]})}}'))
+
+
+def tablet_look(repository, run) -> dict:
+    """The audit of "/" at TABLET: {'status': PASS | FINDINGS, 'findings', 'counts', ...}, or NOT_RUN with its reason (never read as a pass)."""
+    from ..verification_verdict import reraise_control
+    try:
+        staged, argv = staged_script(repository, 'visual_qa', tablet_script(), 'tablet')
+        result = run(staged, argv, 'visual-tablet', profile=BROWSER_PROFILE)
+    except Exception as exc:
+        reraise_control(exc)
+        return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {exc}'[:200]}
+    data, _ = parse(result.get('stdout', ''))
+    if int(result.get('returncode', 0) or 0) != 0 or not isinstance(data, dict) or not isinstance(data.get('findings'), list):
+        return {'status': 'NOT_RUN', 'reason': f"no usable visual report at tablet size (exit {result.get('returncode')})"}
+    if not int(data.get('controls') or 0) + int(data.get('text_elements') or 0) and not data['findings']:
+        return {'status': 'NOT_RUN', 'reason': 'no control and no text element was inspected'}
+    return {'status': 'FINDINGS' if data['findings'] else 'PASS', 'findings': data['findings'], 'counts': _counts(data['findings']),
+            'controls': data.get('controls'), 'text_elements': data.get('text_elements')}
 
 
 def failures_for(verdict: dict) -> list:

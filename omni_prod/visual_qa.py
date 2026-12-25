@@ -51,8 +51,6 @@ log = logging.getLogger(__name__)
 VISUAL_FAILURE_ID = 'VISUAL'
 VIEWPORTS = {'desktop': {'width': 1440, 'height': 900, 'mobile': False},
              'mobile': {'width': 390, 'height': 844, 'mobile': True}}
-# not in VIEWPORTS: a size there is a gate of every build. This one is looked at after the build passed (tablet_look; OMNI_SITE_TABLET)
-TABLET = {'width': 768, 'height': 1024, 'mobile': True}
 RULES = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap', 'clipped_text', 'small_touch', 'broken_image', 'unnamed_control',
          'unlabelled_field', 'low_contrast', 'tiny_text', 'missing_lang', 'rtl_mismatch', 'positive_tabindex',
          'console_error')
@@ -107,7 +105,7 @@ float_limits()
 # Runs inside the sandbox; argv[1] = viewport name. Free of omni_prod imports.
 SCRIPT = r'''
 import base64, json, os, subprocess, sys, time, urllib.request
-VIEW = {"desktop": (1440, 900, False), "mobile": (390, 844, True), "tablet": (768, 1024, True)}[sys.argv[1]]
+VIEW = {"desktop": (1440, 900, False), "mobile": (390, 844, True)}[sys.argv[1]]
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
@@ -1309,25 +1307,6 @@ class VisualQAExecutor:
                                            'Fix the layout so it works on desktop (1440x900) and mobile (390x844).')
                          for v, f in blocking[:8])
         return ExecutionReport(False, failures, report.build_log)
-
-
-def tablet_look(repository, run) -> dict:
-    """The audit of "/" at TABLET, one browser run: {'status': PASS | FINDINGS, 'findings', 'counts', ...}, or NOT_RUN with its reason (never read as a pass).
-    It decides nothing: site_content/tablet_returns.py calls it on a version that passed the whole check at VIEWPORTS."""
-    from .verification_verdict import reraise_control
-    try:
-        staged, argv = staged_script(repository, 'visual_qa', SCRIPT, 'tablet')
-        result = run(staged, argv, 'visual-tablet', profile=BROWSER_PROFILE)
-    except Exception as exc:
-        reraise_control(exc)
-        return {'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {exc}'[:200]}
-    data, _ = parse(result.get('stdout', ''))
-    if int(result.get('returncode', 0) or 0) != 0 or not isinstance(data, dict) or not isinstance(data.get('findings'), list):
-        return {'status': 'NOT_RUN', 'reason': f"no usable visual report at tablet size (exit {result.get('returncode')})"}
-    if not int(data.get('controls') or 0) + int(data.get('text_elements') or 0) and not data['findings']:
-        return {'status': 'NOT_RUN', 'reason': 'no control and no text element was inspected'}
-    return {'status': 'FINDINGS' if data['findings'] else 'PASS', 'findings': data['findings'], 'counts': _counts(data['findings']),
-            'controls': data.get('controls'), 'text_elements': data.get('text_elements')}
 
 
 def _counts(findings) -> dict:

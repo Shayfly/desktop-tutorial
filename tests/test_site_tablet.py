@@ -254,10 +254,13 @@ class TheFlag(unittest.TestCase):
             L.crew_engine(OMNI_SITE_TABLET='yes')
         L.crew_engine(account='usr_someone_else', OMNI_SITE_TABLET='yes')
 
-    def test_the_two_places_that_name_the_size_agree(self):
-        t = VQ.TABLET
-        self.assertIn(f'"tablet": ({t["width"]}, {t["height"]}, {t["mobile"]})', VQ.SCRIPT)
-        self.assertEqual(T.SIZE, '768x1024')
+    def test_the_script_is_visual_qas_own_with_one_size_more(self):
+        script = T.tablet_script()
+        self.assertIn('"mobile": (390, 844, True), "tablet": (768, 1024, True)}[sys.argv[1]]', script)
+        self.assertEqual(script.replace(', "tablet": (768, 1024, True)', ''), VQ.SCRIPT)
+        compile(script, 'visual_qa', 'exec')
+        with mock.patch.object(T, 'SCRIPT', 'VIEW = {}'):
+            self.assertRaises(ValueError, T.tablet_script)
 
 
 if __name__ == '__main__':

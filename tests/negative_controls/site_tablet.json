@@ -6,20 +6,19 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "a third size is a gate of every build",
+   "what": "a visual check whose script changed is opened at a size nobody named",
    "mutations": [
     {
-     "file": "omni_prod/visual_qa.py",
-     "old": "             'mobile': {'width': 390, 'height': 844, 'mobile': True}}\n# not",
-     "new": "             'mobile': {'width': 390, 'height': 844, 'mobile': True}, 'tablet': {'width': 768, 'height': 1024, 'mobile': True}}\n# not"
+     "file": "omni_prod/site_content/tablet_returns.py",
+     "old": "    if SCRIPT.count(_SIZES) != 1:",
+     "new": "    if False:"
     }
    ],
    "targets": [
     "tests/test_site_tablet.py::TheFlag"
    ],
    "expect_failed": [
-    "test_off_nothing_is_installed_and_the_two_sizes_are_what_every_build_is_held_to",
-    "test_the_owners_account_only"
+    "test_the_script_is_visual_qas_own_with_one_size_more"
    ]
   },
   {
@@ -27,16 +26,16 @@
    "what": "the look opens another size than the one it names",
    "mutations": [
     {
-     "file": "omni_prod/visual_qa.py",
-     "old": "\"tablet\": (768, 1024, True)",
-     "new": "\"tablet\": (390, 844, True)"
+     "file": "omni_prod/site_content/tablet_returns.py",
+     "old": "TABLET = {'width': 768, 'height': 1024",
+     "new": "TABLET = {'width': 390, 'height': 844"
     }
    ],
    "targets": [
     "tests/test_site_tablet.py::TheFlag"
    ],
    "expect_failed": [
-    "test_the_two_places_that_name_the_size_agree"
+    "test_the_script_is_visual_qas_own_with_one_size_more"
    ]
   },
   {
@@ -44,7 +43,7 @@
    "what": "a look that crashed is read as a clean page",
    "mutations": [
     {
-     "file": "omni_prod/visual_qa.py",
+     "file": "omni_prod/site_content/tablet_returns.py",
      "old": "        return {'status': 'NOT_RUN', 'reason': f\"no usable visual report at tablet size (exit {result.get('returncode')})\"}",
      "new": "        return {'status': 'PASS', 'findings': [], 'counts': {}}"
     }
@@ -62,7 +61,7 @@
    "what": "a look that inspected nothing is read as a clean page",
    "mutations": [
     {
-     "file": "omni_prod/visual_qa.py",
+     "file": "omni_prod/site_content/tablet_returns.py",
      "old": "    if not int(data.get('controls') or 0) + int(data.get('text_elements') or 0) and not data['findings']:",
      "new": "    if False:"
     }
