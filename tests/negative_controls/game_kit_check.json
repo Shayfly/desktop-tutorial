@@ -1,0 +1,181 @@
+{
+ "pr": "game-kit-check",
+ "sha256": [
+  "tests/test_game_kit_check.py"
+ ],
+ "controls": [
+  {
+   "id": "GK1",
+   "what": "the actor counts as code of the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "g.actorDraws = true; try",
+     "new": "g.actorDraws = false; try"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::TheKitCountsWhoMoves::test_a_figure_moved_by_the_game_is_counted_and_one_moved_by_an_actor_is_not"
+   ],
+   "expect_failed": [
+    "test_a_figure_moved_by_the_game_is_counted_and_one_moved_by_an_actor_is_not"
+   ]
+  },
+  {
+   "id": "GK2",
+   "what": "a walking frame counts as a slide",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "stands = !pose && (!word[1] || word[1] === 'idle')",
+     "new": "stands = true"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::TheKitCountsWhoMoves::test_walking_frames_are_not_a_slide"
+   ],
+   "expect_failed": [
+    "test_walking_frames_are_not_a_slide"
+   ]
+  },
+  {
+   "id": "GK3",
+   "what": "a breath and a new place count as movement",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (speed >= MOVES[0] && speed <= MOVES[1])",
+     "new": "if (speed > 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::TheKitCountsWhoMoves::test_a_breath_a_new_place_two_who_stand_and_a_new_play_are_not_movement"
+   ],
+   "expect_failed": [
+    "test_a_breath_a_new_place_two_who_stand_and_a_new_play_are_not_movement"
+   ]
+  },
+  {
+   "id": "GK4",
+   "what": "steps that were not drawn make him fast",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "near * 60 / (r.at - r.wasAt)",
+     "new": "near * 60"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::TheKitCountsWhoMoves::test_steps_that_were_not_drawn_do_not_make_him_fast"
+   ],
+   "expect_failed": [
+    "test_steps_that_were_not_drawn_do_not_make_him_fast"
+   ]
+  },
+  {
+   "id": "GK5",
+   "what": "a car and a ball are named",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if (roles.get(role) or {}).get('kind') not in WALKER_KINDS or not (",
+     "new": "if not (True or "
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::TheProbeSaysIt::test_only_a_walking_character_the_game_moves_itself"
+   ],
+   "expect_failed": [
+    "test_only_a_walking_character_the_game_moves_itself"
+   ]
+  },
+  {
+   "id": "GK6",
+   "what": "a character the kit moves is named",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": " and n['game'] > n['actor']",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::TheProbeSaysIt::test_nothing_is_said_of_a_game_built_on_the_kit"
+   ],
+   "expect_failed": [
+    "test_nothing_is_said_of_a_game_built_on_the_kit"
+   ]
+  },
+  {
+   "id": "GK7",
+   "what": "nobody asks for the repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "else kit_finding(measures)\n",
+     "new": "else []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::OneRepairIsAskedForAndNothingIsBlocked::test_the_repair_that_moves_him_with_the_kit_ships"
+   ],
+   "expect_failed": [
+    "test_the_repair_that_moves_him_with_the_kit_ships"
+   ]
+  },
+  {
+   "id": "GK8",
+   "what": "a repair that changed nothing is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "not (kit_finding(self._measures()) if f['kind'] == KIT else still_seen(f, look))",
+     "new": "not still_seen(f, look)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::OneRepairIsAskedForAndNothingIsBlocked::test_a_repair_that_changed_nothing_or_broke_the_game_leaves_the_version_that_passed"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_changed_nothing_or_broke_the_game_leaves_the_version_that_passed"
+   ]
+  },
+  {
+   "id": "GK9",
+   "what": "a picture repair may take him off the kit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "'art_info', 'kit_info')",
+     "new": "'art_info')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kit_check.py::OneRepairIsAskedForAndNothingIsBlocked::test_a_picture_repair_that_takes_him_off_the_kit_is_not_a_gain"
+   ],
+   "expect_failed": [
+    "test_a_picture_repair_that_takes_him_off_the_kit_is_not_a_gain"
+   ]
+  },
+  {
+   "id": "GK10",
+   "what": "the probe never reads who moved",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "m['kit_info'] = [outside]",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets_browser.py::TheProbeNamesASheetThatNeverPlayed::test_a_walker_the_game_moves_itself_is_said_as_information_and_an_actor_is_not"
+   ],
+   "expect_failed": [
+    "test_a_walker_the_game_moves_itself_is_said_as_information_and_an_actor_is_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

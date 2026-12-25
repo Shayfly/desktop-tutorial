@@ -962,7 +962,9 @@
 
     // ---- what the probe may read and drive (read-only state, a deterministic stepper)
     var script = null;
+    var movers = window.StudioPhysics.watch(g);
     window.__studio = Object.freeze({
+      movers: movers,            // who moved each character: a Studio.actor or the game's own code
       worldCode: function () { return { big_rects: worldCode.bigRects, largest_share: worldCode.largest }; },
       status: function () { return g.status; },
       stats: function () { return { status: g.status, score: g.score, lives: g.lives, time: g.time, steps: g.steps, frames: g.frames, best: g.best, scale: g.scale, W: g.W, H: g.H,

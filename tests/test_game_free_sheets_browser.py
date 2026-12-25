@@ -190,6 +190,20 @@ class TheProbeNamesASheetThatNeverPlayed(unittest.TestCase):
         self.assertIn('sheet_not_played: walker', info[0])
         self.assertNotIn('sheet_not_played', kinds(r))
 
+    def test_a_walker_the_game_moves_itself_is_said_as_information_and_an_actor_is_not(self):
+        """omni_prod/game_free/probe._outside_kit on the real kit: tests/test_game_kit_check.py has the rules."""
+        art = {**ART, 'kinds': {'walker': 'enemy'}}
+        own, _ = self.info(game(True), art)
+        actor = (game(True).replace("g.state.x = g.W * 0.5; }", "g.state.p = Studio.actor(g, 'walker', { x: g.W * 0.5, y: g.H * 0.8, left: 100, right: g.W - 100 }); g.state.way = 1; g.state.x = 0; }")
+                 .replace("g.state.x = g.W * 0.2 + (g.steps * 3 % (g.W * 0.6));", "var p = g.state.p; if (p.x > g.W - 120) g.state.way = -1; if (p.x < 120) g.state.way = 1; p.go(g.state.way); p.update(dt); g.state.x = p.x;")
+                 .replace("g.drawSprite(c, 'walker', g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false, face: undefined }, null);", "g.state.p.draw(c, g.H * 0.3);"))
+        kit, _ = self.info(actor, art)
+        said = own['measures']['computer'].get('kit_info')
+        self.assertEqual(len(said or []), 1, own['measures']['computer'])
+        self.assertIn('character_outside_kit: walker', said[0])
+        self.assertNotIn('character_outside_kit', kinds(own))
+        self.assertEqual((kit['findings'], kit['measures']['computer'].get('kit_info')), (own['findings'], None))
+
     def test_a_hero_that_moves_only_on_a_key_is_not_listed_either(self):
         r, info = self.info(SMALL.replace('__FACE__', ''))               # it stands until the probe presses a key: only a play that draws while it moves shows the walk
         self.assertEqual(info, [], r['findings'])

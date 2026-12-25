@@ -182,9 +182,27 @@
     a.draw = function (c, h, p, fallback) {
       var s = a.pose(), q = Object.assign({ face: a.face }, p || {}, { id: name + ':' + ends }); if (s.since !== undefined) q.since = s.since;
       if (!window.__art && typeof fallback !== 'function') no('draw(c, height, options, function (c) { draw him here }): this game has no generated pictures, so without the function nobody is seen');
-      return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y - a.lift, h, q, fallback); };
+      g.actorDraws = true; try { return g.drawSprite(c, g.poseRole(role, s.state, g.time), a.x, a.y - a.lift, h, q, fallback); } finally { g.actorDraws = false; } };
     return a; }
   window.StudioPhysics.actor = actor;
+  // Who moves the characters (2026-12-25): every g.drawSprite of a role is compared with where that role was drawn a moment before. A figure that covers ground is counted as moved by an actor or by the
+  // game's own code, and there also when it was drawn standing (it slides). It only counts: the probe reads it (__studio.movers) and says it as information. Tests: tests/test_game_kit_check.py.
+  var MOVES = [20, 1600], WATCHED = 40;      // units a second: slower is a breath or a shake, faster is a new place; at most this many figures of one role
+  function watch(g) {
+    var seen = {}, draw = g.drawSprite;
+    g.drawSprite = function (c, role, x, y) {
+      var word = String(role).split('@'), pose = /^(.+)-(walk-a|walk-b|jump|action)$/.exec(word[0]), base = pose ? pose[1] : word[0], stands = !pose && (!word[1] || word[1] === 'idle');
+      if (g.status === 'playing' && isFinite(x + y)) {
+        var r = seen[base] = seen[base] || { actor: 0, game: 0, slides: 0, at: g.steps, now: [], was: [], wasAt: -1 };
+        if (g.steps < r.at) { r.now = []; r.was = []; r.wasAt = -1; r.at = g.steps; }
+        if (g.steps > r.at) { r.was = r.now; r.wasAt = r.at; r.now = []; r.at = g.steps; }
+        if (r.now.length < WATCHED) r.now.push([x, y]);
+        if (r.was.length) {
+          var near = Math.min.apply(null, r.was.map(function (p) { return Math.hypot(p[0] - x, p[1] - y); })), speed = near * 60 / (r.at - r.wasAt);
+          if (speed >= MOVES[0] && speed <= MOVES[1]) { r[g.actorDraws ? 'actor' : 'game'] += 1; if (!g.actorDraws && stands) r.slides += 1; } } }
+      return draw.apply(g, arguments); };
+    return function () { var out = {}; Object.keys(seen).forEach(function (k) { out[k] = { actor: seen[k].actor, game: seen[k].game, slides: seen[k].slides }; }); return out; }; }
+  window.StudioPhysics.watch = watch;
   // ---- the opponents the game plays (2026-12-25): each a Studio.actor. They come near, stand off out of reach, strike one after the other and step back; those who wait stand apart, unless a wall leaves them no room. It only decides:
   // the actor moves and strikes, and the game asks foe.hits(target) on ev.contact as it does for the player. Its chance is g.rand, so a play can be played again. Seen from the side only.
   // The numbers are choices, not measured on real players. Tests: tests/test_game_foes.py. Mutations: tests/negative_controls/game_foes.json.
