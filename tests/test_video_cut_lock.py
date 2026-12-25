@@ -3,6 +3,7 @@
 The processes here are real ones and the road is game_motion.draw_videos with the real ffmpeg cut; only Google is a stand-in (the
 FakeVideo of tests/test_game_motion.py)."""
 import errno
+import io
 import json
 import os
 import signal
@@ -18,6 +19,9 @@ import yaml
 
 from omni_prod import game_motion as GM
 from omni_prod import video_cut_lock as L
+from omni_prod.game_lines import LINES
+from tests.test_continue_collects_paid_videos import Chain
+from tests.test_continue_game_video import CLIPS, game, google, videos  # noqa: F401 -- `game` and `google` are fixtures
 from tests.test_game_motion import FakeVideo, art_of, use
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -217,3 +221,72 @@ def test_every_service_that_builds_mounts_the_same_lock():
             builders.append(name)
             assert f"video-cut-lock:{env[L.ENV]}" in service['volumes'], name
     assert 'worker' in builders and 'video-cut-lock' in compose['volumes']
+
+
+def test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it(holder, game, monkeypatch):
+    """The whole road: another build holds the lock until this one's video time ends. The game is delivered without the clips that were paid for, the ready message says so, and the
+    build that continues it cuts them and pays for nothing."""
+    monkeypatch.setattr(GM, 'CLIP_START_S', 0.5)
+    take, got = L._take, []          # what every try for the lock was answered: a slow machine that cuts nothing in time is not a busy lock
+    monkeypatch.setattr(L, '_take', lambda fd: got.append(take(fd)) or got[-1])
+
+    class Busy(Chain):
+        def engine(self, build):
+            made = super().engine(build)
+            if build == 'first':
+                made[0].generator.gateway.optional_time_left = lambda: 3.0
+                self.played = made[0].executor._stages[0]
+            return made
+    chain = Busy(game, late=())
+    paid = chain.paid
+    assert 0 < paid < CLIPS and videos(chain.first.repository) == set()
+    assert chain.played.last_behavior['customer_lines'] == [LINES['en']['no_videos']]
+    assert f'0 of {CLIPS} videos are in the game' in chain.played.last_behavior['art_warning']
+    assert len(got) > 10 and not any(got), 'the clips waited for a lock that was held all the time'
+    holder.kill()
+    holder.wait(10)
+    result = chain.second()          # it asserts that nothing is bought and no model is asked
+    assert (chain.said['status'], len(chain.said['received'])) == ('collected', paid), chain.said
+    assert len(videos(result.repository)) == paid
+    lines = chain.now.executor._stages[0].last_behavior['customer_lines']
+    assert lines and LINES['en']['no_videos'] not in lines
+
+
+def deploy_check(**env):
+    p = subprocess.run([sys.executable, '-m', 'omni_prod.video_cut_lock'], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                       env={**{k: v for k, v in os.environ.items() if k != L.ENV}, **env})
+    [line] = (p.stdout + p.stderr).splitlines()
+    return p.returncode, line
+
+
+def test_the_deploy_check_refuses_a_lock_no_other_container_would_see(tmp_path):
+    for env, said in (({}, 'is not set'), ({L.ENV: str(tmp_path / 'none')}, 'cannot be opened'), ({L.ENV: str(tmp_path)}, 'is not a mounted volume')):
+        code, line = deploy_check(**env)
+        assert code == 1 and line.startswith('::error title=video cut lock::') and said in line, line
+
+
+def test_a_volume_on_the_same_filesystem_as_the_root_is_a_mount(tmp_path, monkeypatch):
+    """Docker's vfs driver keeps both on one filesystem: refused there, the check would stop every deploy."""
+    row = f'36 35 98:0 /volumes/lock {tmp_path} rw,noatime - ext4 /dev/root rw\n'
+    monkeypatch.setattr('builtins.open', lambda *a, **k: io.StringIO(row))
+    assert L._mounted(str(tmp_path)) and not L._mounted(str(tmp_path.parent)) and not os.path.ismount(tmp_path)
+
+
+def test_the_deploy_check_passes_on_a_mount_even_while_a_build_is_cutting():
+    mount = '/dev/shm'
+    assert os.path.ismount(mount), 'every Linux this runs on (CI, the container) mounts it'
+    fd = os.open(mount, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        L.fcntl.flock(fd, L.fcntl.LOCK_SH | L.fcntl.LOCK_NB)
+        code, line = deploy_check(**{L.ENV: mount})
+    finally:
+        os.close(fd)
+    assert code == 0 and line.startswith('::notice title=video cut lock::PASS'), line
+
+
+def test_the_deploy_asks_in_the_new_image_before_the_drain_and_nothing_softens_it():
+    steps = yaml.safe_load((ROOT / '.github/workflows/deploy-worker.yml').read_text(encoding='utf-8'))['jobs']['deploy']['steps']
+    [at] = [i for i, s in enumerate(steps) if 'omni_prod.video_cut_lock' in s.get('run', '')]
+    assert [s.get('name') for s in steps].index('Build images') < at < [s.get('id') for s in steps].index('drain')
+    assert steps[at]['run'] == 'docker compose run --rm --no-deps -T worker python -m omni_prod.video_cut_lock'
+    assert not {'continue-on-error', 'if'} & set(steps[at])

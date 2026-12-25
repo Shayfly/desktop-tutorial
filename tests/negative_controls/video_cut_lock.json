@@ -158,6 +158,159 @@
    "expect_failed": [
     "test_a_step_that_ends_with_an_error_leaves_no_cut_waiting"
    ]
+  },
+  {
+   "id": "VC10",
+   "what": "a failed check of the lock lets the deploy go on to the drain",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "the old workers keep serving')\n        return 1",
+     "new": "the old workers keep serving')\n        return 0"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_deploy_check_refuses_a_lock_no_other_container_would_see"
+   ],
+   "expect_failed": [
+    "test_the_deploy_check_refuses_a_lock_no_other_container_would_see"
+   ]
+  },
+  {
+   "id": "VC11",
+   "what": "the deploy check accepts a directory of the container alone",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "if not _mounted(path):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_deploy_check_refuses_a_lock_no_other_container_would_see"
+   ],
+   "expect_failed": [
+    "test_the_deploy_check_refuses_a_lock_no_other_container_would_see"
+   ]
+  },
+  {
+   "id": "VC12",
+   "what": "a failed check does not stop the deploy",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "        id: video_cut_lock\n",
+     "new": "        id: video_cut_lock\n        continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_deploy_asks_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ],
+   "expect_failed": [
+    "test_the_deploy_asks_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  },
+  {
+   "id": "VC13",
+   "what": "a paid clip that the video time ended on is closed, so a continued build never collects it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "{OPEN: True} if outcome in ('skipped', 'timeout') or free else {}",
+     "new": "{OPEN: True} if outcome == 'skipped' or free else {}"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it"
+   ],
+   "expect_failed": [
+    "test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it"
+   ]
+  },
+  {
+   "id": "VC14",
+   "what": "the customer is not told that movements are missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "    if gone + still and not any(motions + moving):\n        return [words['no_videos']]",
+     "new": "    if gone + still and not any(motions + moving):\n        return []"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it"
+   ],
+   "expect_failed": [
+    "test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it"
+   ]
+  },
+  {
+   "id": "VC15",
+   "what": "the lock is checked only after the workers are drained",
+   "mutations": [
+    {
+     "file": ".github/workflows/deploy-worker.yml",
+     "old": "      - name: Prove the lock for cutting game videos works\n        id: video_cut_lock\n        working-directory: infra/worker-host\n        run: docker compose run --rm --no-deps -T worker python -m omni_prod.video_cut_lock\n\n      # Directive 2026-10-09 §18: never replace a worker in the middle of a build\n      # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm\n      # shutdown -- it takes no new job and finishes the one it is running. We\n      # stop (drain) both workers BEFORE migrations and before any container is\n      # replaced (the sandbox runner a build depends on included). New jobs wait\n      # in the queue and the new worker takes them. Past the deadline Docker\n      # kills the job; that is reported, never hidden.\n      # Directive 2026-10-11: never start a drain while a customer job is RUNNING. Waits up to 20 minutes for it to\n      # finish (the drain itself would wait up to 25), then FAILS without touching anything. Read-only, no spend.\n      - name: Refuse to drain while a build or change is running\n        id: idle\n        working-directory: infra/worker-host\n        # --tolerate-unverified: a DB/Redis outage alone (no running work seen, connection errors only) is a ::warning,\n        # not a dead deploy. Running work still refuses (3); a missing table still refuses (2).\n        run: docker compose run --rm --no-deps -T worker python -m omni_prod.active_jobs --wait-minutes 20 --tolerate-unverified\n\n      - name: Drain workers (finish running jobs before replacing anything)\n        id: drain\n        run: bash infra/worker-host/drain.sh\n",
+     "new": "      # Directive 2026-10-09 §18: never replace a worker in the middle of a build\n      # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm\n      # shutdown -- it takes no new job and finishes the one it is running. We\n      # stop (drain) both workers BEFORE migrations and before any container is\n      # replaced (the sandbox runner a build depends on included). New jobs wait\n      # in the queue and the new worker takes them. Past the deadline Docker\n      # kills the job; that is reported, never hidden.\n      # Directive 2026-10-11: never start a drain while a customer job is RUNNING. Waits up to 20 minutes for it to\n      # finish (the drain itself would wait up to 25), then FAILS without touching anything. Read-only, no spend.\n      - name: Refuse to drain while a build or change is running\n        id: idle\n        working-directory: infra/worker-host\n        # --tolerate-unverified: a DB/Redis outage alone (no running work seen, connection errors only) is a ::warning,\n        # not a dead deploy. Running work still refuses (3); a missing table still refuses (2).\n        run: docker compose run --rm --no-deps -T worker python -m omni_prod.active_jobs --wait-minutes 20 --tolerate-unverified\n\n      - name: Drain workers (finish running jobs before replacing anything)\n        id: drain\n        run: bash infra/worker-host/drain.sh\n\n      - name: Prove the lock for cutting game videos works\n        id: video_cut_lock\n        working-directory: infra/worker-host\n        run: docker compose run --rm --no-deps -T worker python -m omni_prod.video_cut_lock\n\n"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_deploy_asks_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ],
+   "expect_failed": [
+    "test_the_deploy_asks_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  },
+  {
+   "id": "VC16",
+   "what": "a build that is cutting makes the deploy check fail",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "        _take(fd)\n    finally:\n        os.close(fd)\n",
+     "new": "        if not _take(fd):\n            raise CutLockError('busy')\n    finally:\n        os.close(fd)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_deploy_check_passes_on_a_mount_even_while_a_build_is_cutting"
+   ],
+   "expect_failed": [
+    "test_the_deploy_check_passes_on_a_mount_even_while_a_build_is_cutting"
+   ]
+  },
+  {
+   "id": "VC17",
+   "what": "a volume on the filesystem of the root is not seen as a mount",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "return any(row.split()[4] == at for row in rows)",
+     "new": "return os.path.ismount(at)"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_a_volume_on_the_same_filesystem_as_the_root_is_a_mount"
+   ],
+   "expect_failed": [
+    "test_a_volume_on_the_same_filesystem_as_the_root_is_a_mount"
+   ]
+  },
+  {
+   "id": "VC18",
+   "what": "a busy lock does not hold a cut back",
+   "mutations": [
+    {
+     "file": "omni_prod/video_cut_lock.py",
+     "old": "        if exc.errno in (errno.EWOULDBLOCK, errno.EACCES):\n            return False",
+     "new": "        if exc.errno in (errno.EWOULDBLOCK, errno.EACCES):\n            return True"
+    }
+   ],
+   "targets": [
+    "tests/test_video_cut_lock.py::test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it"
+   ],
+   "expect_failed": [
+    "test_the_customer_is_told_what_a_busy_lock_left_out_and_a_continued_build_brings_it"
+   ]
   }
  ]
 }
