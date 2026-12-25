@@ -178,8 +178,14 @@ class Shapes(unittest.TestCase):
 
     def test_every_name_of_the_key_family(self):
         for name in ('SESSION_KEY', 'MASTER_KEY', 'PASSWD', 'VENICE_API_KEY2', 'SECRET_KEY_BASE', 'SERVICE_ROLE_KEY',
-                     'SERVICE_KEY', 'ADMIN_KEY', 'REVIEW_KEY', 'AUTH_KEY', 'session_key = private_key'):
+                     'SERVICE_KEY', 'ADMIN_KEY', 'REVIEW_KEY', 'AUTH_KEY'):
             self.assertEqual(self.kinds(f'{name}={BODY}'), {'key_name'}, name)
+
+    def test_a_key_name_that_is_the_value_of_another(self):
+        self.assertEqual(self.kinds(f'session_key = private_key = "{BODY}"'), {'key_name'})
+        started = time.monotonic()
+        self.kinds('session_key=' * 7000)
+        self.assertLess(time.monotonic() - started, 3)
 
     def test_the_word_password_excuses_a_named_sample_only(self):
         self.assertEqual(self.kinds('password: Tk7' + 'passwordQz9Lm4'), {'named'})

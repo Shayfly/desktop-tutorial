@@ -439,6 +439,40 @@
    "expect_failed": [
     "test_what_cannot_be_a_credential"
    ]
+  },
+  {
+   "id": "NC25",
+   "what": "a key name hides the one after it",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "(?=([^\\s,;]{1,400}))')",
+     "new": "([^\\s,;]{1,400})')"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_key_name_that_is_the_value_of_another"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the value of a key name has no length bound",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "[^\\s,;]{1,400}",
+     "new": "[^\\s,;]+"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_key_name_that_is_the_value_of_another"
+   ]
   }
  ]
 }
