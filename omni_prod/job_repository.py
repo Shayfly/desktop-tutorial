@@ -533,8 +533,9 @@ class PostgresBuildRepository:
                 if row[0] != BuildStatus.QUEUED.value:
                     return None
                 cur.execute("SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('queued', 'running') "
-                            "AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests "
-                            "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s)", (row[1], build_id, row[1]))
+                            "AND created_at < %s AND created_at > %s - interval '6 hours' AND id <> %s) + (SELECT count(*) FROM modification_requests "
+                            "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s AND created_at > %s - interval '6 hours')",
+                            (row[1], row[1], build_id, row[1], row[1]))
                 return int(cur.fetchone()[0])
 
     def get_details(self, build_id: str, internal_project_id: str) -> BuildJobDetails:

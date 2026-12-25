@@ -14,8 +14,8 @@
    "mutations": [
     {
      "file": "omni_prod/job_repository.py",
-     "old": "\"AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
-     "new": "\"AND created_at < %s AND id <> %s) + 0 * (SELECT count(*) FROM modification_requests \""
+     "old": "\"AND created_at < %s AND created_at > %s - interval '6 hours' AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
+     "new": "\"AND created_at < %s AND created_at > %s - interval '6 hours' AND id <> %s) + 0 * (SELECT count(*) FROM modification_requests \""
     }
    ],
    "targets": [
@@ -54,8 +54,8 @@
    "mutations": [
     {
      "file": "omni_prod/job_repository.py",
-     "old": "\"AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
-     "new": "\"AND created_at < %s + interval '1 day' AND id <> %s) + (SELECT count(*) FROM modification_requests \""
+     "old": "\"AND created_at < %s AND created_at > %s - interval '6 hours' AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
+     "new": "\"AND created_at < %s + interval '1 day' AND created_at > %s - interval '6 hours' AND id <> %s) + (SELECT count(*) FROM modification_requests \""
     }
    ],
    "targets": [
@@ -142,6 +142,26 @@
    ],
    "expect_failed": [
     "test_the_build_of_2026_11_09_had_one_job_ahead"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an abandoned queued build counts as ahead for ever",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "\"AND created_at < %s AND created_at > %s - interval '6 hours' AND id <> %s)",
+     "new": "\"AND created_at < %s AND %s IS NOT NULL AND id <> %s)"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_abandoned_job_is_not_ahead_of_anyone"
    ]
   }
  ]

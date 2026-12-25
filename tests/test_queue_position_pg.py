@@ -85,6 +85,12 @@ class QueuePosition(unittest.TestCase):
         self.build('bld_failed', '2026-11-09T05:41:00Z', 'failed', project='prj_other')
         self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a'), 2)
 
+    def test_an_abandoned_job_is_not_ahead_of_anyone(self):
+        self.build(WAITING[0], WAITING[1], 'queued')
+        self.build('bld_stranded', '2026-10-09T05:00:00Z', 'queued', project='prj_other')
+        self.modification('2026-10-09T05:00:00Z', 'QUEUED')
+        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a'), 0)
+
     def test_a_running_build_has_no_position(self):
         self.build(RUNNING[0], RUNNING[1], 'running')
         self.assertIsNone(self.jobs.queue_ahead(RUNNING[0], internal_project_id='prj_a'))
