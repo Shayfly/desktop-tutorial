@@ -894,9 +894,16 @@ def no_build_id(engine, request: dict, prompt: str, env=None) -> None:
         skipped = list(needs.skipped)
     except Exception as exc:  # noqa: BLE001 -- what the site lacks could not be read: every role is said, as install() does
         wanted, skipped = list(ROLES), []
+        needs, unread = None, f'what the site lacks could not be read: {type(exc).__name__}: {str(exc)[:200]}'
         _LOG.warning('SITE_ART_FALLBACK build=None needs unreadable: %s: %s', type(exc).__name__, str(exc)[:200])
+    else:
+        unread = None
+    if needs is not None and not needs.items:                   # as install(): the second pass of a site with no pictures is said too (review of #993)
+        skipped.append({'role': 'items', 'reason': 'the customer asked for no pictures'})
     core.site_art = {'skipped': skipped, 'failed': [], 'images': [],
                      'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in wanted]}
+    if unread:                                                   # the reason in the report, as install() gives it, not only in the log (review of #993)
+        core.site_art['needs'] = unread
     _LOG.warning('SITE_ART_FALLBACK build=None %s', NO_BUILD_ID)
 
 

@@ -1322,7 +1322,7 @@ def test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback(monk
     assert [(s['role'], s['reason']) for s in eng.site_art['skipped']] == [(r, 'not a website or landing page') for r in SA.ROLES]
 
 
-@pytest.mark.parametrize('user, env_extra', [(CUSTOMER, ON), (OWNER, {})])
+@pytest.mark.parametrize('user, env_extra', [(CUSTOMER, ON), (OWNER, {}), (CUSTOMER, {'OMNI_SITE_ART': 'everyone'})])
 def test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing(monkeypatch, user, env_extra):
     eng, calls = _gates(None, user, env_extra, monkeypatch)
     assert calls == [] and not hasattr(eng, 'site_art')                  # as on main: no report, no call
@@ -1370,4 +1370,26 @@ def test_a_game_build_with_no_id_reads_as_not_a_site(monkeypatch):
 
 def test_an_id_under_another_key_is_no_id(monkeypatch):
     eng, calls = _gates(None, OWNER, ON, monkeypatch, attrs={'build_id': 'build-856', 'site_art_build': 'build-856'})
+    assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)
+
+
+
+def test_no_id_with_an_unreadable_brief_reports_every_role_and_why(monkeypatch):
+    # The review of #993: needs_for may raise (a malformed photo line in the brief); the no-id path then reports every role, with the reason.
+    def broken(core, *, prompt):
+        raise ValueError('a malformed photo line')
+    monkeypatch.setattr(SA, 'needs_for', broken)
+    eng, calls = _gates(None, OWNER, ON, monkeypatch)
+    assert calls == [] and [f['role'] for f in eng.site_art['fallbacks']] == list(SA.ROLES)
+    assert eng.site_art['needs'] == 'what the site lacks could not be read: ValueError: a malformed photo line'
+
+
+def test_no_id_with_no_pictures_says_the_items_too(monkeypatch):
+    prompt = PROMPT.replace('A website for a family bakery', 'A website without pictures for a family bakery', 1)
+    eng, _calls = _gates(None, OWNER, ON, monkeypatch, prompt=prompt)
+    assert {'role': 'items', 'reason': 'the customer asked for no pictures'} in eng.site_art['skipped']
+
+
+def test_an_id_under_site_art_build_is_no_id_either(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, attrs={'site_art_build': 'build-993'})
     assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)

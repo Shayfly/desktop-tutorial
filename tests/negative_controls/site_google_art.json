@@ -2458,7 +2458,8 @@
    ],
    "expect_failed": [
     "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_GCWlMxENgr9vpwph-env_extra1]",
-    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra0]"
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra0]",
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra2]"
    ]
   },
   {
@@ -2583,6 +2584,131 @@
    ],
    "expect_failed": [
     "test_an_id_under_another_key_is_no_id"
+   ]
+  },
+  {
+   "id": "S144",
+   "what": "the no-id path loses its needs_for guard: an unreadable brief stops the owner's build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        wanted, skipped = list(ROLES), []\n",
+     "new": "        raise  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_with_an_unreadable_brief_reports_every_role_and_why"
+   ],
+   "expect_failed": [
+    "test_no_id_with_an_unreadable_brief_reports_every_role_and_why"
+   ]
+  },
+  {
+   "id": "S145",
+   "what": "the no-id path reads the flag before the account: a customer's build with a mistyped flag gains a report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not owner_account(request.get('user_id')):\n        return\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if site_art_mode(env) == 'off':\n            return\n",
+     "new": "        if site_art_mode(env) == 'off' or not owner_account(request.get('user_id')):  # NEGATIVE CONTROL\n            return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra2]"
+   ]
+  },
+  {
+   "id": "S146",
+   "what": "a site with no pictures and no id does not say its items are skipped (install() does)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        skipped.append({'role': 'items', 'reason': 'the customer asked for no pictures'})\n    core.site_art = {'skipped': skipped,",
+     "new": "        pass  # NEGATIVE CONTROL\n    core.site_art = {'skipped': skipped,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_with_no_pictures_says_the_items_too"
+   ],
+   "expect_failed": [
+    "test_no_id_with_no_pictures_says_the_items_too"
+   ]
+  },
+  {
+   "id": "S147",
+   "what": "the reason needs_for could not be read stays in the log only, not in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        core.site_art['needs'] = unread\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_with_an_unreadable_brief_reports_every_role_and_why"
+   ],
+   "expect_failed": [
+    "test_no_id_with_an_unreadable_brief_reports_every_role_and_why"
+   ]
+  },
+  {
+   "id": "S148",
+   "what": "the no-id path ignores the flag being off (the account check alone stays)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if site_art_mode(env) == 'off':\n            return\n",
+     "new": "        if False:  # NEGATIVE CONTROL\n            return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_GCWlMxENgr9vpwph-env_extra1]"
+   ]
+  },
+  {
+   "id": "S149",
+   "what": "the no-id path ignores the account (the flag check alone stays): a customer's build gains a report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not owner_account(request.get('user_id')):\n        return\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra0]",
+    "test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing[usr_someone_else-env_extra2]"
+   ]
+  },
+  {
+   "id": "S150",
+   "what": "the worker reads the build id under site_art_build: an id the job never set is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)",
+     "new": "        _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build', None)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art.py::test_an_id_under_site_art_build_is_no_id_either"
+   ],
+   "expect_failed": [
+    "test_an_id_under_site_art_build_is_no_id_either"
    ]
   }
  ]
