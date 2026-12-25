@@ -49,16 +49,17 @@ def cell(value) -> str:
     return 'not enough builds' if value is None else f'{value / 1000:.1f} s'
 
 
-def line(name: str, row: dict, left_out: int) -> str:
+def line(name: str, row: dict, left_out: int, did_not_run: int | None = None) -> str:
     n = f"n={row['n']}"
     return f'  {name:<15}' + ''.join(f'{label} {cell(row[key])} ({n})'.ljust(34)
-                                     for label, key in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) + f'left out: {left_out}'
+                                     for label, key in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) \
+        + ('' if did_not_run is None else f'did not run it: {did_not_run}  ') + f'left out: {left_out}'
 
 
 def render(report: dict) -> str:
     status = ', '.join(f'{k} {v}' for k, v in sorted(report['status'].items())) or 'none'
     out = [f"Builds: {report['builds']} ({status}); repeated exports left out: {report['duplicates']}",
-           f"Not in the stage figures: {report['not_recorded']} with no timing recorded, {report['partial']} recovered or "
+           f"Not in the stage figures: {report['unfinished']} not finished (queued or running), {report['not_recorded']} with no timing recorded, {report['partial']} recovered or "
            f"continued, {len(report['invalid'])} with an invalid timing" + (f" ({', '.join(report['invalid'])})" if report['invalid'] else ''),
            '', 'Queue wait (every build that recorded it)', line('QUEUE', report['queue_wait'], report['queue_wait']['left_out'])]
     if report['queue_wait_not_recorded']:
@@ -66,7 +67,7 @@ def render(report: dict) -> str:
     for group, title in TITLES.items():
         rows = report['stages'][group]
         out += ['', title]
-        out += [line(s, rows[s], report['left_out'][group]) for s in sorted(rows, key=lambda s: (ORDER.index(s) if s in ORDER else len(ORDER) - 1.5, s))] \
+        out += [line(s, rows[s], report['left_out'][group], report['did_not_run'][group][s]) for s in sorted(rows, key=lambda s: (ORDER.index(s) if s in ORDER else len(ORDER) - 1.5, s))] \
             or [f"  not enough builds (n=0) left out: {report['left_out'][group]}"]
     return '\n'.join(out)
 

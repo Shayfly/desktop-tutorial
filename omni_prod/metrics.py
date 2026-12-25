@@ -80,7 +80,9 @@ def _stages(timing) -> dict | None:
 
 def timing_report(exports) -> dict:
     """Median, P95 and P99 (milliseconds) per stage over exported builds (evidence_export.export). Ready builds and the
-    ones that failed or were stopped are apart: a failed build's last stage was cut short. What is not in a percentile is
+    ones that failed or were stopped are apart: a failed build's last stage was cut short. A queued or running build is in
+    neither (`unfinished`). `did_not_run` counts, per stage, the builds of its group that never reported that stage. What is
+    not in a percentile is
     counted by its reason, never dropped: `not_recorded` (built before the timing existed, or never finished by a worker),
     `partial` (a recovered or continued run), `invalid` (a timing that is not a measurement, with the build ids)."""
     builds, duplicates = {}, 0
@@ -93,14 +95,20 @@ def timing_report(exports) -> dict:
         builds[build_id] = export
     status, waits = {}, []
     groups = {'ready': {}, 'not_ready': {}}
-    counts = {'not_recorded': 0, 'partial': 0, 'queue_wait_not_recorded': 0}
+    counts = {'unfinished': 0, 'not_recorded': 0, 'partial': 0, 'queue_wait_not_recorded': 0}
+    measured = {'ready': 0, 'not_ready': 0}
     invalid = []
     left_out = {'ready': 0, 'not_ready': 0}        # shown beside every n, so the sample never looks like every build
     for build_id, export in builds.items():
         state = str(export['build'].get('status')).lower()
         status[state] = status.get(state, 0) + 1
-        group = 'ready' if state == 'ready' else 'not_ready'
+        group = {'ready': 'ready', 'failed': 'not_ready', 'cancelled': 'not_ready'}.get(state)
         timing = export.get('stage_timing')
+        if group is None:                          # queued or running: not a failed or stopped build
+            counts['unfinished'] += 1
+            if isinstance(timing, dict) and _ms(timing.get('queue_wait_ms')):
+                waits.append(timing['queue_wait_ms'])
+            continue
         if not isinstance(timing, dict):
             left_out[group] += 1
             counts['not_recorded'] += 1
@@ -118,8 +126,10 @@ def timing_report(exports) -> dict:
             invalid.append(build_id)
             left_out[group] += 1
             continue
+        measured[group] += 1
         for stage, ms in stages.items():
             groups[group].setdefault(stage, []).append(ms)
     return {'builds': len(builds), 'duplicates': duplicates, 'status': status, **counts, 'invalid': invalid, 'left_out': left_out,
             'queue_wait': {**summarise(waits), 'left_out': len(builds) - len(waits)},
-            'stages': {name: {s: summarise(v) for s, v in group.items()} for name, group in groups.items()}}
+            'stages': {name: {s: summarise(v) for s, v in group.items()} for name, group in groups.items()},
+            'did_not_run': {name: {s: measured[name] - len(v) for s, v in group.items()} for name, group in groups.items()}}

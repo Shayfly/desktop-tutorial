@@ -233,7 +233,7 @@ class BuildControl:
 QUEUE_WAIT_READ_SECONDS = 2.0      # the longest a build waits for the read of its own queue wait
 
 
-def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
+def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None, bool | None]:
     """_read_queue_wait, given up after QUEUE_WAIT_READ_SECONDS. The read runs in its own thread, so nothing it waits for (a
     pool with no free connection, a slow query, a dead network) can hold the build; a late answer is ignored."""
     try:
@@ -244,27 +244,33 @@ def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
         if answer:
             return answer[0]
         _log.warning('queue wait not read for %s: no answer in %s s', build_id, QUEUE_WAIT_READ_SECONDS)
-        return None, f'not read: no answer in {QUEUE_WAIT_READ_SECONDS:g} s'
+        return None, f'not read: no answer in {QUEUE_WAIT_READ_SECONDS:g} s', None
     except Exception as exc:               # a measurement never fails a build
-        return None, f'not read: {type(exc).__name__}'
+        return None, f'not read: {type(exc).__name__}', None
 
 
-def _read_queue_wait(jobs, build_id: str) -> tuple[int | None, str | None]:
-    """(milliseconds from the build's creation to its FIRST start, on the database clock; None) or (None, why it is not
-    known). started_at is kept across a recovery requeue, so a recovered build still reads its first wait."""
+def _read_queue_wait(jobs, build_id: str) -> tuple[int | None, str | None, bool | None]:
+    """(milliseconds from the build's creation to its FIRST start, on the database clock, or None; why it is not known, or
+    None; whether this run goes on from an earlier one, or None when that was not read). started_at is kept across a
+    recovery requeue, so a recovered build still reads its first wait. A run goes on from an earlier one after a recovery
+    (recovery_attempts) or as a continued build (resume_from): read here because a run can end before it reads its claim."""
     pool = getattr(jobs, 'pool', None)
     if pool is None:
-        return None, 'this jobs repository has no database pool'
+        return None, 'this jobs repository has no database pool', None
     try:
         with pool.connection() as conn:
-            row = conn.execute('SELECT EXTRACT(EPOCH FROM (started_at - created_at))::float8 FROM build_jobs WHERE id = %s',
-                               (build_id,)).fetchone()
-        if row is None or row[0] is None:
-            return None, 'the build row has no start time'
-        return round(float(row[0]) * 1000), None
+            row = conn.execute('SELECT EXTRACT(EPOCH FROM (started_at - created_at))::float8, '
+                               'recovery_attempts > 0 '
+                               "OR COALESCE(jsonb_typeof(evidence_json->'resume_from') = 'object', false) "
+                               'FROM build_jobs WHERE id = %s', (build_id,)).fetchone()
+        if row is None:
+            return None, 'the build has no job row', None
+        if row[0] is None:
+            return None, 'the build row has no start time', bool(row[1])
+        return round(float(row[0]) * 1000), None, bool(row[1])
     except Exception as exc:
         _log.warning('queue wait not read for %s', build_id, exc_info=True)
-        return None, f'not read: {type(exc).__name__} from the database'
+        return None, f'not read: {type(exc).__name__} from the database', None
 
 
 class StageTimer:
@@ -276,10 +282,15 @@ class StageTimer:
     could not be measured is named in the evidence, and the build goes on."""
 
     def __init__(self, jobs, build_id: str, *, clock=time.monotonic):
-        self._clock, self._build_id = clock, build_id
+        self._jobs, self._clock, self._build_id = jobs, clock, build_id
         self._marks: list[tuple[str, float]] = [('STARTING', clock())]
         self._error: str | None = None
-        self._queue_wait_ms, self._queue_wait_note = _queue_wait(jobs, build_id)
+        self._queue_wait_ms, self._queue_wait_note, self._continued = None, 'not read', None
+
+    def read_build(self) -> None:
+        """The queue wait and whether an earlier run exists. Apart from the constructor, so the clock starts at the claim
+        and the worker's first heartbeat does not wait for a database read."""
+        self._queue_wait_ms, self._queue_wait_note, self._continued = _queue_wait(self._jobs, self._build_id)
 
     def mark(self, stage: str) -> None:
         """`stage` starts now, so the stage before it ends now."""
@@ -306,7 +317,7 @@ class StageTimer:
         except Exception as exc:
             _log.warning('stage timing failed for %s', self._build_id, exc_info=True)
             measured = {'not_measured': str(exc) or type(exc).__name__}
-        return {'version': 1, 'partial': bool(partial), **measured, 'queue_wait_ms': self._queue_wait_ms,
+        return {'version': 1, 'partial': bool(partial) or self._continued is True, **measured, 'queue_wait_ms': self._queue_wait_ms,
                 **({'queue_wait_note': self._queue_wait_note} if self._queue_wait_note else {})}
 
 

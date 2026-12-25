@@ -1565,6 +1565,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             beat(build_id)
         except Exception:
             logging.getLogger(__name__).warning('first heartbeat failed for %s', build_id, exc_info=True)
+    stage_timer.read_build()                            # after the heartbeat: the read can take seconds
 
     subscriptions = platform.subscriptions
     internal_project_id = request['internal_project_id']

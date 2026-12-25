@@ -38,15 +38,15 @@ class Clock:
 class Pool:
     """One answer to the queue-wait read, or an error."""
 
-    def __init__(self, seconds=None, error=None):
-        self.seconds, self.error, self.asked = seconds, error, 0
+    def __init__(self, seconds=None, error=None, continued=False):
+        self.seconds, self.error, self.continued, self.asked = seconds, error, continued, 0
 
     @contextlib.contextmanager
     def connection(self):
         self.asked += 1
         if self.error:
             raise self.error
-        yield SimpleNamespace(execute=lambda sql, params: SimpleNamespace(fetchone=lambda: (self.seconds,)))
+        yield SimpleNamespace(execute=lambda sql, params: SimpleNamespace(fetchone=lambda: (self.seconds, self.continued)))
 
 
 class TimedJobs(FakeJobs):
@@ -141,6 +141,29 @@ class WorkerRecordsTiming(unittest.TestCase):
         self.assertIsNone(timing['queue_wait_ms'])
         self.assertEqual(timing['queue_wait_note'], 'not read: no answer in 0.1 s')
         self.assertEqual(ms(final)['GENERATING'], 60500)
+
+    def test_the_first_heartbeat_does_not_wait_for_the_queue_wait_read(self):
+        said = []
+
+        class Watched(Pool):
+            def connection(self):
+                said.append('read')
+                return super().connection()
+
+        with mock.patch.object(TimedJobs, 'checkpoint', lambda self, build_id: said.append('heartbeat'), create=True):
+            final, _, raised = build(pool=Watched(3))
+        self.assertIsNone(raised)
+        self.assertEqual(said[:2], ['heartbeat', 'read'])
+        self.assertEqual(final['evidence_json']['stage_timing']['queue_wait_ms'], 3000)
+
+    def test_a_recovered_build_that_fails_in_preflight_is_partial(self):
+        def preflight():
+            raise RuntimeError('no sandbox')
+
+        final, _, raised = build(pool=Pool(1, continued=True), run={'preflight': preflight})
+        self.assertIsNotNone(raised)
+        self.assertEqual(final['target'].value, 'failed')
+        self.assertTrue(final['evidence_json']['stage_timing']['partial'])
 
     def test_the_queue_wait_is_read_once(self):
         pool = Pool(1)
@@ -237,6 +260,18 @@ class Report(unittest.TestCase):
         said = metrics.timing_report([export('a', 'failed', partial=True, stages={'GENERATING': 1}), export('b', 'cancelled')])
         self.assertEqual(said['left_out'], {'ready': 0, 'not_ready': 2})
 
+    def test_a_stage_says_how_many_builds_never_ran_it(self):
+        said = metrics.timing_report(
+            [export(f'b{i}', stages={'GENERATING': 1, **({'ASSETS': 2} if i < 3 else {})}) for i in range(10)])
+        self.assertEqual(said['did_not_run']['ready'], {'GENERATING': 0, 'ASSETS': 7, 'RUN': 0})
+
+    def test_a_queued_or_running_build_is_not_a_failed_one(self):
+        said = metrics.timing_report([export('a', 'queued'), export('b', 'running'), export('c', 'failed', stages={'GENERATING': 1})])
+        self.assertEqual((said['unfinished'], said['not_recorded']), (2, 0))
+        self.assertEqual(said['left_out'], {'ready': 0, 'not_ready': 0})
+        self.assertEqual(said['did_not_run']['not_ready'], {'GENERATING': 0, 'RUN': 0})
+        self.assertEqual(said['queue_wait']['left_out'], 2)
+
     def test_a_build_exported_twice_counts_once_and_its_timing_wins(self):
         old, new = export('a'), export('a', stages={'GENERATING': 7})
         for order in ([old, new], [new, old]):
@@ -258,13 +293,20 @@ class Script(unittest.TestCase):
         done = self.run_script([export(f'b{i}', stages={'GENERATING': i * 1000}) for i in range(1, 21)])
         self.assertEqual(done.returncode, 0, done.stderr)
         row = next(r for r in done.stdout.splitlines() if 'GENERATING' in r)
-        self.assertEqual(row.split(), 'GENERATING median 10.5 s (n=20) P95 19.0 s (n=20) P99 not enough builds (n=20) left out: 0'.split())
+        self.assertEqual(row.split(), 'GENERATING median 10.5 s (n=20) P95 19.0 s (n=20) P99 not enough builds (n=20) did not run it: 0 left out: 0'.split())
 
     def test_every_line_says_how_many_builds_it_leaves_out(self):
         done = self.run_script([export('a', stages={'GENERATING': 1}), export('b', partial=True, stages={'GENERATING': 1}), export('c')])
         rows = {r.split()[0]: r for r in done.stdout.splitlines() if 'left out: ' in r and 'median' in r}
         self.assertTrue(rows['GENERATING'].endswith('left out: 2'), done.stdout)
         self.assertTrue(rows['QUEUE'].endswith('left out: 1'), done.stdout)
+
+    def test_the_printed_line_names_the_builds_that_never_ran_the_stage(self):
+        done = self.run_script([export(f'b{i}', stages={'GENERATING': 1, **({'ASSETS': 2} if i < 3 else {})}) for i in range(10)]
+                               + [export('q', 'queued')])
+        row = next(r for r in done.stdout.splitlines() if 'ASSETS' in r)
+        self.assertTrue(row.endswith('did not run it: 7  left out: 0'), done.stdout)
+        self.assertIn('1 not finished (queued or running)', done.stdout)
 
     def test_an_unreadable_file_is_named_and_the_exit_is_not_zero(self):
         done = self.run_script([export('a', stages={'GENERATING': 1})], raw='{')
