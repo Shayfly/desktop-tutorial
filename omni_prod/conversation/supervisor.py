@@ -1529,6 +1529,9 @@ class ConversationSupervisor:
             removal_said = removal_said or _RELEASED.get()      # by its words above, or by the model's reading of its meaning inside the turn
             removal_said = ' '.join(x for x in (without_said, removal_said) if x) or None
             if removal_said:
+                if not any((a or {}).get('type') == 'approve_spec' for a in turn.actions or []):      # the button is promised only where it is
+                    from . import chat_removal as CR
+                    removal_said = CR.without_button(removal_said, lang)
                 turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
@@ -2862,27 +2865,26 @@ class ConversationSupervisor:
 
     def _led_release(self, project_id, account_id, row, interp, message, lang):
         """The model read the message as "go on without what holds the build" (rule 11). The model decides nothing: the removal is the one the words
-        "תשחרר" make (`_chat_removal`: only what blocks and may be released, the same record, the same sentence that names it). A question is never a
-        release, whatever the model says. Returns the row to go on with."""
+        "תשחרר" make (`_chat_removal`: only what blocks and may be released, the same record, the same sentence that names it), and only for the
+        parts the customer's own words let go (`chat_removal.led_parts`, per part and per clause). When the words let nothing go, the model's reply
+        ("fine, going on without it") is not said: the customer is told what still holds the build and is asked. Returns the row to go on with."""
         from . import chat_removal as CR
+        from .. import capability_dismissal as CD
         said = getattr(interp, 'release', None)
-        if row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get() or not CR.can_be_release(message):
+        if row is None or self.admission is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get():
             return row
-        only = None
-        if isinstance(said, list):          # the names the model was given, and only those: a name it made up releases nothing
-            from .. import capability_dismissal as CD
-            from ..build_readiness import display_name
-            try:
-                blocked = CD.blocking(self.admission(project_id, row, lang) or {})
-            except Exception:
-                logging.getLogger(__name__).warning('led release check failed for %s', project_id, exc_info=True)
-                return row
-            wanted = {str(n).strip().casefold() for n in said}
-            only = [k for k in blocked if display_name(k, lang).strip().casefold() in wanted]
-            if not only:
-                return row
-        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=only)
+        try:
+            blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+        except Exception:
+            logging.getLogger(__name__).warning('led release check failed for %s', project_id, exc_info=True)
+            return row
+        may = [k for k in blocked if CD.releasable(k, blocked)]
+        if not may:
+            return row
+        only = CR.led_parts(message, may, said, lang)
+        released = self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=only) if only else None
         if released is None:
+            interp.reply = CR.not_released(may, lang)
             return row
         _RELEASED.set(released[1])
         return released[0]

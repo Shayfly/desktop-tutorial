@@ -18,6 +18,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_a_later_message_does_not_bring_it_back_and_the_way_back_does",
     "test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone",
     "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
@@ -34,7 +35,10 @@
     "test_the_button_releases_what_blocks_brings_it_back_and_refuses_what_works_and_what_is_no_feature",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
+    "test_the_words_keep_one_part_and_release_the_other_without_a_model",
+    "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
   {
@@ -202,7 +206,9 @@
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
     "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
-    "test_the_planner_honours_exactly_what_the_record_may_hold"
+    "test_the_planner_honours_exactly_what_the_record_may_hold",
+    "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
+    "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
   {
@@ -266,7 +272,9 @@
     "test_the_block_text_is_never_the_answer_to_a_release_sentence",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
+    "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
   {
@@ -318,8 +326,11 @@
    ],
    "expect_failed": [
     "test_a_block_that_is_about_no_feature_releases_nothing",
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_the_model_names_which_to_drop_and_only_those_leave",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply",
+    "test_true_from_the_model_takes_only_what_the_words_do_not_keep"
    ]
   },
   {
@@ -328,35 +339,40 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get()",
-     "new": "        if True or row is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get()"
+     "old": "        if row is None or self.admission is None or not (said is True or (isinstance(said, list) and said)) or _RELEASED.get():",
+     "new": "        if True:"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
     "test_the_model_names_which_to_drop_and_only_those_leave",
     "test_the_models_reading_releases_a_payment_that_has_no_price_and_says_it_by_name",
-    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name"
+    "test_the_models_reading_releases_what_blocks_and_the_removal_is_said_first_by_name",
+    "test_the_reviewers_sentences_release_the_mail_through_the_whole_reply"
    ]
   },
   {
    "id": "NC17",
-   "what": "a question is released on the model's say-so",
+   "what": "the model's \"release\" is taken without reading the customer's own words",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "or _RELEASED.get() or not CR.can_be_release(message):",
-     "new": "or _RELEASED.get():"
+     "old": "        only = CR.led_parts(message, may, said, lang)",
+     "new": "        only = list(may)"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
+    "test_a_name_the_model_made_up_releases_nothing",
     "test_a_question_is_never_a_release_whatever_the_model_says",
-    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote"
+    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
+    "test_the_model_names_which_to_drop_and_only_those_leave"
    ]
   },
   {
@@ -378,8 +394,7 @@
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_name_the_model_made_up_releases_nothing",
-    "test_the_model_not_saying_it_or_saying_it_as_text_releases_nothing"
+    "test_a_name_the_model_made_up_releases_nothing"
    ]
   },
   {
@@ -601,9 +616,9 @@
    "what": "a name the model made up releases what blocks",
    "mutations": [
     {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "            only = [k for k in blocked if display_name(k, lang).strip().casefold() in wanted]",
-     "new": "            only = list(blocked)"
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        allowed = [k for k in blocked if display_name(k, lang).strip().casefold() in wanted]",
+     "new": "        allowed = list(blocked)"
     }
    ],
    "targets": [
@@ -611,7 +626,7 @@
    ],
    "expect_failed": [
     "test_a_name_the_model_made_up_releases_nothing",
-    "test_the_model_names_which_to_drop_and_only_those_leave"
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
    ]
   },
   {
@@ -663,7 +678,8 @@
    ],
    "expect_failed": [
     "test_a_release_sentence_at_the_build_without_it_question_is_its_answer_and_says_so_by_name",
-    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval"
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
+    "test_the_approval_button_is_promised_only_in_a_reply_that_has_it"
    ]
   },
   {
@@ -681,7 +697,8 @@
    ],
    "expect_failed": [
     "test_a_release_sentence_at_the_build_without_it_question_is_its_answer_and_says_so_by_name",
-    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval"
+    "test_one_release_takes_the_payment_and_the_mail_and_opens_the_approval",
+    "test_the_approval_button_is_promised_only_in_a_reply_that_has_it"
    ]
   },
   {
@@ -737,36 +754,160 @@
   },
   {
    "id": "NC39",
-   "what": "a wrong model flag releases on a question without its mark, a refusal, a wish or a quote",
+   "what": "a why/what/when question is released on the model's say-so",
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "not (_ASKS.search(text) or _QUOTED.search(text) or _KEEP.search(text))",
-     "new": "True"
+     "old": "    if _WHY.search(bare):\n        return []\n",
+     "new": ""
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote"
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
+    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
    ]
   },
   {
    "id": "NC40",
-   "what": "bringing back one part by its whole name brings back its neighbour too",
+   "what": "the name the chat shows for one part brings back its neighbour too",
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        wanted = exact or wanted",
-     "new": "        wanted = wanted"
+     "old": "        wanted = its_name or wanted",
+     "new": "        wanted = wanted or its_name"
     }
    ],
    "targets": [
     "tests/test_release_any_block.py"
    ],
    "expect_failed": [
-    "test_the_whole_name_of_one_part_brings_back_that_part_alone"
+    "test_the_whole_name_of_one_part_brings_back_that_part_alone",
+    "test_the_words_keep_one_part_and_release_the_other_without_a_model"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "a clause that says keep does not keep its part",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if keep:\n            kept |= set(parts)\n            keep_all = keep_all or not parts\n",
+     "new": "        if keep:\n            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part",
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "a flag the words refuse is still answered with the model's \"going on without it\"",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            interp.reply = CR.not_released(may, lang)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "the approval button is promised in a reply that does not have it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    removal_said = CR.without_button(removal_said, lang)",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_approval_button_is_promised_only_in_a_reply_that_has_it"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "\"only\" after the name stops the sentence from being read without a model",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    text = re.sub(r'\\s+(?:בלבד|only)[.!\\s]*$', '', text, flags=re.I)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_words_keep_one_part_and_release_the_other_without_a_model"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "what is asked for before the \"without\" goes with what comes after it",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "                if at < rel.start() and asked_first:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC46",
+   "what": "\"do not remove\" is read as a removal",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if _NEG_REMOVE.search(clause):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_flag_releases_nothing_on_a_question_without_its_mark_a_refusal_a_wish_or_a_quote",
+    "test_the_customers_own_words_decide_each_part_whatever_the_model_says"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "the tail \"but keep the payment\" is dropped and the payment goes too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        roots = [k for k in can_go(blocked, present) if k not in kept]",
+     "new": "        roots = can_go(blocked, present)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py"
+   ],
+   "expect_failed": [
+    "test_the_words_keep_one_part_and_release_the_other_without_a_model"
    ]
   }
  ]

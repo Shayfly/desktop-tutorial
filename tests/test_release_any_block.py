@@ -420,6 +420,23 @@ class WhatTheReviewFound(scheduled.Chat):
         self.assertTrue(plan['can_build'])
         self.assertEqual(blocker_codes(plan), [])
 
+    def test_the_words_keep_one_part_and_release_the_other_without_a_model(self):
+        both = ['outbound', 'integration.payment']
+        for sentence in ('תשחרר את המיילים אבל תשאיר תשלום', 'תבטל את הניוזלטר בלבד', 'תשחרר את המיילים', 'release the emails only',
+                         'תשחרר אבל תשאיר תשלום', 'release it but keep the payment'):
+            reading = CR.read(sentence, plan_keys=both, blocked=both, dismissed=[], own=both)
+            self.assertEqual((reading.action, reading.keys, reading.still), ('remove', ['outbound'], ['integration.payment']), sentence)
+        back = CR.read('תחזיר את שליחת מיילים', plan_keys=[], blocked=[], dismissed=['outbound', 'integration.email'])
+        self.assertEqual(back.keys, ['integration.email'])
+
+    def test_the_approval_button_is_promised_only_in_a_reply_that_has_it(self):
+        self.at_the_question(FLOWERS + ' וגם דוח שבועי למנהל.')
+        turn = self.say('תשחרר')
+        said = turn.reply.split('\n\n')[0]
+        self.assertTrue(said.startswith('בסדר, בונים בלי זה: תשלום באתר לא ייבנה.'), said)
+        has_button = any(a.get('type') == 'approve_spec' for a in turn.actions)
+        self.assertEqual('הכפתור למטה' in turn.reply, has_button, turn.reply)
+
     def test_the_whole_name_of_one_part_brings_back_that_part_alone(self):
         both = ['auth_session', 'integration.oauth']
         for sentence in ('bring back sign-in', 'תחזיר את התחברות', 'תחזיר את ההתחברות'):
@@ -447,6 +464,33 @@ class WhatTheReviewFound(scheduled.Chat):
 
 # ---- by meaning: the model that already answers in the led chat says only THAT the message means "go on without it" ---------------------
 FREE = 'וואלה לא אכפת לי מהמיילים האלה, קדימה נתקדם עם מה שיש'      # no reader of words knows this sentence (TheSentences would not release on it)
+
+
+# The table was written before the code (third review of #979): what the customer's own words allow when the led model says "release".
+# Mail and payment both hold the build. M = the mail goes, P = the payment goes, '' = nothing goes whatever the model says.
+M, P = 'outbound', 'integration.payment'
+LED_TABLE = (
+    # the reviewer's sentences
+    ('לא אכפת לי, תוריד את המיילים', [M]), ("I don't care, drop the emails", [M]), ('אני רוצה את האתר בלי המיילים', [M]),
+    ('I want the site without the emails', [M]), ('עזוב את הדוא"ל, נתקדם', [M]), ('can you just build it without the emails', [M]),
+    ('תשחרר את המיילים אבל תשאיר תשלום', [M]), ('תבטל את הניוזלטר בלבד', [M]),
+    ('אני רוצה תשלום', []), ('אני רוצה מיילים', []), ('תשאיר את המיילים', []), ('keep the emails', []), ('אז למה זה חסום', []),
+    # releases
+    ('תעשה מה שאתה יכול', [M, P]), ('וואלה לא אכפת לי מהמיילים האלה, קדימה נתקדם עם מה שיש', [M]), ('עזוב, תבנה בלי שני הדברים האלה', [M, P]),
+    ('אפשר לבנות בלי התשלום באתר?', [P]), ('לא צריך את המיילים', [M]), ('drop the newsletter, keep the payment', [M]),
+    ('skip whatever is blocking', [M, P]), ("I don't need online payment", [P]), ('build it without online payment and without the emails', [M, P]),
+    ('תוותר על התשלום באתר', [P]), ('לא משנה, תמשיך בלי זה', [M, P]), ('just go ahead without them', [M, P]), ('המיילים לא חשובים לי כרגע', [M]),
+    ('forget the emails for now', [M]), ('בוא נתקדם, נוותר על זה', [M, P]), ('please remove the newsletter', [M]), ('תבנה מה שאפשר', [M, P]),
+    ('תוריד את המיילים, את התשלום אני חייב', [M]), ('release everything except the payment', [M]), ('תשחרר הכל חוץ מהמיילים', [P]),
+    ('אני רוצה תשלום בלי מיילים', [M]), ('תשחרר', [M, P]), ('could you drop the payment please', [P]),
+    # not releases
+    ('למה זה חסום', []), ('why is it blocked', []), ('אל תבטל את המיילים, אני רוצה אותם', []), ('הוא כתב לי "תבטל" ולא הבנתי', []),
+    ("don't remove the emails", []), ('I need the emails', []), ('what is blocking?', []), ('מה חוסם את הבנייה', []),
+    ('אני חייב את התשלום באתר', []), ('do not cancel anything', []), ('מתי זה יהיה מוכן', []), ('how much does it cost without the emails?', []),
+    ('תוסיף גם דוח שבועי במייל', []), ('I would like to keep both', []), ('לא לבטל', []), ('the emails are important to me', []),
+    ('המיילים חשובים לי', []), ('is the payment included?', []), ('אני לא רוצה לוותר על המיילים', []), ('please add a newsletter', []),
+    ('מה זה אומר שליחה החוצה', []), ('never remove the payment', []), ('תשאיר הכל כמו שזה', []),
+)
 
 
 class TheModelReadsTheMeaning(unittest.TestCase):
@@ -532,6 +576,40 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         self.assertEqual(ctx['blocking'], ['תשלום באתר'])
         self.assertEqual(dismissed, ['integration.payment'])
         self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: תשלום באתר'), turn.reply)
+
+    def test_the_customers_own_words_decide_each_part_whatever_the_model_says(self):
+        from omni_prod.build_readiness import display_name
+        for said, goes in LED_TABLE:
+            with self.subTest(said=said):
+                self.assertEqual(CR.led_parts(said, [M, P], True), goes)
+        mail = [display_name(M, 'he')]
+        self.assertEqual(CR.led_parts('תעשה מה שאתה יכול', [M, P], mail, 'he'), [M])
+        self.assertEqual(CR.led_parts('תשאיר את המיילים', [M, P], mail, 'he'), [])
+        self.assertEqual(CR.led_parts('תעשה מה שאתה יכול', [M, P], ['משהו שהמודל המציא'], 'he'), [])
+
+    def test_the_reviewers_sentences_release_the_mail_through_the_whole_reply(self):
+        import tests.test_led_conversation as led
+        for said in ('לא אכפת לי, תוריד את המיילים', "I don't care, drop the emails", 'אני רוצה את האתר בלי המיילים', 'I want the site without the emails',
+                     'עזוב את הדוא"ל, נתקדם', 'can you just build it without the emails'):
+            turn, dismissed, _ctx = self._run({**led.reply('בסדר, ממשיכים בלי זה.'), 'release': True}, said=said)
+            self.assertEqual(dismissed, ['outbound'], said)
+            self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+
+    def test_a_flag_the_words_refuse_is_never_answered_as_if_it_went_on_without_the_part(self):
+        import tests.test_led_conversation as led
+        for said in ('אני רוצה מיילים', 'תשאיר את המיילים', 'keep the emails', 'אז למה זה חסום'):
+            turn, dismissed, _ctx = self._run({**led.reply('בסדר, ממשיכים בלי זה.'), 'release': True}, said=said)
+            self.assertEqual(dismissed, [], said)
+            self.assertNotIn('ממשיכים בלי זה', turn.reply)
+            self.assertIn('לא הסרתי דבר מהתוכנית', turn.reply)
+            self.assertIn('שליחה החוצה', turn.reply)        # what still holds the build, by name, and the question
+
+    def test_true_from_the_model_takes_only_what_the_words_do_not_keep(self):
+        import tests.test_led_conversation as led
+        for said in ('תשחרר את המיילים אבל תשאיר תשלום', 'תבטל את הניוזלטר בלבד'):
+            turn, dismissed, _ctx = self._run({**led.reply('בסדר.'), 'release': True}, said=said, blocked=('outbound', 'integration.payment'))
+            self.assertEqual(dismissed, ['outbound'], said)
+            self.assertIn('תשלום באתר', turn.reply.split('\n\n')[0])      # still holds the build, and is said
 
     def test_the_model_cannot_release_what_is_not_a_feature_and_is_not_told_it_blocks(self):
         import tests.test_led_conversation as led
