@@ -95,9 +95,32 @@ class TheLoop(Chat):
         sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
         brief = d.start(PLAIN, d.GUIDED)
         for _ in range(2):
-            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x', interpretation={'asked': ['content_only']})
+            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                  interpretation={'asked': ['content_only'], 'asked_when': sup._decision_stamps(brief)})
         both = [d.BY_ID['personal_data'], d.BY_ID['content_only']]
         self.assertEqual([q.id for q in sup._quiet_decisions('p', brief, both, 'תוסיף מפה')], ['content_only'])
+
+    def test_a_list_holds_the_other_questions_and_the_line_holds_this_one(self):
+        self.talk('חנות לקעקועים עם תמונה לכל פריט ועם קטלוג')
+        brief = self.briefs.latest('p').brief
+        for _ in range(2):
+            self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                       interpretation={'asked': ['content_only'], 'asked_when': self.sup._decision_stamps(brief)})
+        self.sup.turn(project_id='p', account_id='a', lang='he', message='תוסיף מפה')
+        last = self.sup.store.messages[-1]
+        self.assertIn(d.BY_ID['personal_data'].text('he'), last['content'])
+        self.assertNotIn(d.BY_ID['content_only'].text('he'), last['content'])
+        self.assertTrue(last['content'].endswith(CONTENT_LINES), last['content'])
+        self.assertEqual((last['interpretation']['asked'][-1], last['interpretation']['still_open']), ('content_only', ['content_only']))
+
+    def test_a_question_whose_safe_default_may_still_be_used_is_not_shortened(self):
+        # CARD_LIMIT already stops it; a line that promises "whenever it suits you" one turn before the default is chosen would be untrue
+        sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+        brief = d.start(LIST, d.GUIDED)                        # nobody said yet that details are stored
+        for _ in range(2):
+            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                  interpretation={'asked': ['access_scope', 'personal_data'], 'asked_when': sup._decision_stamps(brief)})
+        self.assertEqual(sup._quiet_decisions('p', brief, [d.BY_ID['access_scope'], d.BY_ID['personal_data']], 'תוסיף מפה'), [])
 
 
 class AskedInFullAgain(Chat):
@@ -112,7 +135,7 @@ class AskedInFullAgain(Chat):
         ask = [d.BY_ID['access_scope']]
         self.assertEqual(sup._quiet_decisions('p', brief, ask, 'תוסיף מפה'), ask)
         changed = d.answer(d.Brief.from_dict(brief.to_dict()), {'personal_data': 'no'})
-        self.assertEqual(sup._quiet_decisions('p', changed, ask, 'בעצם לא לשמור'), [])
+        self.assertEqual(sup._quiet_decisions('p', changed, ask, 'תוסיף מפה'), [])   # the field decides, not the words
 
     def test_a_changed_mind_in_a_real_conversation(self):
         said = self.talk(LIST, 'כן', *OTHER[:3], 'לא לשמור פרטים', 'כן', 'בעצם כן לשמור שם וטלפון של לקוחות')
@@ -134,12 +157,72 @@ class AskedInFullAgain(Chat):
         # its own question (storage_intent): it is not a decision of the short line, so it is always written out
         self.assertNotIn('storage_intent', S.OPEN_TOPIC['he'])
         sup = ConversationSupervisor(briefs=MemoryBriefs(), store=MemoryConversationStore(), credits=10, context=lambda p: {})
+        brief = d.start(PLAIN, d.GUIDED)
         for _ in range(4):
-            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x', interpretation={'asked': ['storage_intent']})
-        self.assertEqual(sup._quiet_decisions('p', d.start(PLAIN, d.GUIDED), [d.BY_ID['storage_intent']], 'תוסיף מפה'), [])
+            sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                  interpretation={'asked': ['storage_intent'], 'asked_when': sup._decision_stamps(brief)})
+        self.assertEqual(sup._quiet_decisions('p', brief, [d.BY_ID['storage_intent']], 'תוסיף מפה'), [])
+
+
+    def test_any_question_or_word_about_the_decision_brings_it_back(self):
+        # review of 3e26c3eb, S1 and S2: these got the short line, so a customer who tried to answer never saw the options again
+        for words in ('רק אני', 'רק אני רואה', 'אני', 'הצוות שלי', 'שיהיה עם סיסמה', 'מה האפשרויות?', 'מה פתוח?', 'איזה פרטים?', 'קדימה', 'אני מאשר',
+                      'תסכם לי', 'לא הבנתי את השאלה על הפרטים', 'only me', 'everyone', 'with a password', 'build it', "let's go", 'summarize',
+                      'what are the options?', 'أنا فقط', 'ماذا تقصد؟', 'لخص', 'ابدأ البناء', '3 שלי'):
+            said = self.talk(LIST, 'כן', *OTHER[:3], words)
+            self.assertTrue(said[-2]['content'].endswith(ACCESS_LINES))
+            self.assertFalse(said[-1]['content'].endswith(ACCESS_LINES), (words, said[-1]['content']))
+        for words in ('רק מציג מידע', 'הטופס נשמר אצלי', 'it only shows information', 'يحفظ بيانات'):
+            said = self.talk(FORM, *OTHER[:4], words)
+            self.assertFalse(said[-1]['content'].endswith(CONTENT_LINES), (words, said[-1]['content']))
+
+    def test_replies_stored_before_this_rule_are_not_counted(self):
+        said = self.talk(LIST, 'כן', *OTHER[:2])
+        for m in self.sup.store.messages:
+            (m.get('interpretation') or {}).pop('asked_when', None)
+        self.sup.turn(project_id='p', account_id='a', lang='he', message=OTHER[2])
+        last = self.sup.store.messages_for('p', limit=500)[-1]
+        self.assertIn(d.BY_ID['access_scope'].text('he'), last['content'], len(said))
+
+    def test_what_is_missing_does_not_lose_the_change_that_follows_it(self):
+        # review of 3e26c3eb, S5: the reply to "what is missing" was stored without a stamp
+        said = self.talk(FORM, *OTHER[:3], 'מה חסר?', 'מה חסר?')
+        self.assertTrue(all(r['interpretation'].get('asked_when') for r in said if 'content_only' in r['interpretation']['asked']))
 
 
 class ALateAnswerIsRead(Chat):
+    def test_a_late_yes_about_personal_details_is_stored_as_yes(self):
+        # review of 3e26c3eb, B1: the yes was dropped and the safe default "no" was stored in its place
+        for words, value in (('כן', 'yes'), ('לא', 'no')):
+            said = self.talk(LIST, *OTHER[:2], words)
+            self.assertIn(d.BY_ID['personal_data'].text('he'), said[-2]['content'])     # it has a safe default, so it is always asked in full
+            self.assertEqual((self.field('personal_data').get('value'), self.field('personal_data').get('source')), (value, 'answer'))
+
+    def test_a_no_about_something_else_is_said_back_and_never_stored(self):
+        # review of 3e26c3eb, S6
+        for words in ('לא, תוסיף מפה', 'לא רוצה את הצבע הכחול', 'הטקסט לא טוב, תשנה אותו'):
+            said = self.talk(FORM, *OTHER[:4], words)
+            self.assertTrue(said[-2]['content'].endswith(CONTENT_LINES))
+            self.assertEqual(self.field('content_only'), {}, words)
+            self.assertEqual((said[-1]['interpretation'].get('confirm') or {}).get('field'), 'content_only', words)
+
+    def test_a_number_is_read_when_something_else_is_blocked(self):
+        # review of 3e26c3eb, S3: a blocked item is not a question that takes the number
+        self.talk(PLAIN)
+        self.sup.store.add_message(project_id='p', account_id='a', role='assistant', content='x',
+                                   interpretation={'asked': ['access_scope'], 'still_open': ['access_scope'], 'blocked': ['sign-in (simple)']})
+        self.assertIn('access_scope', self.sup._answer_ids('p', '2'))
+
+    def test_the_same_message_is_not_repeated_with_pictures_either(self):
+        # review of 3e26c3eb, S4: the note about the picture hid the repeat
+        self.talk(LIST, 'כן', *OTHER[:2])
+        for i in range(4):
+            self.sup.turn(project_id='p', account_id='a', lang='he', message='תוסיף את הלוגו',
+                          attachments=[{'id': f'x{i}', 'kind': 'image', 'mime': 'image/png', 'name': 'a.png'}])
+        said = [m['content'] for m in self.sup.store.messages_for('p', limit=500) if m['role'] == 'assistant']
+        for before, after in zip(said, said[1:]):
+            self.assertNotEqual(before, after)
+
     def test_after_the_short_line_a_number_and_words_are_read(self):
         for words in ('2', 'לא לשמור פרטים'):
             said = self.talk(LIST, 'כן', *OTHER[:4], words)

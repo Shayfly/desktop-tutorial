@@ -82,8 +82,7 @@ TXT = {
 # the decision named in a word or two (SHORT) and what was chosen for the customer, said as a whole sentence (PLAIN_*)
 STILL_OPEN = 'ما زال مفتوحًا: {topics}. يمكنكم الإجابة متى شئتم، قبل الملخص.'
 STILL_OPEN_AGAIN = 'قبل الملخص سأحتاج إلى إجابتكم عن: {topics}. متى شئتم.'
-OPEN_TOPIC = {'access_scope': 'من يرى التفاصيل', 'personal_data': 'هل تُحفظ تفاصيل شخصية لأشخاص',
-              'content_only': 'هل الموقع يعرض معلومات فقط أم يحفظ بيانات أيضًا'}
+OPEN_TOPIC = {'access_scope': 'من يرى التفاصيل', 'content_only': 'هل الموقع يعرض معلومات فقط أم يحفظ بيانات أيضًا'}
 SHORT = {
     'audience': 'الجمهور', 'goal': 'الهدف', 'login': 'تسجيل الدخول', 'personal_data': 'البيانات الشخصية', 'access_scope': 'الوصول',
     'screens': 'الشاشات', 'languages': 'اللغة', 'content': 'المحتوى الابتدائي', 'dates': 'التواريخ', 'duplicates': 'التكرارات',
