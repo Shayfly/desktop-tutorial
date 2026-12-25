@@ -638,6 +638,18 @@ class SlowLedCallTests(PG):
         self.assertEqual(transport.done, 1)
         self.assertEqual(out.reply, self.REPLY)
 
+    def test_a_call_the_worker_never_took_is_taken_back_and_is_not_paid_for_later(self):
+        from unittest import mock
+        from omni_prod.intake import model_led as ML
+        transport = LedTransport(self.REPLY, reported=Decimal('0.001'))
+        with mock.patch.object(ML, 'LED_TURN_WAIT_SECONDS', 1.0), mock.patch.object(RW, 'execute_reservation', lambda *a, **k: None):
+            out, rows = self.turn(transport)                                     # the worker is busy with other jobs for the whole wait
+        self.assertEqual([state for _k, state in rows], [B.RELEASED], rows)
+        self.assertEqual(out.reply, ML.NO_ANSWER['he'][0])
+        rid = self.sql('SELECT id FROM intake_reservations WHERE idempotency_key = %s', (rows[0][0],))[0][0]
+        RW.execute_reservation(self.pool, rid, gateway_factory=gateway_with(transport))      # the job is still in the queue and runs now
+        self.assertEqual(transport.done, 0)
+
     def test_a_led_call_that_really_failed_is_still_asked_again(self):
         transport = LedTransport(self.REPLY, fail_first=True, sleep=0.8, reported=Decimal('0.001'))
         out, rows = self.turn(transport)

@@ -95,8 +95,25 @@ class ASlowLedCall(unittest.TestCase):
         import json
         from pathlib import Path
         cut = json.loads((Path(__file__).resolve().parent.parent / 'vercel.json').read_text())['functions']['app.py']['maxDuration']
-        self.assertGreater(ML.LED_TURN_WAIT_SECONDS, PC.CHAIN_DEADLINE_SECONDS)
-        self.assertLess(ML.LED_TURN_WAIT_SECONDS + 25, cut)          # 25 s: the default wait of a picture's reading, before the led call
+        self.assertGreaterEqual(ML.LED_TURN_WAIT_SECONDS, PC.CHAIN_DEADLINE_SECONDS + 20)      # and time in the queue of the one worker
+        self.assertLessEqual(ML.LED_TURN_WAIT_SECONDS + 20, cut)     # the rest of the request
+
+    def test_h_a_call_the_worker_never_took_is_taken_back(self):
+        taken = []
+
+        def release(svc, rid, *, reason):
+            taken.append((rid, reason))
+            return True
+        real = Service.get
+
+        def queued(svc, rid, account_id=None):
+            row = real(svc, rid, account_id)
+            return B.Reservation(rid, 'k', 'a', 'p', 'production', None, Decimal('0.004'), B.RESERVED) if row.state == B.EXECUTING else row
+        with mock.patch.object(Service, 'release', release, create=True), mock.patch.object(Service, 'get', queued):
+            out, svc, logs = self.turn((None, True))
+        self.assertEqual(taken, [('irs_led0', 'not taken by the worker within the wait of the turn')])
+        self.assertEqual((len(svc.reserved), out.reply), (1, ML.NO_ANSWER['he'][0]))
+        self.assertIn('state=RELEASED', logs)
 
     def test_g_a_call_that_has_not_ended_is_not_a_failure_and_one_that_ended_without_an_answer_is(self):
         from types import SimpleNamespace as N

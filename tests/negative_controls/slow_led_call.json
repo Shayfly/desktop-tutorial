@@ -63,8 +63,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/worker_route.py",
-     "old": ".error('INTAKE_REPLY_NOT_IN_TIME",
-     "new": ".debug('INTAKE_REPLY_NOT_IN_TIME"
+     "old": ".error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s",
+     "new": ".debug('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s"
     }
    ],
    "targets": [
@@ -123,6 +123,23 @@
    ],
    "expect_failed": [
     "test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ]
+  },
+  {
+   "id": "SL8",
+   "what": "a call still in the queue at the end of the wait is left there, and is paid for later beside the next one",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "        if self.wait_until is not None and (current",
+     "new": "        if False and (current"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_h_a_call_the_worker_never_took_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_h_a_call_the_worker_never_took_is_taken_back"
    ]
   }
  ]

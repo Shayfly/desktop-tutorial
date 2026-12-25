@@ -47,10 +47,11 @@ LED_RETRY_TOKENS = (8000, 16000)
 # A SLOW call is not a failed one (2026-12-25, reproduced with a mock provider): each led call was waited for OMNI_INTAKE_WAIT_SECONDS (8 s by default),
 # then read as a failure and the model was asked again on a new reservation while the first call still ran. One slow answer became three paid calls, and
 # the customer was told that the model did not answer. Now the turn keeps waiting for the SAME reservation, and only a call that ended without a usable
-# answer is asked again. The one bound of all the calls of a turn: the worker ends a call 75 s after it took it (provider_chain.CHAIN_DEADLINE_SECONDS),
-# and the request itself is cut at 120 s (vercel.json maxDuration), of which the reading of a picture may take 25 s before this wait starts.
-LED_TURN_WAIT_SECONDS = 80.0
-LED_RETRY_MIN_SECONDS = 10.0         # with less than this left of the turn's wait, a new paid call would not be answered in time: it is not made
+# answer is asked again. The one bound of all the calls of a turn: a call by the provider chain ends 75 s after the worker took it
+# (provider_chain.CHAIN_DEADLINE_SECONDS), 25 s are left for the queue of the one worker, and 20 s for the rest of the request, which is cut at 120 s
+# (vercel.json maxDuration). A picture is read in a request of its own, before this one.
+LED_TURN_WAIT_SECONDS = 100.0
+LED_RETRY_MIN_SECONDS = 20.0         # an estimate: with less than this left of the turn's wait, a new paid call would hardly be answered in time: it is not made
 LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400

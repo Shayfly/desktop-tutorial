@@ -126,6 +126,12 @@ class ReservedWorkerInterpreter:
         seconds = self.wait if self.wait_until is None else max(0.0, self.wait_until - self.clock())
         current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=seconds, sleep=self.sleep, clock=self.clock)
         base.reservation_id = r.id
+        if self.wait_until is not None and (current is None or current.state in (B.RESERVED, B.CLAIMED)) and self.svc.release(
+                r.id, reason='not taken by the worker within the wait of the turn'):
+            # nobody will read this answer: a call the provider has not seen is taken back, so it is not paid for beside the customer's next one
+            logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=RELEASED waited_s=%.1f', r.id, seconds)
+            base.dropped.append('model not used: not taken by the worker within the wait of the turn')
+            return base
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
             logging.getLogger(__name__).error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s waited_s=%.1f', r.id,
                                               None if current is None else current.state, seconds)
