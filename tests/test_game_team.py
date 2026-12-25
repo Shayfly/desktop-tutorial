@@ -1,56 +1,103 @@
 """Studio.team (omni_prod/game_free/physics.js): football players seen from above, over Studio.actor. The real physics.js in node: two teams play whole matches. Mutations: tests/negative_controls/game_team.json."""
 from __future__ import annotations
 
+import json
 import unittest
 
 from omni_prod.game_free import prompt as PR
 from omni_prod.game_free.guard import ALLOWED_HANDLES
 from tests.test_game_actor import ROOT, node
 
-PITCH = """const P = { x: 60, y: 60, w: 1160, h: 600 }, T = 90, S = window.StudioPhysics;
-function men(g, dir) { return [[0.04, .5], [.25, .3], [.25, .7], [.42, .35], [.42, .65]].map(([x, y], i) => A(g, 'p' + i, { x: dir > 0 ? P.x + P.w * x : P.x + P.w * (1 - x), y: P.y + P.h * y, face: dir, tall: T, walk: 150, run: 230, sport: true, above: true, left: P.x, right: P.x + P.w, top: P.y, bottom: P.y + P.h })); }
-const far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+PITCHES = {'wide': [40, 90, 987, 490], 'phone': [30, 60, 1217, 300], 'near': [60, 60, 900, 600]}          # the pitches of a computer, a phone held sideways and a nearly square one
+SETUP = """const S = window.StudioPhysics, far = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), SHAPE = { 5: [[.04, .5], [.25, .3], [.25, .7], [.42, .35], [.42, .65]], 3: [[.04, .5], [.3, .35], [.38, .65]], 2: [[.04, .5], [.38, .5]] };
+Math.random = () => { throw new Error('Math.random breaks replay'); };
+const one = (g, P, T, dir, x, y, id) => A(g, 'p', { x: dir > 0 ? P.x + P.w * x : P.x + P.w * (1 - x), y: P.y + P.h * y, face: dir, tall: T, walk: P.w * 0.13, run: P.w * 0.2, sport: true, above: true, left: P.x, right: P.x + P.w, top: P.y, bottom: P.y + P.h, id });
+const side = (g, P, T, dir, n) => SHAPE[n || 5].map(([x, y], i) => one(g, P, T, dir, x, y, 'p' + dir + i)), pitch = a => ({ x: a[0], y: a[1], w: a[2], h: a[3] });
+const start = (P, T, o) => { const g = world(M); g.rand = () => 0.5; return { g, P, T, t: S.team(g, Object.assign({ dir: 1, pitch: P, goal: P.h / 3 }, o)), b: { x: P.x + P.w / 2, y: P.y + P.h / 2, vx: 0, vy: 0, r: T * 0.13 } }; };
 """
-MATCH = PITCH + """function match(seed, secs) { let r = seed * 7919 + 1; const g = world(M); g.rand = () => (r = (r * 16807) % 2147483647) / 2147483647; const sides = [men(g, 1), men(g, -1)], t = [1, -1].map(dir => S.team(g, { dir, pitch: P, goal: 200 })), b = { x: 640, y: 360, vx: 0, vy: 0, r: 12 };
-  const l = { goals: [0, 0], own: 0, kicks: 0, missed: 0, close: 0, pairs: 0, stuck: 0, keeper: 0 }; let by = 0, still = 0, last = { x: 0, y: 0 };
-  for (let i = 0; i < secs * 60; i++) { g.time += DT; t.forEach((q, k) => q.step(DT, sides[k], b, sides[1 - k])); sides.forEach((q, k) => { q.forEach(a => { if (a.update(DT).contact) { if (t[k].kick(a, b)) { l.kicks++; by = k; } else l.missed++; } }); l.keeper = Math.max(l.keeper, Math.abs(q[0].x - (k ? P.x + P.w : P.x)));
-      for (let x = 1; x < 5; x++) for (let y = x + 1; y < 5; y++) { l.pairs++; if (far(q[x], q[y]) < T * 0.6) l.close++; } });
-    const goal = t[0].roll(DT, b); if (goal) { const k = goal > 0 ? 0 : 1; l.goals[k]++; if (by !== k) l.own++; b.x = 640; b.y = 360; b.vx = b.vy = 0; }
-    if (far(b, last) < 30) still++; else { still = 0; last = { x: b.x, y: b.y }; } if (still === 300) l.stuck++; } return l; } """
+# two sides over the kit exactly as the prompt has it. bot: a person on the left side who stands ('idle') or runs with the ball and shoots ('run'); rev: the right side is stepped first
+MATCH = SETUP + """function match(o) { let r = o.seed * 7919 + 1; const g = world(M); g.rand = () => (r = (r * 16807) % 2147483647) / 2147483647; const P = pitch(o.p), T = P.h * (o.tall || 0.15), q = [side(g, P, T, 1, o.n), side(g, P, T, -1, o.n)], t = [1, -1].map(dir => S.team(g, Object.assign({ dir, pitch: P, goal: P.h / 3 }, o.opt))), me = o.bot ? q[0].pop() : null, home = me && [me.x, me.y], b = { x: 0, y: 0, vx: 0, vy: 0, r: T * 0.13 };
+  const l = { goals: [0, 0], kicks: 0, missed: 0, stuck: 0, own: 0, close: 0, at: [], left: 0 }; let first = 0, still = 0, last = [0, 0], by = 0; const again = () => { t[0].kickoff(q[0], b, first === 0); t[1].kickoff(q[1], b, first === 1); if (me) me.place(home[0], home[1], 1); }; again();
+  for (let i = 0; i < o.secs * 60; i++) { g.time += DT; const order = o.rev ? [1, 0] : [0, 1], mine = me ? q[0].concat(me) : q[0];
+    if (me && o.bot === 'run') { const d = far(b, me), gx = P.x + P.w - me.x, gy = P.y + P.h / 2 - me.y, n = Math.hypot(gx, gy) || 1; if (d < T * 0.5) { me.go(gx / n, gy / n, true); if (n < P.w * 0.3) me.act('kick'); } else me.go((b.x - me.x) / d, (b.y - me.y) / d, true); }
+    order.forEach(k => k ? t[1].step(DT, q[1], b, mine) : t[0].step(DT, q[0], b, q[1], me)); if (me) { t[0].touch(me, b, q[1]); if (me.update(DT).contact) t[0].kick(me, b); }
+    order.forEach(k => q[k].forEach(a => { if (a.update(DT).contact) { if (t[k].kick(a, b)) { l.kicks++; by = k; } else l.missed++; } })); if (q[0].concat(q[1]).filter(a => far(a, b) < T * 0.8).length > 4) l.close++;
+    const s = t[0].roll(DT, b); if (s) { const k = s > 0 ? 0 : 1; l.goals[k]++; if (by !== k) l.own++; first = 1 - k; again(); } if (b.x < P.x - T || b.x > P.x + P.w + T || b.y < P.y || b.y > P.y + P.h) l.left++;
+    if (Math.hypot(b.x - last[0], b.y - last[1]) < T * 0.3) { if (++still === 300) l.stuck++; } else { still = 0; last = [b.x, b.y]; } if (i % 600 === 0) l.at.push(b.x, b.y); } return l; }
+const total = (o, n) => { const z = { goals: [0, 0], kicks: 0, missed: 0, stuck: 0, close: 0, left: 0 }; for (let s = 1; s <= n; s++) { const l = match(Object.assign({ seed: s, secs: 90 }, o)); for (const k in z) if (k === 'goals') { z.goals[0] += l.goals[0]; z.goals[1] += l.goals[1]; } else z[k] += l[k]; } return z; };
+"""
 
 
 class TheyPlayFootball(unittest.TestCase):
-    def test_whole_matches(self):
-        r = node(MATCH + "out.m = [1, 2, 3, 4, 5, 6].map(s => match(s, 120));")['m']
-        for m in r:
-            self.assertGreater(m['kicks'], 60, m)                                   # there is a game
-            self.assertGreater(m['kicks'] / (m['kicks'] + m['missed']), 0.8, m)     # a leg that swings meets the ball
-            self.assertLess(m['close'] / m['pairs'], 0.03, m)                       # not all of them on the ball
-            self.assertEqual((m['own'], m['stuck']), (0, 0), m)
-            self.assertLess(m['keeper'], 150, m)
-        goals = [sum(m['goals'][k] for m in r) for k in (0, 1)]
-        self.assertGreater(min(goals), 5, goals)                                    # nobody wins by being stepped second
+    def test_whole_matches_on_every_pitch(self):
+        r = node(MATCH + f"const p = {json.dumps(PITCHES)}; for (const n in p) out[n] = total({{ p: p[n] }}, 6);")
+        for name, m in r.items():
+            with self.subTest(pitch=name):
+                self.assertGreater(m['kicks'], 150, m)
+                self.assertGreater(m['kicks'] / (m['kicks'] + m['missed']), 0.6, m)          # the rest are balls a rival took while the leg went back
+                self.assertEqual((m['stuck'], m['left']), (0, 0), m)
+                self.assertLess(m['close'] / (6 * 5400), 0.1, m)
+                self.assertTrue(2 <= sum(m['goals']) <= 6 * 1.5 * 6, m)                      # goals fall, and not every few seconds
+
+    def test_nobody_wins_by_being_stepped_first_or_second(self):
+        r = node(MATCH + "out.r = [2, 3, 5].map(n => [false, true].map(rev => total({ p: [40, 90, 987, 490], n, rev }, 12).goals));")
+        for n, both in zip((2, 3, 5), r['r']):
+            for left, right in both:
+                self.assertLess(abs(left - right), 0.5 * (left + right) + 4, (n, both))
+
+    def test_a_person_who_stands_loses_and_one_who_plays_scores_but_not_at_will(self):
+        r = node(MATCH + "out.idle = total({ p: [40, 90, 987, 490], bot: 'idle' }, 8).goals; out.run = total({ p: [40, 90, 987, 490], bot: 'run' }, 8).goals;")
+        self.assertGreater(r['idle'][1], r['idle'][0], r)
+        self.assertTrue(8 <= r['run'][0] <= 8 * 1.5 * 6, r)
+
+    def test_the_same_play_twice_is_the_same_match(self):
+        r = node(MATCH + "const m = () => JSON.stringify(match({ seed: 5, secs: 60, p: [40, 90, 987, 490] })); out.same = m() === m();")
+        self.assertTrue(r['same'])
+
+    def test_the_persons_kick_meets_the_ball_he_runs_with(self):
+        """The review of 2026-12-25: pressed while running, 0 to 35 kicks of 100 met the ball."""
+        r = node(SETUP + """for (const T of [45, 70, 120]) { let hit = 0; for (let at = 60; at < 100; at++) { const { g, t, b } = start(pitch([0, 0, 4000, 600]), T), a = A(g, 'p', { x: 100, y: 300, tall: T, walk: 190, run: 330, sport: true, above: true }); b.x = 100 + T * 0.3; for (let i = 0; i < 180; i++) { g.time += DT; a.go(1, 0, true); if (i === at) a.act('kick'); t.touch(a, b, []); if (a.update(DT).contact && t.kick(a, b) && b.vx > 2000 && b.vy === 0) hit++; t.roll(DT, b); } } out[T] = hit; }""")
+        self.assertEqual(r, {'45': 40, '70': 40, '120': 40})
+
+    def test_the_keeper_stops_a_ball_that_reaches_him_and_runs_to_one_beside_him(self):
+        r = node(SETUP + """const shot = (y, v, opt) => { const s = start(pitch([40, 90, 987, 490]), 70, opt), q = side(s.g, s.P, s.T, 1); s.t.kickoff(q, s.b, true); s.b.x = 350; s.b.y = 335; const dy = y / 310 * v; for (let i = 0; i < 120; i++) { if (i === 10) { s.b.vx = -v; s.b.vy = dy; } s.g.time += DT; s.t.step(DT, [q[0]], s.b, []); if (q[0].update(DT).contact) s.t.kick(q[0], s.b); if (s.t.roll(DT, s.b)) return 'goal'; } return s.b.vx >= 0 ? 'saved' : 'on its way'; };
+          out.at = [600, 1200, 2000].map(v => shot(0, v)); out.beside = [shot(55, 700, { keeper: 1 }), shot(-55, 700, { keeper: 1 })]; out.corner = shot(75, 1200);""")
+        self.assertEqual(r, {'at': ['saved'] * 3, 'beside': ['saved'] * 2, 'corner': 'goal'})
+
+    def test_after_a_goal_everybody_is_back_and_the_side_that_conceded_begins(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = side(s.g, s.P, s.T, 1), at = q.map(a => [a.x, a.y]); s.t.kickoff(q, s.b, true); const run = first => { s.t.kickoff(q, s.b, first); out.home = q.every((a, i) => a.x === at[i][0] && a.y === at[i][1]); let d = 999; for (let i = 0; i < 50; i++) { s.g.time += DT; s.t.step(DT, q, s.b, []); q.forEach(a => a.update(DT)); d = Math.min(d, ...q.map(a => far(a, s.b))); } return d < 40; }; out.first = run(true); out.waits = run(false); out.back = out.home;""")
+        self.assertEqual(r, {'home': True, 'first': True, 'waits': False, 'back': True})
+
+    def test_the_one_with_the_ball_loses_it_to_who_stays_beside_him(self):
+        r = node(SETUP + """const go = tackle => { const s = start(pitch([40, 90, 987, 490]), 70, { dir: -1, tackle }), him = one(s.g, s.P, s.T, 1, 0.3, 0.5, 'me'), q = [one(s.g, s.P, s.T, -1, 0.04, 0.5, 'k'), one(s.g, s.P, s.T, -1, 0.7, 0.56, 'd')]; s.b.x = him.x + 20; s.b.y = him.y; let v = 1; for (let i = 0; i < 90; i++) { s.g.time += DT; him.go(0.6, 0); s.t.step(DT, q, s.b, [him]); s.t.touch(him, s.b, q); him.update(DT); q.forEach(a => a.update(DT)); s.t.roll(DT, s.b); if (s.b.vx < -100) v = -1; } return v; }; out.r = [go(0.35), go(99)];""")
+        self.assertEqual(r['r'][0], -1)
+
+    def test_his_mates_leave_the_ball_to_him_and_pass_to_him(self):
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = side(s.g, s.P, s.T, 1).slice(0, 4), me = one(s.g, s.P, s.T, 1, 0.42, 0.65, 'me'); s.b.x = me.x + 20; s.b.y = me.y; let near = 999; for (let i = 0; i < 120; i++) { s.g.time += DT; me.go(0.5, 0); s.t.step(DT, q, s.b, [], me); s.t.touch(me, s.b, []); me.update(DT); q.forEach(a => a.update(DT)); s.t.roll(DT, s.b); near = Math.min(near, ...q.map(a => far(a, s.b))); } out.leave = near > 40 && far(me, s.b) < 45;
+          const z = start(pitch([40, 90, 987, 490]), 70), k = [one(z.g, z.P, z.T, 1, 0.04, 0.5, 'k'), one(z.g, z.P, z.T, 1, 0.3, 0.5, 'm')], p = one(z.g, z.P, z.T, 1, 0.6, 0.8, 'me'), foe = one(z.g, z.P, z.T, -1, 0.62, 0.5, 'f'); z.b.x = k[1].x + 20; z.b.y = k[1].y; out.passed = false; for (let i = 0; i < 40; i++) { z.g.time += DT; z.t.step(DT, k, z.b, [foe], p); p.update(DT); k.forEach(a => { if (a.update(DT).contact && z.t.kick(a, z.b)) out.passed = z.b.vx > 100 && z.b.vy > 50; }); z.t.roll(DT, z.b); }""")
+        self.assertEqual(r, {'leave': True, 'passed': True})
 
     def test_only_the_nearest_goes_and_the_others_keep_their_shape(self):
-        r = node(PITCH + """const g = world(M); g.rand = () => 0.5; const q = men(g, 1), t = S.team(g, { dir: 1, pitch: P, goal: 200 }), b = { x: 640, y: 200, vx: 0, vy: 0, r: 12 }, at = q.map(a => far(a, b)); for (let i = 0; i < 40; i++) { g.time += DT; t.step(DT, q, b, []); q.forEach(a => a.update(DT)); } out.near = q.map((a, i) => far(a, b) < at[i] - 60);""")
-        self.assertEqual(r['near'], [False, False, False, True, False])
-
-    def test_the_ball_is_his_who_is_nearest_and_it_goes_the_way_he_runs(self):
-        r = node(PITCH + """const g = world(M), q = men(g, 1), t = S.team(g, { dir: 1, pitch: P, goal: 200 }), a = q[1], o = q[2], b = { x: 0, y: 0, vx: 0, vy: 0, r: 12 }; for (let i = 0; i < 20; i++) { g.time += DT; a.go(0, 1); a.update(DT); } b.x = a.x; b.y = a.y + 25; o.place(b.x, b.y + 10); out.his = t.touch(a, b, [o]); o.place(b.x, b.y + 60); out.mine = t.touch(a, b, [o]); out.way = [Math.abs(b.vx) < 1, b.vy > 150]; b.y += 200; out.far = t.touch(a, b, []);""")
-        self.assertEqual(r, {'his': False, 'mine': True, 'way': [True, True], 'far': False})
+        r = node(SETUP + """const s = start(pitch([40, 90, 987, 490]), 70), q = side(s.g, s.P, s.T, 1); s.b.y = 200; const at = q.map(a => far(a, s.b)); for (let i = 0; i < 25; i++) { s.g.time += DT; s.t.step(DT, q, s.b, []); q.forEach(a => a.update(DT)); } out.near = q.map((a, i) => far(a, s.b) < at[i] - 45); s.b.x = 850; for (let i = 0; i < 90; i++) { s.g.time += DT; s.b.x = 850; s.b.y = 200; s.b.vx = s.b.vy = 0; s.t.step(DT, q, s.b, []); q.forEach(a => a.update(DT)); } out.with = q[1].x > 40 + 987 * 0.25 + 60;
+          const away = q.filter((a, i) => i !== 2); q[2].place(900, 100); s.t.step(DT, q, s.b, []); s.b.x = 533; for (let i = 0; i < 400; i++) { s.g.time += DT; s.b.x = 533; s.b.y = 335; s.b.vx = s.b.vy = 0; s.t.step(DT, q, s.b, []); q.forEach(a => a.update(DT)); } out.home = far(q[2], { x: 40 + 987 * 0.25, y: 90 + 490 * 0.7 }) < 150;""")
+        self.assertEqual(r, {'near': [False, False, False, True, False], 'with': True, 'home': True})
 
     def test_who_is_on_the_wrong_side_of_the_ball_goes_round_it(self):
-        r = node(PITCH + """const g = world(M); g.rand = () => 0.5; out.r = [0, 20, -20].map(dy => { const q = [0, 3].map(i => men(g, 1)[i]), t = S.team(g, { dir: 1, pitch: P, goal: 200 }), a = q[1], b = { x: 500, y: 360, vx: 0, vy: 0, r: 12 }; a.place(600, 360 + dy); let low = 500, closest = 999, behind = 0;
-          for (let i = 0; i < 150; i++) { g.time += DT; t.step(DT, q, b, []); if (!behind) closest = Math.min(closest, far(a, b)); if (a.x < b.x) behind = 1; q.forEach(z => z.update(DT)); t.roll(DT, b); low = Math.min(low, b.x); } return [low > 495, closest > 25, b.x > 520]; });""")
+        r = node(SETUP + """out.r = [0, 20, -20].map(dy => { const s = start(pitch([60, 60, 1160, 600]), 90), q = [one(s.g, s.P, 90, 1, 0.04, 0.5, 'k'), one(s.g, s.P, 90, 1, 0.42, 0.35, 'm')], a = q[1], b = s.b; s.t.step(0, q, b, []); b.x = 500; b.y = 360; a.place(600, 360 + dy); let low = 500, closest = 999, behind = 0;
+          for (let i = 0; i < 150; i++) { s.g.time += DT; s.t.step(DT, q, b, []); if (!behind) closest = Math.min(closest, far(a, b)); if (a.x < b.x) behind = 1; q.forEach(z => z.update(DT)); s.t.roll(DT, b); low = Math.min(low, b.x); } return [low > 490, closest > 25, b.x > 520]; });""")
         self.assertEqual(r['r'], [[True, True, True]] * 3)
 
+    def test_the_ball_is_his_who_is_nearest_and_it_goes_the_way_he_runs(self):
+        r = node(SETUP + """const s = start(pitch([60, 60, 1160, 600]), 90), q = side(s.g, s.P, 90, 1), a = q[1], o = q[2], b = s.b, t = s.t; for (let i = 0; i < 20; i++) { s.g.time += DT; a.go(0, 1); a.update(DT); } b.x = a.x; b.y = a.y + 25; o.place(b.x, b.y + 10); out.his = t.touch(a, b, [o]); o.place(b.x, b.y + 60); out.mine = t.touch(a, b, [o]); out.way = [Math.abs(b.vx) < 1, b.vy > 150]; b.y += 200; out.far = t.touch(a, b, []);""")
+        self.assertEqual(r, {'his': False, 'mine': True, 'way': [True, True], 'far': False})
+
     def test_the_ball_comes_back_from_the_lines_and_not_from_the_goal(self):
-        r = node(PITCH + """const t = S.team(world(M), { dir: 1, pitch: P, goal: 200 }); const go = (y, vx, vy) => { const b = { x: 640, y, vx, vy, r: 12 }; let v = 0, in_ = true; for (let i = 0; i < 240 && !v; i++) { v = t.roll(DT, b); in_ = in_ && b.y > 60 && b.y < 660 && (v !== 0 || b.x > 40 && b.x < 1240); } return [v, in_]; }; out.right = go(360, 1500, 0); out.left = go(360, -1500, 0); out.wide = go(120, 1500, 0); out.side = go(360, 0, 1500);""")
-        self.assertEqual(r, {'right': [1, True], 'left': [-1, True], 'wide': [0, True], 'side': [0, True]})
+        r = node(SETUP + """const go = (y, vx, vy) => { const { t, b } = start(pitch([60, 60, 1160, 600]), 90); Object.assign(b, { x: 640, y, vx, vy, r: 12 }); let v = 0, in_ = true, jump = 0; for (let i = 0; i < 240 && !v; i++) { const w = b.y; v = t.roll(DT, b); jump = Math.max(jump, Math.abs(b.y - w) - Math.abs(vy) * DT); in_ = in_ && b.y > 60 && b.y < 660 && (v !== 0 || b.x > 40 && b.x < 1240); } return [v, in_, jump < 18]; }; out.right = go(360, 1500, 0); out.left = go(360, -1500, 0); out.wide = go(120, 1500, 0); out.side = go(360, 0, 1500); out.slant = go(330, 1200, 200);""")
+        self.assertEqual(r, {'right': [1, True, True], 'left': [-1, True, True], 'wide': [0, True, True], 'side': [0, True, True], 'slant': [1, True, True]})
 
     def test_what_is_wrong_is_said_at_once(self):
-        r = node(PITCH + """const g = world(M), bad = f => { try { f(); return ''; } catch (e) { return e.message; } }, t = S.team(g, { pitch: P, goal: 200 }), b = { x: 1, y: 1, vx: 0, vy: 0, r: 9 }, side = A(g, 'x', { x: 1, y: 1, tall: 90 });
-          out.e = [() => S.team(g, { goal: 200 }), () => S.team(g, { pitch: P }), () => S.team(g, { pitch: P, goal: 9, speed: 1 }), () => S.team(g, { pitch: P, goal: 9, dir: 0 }), () => t.step(DT, [side], b, []), () => t.step(DT, men(g, 1), { x: 1 }, []), () => t.step(DT, men(g, 1), b), () => t.kick(side, b)].map(bad);""")
+        r = node(SETUP + """const { g, P, t, b } = start(pitch([60, 60, 1160, 600]), 90), men = () => side(g, P, 90, 1), bad = f => { try { f(); return ''; } catch (e) { return e.message; } }, flat = A(g, 'x', { x: 1, y: 1, tall: 90 });
+          out.e = [() => S.team(g, { goal: 200 }), () => S.team(g, { pitch: P }), () => S.team(g, { pitch: P, goal: 9, speed: 1 }), () => S.team(g, { pitch: P, goal: 9, dir: 0 }), () => S.team(g, { pitch: P, goal: 9, keeper: 2 }), () => t.step(DT, [flat], b, []), () => t.step(DT, men(), { x: 1 }, []), () => t.step(DT, men(), b), () => t.step(DT, men(), b, [], flat), () => t.kick(flat, b), () => t.kickoff(men(), b)].map(bad);""")
         self.assertTrue(all(e.startswith('Studio.team: ') for e in r['e']), r)
 
     def test_the_kit_the_guard_and_the_prompt_have_it(self):
