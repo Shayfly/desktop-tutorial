@@ -19,6 +19,7 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json",
     "test_a_cut_value_in_a_list_keeps_the_next_item",
     "test_a_name_at_the_end_of_a_json_string_keeps_the_json",
     "test_a_second_value_on_the_line",
@@ -152,6 +153,7 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json",
     "test_a_name_at_the_end_of_a_json_string_keeps_the_json",
     "test_a_name_inside_a_json_string_keeps_the_json",
     "test_every_way_a_named_value_is_written"
@@ -222,6 +224,7 @@
     "tests/test_redaction_single_layer.py"
    ],
    "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json",
     "test_a_name_at_the_end_of_a_json_string_keeps_the_json",
     "test_every_way_a_named_value_is_written"
    ]
@@ -318,8 +321,8 @@
    "mutations": [
     {
      "file": "omni_prod/secret_redaction.py",
-     "old": "|(?:,\\s{0,8})?[\\w.-]{1,60}=)')",
-     "new": ")')"
+     "old": "){0,3}[\\w.-]{1,60}=|,\\s{0,8}[\\w.-]{1,60}:)')",
+     "new": "){9}[\\w.-]{1,60}=)')"
     }
    ],
    "targets": [
@@ -327,6 +330,23 @@
    ],
    "expect_failed": [
     "test_a_second_value_on_the_line"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a cut NAME=value at the end takes the closing quote of the JSON",
+   "mutations": [
+    {
+     "file": "omni_prod/secret_redaction.py",
+     "old": "(_JSON_GOES_ON + r'(?!\\\\{0,8}[\"\\']$)')",
+     "new": "_JSON_GOES_ON"
+    }
+   ],
+   "targets": [
+    "tests/test_redaction_single_layer.py"
+   ],
+   "expect_failed": [
+    "test_a_cut_assignment_at_the_end_keeps_the_json"
    ]
   }
  ]

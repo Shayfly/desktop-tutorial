@@ -212,9 +212,19 @@ class QuotedNamesAndTheKeyFamily(unittest.TestCase):
                             json.loads(out)
 
     def test_a_second_value_on_the_line(self):
-        for line in ('export SERVICE_KEY="C:\\\\keys\\\\" PASSWD="%s"', "{'SERVICE_KEY': 'C:\\\\keys\\\\', 'password': \"it's %s\"}"):
+        import json
+        first = 'SERVICE_KEY="C:\\\\keys\\\\"'
+        for between in (' ', ' && export ', '; ', ' -e ', '\n', '\nexport '):
+            line = first + between + f'PASSWD="{self.VALUE}"'
+            for text in (line, repr(line), json.dumps(line)):
+                self.assertNotIn(self.VALUE, redact(text), text)
+        for line in ("{'SERVICE_KEY': 'C:\\\\keys\\\\', 'password': \"it's %s\"}", '{service_key: "C:\\\\k\\\\", passwd: "%s"}'):
             for text in (line % self.VALUE, repr(line % self.VALUE)):
                 self.assertNotIn(self.VALUE, redact(text), text)
+
+    def test_a_cut_assignment_at_the_end_keeps_the_json(self):
+        import json
+        self.assertEqual(json.loads(redact(json.dumps("bad SESSION_KEY='" + self.VALUE))), "bad SESSION_KEY='[REDACTED]")
 
     def test_a_cut_value_in_a_list_keeps_the_next_item(self):
         import json

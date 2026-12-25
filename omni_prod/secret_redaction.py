@@ -24,7 +24,8 @@ _KEY_FAMILY = (r'(?:secret|private(?<!(?-i:secrets_private))|signing|encryption|
 # and only a value without one (cut text) ends where the JSON around it goes on. A quote after more escapes than `c` is inside
 # the value, unless a list, an object or another NAME= goes on after it (repr of JSON and JSON of repr differ).
 _GOES_ON = (r'\s{0,8}(?:,\s{0,8}(?:(?P=c)["\']|\\{0,8}(?!(?P=q))["\'])'
-            r'|[}\])]{1,9}(?!(?P=c)(?P=q))(?:[\s,\\"\']|$)|$|(?:,\s{0,8})?[\w.-]{1,60}=)')
+            r'|[}\])]{1,9}(?!(?P=c)(?P=q))(?:[\s,\\"\']|$)|$'
+            r'|(?:(?:[,;]|&&|\\{1,8}[nrt]|-e|--env|export)\s{0,8}){0,3}[\w.-]{1,60}=|,\s{0,8}[\w.-]{1,60}:)')
 _CHARACTER = (r'(?:(?P=c)(?P=c)\\(?:\\(?P=c)(?P=q)(?!' + _GOES_ON + r')|\\|(?P=q))'
               r'|(?!(?P=c)(?P=q)|(?<!\\)(?P=q))[^\r\n])')   # a bare quote of that kind ends the string around a cut value
 _VALUE = r'(?P<value>(?>' + _CHARACTER + r'+)(?=(?P=c)(?P=q))|(?:%s' + _CHARACTER + ')+)'

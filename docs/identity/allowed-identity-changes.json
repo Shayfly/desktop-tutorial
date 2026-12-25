@@ -1456,7 +1456,7 @@
     ],
     "data_changed": [],
     "content": {
-      "omni_prod/secret_redaction.py": "c7ae69a94d04c0ef1533b64fec5a4d91f5277fa5fe9634ec504edfda0aa20d1f"
+      "omni_prod/secret_redaction.py": "cb1ab7a2d541e9524ed2f98fbcbf3e8a360438de538af753f93aab76dad9adc8"
     },
     "reason": "The log redaction layer reads more forms of a named credential. The committed logs and evidence do not change; an ordinary text value under a credential's name can be removed too. The digest does not move.",
     "author": "claude",
