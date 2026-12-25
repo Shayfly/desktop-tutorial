@@ -160,3 +160,10 @@ def test_the_request_to_google_carries_the_size_of_the_setting():
     finally:
         GI.external_spend_enabled = GI_spend
     assert sent == [{'imageSize': '2K', 'aspectRatio': '16:9'}]
+
+
+def test_a_transparent_wide_picture_stays_1k_under_the_2k_setting():
+    provider = GI.GoogleImageProvider.__new__(GI.GoogleImageProvider)
+    provider.env = {'OMNI_GOOGLE_IMAGE_SIZE': '2K'}
+    assert provider._size_for('16:9', None) == '2K'
+    assert provider._size_for('16:9', 'transparent') == '1K'

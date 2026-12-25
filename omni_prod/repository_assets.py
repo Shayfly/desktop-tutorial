@@ -175,23 +175,6 @@ class CarriedImage:
         self.marker, self.path, self.mime = marker, path, mime
         self.envelope = envelope(data, mime)
         self.encoded = self.envelope.split(',', 1)[1]
-        self.small = None            # (path, envelope, its width, the large width): add_small
-
-    def add_small(self, data: bytes, width: int, large_width: int) -> None:
-        """A narrower copy of the same picture for a phone: its own file, offered with srcset on every <img>."""
-        stem, dot, ext = self.path.rpartition('.')
-        self.small = (f'{stem}-small{dot}{ext}', envelope(data, self.mime), width, large_width)
-
-    def _srcset(self, holder: str, quote: str) -> str:
-        path, _, width, large = self.small
-        name = 'srcSet' if PurePosixPath(holder).suffix.lower() in ('.jsx', '.tsx') else 'srcset'
-        return (f' {name}={quote}{path} {width}w, {self.path} {large}w{quote}'
-                f' sizes={quote}(max-width: 72rem) 100vw, 72rem{quote}')
-
-    def _offer(self, holder: str, text: str) -> str:
-        """Adds srcset after the src of each <img> that names this file and has none. Only a quoted src is read."""
-        tag = re.compile(r'(<img\b[^<>]*?\ssrc=(\\?["\'])' + re.escape(self.path) + r'\2)([^<>]*)', re.I)
-        return tag.sub(lambda m: m[0] if 'srcset' in m[0].lower() else m[1] + self._srcset(holder, m[2]) + m[3], text)
 
     def rebind(self, data: bytes) -> None:
         """New bytes for the same file (the page fit, web_rendition.fit_page): the path and the type stay, so every
@@ -218,35 +201,20 @@ class CarriedImage:
         out = {}
         for path, text in repo.items():
             out[path] = rx.sub(self._reference(path), text) if isinstance(text, str) and not is_envelope(text) else text
-            if self.small and isinstance(text, str) and not is_envelope(text):
-                out[path] = self._offer(path, out[path])
         out[self.path] = self.envelope
-        if self.small:
-            out[self.small[0]] = self.small[1]
         return out
 
     def unplace(self, repo: dict) -> dict:
         """The reverse, for what a model reads: path -> marker, and no image file."""
         out = {}
         for path, text in repo.items():
-            if path == self.path or (self.small and path == self.small[0]):
+            if path == self.path:
                 continue
             if isinstance(text, str) and not is_envelope(text):
-                text = self._withdraw(path, text)
                 text = text.replace(self._reference(path), self.marker).replace(self.path, self.marker)
             out[path] = text
         return out
 
-    def _withdraw(self, holder: str, text: str) -> str:
-        if self.small:
-            for quote in ('"', "'", '\\"', "\\'"):
-                text = text.replace(self._srcset(holder, quote), '')
-        return text
-
     def redact_text(self, text: str) -> str:
-        if self.small:
-            text = self._withdraw('page.jsx', self._withdraw('page.html', text))
-            text = text.replace(self.small[1], self.marker)
-            text = strip_fragments(text, self.small[1], self.marker)
         text = text.replace(self.envelope, self.marker)
         return strip_fragments(text, self.encoded, self.marker)

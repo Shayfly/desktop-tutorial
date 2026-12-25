@@ -77,10 +77,6 @@ LOSSLESS_COLOURS = 16_384       # at most this many colours: a lossless WebP is 
 # Over the byte budget: tried in order until one fits (scale of the place side, WebP or JPEG quality); bounded.
 STEPS = ((1.0, 80), (1.0, 70), (0.8, 75), (0.8, 65), (0.64, 70), (0.5, 65), (0.4, 60))
 MAX_PIXELS = 60_000_000         # a decompression bomb is refused, not decoded
-# The phone copy of a generated website picture (srcset): a 390 px screen at 2x draws 764 device px. It is under the 780
-# floor on purpose: the floor holds for the large file. Made only when the large one is wider by a quarter or more.
-PHONE_SIDE = 800
-PHONE_MIN_LARGE = PHONE_SIDE * 5 // 4
 MAX_FLOOR_SIDE = 4096            # the floor never takes a long side past this (WebP ends at 16,383; memory)
 SSIM_MAX_SIDE = MAX_FLOOR_SIDE  # the similarity is measured at the carried size, never above this side
 OUTPUT_MIMES = ('image/webp', 'image/jpeg')
@@ -338,8 +334,7 @@ def _floored(rungs, long: int, floor: int):
 
 
 def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = BUDGET_BYTES,
-              keep_mime: str | None = None, search: bool = True, label: str = 'image', min_short: int = 0,
-              max_side: int = 0) -> dict:
+              keep_mime: str | None = None, search: bool = True, label: str = 'image', min_short: int = 0) -> dict:
     """The page's copy of one image. {'data', 'mime', 'width', 'height', 'sha256', 'changed' (always True: nothing is
     carried as uploaded), 'original_sha256', 'original_bytes', 'original_mime', 'original_size', 'place', 'side',
     'format', 'quality', 'similarity', 'threshold', 'threshold_met', 'max_bytes', 'over_budget', 'step' (None, or
@@ -361,8 +356,6 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     side = max(PLACE_SIDE[place], _floor_side(img.size, min_short))
     if min_short and max(img.size) >= LARGE_WIDE_LONG and max(img.size) >= LARGE_WIDE_RATIO * min(img.size):
         side = _floor_side(img.size, min_short)
-    if max_side:
-        side = min(side, max_side)
     sized, icc_note = _source(img, side)
     tried = _Tried()
     lossy = 'jpeg' if keep_mime == 'image/jpeg' else 'webp'
@@ -438,7 +431,7 @@ def record(r: dict) -> dict:
 
 # ------------------------------------------------------------------ the page
 
-def fit_page(images, *, budget: int, places: dict | None = None, full_budget: int | None = None) -> dict:
+def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
     """Make the renditions of ONE page fit `budget` bytes together, proportionally (a4.PAGE_IMAGE_BUDGET_BYTES).
 
     `images`: the page's bound images (uploaded_assets._MainImage, generated_images.GeneratedImage): each has `marker`,
@@ -461,9 +454,6 @@ def fit_page(images, *, budget: int, places: dict | None = None, full_budget: in
         raise ValueError(f'unknown place(s) {bad}: one of {sorted(PLACE_SIDE)}')
     before = {img.marker: len(img.data) for img in images}
     done = []
-    phones = {img.marker: img.small for img in images if getattr(img, 'small', None)}
-    # With phone copies, `budget` counts what a phone downloads; the large files have `full_budget` (default: budget).
-    full_budget = max(budget, full_budget or budget) if phones else budget
 
     def made_for(img):
         """The place an image was made for; an image this module did not make cannot be made again: said, never
@@ -489,33 +479,13 @@ def fit_page(images, *, budget: int, places: dict | None = None, full_budget: in
         if place is not None and PLACE_SIDE[place] < PLACE_SIDE[made_for(img)]:
             redo(img, place, BUDGET_BYTES, f'made for {made_for(img)}, shown as {place}', True)
     total = sum(len(img.data) for img in images)
-    if total > full_budget:
+    if total > budget:
         for img in images:
-            share = max(1, full_budget * len(img.data) // total)
-            redo(img, made_for(img), share, f'page over {full_budget:,} bytes: its share is {share:,}', False)
-
-    def phone_bytes(img):
-        return len(img.small['data']) if img.marker in phones else len(img.data)
-    on_phone = sum(phone_bytes(img) for img in images)
-    if phones and on_phone > budget:
-        for img in images:
-            share = max(1, budget * phone_bytes(img) // on_phone)
-            why = f'a phone downloads over {budget:,} bytes: its share is {share:,}'
-            if img.marker not in phones:
-                redo(img, made_for(img), share, why, False)
-                continue
-            data, mime = img.source or (img.data, img.mime)
-            r = rendition(data, mime, max_bytes=share, keep_mime=img.mime, search=False, max_side=PHONE_SIDE,
-                          label=f'{img.marker} ({why})')
-            img.refit_small(r)
-            done.append({'marker': img.marker, 'why': why, 'place': 'phone', 'bytes': r['bytes'], 'sha256': r['sha256'],
-                         'size': [r['width'], r['height']], 'quality': r['quality']})
+            share = max(1, budget * len(img.data) // total)
+            redo(img, made_for(img), share, f'page over {budget:,} bytes: its share is {share:,}', False)
     after = sum(len(img.data) for img in images)
     out = {'budget': budget, 'bytes_before': sum(before.values()), 'bytes_after': after, 'fits': after <= budget,
            'images': done}
-    if phones:
-        on_phone = sum(len(img.small['data']) if img.marker in phones else len(img.data) for img in images)
-        out.update(phone_bytes=on_phone, full_budget=full_budget, fits=on_phone <= budget and after <= full_budget)
     _LOG.log(logging.INFO if out['fits'] else logging.WARNING, 'IMAGE_PAGE_FIT budget=%s bytes_before=%s '
              'bytes_after=%s fits=%s remade=%s', budget, out['bytes_before'], after, out['fits'], len(done))
     return out
@@ -530,9 +500,6 @@ def report(engine) -> dict:
         for img in images if isinstance(images, (list, tuple)) else ():
             rec = getattr(img, 'rendition', None)
             if isinstance(rec, dict):
-                small = img.__dict__.get('small')
-                if small:
-                    rec = {**rec, 'phone': record(small)}
                 rows.append({'kind': kind, 'index': img.index, 'file': img.uri, **rec})
     fit = getattr(core, 'image_fit', None)
     return {'threshold': THRESHOLD, 'budget_bytes': BUDGET_BYTES, 'images': rows,

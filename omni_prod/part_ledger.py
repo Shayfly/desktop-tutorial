@@ -103,8 +103,6 @@ COST_TRUTHS = ('ACTUAL', 'ESTIMATE_ONLY')
 
 _PAGE_SUFFIXES = ('.html', '.htm', '.css')
 _IMAGE_PATH = re.compile(r'assets/148ai-(logo|upload|image)(?:-(\d{1,3}))?\.(webp|jpg|jpeg|png)')
-# the phone copy of a generated picture (repository_assets.CarriedImage.add_small)
-_SMALL_PATH = re.compile(r'assets/148ai-image-(\d{1,3})-small\.(webp|jpg)')
 _COLOUR_PROP = re.compile(r'(--[A-Za-z0-9_-]+)\s*:\s*(#[0-9a-fA-F]{3,8}\b|(?:rgba?|hsla?)\([^)]{1,80}\))')
 _DESIGN_LINE = re.compile(r'(?m)^Design: (.+)$')
 _DESCRIPTION = re.compile(r'''requested colour description (?:'([^'\n]*)'|"([^"\n]*)")''')
@@ -277,15 +275,8 @@ def _images(L: _Ledger, brief: _Brief | None) -> None:
     from .uploaded_assets import _BINDING, _IMAGE_BINDING
     L.parts['images']['source'] = ('assets/148ai-*: the logo and photos bound by the approved brief, generated images '
                                    'linked to the asset manifest')
-    files, carried, smalls = {}, {}, {}
+    files, carried = {}, {}
     for path in sorted(L.repo):
-        small = _SMALL_PATH.fullmatch(path)
-        if small:
-            try:
-                smalls[int(small[1])] = (path, hashlib.sha256(decode(path, L.repo[path])).hexdigest())
-            except AssetCarryError as exc:
-                L.unresolve(path, f'not a verified image file: {exc}')
-            continue
         m = _IMAGE_PATH.fullmatch(path)
         if not m:
             if path.startswith('assets/') and is_envelope(L.repo[path]):
@@ -367,13 +358,6 @@ def _images(L: _Ledger, brief: _Brief | None) -> None:
         L.item('images', 'ai_generated', path=path, index=n, sha256=sha, artifact_sha256=art['sha256'], bytes=state,
                requirement_id=str(row.get('requirement_id')), capability_key=IMAGE_CAPABILITY, artifact_key=art['key'])
         L.image_rows[path] = (row, art['of'])
-    for n, (path, sha) in sorted(smalls.items()):
-        large = generated.get(n)
-        if large is None or large[0] not in L.claims:
-            L.unresolve(path, f'a phone copy of generated image {n}, which is not attributed')
-        else:
-            L.claims[path] = 'images'     # said on the large file's own entry: one picture, one model call
-            next(i for i in L.parts['images']['items'] if i.get('path') == large[0])['phone_copy'] = {'path': path, 'sha256': sha}
 
 
 # ---- the route's files ----------------------------------------------------------------------------------------------
