@@ -66,6 +66,40 @@
    ]
   },
   {
+   "id": "PN4",
+   "what": "\"pub\" lends the bar look again (pub/sub is no pub)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"בר קוקטיילים\"]",
+     "new": "\"בר קוקטיילים\", \"pub\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing"
+   ]
+  },
+  {
+   "id": "PN5",
+   "what": "\"כלות\" lends the fashion look again (brides and daughters-in-law are no bridal salon)",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"סלון כלות\", \"bridal\"]",
+     "new": "\"כלות\", \"סלון כלות\", \"bridal\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing"
+   ]
+  },
+  {
    "id": "PN6",
    "what": "a near word beats a construct form that comes first again (the order before the review)",
    "mutations": [
@@ -119,6 +153,62 @@
     "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing",
     "test_counsel_look_counts_before_and_now",
     "test_every_business_of_the_table_takes_the_palette_the_table_says"
+   ]
+  },
+  {
+   "id": "PN9",
+   "what": "couriers lend the movers' look again",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"near\": {\n",
+     "new": "\"near\": {\n  \"moving\": [\"שליחויות\"],\n"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_business_no_family_fits_stays_neutral",
+    "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing",
+    "test_counsel_look_counts_before_and_now",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says"
+   ]
+  },
+  {
+   "id": "PN10",
+   "what": "bare \"דולה\" lends the clinic look again (שדולה is a lobby; דולה also \"draws\")",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"אופטיקאי\", \"ליווי לידה\"",
+     "new": "\"אופטיקאי\", \"דולה\", \"ליווי לידה\""
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing",
+    "test_counsel_look_counts_before_and_now",
+    "test_every_business_of_the_table_takes_the_palette_the_table_says"
+   ]
+  },
+  {
+   "id": "PN11",
+   "what": "\"מזון לחיות\" lends the vets' look again (לחיות is also \"to live\")",
+   "mutations": [
+    {
+     "file": "omni_prod/vertical_palettes.json",
+     "old": "\"מזון לבעלי חיים\"]",
+     "new": "\"מזון לבעלי חיים\", \"מזון לחיות\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_palette_near_families.py"
+   ],
+   "expect_failed": [
+    "test_a_near_word_inside_another_word_or_in_another_sense_lends_nothing"
    ]
   }
  ]

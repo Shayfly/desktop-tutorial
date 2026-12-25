@@ -50,7 +50,7 @@ TABLE = [
     ('סוכן ביטוח', 'accountants', 'accountants'),
     ('יועץ משכנתאות', 'lawyers', 'lawyers'),
     ('יועצת שינה', 'clinics_physio', 'clinics_physio'),
-    ('דולה', 'clinics_physio', 'clinics_physio'),
+    ('דולה', 'lawyers', 'lawyers'),
     ('מדריכת הנקה', 'clinics_physio', 'clinics_physio'),
     ('פסיכולוגית', 'clinics_physio', 'clinics_physio'),
     ('קלינאית תקשורת', 'clinics_physio', 'clinics_physio'),

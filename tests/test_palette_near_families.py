@@ -42,7 +42,7 @@ TABLE = [
     ('סוכן ביטוח', 'accountants', 'accountants', 'accountants'),
     ('יועץ משכנתאות', 'lawyers', 'lawyers', 'lawyers'),
     ('יועצת שינה', 'lawyers', 'lawyers', 'clinics_physio'),
-    ('דולה', 'lawyers', 'lawyers', 'clinics_physio'),
+    ('דולה', 'lawyers', 'lawyers', 'lawyers'),
     ('מדריכת הנקה', 'lawyers', 'lawyers', 'clinics_physio'),
     ('פסיכולוגית', 'clinics_physio', 'clinics_physio', 'clinics_physio'),
     ('קלינאית תקשורת', 'clinics_physio', 'clinics_physio', 'clinics_physio'),
@@ -73,16 +73,20 @@ TABLE = [
 NO_FAMILY = ('סוכנות נסיעות', 'גן ילדים', 'צהרון', 'בית ספר לנהיגה', 'מורה נהיגה', 'חנות צעצועים', 'חנות אופניים', 'חנות טלפונים',
              'מעבדת מחשבים', 'טכנאי מחשבים', 'שמאי רכב', 'מורה פרטי', 'שיעורי פסנתר', 'בית כנסת', 'חנות ספרים', 'שליחויות')
 # the near words this change adds, by family (the review of #1007: none lends the counsel palette, which a business takes with no word at all)
-ADDED = {'alcohol': ('בר יין', 'פאב', 'פאבים', 'בר קוקטיילים', 'wine bar'), 'restaurants': ('פיצרייה', 'פיצריות'),
+ADDED = {'alcohol': ('בר יין', 'פאב', 'פאבים', 'בר קוקטיילים'), 'restaurants': ('פיצרייה', 'פיצריות'),
          'cafes': ('גלידרייה', 'גלידריות'),
-         'clinics_physio': ('חנות אופטיקה', 'אופטיקאי', 'דולה', 'יועצת הנקה', 'מדריכת הנקה', 'יועצת שינה'),
-         'vets': ('חנות חיות', 'מזון לחיות'), 'renovation': ('מכבסה', 'ניקוי יבש'), 'fashion': ('סלון כלות', 'bridal'),
+         'clinics_physio': ('חנות אופטיקה', 'אופטיקאי', 'ליווי לידה', 'מלווה לידה', 'מלוות לידה', 'יועצת הנקה', 'מדריכת הנקה', 'יועצת שינה'),
+         'vets': ('חנות חיות', 'מזון לבעלי חיים'), 'renovation': ('מכבסה', 'ניקוי יבש'), 'fashion': ('סלון כלות', 'bridal'),
          'furniture_interior': ('משתלה', 'משתלות', 'עציצים')}
 # briefs that only mention a near word's letters or a sense of it that is no business of its family: none may lend that family
 NOT_THE_FAMILY = (('בלוג על שברים בעצמות', 'alcohol'), ('אתר לחברים של הקהילה', 'alcohol'), ('אולם לבר מצווה', 'alcohol'),
                   ('מערכת pub sub לשרתים', 'alcohol'), ('קורס אופטיקה לסטודנטים לפיזיקה', 'clinics_physio'),
                   ('אתר לחברת שליחויות', 'moving'), ('בלוג על כלות וחמות', 'fashion'), ('יועץ משכנתאות עצמאי', 'accountants'),
-                  ('אתר על ציפורים בחנות חיה', 'vets'))
+                  ('אתר על ציפורים בחנות חיה', 'vets'),
+                  # the review of #1007 (the coordinator's ברים check over every new word): ש+דולה is a lobby, דולה also "draws"; לחיות is also "to live"
+                  ('אתר לשדולה הירוקה בכנסת', 'clinics_physio'), ('השדולה למען הגולן', 'clinics_physio'),
+                  ('האפליקציה דולה נתונים מהמאגר', 'clinics_physio'), ('בוט שדולה מידע ממאגרים ציבוריים', 'clinics_physio'),
+                  ('חנות טבע: מזון לחיות בריא ומאוזן', 'vets'), ('בלוג על מזון לחיות חיים ארוכים', 'vets'))
 # (brief, palette_category): the first in the brief decides, a near word or a construct form; at the same place the longer wins
 FIRST_DECIDES = (('אתר למסעדת דגים ובר יין', 'restaurants'), ('אתר לבר יין ומסעדת דגים', 'alcohol'),
                  ('אתר למספרת כלות', 'hair_salons'), ('אתר למספרת כלבים', 'vets'), ('אתר לפיצרייה ומסעדת דגים', 'restaurants'))
@@ -108,7 +112,7 @@ class TheNearFamilies(unittest.TestCase):
     def test_the_common_ones_that_took_the_lawyers_look_have_their_family_now(self):
         for business, family in (('פיצרייה', 'restaurants'), ('גלידרייה', 'cafes'), ('בר יין', 'alcohol'), ('פאב', 'alcohol'),
                                  ('סלון כלות', 'fashion'), ('משתלה', 'furniture_interior'), ('חנות חיות', 'vets'), ('חנות אופטיקה', 'clinics_physio'),
-                                 ('דולה', 'clinics_physio'), ('מדריכת הנקה', 'clinics_physio'), ('יועצת שינה', 'clinics_physio'),
+                                 ('מלווה לידה', 'clinics_physio'), ('מדריכת הנקה', 'clinics_physio'), ('יועצת שינה', 'clinics_physio'),
                                  ('מכבסה', 'renovation')):
             with self.subTest(business):
                 self.assertEqual(VP.identify(brief(business))['palette_category'], family)
@@ -147,8 +151,8 @@ class TheNearFamilies(unittest.TestCase):
         counsel = palette(VP.NO_SIGNAL)
         self.assertEqual(sum(1 for r in TABLE if r[1] == VP.NO_SIGNAL), 35)
         self.assertEqual(sum(1 for r in TABLE if palette(r[1]) == counsel), 36)
-        self.assertEqual(sum(1 for b, *_ in TABLE if VP.identify(brief(b))['palette_category'] == VP.NO_SIGNAL), 19)
-        self.assertEqual(sum(1 for b, *_ in TABLE if palette(VP.identify(brief(b))['palette_category']) == counsel), 20)
+        self.assertEqual(sum(1 for b, *_ in TABLE if VP.identify(brief(b))['palette_category'] == VP.NO_SIGNAL), 20)
+        self.assertEqual(sum(1 for b, *_ in TABLE if palette(VP.identify(brief(b))['palette_category']) == counsel), 21)
 
 
 if __name__ == '__main__':
