@@ -139,6 +139,8 @@ class LivePreviewNetwork(unittest.TestCase):
         self.assertFalse(preview_network.probe(attacker, 'tcp', preview_network.addresses(victim)[0], 8000)[0])
 
     def test_a_kernel_that_skips_the_firewall_between_containers_starts_nothing(self):
+        with switch('on'):
+            self.preview('first')                              # Docker loads the switch with the first isolated network
         self.addCleanup(preview_network.BRIDGE_SWITCH.write_text, '1')
         preview_network.BRIDGE_SWITCH.write_text('0')
         with switch('on'), self.assertRaisesRegex(preview_network.IsolationUnavailable, 'does not meet the firewall'):
