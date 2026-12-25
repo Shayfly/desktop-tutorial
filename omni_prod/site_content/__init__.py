@@ -657,7 +657,7 @@ def review_crew(engine, result, *, resumed_stage: str | None = None):
     """The worker's call after engine.build (worker_tasks): the crew's reviewer on the code builder looks at the passed
     product and may return it to the developer (crew_review.run). The same result object back when the reviewer is not
     installed on this build; otherwise the result, replaced only by a revision that passed every gate again."""
-    if getattr(getattr(engine, 'core', engine), 'site_tablet', None) is not None:
+    if 'site_tablet' in vars(getattr(engine, 'core', engine)):       # set on the instance by install, never a double's auto attribute
         from .tablet_returns import after_the_reviewer          # OMNI_SITE_TABLET: the reviewer, then the look at tablet size
         return after_the_reviewer(engine, result, resumed_stage=resumed_stage)
     from .crew_review import run
@@ -690,7 +690,7 @@ def report(engine) -> dict | None:
     if not isinstance(route, Route):
         return None
     out = route.to_dict()
-    if getattr(core, 'site_tablet', None) is not None:
+    if 'site_tablet' in vars(core):
         from .tablet_returns import report as tablet_report
         out['tablet'] = tablet_report(core)
     if route.route != ROUTE:
