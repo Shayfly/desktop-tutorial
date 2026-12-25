@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "61b528795621e6f669666e5e6cd0e3db5bcaccc04bf84f3f3001382438e27be9",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. 993: PR #993: the worker's no-id line no longer calls site_art_enabled before no_build_id (it raised on a mistyped flag for an owner's build with no id, which went on before the guard); no_build_id checks the account first and then the flag. S140 restores the old line and fails; S145 and S149 guard the account check. || claude/e03-skills-truth: the import and the call are renamed to registered_skills(); same value",
+ "pr": "bundle-2026-12-25-2",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code; waits for the owner"
+}
