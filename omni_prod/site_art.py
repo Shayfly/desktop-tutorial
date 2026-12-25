@@ -514,10 +514,16 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
         floor = 0 if place == 'icon' else MIN_SHORT_SIDE
         r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=floor)
         if floor and (r['over_budget'] or max(r['width'], r['height']) > MAX_ART_SIDE):
-            # check_image's bounds stand: a picture that cannot keep the floor inside them is made smaller, and it is said
-            _LOG.warning('SITE_ART_UNDER_MIN_SHORT role=%s bytes=%s size=%sx%s: made again without the %s px floor',
-                         role, r['bytes'], r['width'], r['height'], floor)
-            r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}')
+            # check_image's bounds stand: the floor comes down only as far as they force it, and it is said
+            w, h = r['original_size']
+            top = min(floor, MAX_ART_SIDE * min(w, h) // max(w, h))
+            for lower in (top, top * 9 // 10, top * 3 // 4, top * 5 // 8, 0):
+                r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=lower)
+                if not r['over_budget']:
+                    break
+            if min(r['width'], r['height']) < min(floor, w, h):
+                _LOG.warning('SITE_ART_UNDER_MIN_SHORT role=%s size=%sx%s: the %s px floor does not fit the picture bounds',
+                             role, r['width'], r['height'], floor)
     except (RenditionError, ValueError, OSError) as exc:
         raise SiteArtError(f'{role} is not an image that can be used: {type(exc).__name__}') from exc
     if r.get('over_budget'):

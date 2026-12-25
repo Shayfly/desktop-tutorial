@@ -88,3 +88,12 @@ def test_a_collected_picture_has_the_floor_and_a_logo_does_not(purpose, source, 
     (img,) = G.collect(plan=plan(purpose), evidence=evidence(hashlib.sha256(data).hexdigest()),
                        store=SimpleNamespace(get_bytes=lambda k: data), prompt='x')
     assert (img.width, img.height) == want
+
+
+def test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces():
+    assert SA.checked(png((2400, 900)), 'image/png', role='hero', place='hero')[2:] == (2048, 768)
+
+
+def test_the_floor_has_a_top_and_the_quality_is_measured_at_that_size():
+    assert shape((12000, 700), 'hero', min_short=W.MIN_SHORT_SIDE)[1] == (4096, 239)
+    assert W.SSIM_MAX_SIDE >= W.MAX_FLOOR_SIDE

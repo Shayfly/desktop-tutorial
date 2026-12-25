@@ -74,7 +74,8 @@ LOSSLESS_COLOURS = 16_384       # at most this many colours: a lossless WebP is 
 # Over the byte budget: tried in order until one fits (scale of the place side, WebP or JPEG quality); bounded.
 STEPS = ((1.0, 80), (1.0, 70), (0.8, 75), (0.8, 65), (0.64, 70), (0.5, 65), (0.4, 60))
 MAX_PIXELS = 60_000_000         # a decompression bomb is refused, not decoded
-SSIM_MAX_SIDE = MAX_SIDE        # the similarity is measured at the carried size, never above this side
+MAX_FLOOR_SIDE = 4096            # the floor never takes a long side past this (WebP ends at 16,383; memory)
+SSIM_MAX_SIDE = MAX_FLOOR_SIDE  # the similarity is measured at the carried size, never above this side
 OUTPUT_MIMES = ('image/webp', 'image/jpeg')
 _FORMAT_MIME = {'JPEG': 'image/jpeg', 'MPO': 'image/jpeg', 'PNG': 'image/png', 'WEBP': 'image/webp',
                 'GIF': 'image/gif'}
@@ -318,7 +319,7 @@ def _search(img, fmt: str, tried: _Tried):
 def _floor_side(size, min_short: int) -> int:
     """The smallest long side at which the short side is still min(min_short, the short side now); 0: no floor."""
     long, short = max(size), min(size)
-    return math.ceil(long * min(short, min_short) / short) if min_short else 0
+    return min(MAX_FLOOR_SIDE, math.ceil(long * min(short, min_short) / short)) if min_short else 0
 
 
 def _floored(rungs, long: int, floor: int):

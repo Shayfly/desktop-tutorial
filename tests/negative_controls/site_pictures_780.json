@@ -23,6 +23,8 @@
    "expect_failed": [
     "test_a_collected_picture_has_the_floor_and_a_logo_does_not[hero/brand visual-source2-want2]",
     "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
+    "test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces",
+    "test_the_floor_has_a_top_and_the_quality_is_measured_at_that_size",
     "test_the_short_side_is_kept[source0-products-want0]",
     "test_the_short_side_is_kept[source1-story-want1]",
     "test_the_short_side_is_kept[source2-products-want2]",
@@ -97,7 +99,42 @@
    ],
    "expect_failed": [
     "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
+    "test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces",
     "test_site_art_still_holds_its_byte_bound"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a picture over the side bound goes through to check_image and is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": " or max(r['width'], r['height']) > MAX_ART_SIDE):\n",
+     "new": "):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the floor has no top: a very wide picture is carried at any width",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    return min(MAX_FLOOR_SIDE, math.ceil(",
+     "new": "    return max(0, math.ceil("
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_floor_has_a_top_and_the_quality_is_measured_at_that_size"
    ]
   }
  ]
