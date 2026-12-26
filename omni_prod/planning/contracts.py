@@ -24,6 +24,7 @@ class StageContract:
     check: str                  # what decides that the task is done
     verifier: str               # the agent that answers for the check (platform code decides it); linked only once it ran
     model_task: str | None = None
+    optional: bool = False      # a member of the team only for the products that need it (planning/team.py)
 
 
 CONTRACTS: dict[str, StageContract] = {
@@ -59,6 +60,13 @@ CONTRACTS: dict[str, StageContract] = {
                              'the version was committed', 'quality_gate_agent'),
     'cost': StageContract('cost_economics_agent', 'platform', ('repository',), 'settlement',
                           'the settlement has a known cost basis', 'quality_gate_agent'),
+    'rtl': StageContract('localization_rtl_agent', 'platform', ('running_preview',), 'rtl_result', 'rtl_verification',
+                         'quality_gate_agent', optional=True),
+    'app_states': StageContract('ux_ui_design_agent', 'platform', ('running_preview',), 'app_states_result',
+                                'loading, empty and error states of every data screen (APP_STATES)', 'quality_gate_agent',
+                                optional=True),
+    'data': StageContract('database_agent', 'platform', ('acceptance_results',), 'data_result',
+                          'the acceptance steps that create and read records passed', 'quality_gate_agent', optional=True),
 }
 
 
@@ -92,7 +100,7 @@ def plan_problems(graph: ExecutionGraph) -> list[str]:
             VerificationEngine.check(t.responsible_agent, contract.verifier)
         except RuntimeViolation as exc:
             out.append(f'{t.task_id}: {exc}')
-    out += [f'the plan has no task for stage {s!r}' for s in CONTRACTS if s not in seen]
+    out += [f'the plan has no task for stage {s!r}' for s, c in CONTRACTS.items() if s not in seen and not c.optional]
     try:
         graph.layers()
     except GraphInvalid:

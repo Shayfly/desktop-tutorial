@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/build_timing_report.py",
+ "deleted_sha256": "fb9e936a6ce290e5aafbd979780117021161a5580cf06d03388784dd55116baf",
+ "reason": "The report's own tuple of stage names is replaced by the one list in omni_prod/build_stages.py, which holds the same names in the same order plus the new stages.",
+ "pr": "claude/e05-build-stages",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}

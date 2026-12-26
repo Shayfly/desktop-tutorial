@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/media_pipeline.py",
+ "deleted_sha256": "57d735fbdd787692e44b1bf270d30738df310eb8f3b5fe7c522c33b6a5012216",
+ "reason": "The creative records moved from assets/ to docs/creative/: only the paths changed (the part ledger also keeps reading the old ones).",
+ "pr": "creative records outside assets",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: awaiting the owner"
+}

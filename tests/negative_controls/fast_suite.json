@@ -44,7 +44,7 @@
    "mutations": [
     {
      "file": "tests/fast_suite.txt",
-     "old": "since this date (891 here)",
+     "old": "since this date (992 here)",
      "new": "since this date (1 here)"
     }
    ],

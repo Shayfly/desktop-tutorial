@@ -133,6 +133,17 @@ class TheEnginePlaysTheMotionOfTheState(unittest.TestCase):
         a, b = self.walk[0], self.tilt[0]
         self.assertEqual(sorted(k for k in a if k >= 1), sorted(k for k in b if k >= 1))
 
+    def test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video(self):
+        """The owner 2026-12-23: it plays when the game says "idle", when the game says nothing and the character does not move, and for a state with no video of its own."""
+        for kind in ('enemy', 'boss', 'npc'):
+            art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': kind}, 'video_on': True, 'motions': {'hero': {'idle': entry('idle', 4, True)}}}
+            files = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip(WALK)}
+            for code in (game('idle'), game('idle').replace("g.poseRole('hero', 'idle', g.time)", "'hero'"), game('jump')):
+                seen, stats, errors = run(page(code, art=art), files, [IDLE] + WALK)
+                self.assertEqual(errors, [], (kind, errors))
+                self.assertGreaterEqual(len([k for k in seen if k >= 1]), 3, (kind, seen))
+                self.assertEqual(seen.get(0, 0), 0, (kind, seen))
+
 
 _BOX = """() => { const cv = document.getElementById('game'), x = cv.getContext('2d'), w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0;
   for (let i = 0; i < d.length; i += 4) { if (d[i] > 40 || d[i + 1] > 40 || d[i + 2] > 40) { const px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; } }
@@ -333,6 +344,15 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
         one, two = ([s['hash'] for s in stepped([['action']] + [[]] * 40)] for _ in range(2))
         self.assertEqual(one, two)
 
+    def test_a_duel_of_the_parts_together_on_the_real_kit(self):
+        """Studio.actor, its hits and Studio.foes in one game: the player stands and strikes when the opponent is there; the opponent comes, strikes and steps back. Blows of both land, and the same presses are the same fight."""
+        script = [['action'] if i % 45 == 0 else [] for i in range(900)]
+        one, two = (stepped(script, DUEL) for _ in range(2))
+        ours, theirs = one[-1]['score'] % 100, one[-1]['score'] // 100
+        self.assertGreaterEqual(theirs, 2, 'the opponent never reached the player')
+        self.assertGreaterEqual(ours, 1, 'the player never reached the opponent')
+        self.assertEqual([s['hash'] for s in one], [s['hash'] for s in two])
+
 
 WINDUP, CONTACT, AFTER = (0, 0, 255), (0, 255, 0), (255, 255, 255)
 ACTOR_FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip([IDLE] * 2), 'assets/148ai-motion-hero-walk.webp': strip(WALK),
@@ -344,6 +364,12 @@ ACTOR_GAME = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press spac
               "init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); g.track(g.state.p); }, "
               "update: function (g, dt, input) { var p = g.state.p; p.go(input.x); if (input.pressed('action')) p.act('punch'); if (p.update(dt).contact === 'punch') g.addScore(1); }, "
               "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
+# the score says who was reached: 1 for each blow of the player, 100 for each of the opponent
+DUEL = ACTOR_GAME.replace("{ x: g.W * 0.3, y: g.H * 0.8 }); g.track(g.state.p);", "{ x: g.W * 0.3, y: g.H * 0.8, tall: g.H * 0.3 }); g.track(g.state.p); g.state.foes = [Studio.actor(g, 'hero', { x: g.W * 0.8, y: g.H * 0.8, face: -1, tall: g.H * 0.3, id: 'foe' })]; "
+                          "g.state.gang = Studio.foes(g, { guard: 0 });").replace("if (p.update(dt).contact === 'punch') g.addScore(1);", "g.state.gang.step(dt, g.state.foes, p); "
+                          "if (p.update(dt).contact && p.hits(g.state.foes[0]) && g.state.foes[0].hurt({ dir: p.face })) g.addScore(1); "
+                          "g.state.foes.forEach(function (f) { if (f.update(dt).contact && f.hits(p) && p.hurt({ dir: f.face, push: 0, stun: 0.2 })) g.addScore(100); });").replace(
+                          "g.state.p.draw(c, g.H * 0.3, { shadow: false });", "g.state.foes.concat(g.state.p).forEach(function (a) { a.draw(c, g.H * 0.3, { shadow: false }); });")
 # the kit stepped one step at a time: per step the score, the actor's x, and the colour that fills the figure
 _STEPS = """([script, colors]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = []; S.freeze(true); S.start(); S.run(30, []);
   for (const keys of script) { S.run(1, keys.map(k => [0, k, true])); const d = x.getImageData(0, 0, cv.width, cv.height).data, n = colors.map(() => 0);
@@ -352,9 +378,9 @@ _STEPS = """([script, colors]) => { const S = window.__studio, cv = document.get
   S.freeze(false); return out; }"""
 
 
-def stepped(script):
+def stepped(script, game=ACTOR_GAME):
     colors = [IDLE, *WALK, WINDUP, CONTACT, AFTER]
-    return run(page(ACTOR_GAME, art=ACTOR_ART), ACTOR_FILES, colors, js=f'(colors) => ({_STEPS})([{script!r}, colors])')
+    return run(page(game, art=ACTOR_ART), ACTOR_FILES, colors, js=f'(colors) => ({_STEPS})([{script!r}, colors])')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

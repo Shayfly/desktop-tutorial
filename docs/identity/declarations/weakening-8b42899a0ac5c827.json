@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_m4_acceptance.py",
+ "line_sha256": "febe772a5f37d10a40e843c8f9f89fc85ffed0491082a7ec503f474ae373a3ea",
+ "count": 1,
+ "reason": "This half does not run on a machine without three libraries (fastapi, psycopg, boto3), because there the first half already runs everything that can run there; in CI the libraries are always there, and if one is ever missing in CI this half fails instead of skipping",
+ "pr": "e16-acceptance-w-two-parts",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

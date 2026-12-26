@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_actor.py",
+ "deleted_sha256": "8f560455d67956a9165b5e7e875276d68ff38a83b167b4ca1cba3f0773180b3f",
+ "reason": "The list of the actor's functions written again with the new functions in it; the check is the same.",
+ "pr": "#975",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

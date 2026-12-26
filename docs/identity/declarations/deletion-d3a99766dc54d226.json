@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_neon_schema_only_prune.py",
+ "deleted_sha256": "aeedb5dfa70709cba24a6c7a5801902d95f7e78b6edf00c0432c20af4d47fb39",
+ "reason": "the test follows the renamed workflow step; no assertion removed",
+ "pr": "neon-prune-deletes",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

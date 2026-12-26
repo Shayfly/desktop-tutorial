@@ -101,6 +101,10 @@ class MemoryConversationStore:
         return next((m for m in self.messages if m['project_id'] == project_id and m['request_key'] == request_key
                      and m['role'] == 'assistant'), None)
 
+    def turn_roles(self, project_id, request_key) -> set[str]:
+        """Which messages of one turn are stored ('customer', 'assistant'): conversation/progress.py."""
+        return {m['role'] for m in self.messages if m['project_id'] == project_id and m['request_key'] == request_key}
+
     def conversation_cost(self, project_id) -> Decimal:
         return sum((Decimal(m['cost_usd']) for m in self.messages if m['project_id'] == project_id
                     and m['cost_usd'] is not None), Decimal('0'))
@@ -191,6 +195,12 @@ class PostgresConversationStore:
             r = conn.execute(f"SELECT {self._MSG} FROM intake_messages WHERE project_id = %s AND request_key = %s AND role = 'assistant'",
                              (project_id, request_key)).fetchone()
         return self._row(r) if r else None
+
+    def turn_roles(self, project_id, request_key) -> set[str]:
+        with self.pool.connection() as conn:
+            rows = conn.execute('SELECT role FROM intake_messages WHERE project_id = %s AND request_key = %s',
+                                (project_id, request_key)).fetchall()
+        return {r[0] for r in rows}
 
     def conversation_cost(self, project_id) -> Decimal:
         with self.pool.connection() as conn:

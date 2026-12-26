@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/vendor/manifest.json",
+ "deleted_sha256": "5386a4b8a25a3191c294b6a70a059a5d768f77a58c470834ab9694712b85dc60",
+ "reason": "PR #1002 (motion.js first menu click): motion.js's sha256 and bytes follow the edited file (open_resources.check() refuses a vendored file that differs from the manifest).",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

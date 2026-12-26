@@ -32,7 +32,8 @@ def sheet():
     return SimpleNamespace(images={}, price=lambda ref: {'span': '50 NIS'} if ref == '@price:1' else None)
 
 
-def run(*, t=None, store=None, journal=None, env=REAL, doc=DOC, eng=None, build='b1', story_open=True, prompt=PROMPT, translate=lambda s: s):
+def run(*, t=None, store=None, journal=None, env=REAL, doc=DOC, eng=None, build='b1', story_open=True, prompt=PROMPT, translate=lambda s: s,
+        dishes_first=None):
     """The first pass (install) and then the second (the document is written: the hook of the content engine)."""
     t = t or Transport()
     store = store or MemoryArtifactStore()
@@ -43,7 +44,7 @@ def run(*, t=None, store=None, journal=None, env=REAL, doc=DOC, eng=None, build=
     sh = sheet()
     hook = getattr(eng.core, 'site_item_art', None)
     if hook is not None:
-        hook(doc, sh)
+        hook(doc, sh, **({} if dishes_first is None else {'dishes_first': dishes_first}))     # the content engine's word on a food business
     return SimpleNamespace(t=t, store=store, journal=journal, eng=eng, sheet=sh, out=out, rep=eng.core.site_art, hook=hook)
 
 
@@ -926,3 +927,64 @@ def test_a_dish_named_by_its_form_but_made_of_fish_or_plants_is_still_forbidden_
         assert 'meat' not in SA.item_exclusions(general, title), title
     assert 'poultry' not in SA.item_exclusions(general, 'שווארמה עוף') and 'poultry' not in SA.item_exclusions(general, 'שניצל')
 
+def test_without_dishes_at_most_twenty_four_services_are_drawn_and_the_rest_is_said():
+    # 2026-12-25: with the dishes first (a food business) a menu of 14 dishes leaves 22 of the pool to the services and the 24-service ceiling does not
+    # bind there; a site with no menu is where it binds, in either order: 30 services, 24 drawn (the pool holds 36)
+    r = run(doc=with_menu([f'Service {n}' for n in range(1, 31)], [], steps=()))
+    assert sorted(p for p in r.sheet.images if p.startswith('service')) == sorted(f'service{n}' for n in range(1, 25))
+    assert len(r.t.bodies) == 4 + 24
+    assert r.rep['items_summary']['not_drawn'] == []                                         # the six past the ceiling are not items of the pass at all
+    assert [p for _k, p, _t in SA.item_list(with_menu([f'Service {n}' for n in range(1, 31)], [], steps=()))] == [f'service{n}' for n in range(1, 25)]
+
+
+def test_more_dishes_than_pictures_each_drawn_dish_shows_its_own_and_the_rest_keep_a_plain_row():
+    # 2026-12-25 (the orchestrator, relaying the owner's restaurant ask): dishes first in the same pool and caps; a dish past the pool has no picture,
+    # and a picture is never another dish's (each drawn dish's alt is its own name).
+    dishes = [f'Dish {n}' for n in range(1, 41)]
+    r = run(doc=with_menu([], dishes, steps=()), dishes_first=True)
+    assert len(r.t.bodies) == 40                                                              # the same cap: 4 first-pass pictures + 36 dishes
+    drawn = {p: v for p, v in r.sheet.images.items() if p.startswith('dish')}
+    assert sorted(drawn, key=lambda p: int(p.split('_')[1])) == [f'dish1_{n}' for n in range(1, 37)]
+    assert all(v['alt'] == f'Dish {int(p.split("_")[1])}' for p, v in drawn.items())
+    assert len({v['src'] for v in drawn.values()}) == 36                                       # 36 different pictures, one per dish
+    assert [p for p in r.rep['items_summary']['not_drawn']] == [f'dish1_{n}' for n in range(37, 41)]
+
+
+# ---- dishes first, for a food business (2026-12-25: the orchestrator relaying the owner; the route's palette category, FOOD_CATEGORIES) ----------
+def test_item_list_with_dishes_first_takes_the_dishes_then_the_services_then_the_steps():
+    big = {'sections': {'services': {'items': [{'title': f's{n}'} for n in range(30)]},
+                        'pricelist': {'groups': [{'items': [{'name': 'x'}, {'name': ' '}]}, {'items': [{'name': 'y'}]}]},
+                        'process': {'steps': [{'title': 'a'}]}}}
+    got = SA.item_list(big, dishes_first=True)
+    assert [(k, p) for k, p, _t in got][:2] == [('service', 'dish1_1'), ('service', 'dish2_1')]   # the dishes first, in the customer's order
+    assert [p for _k, p, _t in got][2:26] == [f'service{n}' for n in range(1, 25)]           # then up to 24 services
+    assert [(k, p) for k, p, _t in got][26:] == [('step', 'step1')]                           # then the steps
+    assert SA.item_list(big) == SA.item_list(big, dishes_first=False) == SA.item_list(big, dishes_first='yes')   # only True turns it on
+
+
+def test_a_food_business_draws_every_dish_then_the_services_the_pool_still_holds():
+    services = [f'Service {n}' for n in range(1, 31)]
+    dishes = [f'Dish {n}' for n in range(1, 15)]
+    r = run(doc=with_menu(services, dishes), dishes_first=True)
+    drawn = sorted(r.sheet.images)
+    assert [p for p in drawn if p.startswith('dish')] == sorted(f'dish1_{n}' for n in range(1, 15))      # every dish first
+    assert [p for p in drawn if p.startswith('service')] == sorted(f'service{n}' for n in range(1, 23))   # then the services the pool still holds: 36 - 14
+    assert len(r.t.bodies) == 40                                                              # the same cap: 4 first-pass pictures + 36
+    summary = r.rep['items_summary']
+    assert 'step1' in summary['not_drawn'] and 'service23' in summary['not_drawn'] and 'dish1_1' not in summary['not_drawn']
+
+
+def test_a_dish_named_like_a_service_is_placed_dish_first_in_a_food_business_and_asked_once():
+    r = run(doc=with_menu(['Grilled sea bass', 'Fish soup'], ['Grilled sea bass', 'Tuna steak'], steps=()), dishes_first=True)
+    assert len(r.t.bodies) == 4 + 3
+    assert r.sheet.images['service1']['src'] == r.sheet.images['dish1_1']['src']
+    assert [i for i in r.rep['images'] if i.get('places')][0]['places'] == ['dish1_1', 'service1']
+
+
+def test_the_content_engines_last_word_holds_for_a_repair_round():
+    r = run(doc=with_menu(['S'], ['D'], steps=()), dishes_first=True)
+    assert r.hook.dishes_first is True
+    r.hook.replace(with_menu(['S'], ['D'], steps=()), r.sheet)                               # a repair round says nothing: the last word stands
+    assert r.hook.dishes_first is True
+    r.hook(with_menu(['S'], ['D'], steps=()), r.sheet, dishes_first=False)
+    assert r.hook.dishes_first is False

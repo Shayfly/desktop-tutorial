@@ -1,0 +1,64 @@
+{
+ "pr": "router-closes-unread-body",
+ "sha256": [
+  "tests/test_preview_router_unread_body.py"
+ ],
+ "controls": [
+  {
+   "id": "RUB1",
+   "what": "the connection is not closed",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "                self.send_header('Connection', 'close')\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_unread_body.py"
+   ],
+   "expect_failed": [
+    "test_a_chunked_body_is_not_run_as_a_request",
+    "test_the_body_of_a_link_visit_that_is_redirected",
+    "test_the_body_of_a_post_refused_by_access_control",
+    "test_the_body_of_a_post_to_a_preview_that_is_not_running",
+    "test_the_body_of_a_request_that_is_too_large",
+    "test_the_body_of_a_request_for_the_script"
+   ]
+  },
+  {
+   "id": "RUB2",
+   "what": "a chunked body is taken for read",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "            if self.headers.get('Transfer-Encoding') is None:\n                self._unread_body",
+     "new": "            if True:\n                self._unread_body"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_unread_body.py"
+   ],
+   "expect_failed": [
+    "test_a_chunked_body_is_not_run_as_a_request"
+   ]
+  },
+  {
+   "id": "RUB3",
+   "what": "a body the router read still closes the connection",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "                self._unread_body = False          #",
+     "new": "                pass          #"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_unread_body.py"
+   ],
+   "expect_failed": [
+    "test_a_read_body_and_two_plain_requests_share_one_connection"
+   ]
+  }
+ ]
+}

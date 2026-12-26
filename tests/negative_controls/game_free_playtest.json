@@ -303,26 +303,6 @@
    ]
   },
   {
-   "id": "NCP15",
-   "what": "the fit button the kit shows after a turn is not tapped",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "                page.touchscreen.tap(*page.evaluate(_FIT_CENTRE))\n",
-     "new": "                pass\n"
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_playtest_browser.py::ThePlaytestOnRealGames"
-   ],
-   "expect_failed": [
-    "test_the_reference_games_have_nothing_to_report_and_the_pass_says_what_it_measured"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
    "id": "NCP16",
    "what": "a game with generated stages is not measured in the sandbox: the art file is not sent",
    "mutations": [

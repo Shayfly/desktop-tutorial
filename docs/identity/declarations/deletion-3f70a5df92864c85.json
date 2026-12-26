@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "08bbb0319f6a18fe426caebe41b133a763c6b5a1e27bbbf0bf5892d45ce91ef6",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. claude/e09-game-frames: One line written again: a change of a delivered game that carries frames is told of the bars. Other games are told what they were told. || claude/e09-prompt-art-on: Lines of the change of a game written again so that what its code already draws is kept.",
+ "pr": "bundle-2026-12-26-games",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending"
+}

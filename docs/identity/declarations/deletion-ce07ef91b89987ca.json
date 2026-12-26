@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_queue_position_pg.py",
+ "deleted_sha256": "0a4a2e8295d2841a2d9aacbd65a3f8bfa167e8ea0f6066254edc6e756766f745",
+ "reason": "One assertion of #951 lists the stored stages of a build; it now lists the new ones too.",
+ "pr": "claude/e05-build-stages",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}

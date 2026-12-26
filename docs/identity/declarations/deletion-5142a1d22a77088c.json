@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/google_image_smoke.py",
+ "deleted_sha256": "e2e0249fecdc70f3127f7ad6c1522858a7ceb088f6e0754e5c5b84e2b9f5438c",
+ "reason": "Lines written again so that the paid test can also make the one sheet of interface parts. The other calls, their caps and their order are the same.",
+ "pr": "claude/e09-game-frames",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

@@ -84,10 +84,13 @@ LEGAL_JSON = 'content/legal.json'
 
 # The platform's records (rights_ip.RightsEngine.repository_files, media_pipeline.CreativeDirector.repository_files).
 RIGHTS_MANIFEST = 'rights/rights-manifest.json'
-ASSET_MANIFEST = 'assets/148ai-asset-manifest.json'
-ASSET_MANIFEST_ALIAS = 'assets/omni-asset-manifest.json'
+ASSET_MANIFEST = 'docs/creative/148ai-asset-manifest.json'
+ASSET_MANIFEST_ALIAS = 'docs/creative/omni-asset-manifest.json'
+ASSET_MANIFEST_LEGACY = 'assets/148ai-asset-manifest.json'      # where versions stored before 2026-12-25 hold them
+ASSET_MANIFEST_ALIAS_LEGACY = 'assets/omni-asset-manifest.json'
 RECORD_FILES = (RIGHTS_MANIFEST, 'rights/README.md', 'rights/jurisdictions.json', ASSET_MANIFEST, ASSET_MANIFEST_ALIAS,
-                'assets/README.md', 'docs/CREATIVE_RIGHTS.md')
+                'docs/creative/README.md', 'docs/CREATIVE_RIGHTS.md',
+                ASSET_MANIFEST_LEGACY, ASSET_MANIFEST_ALIAS_LEGACY, 'assets/README.md')
 # Written by branding.BrandingEngine.decorate_repository AFTER the ledger (the ledger is one of them): never claimed,
 # never unresolved, so the ledger of a decorated repository equals the ledger written into it.
 SIGNING_FILES = ('.148ai/brand-manifest.json', '.148ai/provenance.json', PARTS_PATH, 'public/148ai-badge.svg')
@@ -233,10 +236,12 @@ def _route(L: _Ledger) -> str:
 def _manifest_artifacts(L: _Ledger) -> list[dict] | None:
     """The asset manifest's VERIFIED media.image.generate artifacts in generated_images.collect order; None when there
     is no readable manifest."""
-    manifest = L.json_file(ASSET_MANIFEST)
-    alias = L.text(ASSET_MANIFEST_ALIAS)
-    if alias is not None and ASSET_MANIFEST in L.repo and alias != L.text(ASSET_MANIFEST):
-        L.unresolve(ASSET_MANIFEST_ALIAS, f'differs from {ASSET_MANIFEST}; they are written as one manifest')
+    name, other = ((ASSET_MANIFEST, ASSET_MANIFEST_ALIAS) if ASSET_MANIFEST in L.repo
+                   else (ASSET_MANIFEST_LEGACY, ASSET_MANIFEST_ALIAS_LEGACY))
+    manifest = L.json_file(name)
+    alias = L.text(other)
+    if alias is not None and name in L.repo and alias != L.text(name):
+        L.unresolve(other, f'differs from {name}; they are written as one manifest')
     if not isinstance(manifest, dict):
         return None
     found = []

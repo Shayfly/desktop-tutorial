@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/planning/contracts.py",
+ "deleted_sha256": "b91c45ba2bbec4934f30ff1fa04b31b2a7773b1d129fec5ff72089980e8f78e7",
+ "reason": "a stage only some products need (rtl, app_states, data) is not reported as missing; the fifteen stages of every build still are",
+ "pr": "claude/e02-agent-runtime",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

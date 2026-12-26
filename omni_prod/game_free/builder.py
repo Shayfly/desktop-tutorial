@@ -27,17 +27,19 @@ from ..game_kit.builder import GAME_PROBE_FAILURE_ID, GameArchitect, GameProbeEx
 from ..product_spec import ProductSpec
 from ..repository_patch import parse_patch
 from . import probe as P
+from .. import game_parts as GP
 from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..outside_fault import outside
-from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
+from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
+from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from . import kept_answer
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
-from .prompt import FIX, SYSTEM
+from .prompt import FIX, KEEP, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
 # The stage's layer in the verification group is the behaviour layer, as the four-kind game stage's is. Registered here and not in
@@ -104,6 +106,7 @@ class FreeState(GameState):
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.fight_said = False              # a refused answer of the model said that this is a fighting game with a roster (_read_fight)
         self.fight_denied = False            # the last answer was refused and said that this is NOT a fighting game with a roster (_read_fight)
+        self.video_off_by_version = False    # this account buys videos, and the version being continued was made without any: none is added (restore_state)
         self.characters = {}         # which sprites are people and their own moves (game_moves.parse_characters), from the model's accepted answers
         self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
@@ -225,6 +228,17 @@ def _fight(state: FreeState, data=None) -> dict | None:
     return {'hero_given': bool(state.art and state.art.hero), 'count': decided['fighters']} if decided['roster'] else None
 
 
+def _system(state: FreeState) -> str:
+    """The system prompt of every call that writes this game: with Google's pictures (a plan for them, or a change of a game that has them) the one that never teaches drawing in code; else SYSTEM, unchanged."""
+    from .prompt import SYSTEM_PICTURES
+    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM
+
+
+def _drawn(state: FreeState) -> bool:
+    """True when this build holds a picture of Google (one that continues after the flag of the pictures went off has no plan, and has them)."""
+    return state.art is not None and bool(state.art.hero or state.art.stages or state.art.sprites)
+
+
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
     if state.art_plan is None:
@@ -259,7 +273,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
     limit, tokens = limits_for(state.owner)
     state.model_calls += 1
-    data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
+    data = _fitted(gateway.complete_json(system=_system(state), user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
     try:
         got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
         state.rejections, state.rejection = 0, None
@@ -272,7 +286,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
         fix = _encodable(fix)
-        data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
+        data = _fitted(gateway.complete_json(system=_system(state), user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
             state.rejections, state.rejection = 0, None
@@ -346,6 +360,11 @@ def art_paths(repository: dict) -> dict:
     found = {'hero': hero[0] if hero else None, 'stages': ordered, 'sprites': sprites, 'kinds': kinds, 'sheets': sheets}
     if isinstance(doc, dict) and (doc.get('motions') or doc.get('live') or doc.get('video')):          # only a build that asked for video (OMNI_GAME_VIDEO=owner) carries these keys
         found.update(GM.paths_from_file(doc, repository))
+    if isinstance(doc, dict) and doc.get('ui'):          # the frames of the score and of a health bar (game_parts)
+        ui = doc['ui'].get('parts') if isinstance(doc['ui'], dict) else None
+        if not (isinstance(ui, dict) and ui and all(isinstance(d, dict) and d.get('path') in repository for d in ui.values())):
+            raise ValueError('.omni/art.json names frames of the score and of the health bars whose files are not there')
+        found['ui'] = ui
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
     return found
 
@@ -385,6 +404,7 @@ def _ensure_art(state: 'FreeState'):
         state.art = GA.run_plan(state.art_plan, build_id=state.picture_build_id, description=GA.art_description(_req(state, state.request)), char_room=_picture_room(state))
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
+        GP.attach(state.art)
     except Exception as exc:                  # noqa: BLE001 -- loud and recorded: the game is built without generated art and says so
         from ..verification_verdict import reraise_control
         reraise_control(exc)                  # the owner's stop and the build's time limit end the build as what they are
@@ -544,10 +564,13 @@ def _files(state: FreeState) -> dict[str, str]:
         art['walk'] = stage_walk(list(state.art.stages), art_file(state)['stages'])
         if 'video' in state.art.report:                       # the build asked for Google video (even when nothing came back: the page then knows the states are legal)
             art.update(GM.paths_of(state.art))
+        if state.art.ui:
+            art['ui'] = dict(state.art.ui)
     return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
                                     **({'backgrounds': state.backgrounds} if state.backgrounds else {}),          # what moves in each stage: a build that continues asks for the loops still missing
+                                    **({} if state.rejection else {KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))}),
                                     **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n',
             **({ART_FILE: json.dumps(art_file(state), ensure_ascii=False, indent=1) + '\n'} if state.art else {})}
 
@@ -586,6 +609,8 @@ def art_file(state: FreeState) -> dict:
         out['sheet_numbers'] = {'foot_tolerance': GA.SHEET_FOOT_TOLERANCE, 'min_difference': GA.SHEET_MIN_DIFFERENCE, 'min_figure': GA.SHEET_MIN_FIGURE, 'edge': GA.SHEET_EDGE, 'grid': list(GA.SHEET_GRID), 'ratio': GA.SHEET_RATIO, 'basis': GA.SHEET_BASIS}
     if 'video' in state.art.report:                                                 # only a build that asked for video says so: with the flag off the file is main's, letter for letter
         out.update(GM.file_entries(state.art))
+    if state.art.ui:
+        out['ui'] = {'set': 'shared', 'parts': dict(state.art.ui)}
     return out
 
 
@@ -606,13 +631,14 @@ def restore_state(state: FreeState, repository: dict) -> None:
     report, art, dropped, choice = notes.get('generated_art'), None, [], None
     if report is not None:
         at = art_paths(repository)
-        paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(at)]
+        paths = [*([at['hero']] if at['hero'] else []), *at['stages'], *at['sprites'].values(), *(p for by in at['sheets'].values() for ps in by.values() for p in ps), *(d['path'] for d in at.get('ui', {}).values()), *GM.asset_paths(at)]
         rows = [r for r in report.get('roles', []) if r.get('kind') != 'background' and not (at['hero'] and r.get('path') == at['hero'])]
         pending = lambda r: str(r.get('reason') or '').startswith(GA.ART_NOT_DONE)
         art = GA.ArtResult(files={p: (decode(p, repository[p]), EXT_MIME['.' + p.rsplit('.', 1)[1]]) for p in paths}, hero=at['hero'], stages=list(at['stages']), report=report,
                            sprites=dict(at['sprites']), sheets={r: {a: by[a] for a in GA.SHEET_ACTIONS if a in by} for r, by in at['sheets'].items()}, look=(report.get('look') or {}).get('look'),
                            extra=sum(1 for i in report.get('images', []) if i.get('source') == 'approved-preview'))
         art.decided = {r['role'] for r in rows if not pending(r)} | {f"sheet-{s['role']}-{s['action']}" for s in [*report.get('sheets', []), *report.get('sheets_failed', [])] if not pending(s)}
+        art.ui = dict(at.get('ui', {}))
         art.spend['quoted'] = Decimal(str((report.get('cost') or {}).get('quoted_usd') or '0'))
         # the count of a provider that keeps no journal (with one, the journal is counted: game_studio_art._used)
         art.local = {('sprite-' if 'kind' in i else '') + i['role'] for i in report.get('images', []) if i.get('source') != 'approved-preview'}      # only a sprite's row names its kind
@@ -631,10 +657,12 @@ def restore_state(state: FreeState, repository: dict) -> None:
     state.characters = dict((report or {}).get('characters') or {})
     state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None          # the quote is only in the evidence of the first build
     state.backgrounds_asked = list(state.backgrounds)
+    state.video_off_by_version = art is None and getattr(state.art_plan, 'video', None) is not None
     if art is None:
         state.art_plan = None
     elif getattr(state.art_plan, 'video', None) is not None and 'video' not in report:
         state.art_plan = replace(state.art_plan, video=None)
+        state.video_off_by_version = True
     if refused:
         state.rejections, state.rejection = 1, check_code(code, limits_for(state.owner)[0]) or ['the answer that carried this code was not in the required shape']
 
@@ -664,13 +692,16 @@ def _user(state: FreeState, base: dict) -> dict:
         several = ' One picture became the cartoon hero; the other picture(s) listed here are the customer\'s own and are also available as g.photo(i): use them too.'
     else:
         several = ' The customer gave more than one picture, so none was made into a cartoon hero (which of them shows the person is not known); each is available as g.photo(i).' if (state.art_plan is not None and len(state.photos) > 1) else ''
-    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': 'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
-                                         'puts it on a hero, or draw it yourself with c.drawImage' % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
+    return dict(base, customer_photos=[{'index': i, 'shows': what, 'use': ('g.photo(%d) is an Image (null until loaded): it is a whole photo with its background, so show a square of it, cut round: '
+                                         'var p = g.photo(%d); if (p) { var q = Math.min(p.width, p.height); c.save(); c.beginPath(); c.arc(x, y, r, 0, 7); c.clip(); '
+                                         'c.drawImage(p, (p.width - q) / 2, (p.height - q) / 4, q, q, x - r, y - r, 2 * r, 2 * r); c.restore(); } (a logo or a drawing is shown whole instead, not cut round)' if state.art_plan is not None else
+                                         'g.photo(%d) is an Image (null until loaded): Studio.art.character(c, x, y, {head: g.photo(%d)}) '
+                                         'puts it on a hero, or draw it yourself with c.drawImage') % (i, i)} for i, (_d, _m, what) in enumerate(kept)],
                 photo_rule='The customer gave these pictures to be IN the game (a child as the hero, a pet, a logo). Use every one, prominently, and keep the game playable if a picture has not loaded yet.' + several)
 
 
 def _sprite_note(state: FreeState) -> dict:
-    """What the model is told about the sprites Google draws for it (only with an art plan: the system prompt stays the same for every build)."""
+    """What the model is told about the sprites Google draws for it (only with an art plan)."""
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else 0
     left = max(0, GA.MAX_IMAGES - used)
     made = [{'role': r['role'], 'kind': r.get('kind'), 'source': r['source']} for r in (state.art.report.get('roles', []) if state.art else [])
@@ -680,9 +711,9 @@ def _sprite_note(state: FreeState) -> dict:
                        f'joined by hyphens (at most {GA.MAX_ROLE_CHARS} characters); kind: one of {list(GA.SPRITE_KINDS)}; look: what the picture shows, one line '
                        f'(at most {GA.MAX_LOOK_CHARS} characters). At most {left} NEW sprites' + (' beyond the roles in already_decided' if made else '') +
                        ': Google draws each one as a transparent picture, all in one art style.'),
-            'use': ('Draw every one with g.drawSprite(c, role, x, feetY, height, {face: 1|-1, sx, sy, rot, center: true|false}, function (c) { ...the same thing drawn '
-                    'with code (Studio.art, paths) ... }): it draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
-                    '(x, feetY) is its centre), and calls the function ONLY when that picture is missing (it failed or has not loaded): always give that function. '
+            'use': ('Draw every one with g.drawSprite(c, role, x, feetY, height, {face: 1|-1, sx, sy, rot, center: true|false}): it '
+                    'draws the generated picture of that role standing at (x, feetY), `height` units tall (with center: true, '
+                    '(x, feetY) is its centre), and nothing while that picture has not loaded. '
                     'Animate a sprite with sx/sy squash, rot and a bob. g.sprite(role) is the Image or null. Every role the code draws must be named in "sprites".'),
             'max_sprites': left,
             'poses': (f'The hero may have a pose series, so it looks like a real game and not a still picture: name up to {GA.MAX_POSES} sprites of kind "pose" whose role is '
@@ -691,6 +722,8 @@ def _sprite_note(state: FreeState) -> dict:
                       f'pose. Draw the hero with g.drawSprite(c, g.poseRole(heroRole, state, t), x, feetY, h, {{face}}, fallback): state is "idle" | "walk" | "jump" | "action" '
                       f'(walk alternates the two walk pictures by t: pass g.time); a pose with no picture shows the standing hero, never nothing. Pose pictures count inside the '
                       f'{GA.MAX_IMAGES} of the game; in a game with ONE sprite of kind "hero" enemies, obstacles and items keep at least {GA.OTHER_FLOOR} of them; with two or more heroes no pose is asked at all (a walk, walk-a and walk-b, is taken whole or not at all)')}
+    if state.art and state.art.ui:
+        note['bars'] = GP.NOTE
     if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
         note['video'] = GM.model_note()
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
@@ -710,8 +743,8 @@ def _sprite_note(state: FreeState) -> dict:
                           'and do not pass a drawing function as the fallback of g.drawSprite (the fallback argument is optional: omit it, or pass null; where "use" or "poses" show a fallback, ignore that part while this rule is on): a role with no picture is simply not shown. If the game needs something that has no sprite role, leave it out. '
                           'A ball, a hoop or a goal, a vehicle or a weapon that the game moves is its own sprite (a ball is a collectible or a projectile of its own), never part of a character. Text, the HUD and the buttons stay the kit\'s.')
     note['ground_rule'] = ('Stand every character on the drawn floor: its feet y is g.groundY(i, frac, yourLine), the world y of the walkway band of stage i (frac 0 = the far edge of the band, the top of the floor; frac 1 = the near edge, the bottom of it; '
-                           'a missing frac means 1; yourLine is the number your game uses until the picture has loaded or when that stage has no band). Call it in every update or draw and never store the value: the picture can arrive late and the screen can turn. '
-                           f'On a touch screen the near edge can lie under the on-screen buttons: stand on {GROUND_FORMULA} (the floor decides: on a small phone held sideways the feet can be inside the button area, never above the floor). '
+                           'a missing frac means 1; yourLine is the number your game uses until the picture has loaded or when that stage has no band). Call it in every update or draw and never store the value: the picture can arrive late and the screen can turn (a Studio.actor keeps the y it was given, so set it to this line again in every update). '
+                           f'On a touch screen the near edge can lie under the on-screen buttons: stand on {GROUND_FORMULA} (the floor decides, never above the floor; where the buttons reach higher than the floor, Studio.art.backdrop raises the picture and g.groundY with it, so draw the stage with backdrop). '
                            'It ignores the camera: keep g.cam.y at 0 and g.cam.zoom at 1 when standing on a stage picture. '
                            'Never a fixed number for the ground: after the screen turns or at another size a fixed number floats in the air or sinks into the floor.')
     note['priority'] = (f'At most {GA.MAX_IMAGES} pictures per game. The hero, the {GA.STAGES} backgrounds, then enemies, bosses, items (collectible, powerup), then objects (obstacle, prop, npc, projectile) are kept first; '
@@ -766,6 +799,7 @@ class FreeRepairer:
             return
         try:
             restore_state(self.state, repository)
+            self.state.continued = True
         except (KeyError, TypeError, ValueError, AttributeError, ArithmeticError) as exc:
             logging.getLogger(__name__).warning('GAME_STATE_NOT_RESTORED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
 
@@ -779,6 +813,8 @@ class FreeRepairer:
                 return repository
             notes = json.loads(repository[NOTES_FILE])
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
+            notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))
+            repository = {**repository, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
             return repository
@@ -800,7 +836,7 @@ class FreeRepairer:
         dropped_before = list(self.state.dropped)
         got = _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
-            'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0])}))
+            'findings': findings, 'instruction': FIX + shorten_note(self.state.code, limits_for(self.state.owner)[0]) + (KEEP if getattr(self.state, 'continued', False) and _drawn(self.state) else '')}))
         if self.state.picture_return:         # a return of the picture reviewer (picture_returns.py): no picture is bought
             from .picture_returns import refuse_new_pictures
             refuse_new_pictures(self.state, dropped_before)
@@ -812,11 +848,14 @@ class FreeRepairer:
         return _patch(self.state, got)
 
 
+NO_VIDEO_VERSION = 'this version was made without video and continuing it adds none: nothing in it moves by video'
+
+
 def _art_warning(state) -> str:
     """One sentence for the build's evidence when generated art was asked for and some of it is missing, or the photo was not used; '' otherwise."""
     art = getattr(state, 'art', None)
     if art is None:
-        return ''
+        return 'VIDEO WARNING: ' + NO_VIDEO_VERSION + '.' if getattr(state, 'video_off_by_version', False) else ''
     rep = art.report or {}
     parts = [f"{f.get('role')}: {str(f.get('reason'))[:120]}" for f in rep.get('failed', [])]
     photo = rep.get('photo') or {}
@@ -836,6 +875,12 @@ def _art_warning(state) -> str:
     if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
         notes.append(R.sentence(art))
     notes += MV.gaps(art, getattr(state, 'code', '') or '')[:12]
+    if stills := unanimated(art):
+        notes.append('no video was asked for any character: none is of a kind that gets one (' + ', '.join(stills[:12]) + ')')
+    elif lost := no_kind(art):
+        notes += [f'{role} has a picture and no kind: no video was asked for it' for role in lost[:12]]
+    if getattr(state, 'video_off_by_version', False):
+        notes.append(NO_VIDEO_VERSION)
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
     return text
@@ -844,6 +889,8 @@ def _art_warning(state) -> str:
 class FreeProbeExecutor(GameProbeExecutor):
     """free_probe as the engine's verification step: the game stage of the production chain, as GameProbeExecutor is for the four kinds
     (attach, check, the time budget and the NOT_RUN rule are inherited). Only what is played and how the page is compared differ."""
+
+    recorded_kit = False       # the daily replay only (gate_replay): the STORED page is played, held to the kit its own build recorded
 
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(message):
@@ -855,12 +902,17 @@ class FreeProbeExecutor(GameProbeExecutor):
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
-            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art))
+            assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
-        if core(page_in_repo) is None or core(page_in_repo) != core(page):
+        if self.recorded_kit:
+            problem = stored_page_problem(page_in_repo, code, notes.get(KIT_RECORD), roster=bool(art.get('roster')))
+            if problem:
+                return failed(problem)
+            page = page_in_repo
+        elif core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
-        if art.get('roster') and ROSTER_BLOCK not in page_in_repo:
+        elif art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:
@@ -913,7 +965,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None or getattr(getattr(self, 'state', None), 'video_off_by_version', False) else []
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence

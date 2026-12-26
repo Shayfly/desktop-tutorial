@@ -525,8 +525,8 @@ def _skill_loading_evidence(engine) -> dict:
 
 def _skills_applied() -> list:
     try:
-        from .skills_runtime import applied_skills
-        return applied_skills()
+        from .skills_runtime import registered_skills
+        return registered_skills()
     except Exception:  # evidence must never fail a build
         return []
 
@@ -1644,6 +1644,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 build_contract, tenant_id=str(request['user_id']),
                 project_id=build_contract.project_id, environment=infrastructure_environment,
             )
+        stage_timer.mark('ASSEMBLING')                  # E05: a stage of the evidence only (build_stages), never a customer phase
         brain = platform.brain.decide(prompt, target_markets=markets)
         capability_plan = build_contract.capability_plan if build_contract is not None else getattr(brain, 'capabilities', None)
         if capability_stage is not None and capability_plan is None:
@@ -1779,6 +1780,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 now=time.time(),
                 **({'continues': source_build} if source_build else {}),      # the pictures that build paid for are taken over, not bought again
             )
+        stage_timer.mark('PREPARING')
         if agent_recorder is not None:  # Agent OS: the real build as a durable agent task graph
             if not plan_drives:
                 start_agent_recorder()
@@ -1913,10 +1915,13 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                 resume = dataclasses.replace(resume, fresh_rounds=True)
             if resume.draft:
                 codegen_tools.interrupted(engine, resume.repository)
+        from .build_stages import time_checks
+        time_checks(engine, stage_timer)                # after the last gate: CHECKING and REPAIRING apart from GENERATING
         if resume is not None:
             result = engine.build(build_prompt, resume=resume)
         else:
             result = engine.build(build_prompt)
+        stage_timer.mark('REVIEWING')
         # the code builder's crew (site_content/crew_review.py, OMNI_SITE_CREW_CODE_REVIEW): its reviewer looks at the
         # product that passed every gate; a revision replaces the result only when it passes every gate again
         resumed_stage = None if resume is None else ('round' if resume.fresh_rounds else resume.stage)
@@ -1999,6 +2004,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             error_message = 'missing from the customer: ' + ', '.join(
                 getattr(getattr(engine, 'core', engine), 'needs_input', None) or ())
 
+        stage_timer.mark('SAVING')
         repo = dict(result.repository)
         repo.update(platform.brain.creative.repository_files(
             brain.creative, capability_evidence=capability_evidence
@@ -2252,6 +2258,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         )
         raise
 
+    stage_timer.mark('SETTLING')
     economics_quote = request.get('economics_quote') or {}
     if economics_quote:
         billing, settlement_evidence, actual_cost = resolve_m5_billing(
@@ -2654,7 +2661,7 @@ class BuildGates:
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
         from . import site_art
         _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)   # set by _run_live_build_job; no id, no pictures
-        if not _site_build and site_art.site_art_enabled(request.get('user_id')):
+        if not _site_build:                                  # it decides itself: the owner, the flag on; an unreadable flag is reported, not raised (review of #856)
             site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id: nothing is asked, and the evidence says why
         _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
         if _site_build and site_art.site_art_enabled(request.get('user_id')):

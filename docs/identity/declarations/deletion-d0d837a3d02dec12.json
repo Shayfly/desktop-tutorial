@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_world_fit.json",
+ "deleted_sha256": "63ea106dd1e0c0dac415e36410a877fe3b025b396a3d82abc0d2760274f2da97",
+ "reason": "WF3 and WF41 follow the rewritten backdrop lines; each still breaks the same guard.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

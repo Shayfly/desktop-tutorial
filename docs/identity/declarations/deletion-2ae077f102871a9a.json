@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m495_golden_acceptance.py",
+ "deleted_sha256": "fd9c22637b66b0e167f983e4530485be2af78703f51075ae09e0ea7560f55b36",
+ "reason": "The creative records moved from assets/ to docs/creative/: only the paths changed (the part ledger also keeps reading the old ones).",
+ "pr": "creative records outside assets",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: awaiting the owner"
+}

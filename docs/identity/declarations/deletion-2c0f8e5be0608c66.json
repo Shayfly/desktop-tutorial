@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/weakening_declared.json",
+ "deleted_sha256": "f84eba54aac4a4809750348a10163cc82d57bb92666f9f337333a2dd1c649807",
+ "reason": "NC53, NC54 and NC59 keep their mutation; their expected lists and the matched line grew with the new spellings",
+ "pr": "e16-law5-gaps",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/postdeploy-checks.yml",
+ "deleted_sha256": "9b41d21bf3ce2136f4fe3188ddb5e5e875c9706301b090d281602572dbd3e9b2",
+ "reason": "The one joined results notice, cut at 3800 characters, is replaced by one whole notice per result row; nothing is checked differently.",
+ "pr": "verify-replay-one-row-per-notice",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: awaiting the owner"
+}

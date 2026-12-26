@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/weakening_declared.py",
+ "deleted_sha256": "dd6f33bd3ff18624422e36b4a6e8bc8be903cc954d17f8c43fbd0a4d2c9d81eb",
+ "reason": "docstring and family lines replaced to describe the new kinds; the text family reads every kind but the three-byte '; :', which media bytes match; no kind that main reads is dropped",
+ "pr": "e16-law5-gaps",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
