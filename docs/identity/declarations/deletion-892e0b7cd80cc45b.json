@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "740c866f3fc0a1bbe3e9905458f9be86989ad2f6dc5bbaa8f3388256252c046d",
+ "reason": "The probe step's two hand-edit checks become elif branches after the replay-only branch (recorded kit); a build runs them unchanged.",
+ "pr": "verify-replay: held to the kit its build recorded",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: awaiting the owner"
+}

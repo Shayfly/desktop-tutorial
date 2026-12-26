@@ -26,6 +26,7 @@ from ..repository_patch import parse_patch
 from .. import game_studio_art as GA
 from . import builder as B
 from .assemble import build_page
+from .assemble import KIT_RECORD, with_kit_record
 from .prompt import FIX, SYSTEM
 
 KIND = 'game_edit'
@@ -69,6 +70,10 @@ def _files(state: B.FreeState, base: dict) -> dict[str, str]:
         notes['design_notes_history'] = history
     page = (B.unchecked_page(state.code) if state.rejection else
             build_page(state.code, title=state.title, lang=state.lang, photos=B.photo_paths(base), art=B.art_paths(base), max_chars=B.limits_for(state.owner)[0]))
+    if state.rejection:
+        notes.pop(KIT_RECORD, None)
+    else:
+        notes = with_kit_record(notes, roster=bool((B.art_paths(base) or {}).get('roster')))
     files = {B.PAGE_FILE: page, B.CODE_FILE: state.code, B.NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
     if B.ART_FILE in base:
         try:

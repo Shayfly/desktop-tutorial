@@ -1,0 +1,208 @@
+{
+ "pr": "replay-kit-digest",
+ "sha256": [
+  "tests/test_replay_kit_change.py"
+ ],
+ "controls": [
+  {
+   "id": "RKD1",
+   "what": "any script is accepted as the kit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        if _digest(block) == digest:",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_choosing_screen_is_held_to_its_recorded_digest",
+    "test_a_kit_block_edited_by_hand_is_refused",
+    "test_a_script_slipped_into_the_kit_block_is_refused",
+    "test_the_digest_is_never_taken_from_the_page"
+   ]
+  },
+  {
+   "id": "RKD2",
+   "what": "a game without a recorded digest is played",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        return 'no recorded kit digest: built before the kit digest was recorded'",
+     "new": "        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_choosing_screen_is_held_to_its_recorded_digest",
+    "test_a_missing_digest_is_refused_in_its_own_words"
+   ]
+  },
+  {
+   "id": "RKD3",
+   "what": "the game script is not held to game.js",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "    game = page.find('<script>\\n' + code + '\\n</script>\\n')",
+     "new": "    game = page.find('<script>\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_changed_game_block_is_refused",
+    "test_a_changed_game_js_is_refused"
+   ]
+  },
+  {
+   "id": "RKD4",
+   "what": "the choosing screen is not held to its digest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "    if roster and _script_before(page, start, record['roster']) is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_choosing_screen_is_held_to_its_recorded_digest"
+   ]
+  },
+  {
+   "id": "RKD6",
+   "what": "the replay builds the stage without asking for the recorded kit",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "        stage.recorded_kit = True ",
+     "new": "        stage.recorded_kit = False "
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_the_replay_asks_for_the_recorded_kit_and_a_build_does_not"
+   ]
+  },
+  {
+   "id": "RKD7",
+   "what": "the build itself is held to the recorded kit only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    recorded_kit = False ",
+     "new": "    recorded_kit = True "
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_the_replay_asks_for_the_recorded_kit_and_a_build_does_not"
+   ]
+  },
+  {
+   "id": "RKD8",
+   "what": "the replay plays the page assembled now, not the stored one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            page = page_in_repo\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_an_older_kit_with_its_recorded_digest_is_played_as_stored"
+   ]
+  },
+  {
+   "id": "RKD9",
+   "what": "a build records no digest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "**({} if state.rejection else {KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))})",
+     "new": "**{}"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_changed_game_block_is_refused",
+    "test_a_changed_game_js_is_refused",
+    "test_a_kit_block_edited_by_hand_is_refused",
+    "test_a_missing_digest_is_refused_in_its_own_words",
+    "test_a_script_slipped_into_the_kit_block_is_refused",
+    "test_an_older_kit_with_its_recorded_digest_is_played_as_stored",
+    "test_the_digest_is_never_taken_from_the_page",
+    "test_the_record_goes_where_the_builder_writes_it"
+   ]
+  },
+  {
+   "id": "RKD10",
+   "what": "a reassembled page keeps the earlier digest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_reassembled_page_records_the_kit_it_now_holds",
+    "test_the_record_goes_where_the_builder_writes_it"
+   ]
+  },
+  {
+   "id": "RKD11",
+   "what": "a change after the build keeps the earlier digest",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        notes = with_kit_record(notes, roster=bool((B.art_paths(base) or {}).get('roster')))",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_a_change_after_the_build_records_the_kit_it_assembled_with"
+   ]
+  },
+  {
+   "id": "RKD12",
+   "what": "the record is appended after generated_art, so a continued game no longer equals what the builder writes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "        out['generated_art'] = notes['generated_art']\n    return out\n",
+     "new": "        out['generated_art'] = notes['generated_art']\n        out[KIT_RECORD] = out.pop(KIT_RECORD)\n    return out\n"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_kit_change.py"
+   ],
+   "expect_failed": [
+    "test_the_record_goes_where_the_builder_writes_it"
+   ]
+  }
+ ]
+}

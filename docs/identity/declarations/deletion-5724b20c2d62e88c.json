@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free.json",
+ "deleted_sha256": "9d4d83ecaeb17be01a8b1b58784b686aa009d472bfcfa7b2f869d857ebd54a4e",
+ "reason": "NC8 and NC12 mutate the same hand-edit line, which is now an elif; the anchors follow it, the mutations and expected failures are unchanged.",
+ "pr": "verify-replay: held to the kit its build recorded",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: awaiting the owner"
+}
