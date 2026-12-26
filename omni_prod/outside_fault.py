@@ -9,6 +9,8 @@ import http.client
 
 KEY_REFUSED = tuple(f'Google refused the image request (HTTP {code}' for code in ('401', '403', '404', '400, API_KEY_INVALID'))
 CAP = ' USD cap of '
+# Google answered, with a picture that cannot be used. It may have been charged, so its type is the one of an outage, but it may come of what was asked: bounded, like any fault we do not know
+ANSWERED_BADLY = ('Google returned ', 'Google image response exceeds', 'Google image MIME')
 
 
 def _types() -> tuple:
@@ -35,6 +37,8 @@ def outside(exc: BaseException | None) -> bool:
     """The error itself, or the one it was raised from (`raise ... from`)."""
     types, seen = _types(), 0
     while exc is not None and seen < 5:
+        if str(exc).startswith(ANSWERED_BADLY):
+            return False
         # a system error with its number (DNS, TLS, a disk); an OSError without one is a picture that cannot be read, a missing file is ours
         if isinstance(exc, types) or (isinstance(exc, OSError) and exc.errno is not None and not isinstance(exc, FileNotFoundError)) or getattr(exc, 'definite', None) is False:
             return True

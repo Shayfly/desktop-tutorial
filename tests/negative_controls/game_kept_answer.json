@@ -470,6 +470,23 @@
    "expect_failed": [
     "test_what_says_nothing_about_the_game_never_costs_the_code[bad-key]"
    ]
+  },
+  {
+   "id": "KA25",
+   "what": "a picture that comes back unusable is taken for an outage and paid for on every try",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "        if str(exc).startswith(ANSWERED_BADLY):\n            return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_picture_that_always_comes_back_unusable_is_bounded"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_always_comes_back_unusable_is_bounded"
+   ]
   }
  ]
 }

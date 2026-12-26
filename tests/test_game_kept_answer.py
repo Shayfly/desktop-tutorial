@@ -262,6 +262,20 @@ def test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told(road):
     assert written(road.worker.saved) is None
 
 
+def two_pictures():
+    part = {'inlineData': {'mimeType': 'image/png', 'data': base64.b64encode(OPAQUE).decode()}}
+    return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [part, part]}}]}).encode())
+
+
+def test_a_picture_that_always_comes_back_unusable_is_bounded(road):
+    """It is asked, and may be charged, on every try."""
+    with database(), pictures_do(road, LOOK, two_pictures):
+        for n in range(K.MAX_STOPS):
+            _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
+            assert 'Google returned' in done.final['error_message'] and ('game_written_anew' in done.final['evidence_json']) == (n == K.MAX_STOPS - 1), n
+    assert written(road.worker.saved) is None
+
+
 def test_a_cap_that_an_outage_filled_does_not_cost_the_code(road, monkeypatch):
     """The reviewer's probe: every try leaves up to two requests of each picture in the journal of the chain, so an outage fills the 40 by itself."""
     from omni_prod import game_studio_art as GA
