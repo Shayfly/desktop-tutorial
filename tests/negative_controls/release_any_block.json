@@ -468,12 +468,12 @@
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
+    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_yes_answers_only_a_question_the_final_reply_showed"
    ],
    "expect_failed": [
-    "test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
-    "test_a_yes_answers_only_a_question_the_final_reply_showed"
+    "test_a_yes_answers_only_a_question_the_final_reply_showed",
+    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
    ]
   },
   {
@@ -751,11 +751,11 @@
    ],
    "targets": [
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_row_6_said_in_the_customers_own_way_it_is_released_or_asked_and_never_met_with_silence"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
    ],
    "expect_failed": [
     "test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
-    "test_row_6_said_in_the_customers_own_way_it_is_released_or_asked_and_never_met_with_silence"
+    "test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
    ]
   },
   {
@@ -1133,12 +1133,12 @@
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_both_after_a_question_about_two_pictures_takes_nothing"
    ],
    "expect_failed": [
     "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
-    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+    "test_both_after_a_question_about_two_pictures_takes_nothing"
    ]
   },
   {
@@ -1244,11 +1244,11 @@
    ],
    "targets": [
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_asked_once_then_the_next_message_that_names_the_part_and_a_removal_releases_it"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_the_one_table_holds"
    ],
    "expect_failed": [
     "test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
-    "test_asked_once_then_the_next_message_that_names_the_part_and_a_removal_releases_it"
+    "test_the_one_table_holds"
    ]
   },
   {
@@ -1320,25 +1320,6 @@
    ]
   },
   {
-   "id": "NC129",
-   "what": "the older reader reads a pointing form with nothing stored",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "        if roots and not pointable and only is None:",
-     "new": "        if False:"
-    }
-   ],
-   "targets": [
-    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored"
-   ],
-   "expect_failed": [
-    "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
-    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
-   ]
-  },
-  {
    "id": "NC130",
    "what": "D2: the block message stores nothing: \"תבנה בלי זה\" right after it is asked instead of done",
    "mutations": [
@@ -1368,12 +1349,12 @@
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_bare_yes_releases_only_when_the_previous_message_stored_the_question",
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_yes_answers_only_a_question_the_final_reply_showed"
    ],
    "expect_failed": [
-    "test_a_yes_answers_only_a_question_the_final_reply_showed",
-    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+    "test_a_bare_yes_releases_only_when_the_previous_message_stored_the_question",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed"
    ]
   },
   {
@@ -1423,12 +1404,12 @@
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_bare_yes_releases_only_when_the_previous_message_stored_the_question",
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_yes_answers_only_a_question_the_final_reply_showed"
    ],
    "expect_failed": [
-    "test_a_yes_answers_only_a_question_the_final_reply_showed",
-    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+    "test_a_bare_yes_releases_only_when_the_previous_message_stored_the_question",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed"
    ]
   },
   {
@@ -1550,11 +1531,9 @@
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_the_way_back_without_a_name_restores_what_this_conversation_released_last"
    ],
    "expect_failed": [
-    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
     "test_the_way_back_without_a_name_restores_what_this_conversation_released_last"
    ]
   },
@@ -1583,8 +1562,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": " if open_items and only is None and not CR.releases_all(message) else only,",
-     "new": " if False else only,"
+     "old": "pointable=pointable and (not open_items or CR.releases_all(message)), named_keys=named,",
+     "new": "pointable=pointable or bool(open_items), named_keys=named,"
     }
    ],
    "targets": [
@@ -1600,8 +1579,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "if open_items and only is None and not CR.releases_all(message) else only,",
-     "new": "if open_items and only is None else only,"
+     "old": "pointable=pointable and (not open_items or CR.releases_all(message)), named_keys=named,",
+     "new": "pointable=pointable and not open_items, named_keys=named,"
     }
    ],
    "targets": [
@@ -1649,36 +1628,38 @@
   },
   {
    "id": "NC149",
-   "what": "the order said again after its question is asked again and again",
+   "what": "after the question any removal word beside the asked part releases it (\"לא אמרתי להוריד את התשלום\")",
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "    if asked and slip and set(slip) <= set(offer) and not re.search(",
-     "new": "    if False and not re.search("
+     "old": "    slip, more = _slip(text, blocked)\n    return Weighed(ask=slip, more=more)",
+     "new": "    slip, more = _slip(text, blocked)\n    if asked and slip and set(slip) <= set(offer):\n        return Weighed(release=slip, named=True)\n    return Weighed(ask=slip, more=more)"
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_asked_once_then_the_next_message_that_names_the_part_and_a_removal_releases_it"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_the_question_lives_as_long_as_the_order_does"
    ],
    "expect_failed": [
-    "test_asked_once_then_the_next_message_that_names_the_part_and_a_removal_releases_it"
+    "test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases",
+    "test_the_question_lives_as_long_as_the_order_does"
    ]
   },
   {
    "id": "NC150",
-   "what": "a thought or a question about the asked part releases it",
+   "what": "the stored question is not answered by the name of its part",
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "and not re.search(r'[?؟]|אולי|maybe|perhaps', text, re.I):",
-     "new": "and not re.search(r'[?؟]', text, re.I) and False is False and True:"
+     "old": "        if said:\n            return Weighed(release=said, named=True)",
+     "new": "        if False:\n            return Weighed(release=said, named=True)"
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_the_question_lives_as_long_as_the_order_does"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
    ],
    "expect_failed": [
-    "test_the_question_lives_as_long_as_the_order_does"
+    "test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
    ]
   },
   {
@@ -1804,6 +1785,61 @@
    "expect_failed": [
     "test_the_one_table_holds",
     "test_the_rest_of_a_message_that_is_asked_about_is_said_not_to_be_in_the_request"
+   ]
+  },
+  {
+   "id": "NC159",
+   "what": "with nothing stored a pointing form no longer takes what main takes (\"בלי זה\" after a model text)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "            only = [k for k in roots if CD.dismissible(k)]",
+     "new": "            return None"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_everything_main_releases_today_is_still_released"
+   ],
+   "expect_failed": [
+    "test_everything_main_releases_today_is_still_released",
+    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+   ]
+  },
+  {
+   "id": "NC160",
+   "what": "with nothing stored a pointing form takes the kinds this change made releasable",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "            only = [k for k in roots if CD.dismissible(k)]",
+     "new": "            only = roots"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored"
+   ],
+   "expect_failed": [
+    "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
+    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+   ]
+  },
+  {
+   "id": "NC161",
+   "what": "the name that answers the stored question may come with more words (\"תשלום באשראי\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        said = [k for k in offer if re.fullmatch(",
+     "new": "        said = [k for k in offer if re.match("
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
+   ],
+   "expect_failed": [
+    "test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
    ]
   }
  ]

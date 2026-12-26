@@ -375,7 +375,7 @@ def weigh(message: str, blocked: list[str], lang: str = 'he', *, offer: list[str
       - a pointing or bare form ("תבנה בלי זה", "לא צריך", "עזוב", "תוריד הכל", "שניהם" for a list of two) releases ONLY `offer`: the part
         ids the previous assistant turn stored with its release question (`asked`) or its block message. Nothing stored: asked beside
         a build word, "הכל" or "שניהם", else nothing. The stored question's answers: yes, no, "כן אבל רק" + names of its list.
-      - a removal word beside a part's name in anything else (`_slip`) is asked ONCE: said again about the asked part, it is released.
+      - a removal word beside a part's name in anything else (`_slip`) is asked, and never releases.
     The led model's own reading (`interp.release`) releases nothing and asks nothing; this function is the one place to let it."""
     text = (message or '').strip()
     offer = [k for k in (offer or []) if k in blocked]
@@ -407,9 +407,13 @@ def weigh(message: str, blocked: list[str], lang: str = 'he', *, offer: list[str
             no = asked and NO_TO_OFFER.match(text)
             return Weighed() if no else Weighed(release=[k for k in offer if k not in kept])
         return Weighed(ask=offer or list(blocked)) if both or every or re.search(_B + r'ו?' + _GOV + _END, text, re.I) else Weighed()
+    if asked and offer:      # the stored question answered by a part's name alone: the name the question showed, or its first word
+        from ..build_readiness import display_name
+        said = [k for k in offer if re.fullmatch(r'(?:רק\s+|only\s+)?(?:את\s+|the\s+)?ה?(?:' + '|'.join(
+            x for lg in ('he', 'en') for x in (re.escape(display_name(k, lg)), re.escape(display_name(k, lg).split()[0]))) + r')[.!\s]*', text, re.I)]
+        if said:
+            return Weighed(release=said, named=True)
     slip, more = _slip(text, blocked)
-    if asked and slip and set(slip) <= set(offer) and not re.search(r'[?؟]|אולי|maybe|perhaps', text, re.I):      # a thought is asked again      # asked once: the next message that names the asked part and a removal releases it
-        return Weighed(release=slip, named=True)
     return Weighed(ask=slip, more=more)
 
 
@@ -617,8 +621,8 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         if not blocked:
             return Reading('nothing') if strong else None     # "skip", "remove": with nothing blocked it is not for this to answer
         roots = [k for k in can_go(blocked, present) if k not in kept]
-        if roots and not pointable and only is None:
-            return None                 # a sentence that only points, and nothing stored for it to point at
+        if not pointable and only is None:      # nothing stored for it to point at: only what main lets go by these words still goes
+            only = [k for k in roots if CD.dismissible(k)]
         if kept and only is None:
             only = roots
         if only is not None:            # the customer named which to drop and which to keep: nothing else leaves (review of #979, 7)

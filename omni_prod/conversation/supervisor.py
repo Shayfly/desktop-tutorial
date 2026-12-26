@@ -3703,10 +3703,9 @@ class ConversationSupervisor:
         from ..product_architect import scheduled_words
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
                           causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
-                          built=bool((self.context(project_id) or {}).get('latest_version_id')),
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')), only=only,
                           # at "build without it?" a pointing form takes only what main took; the newly releasable kinds leave by name or "תשחרר"
-                          only=[k for k in blocked if CD.dismissible(k)] if open_items and only is None and not CR.releases_all(message) else only,
-                          pointable=pointable or bool(open_items), named_keys=named,
+                          pointable=pointable and (not open_items or CR.releases_all(message)), named_keys=named,
                           last=next((t['released'] for m in reversed(self.store.messages_for(project_id, limit=12))
                                      for t in [m.get('interpretation') or {}] if t.get('released')), None))
         if reading is None or (open_items and not reading.keys):
