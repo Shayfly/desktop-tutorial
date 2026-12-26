@@ -72,6 +72,7 @@ def cost_report(pool, *, days: int = 14, scope: str = 'all', founder_ids: set[st
     if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
         raise ValueError(f'days must be an integer 1..{MAX_DAYS}')
     now = now or datetime.now(timezone.utc)
+    from . import model_quality             # it reads this module's stage mapping, so it is imported here
     since = now - timedelta(days=days)
     founders = sorted(str(x) for x in founder_ids)
     with pool.connection() as conn:
@@ -102,6 +103,7 @@ def cost_report(pool, *, days: int = 14, scope: str = 'all', founder_ids: set[st
             "SELECT substring(idempotency_key from 'failed-build-release:(.*)'), COALESCE(sum(delta), 0) "
             "FROM credit_ledger WHERE idempotency_key = ANY(%s) GROUP BY 1",
             ([f'failed-build-release:{i}' for i in ids],)).fetchall()
+        quality = conn.execute(model_quality.ATTEMPTS_SQL, (ids,)).fetchall()      # E04: quality, time and cost per completed task
         projects = sorted({b[11] for b in builds if b[11]})
         intake = conn.execute(
             "SELECT project_id, reserved_at, COALESCE(model, provider), state, cost_state, actual_usd, "
@@ -110,8 +112,11 @@ def cost_report(pool, *, days: int = 14, scope: str = 'all', founder_ids: set[st
         project_builds = conn.execute(
             "SELECT br.public_project_id, bj.created_at FROM build_jobs bj JOIN build_requests br ON br.build_id = bj.id "
             "WHERE br.public_project_id = ANY(%s) ORDER BY bj.created_at", (projects,)).fetchall()
-    return _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, days=days, scope=scope,
+    report = _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, days=days, scope=scope,
                      since=since, now=now)
+    report['model_quality'] = model_quality.report_from_rows(
+        {b[0]: (b[1], model_quality.rounds_of(_json(b[9]))) for b in builds}, quality)
+    return report
 
 
 def _assemble(builds, attempts, usage, losses, refunds, intake, project_builds, *, days, scope, since, now) -> dict:
@@ -382,6 +387,7 @@ def _money(v) -> str:
 
 def render_html(report: dict) -> str:
     """A small self-contained page (Hebrew, right to left, readable on a phone). No script, no external file."""
+    from .model_quality import render_html as quality_html
     e = html.escape
     t = report['totals']
     reliability = report['reliability']
@@ -424,6 +430,7 @@ def render_html(report: dict) -> str:
         f"<div class='card'>הפסד מבניות שנכשלו: {_money(t['failed_builds_loss_usd'])}</div>"
         f"<div class='card'>בניות עם עלות לא ידועה: {t['builds_with_unknown_cost']}</div></div>"
         f"<h2>הצלחת בניות</h2>{outcome_summary}"
+        f"{quality_html(report.get('model_quality'))}"
         f"<h2>נתוני עלות חסרים</h2><ul>{gaps or '<li>אין</li>'}</ul>"
         "<h2>לפי יום</h2><div class='wrap'><table><tr><th>יום</th><th>בניות</th><th>הצליחו</th><th>נכשלו</th>"
         "<th>עלות ידועה</th><th>הפסד</th></tr>"

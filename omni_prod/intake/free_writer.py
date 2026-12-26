@@ -86,11 +86,7 @@ class ReservedFreeWriter:
                 _LOG.warning('free writer enqueue failed for %s: %s: %s', r.id, type(exc).__name__, detail)
                 self.svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}: {detail}')
                 raise WriterRefused('queue unavailable') from None
-        deadline = self.clock() + self.wait
-        current = self.svc.get(r.id, account_id=self.account_id)
-        while current is not None and current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED) and self.clock() < deadline:
-            self.sleep(0.3)
-            current = self.svc.get(r.id, account_id=self.account_id)
+        current = B.wait_until_final(self.svc, r.id, account_id=self.account_id, seconds=self.wait, sleep=self.sleep, clock=self.clock)
         if current is None or current.state not in (B.SETTLED, B.UNKNOWN, B.RELEASED):
             raise WriterRefused('reply not settled in time; the cost settles on the reservation')
         if current.state == B.RELEASED:

@@ -10,12 +10,17 @@ from __future__ import annotations
 import copy
 import os
 import tempfile
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
 from omni_prod import typography as T
+from tests import test_font_pair_range_live as live
 from tests.test_font_pair_range_live import DRIFT_KEYS, upstream_findings, write_notices
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +35,98 @@ def recorded(family=FAMILY):
 
 def live_as_recorded(family=FAMILY):
     return {k: copy.deepcopy(v) for k, v in recorded(family).items() if k != 'source'}
+
+
+class ABusyServerIsAskedAgain(unittest.TestCase):
+    """The real fetch() against a real local HTTP server that gives the listed answers in turn, the last one for good. An answer is a
+    status, 'drop' (the connection closes without an answer) or 'cut' (the body ends half way)."""
+
+    def serve(self, *answers):
+        asked = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                answer = answers[min(len(asked), len(answers) - 1)]
+                asked.append(answer)
+                if answer == 'drop':
+                    return
+                self.send_response(200 if answer == 'cut' else answer)
+                self.send_header('Content-Length', '80' if answer == 'cut' else '8')
+                self.end_headers()
+                self.wfile.write(b'the body')
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f'http://127.0.0.1:{server.server_port}/', asked
+
+    def retries(self, *args, **kw):
+        patch = mock.patch.object(live, 'RETRIES', live.Retries(*args, **kw))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_a_503_that_passes_is_read(self):
+        self.retries(waits=(0, 0, 0))
+        for busy in (503, 429):
+            with self.subTest(busy):
+                url, asked = self.serve(busy, busy, 200)
+                self.assertEqual(live.fetch(url), 'the body')
+                self.assertEqual(asked, [busy, busy, 200])
+
+    def test_a_connection_that_fails_is_tried_again(self):
+        self.retries(waits=(0, 0, 0))
+        for failure in ('drop', 'cut'):
+            with self.subTest(failure):
+                url, asked = self.serve(failure, 200)
+                self.assertEqual(live.fetch(url), 'the body')
+                self.assertEqual(asked, [failure, 200])
+
+    def test_a_server_that_stays_away_fails(self):
+        self.retries(waits=(0, 0, 0))
+        url, asked = self.serve(503)
+        with self.assertRaisesRegex(AssertionError, 'could not be read .*503.*NOT shown'):
+            live.fetch(url)
+        self.assertEqual(len(asked), 4)
+
+    def test_an_answer_that_will_not_change_is_asked_for_once(self):
+        self.retries(waits=(0, 0, 0))
+        url, asked = self.serve(404)
+        self.assertIsNone(live.fetch(url, absent_ok=True))
+        with self.assertRaises(AssertionError):
+            live.fetch(url)
+        self.assertEqual(len(asked), 2)
+
+    def test_the_live_test_itself_asks_again_and_waits_first(self):
+        self.assertIsInstance(live.RETRIES, live.Retries)
+        self.retries()                                   # as the live test has it, with a budget of its own
+        url, asked = self.serve(503, 200)
+        started = time.monotonic()
+        self.assertEqual(live.fetch(url), 'the body')
+        self.assertEqual(len(asked), 2)
+        self.assertGreater(time.monotonic() - started, 1)
+
+    def test_all_urls_share_one_budget_of_retries(self):
+        self.retries(waits=(0, 0, 0), budget=0.3)
+        url, asked = self.serve(503)
+        with self.assertRaises(AssertionError):
+            live.fetch(url)
+        time.sleep(0.4)
+        del asked[:]
+        with self.assertRaises(AssertionError):
+            live.fetch(url)
+        self.assertEqual(len(asked), 1)
+
+    def test_a_network_that_is_down_fails_before_the_step_is_cut(self):
+        steps = yaml.safe_load((ROOT / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))['jobs']['font-range']['steps']
+        step = next(s for s in steps if 'tests/test_font_pair_range_live.py' in str(s.get('run')) and 'negative_controls' not in str(s.get('run')))
+        # the last retry starts within the budget; when it fails, a worker may hold one more family, whose first request fails as well.
+        # A minute more for the browser test and the start.
+        worst = live.Retries().budget + 2 * live.REQUEST_SECONDS
+        self.assertLessEqual(worst + 60, step['timeout-minutes'] * 60)
 
 
 class WhatBreaksAPageFails(unittest.TestCase):

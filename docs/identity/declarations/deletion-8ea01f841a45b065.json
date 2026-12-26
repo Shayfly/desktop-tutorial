@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/resolve_evidence_runs.py",
+ "deleted_sha256": "e6aa3baddab6f1ce684454c1f1966b8079b943ef860d0f7494dd5b22c35eb22c",
+ "reason": "the same collector, faster: two lru_cache(maxsize=4) become maxsize=None and each ast.walk(tree) becomes a walk kept once per module; the records found are the same",
+ "pr": "e16-slow-tests",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #984)"
+}

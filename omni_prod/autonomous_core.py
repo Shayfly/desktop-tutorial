@@ -70,6 +70,7 @@ class AutonomousResult:
 # and continues from a ResumePoint the worker loaded and verified. The stages, in build order:
 #   spec      after the architect: the spec exists; code generation and everything after it still run
 #   code      only when a plan drives the build: the generated repository, before its first verification
+#             (and always for a game, which no plan drives; the same for every 'only when a plan drives the build' below)
 #   round     after round 0 and after every repair round: the verified repository and the repair loop's whole state
 #   finished  after the loop: its result, returned as it was
 RESUME_STAGES = ('spec', 'code', 'round', 'finished')     # 'code': written only when a plan drives the build
@@ -645,6 +646,16 @@ class AutonomousProductEngine:
         if loop is None:
             if resume is not None and resume.stage == 'code':
                 repo = dict(resume.repository)          # generated and paid for by the lost worker, not verified yet
+                # a game's repairer works from the code in its worker's memory: read back before the check says whether a repair is needed
+                read_back = getattr(self.repairer, 'restore', None)
+                if callable(read_back):
+                    read_back(repo)
+                # other code makes a game's page again with the kit of today (no model call), as for the later checkpoints below
+                page_again = getattr(self.repairer, 'reassemble', None)
+                if resume.verify_again and callable(page_again):
+                    newer = page_again(repo)
+                    if newer != repo:
+                        repo = self.repository_transform(newer) if getattr(self, 'repository_transform', None) else newer
                 if resume.draft:                        # kept before the pre-flight; a finished version has been through it
                     repo = self._preflight(repo, spec, 0)
             else:
@@ -656,6 +667,9 @@ class AutonomousProductEngine:
             if self.task_hook is not None:
                 self.task_hook.on_output('codegen', repository=repo, spec=spec)
                 self._checkpoint('code', {'spec': spec, 'repository': repo})
+            elif callable(getattr(self.repairer, 'can_repair', None)):
+                # a game, which no plan drives: its code and pictures are paid for, so a worker lost in the first check must not write it again
+                self._checkpoint('code', {'spec': spec, 'repository': dict(repo)})
             report = self.executor.execute(repository=repo, spec=spec)
             observed = self._observed_failures(report)        # the round's full list, read right after its own execute
             self._taxonomy_rounds = [(0, observed)]
@@ -664,6 +678,10 @@ class AutonomousProductEngine:
             rounds = 0
             seen = {self._fingerprint(repo)}
             stop_reason = 'passed' if report.passed else 'max_repair_rounds'
+            if resume is not None and resume.stage == 'code' and not report.passed:
+                can_repair = getattr(self.repairer, 'can_repair', None)
+                if callable(can_repair) and not can_repair():
+                    stop_reason = 'resumed_not_repairable'
             self.trace = []  # per round: what failed and what the repair changed (diagnostics only)
             # Paid builds 2026-10-09: a weaker repair turned "1 behaviour check
             # fails" into "build fails" and later rounds drifted further. A repair
@@ -847,6 +865,8 @@ class AutonomousProductEngine:
                 self.repair_model_error = loop['repair_model_error']
             return AutonomousResult('ready' if report.passed else 'failed', spec, repo, rounds, report, stop_reason,
                                     () if report.passed else tuple(best_failures))
+        if stop_reason == 'resumed_not_repairable':          # no code to repair from: failed with the stored version, and its save point stays
+            return AutonomousResult('failed', spec, repo, rounds, report, stop_reason, tuple(best_failures))
         if loop is None or fresh:
             self._checkpoint('round', payload())
         checkpointed = rounds

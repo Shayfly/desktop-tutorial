@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "scripts/test_fast.sh",
+ "line_sha256": "5dc7141e0b7ab5b9f0b50bb45f4b70de62504d0f838a8e21d5cfb9a446bfb00d",
+ "count": 1,
+ "reason": "The one pytest line of the fast suite is replaced: it names the tests folder once and scripts/fast_suite_plugin.py keeps the files of tests/fast_suite.txt. The same 907 tests run; a listed file that is missing or not collected now fails.",
+ "pr": "966",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 2 declarations of #966 and the 2 of #962 and push them, he answered \"כן\" (this one: #966)"
+}

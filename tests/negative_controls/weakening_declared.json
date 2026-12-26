@@ -1509,8 +1509,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        if: ${{ !cancelled() }}\n",
-     "new": ""
+     "old": "        # (each push voids an approved SHA). Only a cancelled run skips it; the job still fails on any failed step.\n        if: ${{ !cancelled() }}\n",
+     "new": "        # (each push voids an approved SHA). Only a cancelled run skips it; the job still fails on any failed step.\n"
     }
    ],
    "targets": [
@@ -1526,8 +1526,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        if: ${{ !cancelled() }}\n",
-     "new": "        if: ${{ always() }}\n"
+     "old": "        # (each push voids an approved SHA). Only a cancelled run skips it; the job still fails on any failed step.\n        if: ${{ !cancelled() }}\n",
+     "new": "        # (each push voids an approved SHA). Only a cancelled run skips it; the job still fails on any failed step.\n        if: ${{ always() }}\n"
     }
    ],
    "targets": [

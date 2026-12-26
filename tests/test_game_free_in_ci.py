@@ -103,7 +103,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
 
     def test_the_job_of_the_old_name_is_red_unless_every_part_succeeded(self):
         job = WORKFLOW['jobs']['game-free']
-        self.assertEqual(job['if'], 'always()')                                 # it runs when a part failed, so it can say so
+        self.assertEqual(job['if'], '${{ !cancelled() }}')                                 # it runs when a part failed, so it can say so
         self.assertEqual(sorted(job['needs']), sorted(PARTS))
         run = ' '.join(s.get('run', '') for s in job['steps'])
         self.assertIn('join(needs.*.result', str(job['steps']))

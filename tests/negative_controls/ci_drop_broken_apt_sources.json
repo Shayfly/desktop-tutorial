@@ -28,8 +28,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n",
-     "new": "          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n              sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium\n",
+     "new": "          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium\n          sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
     }
    ],
    "targets": [
@@ -147,8 +147,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright",
-     "new": "          # sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright"
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium\n",
+     "new": "          # sudo bash scripts/ci_drop_broken_apt_sources.sh\n          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium\n"
     }
    ],
    "targets": [
@@ -250,8 +250,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          for attempt in 1 2 3; do\n            if timeout 160 npx playwright install --with-deps chromium; then\n",
-     "new": "          for attempt in 1 2 3; do\n            if timeout 160 npx playwright \\\n                install --with-deps chromium; then\n              sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
+     "old": "          sudo bash scripts/ci_drop_broken_apt_sources.sh\n          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright install --with-deps chromium\n",
+     "new": "          bash scripts/ci_install_chromium.sh 160 \"browser tests cannot run\" npx playwright \\\n            install --with-deps chromium\n          sudo bash scripts/ci_drop_broken_apt_sources.sh\n"
     }
    ],
    "targets": [

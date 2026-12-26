@@ -130,6 +130,61 @@
    "expect_failed": [
     "test_pr_workflows_cancel_only_superseded_pr_runs"
    ]
+  },
+  {
+   "id": "NC8",
+   "what": "pg goes back to always(): a cancelled run stays alive until pg gets a runner",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "    if: ${{ !cancelled() }}\n",
+     "new": "    if: always()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_workflow_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_heavy_jobs_are_gated_but_security_suite_is_always_present",
+    "test_only_the_required_gates_outlive_a_cancelled_pull_request_run",
+    "test_the_other_gates_still_run_and_decide_when_a_job_they_need_failed"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "customer-ui loses its condition: it is skipped, not red, when browser-tests failed",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "    if: ${{ !cancelled() }}\n    runs-on",
+     "new": "    runs-on"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_workflow_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_heavy_jobs_are_gated_but_security_suite_is_always_present",
+    "test_the_other_gates_still_run_and_decide_when_a_job_they_need_failed"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the required `validate` gets !cancelled(): it could read as skipped, which passes",
+   "mutations": [
+    {
+     "file": ".github/workflows/v11-overlay-ci.yml",
+     "old": "    needs: [validate-checks, validate-shard]\n    if: always()\n",
+     "new": "    needs: [validate-checks, validate-shard]\n    if: ${{ !cancelled() }}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_workflow_concurrency.py"
+   ],
+   "expect_failed": [
+    "test_only_the_required_gates_outlive_a_cancelled_pull_request_run",
+    "test_the_other_gates_still_run_and_decide_when_a_job_they_need_failed"
+   ]
   }
  ]
 }
