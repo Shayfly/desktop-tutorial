@@ -1487,9 +1487,9 @@
     },
     "reason": "OMNI_PLAN_DRIVEN=owner (off by default): the plan of a web build gets the agents its product needs beside main's fifteen tasks. With the flag off the plans of 486 contracts are identical to main's and the pipeline digest is equal.",
     "author": "claude",
-    "reviewer": "pending",
-    "reviewed_at": "2026-12-24",
-    "signature_note": "not signed: waits for the owner"
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-26",
+    "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
   },
   {
     "id": "games-bundle-preview-reads-the-whole-page",
