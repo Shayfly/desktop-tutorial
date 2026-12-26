@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/skill_effect_law4.json",
+ "deleted_sha256": "64691d9e3a471c1e6a6c209a1a24779901f9dc232e92f1538a5dbf4da01f30b6",
+ "reason": "1 line replaced: the mutation of NC4 names the line of worker_tasks.py it changes, and that line now also calls _gate_effect_evidence. The control and its expected failures are the same",
+ "pr": "claude/e03-gate-effect",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it upgrades the system: the control keeps catching the same fault after the line it changes was rewritten"
+}

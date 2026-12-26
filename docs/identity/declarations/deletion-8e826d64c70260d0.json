@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "c42905ea167faa78cf8f794cabbbd40ae99ca59aeed1ac216b46e602387bc56d",
+ "reason": "4 lines replaced: RoundEvidence.capture() also keeps what the loop did with the round, its one caller passes that decision, and the evidence of the build adds the gates' part of skills_effect. Nothing that decides about a build reads it",
+ "pr": "claude/e03-gate-effect",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it upgrades the system: law 4, the evidence of a build says which gate findings the delivered version no longer has"
+}
