@@ -1590,9 +1590,9 @@ class ConversationSupervisor:
                 turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
                                        'confirm': confirm}
             else:
+                self._say_still_open(turn, project_id, lang)
                 if turn.keep_none:
                     turn.reply = '\n\n'.join(x for x in (KN.said(turn.keep_none, lang), turn.reply) if x)
-                self._say_still_open(turn, project_id, lang)
         else:
             turn.brief_row = row
             if row is not None:
