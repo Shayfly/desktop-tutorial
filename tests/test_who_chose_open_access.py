@@ -170,6 +170,12 @@ class TheAdviceWorks(Chat):
         self.talk(LIST, 'נכון, לא לשמור')                                                # the first question, not this one
         self.assertIsNone(self.kept())
 
+    def test_the_customers_own_choice_carries_the_same_advice(self):
+        for lang, say in self.SAY.items():
+            told = FW.words('personal data without sign-in', lang)['next']
+            self.assertIn(say, told)
+            self.assertTrue(told.endswith({'he': 'עדיין לא זמינה', 'ar': 'غير متاح بعد', 'en': 'not available yet'}[lang]), told)
+
     def test_no_advice_sends_the_customer_to_a_sign_in_that_blocks_the_build(self):
         for item in NOT_CHOSEN:
             self.assertIn('התחברות', FW.words(item, 'he')['next'])

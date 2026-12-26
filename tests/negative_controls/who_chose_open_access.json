@@ -718,6 +718,23 @@
    "expect_failed": [
     "test_saved_contact_details_are_peoples_and_a_managed_project_is_not"
    ]
+  },
+  {
+   "id": "WC39",
+   "what": "the customer's own choice still sends them to a sign-in that blocks the build",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "'אם זה לא מה שרציתם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'",
+     "new": "'אם זה לא מה שרציתם, כתבו לי כאן שאתם צריכים התחברות'"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_choice_carries_the_same_advice"
+   ]
   }
  ]
 }
