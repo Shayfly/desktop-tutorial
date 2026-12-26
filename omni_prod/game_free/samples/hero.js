@@ -24,27 +24,27 @@ Studio.game({
     g.play = { x: 0, y: 0, w: g.W, h: g.H };                          // the level fills the whole screen
     var s = g.state, p = s.p, map = s.map; s.t += dt; if (p.inv > 0) p.inv -= dt; p.squash *= 0.86;
     var ev = Studio.platformer(p, input, dt, { maxSpeed: 230 }); Studio.stepBody(p, dt, map, ev);
-    if (ev.jumped) { p.squash = -0.5; g.sound.play('jump'); g.burst(p.x + p.w / 2, p.y + p.h, { n: 6, color: '#fff', speed: 80, life: 0.35, gravity: 120, spread: Math.PI, angle: -Math.PI / 2 }); }
-    if (ev.landed) { p.squash = 0.6; g.sound.play('land'); g.burst(p.x + p.w / 2, p.y + p.h, { n: 8, color: ['#e9e1c9', '#cdbf99'], speed: 110, life: 0.4, gravity: 200, spread: Math.PI, angle: -Math.PI / 2 }); }
-    if (ev.bumped) { var b = ev.bumped; if (b.ch === '?') { map.set(b.x, b.y, 'X'); g.addScore(100, b.x * TS + 20, b.y * TS - 10); g.sound.play('coin'); s.coinCount++; g.burst(b.x * TS + 20, b.y * TS, { n: 12, color: ['#ffd166', '#fff'], speed: 220, glow: true }); s.pops.push({ x: b.x, y: b.y, t: 0 }); }
+    if (ev.jumped) { p.squash = -0.5; g.sound.play('jump'); g.burst(sx(g, p.x + p.w / 2), sy(g, p.y + p.h), { n: 6, color: '#fff', speed: 80, life: 0.35, gravity: 120, spread: Math.PI, angle: -Math.PI / 2 }); }
+    if (ev.landed) { p.squash = 0.6; g.sound.play('land'); g.burst(sx(g, p.x + p.w / 2), sy(g, p.y + p.h), { n: 8, color: ['#e9e1c9', '#cdbf99'], speed: 110, life: 0.4, gravity: 200, spread: Math.PI, angle: -Math.PI / 2 }); }
+    if (ev.bumped) { var b = ev.bumped; if (b.ch === '?') { map.set(b.x, b.y, 'X'); g.addScore(100, sx(g, b.x * TS + 20), sy(g, b.y * TS - 10)); g.sound.play('coin'); s.coinCount++; g.burst(sx(g, b.x * TS + 20), sy(g, b.y * TS), { n: 12, color: ['#ffd166', '#fff'], speed: 220, glow: true }); s.pops.push({ x: b.x, y: b.y, t: 0 }); }
       else if (b.ch === 'B') { g.sound.play('hit'); g.shake(0.15); s.pops.push({ x: b.x, y: b.y, t: 0 }); } }
     s.pops.forEach(function (q) { q.t += dt; }); s.pops = s.pops.filter(function (q) { return q.t < 0.25; });
-    s.coins.forEach(function (c) { if (!c.got && Math.abs(c.x - (p.x + p.w / 2)) < 26 && Math.abs(c.y - (p.y + p.h / 2)) < 36) { c.got = true; s.coinCount++; g.addScore(50, c.x, c.y - 14); g.sound.tone({ type: 'triangle', freq: 880 + (s.coinCount % 8) * 60, dur: 0.12, vol: 0.2 });
-      g.burst(c.x, c.y, { n: 8, color: ['#ffd166', '#fff3a6'], speed: 160, life: 0.45, glow: true }); } });
+    s.coins.forEach(function (c) { if (!c.got && Math.abs(c.x - (p.x + p.w / 2)) < 26 && Math.abs(c.y - (p.y + p.h / 2)) < 36) { c.got = true; s.coinCount++; g.addScore(50, sx(g, c.x), sy(g, c.y - 14)); g.sound.tone({ type: 'triangle', freq: 880 + (s.coinCount % 8) * 60, dur: 0.12, vol: 0.2 });
+      g.burst(sx(g, c.x), sy(g, c.y), { n: 8, color: ['#ffd166', '#fff3a6'], speed: 160, life: 0.45, glow: true }); } });
     s.enemies.forEach(function (e) {
       if (!e.alive) { e.squash += dt; return; }
       e.vy = Math.min(700, e.vy + 1800 * dt); var ox = e.x; Studio.moveBody(e, e.vx * dt, 0, map); if (e.hitWall) e.vx = -e.vx;
       Studio.moveBody(e, 0, e.vy * dt, map); var ahead = e.vx < 0 ? e.x - 2 : e.x + e.w + 2; if (e.onGround && !map.solid(Math.floor(ahead / TS), Math.floor((e.y + e.h + 4) / TS))) e.vx = -e.vx;
-      if (Studio.overlap(p, e)) { if (p.vy > 80 && p.y + p.h - e.y < 26) { e.alive = false; p.vy = -420; s.kills++; g.addScore(200 + 50 * Math.min(4, s.kills), e.x, e.y - 20); g.sound.play('hit'); g.hitstop(60); g.shake(0.25);
-          g.burst(e.x + e.w / 2, e.y + e.h / 2, { n: 16, color: ['#b583ff', '#fff'], speed: 260 }); } else if (p.inv <= 0) { hurt(g, p); } }
+      if (Studio.overlap(p, e)) { if (p.vy > 80 && p.y + p.h - e.y < 26) { e.alive = false; p.vy = -420; s.kills++; g.addScore(200 + 50 * Math.min(4, s.kills), sx(g, e.x), sy(g, e.y - 20)); g.sound.play('hit'); g.hitstop(60); g.shake(0.25);
+          g.burst(sx(g, e.x + e.w / 2), sy(g, e.y + e.h / 2), { n: 16, color: ['#b583ff', '#fff'], speed: 260 }); } else if (p.inv <= 0) { hurt(g, p); } }
     });
     if (p.y > g.H + 200 || p.y > ROWS * TS + 160) { hurt(g, p); if (g.status === 'playing') { p.x = Math.max(3 * TS, p.x - 6 * TS); p.y = 5 * TS; p.vy = 0; p.vx = 0; } }
-    if (p.x + p.w > s.flagX) { g.addScore(1000, p.x, p.y - 40); g.burst(s.flagX, 6 * TS, { n: 80, color: ['#ff5d5d', '#ffd166', '#4da3ff', '#7bd88f'], speed: 420, life: 1.4, shape: 'square', size: 8 }); g.win(); }
+    if (p.x + p.w > s.flagX) { g.addScore(1000, sx(g, p.x), sy(g, p.y - 40)); g.burst(sx(g, s.flagX), sy(g, 6 * TS), { n: 80, color: ['#ff5d5d', '#ffd166', '#4da3ff', '#7bd88f'], speed: 420, life: 1.4, shape: 'square', size: 8 }); g.win(); }
     var target = p.x + p.w / 2 + p.face * 60; s.cam = g.lerp(s.cam, g.clamp(target - g.W * 0.42, 0, 150 * TS - g.W), 0.12);
     g.stat('מטבעות', s.coinCount); g.stat('אויבים', s.kills);
   },
   draw: function (g, c) {
-    var s = g.state, p = s.p, A = Studio.art, oy = Math.min(g.H - ROWS * TS, g.ground - 13 * TS), cam = s.cam;
+    var s = g.state, p = s.p, A = Studio.art, oy = drop(g), cam = s.cam;
     c.save(); c.translate(0, 0); c.fillStyle = A.lin(c, 0, g.H, '#4aa8ff', '#d4f0ff'); c.fillRect(0, 0, g.W, g.H);
     var gx = g.W * 0.78, gy = g.H * 0.16, gl = c.createRadialGradient(gx, gy, 0, gx, gy, 170); gl.addColorStop(0, 'rgba(255,250,210,0.95)'); gl.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = gl; c.fillRect(gx - 170, gy - 170, 340, 340);
     c.fillStyle = '#fff7c2'; c.beginPath(); c.arc(gx, gy, 32, 0, 7); c.fill();
@@ -65,4 +65,8 @@ Studio.game({
     c.restore(); A.vignette(c, g, 0.28);
   }
 });
+// how far down the level is drawn, and where a place of the level is on the screen: the kit draws bursts and floating numbers in screen units
+function drop(g) { return Math.min(g.H - ROWS * TS, g.ground - 13 * TS); }
+function sx(g, x) { return x - g.state.cam; }
+function sy(g, y) { return y + drop(g); }
 function hurt(g, p) { p.inv = 1.6; p.vy = -380; p.vx = -p.face * 160; g.hitstop(70); g.hurt(); }

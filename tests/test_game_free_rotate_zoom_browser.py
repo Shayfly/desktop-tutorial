@@ -252,6 +252,20 @@ class TurningThePhone(unittest.TestCase):
                 self.assertAlmostEqual(r['hero'], r['far'], places=3)
                 self.assertAlmostEqual(r['foe'], r['far'], places=3)
 
+    def test_the_hero_samples_bursts_and_numbers_come_where_the_hero_is_drawn(self):
+        """The level is drawn lower (on the ground line) and moved by the sample's own camera; the kit's bursts and numbers are in screen units."""
+        code = "(function () { const G = Studio.game; Studio.game = function (d) { const init = d.init; d.init = function (g) { init(g); window.__probeG = g; const b = g.burst; g.burst = function (x, y, o) { window.__burst = [x, y]; return b.apply(g, arguments); }; }; return G.call(Studio, d); }; })();\n" + (Path(assemble.__file__).parent / 'samples' / 'hero.js').read_text(encoding='utf-8')
+        with with_stage(DECLARED_BAND, (750, 342), code) as page:
+            page.wait_for_timeout(400)
+            page.evaluate("() => { const s = window.__probeG.state; s.p.x = 1400; s.p.y = 11 * 40 - 4; s.p.vy = 0; }")
+            page.wait_for_timeout(1500)
+            page.evaluate("() => { window.__burst = null; const g = window.__probeG, s = g.state; const p = s.p; s.coins.push({ x: p.x + p.w / 2, y: p.y + p.h / 2 }); }")
+            page.wait_for_function('() => window.__burst')
+            r = page.evaluate("() => { const g = window.__probeG, s = g.state; return { burst: window.__burst, hero: [s.p.x + s.p.w / 2 - s.cam, s.p.y + s.p.h / 2 + Math.min(g.H - 15 * 40, g.ground - 13 * 40)], cam: s.cam, W: g.W }; }")
+            self.assertGreater(r['cam'], 100, 'the camera moved: the test is not vacuous')
+            self.assertAlmostEqual(r['burst'][0], r['hero'][0], delta=30)
+            self.assertAlmostEqual(r['burst'][1], r['hero'][1], delta=30)
+
     def test_the_hero_sample_stands_above_the_buttons(self):
         code = (Path(assemble.__file__).parent / 'samples' / 'hero.js').read_text(encoding='utf-8')
         self.assertIn('g.track(s.p);', code)

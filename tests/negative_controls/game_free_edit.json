@@ -426,6 +426,7 @@
    "expect_failed": [
     "test_a_stale_art_row_of_an_earlier_round_does_not_survive_the_repair"
    ]
-  }
- ]
+  },
+  {"id": "GE99", "what": "the change writer is not told that only backdrop raises the floor", "mutations": [{"file": "omni_prod/game_free/edit.py", "old": " given g itself;", "new": ";"}], "targets": ["tests/test_game_free_edit.py::TheChange::test_the_model_gets_the_whole_code_and_the_change"], "expect_failed": ["test_the_model_gets_the_whole_code_and_the_change"]}
+]
 }

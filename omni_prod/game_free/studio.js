@@ -1013,7 +1013,8 @@
           if (c2.measureText(isolate(head + p)).width <= avail) { one = head + p; continue; }
           var iso = p.charAt(0) === '\u2068', raw = iso ? p.slice(1, -1) : p, cut = function () { return head + (iso ? '\u2068' + raw + '\u2026\u2069' : raw + '\u2026'); };
           while (raw.length > 1 && c2.measureText(isolate(cut())).width > avail) raw = raw.slice(0, -1);
-          one = cut(); break; }
+          // not even one letter and the mark fit beside what is already there: the mark alone, or nothing more
+          one = c2.measureText(isolate(cut())).width <= avail ? cut() : c2.measureText(isolate(one + ' \u2026')).width <= avail ? one + ' \u2026' : one; break; }
         lines = [{ t: isolate(one), w: c2.measureText(isolate(one)).width }]; xrows = []; thin = extras;
       }
       c2.restore();
@@ -1030,9 +1031,14 @@
       // (the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame))
       return Math.max(hl.bottom + hudRim(hl) + hl.size * 0.3, chips / (view.s || 1)); }
     // the two bars: under the score and the buttons, on the two sides of the screen. Their place is kept from the first frame, also while the picture of the frame is loading.
-    function barRow() { var size = hudLayout().size, rim = size * 0.3, y = hudBand() + rim, w = Math.min(g.W * 0.4, g.W / 2 - size * 1.2), h = size * 1.05;
-      return { y: y, w: w, h: h, rim: rim, x: [size * 0.35 + rim, g.W - size * 0.35 - rim - w], bottom: y + h + rim + size * 0.25 }; }
-    function hudTop() { return Math.min(Math.max(0, g.H - kitBottom - MIN_PLAY), Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())); }
+    function barRow() { var size = hudLayout().size, rim = size * 0.3, y = hudBand() + rim, w = Math.min(g.W * 0.4, g.W / 2 - size * 1.2), h = size * 1.05, gap = 0.25;
+      var x = [size * 0.35 + rim, g.W - size * 0.35 - rim - w];
+      // where a row under the buttons would reach the game's room (a d-pad on a short phone), the two bars go right under the score, beside the buttons
+      if (isTouchScreen() && y + h + rim + size * 0.25 > g.H - kitBottom - MIN_PLAY) {
+        var hl = hudLayout(), free = g.W - CHIPS_PX / view.s, left = rtl ? g.W - free : 0;
+        y = hl.bottom + hudRim(hl) + size * 0.1 + rim; h = clamp(g.H - kitBottom - MIN_PLAY - y - rim - size * 0.05, size * 0.7, size * 1.05); gap = 0.05; w = Math.min(g.W * 0.4, free / 2 - size * 1.2); x = [left + size * 0.35 + rim, left + free - size * 0.35 - rim - w]; }
+      return { y: y, w: w, h: h, rim: rim, x: x, bottom: y + h + rim + size * gap }; }
+    function hudTop() { return Math.min(Math.max(0, g.H - kitBottom - MIN_PLAY), Math.ceil(UI && barOrder.length ? Math.max(hudBand(), barRow().bottom) : hudBand())); }
     var barsDrawn = [];
     function drawBars(c) {
       barsDrawn = []; if (!UI || !barOrder.length) return; var q = barRow();

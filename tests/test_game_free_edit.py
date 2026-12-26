@@ -188,6 +188,7 @@ class TheChange(unittest.TestCase):
         self.assertEqual(user['change_request'], 'make it say jump over the bat')
         self.assertEqual(user['existing_art']['sprite_roles'], ['bat'])
         self.assertTrue(user['existing_art']['hero'])
+        self.assertIn('raised, and only when the stage is drawn with Studio.art.backdrop(c, g, g.stage(i)) given g itself', user['existing_art']['use'])
 
     def test_a_good_change_is_a_candidate_with_the_page_made_by_code(self):
         e, out = propose(Gateway(answer(CHANGED)))

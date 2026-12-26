@@ -26,8 +26,8 @@ RIM, BLUE, GREENISH, RED, PALE, FIELD = (245, 190, 70), (46, 155, 255), (30, 160
 BARS = "g.hud.bar('me', { label: 'Dan', value: %s, color: '#2e9bff' }); g.hud.bar('foe', { label: 'Max', value: %s, color: '#1ea03c' });"
 
 
-def game(init=BARS % (1, 1), update='', lang='en'):
-    return ("Studio.game({ title: 'T', lang: '" + lang + "', texts: { start: 'go', win: 'w', lose: 'l' }, controls: { move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'hit' }] }, "
+def game(init=BARS % (1, 1), update='', lang='en', move='stick'):
+    return ("Studio.game({ title: 'T', lang: '" + lang + "', texts: { start: 'go', win: 'w', lose: 'l' }, controls: { move: '" + move + "', buttons: [{ name: 'action', label: 'A', aria: 'hit' }] }, "
             "init: function (g) { window.__g = g; g.track({ x: 1, y: 1 }); " + init + " }, update: function (g, dt, input) { " + update + " }, "
             "draw: function (g, c) { c.fillStyle = '#4a7a5a'; c.fillRect(0, 0, g.W, g.H); } });")
 
@@ -201,6 +201,29 @@ class NothingIsDrawnInItsPlace(unittest.TestCase):
                     self.assertGreaterEqual(b['y'], box['y'] + box['h'], 'under the score')
                     self.assertGreaterEqual(voy + st['safe']['top'] * s, b['y'] + b['h'] + 3, ('g.safe.top is under the bars', st['safe'], b))
                 self.assertGreaterEqual(st['H'] - st['safe']['bottom'] - st['safe']['top'], 119, 'the game keeps its room')
+
+    # where the pause and sound buttons are, in the page's own coordinates (offsets ignore the quarter turn of the page)
+    CHIPS = ("() => ['mute', 'pausebtn'].map(id => { let e = document.getElementById(id), x = 0, y = 0; const w = e.offsetWidth, h = e.offsetHeight; "
+             "for (; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; } return { x: x, y: y, w: w, h: h }; })")
+
+    def test_with_a_d_pad_on_a_short_phone_the_two_bars_stay_out_of_the_game(self):
+        lines = ''.join(f"g.hud.line('{k}', 'a line of the game itself, {k}');" for k in 'ab')
+        for lang in ('en', 'he'):
+            for size in ((320, 568), (740, 300), (667, 375), (390, 844)):
+                with self.subTest(size=size, lang=lang), playing(game(BARS % (0.5, 0.5) + lines, lang=lang, move='dpad'), size, lang=lang) as page:
+                    st = page.evaluate('() => window.__studio.stats()')
+                    me, foe = st['hud']['bars']
+                    s, box = st['scale'], st['hud']['box']
+                    wide, high = max(size), min(size)
+                    voy = (high - st['H'] * s) / 2
+                    for b in (me, foe):
+                        self.assertLessEqual(b['y'] + b['h'], voy + st['safe']['top'] * s + 0.5, ('a bar over the game', st['safe'], b))
+                        self.assertGreaterEqual(b['y'], box['y'] + box['h'], 'under the score')
+                        self.assertTrue(0 <= b['x'] and b['x'] + b['w'] <= wide, b)
+                        for c in page.evaluate(self.CHIPS):
+                            self.assertFalse(b['x'] < c['x'] + c['w'] and c['x'] < b['x'] + b['w'] and b['y'] < c['y'] + c['h'] and c['y'] < b['y'] + b['h'], ('a bar over a button', b, c))
+                    self.assertLess(me['x'] + me['w'], foe['x'])
+
 
 if __name__ == '__main__':
     unittest.main()

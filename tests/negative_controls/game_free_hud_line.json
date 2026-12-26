@@ -513,6 +513,7 @@
    "envs": [
     "browser"
    ]
-  }
- ]
+  },
+  {"id": "NCH30", "what": "the cut keeps a letter that does not fit", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "one = c2.measureText(isolate(cut())).width <= avail ? cut() :", "new": "one = true ? cut() :"}], "targets": ["tests/test_game_free_hud_line_browser.py::TheGamesWordsLiveInsideTheHud::test_the_one_line_header_never_runs_under_the_buttons_whatever_the_length_of_its_first_parts"], "expect_failed": ["test_the_one_line_header_never_runs_under_the_buttons_whatever_the_length_of_its_first_parts"], "envs": ["browser"]}
+]
 }

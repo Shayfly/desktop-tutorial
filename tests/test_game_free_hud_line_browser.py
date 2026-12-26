@@ -129,6 +129,20 @@ class TheGamesWordsLiveInsideTheHud(unittest.TestCase):
                 if touch: self.assertLessEqual(box['y'] + box['h'], floor + 0.5, 'no phone reaches the floor')
                 self.assertGreaterEqual(voy + st['safe']['top'] * st['scale'] + 0.5, min(box['y'] + box['h'], floor), 'and the band still covers it')
 
+    def test_the_one_line_header_never_runs_under_the_buttons_whatever_the_length_of_its_first_parts(self):
+        """The cut used to keep one letter and the mark even where they did not fit: at some lengths the box went under the pause button."""
+        lines = "g.hud.line('a', g.state.a || 'x'); " + ' '.join(f"g.hud.line('{k}', 'W'.repeat(40));" for k in 'bcd')
+        code = football(init='window.__g = g;', lines=lines).replace("move: 'stick'", "move: 'dpad'")
+        script = """() => { const g = window.__g; let e = document.getElementById('pausebtn'), x = 0; const w = e.offsetWidth; for (; e; e = e.offsetParent) x += e.offsetLeft;
+            let worst = null; for (const ch of ['i', '1', 'm', 'W']) for (let n = 1; n <= 40; n++) { g.state.a = ch.repeat(n); window.__studio.run(1, null, 1);
+                const under = x + w - window.__studio.stats().hud.box.x;          // Hebrew: the buttons are at the left
+                if (!worst || under > worst.under) worst = { ch: ch, n: n, under: under, rows: window.__studio.stats().hud.rendered.length }; }
+            return worst; }"""
+        for size in ((320, 568), (375, 667), (740, 300), (390, 844)):
+            with self.subTest(size=size), opened(code, size) as page:
+                worst = page.evaluate(script)
+                self.assertLessEqual(worst['under'], 0, worst)
+
     def test_keys_are_plain_keys_the_order_is_the_order_set_and_bad_text_is_refused(self):
         code = ("window.__r = []; var T = function (f) { try { f(); window.__r.push('ok'); } catch (e) { window.__r.push('error'); } }; "
                 "g.hud.line('z', 'Z'); g.hud.line('2', 'TWO'); g.hud.line('1', 'ONE'); g.hud.line('z', 'Z2'); window.__order = g.hud.line && null; "
