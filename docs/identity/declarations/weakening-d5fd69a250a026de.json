@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_project_delete_pg.py",
+ "line_sha256": "bae0063b7e58b61f317e01771dde9e25ea729641abcb5ff7017a0671a97784d2",
+ "count": 1,
+ "reason": "A new test file: it skips only without PostgreSQL; the pg job that runs it fails on a skip. Nothing existing is skipped.",
+ "pr": "claude/delete-projects",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed"
+}
