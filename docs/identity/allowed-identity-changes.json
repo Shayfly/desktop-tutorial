@@ -1518,6 +1518,22 @@
     "reviewer": "pending",
     "reviewed_at": "2026-12-26",
     "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+  },
+  {
+   "id": "preview-looks-at-every-file-of-a-page",
+   "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+   "to_digest": "15acba42a79aa2106a03a3e4370d7a783914ad6767748a272f32d040f8a6ca55",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/preview_smoke.py"
+   ],
+   "data_changed": [],
+   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) looks at every script and stylesheet a page names instead of the first six. A site of ours names up to 13, the fonts and icons first. A missing picture named in a seventh stylesheet passed, and a page whose controls are made by its seventh file was called a placeholder. The files after the sixth are read within the time and size limits the check already has; if the time is spent the evidence says so. What the reviewers are given is the text of the first six files, as before.",
+   "author": "claude",
+   "reviewer": "pending",
+   "reviewed_at": "2026-12-26",
+   "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
   }
  ]
 }
