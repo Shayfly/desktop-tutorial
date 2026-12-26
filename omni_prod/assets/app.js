@@ -3959,6 +3959,8 @@ function renderArch() {
   const limits = uniqueFindings((f.findings || []).filter(x => x.outcome !== 'FEASIBLE' && !(stopped && x.outcome === 'FEASIBLE_WITH_CONSTRAINTS')));
   panel.replaceChildren(h('h2', {}, t('archTitle')),
     h('p', {}, h('b', {}, `${t('feasibility')}: `), h('span', { class: `feas ${blockedByBuildGate ? 'bad' : f.outcome === 'FEASIBLE' ? 'ok' : f.outcome === 'FEASIBLE_WITH_CONSTRAINTS' ? 'warn' : 'bad'}` }, blockedByBuildGate ? t('readinessBlocked') : (t(`f_${f.outcome}`) || f.outcome))),
+    // what the platform chose about people's details is read without opening the list below (2026-12-26)
+    ...limits.filter(x => x.shown).map(x => h('p', { class: 'openLimit' }, findingLabel(x))),
     limits.length ? h('details', {}, h('summary', {}, `${t('constraints')} (${limits.length})`),
       // warehouse 132: a finding's item and reason are the platform's own English; only the owner's account sees them
       h('ul', {}, limits.map(x => h('li', {}, findingLabel(x),

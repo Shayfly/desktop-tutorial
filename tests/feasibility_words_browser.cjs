@@ -59,7 +59,19 @@ async function run(browser, lang, width, app, options = {}) {
   out.details = await page.locator('#archPanel li details').count();
   out.block = await page.evaluate(b => capabilityBlockMessage(b), options.unworded ? BLOCKER_UNWORDED : FIX.blocker);
   out.over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  if (options.look) await options.look(page);
   await page.close();
+  return out;
+}
+
+// the findings a person reads on the plan tab with the list of limitations closed
+async function openLimits(browser, app) {
+  const out = [];
+  await run(browser, 'he', 390, app, { look: async page => {
+    await page.evaluate(() => { S.plan = { can_build: true }; renderArch(); openTab('plan'); });      // the plan may be approved
+    await page.waitForSelector('#archPanel', { state: 'visible' });
+    out.push(...await page.locator('#archPanel > p.openLimit').evaluateAll(ns => ns.filter(n => n.checkVisibility()).map(n => n.textContent)));
+  } });
   return out;
 }
 
@@ -109,6 +121,17 @@ const watchdog = setTimeout(() => { console.error(`::error title=feasibility wor
       if (found.length) failures.push(`${lang} unworded: ${found.join('; ')}`);
       else console.log(`::notice title=feasibility words::${lang}: a finding with no words says the general sentence once, never its item or reason`);
     }
+    // who chose that anyone with the link sees people's details: read without opening the list when the platform chose it
+    const open = async (who, app) => {
+      const saved = FIX.plan; FIX.plan = FIX.chosen[who];
+      try { return await openLimits(browser, app); } finally { FIX.plan = saved; }
+    };
+    const ours = await open('platform', APP), theirs = await open('customer', APP);
+    if (ours.length !== 1 || !ours[0].includes('אנחנו בחרנו בזה, לא אתם')) failures.push(`the platform's choice is not said in the open: ${JSON.stringify(ours)}`);
+    if (theirs.length) failures.push(`the customer's own choice is said twice: ${JSON.stringify(theirs)}`);
+    const hidden = 'limits.filter(x => x.shown)';
+    assert.equal(APP.split(hidden).length, 2, 'the line that shows it is in app.js exactly once');
+    if ((await open('platform', APP.replace(hidden, '[]'))).length) failures.push('without the line the test still passes: it proves nothing');
     // mutations: each must make the test fail
     const mutations = [
       ['the finding is printed as the gate wrote it (item: reason)', 'return `${w.what}: ${w.why}. ${w.next}.`;', 'return `${x.item}: ${x.reason}`;', 'ar'],

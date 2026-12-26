@@ -104,5 +104,12 @@ def assess(contract, account_id=None) -> Feasibility:
     if contract.data_requirements.get('personal_data') and auth == 'none':
         f.append(Finding('personal data without sign-in', WITH_CONSTRAINTS,
                          'anyone with the link can see the data; the customer decided this explicitly'))
+        # the contract says who set it: `inferred_defaults` holds what the customer did not choose ("you decide", or a declared default)
+        if 'access_scope=internal_link' in contract.inferred_defaults:
+            f[-1] = Finding('personal data without sign-in, not chosen by the customer', WITH_CONSTRAINTS,
+                            'anyone with the link can see the data; the platform chose this, the customer did not')
+        elif 'access_scope=declared_default' in contract.inferred_defaults:       # intake.lead.ACCESS_DEFAULT
+            f[-1] = Finding('personal data kept and not shown', WITH_CONSTRAINTS,
+                            'the form data is stored and the public site does not show it; the platform set this default')
     outcome = max((x.outcome for x in f), key=lambda o: _RANK[o], default=FEASIBLE)
     return Feasibility(outcome, f)

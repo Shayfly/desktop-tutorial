@@ -36,4 +36,16 @@ out = {'plan': view, 'owner_plan': owner_view,
        'constraint_sentences': {lang: [FW.sentence(f, lang) for f in constraints] for lang in FW.LANGS},
        # what a finding that arrives with no words (an older server) says: the general sentence, never its item or reason
        'general': {lang: '{}: {}. {}.'.format(*getattr(FW.GENERAL, lang)) for lang in FW.LANGS}}
+# plans that can be built and keep people's details: the platform chose who sees them, or the customer did
+def scope_plan(value, source):
+    b = D.start('אתר לעסק שלי, קוראים לו קפה נועה, בחיפה')
+    b.fields.update(personal_data={'value': 'yes', 'source': 'answer'}, login={'value': 'none', 'source': 'default'},
+                    access_scope={'value': value, 'source': source})
+    p = ChiefArchitect().plan(dataclasses.replace(C.from_brief(b), unresolved_questions=[]))
+    p['feasibility'] = {**p['feasibility'], 'outcome': 'FEASIBLE_WITH_CONSTRAINTS',        # the checks of this machine are not proven
+                        'findings': [f for f in p['feasibility']['findings'] if f['outcome'] == 'FEASIBLE_WITH_CONSTRAINTS']}
+    return _plan_view(p)
+
+
+out['chosen'] = {'platform': scope_plan('internal_link', 'delegated'), 'customer': scope_plan('internal_link', 'answer')}
 print(json.dumps(out, ensure_ascii=False))

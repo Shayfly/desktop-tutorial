@@ -1,0 +1,82 @@
+{
+ "pr": "e06-who-chose-open-access",
+ "sha256": [
+  "tests/test_who_chose_open_access.py",
+  "omni_prod/planning/feasibility.py",
+  "omni_prod/planning/feasibility_words.py"
+ ],
+ "controls": [
+  {
+   "id": "WC1",
+   "what": "what the platform chose is told as the customer's explicit choice",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility.py",
+     "old": "if 'access_scope=internal_link' in contract.inferred_defaults:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_sentence_says_who_chose_in_every_language",
+    "test_only_what_the_platform_chose_is_said_outside_the_list"
+   ]
+  },
+  {
+   "id": "WC2",
+   "what": "the declared default says that anyone with the link sees the details",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility.py",
+     "old": "elif 'access_scope=declared_default' in contract.inferred_defaults:",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  },
+  {
+   "id": "WC3",
+   "what": "the platform's choice is only inside the closed list",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "                out[-1]['shown'] = True\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_what_the_platform_chose_is_said_outside_the_list",
+    "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  },
+  {
+   "id": "WC4",
+   "what": "the customer's own choice is told as the platform's",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility.py",
+     "old": "if 'access_scope=internal_link' in contract.inferred_defaults:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_sentence_says_who_chose_in_every_language",
+    "test_only_what_the_platform_chose_is_said_outside_the_list",
+    "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  }
+ ]
+}

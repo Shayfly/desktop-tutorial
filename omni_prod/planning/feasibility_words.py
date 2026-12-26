@@ -51,6 +51,7 @@ class Entry:
     ar: tuple[str, str, str]
     en: tuple[str, str, str]
     ours: bool = False                 # the cause is on the platform's side, not in the customer's request
+    shown: bool = False                # said on the plan screen itself, not only inside the closed list of limitations
 
 
 class NoWords(LookupError):
@@ -169,6 +170,20 @@ WORDS: dict[str, Entry] = {
          'إذا لم يكن هذا ما أردتموه فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
         ('Personal details will be visible to anyone who has the link', 'you chose this explicitly',
          'If that is not what you wanted, write to me here that sign-in is needed')),
+    'personal data without sign-in, not chosen by the customer': Entry(
+        ('פרטים אישיים יהיו גלויים לכל מי שיש לו את הקישור', 'אנחנו בחרנו בזה, לא אתם',
+         'אם זה לא מתאים לכם, כתבו לי כאן שאתם צריכים התחברות'),
+        ('ستكون البيانات الشخصية ظاهرة لكل من لديه الرابط', 'نحن اخترنا ذلك، وليس أنتم',
+         'إذا لم يكن هذا مناسبا لكم فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
+        ('Personal details will be visible to anyone who has the link', 'we chose this, not you',
+         'If this does not suit you, write to me here that sign-in is needed'), shown=True),
+    'personal data kept and not shown': Entry(                      # the same default as intake.lead.ACCESS_DEFAULT_HE
+        ('הפרטים שהמבקרים ימלאו יישמרו, והאתר לא יציג אותם', 'זו ברירת מחדל שאנחנו קבענו, לא אתם',
+         'אם אתם צריכים לראות את הרשימה באתר, כתבו לי כאן שאתם צריכים התחברות'),
+        ('ستحفظ البيانات التي يملؤها الزوار ولن يعرضها الموقع', 'هذا إعداد افتراضي حددناه نحن، وليس أنتم',
+         'إذا كنتم تريدون رؤية القائمة في الموقع فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
+        ('What visitors fill in will be kept, and the site will not show it', 'this is a default we set, not you',
+         'If you need to see the list on the site, write to me here that sign-in is needed'), shown=True),
     'registries': Entry(
         ('לא הצלחנו כרגע לבדוק מה אפשר לבנות', 'אנחנו לא מניחים שאפשר כשלא בדקנו', _OURS['he']),
         ('لم ننجح حاليا في فحص ما يمكن بناؤه', 'نحن لا نفترض أن ذلك ممكن عندما لا نفحص', _OURS['ar']),
@@ -269,6 +284,11 @@ def attach(findings, founder: bool = False) -> list[dict]:
         f = _as_finding(f)
         words_of = {lang: {k: v for k, v in say(f, lang).items() if k != 'worded'} for lang in LANGS}
         out.append({**f, 'words': words_of} if founder else {'outcome': f.get('outcome'), 'words': words_of})
+        try:
+            if entry_of(f.get('item'), f.get('outcome')).shown:
+                out[-1]['shown'] = True
+        except NoWords:
+            pass                       # `say` already logged it
     return out
 
 
