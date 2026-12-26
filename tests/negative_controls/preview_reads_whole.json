@@ -135,8 +135,8 @@
    "mutations": [
     {
      "file": "omni_prod/preview_smoke.py",
-     "old": "    left[\"seconds\"] -= time.time() - began\n    return b\"\".join(parts)",
-     "new": "    return b\"\".join(parts)"
+     "old": "    left[\"seconds\"] -= time.time() - began\n",
+     "new": ""
     }
    ],
    "expect_failed": [

@@ -103,7 +103,7 @@ if verdict == "OK":
             if n >= 6 and left["seconds"] <= 0:
                 cut.append("%%s and the scripts and stylesheets after it were not read (the time was spent)" %% ref)
                 break
-            began = time.time()
+            opened = time.time()
             try:
                 with urllib.request.urlopen("http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./")), timeout=3) as a:
                     text = whole_body(a, ref)
@@ -113,7 +113,7 @@ if verdict == "OK":
                     else:
                         more += text
             except Exception:
-                left["seconds"] -= time.time() - began
+                left["seconds"] -= time.time() - opened
         whole = low + assets.lower() + more.lower()
         controls = ("<form", "<input", "<button", "<table", "<select", "<textarea",
                     "createelement('button", 'createelement("button', "createelement('input", 'createelement("input',
@@ -193,12 +193,12 @@ if verdict == "OK" and names:
             if n >= 6 and left["seconds"] <= 0:
                 cut.append("%%s and the stylesheets after it were not checked (the time was spent)" %% ref)
                 break
-            began = time.time()
+            opened = time.time()
             try:
                 with urllib.request.urlopen(u, timeout=3) as a:
                     sources.append((a.geturl(), whole_body(a, ref)))
             except Exception:
-                left["seconds"] -= time.time() - began
+                left["seconds"] -= time.time() - opened
     seen, checked = set(), 0
     for src_url, text in sources:
         for ref in references(text):
