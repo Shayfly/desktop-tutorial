@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_frames.json",
+ "deleted_sha256": "1cdd618e338bc1500ba1d2159e72de2e95e38adc8ffc501c7f2913271e837647",
+ "reason": "GF13 follows the rewritten line of the band.",
+ "pr": "landscape-followups",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_frames_browser.py",
+ "deleted_sha256": "e9833e93d8432499daa50958471445ea7cacc4f2c98feb1450871e38ad5cea4e",
+ "reason": "The helper that writes the game takes the controls kind; the default is what it was.",
+ "pr": "landscape-followups",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

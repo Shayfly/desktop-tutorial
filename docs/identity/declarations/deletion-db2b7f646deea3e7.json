@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_hud_line.json",
+ "deleted_sha256": "a5eb0c8e8da5cf3a67837f60d0a42a6ac9d67122a03315593b0cff074862a5f6",
+ "reason": "Lines written again, see the commit: tests/negative_controls/game_free_hud_line.json",
+ "pr": "landscape-followups",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

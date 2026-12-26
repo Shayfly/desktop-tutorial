@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_rotate_zoom.json",
+ "deleted_sha256": "cca5d436d7185bfa76b0b13e0832e0ce61d19c7d8bd263c69c4636813e4a87b3",
+ "reason": "LS23 follows the line of the drop, now in a function of its own.",
+ "pr": "landscape-followups",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
