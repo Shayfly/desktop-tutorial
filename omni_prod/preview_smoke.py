@@ -38,20 +38,25 @@ PREVIEW_SHAPE = (
 
 # Runs inside the sandbox. Starts the declared server, polls its health path.
 _SMOKE = r'''
-import json, os, subprocess, sys, time, urllib.request, urllib.error
+import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
 c = json.load(open(".omni/project.json"))
 port, path = int(c["port"]), c.get("health_path", "/")
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
-p = subprocess.Popen(c["start"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+# into a file: a pipe nobody reads fills after some hundreds of requests, and the server stops answering
+log = tempfile.TemporaryFile()
+p = subprocess.Popen(c["start"], env=env, stdout=log, stderr=subprocess.STDOUT)
 # A page, a script or a stylesheet is read whole (2026-12-25: only the first 200000 bytes were, and a broken picture named after them
 # passed). Those first bytes are read exactly as before. What follows is read until the end, %(bytes)d bytes or %(seconds)d seconds of
 # reading for all of them together, or a server that goes silent: then what came is checked, and the output says what was not read.
-cut, left, bodies = [], {"bytes": %(bytes)d, "seconds": %(seconds)d}, {}
+# A file after the sixth of a page is late: all of its time counts, from the request on, and its first bytes wait for no more than comes.
+cut, left, bodies, late = [], {"bytes": %(bytes)d, "seconds": %(seconds)d}, {}, {"since": 0}
+def spent():
+    return left["seconds"] <= 0 or left["bytes"] <= 0
 def whole_body(r, what):
     length = r.length
-    parts = [r.read(200000)]
-    size, began, why = len(parts[0]), time.time(), ""
-    while size >= 200000 and parts[-1] and size != length and not why:
+    parts = [r.read(200000)] if not late["since"] else [r.read1(65536)]
+    size, began, why = len(parts[0]), late["since"] or time.time(), ""
+    while (late["since"] or size >= 200000) and parts[-1] and size != length and not why:
         if left["bytes"] <= 0:
             why = "it did not end"
         elif time.time() - began >= left["seconds"]:
@@ -65,7 +70,7 @@ def whole_body(r, what):
             size += len(parts[-1])
             left["bytes"] -= len(parts[-1])
     if why:
-        cut.append("%%s: only the first %%d bytes were read and checked (%%s)" %% (what, size, why))
+        cut.append("%%s: only the first %%d bytes were read and checked (%%s)" %% (what[:80], size, why))
     left["seconds"] -= time.time() - began
     return b"".join(parts).decode("utf-8", "replace")
 deadline, verdict = time.time() + %(seconds)d, "no answer within %(seconds)ds"
@@ -100,10 +105,11 @@ if verdict == "OK":
         for n, ref in enumerate(refs[:6] + list(dict.fromkeys(refs[6:]))):
             if "//" in ref:
                 continue
-            if n >= 6 and left["seconds"] <= 0:
-                cut.append("%%s and the scripts and stylesheets after it were not read (the time was spent)" %% ref)
+            if n >= 6 and spent():
+                cut.append("%%s and the scripts and stylesheets after it were not read (the time or the size of the check was spent)" %% ref[:80])
                 break
             opened = time.time()
+            late["since"] = opened if n >= 6 else 0
             try:
                 with urllib.request.urlopen("http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./")), timeout=3) as a:
                     text = whole_body(a, ref)
@@ -190,10 +196,11 @@ if verdict == "OK" and names:
         if u in bodies:
             sources.append(bodies[u])                  # read a moment ago: not read twice
         elif u.startswith(origin):
-            if n >= 6 and left["seconds"] <= 0:
-                cut.append("%%s and the stylesheets after it were not checked (the time was spent)" %% ref)
+            if n >= 6 and spent():
+                cut.append("%%s and the stylesheets after it were not checked (the time or the size of the check was spent)" %% ref[:80])
                 break
             opened = time.time()
+            late["since"] = opened if n >= 6 else 0
             try:
                 with urllib.request.urlopen(u, timeout=3) as a:
                     sources.append((a.geturl(), whole_body(a, ref)))
@@ -237,9 +244,11 @@ if verdict == "OK" and names:
 if p.poll() is None:
     p.terminate()
 try:
-    out = p.communicate(timeout=3)[0] or b""
+    p.wait(timeout=3)
 except Exception:
-    p.kill(); out = b""
+    p.kill()
+log.seek(max(0, log.seek(0, 2) - 20000))
+out = log.read()
 print("PREVIEW-SMOKE " + verdict)
 # the notes last: a failure keeps the end of the output, and the verdict above must stay in it
 print("\n".join([out.decode("utf-8", "replace")] + ["PREVIEW-CUT " + note for note in cut])[-1500:])

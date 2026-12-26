@@ -3,6 +3,7 @@
 It read the first 200000 bytes of each. The kit of a game grew, the page of a game passed that length, and a picture named after it was never
 checked: a missing one passed. The real smoke runs here against the real server the game builder writes (the helpers of test_game_serve).
 """
+import time
 import unittest
 from unittest import mock
 
@@ -148,7 +149,48 @@ class ThePreviewReadsTheWholePage(unittest.TestCase):
         with mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 1}', 1)):
             report, ex = self.smoke(self.served_by(page, "for _ in range(12): send(b'x'); time.sleep(1)", {'a.js': '1', 'b.js': '2'}))
         self.assertTrue(report.passed, [f.message for f in report.failures])
-        self.assertEqual(ex.last_smoke['not_read_whole'][1:], ['a.js and the scripts and stylesheets after it were not read (the time was spent)'])
+        self.assertEqual(ex.last_smoke['not_read_whole'][1:], ['a.js and the scripts and stylesheets after it were not read (the time or the size of the check was spent)'])
+
+    def test_late_files_that_come_slowly_take_the_time_of_the_check_and_no_more(self):
+        """2026-12-26: a page of twenty slow scripts, or whose seventh script drips, passed before every file was read; it must still pass, in time."""
+        slow = """
+class Slow(H):
+    def do_GET(self):
+        if self.path.startswith('/slow'):
+            time.sleep(1)
+        if self.path == '/drip.js':
+            self.send_response(200); self.end_headers()
+            try:
+                for _ in range(25):
+                    self.wfile.write(b'x'); self.wfile.flush(); time.sleep(1)
+            except OSError:
+                pass
+            return
+        super().do_GET()
+
+
+http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), Slow).serve_forever()
+"""
+        for refs, left in ((''.join(f'<script src="slow{n}.js"></script>' for n in range(20)), 'slow'), ('<script src="drip.js"></script><script src="b.js"></script>', 'b.js')):
+            page = b'<!doctype html><html><body><button>go</button>' + (self.LINKS + refs).encode() + b'x' * 400
+            files = self.served_by(page, 'pass', {**{f'slow{n}.js': '1' for n in range(20)}, 'b.js': '2'})
+            files['app.py'] = files['app.py'].split('http.server.ThreadingHTTPServer')[0].rstrip() + '\n\n' + slow
+            with self.subTest(left=left), mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 3}', 1)):
+                began = time.monotonic()
+                report, ex = self.smoke(files)
+                self.assertLess(time.monotonic() - began, 14)
+                self.assertTrue(report.passed, [f.message for f in report.failures])
+                self.assertRegex(ex.last_smoke['not_read_whole'][-1], '^' + left + r'.* after it were not read ')
+
+    def test_a_server_that_writes_a_line_for_each_of_many_files_still_answers(self):
+        """The server's output went to a pipe that nobody read: after 64 KB of it the server stopped, and a picture was said to be missing."""
+        page = '<!doctype html><html><body><button>go</button><img src="' + STAGE + '">' + ''.join(f'<script src="missing{n}.js"></script>' for n in range(400)) + 'x' * 400
+        files = self.served_by(page.encode(), 'pass', {STAGE: WEBP})
+        quiet = 'def log_message(self, *a):\n        pass\n'
+        self.assertIn(quiet, files['app.py'])
+        files['app.py'] = files['app.py'].replace(quiet, "extensions_map = {'.webp': 'image/webp', '': 'text/plain'}\n\n    def log_message(self, *a):\n        print('x' * 400, flush=True)\n", 1)
+        report, _ = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
 
 
 if __name__ == '__main__':
