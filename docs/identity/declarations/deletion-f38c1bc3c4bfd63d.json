@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/vertical_palettes.py",
+ "deleted_sha256": "d186cf68f7c9662fcaa5491807a291dce1ad12d364183021132e62fe5867fcac",
+ "reason": "PR #1006 (the construct form lends the palette): one line of nearest_category's docstring is replaced by the same sentence that names the construct form step; no code line of main is removed (category_of and identify are main's).",
+ "pr": "1006",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
