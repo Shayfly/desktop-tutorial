@@ -527,8 +527,9 @@ class SourceIdentity(unittest.TestCase):
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
                                                       'omni_prod/discovery.py',      # the approved prompt's Output type line, one line
+                                                      'omni_prod/planning/architect.py',   # 2026-12-24: OMNI_PLAN_DRIVEN, one import line
                                                       'omni_prod/app_design.py'})    # 2026-12-12: OMNI_WEBAPP_QUALITY, read once, in install()
-        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py'):
+        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py', 'omni_prod/planning/architect.py'):
             self.assertEqual(self.BASE['stripped'][one_line], {'blocks': 1, 'lines': 1, 'names': 0}, one_line)
         # 2026-12-23: the worker reads a second flag of feature_flags, OMNI_PLAN_DRIVEN (plan_driven), one more import line
         self.assertEqual(self.BASE['stripped']['omni_prod/worker_tasks.py'], {'blocks': 2, 'lines': 2, 'names': 0})
