@@ -14,8 +14,8 @@ from omni_prod.modification_engine import CandidateModificationEngine
 from omni_prod import shot_fix as SF
 from omni_prod.repository_patch import FilePatch
 from omni_prod.site_content import render as R
-from test_m4_modification_engine import _spec
 sys.path.insert(0, os.path.dirname(__file__))
+from test_m4_modification_engine import _spec
 from test_site_content_render import PROMPT, fixed_repository, run_fixed_tests
 from test_site_pages_route import generate
 
