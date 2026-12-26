@@ -57,7 +57,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-12-26 (games-bundle-preview-reads-the-whole-page, declared in docs/identity/allowed-identity-changes.json, prepared for
 # the owner's signature): the preview check shipped to the sandbox (omni_prod/preview_smoke.py) reads a page, a script and a
 # stylesheet whole, and checks every picture a page names. Was 8dbd7594.
-BASELINE_DIGEST = 'cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1'
+# 2026-12-26 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
+# owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was cf746976.
+BASELINE_DIGEST = '6a7961672f211d1e6e6221b61aa87e6efbadb948a44477b3a01dc8dc05b6787b'
 
 
 def _digest(flag: str) -> str:
