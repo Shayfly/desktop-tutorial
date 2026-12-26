@@ -120,6 +120,8 @@ def check_code(code: str, max_chars: int = MAX_CODE_CHARS) -> list[str]:
     problems = []
     if len(code) > max_chars:
         problems.append(f'the game code is {len(code):,} characters; at most {max_chars:,}')
+    if broken := re.search('[\ud800-\udfff]', code):
+        problems.append(f'line {code.count(chr(10), 0, broken.start()) + 1}: half of a character (a lone surrogate, {ascii(broken.group(0))}): write the whole character, or its full escape pair')
     if 'Studio.game' not in code:
         problems.append('the code must call Studio.game({...}) once: it is how the page starts the game')
     elif len(re.findall(r'Studio\s*\.\s*game\s*\(', code)) != 1:
