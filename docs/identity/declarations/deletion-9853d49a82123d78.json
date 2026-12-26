@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_art.py",
+ "deleted_sha256": "5237c8f0eace23d7d66864982474e670fa767d0a6569bb9d55d16195e0b84750",
+ "reason": "The test that pinned one prompt for both now pins the two prompts, each exact, and that they differ.",
+ "pr": "claude/e09-prompt-art-on",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

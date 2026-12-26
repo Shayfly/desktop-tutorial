@@ -71,6 +71,9 @@ HUD_OVERLAP_PX = 4         # two boxes must overlap by more than this in both di
 HUD_OVERLAP_MAX_MESSAGES = 3
 
 
+_HAS_ART = '() => { const a = window.__studio.stats().art; return a.hero.declared > 0 || a.stages.declared > 0 || (a.sprites || { declared: 0 }).declared > 0; }'          # the game has a picture of Google: its writer is never pointed at a person drawn in code
+
+
 def _overlaps(a, b):
     return min(a['x1'], b['x1']) - max(a['x0'], b['x0']) > HUD_OVERLAP_PX and min(a['y1'], b['y1']) - max(a['y0'], b['y0']) > HUD_OVERLAP_PX
 
@@ -567,7 +570,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                     bad('counter_out_of_range', f'the game draws "{counter}" on its canvas: a step number past its own total; count the steps from one to the total with one variable')
         ph = page.evaluate('() => window.__studio.stats().photos')
         if ph['declared'] and ph['loaded'] == ph['declared'] and ph['draws'] == 0:
-            bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i) (for example as Studio.art.character's head)")
+            bad('photo_unused', f"the customer gave {ph['declared']} picture(s) to be in the game and the game never draws one: use g.photo(i)" + ("" if page.evaluate(_HAS_ART) else " (for example as Studio.art.character's head)"))
         ar = page.evaluate('() => window.__studio.stats().art')
         m['art'] = ar
         hero, stg = ar['hero'], ar['stages']
@@ -583,7 +586,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             bad('art_not_loaded', f'a sprite generated for this game did not load ({", ".join(missing[:8])}): the file is missing or is not an image')
         if spr['declared'] and spr['loaded'] == spr['declared'] and spr['drawn'] == 0:
             # enforced: at least one generated sprite is visibly drawn in the probe's play. NOT enforced per role: a boss of the last level may never appear in it
-            bad('art_unused', f"{spr['declared']} sprite(s) were drawn by Google for this game and the game never draws one visibly: draw each role with g.drawSprite(c, role, x, feetY, height, opts, fallback)")
+            bad('art_unused', f"{spr['declared']} sprite(s) were drawn by Google for this game and the game never draws one visibly: draw each role with g.drawSprite(c, role, x, feetY, height, opts)")
         if hero['declared'] or stg['declared'] or spr['declared']:
             # generated art is on: the world is meant to be Google's pictures. A WARNING in measures.art_warnings, never a refusal (the owner 2026-12-21; the first step)
             wc = page.evaluate('() => window.__studio.worldCode()')
