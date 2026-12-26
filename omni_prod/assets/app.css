@@ -1079,3 +1079,24 @@ main:focus{outline:none}
 .heroCard{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin-top:.6rem;padding:.75rem;border:1px solid var(--rule);border-radius:12px;background:var(--sunk)}
 .heroCard img.heroPreview{position:static;float:none;display:block;width:192px;max-width:100%;height:auto;border-radius:8px;background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
 .heroCard .actions{display:flex;flex-wrap:wrap;gap:.5rem}
+
+/* Deleting projects (2026-12-26): every target is at least 44px, logical properties keep right-to-left correct. */
+.workspaceDialog .sbList li:has(>.rowDelete){display:flex;gap:4px;align-items:stretch}
+.sbList li:has(>.rowDelete)>button{flex:1;min-width:0}
+.workspaceDialog input.rowDelete{width:auto;min-width:44px;flex:none;cursor:pointer;color:var(--bad);border-color:transparent;background:transparent}
+.pickBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+label.pickRow{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;cursor:pointer}
+label.pickRow[hidden],.pickBar button[hidden]{display:none}
+.workspaceDialog label.pickRow input[type=checkbox]{width:24px;height:24px;min-height:24px;flex:none;padding:0}
+.pickText{display:grid;justify-items:start;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+/* the projects dialog is dark in both themes: the light theme's red and grey do not read on it */
+.pickBar,.workspaceDialog .sbList{--bad:#ffa19b;--slate:var(--v-rail-meta)}
+label.pickRow>span{color:inherit;font-size:1rem;margin:0}
+.pickBar button,#deleteDialog button,.deleteNotice button{min-height:44px;min-width:44px}
+#deleteDialog{max-height:calc(100dvh - 24px);overflow:auto}
+#deleteDialog li{overflow-wrap:anywhere}
+.deleteNotice{position:fixed;z-index:60;inset-block-start:max(8px,env(safe-area-inset-top));inset-inline:8px;max-width:34rem;max-height:45dvh;overflow:auto;margin-inline:auto;
+  padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 8px 24px rgb(0 0 0/.25);overflow-wrap:anywhere}
+.workspaceDialog>.deleteNotice{position:sticky;inset-inline:0;box-shadow:none;margin-block-start:8px;background:var(--v-rail-input);color:var(--v-rail-fg)}
+.deleteNotice[hidden]{display:none}
+.deleteNotice p{margin:0 0 8px}

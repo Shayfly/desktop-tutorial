@@ -1,0 +1,105 @@
+{
+ "pr": "project-delete",
+ "sha256": [
+  "tests/test_project_delete_pg.py",
+  "tests/test_project_delete_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "S1",
+   "what": "a project whose build or change is still running is deleted anyway",
+   "envs": ["pg"],
+   "mutations": [{"file": "omni_prod/project_lifecycle.py", "old": "        raise ProjectBusyError(\"project has a build or change in progress\")\n", "new": "        pass  # NEGATIVE CONTROL\n"}],
+   "targets": ["tests/test_project_delete_pg.py"],
+   "expect_failed": ["test_a_deletion_waits_for_a_build_being_admitted_and_then_refuses", "test_a_project_with_a_build_in_progress_is_not_deleted[queued-0]", "test_a_project_with_a_build_in_progress_is_not_deleted[running-0]", "test_a_project_with_a_build_in_progress_is_not_deleted[running-48]", "test_a_project_with_a_change_in_progress_is_not_deleted[QUEUED]", "test_a_project_with_a_change_in_progress_is_not_deleted[RUNNING]"]
+  },
+  {
+   "id": "S2",
+   "what": "the deletion does not lock the project, so it slips past a job being admitted",
+   "envs": ["pg"],
+   "mutations": [{"file": "omni_prod/project_lifecycle.py", "old": "WHERE id=%s AND owner_id=%s FOR UPDATE\",", "new": "WHERE id=%s AND owner_id=%s\","}],
+   "targets": ["tests/test_project_delete_pg.py"],
+   "expect_failed": ["test_a_deletion_waits_for_a_build_being_admitted_and_then_refuses"]
+  },
+  {
+   "id": "S3",
+   "what": "a build is admitted for a project deleted after the request resolved it",
+   "envs": ["pg"],
+   "mutations": [{"file": "omni_prod/investor_app.py", "old": "                        _hold_project(cur, account.id, project_id)   # no new build for a project deleted meanwhile\n", "new": ""}],
+   "targets": ["tests/test_project_delete_pg.py"],
+   "expect_failed": ["test_the_build_route_admits_nothing_for_a_project_deleted_meanwhile"]
+  },
+  {
+   "id": "S4",
+   "what": "a change is admitted for a project deleted after the request resolved it",
+   "envs": ["pg"],
+   "mutations": [{"file": "omni_prod/investor_app.py", "old": "                _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile\n", "new": ""}],
+   "targets": ["tests/test_project_delete_pg.py"],
+   "expect_failed": ["test_the_change_route_admits_nothing_for_a_project_deleted_meanwhile"]
+  },
+  {
+   "id": "S5",
+   "what": "undo ignores the end of the retention window",
+   "envs": ["pg"],
+   "mutations": [{"file": "omni_prod/project_lifecycle.py", "old": "AND deleted_at IS NOT NULL AND retention_until > %s RETURNING", "new": "AND deleted_at IS NOT NULL AND (retention_until > %s OR TRUE) RETURNING"}],
+   "targets": ["tests/test_project_delete_pg.py"],
+   "expect_failed": ["test_undo_brings_the_project_back_inside_the_window_only"]
+  },
+  {
+   "id": "S6",
+   "what": "a project is read without asking whose it is",
+   "envs": ["pg"],
+   "mutations": [{"file": "omni_prod/project_lifecycle.py", "old": "tombstone_reason FROM creator_projects WHERE id=%s AND owner_id=%s\",", "new": "tombstone_reason FROM creator_projects WHERE id=%s AND %s::text IS NOT NULL\","}],
+   "targets": ["tests/test_project_delete_pg.py"],
+   "expect_failed": ["test_another_account_cannot_delete_or_undo"]
+  },
+  {
+   "id": "B1",
+   "what": "nothing is asked before deleting",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/assets/app.js", "old": "return await confirmDeletion(targets) ? deleteProjects(targets) : null;", "new": "return deleteProjects(targets);"}],
+   "targets": ["tests/test_project_delete_browser.py"],
+   "expect_failed": []
+  },
+  {
+   "id": "B2",
+   "what": "the confirmation starts on the delete button",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/assets/app.js", "old": "$('deleteNo').focus();                                  // the safe choice first", "new": "$('deleteYes').focus();"}],
+   "targets": ["tests/test_project_delete_browser.py"],
+   "expect_failed": []
+  },
+  {
+   "id": "B3",
+   "what": "every deletion is sent at once",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/assets/app.js", "old": "Array.from({ length: DELETIONS_AT_ONCE }, worker)", "new": "Array.from({ length: targets.length }, worker)"}],
+   "targets": ["tests/test_project_delete_browser.py"],
+   "expect_failed": []
+  },
+  {
+   "id": "B4",
+   "what": "select all takes what the search hid",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/assets/app.js", "old": "for (const id of PICK.shown) if", "new": "for (const id of S.projects.map(p => p.id)) if"}],
+   "targets": ["tests/test_project_delete_browser.py"],
+   "expect_failed": []
+  },
+  {
+   "id": "B5",
+   "what": "what was not deleted is not said",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/assets/app.js", "old": "  if (result.failed.length) said.push(fill('notDeleted', { list: failedList(result.failed) }));\n", "new": ""}],
+   "targets": ["tests/test_project_delete_browser.py"],
+   "expect_failed": []
+  },
+  {
+   "id": "B6",
+   "what": "the workspace stays on the deleted project",
+   "envs": ["browser"],
+   "mutations": [{"file": "omni_prod/assets/app.js", "old": "  if (S.projectId === id) await selectProject('');        // the new-project state: no address hash, no timer, no request for it\n", "new": ""}],
+   "targets": ["tests/test_project_delete_browser.py"],
+   "expect_failed": []
+  }
+ ]
+}

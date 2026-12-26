@@ -5,13 +5,47 @@ from datetime import datetime, timedelta, timezone
 from typing import Callable, Protocol
 import secrets
 
-from .account_tenant import ProjectRecord
+from .account_tenant import AccountService, ProjectRecord
 from .db import DatabasePool
+from .job_repository import ABANDONED_AFTER
 from .site_publish import takedown as site_takedown
 
 
 class ProjectLifecycleError(RuntimeError):
     pass
+
+
+class ProjectBusyError(ProjectLifecycleError):
+    """A build or a change of the project is still queued or running: deleting it would not stop the spend."""
+
+
+class RestoreExpiredError(ProjectLifecycleError):
+    """The deleted project's retention window is over."""
+
+
+def hold_live_project(cur, *, owner_id: str, project_id: str) -> None:
+    """Call FIRST inside a transaction that admits paid work for a project. The row is held shared until the commit, so a
+    deletion (which takes it FOR UPDATE) either waits and then sees the new job, or committed first and is refused here."""
+    cur.execute("SELECT 1 FROM creator_projects WHERE id=%s AND owner_id=%s AND deleted_at IS NULL FOR SHARE",
+                (project_id, owner_id))
+    if cur.fetchone() is None:
+        raise ProjectLifecycleError("project deleted")
+
+
+def _refuse_busy(cur, owner_id: str, project_id: str) -> None:
+    """Refused while a build or a change is running, or queued and not yet abandoned (job_repository.ABANDONED_AFTER: the
+    same age at which the janitor stops re-sending it). Runs after the project row is locked."""
+    row = cur.execute("SELECT deleted_at FROM creator_projects WHERE id=%s AND owner_id=%s FOR UPDATE",
+                      (project_id, owner_id)).fetchone()
+    if row is None or row[0] is not None:
+        return                                   # not the owner's, or already deleted: nothing to protect
+    key = AccountService.internal_project_key(owner_id=owner_id, project_id=project_id)
+    cur.execute(
+        "SELECT EXISTS (SELECT 1 FROM build_jobs WHERE project_id=%s AND (status='running' OR (status='queued' AND created_at > now() - %s))) "
+        "OR EXISTS (SELECT 1 FROM modification_requests WHERE project_id=%s AND (status='RUNNING' OR (status='QUEUED' AND created_at > now() - %s)))",
+        (key, ABANDONED_AFTER, key, ABANDONED_AFTER))
+    if cur.fetchone()[0]:
+        raise ProjectBusyError("project has a build or change in progress")
 
 
 def _utc_now() -> datetime:
@@ -72,6 +106,7 @@ class ProjectLifecycleRepository(Protocol):
     def update_title(self, owner_id: str, project_id: str, title: str, updated_at: str) -> ProjectState | None: ...
     def set_archived(self, owner_id: str, project_id: str, archived_at: str | None, updated_at: str) -> ProjectState | None: ...
     def soft_delete(self, owner_id: str, project_id: str, deleted_at: str, retention_until: str, reason: str, updated_at: str) -> ProjectState | None: ...
+    def restore_deleted(self, owner_id: str, project_id: str, now: str) -> ProjectState | None: ...
     def list_for_owner(self, owner_id: str, *, include_archived: bool = False) -> tuple[ProjectState, ...]: ...
     def search_for_owner(self, owner_id: str, query: str, *, include_archived: bool = False) -> tuple[ProjectState, ...]: ...
 
@@ -133,6 +168,14 @@ class MemoryProjectLifecycleRepository:
         self._rows[project_id] = row
         return row
 
+    def restore_deleted(self, owner_id: str, project_id: str, now: str) -> ProjectState | None:
+        row = self.get(owner_id, project_id)
+        if not row or not row.deleted_at or not row.retention_until or row.retention_until <= now:
+            return None
+        row = replace(row, deleted_at=None, retention_until=None, tombstone_reason=None)
+        self._rows[project_id] = row
+        return row
+
     def list_for_owner(self, owner_id: str, *, include_archived: bool = False) -> tuple[ProjectState, ...]:
         rows = [r for r in self._rows.values() if r.owner_id == owner_id and not r.deleted_at]
         if not include_archived:
@@ -191,11 +234,13 @@ class PostgresProjectLifecycleRepository:
                 )
                 return self._state(cur.fetchone())
 
-    def _returning_update(self, sql: str, params: tuple, *, also=None) -> ProjectState | None:
+    def _returning_update(self, sql: str, params: tuple, *, also=None, before=None) -> ProjectState | None:
         """`also(cur)` runs in the SAME transaction after the update when it matched a row (publishing's takedown)."""
         with self._pool.connection() as conn:
             with conn.transaction():
                 with conn.cursor() as cur:
+                    if before is not None:
+                        before(cur)
                     cur.execute(sql, params)
                     state = self._state(cur.fetchone())
                     if state is not None and also is not None:
@@ -220,6 +265,14 @@ class PostgresProjectLifecycleRepository:
             "UPDATE creator_projects SET archived_at=NULL,deleted_at=COALESCE(deleted_at,%s),retention_until=COALESCE(retention_until,%s),tombstone_reason=COALESCE(tombstone_reason,%s),updated_at=CASE WHEN deleted_at IS NULL THEN %s ELSE updated_at END WHERE id=%s AND owner_id=%s RETURNING id,owner_id,title,created_at,updated_at,archived_at,deleted_at,retention_until,tombstone_reason",
             (deleted_at, retention_until, reason, updated_at, project_id, owner_id),
             also=lambda cur: site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it
+            before=lambda cur: _refuse_busy(cur, owner_id, project_id),
+        )
+
+    def restore_deleted(self, owner_id: str, project_id: str, now: str) -> ProjectState | None:
+        # The published site is not brought back: the deletion retired its release, and publishing again is the owner's act.
+        return self._returning_update(
+            "UPDATE creator_projects SET deleted_at=NULL,retention_until=NULL,tombstone_reason=NULL WHERE id=%s AND owner_id=%s AND deleted_at IS NOT NULL AND retention_until > %s RETURNING id,owner_id,title,created_at,updated_at,archived_at,deleted_at,retention_until,tombstone_reason",
+            (project_id, owner_id, now),
         )
 
     def list_for_owner(self, owner_id: str, *, include_archived: bool = False) -> tuple[ProjectState, ...]:
@@ -342,3 +395,16 @@ class ProjectLifecycleService:
         if not row:
             raise PermissionError("project not found or access denied")
         return row
+
+    def restore_deleted_project(self, *, owner_id: str, project_id: str) -> ProjectState:
+        """Undo a deletion inside its retention window. A project that is not deleted is returned as it is."""
+        current = self.project_state(owner_id=owner_id, project_id=project_id)
+        if not current.deleted_at:
+            return current
+        row = self._repo.restore_deleted(owner_id, project_id, self._now().isoformat())
+        if row:
+            return row
+        current = self.project_state(owner_id=owner_id, project_id=project_id)
+        if not current.deleted_at:
+            return current                       # another request restored it first
+        raise RestoreExpiredError("the retention window of this project is over")

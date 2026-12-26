@@ -950,6 +950,13 @@ Object.assign(T.he, {
   workspaceTemplates: 'תבניות', workspaceDomains: 'דומיינים', workspaceSettings: 'הגדרות',
   workspaceStatusFilter: 'מצב הפרויקט', workspaceAllStates: 'כל המצבים',
   workspaceStates: { none: 'עוד לא נבנה', unknown: 'מצב לא זמין', building: 'בבנייה', ready: 'נבנה', failed: 'נכשל', cancelled: 'בוטל' },
+  selectProjects: 'בחירה', selectDone: 'סיום בחירה', selectAllShown: 'לבחור את כל מה שמוצג', deleteSelected: 'מחיקה ({n} נבחרו)',
+  deleteRow: 'מחיקה', deleteNamed: 'מחיקת הפרויקט "{t}"', confirmOne: 'למחוק פרויקט אחד?', confirmMany: 'למחוק {n} פרויקטים?',
+  confirmMore: 'ועוד {n}', confirmHidden: '{n} מהנבחרים לא מוצגים כרגע בגלל החיפוש או הסינון.', confirmGone: 'מה שנמחק יוסר מהרשימה.',
+  confirmSite: 'אם פרסמתם אתר מפרויקט כזה, האתר יפסיק לעבוד.', confirmUndo: 'מיד אחרי המחיקה אפשר ללחוץ על "ביטול".', keepProjects: 'לא, להשאיר',
+  confirmDeleteYes: 'כן, למחוק', deletingProjects: 'מוחקים…', deletedOne: 'פרויקט אחד נמחק.', deletedMany: '{n} פרויקטים נמחקו.',
+  notDeleted: 'לא נמחקו: {list}', deleteBusy: 'עוד בבנייה, אפשר למחוק כשתסתיים', undoDelete: 'ביטול', restoring: 'מחזירים…',
+  restoredProjects: 'הוחזרו: {n}. אתר שפורסם צריך לפרסם מחדש.', notRestored: 'לא הוחזרו: {list}',
   workspaceDomainsNote: 'אפשר לפתוח תצוגה פרטית ולהוריד את התוצר. חיבור דומיין ציבורי יופיע כשהאפשרות תהיה זמינה.',
   workspaceTemplateList: [
     ['אתר לעסק', 'אני רוצה אתר לעסק שלי עם תיאור השירותים ודרך נוחה לפנות אליי מהנייד.'],
@@ -967,6 +974,13 @@ Object.assign(T.en, {
   workspaceTemplates: 'Templates', workspaceDomains: 'Domains', workspaceSettings: 'Settings',
   workspaceStatusFilter: 'Project status', workspaceAllStates: 'All statuses',
   workspaceStates: { none: 'No build yet', unknown: 'Status unavailable', building: 'Building', ready: 'Built', failed: 'Failed', cancelled: 'Cancelled' },
+  selectProjects: 'Select', selectDone: 'Done selecting', selectAllShown: 'Select all that are shown', deleteSelected: 'Delete ({n} selected)',
+  deleteRow: 'Delete', deleteNamed: 'Delete the project "{t}"', confirmOne: 'Delete 1 project?', confirmMany: 'Delete {n} projects?',
+  confirmMore: 'and {n} more', confirmHidden: '{n} of the selected are hidden by the search or the filter right now.', confirmGone: 'What you delete leaves your list.',
+  confirmSite: 'A site you published from it stops working.', confirmUndo: 'Right after deleting you can press "Undo".', keepProjects: 'No, keep them',
+  confirmDeleteYes: 'Yes, delete', deletingProjects: 'Deleting…', deletedOne: '1 project deleted.', deletedMany: '{n} projects deleted.',
+  notDeleted: 'Not deleted: {list}', deleteBusy: 'Still building. You can delete it when it finishes', undoDelete: 'Undo', restoring: 'Bringing back…',
+  restoredProjects: 'Brought back: {n}. A published site has to be published again.', notRestored: 'Not brought back: {list}',
   workspaceDomainsNote: 'Open a private preview or download your work. Custom domains will appear here when available.',
   workspaceTemplateList: [
     ['Business website', 'I want a website for my business that explains my services and makes it easy to reach me from a phone.'],
@@ -1009,6 +1023,13 @@ Object.assign(T.ar, {
   workspaceStatusFilter: "حالة المشروع",
   workspaceAllStates: "كل الحالات",
   workspaceStates: {"none":"لم يُبنَ بعد","unknown":"الحالة غير متاحة","building":"قيد البناء","ready":"تم البناء","failed":"فشل","cancelled":"أُلغي"},
+  selectProjects: 'تحديد', selectDone: 'إنهاء التحديد', selectAllShown: 'تحديد كل ما هو معروض', deleteSelected: 'حذف ({n} محددة)',
+  deleteRow: 'حذف', deleteNamed: 'حذف المشروع "{t}"', confirmOne: 'حذف مشروع واحد؟', confirmMany: 'حذف {n} من المشاريع؟',
+  confirmMore: 'و{n} أخرى', confirmHidden: '{n} من المحددة غير معروضة الآن بسبب البحث أو التصفية.', confirmGone: 'ما تحذفونه يختفي من القائمة.',
+  confirmSite: 'إذا نشرتم موقعًا من مشروع كهذا فسيتوقف الموقع عن العمل.', confirmUndo: 'بعد الحذف مباشرة يمكنكم الضغط على "تراجع".', keepProjects: 'لا، أبقوها',
+  confirmDeleteYes: 'نعم، احذفوا', deletingProjects: 'جارٍ الحذف…', deletedOne: 'حُذف مشروع واحد.', deletedMany: 'حُذفت {n} من المشاريع.',
+  notDeleted: 'لم تُحذف: {list}', deleteBusy: 'ما زال قيد البناء، يمكن حذفه عند انتهائه', undoDelete: 'تراجع', restoring: 'جارٍ الإرجاع…',
+  restoredProjects: 'أُرجعت: {n}. يجب نشر الموقع المنشور من جديد.', notRestored: 'لم تُرجع: {list}',
   workspaceDomainsNote: "يمكنكم فتح معاينة خاصة وتنزيل عملكم. سيظهر ربط اسم نطاق عام عندما يصبح هذا الخيار متاحًا.",
   workspaceTemplateList: [["موقع لنشاط تجاري","أريد موقعًا لنشاطي التجاري مع وصف للخدمات وطريقة مريحة للتواصل معي من الهاتف."],["صفحة هبوط","أريد صفحة هبوط تقدّم العرض وتتيح ترك البيانات."],["كتالوج","أريد كتالوجًا واضحًا مع فئات وصور وطريقة للسؤال عن منتج."]],
 });
@@ -1398,6 +1419,8 @@ function signOutLocal() {
   voiceDrop(); $('voiceStatus').hidden = $('voiceNote').hidden = true;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
+  if ($('deleteDialog').open) $('deleteDialog').close();
+  hideDeleteNotice();                                     // another account must not see this one's names or undo
   $('sbSettings').open = false;
   closeSidebarMobile();
   renderProjects();
@@ -1554,6 +1577,7 @@ async function loadProjectStates(projects) {
   let changed = false;
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
+      if (!S.projects.some(x => x.id === p.id)) continue;       // deleted while it waited in the queue: nothing is asked
       try {
         const d = await api(`/api/v28/projects/${encodeURIComponent(p.id)}/builds/latest`);
         if (d && 'build' in d) { projectBuildStates.set(p.id, d.build ? String(d.build.status || '').toLowerCase() : 'none'); changed = true; }
@@ -1577,8 +1601,9 @@ function orderedProjects(query) {
   return S.projects.filter(p => (p.title || t('untitled')).toLocaleLowerCase().includes(q))
     .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
 }
-function showProjectRows(list, projects) {
+function showProjectRows(list, projects, rowExtra = null) {
   const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.project : null;
+  const focusedDelete = list.contains(document.activeElement) ? document.activeElement.dataset.delete : null;
   list.replaceChildren(...projects.map(p => {
     const status = projectStatus(p);
     const title = p.title || t('untitled');
@@ -1589,10 +1614,11 @@ function showProjectRows(list, projects) {
         if (p.id !== S.projectId) selectProject(p.id);
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
-      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])));
+      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])), rowExtra && rowExtra(p, title));
   }));
   if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
+  if (focusedDelete) Array.from(list.querySelectorAll('[data-delete]')).find(el => el.dataset.delete === focusedDelete)?.focus();
 }
 function renderSidebarProjects() {
   const query = $('sbSearch').value;
@@ -1604,14 +1630,175 @@ function renderSidebarProjects() {
 function renderProjectCatalogue() {
   const status = $('workspaceProjectState').value;
   const projects = orderedProjects($('workspaceProjectSearch').value);
-  showProjectRows($('workspaceProjectList'), projects.filter(p => !status || projectStatus(p) === status));
+  const shown = projects.filter(p => !status || projectStatus(p) === status);
+  if (PICK.on) showPickRows($('workspaceProjectList'), shown);
+  else showProjectRows($('workspaceProjectList'), shown, rowDeleteControl);
+  PICK.shown = shown.map(p => p.id);
+  renderPickBar();
   loadProjectStates(projects);
+}
+
+/* ---------- deleting projects (the owner 2026-12-26) ----------
+   The server does the deleting (DELETE, kept 30 days; POST .../undelete brings one back) and is the only judge of what may
+   be deleted: a project with a build or a change in progress answers 409 and stays. */
+const PICK = { on: false, ids: new Set(), shown: [] };
+const DELETIONS_AT_ONCE = 3;
+let deleting = false, undoable = [];
+const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.split(`{${name}}`).join(value), t(key));
+const nameOf = p => p.title || t('untitled');
+// an input, not a <button>: a row keeps one button, the one that opens the project
+function rowDeleteControl(p, title) {
+  return h('input', { type: 'button', class: 'rowDelete', value: t('deleteRow'), 'data-delete': p.id,
+    'aria-label': fill('deleteNamed', { t: title }), onclick: () => askAndDelete([p]) });
+}
+function showPickRows(list, projects) {
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.pick : null;
+  list.replaceChildren(...projects.map(p => {
+    const status = projectStatus(p);
+    const box = h('input', { type: 'checkbox', 'data-pick': p.id, onchange: e => {
+      if (e.target.checked) PICK.ids.add(p.id); else PICK.ids.delete(p.id);
+      renderPickBar();
+    } });
+    box.checked = PICK.ids.has(p.id);
+    return h('li', {}, h('label', { class: 'pickRow' }, box, h('span', { class: 'pickText' },
+      h('span', { class: 'ttl', dir: 'auto' }, nameOf(p)), h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status]))));
+  }));
+  if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
+  if (focused) Array.from(list.querySelectorAll('[data-pick]')).find(el => el.dataset.pick === focused)?.focus();
+}
+function pickBar() {
+  return h('div', { class: 'pickBar' },
+    h('button', { type: 'button', id: 'pickToggle', class: 'ghost', 'aria-pressed': 'false', onclick: () => {
+      PICK.on = !PICK.on; PICK.ids.clear(); renderProjectCatalogue();
+    } }, t('selectProjects')),
+    h('label', { id: 'pickAllRow', class: 'pickRow', hidden: true }, h('input', { type: 'checkbox', id: 'pickAll', onchange: e => {
+      for (const id of PICK.shown) if (e.target.checked) PICK.ids.add(id); else PICK.ids.delete(id);
+      renderProjectCatalogue();
+    } }), h('span', {}, t('selectAllShown'))),
+    h('button', { type: 'button', id: 'pickDelete', class: 'danger', hidden: true,
+      onclick: () => askAndDelete(S.projects.filter(p => PICK.ids.has(p.id))) }));
+}
+function renderPickBar() {
+  const toggle = $('pickToggle');
+  if (!toggle) return;
+  toggle.textContent = t(PICK.on ? 'selectDone' : 'selectProjects');
+  toggle.setAttribute('aria-pressed', String(PICK.on));
+  $('pickAllRow').hidden = $('pickDelete').hidden = !PICK.on;
+  const chosen = PICK.shown.filter(id => PICK.ids.has(id)).length;
+  $('pickAll').checked = chosen > 0 && chosen === PICK.shown.length;
+  $('pickAll').indeterminate = chosen > 0 && chosen < PICK.shown.length;
+  $('pickAll').disabled = deleting || !PICK.shown.length;
+  $('pickDelete').textContent = fill('deleteSelected', { n: PICK.ids.size });
+  $('pickDelete').disabled = deleting || !PICK.ids.size;
+}
+function confirmDeletion(targets) {
+  const box = $('deleteDialog');
+  $('deleteTitle').textContent = targets.length === 1 ? t('confirmOne') : fill('confirmMany', { n: targets.length });
+  const names = targets.slice(0, 5).map(p => h('li', { dir: 'auto' }, nameOf(p)));
+  if (targets.length > names.length) names.push(h('li', {}, fill('confirmMore', { n: targets.length - names.length })));
+  $('deleteNames').replaceChildren(...names);
+  const hidden = $('workspaceDialog').open && PICK.on ? targets.filter(p => !PICK.shown.includes(p.id)).length : 0;
+  $('deleteHidden').textContent = fill('confirmHidden', { n: hidden });
+  $('deleteHidden').hidden = !hidden;
+  box.returnValue = '';                                   // Escape closes without a value: nothing is deleted
+  box.showModal();
+  $('deleteNo').focus();                                  // the safe choice first
+  return new Promise(resolve => box.addEventListener('close', () => resolve(box.returnValue === 'delete'), { once: true }));
+}
+function showDeleteNotice(text, canUndo) {
+  const notice = $('deleteNotice'), dialog = $('workspaceDialog');
+  if (dialog.open) dialog.insertBefore(notice, $('workspaceDialogBody'));   // outside an open modal it could not be reached
+  else document.body.append(notice);
+  notice.hidden = false;
+  $('deleteNoticeText').textContent = text;
+  $('undoDeleteBtn').hidden = !canUndo;
+  $('undoDeleteBtn').disabled = deleting;
+}
+function hideDeleteNotice() { $('deleteNotice').hidden = true; undoable = []; }
+// At most DELETIONS_AT_ONCE requests at a time; every answer is counted.
+async function eachProject(targets, request) {
+  const queue = [...targets], done = [], failed = [];
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      try { await request(p); done.push(p); }
+      catch (e) {
+        const busy = e.status === 409 && e.detail && e.detail.error === 'project_busy';
+        failed.push({ ...p, why: busy ? t('deleteBusy') : explain(e) });
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: DELETIONS_AT_ONCE }, worker));
+  return { done, failed };
+}
+const failedList = failed => failed.map(p => `${nameOf(p)} (${p.why})`).join(', ');
+function redrawProjects() {
+  renderProjects();
+  if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
+}
+async function forgetProject(id) {
+  S.projects = S.projects.filter(p => p.id !== id);
+  PICK.ids.delete(id);
+  projectBuildStates.delete(id);
+  if (S.projectId === id) await selectProject('');        // the new-project state: no address hash, no timer, no request for it
+  projectDrafts.delete(id);
+  redrawProjects();
+}
+async function deleteProjects(targets) {
+  deleting = true; undoable = [];
+  renderPickBar();
+  showDeleteNotice(t('deletingProjects'), false);
+  const result = await eachProject(targets, async p => {
+    await api(`/api/v28/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
+    await forgetProject(p.id);
+  });
+  deleting = false;
+  if (!S.signedIn) return result;
+  undoable = result.done;
+  const said = [];
+  if (result.done.length) said.push(result.done.length === 1 ? t('deletedOne') : fill('deletedMany', { n: result.done.length }));
+  if (result.failed.length) said.push(fill('notDeleted', { list: failedList(result.failed) }));
+  redrawProjects();                                       // what failed is still listed and still selected
+  showDeleteNotice(said.join(' '), undoable.length > 0);
+  return result;
+}
+async function askAndDelete(targets) {
+  if (deleting || !targets.length) return null;
+  return await confirmDeletion(targets) ? deleteProjects(targets) : null;
+}
+async function undoDeletion() {
+  if (deleting || !undoable.length) return;
+  const targets = undoable;
+  deleting = true; undoable = [];
+  showDeleteNotice(t('restoring'), false);
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}/undelete`, { method: 'POST' }));
+  try {
+    const d = await api('/api/v28/projects');
+    S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
+  } catch (e) { result.failed.push({ title: t('allProjects'), why: explain(e) }); }
+  deleting = false;
+  if (!S.signedIn) return;
+  undoable = result.failed.filter(p => p.id);             // what did not come back can be asked for again
+  redrawProjects();
+  const said = [fill('restoredProjects', { n: result.done.length })];
+  if (result.failed.length) said.push(fill('notRestored', { list: failedList(result.failed) }));
+  showDeleteNotice(said.join(' '), undoable.length > 0);
+}
+async function deleteOpenProject() {
+  const project = S.projects.find(p => p.id === S.projectId);
+  if (!project) return;
+  $('projectMsg').textContent = ''; $('projectMsg').className = 'msg';
+  const result = await askAndDelete([project]);
+  if (!result) return;
+  if (result.failed.length) { hideDeleteNotice(); $('projectMsg').textContent = result.failed[0].why; return; }
+  $('projectDialog').close();
+  showDeleteNotice($('deleteNoticeText').textContent, undoable.length > 0);
 }
 function openWorkspaceDialog(view) {
   closeSidebarMobile();
   const body = $('workspaceDialogBody');
   $('workspaceDialogTitle').textContent = t(view);
   if (view === 'allProjects') {
+    PICK.on = false; PICK.ids.clear();
     body.replaceChildren(
       h('input', { id: 'workspaceProjectSearch', type: 'search', 'aria-label': t('searchProjects'),
         placeholder: t('searchProjects'), value: $('sbSearch').value, oninput: renderProjectCatalogue }),
@@ -1622,6 +1809,7 @@ function openWorkspaceDialog(view) {
       h('label', {}, t('workspaceStatusFilter'), h('select', { id: 'workspaceProjectState', onchange: renderProjectCatalogue },
         h('option', { value: '' }, t('workspaceAllStates')),
         Object.entries(t('workspaceStates')).map(([value, label]) => h('option', { value }, label)))),
+      pickBar(),
       h('ul', { id: 'workspaceProjectList', class: 'sbList' }));
     renderProjectCatalogue();
   } else if (view === 'workspaceTemplates') {
@@ -3006,6 +3194,7 @@ function openProjectDialog() {
   const p = S.projects.find(x => x.id === S.projectId);
   $('renameInput').value = p ? p.title : ''; $('newProjectInput').value = ''; $('projectMsg').textContent = '';
   $('archiveBtn').disabled = !p; $('renameBtn').disabled = !p;
+  $('deleteProjectBtn').disabled = !p;
   $('projectDialog').showModal();
 }
 async function dialogAction(fn, okKey) {
@@ -4577,6 +4766,11 @@ function wire() {
     S.projectId = ''; writeProjectLink('');                 // an archived project hands over to the welcome, not to another project
     await loadProjects({ entering: true });          // the link is cleared, so this enters on the welcome
   }, 'archived'));
+  $('deleteProjectBtn').addEventListener('click', deleteOpenProject);
+  $('undoDeleteBtn').addEventListener('click', undoDeletion);
+  $('closeNoticeBtn').addEventListener('click', hideDeleteNotice);
+  // the notice lives in the page again when the projects dialog closes, so "Undo" stays reachable
+  $('workspaceDialog').addEventListener('close', () => { if (!$('deleteNotice').hidden) document.body.append($('deleteNotice')); });
   $('newProjectBtn').addEventListener('click', () => dialogAction(async () => {
     await createProject($('newProjectInput').value.trim());
   }, 'created'));

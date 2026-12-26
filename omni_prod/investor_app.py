@@ -68,6 +68,7 @@ from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
+from .project_lifecycle import ProjectBusyError, ProjectLifecycleError, RestoreExpiredError, hold_live_project
 from .build_contract import BuildContractStatus
 from .build_contract_repository import MemoryBuildContractRepository, PostgresBuildContractRepository
 from .build_contract_repository import BuildContractNotFound
@@ -2052,6 +2053,23 @@ def v28_delete_project(project_id: str, request: Request, reason: str = 'user_re
         return lifecycle.delete_project(owner_id=account.id, project_id=project_id, reason=reason).to_dict()
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    except ProjectBusyError as exc:
+        raise HTTPException(409, detail={'error': 'project_busy', 'message': str(exc)}) from exc
+
+@app.post('/api/v28/projects/{project_id}/undelete')
+def v28_undelete_project(project_id: str, request: Request) -> dict:
+    """Undo a deletion (/restore is taken: it restores a version)."""
+    try:
+        token = _v28_bearer(request)
+        account = _v28.account(token)
+        lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
+        if lifecycle is None:
+            raise HTTPException(503, 'durable project lifecycle requires PostgreSQL creator persistence')
+        return lifecycle.restore_deleted_project(owner_id=account.id, project_id=project_id).to_dict()
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except RestoreExpiredError as exc:
+        raise HTTPException(410, detail={'error': 'restore_expired', 'message': str(exc)}) from exc
 
 @app.get('/api/v28/projects/{project_id}/state')
 def v28_project_state(project_id: str, request: Request) -> dict:
@@ -3973,6 +3991,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             with _v28_pool.connection() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
+                        _hold_project(cur, account.id, project_id)   # no new build for a project deleted meanwhile
                         if caller_idempotency_key:
                             try:
                                 claimed, replay = jobs.claim_build_request_idempotency(
@@ -4483,6 +4502,12 @@ def _modification_error_words(d, request: Request):
     return d.error_message
 
 
+def _hold_project(cur, account_id: str, project_id: str) -> None:
+    try:
+        hold_live_project(cur, owner_id=account_id, project_id=project_id)
+    except ProjectLifecycleError as exc:
+        raise HTTPException(410, detail={'error': 'project_gone', 'message': str(exc)}) from exc
+
 def _modification_key(project_id: str, request: Request) -> str:
     token = _v28_bearer(request)
     try:
@@ -4558,6 +4583,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     with _v28_pool.connection() as conn:
         with conn.transaction():
             with conn.cursor() as cur:
+                _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
                 try:

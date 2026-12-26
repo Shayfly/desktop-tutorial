@@ -723,6 +723,8 @@ def test_the_destructive_routes_work_for_their_owner(world):
     call('POST /api/v28/projects/{project_id}/unarchive', f'/api/v28/projects/{pid}/unarchive', (200,))
     call('DELETE /api/v28/projects/{project_id}', f'/api/v28/projects/{pid}', (202,))
     assert web.get(f'/api/v28/projects/{pid}/state').json()['deleted_at']
+    call('POST /api/v28/projects/{project_id}/undelete', f'/api/v28/projects/{pid}/undelete', (200,))
+    assert web.get(f'/api/v28/projects/{pid}/state').json()['deleted_at'] is None
     assert set(done) | set(NOT_RUN_FOR_THE_OWNER) == set(DESTRUCTIVE), sorted(set(DESTRUCTIVE) ^ (set(done) | set(NOT_RUN_FOR_THE_OWNER)))
 
 
