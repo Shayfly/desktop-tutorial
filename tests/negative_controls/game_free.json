@@ -447,6 +447,7 @@
     "tests/test_game_free_browser.py::ThePlantedFaultsAreAllCaught"
    ],
    "expect_failed": [
+    "test_with_a_picture_of_google_the_unused_photo_is_not_sent_to_a_person_drawn_in_code",
     "test_a_picture_the_game_never_draws_is_photo_unused"
    ],
    "envs": [
