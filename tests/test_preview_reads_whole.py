@@ -123,6 +123,33 @@ class ThePreviewReadsTheWholePage(unittest.TestCase):
         report, _ = self.smoke(files)
         self.assertTrue(report.passed, [f.message for f in report.failures])
 
+    LINKS = ''.join(f'<link rel="preload" href="font{n}.woff2">' for n in range(6))
+
+    def test_a_missing_picture_is_found_in_the_last_of_many_stylesheets(self):
+        for head in (''.join(f'<link rel="stylesheet" href="s{n}.css">' for n in range(1, 10)), self.LINKS + '<link rel="stylesheet" href="s9.css">'):
+            files = _free_repo({STAGE: WEBP, **{f's{n}.css': 'p { margin: 0 }' for n in range(1, 9)}, 's9.css': 'body { background: url(assets/148ai-stage-2.webp) }'})
+            files['index.html'] = files['index.html'].replace('</head>', head + '</head>', 1)
+            with self.subTest(head=head[:40]):
+                report, _ = self.smoke(files)
+                self.assertFalse(report.passed)
+                self.assertIn('assets/148ai-stage-2.webp is not in the work directory', report.failures[0].message)
+                report, _ = self.smoke({**files, 'assets/148ai-stage-2.webp': WEBP})
+                self.assertTrue(report.passed, [f.message for f in report.failures])
+
+    def test_a_page_whose_controls_are_made_by_its_seventh_file_is_not_a_placeholder(self):
+        files = _free_repo({'app.js': "document.body.appendChild(document.createElement('button')); // " + 'x' * 400})
+        files['index.html'] = f'<!doctype html><html><head>{self.LINKS}</head><body><script src="app.js"></script></body></html>'
+        report, ex = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(ex.last_pages['assets'], '')            # what the reviewers are given stays the first six files
+
+    def test_the_files_after_the_sixth_are_left_when_the_time_is_spent_and_the_evidence_says_so(self):
+        page = self.LONG.replace(b'<body>', b'<body>' + self.LINKS.encode() + b'<script src="a.js"></script><script src="b.js"></script>')
+        with mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 1}', 1)):
+            report, ex = self.smoke(self.served_by(page, "for _ in range(12): send(b'x'); time.sleep(1)", {'a.js': '1', 'b.js': '2'}))
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(ex.last_smoke['not_read_whole'][1:], ['a.js and the scripts and stylesheets after it were not read (the time was spent)'])
+
 
 if __name__ == '__main__':
     unittest.main()

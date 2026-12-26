@@ -135,8 +135,8 @@
    "mutations": [
     {
      "file": "omni_prod/preview_smoke.py",
-     "old": "    left[\"seconds\"] -= time.time() - began\n",
-     "new": ""
+     "old": "    left[\"seconds\"] -= time.time() - began\n    return b\"\".join(parts)",
+     "new": "    return b\"\".join(parts)"
     }
    ],
    "expect_failed": [
@@ -229,6 +229,76 @@
    ],
    "targets": [
     "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_whose_script_stands_in_a_comment_is_still_a_page"
+   ]
+  },
+  {
+   "id": "PW13",
+   "what": "only the first six stylesheets of a page are checked again",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "enumerate(sheets[:6] + list(dict.fromkeys(sheets[6:])))",
+     "new": "enumerate(sheets[:6])"
+    }
+   ],
+   "expect_failed": [
+    "test_a_missing_picture_is_found_in_the_last_of_many_stylesheets"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_missing_picture_is_found_in_the_last_of_many_stylesheets"
+   ]
+  },
+  {
+   "id": "PW14",
+   "what": "only the first six files a page names are read again (six fonts first, and its script is never seen)",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "enumerate(refs[:6] + list(dict.fromkeys(refs[6:])))",
+     "new": "enumerate(refs[:6])"
+    }
+   ],
+   "expect_failed": [
+    "test_a_page_whose_controls_are_made_by_its_seventh_file_is_not_a_placeholder",
+    "test_the_files_after_the_sixth_are_left_when_the_time_is_spent_and_the_evidence_says_so"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_whose_controls_are_made_by_its_seventh_file_is_not_a_placeholder",
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_files_after_the_sixth_are_left_when_the_time_is_spent_and_the_evidence_says_so"
+   ]
+  },
+  {
+   "id": "PW15",
+   "what": "the reviewers are given the text of every file, which costs more",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "                    if n < 6:\n",
+     "new": "                    if True:\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_page_whose_controls_are_made_by_its_seventh_file_is_not_a_placeholder"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_page_whose_controls_are_made_by_its_seventh_file_is_not_a_placeholder"
+   ]
+  },
+  {
+   "id": "PW16",
+   "what": "the files left when the time is spent are not said",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "                cut.append(\"%%s and the scripts and stylesheets after it were not read (the time was spent)\" %% ref)\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_the_files_after_the_sixth_are_left_when_the_time_is_spent_and_the_evidence_says_so"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_the_files_after_the_sixth_are_left_when_the_time_is_spent_and_the_evidence_says_so"
    ]
   }
  ]

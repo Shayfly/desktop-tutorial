@@ -93,18 +93,28 @@ if verdict == "OK":
         # The UI may live in same-origin scripts/styles the page loads
         # (bld_78e26994: a 382-char page was rejected without looking at them).
         import re
-        assets = ""
-        for ref in re.findall(r"""<(?:script[^>]*\ssrc|link[^>]*\shref)\s*=\s*["']([^"'#?]+)""", page, re.I)[:6]:
+        # All of them (2026-12-26: only the first six were, and a site of ours has up to 13, the fonts and icons first). The
+        # reviewers are given the text of the first six, as before; the rest counts only for what the page can do.
+        assets, more = "", ""
+        refs = re.findall(r"""<(?:script[^>]*\ssrc|link[^>]*\shref)\s*=\s*["']([^"'#?]+)""", page, re.I)
+        for n, ref in enumerate(refs[:6] + list(dict.fromkeys(refs[6:]))):
             if "//" in ref:
                 continue
+            if n >= 6 and left["seconds"] <= 0:
+                cut.append("%%s and the scripts and stylesheets after it were not read (the time was spent)" %% ref)
+                break
+            began = time.time()
             try:
                 with urllib.request.urlopen("http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./")), timeout=3) as a:
                     text = whole_body(a, ref)
                     bodies["http://127.0.0.1:%%d/%%s" %% (port, ref.lstrip("./"))] = (a.geturl(), text)
-                    assets += text
+                    if n < 6:
+                        assets += text
+                    else:
+                        more += text
             except Exception:
-                pass
-        whole = low + assets.lower()
+                left["seconds"] -= time.time() - began
+        whole = low + assets.lower() + more.lower()
         controls = ("<form", "<input", "<button", "<table", "<select", "<textarea",
                     "createelement('button", 'createelement("button', "createelement('input", 'createelement("input',
                     "createelement('table", 'createelement("table')
@@ -115,9 +125,9 @@ if verdict == "OK":
         content_site = len(" ".join(visible.split())) >= 300 and ("<h1" in low or "<h2" in low)
         if "text/html" not in ctype.lower() or ("<html" not in low and "<!doctype" not in low):
             verdict = "GET / did not return an HTML page (Content-Type %%r, starts %%r)" %% (ctype, page[:60])
-        elif not content_site and (len(page.strip()) + len(assets.strip()) < 400 or not any(t in whole for t in controls)):
+        elif not content_site and (len(page.strip()) + len(assets.strip()) + len(more.strip()) < 400 or not any(t in whole for t in controls)):
             verdict = ("GET / returned a placeholder page, not the product's user interface "
-                       "(%%d chars of HTML, %%d chars of linked scripts/styles; starts %%r)" %% (len(page.strip()), len(assets.strip()), page.strip()[:160]))
+                       "(%%d chars of HTML, %%d chars of linked scripts/styles; starts %%r)" %% (len(page.strip()), len((assets + more).strip()), page.strip()[:160]))
     except Exception as e:
         verdict = "GET / failed: %%s" %% e
 names = []
@@ -174,16 +184,21 @@ if verdict == "OK" and names:
             found.append(text[i:m.end()])
         return found
     sources = [(base, page)]
-    for ref in re.findall(r"""<link[^>]*\shref\s*=\s*["']([^"'#?]+\.css)""", page, re.I)[:6]:
+    sheets = re.findall(r"""<link[^>]*\shref\s*=\s*["']([^"'#?]+\.css)""", page, re.I)
+    for n, ref in enumerate(sheets[:6] + list(dict.fromkeys(sheets[6:]))):
         u = urllib.parse.urljoin(base, ref)
         if u in bodies:
             sources.append(bodies[u])                  # read a moment ago: not read twice
         elif u.startswith(origin):
+            if n >= 6 and left["seconds"] <= 0:
+                cut.append("%%s and the stylesheets after it were not checked (the time was spent)" %% ref)
+                break
+            began = time.time()
             try:
                 with urllib.request.urlopen(u, timeout=3) as a:
                     sources.append((a.geturl(), whole_body(a, ref)))
             except Exception:
-                pass
+                left["seconds"] -= time.time() - began
     seen, checked = set(), 0
     for src_url, text in sources:
         for ref in references(text):
