@@ -19,7 +19,9 @@ import { pathToFileURL } from 'node:url';
 export const NO_PREVIEW = ['ci/v24-report'];
 // docs/** is excluded from the deployed function by vercel.json (functions.app.py.excludeFiles), so a change there
 // cannot reach the running app. CLAUDE.md is read by agents only (no code reads it).
-export const DOCS_ONLY = [/^docs\//, /^CLAUDE\.md$/];
+// tests/**, smoke/** and BRAND_PACK/** are excluded from the deployed function the same way, and inbox/ holds the owner's
+// orders, which no code reads (2026-12-25, Vercel build minutes).
+export const DOCS_ONLY = [/^docs\//, /^CLAUDE\.md$/, /^tests\//, /^smoke\//, /^BRAND_PACK\//, /^inbox\//];
 export const COMPARE_FILE_LIMIT = 300;
 
 export const RELEASE_MARK = '[release]';

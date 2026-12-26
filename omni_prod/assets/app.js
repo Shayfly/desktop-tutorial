@@ -872,6 +872,21 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// the status line while a reply is prepared (E06, 2026-12-24): what is happening now, never words of the reply
+Object.assign(T.he, { chatStSending:'שולח…', chatStWaiting:'ממתין לתשובה…', chatStReceived:'ההודעה התקבלה. מכין תשובה…', chatStQueued:'ההודעה התקבלה. ממתינה בתור…',
+  chatStAnswering:'קורא את ההודעה וכותב תשובה…', chatStPreparing:'מסיים להכין את התשובה…', chatStRetrying:'החיבור נותק. מנסה שוב…' });
+Object.assign(T.en, { chatStSending:'Sending…', chatStWaiting:'Waiting for the reply…', chatStReceived:'Message received. Preparing a reply…', chatStQueued:'Message received. Waiting in line…',
+  chatStAnswering:'Reading your message and writing a reply…', chatStPreparing:'Finishing the reply…', chatStRetrying:'The connection dropped. Trying again…' });
+Object.assign(T.ar, { chatStSending:'جارٍ الإرسال…', chatStWaiting:'في انتظار الرد…', chatStReceived:'وصلت الرسالة. جارٍ إعداد الرد…', chatStQueued:'وصلت الرسالة. في انتظار الدور…',
+  chatStAnswering:'جارٍ قراءة رسالتك وكتابة الرد…', chatStPreparing:'جارٍ إنهاء إعداد الرد…', chatStRetrying:'انقطع الاتصال. جارٍ المحاولة مرة أخرى…' });
+// the owner, 2026-12-11: a click on "כן, זה נכון" while the previous message was still being answered did nothing and said nothing
+Object.assign(T.he, { chatStillAnswering:'רגע, אני עוד עונה על ההודעה הקודמת. נסו שוב בעוד כמה שניות.' });
+Object.assign(T.en, { chatStillAnswering:'One moment, I am still answering the previous message. Try again in a few seconds.' });
+Object.assign(T.ar, { chatStillAnswering:'لحظة، ما زلت أردّ على الرسالة السابقة. حاولوا مرة أخرى بعد بضع ثوانٍ.' });
+// while a message waits for its answer (up to 100 s) the screen says so (2026-12-25)
+Object.assign(T.he, { chatAnswering:'עונה...' });
+Object.assign(T.en, { chatAnswering:'Answering...' });
+Object.assign(T.ar, { chatAnswering:'أكتب الرد...' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
@@ -1277,6 +1292,7 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); el.title = t(el.dataset.i18nLabel); });
   if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));
+  showAnswering();                    // another project or another language
   if ($('passwordToggle')) { const label = t($('password').type === 'password' ? 'showPassword' : 'hidePassword'); $('passwordToggle').setAttribute('aria-label', label); $('passwordToggle').title = label; }
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   for (const pick of [$('langBtn'), $('langBtn2')]) {
@@ -1623,6 +1639,7 @@ function openWorkspaceDialog(view) {
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
   S.projectId = p.id;
+  S.createdProject = p.id;            // submitChat asks whether the customer is still in it
   await loadProjects();
   // A new project starts with an empty conversation (selectProject cleared the
   // box before loading); never clear again here -- the user may already be typing.
@@ -3062,23 +3079,76 @@ async function restoreConversation() {
   }
 }
 let chatBusy = false;
+// The status line of the message on its way (E06). It is outside the thread (role=log), so a stage never makes a screen reader
+// read the conversation again, and it is written only when its words change. The stages are the server's own records
+// (GET .../conversation/progress); the reply is shown only by applyConversation, whole, after the server checked it.
+const CHAT_PROGRESS_FIRST_MS = 600, CHAT_PROGRESS_EVERY_MS = 1500, CHAT_PROGRESS_MAX = 80;
+const CHAT_STAGES = { received: 'chatStReceived', queued: 'chatStQueued', answering: 'chatStAnswering', preparing: 'chatStPreparing', answered: 'chatStPreparing' };
+function renderChatStatus() {
+  const line = $('chatStatus'), turn = S.inFlight;
+  if (!line) return;
+  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.stage) : '';
+  if (line.textContent === words) return;
+  line.textContent = words; line.hidden = !words;
+}
+function chatStage(turn, key) { turn.stage = key; renderChatStatus(); }
+// One follower at a time: a new one (before a resend) replaces the one before it, and they share the turn's count of reads.
+async function followTurn(turn, url) {
+  const me = turn.follower = (turn.follower || 0) + 1;
+  const current = () => S.inFlight === turn && turn.follower === me;
+  turn.reads = turn.reads || 0;
+  const reported = () => turn.stage !== 'chatStSending' && turn.stage !== 'chatStRetrying';      // the server has said it has the message
+  for (let n = 0; turn.reads < CHAT_PROGRESS_MAX; n++) {
+    await new Promise(r => setTimeout(r, n ? CHAT_PROGRESS_EVERY_MS : CHAT_PROGRESS_FIRST_MS));
+    if (!current()) return;
+    if (document.visibilityState === 'hidden') continue;
+    turn.reads += 1;
+    let key = 'chatStWaiting';                            // not known right now: only what is certain is said
+    try {
+      const stage = (await api(url)).stage;
+      if (stage === 'unknown') continue;                  // the server has no such message yet: "sending" or "dropped" is still true
+      key = CHAT_STAGES[stage] || key;
+    } catch {                                             // a failed read ends the asking; a resend starts it again
+      if (current() && reported()) chatStage(turn, key);
+      return;
+    }
+    if (!current()) return;
+    chatStage(turn, key);
+  }
+  // the reads are used up: a stage read long ago is not said as if it were still so
+  if (current() && reported()) chatStage(turn, 'chatStWaiting');
+}
 function whenVisible() {
   if (document.visibilityState !== 'hidden') return Promise.resolve();
   return new Promise(r => document.addEventListener('visibilitychange', function f() {
     if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); r(); }
   }));
 }
+// The element is always on the page and only its words change, once at the start and once at the end, so a screen reader says it once.
+function showAnswering() {
+  const el = $('chatAnswering'), words = S.inFlight && S.inFlight.project === S.projectId ? t('chatAnswering') : '';
+  if (el && el.textContent !== words) el.textContent = words;
+}
+let busyNotice = '';      // the exact words shown: the answer may change the language of the screen before they are cleared
 async function sendChat(body, shownText, path) {
-  if (chatBusy || !S.projectId) return;
+  if (!S.projectId) return false;
+  // the owner, 2026-12-11: a second click while the first message is answered is said, never a silent nothing
+  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }
   const retrySignature=JSON.stringify([S.projectId,body]);
   if(!S.chatRetry || S.chatRetry.signature!==retrySignature)S.chatRetry={signature:retrySignature,key:newKey()};
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
-  S.inFlight = { project, text: String(body.message || '').trim() };
+  const turn = S.inFlight = { project, text: String(body.message || '').trim() };
+  showAnswering();
+  chatStage(turn, 'chatStSending');
+  const progressUrl = `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`;
+  followTurn(turn, progressUrl);
   voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
-  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
+    // inside the try (2026-12-11): a drawing error here used to leave chatBusy set for the rest of the visit, and every
+    // button that sends (approve, answers, readings) then did nothing, with no request and no message
+    if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
     const url = `${(path || convPath)()}?${convLangQuery()}`, payload = { ...body, request_key: S.chatRetry.key };
     let view;
     // 2026-11-09: iOS Safari drops an open request when the page goes to the background (switching apps to take a
@@ -3089,8 +3159,10 @@ async function sendChat(body, shownText, path) {
       try { view = await api(url, { method: 'POST', body: payload }); break; }
       catch (err) {
         if (err.status !== 0 || err.detail === 'timeout' || attempt >= 3) throw err;
+        chatStage(turn, 'chatStRetrying');
         await whenVisible();
         await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+        followTurn(turn, progressUrl);                    // asked about again from the resend on
       }
     }
     S.chatRetry=null;
@@ -3100,15 +3172,22 @@ async function sendChat(body, shownText, path) {
     if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }
     S.forceScroll = true;
     applyConversation(view);
-    if (body.message) $('chatInput').value = '';
+    // only what was sent leaves the box: words written while the answer was on its way are the next message (2026-12-25)
+    if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';
     autoGrow();
     if (S.projectId === project) setComposerExpanded(false);
     return true;
   } catch (e) {
-    if (pending) { S.chat.messages = S.chat.messages.filter(m => m !== pending); renderChat(); }
+    if (pending && S.chat && S.chat.messages) { S.chat.messages = S.chat.messages.filter(m => m !== pending); try { renderChat(); } catch { /* said below */ } }
     $('composerMsg').textContent = explain(e);
     return false;
-  } finally { chatBusy = false; S.inFlight = null; $('chatSend').disabled = false; }
+  } finally {
+    chatBusy = false; S.inFlight = null; renderChatStatus(); $('chatSend').disabled = false;
+    showAnswering();
+    // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
+    if (busyNotice && $('composerMsg').textContent === busyNotice) $('composerMsg').textContent = '';
+    busyNotice = '';
+  }
 }
 async function submitChat(e) {
   if (e) e.preventDefault();
@@ -3124,21 +3203,35 @@ async function submitChat(e) {
     try { await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
+    if (S.projectId !== S.createdProject) {        // moved to another project while the new one loaded: its first words are its draft, and nothing is sent here
+      if (text) projectDrafts.set(S.createdProject, text);
+      if (window.VE) VE.clearPending();
+      return;
+    }
     const kept = voiceStored();         // words dictated before the project existed are now its draft
     if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
   if (S.chat && S.chat.fallback && !images) { startGuidedFallback(text); return; }
   let ids = [];
+  const project = S.projectId;
   if (images) {
     S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
     finally { S.uploading = false; }
+    // null: moved to another project while the pictures went up. The words stayed the draft of their own project, and nothing is sent
+    if (!ids || (!text && !ids.length)) return;
   }
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
-  if (sent && ids.length && window.VE) VE.clearPending();
+  if (sent && ids.length && window.VE) VE.clearPending(ids);
   // a send that failed gives the words back to the box (the project switch above had emptied it)
-  if (!sent && text && !$('chatInput').value) { $('chatInput').value = text; autoGrow(); }
+  // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
+  if (sent || !text) return;
+  const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
+  // still there as a line, or as the start of a line that was written further; a short answer that is only part of another word is not
+  if (`\n${now.trim()}\n`.split(`\n${text}`).slice(1).some(rest => /^[\s\p{P}]/u.test(rest))) return;
+  const kept = now.trim() ? `${text}\n${now}` : text;
+  if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
 async function startGuidedFallback(text) {
   // Only when the conversation API is not installed here: the existing guided
@@ -3817,6 +3910,7 @@ function failureSuperseded(m, build) {
 function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
+  renderChatStatus();                                     // the line belongs to one project: another project's screen does not show it
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)
@@ -4106,6 +4200,8 @@ function isolateComposer(expanded) {
   if (backdrop) backdrop.hidden = !expanded;
   const lines = [$('voiceStatus'), $('voiceNote')];
   if (expanded) form.append(...lines); else form.after(...lines);
+  // the wide writing box covers the line that says an answer is on its way: it goes in with the box, beside the buttons
+  if ($('chatAnswering')) { if (expanded) form.append($('chatAnswering')); else $('attachTray').before($('chatAnswering')); }
   if (message && anchor) (expanded ? form : anchor.parentNode).insertBefore(message, expanded ? null : anchor.nextSibling);
   if (expanded) {
     form.setAttribute('role', 'dialog');

@@ -83,6 +83,15 @@ jobs:
           set -euo pipefail
           anchor="$(python3 scripts/deletions_declared.py --anchor "${PR_BASE:-}")"
           python3 scripts/weakening_declared.py "$anchor"
+      - name: No new test double answers for the sandbox without its request policy (scripts/sandbox_doubles.py)
+        # AGENTS.md rule 2 (the seam rule, 2026-12-25). The older doubles are read from main, never from a list in the branch.
+        if: ${{ !cancelled() }}
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          anchor="$(python3 scripts/deletions_declared.py --anchor "${PR_BASE:-}")"
+          python3 scripts/sandbox_doubles.py "$anchor"
       - name: Changed JSON parses and no conflict marker is left
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -264,6 +273,7 @@ jobs:
     # scripts/run_negative_controls.py). Every control still runs exactly once.
     # 2026-12-21: THIRTY-SIX shards (PR #885). The cost table (scripts/nc_spec_costs.json) was rebuilt from main run 50907741411; with it 32 shards plan 300.42 s,
     # 34 plan 282.73 s and 36 plan 267.00 s against the 284 s cap (tests/test_negative_controls_parallel.py keeps the history of every step).
+    # 2026-12-25 (the owner's approval of 2026-12-25, relayed by the orchestrator; his words are in AGENTS.md, law 5): FORTY-FIVE shards, with the cost table refreshed to the median of three green main runs (51621874835, 51623686385, 51671912725). On that table main 6a6a0e8a plans 289.3 s at 40, over the 284 s cap, and 257.1 s at 45. With the 174 controls of #957, #961, #973, #975, #976, #990, #965, #949 and #977 it plans 262.4 s at 45 and 295.1 s at 40. A shard costs about 20 s of set-up, so five more cost a run about 100 s of runner time. They keep a shard under the cap; they do not make a run faster while its jobs wait for a runner.
     # 2026-12-23: FORTY shards (the owner's approval of 2026-12-23). main d69926dc plans 282.63 s at 36, 1.37 s under the 284 s cap and 283.99 s with NC10's mutant, so no pull request could add a control; 40 plan 254.55 s, and 266.01 s with the controls of the nine pull requests waiting that day.
     # 2026-11-30: FIVE shards. With four, shard 1 or 2 hit the step's 18 minutes on #615 (jobs 141621338316, 141652109574, and
     # again on b0b623b) while main's own shards ran 7 to 18 minutes: the work in the repository (about 3,400 s measured, 278
@@ -283,7 +293,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -301,7 +311,7 @@ jobs:
         timeout-minutes: 18
         env:
           NC_JOBS: "4"    # 2026-11-17: the 4 cores of the runner; output is the same as a serial run, in the same order
-          NC_SHARD: "${{ matrix.shard }}/40"
+          NC_SHARD: "${{ matrix.shard }}/45"
         run: python scripts/run_negative_controls.py
   publish-report:
     # smoke/ci-last-run.md (the latest main CI result, readable without job logs) is published where it cannot rot
@@ -467,6 +477,7 @@ jobs:
           node --check tests/ui_languages_browser.cjs
           node --check tests/phone_chat_browser.cjs
           node --check tests/voice_input_browser.cjs
+          node --check tests/chat_progress_browser.cjs
           node --check tests/image_failure_words_browser.cjs
           node --check tests/workspace_guards_browser.cjs
           node --check tests/welcome_on_signin_browser.cjs
@@ -490,21 +501,8 @@ jobs:
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
         run: |
-          # 2026-11-18 (#449, run 44259745208): attempt 1 hit its bound on a slow apt mirror (117 kB/s), but its
-          # apt-get child lived on and kept the dpkg lock, so attempts 2 and 3 failed at once on "Could not get
-          # lock /var/lib/dpkg/lock-frontend". apt now WAITS for the lock (bounded, inside one attempt) instead of
-          # failing, so a retry picks up after the stalled install instead of dying on its lock.
-          echo 'DPkg::Lock::Timeout "150";' | sudo tee /etc/apt/apt.conf.d/90-wait-for-dpkg-lock >/dev/null
           sudo bash scripts/ci_drop_broken_apt_sources.sh
-          for attempt in 1 2 3; do
-            if timeout 160 npx playwright install --with-deps chromium; then
-              echo "playwright install: ok on attempt $attempt"; exit 0
-            fi
-            echo "::warning title=playwright install::attempt $attempt failed or hung (160s); retrying"
-            sleep $((attempt * 5))
-          done
-          echo "::error title=playwright install::failed 3 times; browser tests cannot run"
-          exit 1
+          bash scripts/ci_install_chromium.sh 160 "browser tests cannot run" npx playwright install --with-deps chromium
       - run: node tests/customer_flow_browser.cjs
         timeout-minutes: 5
       - run: node tests/question_card_edit_browser.cjs
@@ -556,6 +554,11 @@ jobs:
       # every error is said; the browser's recognition is the one double, and each fault planted must make it fail
       - run: node tests/voice_input_browser.cjs
         timeout-minutes: 4
+      # what the customer sees between a message and its reply (E06, 2026-12-24), on the real app served by
+      # tests/chat_progress_server.py: a true status line at once, a dropped connection, a refused answer, a second tab;
+      # each fault planted must make it fail
+      - run: node tests/chat_progress_browser.cjs
+        timeout-minutes: 5
       # an image the build never checked must not be reported as one that does not show what was asked (bld_7b541f93)
       - run: node tests/image_failure_words_browser.cjs
         timeout-minutes: 3

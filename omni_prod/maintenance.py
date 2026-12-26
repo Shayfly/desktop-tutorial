@@ -42,6 +42,8 @@ from __future__ import annotations
 import os
 import time
 
+from . import idle_gate
+
 STALE_BUILD_MINUTES = int(os.getenv('OMNI_STALE_BUILD_MINUTES', '45'))
 INTERVAL_SECONDS = int(os.getenv('OMNI_MAINTENANCE_INTERVAL_SECONDS', '60'))
 LOST_QUEUED_MINUTES = int(os.getenv('OMNI_LOST_QUEUED_MINUTES', '3'))
@@ -410,14 +412,20 @@ def main():
                 queued_ids=queued_ids if redis_url else None, enqueue=enqueue if redis_url else None,
                 busy_ids=busy_ids if redis_url else None)
     _say(f'maintenance started: host {host}, every {INTERVAL_SECONDS}s, stale builds after {STALE_BUILD_MINUTES} min')
+    gate = idle_gate.SweepGate(redis_url, tick_seconds=INTERVAL_SECONDS, idle=idle_gate.idle_seconds())
     while True:
+        if not gate.due():
+            time.sleep(gate.wait_seconds())
+            continue
         result = run_once(**deps)
-        if (result['expired'] or result['cleaned'] or result['reaped'] or result['redispatched']
-                or result['recovery'] or result.get('reservations') or result['errors']):
+        busy = bool(result['expired'] or result['cleaned'] or result['reaped'] or result['redispatched']
+                    or result['recovery'] or result.get('reservations') or result.get('sketches') or result['errors'])
+        gate.ran(busy=busy)
+        if busy:
             _say(f"expired={result['expired']} cleaned={result['cleaned']} reaped={result['reaped']} "
                  f"redispatched={result['redispatched']} recovery={result['recovery']} "
                  f"reservations={result.get('reservations')} errors={result['errors'][:3]}")
-        time.sleep(INTERVAL_SECONDS)
+        time.sleep(gate.wait_seconds())
 
 
 if __name__ == '__main__':

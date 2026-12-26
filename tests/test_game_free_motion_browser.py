@@ -133,6 +133,17 @@ class TheEnginePlaysTheMotionOfTheState(unittest.TestCase):
         a, b = self.walk[0], self.tilt[0]
         self.assertEqual(sorted(k for k in a if k >= 1), sorted(k for k in b if k >= 1))
 
+    def test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video(self):
+        """The owner 2026-12-23: it plays when the game says "idle", when the game says nothing and the character does not move, and for a state with no video of its own."""
+        for kind in ('enemy', 'boss', 'npc'):
+            art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': kind}, 'video_on': True, 'motions': {'hero': {'idle': entry('idle', 4, True)}}}
+            files = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip(WALK)}
+            for code in (game('idle'), game('idle').replace("g.poseRole('hero', 'idle', g.time)", "'hero'"), game('jump')):
+                seen, stats, errors = run(page(code, art=art), files, [IDLE] + WALK)
+                self.assertEqual(errors, [], (kind, errors))
+                self.assertGreaterEqual(len([k for k in seen if k >= 1]), 3, (kind, seen))
+                self.assertEqual(seen.get(0, 0), 0, (kind, seen))
+
 
 _BOX = """() => { const cv = document.getElementById('game'), x = cv.getContext('2d'), w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0;
   for (let i = 0; i < d.length; i += 4) { if (d[i] > 40 || d[i + 1] > 40 || d[i + 2] > 40) { const px = (i / 4) % w, py = Math.floor(i / 4 / w); if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; } }
@@ -310,6 +321,51 @@ class AGameCanTimeItselfByAMotionAndStartItAgain(unittest.TestCase):
         self.assertEqual(again.get(1, 0), 0, again)
         self.assertGreater(again.get(0, 0), 10, again)
         self.assertGreater(once.get(1, 0), 10, once)           # without since it plays once and holds its last frame
+
+    # Studio.actor on the real kit, in a page of build_page, with strips (tests/test_game_actor.py has its rules)
+    def test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once(self):
+        steps = stepped([['action']] + [[]] * 40)
+        colors, scores = [s['color'] for s in steps], [s['score'] for s in steps]
+        self.assertEqual((colors[0], scores[0]), (5, 0))                      # the very step of the press: the wind-up is on the screen
+        at = scores.index(1)
+        self.assertLessEqual(at, 11)                                          # 0.18 s after the press, not the 0.9 s of the clip
+        self.assertEqual(colors[at], 6)                                       # and the picture of that step is the frame of the contact
+        self.assertNotIn(6, colors[:at])
+        self.assertEqual((scores[-1], colors[-1]), (1, 0))                    # it lands once and he stands again
+
+    def test_he_never_moves_in_his_standing_picture(self):
+        steps = stepped([['right']] * 30 + [[]] * 20)
+        moved = [(a['at'] != b['at'], b['color']) for a, b in zip(steps, steps[1:])]
+        self.assertGreater(sum(m for m, _ in moved), 25)
+        self.assertEqual([c for m, c in moved if m and not 1 <= c <= 4], [])
+        self.assertEqual(steps[-1]['color'], 0)
+
+    def test_two_plays_of_the_same_presses_are_the_same_pictures(self):
+        one, two = ([s['hash'] for s in stepped([['action']] + [[]] * 40)] for _ in range(2))
+        self.assertEqual(one, two)
+
+
+WINDUP, CONTACT, AFTER = (0, 0, 255), (0, 255, 0), (255, 255, 255)
+ACTOR_FILES = {SPRITE: still(IDLE), 'assets/148ai-motion-hero-idle.webp': strip([IDLE] * 2), 'assets/148ai-motion-hero-walk.webp': strip(WALK),
+               'assets/148ai-motion-hero-strike-a.webp': strip([WINDUP] * 9 + [CONTACT] + [AFTER] * 6)}
+ACTOR_ART = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': {
+    'idle': entry('idle', 2, True), 'walk': entry('walk', 4, True), 'strike-a': dict(entry('strike-a', 16, False), hit=9)}}}          # the fist arrives 0.9 s into the clip, as in a clip of Google's
+ACTOR_GAME = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
+              "controls: { move: 'lr', buttons: [{ name: 'action', label: 'P', aria: 'punch' }] }, "
+              "init: function (g) { g.state.p = Studio.actor(g, 'hero', { x: g.W * 0.3, y: g.H * 0.8 }); g.track(g.state.p); }, "
+              "update: function (g, dt, input) { var p = g.state.p; p.go(input.x); if (input.pressed('action')) p.act('punch'); if (p.update(dt).contact === 'punch') g.addScore(1); }, "
+              "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); g.state.p.draw(c, g.H * 0.3, { shadow: false }); } });")
+# the kit stepped one step at a time: per step the score, the actor's x, and the colour that fills the figure
+_STEPS = """([script, colors]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), out = []; S.freeze(true); S.start(); S.run(30, []);
+  for (const keys of script) { S.run(1, keys.map(k => [0, k, true])); const d = x.getImageData(0, 0, cv.width, cv.height).data, n = colors.map(() => 0);
+    for (let i = 0; i < d.length; i += 16) for (let k = 0; k < colors.length; k++) { const q = colors[k]; if (Math.abs(d[i] - q[0]) < 12 && Math.abs(d[i + 1] - q[1]) < 12 && Math.abs(d[i + 2] - q[2]) < 12) n[k]++; }
+    const s = S.stats(), t = S.declared().tracked; out.push({ score: s.score, at: JSON.stringify(t), color: n.indexOf(Math.max(...n)), hash: S.hash() }); }
+  S.freeze(false); return out; }"""
+
+
+def stepped(script):
+    colors = [IDLE, *WALK, WINDUP, CONTACT, AFTER]
+    return run(page(ACTOR_GAME, art=ACTOR_ART), ACTOR_FILES, colors, js=f'(colors) => ({_STEPS})([{script!r}, colors])')
 
 
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')

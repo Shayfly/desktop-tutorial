@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "3dadbd847bbcfb7536fb8394e5e22474cd4fef1c54209a5b502fd52b663aae6f",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. idle-costs-nothing: the status polls note a waiting job; build statuses are compared in the stored lowercase form, which also makes queue_ahead work for builds || claude/e06-chat-stream: the fastapi import line gains Query (the length limit of request_key on the new read-only progress endpoint); nothing is removed from it",
+ "pr": "bundle-2026-12-25-2",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}
