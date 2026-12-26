@@ -107,7 +107,7 @@
   },
   {
    "id": "NC3",
-   "what": "a deleted record leaves no line; a line of the log can be deleted; an export that was cut does not say so; a product with no activity screen passes; a role that may read may change; an invitation outlives the admin who gave it, once removed",
+   "what": "a deleted record leaves no line; a line of the log can be deleted; an export runs as a formula in a spreadsheet; a product with no activity screen passes; a role that may read may change; an invitation outlives the admin who gave it, once removed",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -121,8 +121,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        if more:\n            table",
-     "new": "        if False:\n            table"
+     "old": "if c and c[0] in \"=+-@\\t\\r\" else c",
+     "new": "if False else c"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -159,12 +159,17 @@
   },
   {
    "id": "NC4",
-   "what": "a removed member leaves no line; a role that may read may create; an invitation outlives the right to invite; a form of another site signs in and invites; signing in leaves the session before it; a form of another site sends what is not JSON",
+   "what": "a removed member leaves no line; an export that was cut does not say so; a role that may read may create; an invitation outlives the right to invite; a form of another site signs in and invites; signing in leaves the session before it",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "                self._log(db, user, \"removed a member\", row[\"email\"], member_id)\n",
      "new": "                pass\n"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if more:\n            table",
+     "new": "        if False:\n            table"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -185,33 +190,28 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        self._end_session(headers)\n        with",
      "new": "        with"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        if size and (request",
-     "new": "        if False and (request"
     }
    ],
    "targets": [
     "tests/test_business_kit.py::TheKit::test_a_page_of_another_site_acts_for_nobody",
-    "tests/test_business_kit.py::TheKit::test_a_request_it_cannot_read_gets_an_answer",
     "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
     "tests/test_business_kit.py::TheKit::test_each_action_needs_its_own_permission",
     "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is",
-    "tests/test_business_kit.py::TheKit::test_signing_in_again_ends_the_session_before_and_a_new_password_a_check_that_was_running"
+    "tests/test_business_kit.py::TheKit::test_signing_in_again_ends_the_session_before_and_a_new_password_a_check_that_was_running",
+    "tests/test_business_kit.py::TheKit::test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
    ],
    "expect_failed": [
     "test_a_page_of_another_site_acts_for_nobody",
-    "test_a_request_it_cannot_read_gets_an_answer",
     "test_an_invitation_ends_with_the_right_to_give_it",
     "test_each_action_needs_its_own_permission",
     "test_every_change_is_in_the_activity_log_and_no_value_is",
-    "test_signing_in_again_ends_the_session_before_and_a_new_password_a_check_that_was_running"
+    "test_signing_in_again_ends_the_session_before_and_a_new_password_a_check_that_was_running",
+    "test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
    ]
   },
   {
    "id": "NC5",
-   "what": "a failed sign-in leaves no line; a record is read with no permission; an invitation that expired works; a page of another site reads as the user; the old password still opens a session after the change; a deep body breaks the request",
+   "what": "a failed sign-in leaves no line; a record is read with no permission; an invitation that expired works; a page of another site reads as the user; the old password still opens a session after the change; a form of another site sends what is not JSON",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -240,8 +240,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "except (ValueError, RecursionError):",
-     "new": "except ValueError:"
+     "old": "        if size and (request",
+     "new": "        if False and (request"
     }
    ],
    "targets": [
@@ -263,7 +263,7 @@
   },
   {
    "id": "NC6",
-   "what": "the log holds the values; an update shows the record to a role that may not read it; an admin cancels an invitation of another organisation; a link that was followed arrives signed out; text that is not valid breaks the request; a number too big for the database breaks the request",
+   "what": "the log holds the values; an update shows the record to a role that may not read it; an admin cancels an invitation of another organisation; a link that was followed arrives signed out; a deep body breaks the request; a number too big for the database breaks the request",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -287,8 +287,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        except UnicodeEncodeError:\n            return 400",
-     "new": "        except KeyError:\n            return 400"
+     "old": "except (ValueError, RecursionError):",
+     "new": "except ValueError:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -315,12 +315,17 @@
   },
   {
    "id": "NC7",
-   "what": "the invitations of every organisation are listed; a build that was told no gets the kit; the numbers of the log tell what others do; a sum of a field that is no number; a change of nothing is written; an e-mail of any length is kept in memory",
+   "what": "the invitations of every organisation are listed; text that is not valid breaks the request; a build that was told no gets the kit; the numbers of the log tell what others do; a sum of a field that is no number; a change of nothing is written",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "\"WHERE i.org_id = ? AND i.expires_at",
      "new": "\"WHERE i.org_id <> ? AND i.expires_at"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        except UnicodeEncodeError:\n            return 400",
+     "new": "        except KeyError:\n            return 400"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -341,24 +346,19 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "                return self._seen(table, before)               # nothing",
      "new": "                pass               # nothing"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        if len(email) > 254:                                   # nobody",
-     "new": "        if False:                                   # nobody"
     }
    ],
    "targets": [
     "tests/test_business_kit.py::TheBuild::test_which_builds_get_it",
     "tests/test_business_kit.py::TheKit::test_a_change_that_changes_nothing_writes_nothing",
-    "tests/test_business_kit.py::TheKit::test_a_long_email_is_not_kept_in_memory",
+    "tests/test_business_kit.py::TheKit::test_a_request_it_cannot_read_gets_an_answer",
     "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
     "tests/test_business_kit.py::TheKit::test_every_change_is_in_the_activity_log_and_no_value_is",
     "tests/test_business_kit.py::TheKit::test_totals_are_of_one_organisation_and_need_the_permission_to_read"
    ],
    "expect_failed": [
     "test_a_change_that_changes_nothing_writes_nothing",
-    "test_a_long_email_is_not_kept_in_memory",
+    "test_a_request_it_cannot_read_gets_an_answer",
     "test_an_invitation_ends_with_the_right_to_give_it",
     "test_every_change_is_in_the_activity_log_and_no_value_is",
     "test_totals_are_of_one_organisation_and_need_the_permission_to_read",
@@ -367,12 +367,17 @@
   },
   {
    "id": "NC8",
-   "what": "a role that does not exist is given; a busy database breaks the request; a member who was removed breaks the request; the database is taken from the kit file; a long sum breaks the request; a member who was removed before breaks the request",
+   "what": "a role that does not exist is given; an e-mail of any length is kept in memory; a busy database breaks the request; a member who was removed breaks the request; the database is taken from the kit file; a long sum breaks the request",
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        if body.get(\"role\") not in self.roles:",
      "new": "        if False:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if len(email) > 254:                                   # nobody",
+     "new": "        if False:                                   # nobody"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -393,24 +398,19 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        except sqlite3.OperationalError:                       # whole",
      "new": "        except ZeroDivisionError:                       # whole"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        if stored is None:",
-     "new": "        if False:"
     }
    ],
    "targets": [
     "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails",
     "tests/test_business_kit.py::TheKit::test_a_database_that_is_held_is_a_busy_answer",
-    "tests/test_business_kit.py::TheKit::test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
+    "tests/test_business_kit.py::TheKit::test_a_long_email_is_not_kept_in_memory",
     "tests/test_business_kit.py::TheKit::test_a_member_removed_while_changing_the_password_is_signed_out",
     "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
     "tests/test_business_kit.py::TheKit::test_totals_are_of_one_organisation_and_need_the_permission_to_read"
    ],
    "expect_failed": [
     "test_a_database_that_is_held_is_a_busy_answer",
-    "test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
+    "test_a_long_email_is_not_kept_in_memory",
     "test_a_member_removed_while_changing_the_password_is_signed_out",
     "test_a_product_that_reads_inside_the_kit_fails",
     "test_an_invitation_ends_with_the_right_to_give_it",
@@ -419,12 +419,17 @@
   },
   {
    "id": "NC9",
-   "what": "the kit file is used under another name; a product changes the organisation by the user it shows; a product makes a Store for any organisation; any member may invite and manage members; an invitation works twice; the forgeable left end of X-Forwarded-For is counted",
+   "what": "the kit file is used under another name; a member who was removed before breaks the request; a product changes the organisation by the user it shows; a product makes a Store for any organisation; a class made from the kit in another file reads every organisation; any member may invite and manage members",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "if modules.get(owner, '').split('.')[-1] == 'business_kit' and",
      "new": "if False and"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if stored is None:",
+     "new": "        if False:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -438,40 +443,35 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if cls.__module__ != __name__:",
+     "new": "        if False:"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
      "old": "            if user[\"role\"] != \"admin\":\n",
      "new": "            if False:\n"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "\"DELETE FROM kit_invitations WHERE code = ? AND expires_at > ? RETURNING org_id, role\"",
-     "new": "\"SELECT org_id, role FROM kit_invitations WHERE code = ? AND expires_at > ?\""
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "for hop in reversed([",
-     "new": "for hop in list(["
     }
    ],
    "targets": [
     "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails",
-    "tests/test_business_kit.py::TheBuild::test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
+    "tests/test_business_kit.py::TheKit::test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
     "tests/test_business_kit.py::TheKit::test_a_store_is_made_only_for_the_user_who_is_signed_in",
-    "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
+    "tests/test_business_kit.py::TheKit::test_no_class_is_made_from_the_kit",
     "tests/test_business_kit.py::TheKit::test_the_log_is_read_by_an_admin_in_parts_and_as_a_file",
     "tests/test_business_kit.py::TheKit::test_what_a_product_does_to_the_user_it_shows_opens_nothing"
    ],
    "expect_failed": [
+    "test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
     "test_a_product_that_reads_inside_the_kit_fails",
     "test_a_store_is_made_only_for_the_user_who_is_signed_in",
-    "test_an_invitation_ends_with_the_right_to_give_it",
-    "test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
+    "test_no_class_is_made_from_the_kit",
     "test_the_log_is_read_by_an_admin_in_parts_and_as_a_file",
     "test_what_a_product_does_to_the_user_it_shows_opens_nothing"
    ]
   },
   {
    "id": "NC10",
-   "what": "something inside the kit is used by the name it was given; the session token is stored as it is; an unknown flag value is read as off; an export runs as a formula in a spreadsheet; the current password can be guessed without end; an action the role was not given goes through",
+   "what": "something inside the kit is used by the name it was given; an invitation works twice; the session token is stored as it is; the forgeable left end of X-Forwarded-For is counted; an unknown flag value is read as off; the current password can be guessed without end",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -480,8 +480,18 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
+     "old": "\"DELETE FROM kit_invitations WHERE code = ? AND expires_at > ? RETURNING org_id, role\"",
+     "new": "\"SELECT org_id, role FROM kit_invitations WHERE code = ? AND expires_at > ?\""
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
      "old": "        return hashlib.sha256(token.encode()).hexdigest()\n",
      "new": "        return token\n"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "for hop in reversed([",
+     "new": "for hop in list(["
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -490,18 +500,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if c and c[0] in \"=+-@\\t\\r\" else c",
-     "new": "if False else c"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
      "old": "        self._limit((\"account\", user[\"email\"]), 20, 3600)\n",
      "new": ""
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "if given != \"*\" and action not in given.get(table, ()):",
-     "new": "if False:"
     }
    ],
    "targets": [
@@ -509,21 +509,21 @@
     "tests/test_business_kit.py::TheBuild::test_off_by_default_and_then_nothing_is_touched",
     "tests/test_business_kit.py::TheBuild::test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
     "tests/test_business_kit.py::TheKit::test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
-    "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
-    "tests/test_business_kit.py::TheKit::test_each_action_needs_its_own_permission"
+    "tests/test_business_kit.py::TheKit::test_nothing_secret_is_stored_as_it_is",
+    "tests/test_business_kit.py::TheKit::test_what_a_role_was_not_given_is_refused"
    ],
    "expect_failed": [
     "test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
     "test_a_product_that_reads_inside_the_kit_fails",
-    "test_an_invitation_ends_with_the_right_to_give_it",
-    "test_each_action_needs_its_own_permission",
+    "test_nothing_secret_is_stored_as_it_is",
     "test_off_by_default_and_then_nothing_is_touched",
-    "test_the_kit_passes_the_sign_in_checks_of_site_auth_v2"
+    "test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
+    "test_what_a_role_was_not_given_is_refused"
    ]
   },
   {
    "id": "NC11",
-   "what": "the kit is used from inside under a name nobody knows; a total needs no permission to read; a record is found by its id alone, whatever the organisation; a removed member stays signed in; the log shows every organisation",
+   "what": "the kit is used from inside under a name nobody knows; an action the role was not given goes through; a record is found by its id alone, whatever the organisation; a removed member stays signed in; the log shows every organisation",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -532,8 +532,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        columns = self._may(\"read\", table)\n        values",
-     "new": "        columns = self._kit.tables[table]\n        values"
+     "old": "if given != \"*\" and action not in given.get(table, ()):",
+     "new": "if False:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -568,12 +568,17 @@
   },
   {
    "id": "NC12",
-   "what": "a method of the product with such a name fails; a list holds every organisation",
+   "what": "a method of the product with such a name fails; a total needs no permission to read; a list holds every organisation",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": " and owner not in ('self', 'cls') and",
      "new": " and"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        columns = self._may(\"read\", table)\n        values",
+     "new": "        columns = self._kit.tables[table]\n        values"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -583,11 +588,13 @@
    ],
    "targets": [
     "tests/test_business_kit.py::TheBuild::test_a_product_on_the_kit_passes_the_two_organisation_check",
-    "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails"
+    "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails",
+    "tests/test_business_kit.py::TheKit::test_each_action_needs_its_own_permission"
    ],
    "expect_failed": [
     "test_a_product_on_the_kit_passes_the_two_organisation_check",
-    "test_a_product_that_reads_inside_the_kit_fails"
+    "test_a_product_that_reads_inside_the_kit_fails",
+    "test_each_action_needs_its_own_permission"
    ]
   },
   {

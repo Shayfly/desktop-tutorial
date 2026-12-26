@@ -146,7 +146,13 @@ class _Column:
         raise ValueError
 
 
-class Kit:
+class _Whole:
+    def __init_subclass__(cls, **more):
+        if cls.__module__ != __name__:                         # its methods would read the records of every organisation
+            raise TypeError("no class is made from the kit: write a function that uses kit.store(self.headers)")
+
+
+class Kit(_Whole):
     def __init__(self, path, *, tables, roles, fill=None):
         self.path, self.files = path, os.path.join(os.path.dirname(os.path.abspath(path)), "files")
         os.makedirs(self.files, exist_ok=True)
@@ -855,7 +861,7 @@ class Kit:
 _OF_THE_KIT = object()
 
 
-class Store:
+class Store(_Whole):
     """The records of one organisation, as far as the role of its signed-in user allows. Only kit.store(headers) makes one."""
 
     def __init__(self, kit, user, made=None):

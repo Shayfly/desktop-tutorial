@@ -367,12 +367,17 @@
   },
   {
    "id": "NC8",
-   "what": "a version that cannot be read is not said; a narrower type of another version is given to the generator; a path outside the kept folder passes; old records get no value in a new required field",
+   "what": "a version that cannot be read is not said; a required field of a table that no version had is refused; a narrower type of another version is given to the generator; a path outside the kept folder passes; old records get no value in a new required field",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": "            _LOG.warning('BUSINESS_KIT_OLD_VERSION_UNREADABLE: %s', type(exc).__name__)\n",
      "new": ""
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "and\n                                                 any(p.split('.')[0] == place.split('.')[0] for p in tables) for",
+     "new": "for"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -392,12 +397,14 @@
    ],
    "targets": [
     "tests/test_business_kit_update.py::TheChange::test_a_change_that_leaves_people_or_the_database_behind_fails",
+    "tests/test_business_kit_update.py::TheChange::test_a_table_of_another_version_has_records_without_the_new_required_field",
     "tests/test_business_kit_update.py::TheChange::test_the_generator_is_told_of_a_wider_type_that_another_version_wrote",
     "tests/test_business_kit_update.py::TheChange::test_which_other_versions_count",
     "tests/test_business_kit_update.py::TheProduct::test_an_update_of_a_running_product_keeps_its_users_and_records"
    ],
    "expect_failed": [
     "test_a_change_that_leaves_people_or_the_database_behind_fails",
+    "test_a_table_of_another_version_has_records_without_the_new_required_field",
     "test_an_update_of_a_running_product_keeps_its_users_and_records",
     "test_the_generator_is_told_of_a_wider_type_that_another_version_wrote",
     "test_which_other_versions_count"
@@ -453,23 +460,6 @@
   },
   {
    "id": "NC11",
-   "what": "a required field of a new table is refused",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "and\n                                                 any(p.split('.')[0] == place.split('.')[0] for p in tables) for",
-     "new": "for"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_update.py::TheChange::test_a_change_that_keeps_the_records_passes"
-   ],
-   "expect_failed": [
-    "test_a_change_that_keeps_the_records_passes"
-   ]
-  },
-  {
-   "id": "NC12",
    "what": "a widened field is refused; the types of other versions are forgotten in a change; a product built again is not told of its records",
    "mutations": [
     {
@@ -500,7 +490,7 @@
    ]
   },
   {
-   "id": "NC13",
+   "id": "NC12",
    "what": "a change is not compared with the product before it",
    "mutations": [
     {

@@ -294,6 +294,11 @@ class TheKit(unittest.TestCase):
             with self.assertRaisesRegex(TypeError, 'kit.store'):
                 make(self.kit, {'org_id': a.user['org_id'], 'role': 'admin', 'id': ''})
 
+    def test_no_class_is_made_from_the_kit(self):
+        for base in (Kit, Store):
+            with self.assertRaisesRegex(TypeError, 'no class is made from the kit'):
+                type('Report', (base,), {'__module__': 'app'})
+
     def test_what_a_product_does_to_the_user_it_shows_opens_nothing(self):
         a, b = (self.join(f'{x}@x.example', organization=x)[2] for x in 'ab')
         secret = b.create('customers', {'name': 'secret of b'})

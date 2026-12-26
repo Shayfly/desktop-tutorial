@@ -24,7 +24,8 @@ it fails its round. The check looks for the address in the product's pages; it d
 
 ## Requests from other sites
 The kit takes JSON only and refuses a change that a page of another site sent, by the browser's `Sec-Fetch-Site`. Such a page
-is nobody to `kit.store` as well. A `Store` is made only by `kit.store`: made any other way, it raises an error.
+is nobody to `kit.store` as well. A `Store` is made only by `kit.store`: made any other way, it raises an error, and so does a class made from `Kit` or
+`Store`.
 An old browser without that header is held by the cookie's `SameSite=Lax`.
 
 ## Files
