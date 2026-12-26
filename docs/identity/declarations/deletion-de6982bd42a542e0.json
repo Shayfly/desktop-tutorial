@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/reservation_worker.py",
+ "deleted_sha256": "285f2156eccc0f3783c58a45244fcdaf105a4336c78484e207445ff6206d3c4b",
+ "reason": "the intake maintain loop sweeps through the idle gate",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

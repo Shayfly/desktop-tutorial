@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/docker-compose.yml",
+ "deleted_sha256": "49f0982b9b37f9f7737d8eee54d6b64afa128043e2d62f1e6470a41f5f4651a3",
+ "reason": "comments only: the idle sweep interval",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

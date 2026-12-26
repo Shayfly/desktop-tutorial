@@ -7,6 +7,7 @@ Tests: tests/test_game_moves.py. Mutations: tests/negative_controls/game_moves.j
 from __future__ import annotations
 
 import re
+import unicodedata
 
 BASE = ('idle', 'walk', 'run', 'strike-a', 'strike-b', 'jump', 'crouch', 'hit', 'fall', 'get-up')
 # the order clips are bought in when a person is in the game: the money and the room end somewhere, and what a game cannot do without comes first
@@ -31,11 +32,15 @@ DESCRIBE = {
 
 
 def parse_characters(raw) -> dict:
-    """{role: {'human': bool, 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
+    """{role: {'human': bool, 'alive': True (not a person, moves its own body), 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
     out: dict = {}
     for item in raw if isinstance(raw, list) else []:
-        if not isinstance(item, dict) or not isinstance(item.get('role'), str) or not isinstance(item.get('human'), bool):
+        if not isinstance(item, dict) or not isinstance(item.get('role'), str):
             continue
+        if not isinstance(item.get('human'), bool):
+            if item.get('alive') is not True:
+                continue
+            item = {**item, 'human': False, 'alive_only': True}          # "alive" alone says it: it moves and is nobody
         moves, refused, named = [], [], set()
         asked = item.get('moves') if item['human'] else []
         for m in asked if isinstance(asked, list) else []:
@@ -48,8 +53,10 @@ def parse_characters(raw) -> dict:
                 refused.append(f'move {name!r}: a character has at most {MAX_MOVES} moves of its own')
             else:
                 named.add(name)
-                moves.append({'name': name, 'what': ' '.join(what.split())})
-        out[item['role']] = {'human': item['human'], 'moves': moves, **({'refused': refused[:8]} if refused else {})}
+                old = m.get('was')
+                moves.append({'name': name, 'what': ' '.join(what.split()), **({'was': old} if isinstance(old, str) and MOVE_NAME.fullmatch(old) else {})})
+        alive = not item['human'] and item.get('alive') is True
+        out[item['role']] = {'human': item['human'], **({'alive': True} if alive else {}), **({'alive_only': True} if item.get('alive_only') and alive else {}), 'moves': moves, **({'refused': refused[:8]} if refused else {})}
     return out
 
 
@@ -59,19 +66,85 @@ def merge(old: dict, new: dict) -> dict:
     out = dict(old)
     for role, rec in new.items():
         was = old.get(role) or {}
-        if not was.get('moves'):
-            out[role] = rec
+        if was.get('human') and rec.get('alive_only'):          # an answer that only says "alive" does not say this person is none: it keeps the ten motions
             continue
-        moves, refused = list(was['moves']), list(was.get('refused', []))
+        if not was.get('moves'):
+            out[role] = {**rec, 'moves': [{'name': m['name'], 'what': m['what']} for m in rec['moves']]} if rec.get('moves') else rec
+            continue
+        moves, refused, renamed = list(was['moves']), list(was.get('refused', [])), dict(was.get('renamed', {}))
+        said_now = {m['name'] for m in rec.get('moves', [])}
         for m in rec.get('moves', []):
-            if m['name'] in {x['name'] for x in moves}:
+            said, m = m.get('was'), {'name': m['name'], 'what': m['what']}
+            name = m['name']
+            alias, mine = renamed.get(name), next((x for x in moves if x['name'] == name), None)
+            if alias and (_same_move(alias['what'], m['what']) or said and said == alias['was']):
+                continue
+            renamed.pop(name, None)          # an old second name that now means something else
+            if mine:
+                if said and said != name:
+                    refused.append(f'move {name!r}: "was" is ignored, the character already has a move of this name')
+                given = any(x['move'] == name for x in renamed.values())
+                if not given or _same_move(mine['what'], m['what']):
+                    continue
+                # the clip bought under this name is another name's now: the new movement gets its own, under a new file name, and the page plays it under this one
+                taken = {x['name'] for x in moves} | set(renamed)
+                fresh = next((name[:15] + c for c in 'xyzqvw' if name[:15] + c not in taken and name[:15] + c not in said_now), None)
+                if fresh and len(moves) < MAX_MOVES:
+                    moves.append({'name': fresh, 'what': m['what']})
+                else:          # no clip of its own: the page shows the standing picture, never the movement this name no longer means
+                    refused.append(f'move {name!r}: it now means another movement, and a character has at most {MAX_MOVES} moves of its own')
+                    fresh = ''
+                renamed[name] = {'move': fresh, 'what': m['what'], 'was': None}
+                continue
+            origin = _renamed_from({**m, 'was': said}, moves, renamed, said_now)
+            if origin:          # the same movement under a new name: its clip is not bought again, the page plays it under both names (aliased)
+                renamed[name] = {'move': origin, 'what': m['what'], 'was': said or origin}
                 continue
             if len(moves) < MAX_MOVES:
                 moves.append(m)
             else:
                 refused.append(f'move {m["name"]!r}: added in a later answer, and a character has at most {MAX_MOVES} moves of its own')
         refused = list(dict.fromkeys(refused + rec.get('refused', [])))[:8]
-        out[role] = {'human': True, 'moves': moves, **({'refused': refused} if refused else {})}
+        out[role] = {'human': True, 'moves': moves, **({'renamed': renamed} if renamed else {}), **({'refused': refused} if refused else {})}
+    return out
+
+
+def _norm(what: str) -> str:
+    """A description for comparing: case, spaces and punctuation do not count, every letter of every script does, the order is kept."""
+    text = unicodedata.normalize('NFKC', what).casefold()
+    text = re.sub(r'[-\u2013\u2212](?=\d)', ' minus ', text)          # a sign changes the movement; so do the other symbols and arrows, which stay
+    return ' '.join(''.join(' ' if unicodedata.category(c)[0] in 'PZC' else c for c in text).split())
+
+
+def _same_move(a: str, b: str) -> bool:
+    return bool(_norm(a)) and _norm(a) == _norm(b)          # nothing left to compare is never the same
+
+
+def _renamed_from(m: dict, moves: list, renamed: dict, said_now: set) -> str | None:
+    """The move this new name is another name of, or None (it is a movement of its own and gets its own clip): the model says so ("was": a name the character had, that this answer no longer
+    uses and that no other name has taken), or the description is that of exactly one move."""
+    was = m.get('was')
+    if was:
+        origin = (renamed.get(was) or {}).get('move') or (was if was in {x['name'] for x in moves} else None)
+        return origin if origin and was not in said_now and not any(x['was'] == was for x in renamed.values()) else None
+    same = [x['name'] for x in moves if _same_move(x['what'], m['what'])]
+    return same[0] if len(same) == 1 else None
+
+
+def aliased(motions: dict, report: dict) -> dict:
+    """The motions of the page: a renamed move (merge) is also found under its new name, with the clip that was bought under the old one. The files and the report are not changed."""
+    out = dict(motions)
+    for role, rec in (report.get('characters') or {}).items():
+        bought, by = motions.get(role) or {}, dict(motions.get(role) or {})
+        own = {m['name'] for m in rec.get('moves', [])}
+        for new, alias in (rec.get('renamed') or {}).items():
+            key, target = MOVE_PREFIX + new, MOVE_PREFIX + alias['move']
+            if new in own:          # the name means another movement than the clip bought under it
+                by.pop(key, None)
+            if target in bought:
+                by[key] = dict(bought[target])
+        if role in out:
+            out[role] = by
     return out
 
 
@@ -84,13 +157,21 @@ def is_person(report: dict, role: str) -> bool:
     return bool((record(report, role) or {}).get('human'))
 
 
+def is_alive(report: dict, role: str) -> bool:
+    return bool((record(report, role) or {}).get('alive'))
+
+
 def wanted(report: dict, role: str, kind, genre: str) -> tuple:
     """Every motion this character is to have. Not a person: what its kind always had. A person: BASE, what its kind had besides (a fighter's special, a boss's special, the hero's win) and its moves.
     A person's "attack" is the punch: it is not bought twice."""
-    from .game_motion import motions_for
+    from .game_motion import ALIVE, MOTIONS, motions_for
     old = motions_for(kind, genre)
     rec = record(report, role)
-    if not (rec or {}).get('human') or kind not in PEOPLE_KINDS:
+    if kind == 'pose':
+        return old
+    if not (rec or {}).get('human'):
+        return ALIVE if (rec or {}).get('alive') and kind not in MOTIONS else old
+    if kind not in PEOPLE_KINDS:
         return old
     more = tuple(m for m in old if m not in BASE and m != 'attack')
     return BASE + more + tuple(MOVE_PREFIX + m['name'] for m in rec['moves'])
@@ -113,7 +194,7 @@ def rank(motion: str) -> int:
 
 def move_names(report: dict) -> list:
     """The names of every role move of the game: the page needs them, so that a move whose video did not come is drawn standing and is never an error."""
-    return sorted({m['name'] for r in (report.get('characters') or {}).values() for m in r.get('moves', [])})
+    return sorted({n for r in (report.get('characters') or {}).values() for n in [*(m['name'] for m in r.get('moves', [])), *(r.get('renamed') or {})]})
 
 
 def said(motion: str) -> str:
