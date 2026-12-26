@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/voice_input_browser.cjs",
+ "deleted_sha256": "befd96ad70e2e0e8f976038153ce4f9b4e1f240a7123c00168c6e808675a99eb",
+ "reason": "The same checks follow the message to its new line. The rewritten fault texts match the new code; no fault id is dropped and 30 are added. settle() now also waits for an answer that is on its way.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "NOT SIGNED, waiting for the owner: written by Claude Code. The date is the day it was written, not a review; the signer replaces reviewer, date and this note."
+}

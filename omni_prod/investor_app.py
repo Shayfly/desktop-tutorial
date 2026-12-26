@@ -1816,6 +1816,8 @@ def v28_me(request: Request) -> dict:
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
         payload.update(_me_outputs(a.id))
+        from .intake import voice
+        payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
@@ -4748,6 +4750,45 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
         if record is not None:
             row = repo.get(project_id=project_id, account_id=account.id, attachment_id=row['id'])
     return public(row)
+
+
+@app.post('/api/v28/voice')
+async def v28_voice(request: Request, project_id: str = '', lang: str = 'he') -> dict:
+    """The words of one recording (the body is the audio), for the person to edit in the box. Nothing is sent to the conversation. The
+    account is the session's; a project must be its own, and none is needed before the first message creates one."""
+    import time
+    from starlette.concurrency import run_in_threadpool
+    from .intake import voice
+    began = time.monotonic()                                # the function's limit counts the upload too
+
+    def who():
+        if project_id:
+            return _owner(project_id, request)[0]
+        try:
+            return _v28.account(_v28_bearer(request))
+        except PermissionError as exc:
+            raise HTTPException(401, str(exc)) from exc
+    account = await run_in_threadpool(who)
+    if not voice.allowed(account.id):                       # an unknown OMNI_VOICE_TRANSCRIBE raises here
+        raise HTTPException(403, detail={'error': 'voice_not_enabled'})
+    data = bytearray()
+    try:
+        async for piece in request.stream():
+            data += piece
+            if len(data) > voice.MAX_BYTES:
+                raise voice.VoiceFailed('too_large')
+        reservations, enqueue = _sketch_reservations()      # the one reserved route of the intake worker, or (None, None)
+        if reservations is None:
+            raise voice.VoiceFailed('not_connected', 'no reservation service or queue on this host')
+        from .queueing import redis_connection
+        store = voice.Store(redis_connection(os.environ['OMNI_REDIS_URL'].strip()))
+        text = await run_in_threadpool(voice.transcribe, reservations, store, enqueue, account_id=account.id,
+                                       project_id=project_id or voice.NO_PROJECT, data=bytes(data), lang=lang,
+                                       wait=voice.WAIT_SECONDS - (time.monotonic() - began))
+    except voice.VoiceFailed as exc:
+        logging.getLogger(__name__).warning('VOICE_FAILED %s', exc)        # a code and a reservation id, never audio or words
+        raise HTTPException(exc.status, detail={'error': f'voice_{exc.code}'}) from exc
+    return {'text': text}
 
 
 def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = False):

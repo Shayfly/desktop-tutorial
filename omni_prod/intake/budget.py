@@ -322,6 +322,8 @@ def _res(row) -> Reservation:
 PURPOSES = ('project', 'sketch-free', 'sketch-paid', 'shot-fix')
 # 2026-12-17: 'image-read' -- the one reading of a picture the owner uploads (image_reading.py); like 'shot-fix' it is not a turn of the conversation
 PURPOSES = PURPOSES + ('image-read',)
+# 2026-12-24: 'voice' -- the owner's recording turned into words for the chat box (intake/voice.py); not a turn either: nothing is sent
+PURPOSES = PURPOSES + ('voice',)
 
 
 def scopes_for(account_id: str, project_id: str, lane: str, campaign_id: str | None, caps: Caps,

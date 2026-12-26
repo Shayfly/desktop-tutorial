@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.css",
+ "deleted_sha256": "2691ec59e58d1ac5c45e75dce0b97836fcb7bd9c69160706728cb5e5172937a3",
+ "reason": "One layout rule of the microphone's line is replaced: the line moves into the composer (#voiceBar), so the phone keyboard no longer hides it.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "NOT SIGNED, waiting for the owner: written by Claude Code. The date is the day it was written, not a review; the signer replaces reviewer, date and this note."
+}

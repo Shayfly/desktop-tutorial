@@ -890,22 +890,79 @@ Object.assign(T.ar, { chatAnswering:'أكتب الرد...' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
-  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
+  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'הדפדפן הזה לא יודע להפוך דיבור לטקסט. באייפון: הקישו על תיבת הכתיבה, ואז על המיקרופון שבמקלדת של האייפון, ודברו.',
   voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
   voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
-  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
+  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.',
+  voicePrivacyServer:'ההקלטה נשלחת אלינו, ל-148AI, ומשם ל-OpenAI, שהופכת אותה לטקסט. אנחנו לא שומרים אותה: היא נמחקת אחרי התמלול. טיוטה שלא נשלחה נשמרת במכשיר הזה.',
+  voiceAsking:'מחכה לאישור להשתמש במיקרופון.',
+  voiceTranscribing:'מתמלל. המילים יופיעו בתיבה.',
+  voiceDone:'המילים בתיבה. בדקו אותן ושלחו.',
+  voiceBound:'הגעתם לאורך המרבי של הקלטה. מתמלל את מה שנאמר.',
+  voiceReady:'התמלול מוכן, והטקסט בתיבה השתנה בינתיים.',
+  voiceAdd:'הוספת המילים',
+  voiceAgain:'ניסיון נוסף',
+  voiceErrSend:'התמלול לא הצליח. ההקלטה עדיין כאן: אפשר לשלוח אותה שוב בלי לדבר שוב.',
+  voiceErrOff:'התמלול לא זמין כרגע. ההקלטה עדיין כאן: אפשר לנסות שוב.',
+  voiceErrCap:'נגמר התקציב לתמלול בפרויקט הזה. אפשר להקליד.',
+  voiceErrDay:'נגמר התקציב היומי. ההקלטה עדיין כאן: אפשר לנסות שוב מאוחר יותר.',
+  voiceCancel:'ביטול',
+  voiceStopped:'התמלול נעצר. ההקלטה עדיין כאן.',
+  voiceErrEarly:'עצרתם לפני שההקלטה התחילה. לחצו על המיקרופון ודברו.',
+  voiceErrWaiting:'יש כאן הקלטה שעוד לא תומללה. אפשר לנסות שוב, או ללחוץ שוב על המיקרופון ולהקליט במקומה.',
+  voiceErrLost:'ההקלטה לא נשמרה. לחצו על המיקרופון ודברו שוב.',
+  voiceErrBig:'ההקלטה גדולה מדי לשליחה. הקליטו קטע קצר יותר.',
+  voiceErrFormat:'אי אפשר לתמלל את סוג ההקלטה של הדפדפן הזה. אפשר להקליד.' });
 Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
   voicePrivacy:'Your browser does the recognition and may send the audio to its maker, for example Apple or Google. We do not keep the audio; an unsent draft is kept on this device.',
-  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
+  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'This browser cannot turn speech into text. On iPhone: tap the text box, then the microphone on the iPhone keyboard, and speak.',
   voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
   voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
-  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
+  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.',
+  voicePrivacyServer:'The recording goes to our server and from there to OpenAI, which turns it into text. We do not keep it: it is deleted after transcription. An unsent draft is kept on this device.',
+  voiceAsking:'Waiting for permission to use the microphone.',
+  voiceTranscribing:'Transcribing. The words will appear in the box.',
+  voiceDone:'The words are in the box. Check them and send.',
+  voiceBound:'You reached the longest recording allowed. Transcribing what you said.',
+  voiceReady:'The words are ready, and the text in the box has changed since.',
+  voiceAdd:'Add the words',
+  voiceAgain:'Try again',
+  voiceErrSend:'Transcription failed. The recording is still here: you can send it again without speaking again.',
+  voiceErrOff:'Transcription is not available right now. The recording is still here: you can try again.',
+  voiceErrCap:'The transcription budget of this project is used up. You can type.',
+  voiceErrDay:'The daily budget is used up. The recording is still here: you can try again later.',
+  voiceCancel:'Cancel',
+  voiceStopped:'Transcription stopped. The recording is still here.',
+  voiceErrEarly:'You stopped before the recording started. Tap the microphone and speak.',
+  voiceErrWaiting:'A recording here is not transcribed yet. Try again, or tap the microphone once more to record in its place.',
+  voiceErrLost:'The recording was not kept. Tap the microphone and speak again.',
+  voiceErrBig:'The recording is too large to send. Record a shorter part.',
+  voiceErrFormat:'This browser records in a format that cannot be transcribed. You can type.' });
 Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
   voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى الشركة المطوِّرة له، مثل Apple أو Google. نحن لا نحتفظ بالصوت؛ وتبقى المسودة غير المرسلة على هذا الجهاز.',
-  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
+  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'هذا المتصفح لا يستطيع تحويل الكلام إلى نص. في آيفون: اضغطوا على مربع الكتابة، ثم على الميكروفون في لوحة مفاتيح الآيفون، وتحدثوا.',
   voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
   voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
-  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.' });
+  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.',
+  voicePrivacyServer:'يُرسل التسجيل إلى خادمنا ومنه إلى OpenAI التي تحوّله إلى نص. نحن لا نحتفظ به: يُحذف بعد التحويل. وتبقى المسودة غير المرسلة على هذا الجهاز.',
+  voiceAsking:'بانتظار الإذن باستخدام الميكروفون.',
+  voiceTranscribing:'جارٍ تحويل الكلام إلى نص. ستظهر الكلمات في المربع.',
+  voiceDone:'الكلمات في المربع. راجعوها ثم أرسلوا.',
+  voiceBound:'وصلتم إلى أقصى طول للتسجيل. جارٍ تحويل ما قلتموه إلى نص.',
+  voiceReady:'الكلمات جاهزة، وقد تغيّر النص في المربع في هذه الأثناء.',
+  voiceAdd:'إضافة الكلمات',
+  voiceAgain:'محاولة أخرى',
+  voiceErrSend:'فشل تحويل الكلام إلى نص. التسجيل ما زال هنا: يمكنكم إرساله مرة أخرى دون التحدث من جديد.',
+  voiceErrOff:'تحويل الكلام إلى نص غير متاح الآن. التسجيل ما زال هنا: يمكنكم المحاولة مرة أخرى.',
+  voiceErrCap:'انتهت ميزانية تحويل الكلام إلى نص في هذا المشروع. يمكنكم الكتابة.',
+  voiceErrDay:'انتهت الميزانية اليومية. التسجيل ما زال هنا: يمكنكم المحاولة لاحقا.',
+  voiceCancel:'إلغاء',
+  voiceStopped:'توقف تحويل الكلام إلى نص. التسجيل ما زال هنا.',
+  voiceErrEarly:'توقفتم قبل أن يبدأ التسجيل. اضغطوا على الميكروفون وتحدثوا.',
+  voiceErrWaiting:'يوجد هنا تسجيل لم يُحوَّل إلى نص بعد. حاولوا مرة أخرى، أو اضغطوا على الميكروفون ثانية للتسجيل بدلا منه.',
+  voiceErrLost:'لم يُحفظ التسجيل. اضغطوا على الميكروفون وتحدثوا مرة أخرى.',
+  voiceErrBig:'التسجيل أكبر من أن يُرسل. سجّلوا مقطعا أقصر.',
+  voiceErrFormat:'لا يمكن تحويل صيغة التسجيل في هذا المتصفح إلى نص. يمكنكم الكتابة.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
 // two sentences around the findings. The server's own words (omni_prod/planning/feasibility_words.py) are shown when they exist.
 Object.assign(T.he, { findingGeneralWhat:'יש משהו בבקשה שאי אפשר לבנות כרגע', findingGeneralWhy:'לכן הבנייה לא יכולה להתחיל',
@@ -1395,7 +1452,7 @@ function signOutLocal() {
   $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
-  voiceDrop(); $('voiceStatus').hidden = $('voiceNote').hidden = true;
+  voiceDrop(); $('voiceNote').hidden = true;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   $('sbSettings').open = false;
@@ -1478,6 +1535,7 @@ async function loadStatus() {
 }
 async function enterWorkspace() {
   S.me = await api('/api/v28/me');
+  voiceButton();
   S.signedIn = true;
   await loadStatus();
   loadOwnerAlerts();
@@ -3190,9 +3248,16 @@ async function sendChat(body, shownText, path) {
   }
 }
 async function submitChat(e) {
+  const kept = S.voiceAside = voiceKept();   // a recording that still waits for its words is not lost to a typed message
+  try { await submitText(e); } finally { S.voiceAside = null; voiceBack(kept); }
+}
+async function submitText(e) {
   if (e) e.preventDefault();
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
+  if (voiceKept() && voiceSession.words) { if (!chatBusy) voicePut(voiceSession); return; }   // ready and not yet in the box: put there, to be read before they are sent
+  if (text && voiceBusy() && voiceSession.listening && !voiceSession.rec) voiceDrop();   // the permission is still asked: nothing was said, so the typed text goes
+  if (voiceBusy()) { voiceStop(); return; }   // still recording or transcribing: the words come first, and the person sends them
   if (!text && !images) return;
   voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
   if (!S.projectId) {
@@ -3208,6 +3273,7 @@ async function submitChat(e) {
       if (window.VE) VE.clearPending();
       return;
     }
+    if (S.voiceAside && !S.voiceAside.project) S.voiceAside.project = S.projectId;
     const kept = voiceStored();         // words dictated before the project existed are now its draft
     if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
@@ -4198,7 +4264,7 @@ function isolateComposer(expanded) {
   if (!form) return;
   const backdrop = $('composerBackdrop'), message = $('composerMsg'), anchor = $('composerMsgAnchor');
   if (backdrop) backdrop.hidden = !expanded;
-  const lines = [$('voiceStatus'), $('voiceNote')];
+  const lines = [$('voiceNote')];
   if (expanded) form.append(...lines); else form.after(...lines);
   // the wide writing box covers the line that says an answer is on its way: it goes in with the box, beside the buttons
   if ($('chatAnswering')) { if (expanded) form.append($('chatAnswering')); else $('attachTray').before($('chatAnswering')); }
@@ -4322,17 +4388,22 @@ function voiceKeep() {
 // The person or a suggestion rewrote the box: nothing heard may land on it, and the kept draft is what it says now.
 function voiceReplaced() {
   const kept = voiceStored();
-  voiceDrop();
+  if (!voiceSession || !voiceSession.record) voiceDrop();      // a recording is kept: its words are offered, never put over an edit
   if (kept && kept.project === S.projectId) voiceKeep();
 }
 // is the kept draft of this project the message that is on its way right now?
 function voiceSending(project) {
   return Boolean(S.inFlight && S.inFlight.project === project && S.inFlight.text === voiceDraftFor(project).trim());
 }
-function voiceShow(listening, status) {
+// The one line of the microphone, in every state: what it is doing, or why it did not work and what can be pressed.
+function voiceShow(listening, status, { failed = false, act = null } = {}) {
   $('micBtn').setAttribute('aria-pressed', listening ? 'true' : 'false');
+  $('voiceBar').hidden = !status;
+  $('voiceBar').classList.toggle('failed', failed);
   $('voiceStatus').textContent = status ? t(status) : '';
-  $('voiceStatus').hidden = !status;
+  $('voiceClock').textContent = '';
+  $('voiceAct').hidden = !act;
+  $('voiceAct').textContent = act ? t(act) : '';
 }
 // The button goes back to rest; words still on their way from this session are accepted.
 function voiceEnd(session, status) {
@@ -4340,23 +4411,25 @@ function voiceEnd(session, status) {
   session.listening = false;
   voiceShow(false, status);
 }
-function voiceFail(session, key) {
+function voiceFail(session, key, act) {
   voiceEnd(session);
   session.failed = true;
-  $('composerMsg').textContent = t(key);
+  voiceShow(false, key, { failed: true, act });
 }
 function voiceStop() {
   const s = voiceSession;
   if (!s || !s.listening) return;
+  if (s.record) { voiceRecordStop(s, 'voiceTranscribing'); return; }
   voiceEnd(s);
   try { s.rec.stop(); } catch { /* it had already stopped */ }
 }
 // Nothing more from the current session reaches the box.
 function voiceDrop() {
   const s = voiceSession;
-  if (!s) return;
+  if (!s) { voiceShow(false); return; }   // a line that spoke of words already in the box
   voiceSession = null;
   voiceEnd(s);
+  if (s.record) { voiceRelease(s); return; }
   try { s.rec.abort(); } catch { /* it had already stopped */ }
 }
 function voiceJoin(base, heard) {
@@ -4379,13 +4452,19 @@ function voiceWrite(session, results) {
   const cut = [...text].length > max;
   $('chatInput').value = cut ? [...text].slice(0, max).join('') : text;
   autoGrow(); voiceKeep();
-  if (cut) { voiceStop(); voiceSession = null; $('composerMsg').textContent = t('voiceErrLimit'); }
+  if (cut) { voiceStop(); voiceSession = null; voiceShow(false, 'voiceErrLimit', { failed: true }); }
 }
 function voiceStart() {
+  if (voiceKept()) {                      // words that wait are put in the box first; while a message is on its way nothing is lost
+    if (S.uploading || S.creatingProject || chatBusy) return;
+    if (voiceSession.words) voicePut(voiceSession);
+    else if (!voiceSession.warned) { voiceSession.warned = true; voiceShow(false, 'voiceErrWaiting', { failed: true, act: 'voiceAgain' }); return; }
+  }
   voiceDrop();
-  if (chatBusy || S.creatingProject || S.uploading) { $('composerMsg').textContent = t('voiceErrBusy'); return; }   // no words over a message on its way
-  const Recognition = voiceApi();
+  if (chatBusy || S.creatingProject || S.uploading) { voiceShow(false, 'voiceErrBusy', { failed: true }); return; }   // no words over a message on its way
   $('composerMsg').textContent = '';
+  if (voiceRecords()) { voiceRecord(); return; }
+  const Recognition = voiceApi();
   const session = { base: $('chatInput').value, project: S.projectId, listening: true, failed: false, timer: 0, rec: null };
   voiceSession = session;
   const mine = () => voiceSession === session;
@@ -4393,7 +4472,7 @@ function voiceStart() {
     clearTimeout(session.timer);
     if (session.listening) session.timer = setTimeout(() => {
       if (!mine()) return;
-      voiceFail(session, 'voiceErrNoAnswer'); voiceDrop();
+      voiceDrop(); voiceFail(session, 'voiceErrNoAnswer');
     }, VOICE_IDLE_MS);
   };
   try {
@@ -4415,14 +4494,160 @@ function voiceStart() {
     voiceFail(session, 'voiceErrStart');
     return;
   }
+  voiceNoteOnce('voicePrivacy', VOICE_SEEN);
+}
+function voiceNoteOnce(key, mark) {        // who hears the audio, said once for each of the two routes
   let seen = false;
-  try { seen = localStorage.getItem(VOICE_SEEN) === '1'; localStorage.setItem(VOICE_SEEN, '1'); } catch { /* shown again */ }
+  try { seen = localStorage.getItem(mark) === '1'; localStorage.setItem(mark, '1'); } catch { /* shown again */ }
+  $('voiceNote').dataset.i18n = key; $('voiceNote').textContent = t(key);
   if (!seen) $('voiceNote').hidden = false;
 }
+
+/* The recording route (the owner, 2026-12-24): where the server says that this account's recordings are transcribed (S.me.voice), the
+   page records, sends the audio when the person presses again, and puts the words in the box. The recording stays in this page's memory
+   until its words arrive, so a failure is sent again without speaking again. */
+const VOICE_TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+const VOICE_BITS = 32000, VOICE_BITS_UNKNOWN = 256000;    // asked for; assumed when the browser does not say what it records at
+const VOICE_CODES = { voice_cap: 'voiceErrCap', voice_too_large: 'voiceErrBig', voice_unsupported_type: 'voiceErrFormat',
+  voice_empty: 'voiceErrSilence' };
+const VOICE_SAID = { voice_cap_daily: 'voiceErrDay' };      // the recording stays
+const VOICE_OFF = ['voice_not_connected', 'voice_not_enabled'];
+const VOICE_MIC_ERRORS = { NotAllowedError: 'voiceErrDenied', SecurityError: 'voiceErrDenied', NotFoundError: 'voiceErrNoMic',
+  NotReadableError: 'voiceErrNoMic' };
+const voiceRecords = () => Boolean(S.me && S.me.voice && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const voiceBusy = () => Boolean(voiceSession && voiceSession.record && (voiceSession.listening || voiceSession.sending));
+// The session whose recording, or whose words, still wait here.
+const voiceKept = () => (voiceSession && voiceSession.record && !voiceBusy() && (voiceSession.audio || voiceSession.words) ? voiceSession : null);
+function voiceBack(kept) {                 // after a typed message: the recording is offered again, in its own project
+  if (!kept || voiceSession || !kept.audio || !S.me || kept.project !== S.projectId) return;
+  voiceSession = kept;
+  voiceFail(kept, 'voiceStopped', 'voiceAgain');
+}
+function voiceCancel(session) {            // the person stops waiting; the recording stays and can be sent again
+  session.run += 1; session.sending = false; session.status = '';
+  if (session.upload) session.upload.abort();
+  voiceShow(false, 'voiceStopped', { act: 'voiceAgain' });
+}
+function voiceButton() { $('micBtn').hidden = !voiceApi() && !voiceRecords(); }
+function voiceRelease(session) {           // the microphone closes, and so does an upload nobody waits for
+  clearInterval(session.clock); clearTimeout(session.timer);
+  if (session.upload) session.upload.abort();
+  try { if (session.rec && session.rec.state !== 'inactive') session.rec.stop(); } catch { /* it had already stopped */ }
+  if (session.stream) session.stream.getTracks().forEach(track => track.stop());
+}
+// How long this recorder may run: the server's bound, or less when the browser records at a rate that would pass the size of one request.
+function voiceSeconds(rec, limits) {
+  const bits = rec.audioBitsPerSecond || VOICE_BITS_UNKNOWN;
+  return Math.min(limits.max_seconds, Math.floor(limits.max_bytes * 8 * 0.9 / bits));
+}
+async function voiceRecord() {
+  const session = { record: true, base: $('chatInput').value, project: S.projectId, listening: true, sending: false, run: 0, parts: [] };
+  voiceSession = session;
+  const mine = () => voiceSession === session;
+  voiceShow(true, 'voiceAsking');
+  voiceNoteOnce('voicePrivacyServer', `${VOICE_SEEN}_server`);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    session.stream = stream;
+    if (!mine() || !session.listening) { voiceRelease(session); return; }      // stopped while the permission was open
+    const type = VOICE_TYPES.find(x => MediaRecorder.isTypeSupported(x));
+    const rec = session.rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: VOICE_BITS });
+    rec.ondataavailable = event => { if (event.data && event.data.size) session.parts.push(event.data); };
+    rec.onstop = () => {                                       // by a press, by the bound, or by the phone itself (a call, a locked screen)
+      voiceRelease(session);
+      if (!mine()) return;
+      session.listening = false;
+      session.audio = new Blob(session.parts, { type: rec.mimeType || type || '' });
+      session.parts = [];
+      if (!session.audio.size) { voiceFail(session, 'voiceErrSilence'); return; }
+      voiceSend(session);
+    };
+    rec.start();
+    const from = Date.now(), seconds = voiceSeconds(rec, S.me.voice);
+    voiceShow(true, 'voiceListening');
+    const tick = () => { const n = Math.floor((Date.now() - from) / 1000);
+      $('voiceClock').textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+    tick(); session.clock = setInterval(tick, 1000);
+    session.timer = setTimeout(() => { if (mine() && session.listening) voiceRecordStop(session, 'voiceBound'); }, seconds * 1000);
+  } catch (e) {
+    voiceRelease(session);
+    if (mine()) voiceFail(session, VOICE_MIC_ERRORS[e && e.name] || 'voiceErrStart');
+  }
+}
+function voiceRecordStop(session, status) {
+  session.listening = false;
+  clearInterval(session.clock); clearTimeout(session.timer);
+  if (!session.rec) { voiceDrop(); voiceShow(false, 'voiceErrEarly', { failed: true }); return; }   // the permission was never answered: nothing was recorded
+  session.sending = true; session.status = status;
+  voiceShow(false, status);
+  session.timer = setTimeout(() => {                           // a recorder that never says it stopped
+    if (voiceSession !== session) return;
+    session.sending = false; voiceRelease(session); voiceFail(session, 'voiceErrLost');
+  }, 8000);
+  try { session.rec.stop(); } catch { session.sending = false; voiceFail(session, 'voiceErrStart'); }
+}
+async function voicePost(session) {
+  let late = false;
+  const ctl = session.upload = new AbortController(), timer = setTimeout(() => { late = true; ctl.abort(); }, 125000);
+  try {
+    const res = await fetch(`/api/v28/voice?project_id=${encodeURIComponent(session.project)}&lang=${S.lang}`, { method: 'POST',
+      credentials: 'same-origin', headers: { 'Content-Type': session.audio.type || 'application/octet-stream' }, body: session.audio, signal: ctl.signal });
+    let data = null;
+    try { data = await res.json(); } catch { /* not ours: judged by its status */ }
+    if (res.ok && data && typeof data.text === 'string') return data.text;
+    throw new ApiError(res.ok ? 502 : res.status, data && data.detail);
+  } catch (e) { throw e instanceof ApiError ? e : new ApiError(0, late ? 'timeout' : 'network'); }
+  finally { clearTimeout(timer); if (session.upload === ctl) session.upload = null; }
+}
+async function voiceSend(session) {
+  const run = session.run += 1, mine = () => voiceSession === session && session.run === run;
+  session.sending = true; session.failed = session.warned = false;
+  voiceShow(false, session.status || 'voiceTranscribing', { act: 'voiceCancel' });
+  try {
+    let text;
+    for (let attempt = 0; ; attempt++) {
+      try { text = await voicePost(session); break; }
+      catch (err) {                      // a phone drops an open request in the background; the same recording is not paid for twice
+        if (err.detail === 'timeout') throw err;             // it had its whole time: the person decides
+        if (!mine() || err.status !== 0 || attempt >= 2) throw err;
+        await whenVisible();
+        await new Promise(r => setTimeout(r, 1500));
+        if (!mine()) return;
+      }
+    }
+    if (!mine()) return;
+    session.sending = false; session.audio = null;
+    if (!text) { voiceFail(session, 'voiceErrSilence'); return; }
+    session.words = text;
+    if ($('chatInput').value === session.base && !chatBusy) voicePut(session);
+    else voiceShow(false, 'voiceReady', { act: 'voiceAdd' });
+  } catch (err) {
+    if (!mine()) return;
+    session.sending = false; session.status = '';
+    if (err.status === 401) { signOutLocal(); return; }
+    const code = err.detail && err.detail.error, final = VOICE_CODES[code];
+    if (final) session.audio = null;
+    voiceFail(session, final || VOICE_SAID[code] || (VOICE_OFF.includes(code) ? 'voiceErrOff' : 'voiceErrSend'), final ? null : 'voiceAgain');
+  }
+}
+function voicePut(session) {              // after whatever the box holds now
+  session.base = $('chatInput').value;
+  voiceWrite(session, [[{ transcript: session.words }]]);
+  if (voiceSession !== session) return;   // cut at the longest message: said by voiceWrite
+  voiceSession = null;
+  voiceShow(false, 'voiceDone');
+}
 function wireVoice() {
-  $('micBtn').hidden = !voiceApi();
+  voiceButton();
+  $('voiceAct').addEventListener('click', () => {
+    const s = voiceSession;
+    if (!s || !s.record || s.listening) return;
+    if (s.sending) { voiceCancel(s); return; }
+    if (chatBusy) return;
+    if (s.words) voicePut(s); else if (s.audio) { s.base = $('chatInput').value; voiceSend(s); }
+  });
   $('micBtn').addEventListener('click', () => {
-    if (voiceSession && voiceSession.listening) voiceStop(); else voiceStart();
+    if (voiceSession && voiceSession.listening) voiceStop(); else if (!voiceBusy()) voiceStart();
   });
   $('chatInput').addEventListener('input', () => {
     voiceReplaced();                 // the person's own edit wins

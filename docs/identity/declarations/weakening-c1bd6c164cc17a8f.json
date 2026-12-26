@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_voice_transcribe_pg.py",
+ "line_sha256": "18ff5a45a3b46ac51d34894a097f20019f9dcfe67fa802c7c6be689f4217ce8a",
+ "count": 1,
+ "reason": "New test file that needs a real PostgreSQL and Redis; it skips only where they are absent, as tests/test_image_reading_pg.py does, and intake-budget-pg runs it with both.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "NOT SIGNED, waiting for the owner: written by Claude Code. The date is the day it was written, not a review; the signer replaces reviewer, date and this note."
+}
