@@ -262,6 +262,26 @@ def test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told(road):
     assert written(road.worker.saved) is None
 
 
+@pytest.mark.parametrize('broken', ['key', 'transparent-model', '402'])
+def test_a_setting_or_a_bill_of_ours_never_costs_the_code(road, broken):
+    """The real refusals of the provider: the key and the model are taken away between the stages and the characters."""
+    from omni_prod.providers.google_image import GoogleImageProvider as G
+    real = G._generate
+
+    def generate(self, prompt, ratio, *, transparent=False, reference=None):
+        if transparent and broken == 'key':
+            self.env = {**self.env, 'GEMINI_API_KEY': ''}
+        if transparent and broken == 'transparent-model':
+            self.transparent_model = ''
+        return real(self, prompt, ratio, transparent=transparent, reference=reference)
+    words = {'key': 'GEMINI_API_KEY is', 'transparent-model': 'TRANSPARENT_MODEL is not set', '402': 'HTTP 402'}[broken]
+    with mock.patch.object(G, '_generate', generate), pictures_do(road, LOOK, refused_with(402)):
+        for n in range(2):
+            _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
+            kept = written(road.worker.saved)
+            assert words in done.final['error_message'] and (kept['failed'], kept['stops']) == ({}, 0), done.final['error_message']
+
+
 def two_pictures():
     part = {'inlineData': {'mimeType': 'image/png', 'data': base64.b64encode(OPAQUE).decode()}}
     return io.BytesIO(json.dumps({'candidates': [{'content': {'parts': [part, part]}}]}).encode())

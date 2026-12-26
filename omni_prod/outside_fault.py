@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import http.client
 
-KEY_REFUSED = tuple(f'Google refused the image request (HTTP {code}' for code in ('401', '403', '404', '400, API_KEY_INVALID'))
+KEY_REFUSED = tuple(f'Google refused the image request (HTTP {code}' for code in ('401', '402', '403', '404', '400, API_KEY_INVALID'))
+NOT_SET_UP = ('GEMINI_API_KEY is ', 'A transparent image was asked and OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL is not set')          # our own settings (google_image.py)
 CAP = ' USD cap of '
 # Google answered, with a picture that cannot be used. It may have been charged, so its type is the one of an outage, but it may come of what was asked: bounded, like any fault we do not know
 ANSWERED_BADLY = ('Google returned ', 'Google image response exceeds', 'Google image MIME')
@@ -42,7 +43,7 @@ def outside(exc: BaseException | None) -> bool:
         # a system error with its number (DNS, TLS, a disk); an OSError without one is a picture that cannot be read, a missing file is ours
         if isinstance(exc, types) or (isinstance(exc, OSError) and exc.errno is not None and not isinstance(exc, FileNotFoundError)) or getattr(exc, 'definite', None) is False:
             return True
-        if str(exc).startswith(KEY_REFUSED) or CAP in str(exc) or type(exc).__name__ == 'URLError':
+        if str(exc).startswith(KEY_REFUSED + NOT_SET_UP) or CAP in str(exc) or type(exc).__name__ == 'URLError':
             return True
         exc, seen = exc.__cause__, seen + 1
     return False

@@ -487,6 +487,41 @@
    "expect_failed": [
     "test_a_picture_that_always_comes_back_unusable_is_bounded"
    ]
+  },
+  {
+   "id": "KA26",
+   "what": "a setting of ours that broke counts against the game",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "KEY_REFUSED + NOT_SET_UP",
+     "new": "KEY_REFUSED"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_setting_or_a_bill_of_ours_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_a_setting_or_a_bill_of_ours_never_costs_the_code[key]",
+    "test_a_setting_or_a_bill_of_ours_never_costs_the_code[transparent-model]"
+   ]
+  },
+  {
+   "id": "KA27",
+   "what": "a bill of ours that Google refuses (402) counts against the game",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "'401', '402', ",
+     "new": "'401', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_setting_or_a_bill_of_ours_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_a_setting_or_a_bill_of_ours_never_costs_the_code[402]"
+   ]
   }
  ]
 }
