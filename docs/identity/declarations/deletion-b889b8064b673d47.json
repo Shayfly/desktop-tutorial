@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "d69c41313b78b67b326cafb013aebd449c84363189be361669aa5d4b0de6e835",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. 999: PR #999 (restaurant on the owner's account, FLOW drawer): the stale cost comments (30 x 0.35; 4 pictures, 0.1344 USD) are corrected to 40 pictures, 1.344 USD; item_list gains dishes_first (False: main's order, whose three tests are unchanged; True for a food palette category); ItemArt's call keeps the content engine's word; generate's out dict gains 'symbol'. Caps unchanged (site_art_40 20/20, site_art_budget 6/6, site_google_art 138/138). || #959: Owner, said in chat 2026-12-24 (not in inbox/): website pictures of at least 780p. In site_art: checked() lowers the 780 floor in steps and logs it when over its byte or side bound, gives way in similarity to 0.95 at 780 first, and both callers write such a picture on its report row.",
+ "pr": "bundle-2026-12-26-sites",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending"
+}
