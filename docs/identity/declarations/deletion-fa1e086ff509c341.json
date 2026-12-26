@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "tests/negative_controls/unasked_scheduled_work.json",
- "deleted_sha256": "4fcdc64fb156a9d4e2183dc25c5941dcfa5d2baa1863914088210c9be08d8669",
+ "deleted_sha256": "c69302dedf82263f555763a5a657a1314d23e4d6ac3ce539c0d15d4a4daf5888",
  "reason": "Controls are re-anchored to the edited lines, NC6 mutates the one place that drops a released kind, NC27 (the button's own label removes nothing) now mutates the line of weigh() that reads that label with the stored list, and expected lists are updated to the measured failures after tests were renamed. No control was removed; every one still fails at least one test (real runner, 47 of 47).",
  "pr": "release-any-block",
  "author": "claude",
