@@ -3,6 +3,7 @@
 The worker's own job, the real engine, save points, picture and video providers and their journals; the model, Google's pictures and Google's videos are scripted
 (no network, no money). Mutations: tests/negative_controls/game_kept_answer.json."""
 import base64
+import hashlib
 import io
 import json
 import urllib.error
@@ -214,10 +215,22 @@ def test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_r
     assert road.worker.outcome == 'ready', done.final.get('error_message')
 
 
-def refused_with(code):
+def database():
+    """The harness has no database: here one that takes the save points, except those of the written game (stages 'code' and 'round')."""
+    def write(pool, build_id, epoch, record):
+        if record['stage'] != 'spec':
+            raise OSError(5, 'the save failed')
+        return record
+    return mock.patch.object(C, 'write_record', write)
+
+
+def refused_with(code, body=b'{}'):
     def do():
-        raise urllib.error.HTTPError('https://google.invalid', code, 'refused', {}, io.BytesIO(b'{}'))
+        raise urllib.error.HTTPError('https://google.invalid', code, 'refused', {}, io.BytesIO(body))
     return do
+
+
+BAD_KEY = b'{"error": {"code": 400, "message": "API key not valid.", "status": "INVALID_ARGUMENT", "details": [{"reason": "API_KEY_INVALID"}]}}'
 
 
 def switched_off():
@@ -225,7 +238,8 @@ def switched_off():
     raise ModelPolicyViolation(SPEND_DISABLED)
 
 
-@pytest.mark.parametrize('do', [outage, refused_with(503), refused_with(403), refused_with(404), switched_off], ids=['line-down', '503', '403', '404', 'spending-off'])
+@pytest.mark.parametrize('do', [outage, refused_with(503), refused_with(403), refused_with(404), refused_with(400, BAD_KEY), switched_off],
+                         ids=['line-down', '503', '403', '404', 'bad-key', 'spending-off'])
 def test_what_says_nothing_about_the_game_never_costs_the_code(road, monkeypatch, do):
     from omni_prod import game_studio_art as GA
     monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
@@ -240,16 +254,31 @@ def test_what_says_nothing_about_the_game_never_costs_the_code(road, monkeypatch
 
 
 def test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told(road):
-    """A 400 may be a bad key and may be what was asked: the code is kept for four more tries, not for ever."""
-    with pictures_do(road, LOOK, refused_with(400)):
+    """A 400 that is not about the key may be what was asked: the code is kept for four more tries, not for ever."""
+    with database(), pictures_do(road, LOOK, refused_with(400)):
         for n in range(K.MAX_STOPS):
             _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
             assert ('game_written_anew' in done.final['evidence_json']) == (n == K.MAX_STOPS - 1), n
     assert written(road.worker.saved) is None
 
 
-def test_the_same_picture_over_the_cap_twice_lets_the_answer_go(road):
-    """The cap is of the whole chain of builds: the pictures of the first try count in the second, so the same ones are refused again."""
+def test_a_cap_that_an_outage_filled_does_not_cost_the_code(road, monkeypatch):
+    """The reviewer's probe: every try leaves up to two requests of each picture in the journal of the chain, so an outage fills the 40 by itself."""
+    from omni_prod import game_studio_art as GA
+    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
+    said_why = []
+    monkeypatch.setattr(GA, 'MAX_IMAGES', 12)
+    with mock.patch('omni_prod.providers.image_provider.SubmissionCapReached.__init__', lambda self, *a: said_why.append(a[0]) or RuntimeError.__init__(self, *a)):
+        with pictures_do(road, 'transparent', outage):
+            for n in range(K.MAX_STOPS + 2):
+                _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
+                kept = written(road.worker.saved)
+                assert road.worker.outcome == 'failed' and (kept['failed'], kept['stops']) == ({}, 0), (n, done.final['error_message'])
+    assert said_why                                                  # the journal's own cap was reached, by requests that drew nothing
+
+
+def test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing(road):
+    """The cap is of the whole chain: a game written anew is refused by the same one, so letting the code go only pays for it again."""
     from decimal import Decimal
     from omni_prod import game_studio_art as GA
     from omni_prod.providers.image_provider import BuildBudgetJournal
@@ -259,11 +288,67 @@ def test_the_same_picture_over_the_cap_twice_lets_the_answer_go(road):
         self.cap_usd = Decimal('0.20')                               # the stages and a few of the characters
         return room(self, keys, usd, what)
     with mock.patch.object(BuildBudgetJournal, '_room', tight), mock.patch.object(GA, 'build_cap', lambda provider: Decimal('9')):
-        _, done = road.build(first=said(), record_at='spec')
-        assert 'USD cap of this build' in done.final['error_message'] and written(road.worker.saved)['stops'] == 1
-        paid = road.pictures
-        road.build(resume=road.worker.saved, build='second', record_at='spec')
-    assert road.worker.outcome == 'failed' and written(road.worker.saved) is None and road.pictures == paid
+        for n in range(4):
+            _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
+            assert 'USD cap of this build' in done.final['error_message'] and written(road.worker.saved)['stops'] == 0
+            paid = road.pictures if not n else paid
+            assert road.pictures == paid and 'game_written_anew' not in done.final['evidence_json']
+
+
+def real_outages():
+    import socket
+    import ssl
+    import http.client
+    import psycopg
+    import psycopg_pool
+    from botocore.exceptions import ClientError, EndpointConnectionError
+    return [psycopg.errors.AdminShutdown('x'), psycopg_pool.PoolTimeout('x'), psycopg.errors.ConnectionTimeout('x'), psycopg.InterfaceError('x'),
+            EndpointConnectionError(endpoint_url='https://store.invalid'), ClientError({'Error': {'Code': 'SlowDown'}}, 'PutObject'), http.client.RemoteDisconnected('x'),
+            BrokenPipeError(32, 'x'), socket.gaierror(-2, 'x'), ssl.SSLError(1, 'x'), urllib.error.URLError('x'), OSError(28, 'no space left')]
+
+
+def test_an_outage_is_known_by_what_it_is_and_not_by_its_name():
+    import psycopg
+    from PIL import UnidentifiedImageError
+    from omni_prod.game_studio_art import ArtError
+    from omni_prod.outside_fault import outside
+    for error in real_outages():
+        wrapped = ArtError('x (after one retry')
+        wrapped.__cause__ = error
+        assert outside(error) and outside(wrapped), repr(error)
+    for ours in (psycopg.DataError('x'), UnidentifiedImageError('x'), FileNotFoundError(2, 'x'), RuntimeError('x'), ValueError('x'), None):
+        assert not outside(ours), repr(ours)
+
+
+@pytest.mark.parametrize('where', ['run_sprites', 'the-end'])
+def test_a_database_or_a_storage_that_is_down_never_costs_the_code(road, where):
+    from omni_prod import game_studio_art as GA
+    for n, error in enumerate(real_outages()):
+        with mock.patch.object(*((GA, 'run_sprites') if where == 'run_sprites' else (B, '_patch')), side_effect=error):
+            road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec', breaks=(type(error),))
+        kept = written(road.worker.saved)
+        assert road.worker.outcome == 'failed' and (kept['failed'], kept['stops']) == ({}, 0), repr(error)
+
+
+def test_the_customer_is_not_told_when_the_answer_could_not_be_dropped(road):
+    """The write that drops it failed: the next try is given the same game."""
+    with mock.patch.object(B, '_ensure_sprites', side_effect=P.WorkerLost()):
+        saved = road.build(first=said(), dies=True)
+    store, record = saved
+    old = json.loads(store.get_bytes(record['written']['key']))
+    old['failed'] = {'error ValueError': 1}
+    raw = json.dumps(old, sort_keys=True).encode()
+    store.put_bytes(record['written']['key'], raw)
+    record['written']['sha256'] = hashlib.sha256(raw).hexdigest()
+    for works in (False, True):
+
+        def write(pool, build_id, epoch, new):
+            if 'written' not in new and not works:
+                raise OSError(5, 'the database is down')
+            return new
+        with mock.patch.object(C, 'write_record', write), mock.patch.object(B, '_patch', side_effect=ValueError('x')):
+            _, done = road.build(resume=saved, breaks=(ValueError,))
+        assert road.worker.outcome == 'failed' and ('game_written_anew' in done.final['evidence_json']) is works
 
 
 def test_an_outage_of_our_own_in_the_picture_step_is_not_counted(road):
@@ -283,7 +368,7 @@ def failing_checks(road, count, stop_reason='max_repair_rounds'):
     def failed(self, prompt, resume=None):
         done = real(self, prompt, resume)
         return AutonomousResult('failed', done.spec, done.repository, done.repair_rounds, done.report, stop_reason, ())
-    with mock.patch.object(Engine, '_build', failed):
+    with database(), mock.patch.object(Engine, '_build', failed):
         for n in range(count):
             _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
             assert road.worker.outcome == 'failed'
@@ -370,11 +455,11 @@ def test_the_last_reason_decides_not_the_one_of_the_first_try(road, monkeypatch)
     from omni_prod import game_studio_art as GA
     monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
     tries = [drew_nothing]
-    with pictures_do(road, LOOK, lambda: tries.pop()() if tries else io.BytesIO(b'not json')):
+    with pictures_do(road, LOOK, lambda: (tries.pop() if tries else refused_with(400))()):
         _, done = road.build(first=said(), record_at='spec')
-    assert 'not valid JSON' in done.final['error_message'] and 'the first try: Google returned no image' in done.final['error_message']
+    assert 'HTTP 400' in done.final['error_message'] and 'the first try: Google returned no image' in done.final['error_message']
     kept = written(road.worker.saved)
-    assert (kept['failed'], kept['stops']) == ({}, 0)
+    assert (kept['failed'], kept['stops']) == ({}, 1)
 
 
 @pytest.mark.parametrize('error, tries', [(ValueError, 2), (RuntimeError, K.MAX_STOPS)], ids=['of-the-text', 'any-other'])

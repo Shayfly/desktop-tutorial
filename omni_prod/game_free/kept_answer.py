@@ -7,11 +7,12 @@ checked again by today's checker, and pictures and clips are read back by their 
 
 A build that fails leaves the answer for the customer's next try, unless the answer is what fails it: then it is let go, the next try writes the game anew, and the
 customer is told so (`let_go`, build_announcement.py and app.js). Each build counts at most once, and only for a fault of the answer or of our code on it:
-  * the same picture twice: Google said it drew nothing or drew it unusable, it is over our own limit, or its price is over the cap (OF_THE_PICTURE);
+  * the same picture twice: Google said it drew nothing or drew it unusable, or it is over our own limit (OF_THE_PICTURE);
   * the same error twice, of the kind that text brings about (OF_THE_TEXT);
   * MAX_STOPS builds that ended for any other fault: an error of our code, a failure of a picture we do not know, checks that did not pass.
-Not counted, however often: the owner's stop, a time limit, a lost worker, an outage, a refused key, spending switched off and a budget that ran out. A new game would
-meet the same wall after its code was paid for again.
+Not counted, however often: the owner's stop, a time limit, a lost worker, an outage, a refused key, spending switched off and a budget that ran out (outside_fault.py). A new
+game would meet the same wall after its code was paid for again. That is so also of the cap of pictures and money: it is of the whole chain of builds, so a game that used it up
+fails every try that CONTINUES it, at no cost, and only a build that does not continue has pictures of its own.
 
 Not covered: an answer that the REPAIRER got accepted after the first ones were refused. A worker lost during the pictures of that round pays for that repair again."""
 from __future__ import annotations
@@ -20,6 +21,7 @@ import copy
 import logging
 
 from .. import game_studio_art as GA
+from ..outside_fault import outside
 
 _LOG = logging.getLogger(__name__)
 VERSION = 1
@@ -27,10 +29,7 @@ MAX_STOPS = 5
 THE_SAME = 2
 OF_THE_TEXT = (ValueError, TypeError, LookupError, AttributeError)          # UnicodeEncodeError is a ValueError
 # In the reason of a failed picture (game_studio_art: '<type>: <text>'). The only failures that are about what was asked:
-OF_THE_PICTURE = ('Google returned no image', GA.NOT_TRANSPARENT, ' does not fit ', ' USD cap of ', 'SubmissionCapReached: ')
-# and the ones that say nothing about the game: an outage, a request of unknown outcome, a refused key, a limit of requests, spending switched off
-OUTSIDE = ('CapabilityOutcomeUnknown: ', 'AmbiguousSubmission: ', 'ProviderRateLimited: ', 'ModelPolicyViolation: ', 'ModelGatewayError: ', 'ConnectionError: ', 'ConnectionResetError: ',
-           'TimeoutError: ', 'URLError: ', 'OperationalError: ', 'refused the image request (HTTP 401)', 'refused the image request (HTTP 403)', 'refused the image request (HTTP 404)', 'refused the image request (HTTP 429)')
+OF_THE_PICTURE = ('Google returned no image', GA.NOT_TRANSPARENT, ' does not fit ')
 NOT_CHECKED = ('time_budget', 'repair_model_unavailable', 'needs_customer_input', 'resumed_check_not_run')          # a build that failed without a verdict on the game
 
 
@@ -68,6 +67,8 @@ def install(engine) -> None:
     if engine.game_state.art_plan is not None:
         engine.generator.gateway = AnswerGateway(engine.generator.gateway, engine.game_state)
         engine.generator.save_point = lambda payload: engine._checkpoint('spec', payload)
+        engine.generator.point_without_answer = lambda: engine.checkpoint_hook is None or (
+            (last := getattr(engine.checkpoint_hook, 'last', None) or {}).get('stage') == 'spec' and 'written' not in last)
         engine.generator.later_point = lambda: ((getattr(engine.checkpoint_hook, 'last', None) or {}).get('stage') or 'spec') != 'spec'          # what was really stored, not what was tried
 
 
@@ -90,22 +91,19 @@ def count_failures(generator) -> None:
     art = generator.state.art
     bad = [f for f in ((art.report if art is not None else None) or {}).get('failed', []) if f.get('asked') and f.get('kind') != 'pose']
     if bad:
-        of_it = sorted({str(f.get('role')) for f in bad if any(p in _head(f) for p in OF_THE_PICTURE)})
-        _count(generator, of_it, fault=bool(of_it) or any(not any(p in _head(f) for p in OUTSIDE) for f in bad))
+        own = [f for f in bad if not f.get('outside')]
+        _count(generator, sorted({str(f.get('role')) for f in own if any(p in _head(f) for p in OF_THE_PICTURE)}), fault=bool(own))
 
 
 def count_end(generator, exc: Exception | None = None, stop_reason: str | None = None) -> None:
     """The build failed (autonomous_core.build): with this error, or, without one, because its checks did not pass. A lost worker never gets here."""
-    from ..model_gateway import ModelGatewayError
-    from ..verification_verdict import control_exceptions
     from .builder import GameArtFailed
     if exc is None:
         _count(generator, [], fault=stop_reason not in NOT_CHECKED)
     elif isinstance(exc, GameArtFailed):          # of a repair round: the first round was counted when it failed
         count_failures(generator)
     else:
-        outside = isinstance(exc, (*control_exceptions(), ModelGatewayError)) or f'{type(exc).__name__}: ' in OUTSIDE
-        _count(generator, [f'error {type(exc).__name__}'] if isinstance(exc, OF_THE_TEXT) else [], fault=not outside)
+        _count(generator, [f'error {type(exc).__name__}'] if isinstance(exc, OF_THE_TEXT) else [], fault=not outside(exc))
 
 
 def _count(generator, names, *, fault: bool) -> None:
@@ -123,8 +121,8 @@ def _count(generator, names, *, fault: bool) -> None:
         generator.save_point({'spec': spec, 'written': record})
         return
     _LOG.warning('GAME_ANSWER_LET_GO build=%s: failed=%s stops=%s, the next try writes the game again', generator.state.build_id, failed, record['stops'])
-    gateway.let_go = True
     generator.save_point({'spec': spec})
+    gateway.let_go = generator.point_without_answer()          # not when that write failed: the next try is then given the same game, and nobody says otherwise
 
 
 def evidence(engine) -> dict:

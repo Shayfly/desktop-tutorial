@@ -264,6 +264,13 @@ class GoogleImageProvider:
     def _refuse_http(exc):
         """A non-429 HTTP answer. 4xx is a definite refusal (nothing created), except 408/425 (a timeout or too early: the
         request may have been taken), which stay ambiguous like a 5xx."""
+        if exc.code == 400:                                          # Google answers a bad key with 400 too: said apart, by its one fixed word and nothing else of the body
+            try:
+                bad_key = b'API_KEY_INVALID' in exc.read(65536)
+            except (OSError, http.client.HTTPException, AttributeError, ValueError):
+                bad_key = False
+            if bad_key:
+                raise GoogleImageRefused('Google refused the image request (HTTP 400, API_KEY_INVALID)', definite=True) from None
         if 400 <= exc.code < 500 and exc.code not in (408, 425):
             raise GoogleImageRefused('Google refused the image request (HTTP ' + str(exc.code) + ')', definite=True) from None
         raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '

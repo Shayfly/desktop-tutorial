@@ -38,6 +38,7 @@ import time
 from decimal import Decimal
 
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
+from .outside_fault import outside
 
 ART_MODES = ('off', 'owner')
 STAGES = 5
@@ -946,6 +947,7 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             rep['failed'].append({'role': role, 'reason': why, **({'quote': note['quote']} if 'quote' in note else {})})
             _role(out, role, kind, reason=why, quoted=note.get('quote'))
             rep['failed'][-1]['asked'] = True                    # Google was asked and could not draw it: the build stops (builder._stop_on_art_failure)
+            rep['failed'][-1]['outside'] = outside(exc)
             continue
         path = (HERO_PATH if role == 'hero' else STAGE_PATH).format(n=role.split('-')[-1], ext=EXT[mime])
         out.files[path] = (data, mime)
@@ -1171,6 +1173,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             if why:
                 raise ArtError(why)
         except Exception as exc:                                  # noqa: BLE001 -- recorded with its reason; the game draws this role in code
+            note['outside'] = outside(exc)
             return 'failed', f'{type(exc).__name__}: {str(exc)[:200]}', note, None
         return 'ok', (data, mime), note, ref
 
@@ -1189,6 +1192,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
             if outcome == 'failed':
                 rep['failed'][-1].update(asked=True, kind=kind)
+                rep['failed'][-1]['outside'] = note.get('outside', False)          # outside_fault.py
             _role(art, role, kind, reason=value, quoted=note.get('quote'))
             return
         data, mime = value

@@ -66,13 +66,11 @@
    ],
    "targets": [
     "tests/test_game_kept_answer.py::test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
-    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go",
-    "tests/test_game_kept_answer.py::test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
+    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go"
    ],
    "expect_failed": [
     "test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
-    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]",
-    "test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
+    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]"
    ]
   },
   {
@@ -81,23 +79,28 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "fault=bool(of_it) or any(not any(p in _head(f) for p in OUTSIDE) for f in bad)",
-     "new": "fault=True"
+     "old": "own = [f for f in bad if not f.get('outside')]",
+     "new": "own = bad"
     }
    ],
    "targets": [
+    "tests/test_game_kept_answer.py::test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "tests/test_game_kept_answer.py::test_a_database_or_a_storage_that_is_down_never_costs_the_code",
+    "tests/test_game_kept_answer.py::test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing",
     "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
     "tests/test_game_kept_answer.py::test_an_outage_of_our_own_in_the_picture_step_is_not_counted",
-    "tests/test_game_kept_answer.py::test_the_last_reason_decides_not_the_one_of_the_first_try",
     "tests/test_game_kept_answer.py::test_what_says_nothing_about_the_game_never_costs_the_code"
    ],
    "expect_failed": [
+    "test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "test_a_database_or_a_storage_that_is_down_never_costs_the_code[run_sprites]",
+    "test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing",
     "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
     "test_an_outage_of_our_own_in_the_picture_step_is_not_counted",
-    "test_the_last_reason_decides_not_the_one_of_the_first_try",
     "test_what_says_nothing_about_the_game_never_costs_the_code[403]",
     "test_what_says_nothing_about_the_game_never_costs_the_code[404]",
     "test_what_says_nothing_about_the_game_never_costs_the_code[503]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[bad-key]",
     "test_what_says_nothing_about_the_game_never_costs_the_code[line-down]",
     "test_what_says_nothing_about_the_game_never_costs_the_code[spending-off]"
    ]
@@ -201,9 +204,9 @@
    "what": "the owner's stop and a time limit are counted against the answer",
    "mutations": [
     {
-     "file": "omni_prod/game_free/kept_answer.py",
-     "old": "(*control_exceptions(), ModelGatewayError)",
-     "new": "(ModelGatewayError,)"
+     "file": "omni_prod/outside_fault.py",
+     "old": "out = [*control_exceptions(), ModelGatewayError",
+     "new": "out = [ModelGatewayError"
     }
    ],
    "targets": [
@@ -339,19 +342,26 @@
   },
   {
    "id": "KA18",
-   "what": "pictures over the cap are not counted against the answer that asked for them",
+   "what": "a full cap of pictures or money has the code written again for nothing",
    "mutations": [
     {
-     "file": "omni_prod/game_free/kept_answer.py",
-     "old": ", ' USD cap of ', 'SubmissionCapReached: ')",
-     "new": ")"
+     "file": "omni_prod/outside_fault.py",
+     "old": "ProviderRateLimited, SubmissionCapReached,\n",
+     "new": "ProviderRateLimited,\n"
+    },
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "CAP = ' USD cap of '\n",
+     "new": "CAP = 'NEGATIVE CONTROL'\n"
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py::test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
+    "tests/test_game_kept_answer.py::test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "tests/test_game_kept_answer.py::test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing"
    ],
    "expect_failed": [
-    "test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
+    "test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing"
    ]
   },
   {
@@ -405,6 +415,60 @@
    ],
    "expect_failed": [
     "test_what_is_counted_is_the_answer_that_was_kept_and_once_in_a_build"
+   ]
+  },
+  {
+   "id": "KA22",
+   "what": "an outage of the database is not known as one",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "        out += [psycopg.OperationalError, psycopg.InterfaceError]",
+     "new": "        out += []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_database_or_a_storage_that_is_down_never_costs_the_code",
+    "tests/test_game_kept_answer.py::test_an_outage_is_known_by_what_it_is_and_not_by_its_name"
+   ],
+   "expect_failed": [
+    "test_a_database_or_a_storage_that_is_down_never_costs_the_code[run_sprites]",
+    "test_a_database_or_a_storage_that_is_down_never_costs_the_code[the-end]",
+    "test_an_outage_is_known_by_what_it_is_and_not_by_its_name"
+   ]
+  },
+  {
+   "id": "KA23",
+   "what": "the customer is told of a new game although the kept one could not be dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "    gateway.let_go = generator.point_without_answer()",
+     "new": "    gateway.let_go = True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_customer_is_not_told_when_the_answer_could_not_be_dropped"
+   ],
+   "expect_failed": [
+    "test_the_customer_is_not_told_when_the_answer_could_not_be_dropped"
+   ]
+  },
+  {
+   "id": "KA24",
+   "what": "a bad key that Google answers with 400 counts against the game",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "b'API_KEY_INVALID' in exc.read(65536)",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_what_says_nothing_about_the_game_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_what_says_nothing_about_the_game_never_costs_the_code[bad-key]"
    ]
   }
  ]
