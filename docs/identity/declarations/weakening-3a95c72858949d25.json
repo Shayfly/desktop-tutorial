@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_motion_first_click.py",
+ "line_sha256": "f0c956582e1866835dac6ebf2153261e8cc0660de73ee3f8c6e46e9fe2215f7e",
+ "count": 1,
+ "reason": "PR #1002 (motion.js first menu click): the class TheFirstClick skips without Python Playwright or with OMNI_TESTS_NO_BROWSER=1. It runs with a real Chromium in browser-python's visual-motion job (pytest tests/test_visual_motion.py tests/test_motion_first_click.py), whose step 'No test may be skipped' fails the job on any skipped case and on any of the five names missing; its controls run in the job motion-first-click-controls.",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

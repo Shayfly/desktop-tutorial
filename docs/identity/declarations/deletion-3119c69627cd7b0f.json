@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "f2116779b563e358925932735fd142101398f5b19a3b16933f882fc922f7872b",
+ "reason": "PR #1002 (motion.js first menu click): the visual-motion job's pytest line also runs tests/test_motion_first_click.py, and its skip guard's set of required names gains the five new tests (the old names all stay).",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
