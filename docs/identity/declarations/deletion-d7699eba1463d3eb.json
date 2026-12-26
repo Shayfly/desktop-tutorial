@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/neon_prune_open_prs.json",
+ "deleted_sha256": "35d829c3a18cb04d5fedaffcdf1d7a03212e231631c45969e66caab5e437db69",
+ "reason": "NC41 and NC44 follow the renamed workflow step; NC3 gained four expected failures and lost none",
+ "pr": "neon-prune-deletes",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

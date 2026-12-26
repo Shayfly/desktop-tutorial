@@ -55,6 +55,7 @@ def renderer_version() -> str:
         h.update((Path(T.__file__).resolve().parent / name).read_bytes())
     for name in _CHANNEL_FILES:
         h.update((Path(CH.__file__).resolve().parent / name).read_bytes())
+    h.update((HERE.parent / 'design_system.py').read_bytes())       # how a design language draws a box (section_library.page)
     h.update((HERE / 'render.py').read_bytes())
     h.update((HERE / 'legal.py').read_bytes())                   # warehouse 127: the legal page's text
     return h.hexdigest()[:16]
