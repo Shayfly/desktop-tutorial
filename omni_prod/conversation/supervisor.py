@@ -3113,9 +3113,7 @@ class ConversationSupervisor:
             logging.getLogger(__name__).warning('led release check failed for %s', project_id, exc_info=True)
             return row
         may = [k for k in blocked if CD.releasable(k, blocked)]
-        if not may:
-            return row
-        if CR.claims(reply, may):
+        if may and CR.claims(reply, may):
             interp.reply = reply.rstrip() + ' ' + CR.still_note(may, lang)
         return row
 

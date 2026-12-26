@@ -670,19 +670,6 @@
    ]
   },
   {
-   "id": "NC53",
-   "what": "a removal followed by \"start building\" goes down the approval path",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "    text = _plain_removal((message or '').strip())\n",
-     "new": "    text = (message or '').strip()\n"
-    }
-   ],
-   "targets": [],
-   "expect_failed": []
-  },
-  {
    "id": "NC54",
    "what": "at the payment question \"release the mail but keep the payment\" is not read",
    "mutations": [
@@ -1117,6 +1104,82 @@
    ]
   },
   {
+   "id": "NC117",
+   "what": "D2, the fault of e166ec58: a build word with a pointing form releases what blocks with nothing stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        return Weighed(ask=offer or list(blocked)) if both or every",
+     "new": "        return Weighed(release=offer or list(blocked)) if both or every"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored"
+   ],
+   "expect_failed": [
+    "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
+    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+   ]
+  },
+  {
+   "id": "NC118",
+   "what": "D2: a build word with a pointing form and nothing stored is met with silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        return Weighed(ask=offer or list(blocked)) if both or every",
+     "new": "        return Weighed() if both or every"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored"
+   ],
+   "expect_failed": [
+    "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
+    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+   ]
+  },
+  {
+   "id": "NC119",
+   "what": "D6: a slip of the hand beside a name removes the part",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    return Weighed(ask=slip, more=more)",
+     "new": "    return Weighed(release=slip)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_yes_answers_only_a_question_the_final_reply_showed"
+   ],
+   "expect_failed": [
+    "test_a_removal_word_beside_a_name_is_asked_and_the_yes_takes_only_that_part",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed"
+   ]
+  },
+  {
+   "id": "NC120",
+   "what": "D6: a slip of the hand beside a name is met with silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    return Weighed(ask=slip, more=more)",
+     "new": "    return Weighed()"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_bare_yes_releases_only_when_the_previous_message_stored_the_question",
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_yes_answers_only_a_question_the_final_reply_showed"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_releases_only_when_the_previous_message_stored_the_question",
+    "test_a_yes_answers_only_a_question_the_final_reply_showed"
+   ]
+  },
+  {
    "id": "NC121",
    "what": "D5: a model text that is only \"הסרתי.\" is not seen as a claim",
    "mutations": [
@@ -1374,7 +1437,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "        if CR.claims(reply, may):",
+     "old": "        if may and CR.claims(reply, may):",
      "new": "        if False:"
     }
    ],
@@ -1698,8 +1761,12 @@
      "new": "(?:\\s+\\S+){0,3}?\\s+(?:בלי-לא|without-not)' + near + chain,"
     }
    ],
-   "targets": [],
-   "expect_failed": []
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_the_one_table_holds"
+   ],
+   "expect_failed": [
+    "test_the_one_table_holds"
+   ]
   },
   {
    "id": "NC156",
@@ -1719,19 +1786,6 @@
     "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
     "test_on_the_real_turn_a_pointing_word_after_a_message_about_something_else_removes_nothing"
    ]
-  },
-  {
-   "id": "NC157",
-   "what": "\"לא רוצה להוריד את התשלום\" after the question releases the payment",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "_O_NEG + r'\\s+ל\\w+' + near + chain,",
-     "new": "_O_NEG + r'\\s+ל-\\w+' + near + chain,"
-    }
-   ],
-   "targets": [],
-   "expect_failed": []
   },
   {
    "id": "NC158",
