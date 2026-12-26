@@ -1064,6 +1064,6 @@
 
   window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
                     tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
-                    actor: window.StudioPhysics.actor,
+                    actor: window.StudioPhysics.actor, foes: window.StudioPhysics.foes,
                     ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();
