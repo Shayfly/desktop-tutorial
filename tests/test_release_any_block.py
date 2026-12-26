@@ -470,17 +470,20 @@ class WhatTheReviewFound(scheduled.Chat):
         self.assertIn('עדיין חסומה בגלל תשלום באתר', turn.reply)
         self.assertEqual(turn.blocked, ['integration: payments'])
 
-    def test_at_the_payment_question_a_release_with_start_after_it_is_the_same_answer_as_without(self):
-        """At 992b9a27 "תוריד את זה ותתחיל" removed the mail and left the payment that was asked about. It is the answer "build without it"
-        exactly as "תוריד את זה" is: the payment is left out, and what else holds the build goes with it (the owner, 2026-12-21: "תבנה בלי"
-        leaves out everything that blocks at once, tests/test_payment_exclusion_loop.py)."""
-        for sentence in ('תוריד את זה', 'תוריד את זה ותתחיל', 'עזוב את זה', 'עזוב את זה ותתחיל לבנות'):
+    def test_at_the_payment_question_a_pointing_form_answers_what_the_question_named_and_only_that(self):
+        """The review of 6f235d76, 1: the question names the payment and offers "בלי זה". At that head "בלי זה", "תבנה בלי זה" and "לא צריך"
+        also took the mail, which main does not (on main sending out is never removed). The answer leaves out the payment; the mail is
+        said as the next block, by its name; "תשחרר" is the word for everything that blocks (the test above)."""
+        for sentence in ('בלי זה', 'תבנה בלי זה', 'לא צריך', 'תבנו בלי זה', 'build without it', 'תוריד את זה', 'תוריד את זה ותתחיל', 'עזוב את זה',
+                         'עזוב את זה ותתחיל לבנות'):
             with self.subTest(sentence=sentence):
                 self.setUp()
                 self.at_the_question(FLOWERS + ' וגם שליחת ניוזלטר שבועי במייל ללקוחות.')
                 turn = self.say(sentence)
-                self.assertEqual((self.left_out(), self.dismissed()), (['integration.payment'], ['outbound']))
-                self.assertTrue(turn.reply.startswith('בסדר, בונים בלי זה: תשלום באתר לא ייבנה. הסרתי מהתוכנית: שליחה החוצה'), turn.reply)
+                self.assertEqual((self.left_out(), self.dismissed()), (['integration.payment'], []))
+                self.assertTrue(turn.reply.startswith('בסדר, בונים בלי זה: תשלום באתר לא ייבנה.'), turn.reply)
+                self.assertNotIn('הסרתי מהתוכנית', turn.reply)
+                self.assertIn('בלי שליחה החוצה (מייל / הודעות) אי אפשר לבנות', turn.reply)
                 self.assertNotIn('עוד לא קיבלתי תשובה', turn.reply)
 
     def test_no_problem_is_not_a_release_at_the_payment_question_or_anywhere(self):
@@ -590,6 +593,21 @@ RELEASED = (
 )
 # asked in one question, nothing changes: a part named beside a release word in a message that is not a whole order, or the model's reading
 ASKED = (
+    # the review of 6f235d76: "שניהם" and "הכל" after another verb than "תשחרר" point; with nothing stored they are asked
+    ('תוריד את שניהם', [], [M, P]),
+    ('remove both', [], [M, P]),
+    ('תמחק הכל', [], [M, P]),
+    ('תוריד הכל', [], [M, P]),
+    # a part named beside the product and "בלי", and "forget the payment": asked once, never silence (item 6)
+    ('תבנה לי את האתר בלי תשלום', [], [P]),
+    ('אני רוצה אתר בלי תשלום', [], [P]),
+    ('תשכח מהתשלום', [], [P]),
+    ('build the site without payments', [], [P]),
+    # the message says more than the removal: asked, and the question says the rest did not go in (item 5)
+    ('תוריד את התשלום ותוסיף גלריה', [], [P]),
+    # the three forms that were asked three times (item 3): asked ONCE; the next one releases (test_asked_once_...)
+    ('תוציא את התשלום יאללה', [], [P]),
+    ('אני רוצה להוריד את התשלום', [], [P]),
     # a pointing form beside a build word, with nothing stored: asked, never dropped (D2)
     ('לא משנה, תמשיך בלי זה', [], [M, P]),
     ('just go ahead without them', [], [M, P]),
@@ -644,6 +662,8 @@ ASKED = (
 )
 # ordinary sentences: nothing leaves and nothing is asked, whatever the model's flag says
 NOTHING = (
+    ('אל תבנו בלי התשלום', [], []),                       # "do not build without" keeps it (review of 6f235d76)
+    ("don't build without the payment", [], []),
     # ordinary words the led model once flagged as a release: its flag asks nothing and removes nothing
     ('המיילים פחות דחופים, נתקדם', [], []),
     ('בוא נתקדם', [], []),
@@ -1161,8 +1181,19 @@ class TheModelReadsTheMeaning(unittest.TestCase):
             self.assertEqual(CR.weigh(said, [M, P], offer=[M], asked=False).release, [M], said)      # the stored list is what "זה" is
             # after the release QUESTION a form that opens with "לא" is a no to it: nothing leaves
             self.assertEqual(CR.weigh(said, [M, P], offer=[M]).release, [] if said.startswith('לא') else [M], said)
-        for said in ('תשחרר', 'תעשה מה שאתה יכול', 'תבנה איך שאתה יכול', 'תשחרר הכל', 'תוריד הכל', 'do what you can', 'release everything'):
+        for said in ('תשחרר', 'תעשה מה שאתה יכול', 'תבנה איך שאתה יכול', 'תשחרר הכל', 'do what you can', 'release everything'):
             self.assertEqual(self._leaves(said), [M, P], said)          # the closed words for everything that blocks: always (D1)
+        # "שניהם" points at a stored list of exactly two; "הכל" after another verb points at the stored list (review of 6f235d76, 2)
+        three = [M, P, 'database']
+        for said in ('תוריד את שניהם', 'remove both', 'בלי שניהם'):
+            self.assertEqual(CR.weigh(said, [M, P], offer=[M, P], asked=False).release, [M, P], said)
+            for offer in ([M], three):
+                got = CR.weigh(said, three, offer=offer, asked=False)
+                self.assertEqual((got.release, got.ask), ([], offer), said)
+        for said in ('תמחק הכל', 'תוריד הכל', 'delete everything'):
+            self.assertEqual(CR.weigh(said, three, offer=[M], asked=False).release, [M], said)
+            got = CR.weigh(said, three)
+            self.assertEqual((got.release, got.ask), ([], three), said)
         for said in ('תבנה בלי זה', 'תבנה בלי', 'build without it', 'עזוב, תבנה', 'תמשיך בלי זה'):      # a build word and a pointing form
             got = CR.weigh(said, [M, P])
             self.assertEqual((got.release, got.ask), ([], [M, P]), said)                 # nothing stored: the one question
@@ -1216,7 +1247,7 @@ class TheModelReadsTheMeaning(unittest.TestCase):
                 self.assertEqual(sorted(dismissed), sorted(row[1]))
                 first = turn.reply.split('\n\n')[0]
                 if row[2]:
-                    self.assertEqual(first, CR.ask_note([k for k in (P, M) if k in row[2]], 'he'))
+                    self.assertEqual(first, CR.ask_note([k for k in (P, M) if k in row[2]], 'he', more='ותוסיף' in row[0]))
                 else:
                     self.assertNotIn('ולבנות בל', first)
 
@@ -1346,11 +1377,54 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         block = 'בלי תשלום באתר אי אפשר לבנות את הבקשה הזאת.'
         token = S._BLOCK.set(([P], block))
         try:
-            self.assertEqual(stored(block + '\n\nשלב 1', 'he'), {'release_offer': [P]})
+            self.assertEqual(stored(block, 'he'), {'release_offer': [P]})
             self.assertEqual(stored(block + ' איזה צבע תרצו?', 'he'), {})
+            # a text that offers something without a question mark, and the block line after it: "לא צריך את זה" took the lobby (item 4)
+            self.assertEqual(stored('אפשר להוסיף גם לובי למשחק.\n\n' + block, 'he'), {})
+            self.assertEqual(stored(block + '\n\nשלב 1', 'he'), {})
             self.assertEqual(stored('עדיין אי אפשר לבנות.', 'he'), {})                   # the summary line on an ordinary reply is no block message
         finally:
             S._BLOCK.reset(token)
+        # and the block message stores only the parts it NAMES: a sentence that names none stores none
+        preview = {'blockers': [{'code': 'cost_quote_unknown', 'capability_keys': [P]}, {'code': 'infrastructure_outbound_not_configured'}],
+                   'infrastructure': [{'kind': 'outbound', 'required': True}], 'capabilities': [{'key': P, 'purpose': 'asked'}]}
+        try:
+            S.ConversationSupervisor._block_said(preview, 'בלי תשלום באתר אי אפשר לבנות את הבקשה הזאת.')
+            self.assertEqual(S._BLOCK.get()[0], [P])
+            S.ConversationSupervisor._block_said(preview, 'לא ניתן להתחיל בבנייה כרגע: חלק מהבקשה עוד לא מוכן.')
+            self.assertEqual(S._BLOCK.get()[0], [])
+        finally:
+            S._BLOCK.set(None)
+
+    def test_asked_once_then_the_next_message_that_names_the_part_and_a_removal_releases_it(self):
+        """The review of 6f235d76, 3: the same order was asked three times. The owner's need: he says it, it is released."""
+        import tests.test_led_conversation as led
+        button = led.reply('אם הסיכום נכון, הכפתור למטה מאשר.')
+        forms = ('תוציא את התשלום', 'אני רוצה להוריד את התשלום', 'תוציא את התשלום יאללה')
+        for first in forms:
+            for second in forms:
+                got = self._talk([first, second], {second: button}) if first != second else self._talk([first, first], {})
+                self.assertEqual((got[0][0], got[0][1], got[1][1]), (CR.ask_note([P], 'he'), [], [P]), (first, second))
+        # the question was about the payment: a removal that names the mail is another question, and what keeps the payment releases nothing
+        for second, leaves in (('תוציא את המיילים', []), ('לא רוצה להוריד את התשלום', []), ('אל תוריד את התשלום', []), ('אפשר להוריד את התשלום?', [])):
+            self.assertEqual(self._talk(['תוציא את התשלום', second], {second: button})[1][1], leaves, second)
+
+    def test_the_rest_of_a_message_that_is_asked_about_is_said_not_to_be_in_the_request(self):
+        """The review of 6f235d76, 5: "תוריד את התשלום ותוסיף גלריה" lost the gallery in silence, also after the yes."""
+        got = self._talk(['תוריד את התשלום ותוסיף גלריה', 'כן'], {})
+        self.assertEqual(got[0][0], CR.ask_note([P], 'he') + ' שאר ההודעה עדיין לא נכנס לבקשה: כתבו אותו שוב אחרי התשובה.')
+        self.assertEqual([g[1] for g in got], [[], [P]])                        # the yes still answers the stored question
+        for plain in ('תוציא את התשלום', 'תשכח מהתשלום', 'אני רוצה אתר בלי תשלום', 'אולי תוריד את התשלום מחר'):
+            self.assertEqual(self._talk([plain], {})[0][0], CR.ask_note([P], 'he'), plain)
+
+    def test_both_after_a_question_about_two_pictures_takes_nothing(self):
+        """The review of 6f235d76, 2: after a question about two pictures "תוריד את שניהם" took the payment and the mail."""
+        import tests.test_led_conversation as led
+        pictures = ('יש לי שתי תמונות', led.reply('איזו משתי התמונות לשים בראש העמוד?'))
+        for said in ('תוריד את שניהם', 'תמחק הכל', 'remove both'):
+            turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said, blocked=(M, P), before=pictures)
+            self.assertEqual(dismissed, [], said)
+            self.assertEqual(turn.reply.split('\n\n')[0], CR.ask_note([P, M], 'he'), said)
 
     # -- the review of e166ec58: the rule is state, not grammar. Its six rows, each through the real turn ---------------------------------------
 
