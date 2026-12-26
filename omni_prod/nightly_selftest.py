@@ -640,8 +640,11 @@ def _smoke(env, free: bool = False) -> int:
         pd.start_api()
         identity = pd.pool_identity()
         token = owner_token(identity)
-    except Exception as exc:
+    except SelftestError as exc:                  # this module's own fixed sentences
         print(f'::error title=selftest smoke::{_escape(f"{type(exc).__name__}: {exc}")}')
+        return 1
+    except Exception as exc:                      # anything else may quote a connection string or a log: its class only
+        print(f'::error title=selftest smoke::בדיקות העשן לא התחילו ({type(exc).__name__}). פרטי השגיאה לא נכתבים ביומן הציבורי.')
         return 1
     try:
         from .pricing import OWNER_ACCOUNT_ID

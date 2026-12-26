@@ -97,25 +97,43 @@ def check_history(p: Probe):
 
 
 def check_preview_tab(p: Probe):
-    for project in _projects(p)[:15]:                                   # newest first
-        status, build = p.api('GET', f"/api/v28/projects/{project['id']}/builds/latest", None, p.token)
-        if status == 200 and str((build or {}).get('status', '')).lower() == 'ready' and build.get('result_version_id'):
-            # The run's log is public: the project's id, the error class and the stage. Never the title, and never the
-            # preview's error text, which can carry the container's log tail.
-            def closed(error_class: str, stage: str):
-                return False, (f"לשונית התצוגה לא נפתחה לבנייה האחרונה (פרויקט {project['id']}, שגיאה {error_class}, "
-                               f'שלב {stage}).')
-            try:
-                view, err = p.launch_preview(project['id'], build['result_version_id'])
-            except Exception as exc:
-                return closed(type(exc).__name__, 'launch')
-            if view and view.get('status') == 'RUNNING' and view.get('preview_url'):
-                return True, f"לשונית התצוגה נפתחה לבנייה האחרונה (פרויקט {project['id']})."
-            if view:
-                return closed(f"preview_{str(view.get('status') or 'unknown').lower()}", 'run')
-            refused = re.match(r'launch (\d{3}) ', err or '')
-            return closed(f'http_{refused.group(1)}', 'launch') if refused else closed('did_not_settle', 'wait')
-    return None, 'אין עדיין בנייה מוצלחת בחשבון הבעלים, ולכן אין מה לפתוח בלשונית התצוגה.'
+    """The newest READY build among the 15 newest projects opens in the preview. The answers are the routes' own:
+    builds/latest is {'build': None | {'build_id', 'status'}} and carries no version; builds/{build_id} is the build
+    itself, with `result_version_id`. An answer that cannot be read is a failure; nothing to open is "not checked"."""
+    recent = _projects(p)[:15]                                          # newest first
+    for project in recent:
+        # The run's log is public: the project's id, the error class and the stage. Never the title, and never the
+        # preview's error text, which can carry the container's log tail.
+        def closed(error_class: str, stage: str):
+            return False, (f"לשונית התצוגה לא נפתחה לבנייה האחרונה (פרויקט {project['id']}, שגיאה {error_class}, "
+                           f'שלב {stage}).')
+        path = f"/api/v28/projects/{project['id']}/builds"
+        status, latest = p.api('GET', f'{path}/latest', None, p.token)
+        if status != 200:
+            return closed(f'http_{status}', 'build_latest')
+        if not isinstance(latest, dict) or 'build' not in latest:
+            return closed('unexpected_answer', 'build_latest')
+        build = latest['build']
+        if not build or str(build.get('status', '')).lower() != 'ready':
+            continue
+        status, details = p.api('GET', f"{path}/{build['build_id']}", None, p.token)
+        if status != 200:
+            return closed(f'http_{status}', 'build_status')
+        version = (details or {}).get('result_version_id')
+        if not version:
+            return closed('ready_without_version', 'build_status')
+        try:
+            view, err = p.launch_preview(project['id'], version)
+        except Exception as exc:
+            return closed(type(exc).__name__, 'launch')
+        if view and view.get('status') == 'RUNNING' and view.get('preview_url'):
+            return True, f"לשונית התצוגה נפתחה לבנייה האחרונה (פרויקט {project['id']})."
+        if view:
+            return closed(f"preview_{str(view.get('status') or 'unknown').lower()}", 'run')
+        refused = re.match(r'launch (\d{3}) ', err or '')
+        return closed(f'http_{refused.group(1)}', 'launch') if refused else closed('did_not_settle', 'wait')
+    return None, (f'לא נבדק: באף אחד מ-{len(recent)} הפרויקטים האחרונים הבנייה האחרונה לא הצליחה, ולכן אין מה לפתוח '
+                  'בלשונית התצוגה.')
 
 
 def check_worker_health(p: Probe):
@@ -173,7 +191,7 @@ def run_checks(p: Probe, checks=CHECKS) -> list[dict]:
         try:
             ok, reason = fn(p)
         except Exception as exc:
-            ok, reason = False, f'הבדיקה עצמה נכשלה ({type(exc).__name__}): {str(exc)[:200]}'
+            ok, reason = False, f'הבדיקה עצמה נכשלה ({type(exc).__name__}). פרטי השגיאה לא נכתבים ביומן הציבורי.'
         out.append({'name': name, 'ok': ok, 'mark': OK if ok else (SKIP if ok is None else FAIL), 'reason': reason})
     return out
 

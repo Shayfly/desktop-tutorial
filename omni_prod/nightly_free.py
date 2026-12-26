@@ -33,6 +33,7 @@ ALLOWED = (
     ('GET', _PROJECT + r'/discovery'), ('POST', _PROJECT + r'/discovery'), ('POST', _PROJECT + r'/discovery/answers'),
     ('POST', _PROJECT + r'/spec-approval'), ('POST', _PROJECT + r'/build-contracts'), ('POST', _PROJECT + r'/approvals'),
     ('GET', _PROJECT + r'/builds/latest'),
+    ('GET', _PROJECT + rf'/builds/{_ID}'),                  # a read: the version of the build the preview check opens
     # the smoke check's preview of an earlier build: the preview worker runs the stored files, no model is involved
     ('POST', _PROJECT + rf'/versions/{_ID}/previews'), ('GET', _PROJECT + rf'/previews/{_ID}'),
 )

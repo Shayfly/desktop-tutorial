@@ -229,7 +229,9 @@ class ThePreviewCheckInAPublicLog(unittest.TestCase):
         def api(method, path, body=None, token=None):
             if path == '/api/v28/projects':
                 return 200, {'projects': [{'id': 'prj_abc', 'title': 'SECRET TITLE'}]}
-            return 200, {'status': 'ready', 'result_version_id': 'ver_1'}
+            if path.endswith('/builds/latest'):
+                return 200, {'build': {'build_id': 'bld_1', 'status': 'ready'}}
+            return 200, {'result_version_id': 'ver_1'}
         return S.check_preview_tab(types.SimpleNamespace(token='T', api=api, launch_preview=lambda p, v: (view, err)))
 
     def test_it_prints_the_project_id_the_error_class_and_the_stage_only(self):
@@ -336,6 +338,99 @@ class NoArtForAPressedSelfTest(unittest.TestCase):
         with mock.patch.dict(os.environ, {'OMNI_SITE_ART': 'owner'}), mock.patch('omni_prod.site_art.install', lambda engine, **kw: kw['prompt']):
             self.assertRaises(RuntimeError, h.run)
         self.assertIn('pictures_skipped', h.final['evidence_json'])
+
+
+class _Rows:
+    """A pool that answers the two build queries of PostgresBuildRepository with rows as PostgreSQL returns them, so the
+    real routes and the real repository give the answer the check reads."""
+
+    def __init__(self, builds):
+        self.builds, self.row = builds, None                  # {project key: (build id, status, version id)}
+
+    def connection(self):
+        return self
+
+    cursor = connection
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def execute(self, sql, args):
+        if sql.startswith('SELECT to_regclass'):              # the status route's screenshots: no conversation store here
+            self.row = (None,)
+        elif 'ORDER BY created_at DESC LIMIT 1' in sql:
+            build = self.builds.get(args[0])
+            self.row = build and build[:2]
+        elif sql.startswith('SELECT status, phase'):
+            build = self.builds.get(args[1])
+            self.row = build and build[0] == args[0] and (build[1], 'DONE', '', None, 0, build[2], 'art', None, {})
+        else:
+            raise AssertionError(f'a query this pool does not answer: {sql}')
+        return self
+
+    def fetchone(self):
+        return self.row or None
+
+
+class ThePreviewCheckAgainstTheRealRoutes(unittest.TestCase):
+    def check(self, builds, *, denied=()):
+        from fastapi.testclient import TestClient
+        from omni_prod import investor_app as app
+
+        def resolve(*, token, project_id):
+            if project_id in denied:
+                raise PermissionError('not yours')
+            return object(), project_id
+        client, opened = TestClient(app.app), []
+
+        def api(method, path, body=None, token=None):
+            if path == '/api/v28/projects':
+                return 200, {'projects': [{'id': p, 'title': 't'} for p in ('prj_none', 'prj_failed', 'prj_built')]}
+            F.gate(method, path)                              # the free run may send exactly these reads
+            answer = client.request(method, path, headers={'Authorization': f'Bearer {token}'})
+            return answer.status_code, answer.json()
+
+        def launch(project, version):
+            opened.append((project, version))
+            return {'status': 'RUNNING', 'preview_url': 'https://p'}, None
+        with mock.patch.object(app, '_v28', types.SimpleNamespace(resolve_project_key=resolve)), \
+                mock.patch.object(app, '_v28_pool', _Rows(builds)):
+            return S.check_preview_tab(types.SimpleNamespace(token='T', api=api, launch_preview=launch)), opened
+
+    def test_it_opens_the_version_of_the_newest_ready_build(self):
+        got, opened = self.check({'prj_failed': ('bld_f', 'failed', None), 'prj_built': ('bld_r', 'ready', 'ver_9')})
+        self.assertEqual((got[0], opened), (True, [('prj_built', 'ver_9')]), got)
+
+    def test_nothing_to_open_is_not_checked_and_says_so(self):
+        got, opened = self.check({'prj_failed': ('bld_f', 'failed', None)})
+        self.assertEqual((got[0], opened), (None, []))
+        self.assertIn('לא נבדק', got[1])
+
+    def test_an_answer_that_cannot_be_read_is_a_failure(self):
+        got, opened = self.check({}, denied=('prj_none',))
+        self.assertEqual((got[0], opened), (False, []))
+        self.assertIn('http_403, שלב build_latest', got[1])
+
+
+class SmokeErrorsInAPublicLog(unittest.TestCase):
+    SECRET = 'postgresql://owner:hunter2@db/x'
+
+    def test_a_check_that_raises_prints_its_class_and_a_fixed_sentence_only(self):
+        def boom(_):
+            raise RuntimeError(self.SECRET)
+        result, = S.run_checks(None, checks=(('בדיקה', boom),))
+        self.assertEqual((result['ok'], result['reason']),
+                         (False, 'הבדיקה עצמה נכשלה (RuntimeError). פרטי השגיאה לא נכתבים ביומן הציבורי.'))
+
+    def test_smoke_that_cannot_start_prints_the_class_only(self):
+        with mock.patch.object(pd, 'start_api', side_effect=RuntimeError(self.SECRET)), redirect_stdout(io.StringIO()) as out:
+            rc = N._smoke({'SELFTEST_EVENT': 'workflow_dispatch'})
+        self.assertEqual(rc, 1)
+        self.assertIn('RuntimeError', out.getvalue())
+        self.assertNotIn('hunter2', out.getvalue())
 
 
 class TheWorkflowItself(unittest.TestCase):

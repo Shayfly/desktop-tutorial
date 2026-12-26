@@ -537,6 +537,8 @@ class Smoke(unittest.TestCase):
             if path == '/api/v28/projects':
                 return 200, {'projects': [{'id': 'prj_s', 'title': 't'}]}
             if path.endswith('/builds/latest'):
+                return 200, {'build': {'build_id': 'bld_1', 'status': 'ready'}}
+            if path.endswith('/builds/bld_1'):
                 return 200, {'status': 'ready', 'result_version_id': 'ver_1'}
             return 404, {}
         base = dict(token='T', owner_id='usr_o', api=api, get_page=lambda p: (200, '<title>148AI</title>'),
@@ -569,7 +571,7 @@ class Smoke(unittest.TestCase):
         self.assertIs(r['ok'], False)
         S, p = self.probe()
         inner = p.api
-        p.api = lambda m, path, b=None, t=None: (404, {}) if path.endswith('/builds/latest') else inner(m, path, b, t)
+        p.api = lambda m, path, b=None, t=None: (200, {'build': None}) if path.endswith('/builds/latest') else inner(m, path, b, t)
         r = {x['name']: x for x in S.run_checks(p)}['לשונית התצוגה של הבנייה האחרונה']
         self.assertIsNone(r['ok'])
         self.assertEqual(r['mark'], S.SKIP)
