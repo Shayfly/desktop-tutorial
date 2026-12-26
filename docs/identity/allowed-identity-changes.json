@@ -1493,31 +1493,6 @@
     },
     {
     "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-25 (chat: \"מאשר את 1\", his answer to the request to sign the declarations of #987 and #974 in his name); precedent #371; the author did not decide this: the owner did. The change upgrades the system: the log redaction layer reads more forms of a named credential."
-  },
-  {
-   "id": "preview-reads-the-whole-page",
-   "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
-   "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
-   "added": [
-    "omni_prod/game_parts.py"
-   ],
-   "removed": [],
-   "changed": [
-    "omni_prod/game_free/assemble.py",
-    "omni_prod/game_free/builder.py",
-    "omni_prod/game_free/edit.py",
-    "omni_prod/game_free/probe.py",
-    "omni_prod/game_studio_art.py",
-    "omni_prod/preview_smoke.py"
-   ],
-   "data_changed": [
-    "omni_prod/game_free/studio.js"
-   ],
-   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) reads a page, a script and a stylesheet whole instead of their first 200000 bytes, and checks every picture a page names instead of the first 50. A game's page had grown past that length and a missing picture named after it passed. What the check asks of a page is the same; it asks it of all of the page, so a fault it used to miss now fails. The first 200000 bytes are read exactly as before. After them it stops for a server that never stops sending (25 MB in all), is too slow (20 seconds in all) or goes silent; then what came is checked and the evidence says what was not read. That script is the only thing that moves the flag-off digest; the other paths are the rest of this pull request (#1010, the picture frames), which leave it as it was.",
-   "author": "claude",
-   "reviewer": "pending",
-   "reviewed_at": "2026-12-25",
-   "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
   }
  ]
 }
