@@ -179,7 +179,7 @@ jobs:
             if [ -n "$IMG" ]; then
               timeout 300 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres \
                 --name "selftest-remove-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest remove-projects "${args[@]}" 2>&1 \
-                | sed -u -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep --line-buffered -E '^(::|NIGHTLY_REMOVED |NIGHTLY_NOT_REMOVED |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/removed.txt"
+                | sed -u -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep --line-buffered -E '^(::|NIGHTLY_REMOVED |NIGHTLY_NOT_REMOVED |NIGHTLY_KEPT |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/removed.txt"
               grep -E '^(::|Traceback|[A-Za-z]+Error)' "$STATE/removed.txt"
             fi
           fi

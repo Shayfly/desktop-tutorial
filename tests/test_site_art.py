@@ -1299,7 +1299,8 @@ def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT, request_e
     env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
     env.update(env_extra)
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(W, 'carries_own_pictures', lambda e: True):
-        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None, **(request_extra or {})},
+        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None, 'economics_quote': {'components': {'llm_maximum_usd': '2'}},
+                                                                                      **(request_extra or {})},
                               attempt_pool=None, workspace=None, gateway=None)
     return eng, calls
 

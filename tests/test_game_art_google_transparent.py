@@ -352,7 +352,8 @@ def _engine_for(user_id, art):
         seen.update(kw)
         return 'engine'
     jobs = mock.Mock()
-    jobs.get_request.return_value = {'user_id': user_id, 'build_contract': {'output_family': 'game'}}
+    jobs.get_request.return_value = {'user_id': user_id, 'build_contract': {'output_family': 'game'},
+                                     'economics_quote': {'components': {'llm_maximum_usd': '2'}}}      # an ordinary build's quote
     app = mock.Mock()
     app._v28.engine.workspace.storage = MemoryArtifactStore()
     env = {**ENV, 'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_ART': art}
@@ -390,7 +391,8 @@ def test_owner_art_with_no_image_provider_raises_and_names_the_mode_it_runs_in()
     """Review of #751, N4: the error named OMNI_GAME_ART=provider in owner mode too."""
     from omni_prod import worker_tasks
     jobs = mock.Mock()
-    jobs.get_request.return_value = {'user_id': OWNER_ACCOUNT_ID, 'build_contract': {'output_family': 'game'}}
+    jobs.get_request.return_value = {'user_id': OWNER_ACCOUNT_ID, 'build_contract': {'output_family': 'game'},
+                                     'economics_quote': {'components': {'llm_maximum_usd': '2'}}}      # an ordinary build's quote
     keep = {k: v for k, v in os.environ.items() if not k.startswith(('OMNI_GOOGLE', 'OMNI_IMAGE', 'GEMINI', 'GOOGLE'))}
     with mock.patch.dict(os.environ, {**keep, 'OMNI_OUTPUT_GAME': 'all', 'OMNI_GAME_ART': 'owner'}, clear=True), \
             mock.patch('omni_prod.investor_app._v28_pool', None), \

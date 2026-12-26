@@ -16,6 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 from unittest import mock
 
+import pytest
 import yaml
 
 from omni_prod import nightly_free as F
@@ -147,20 +148,99 @@ class Removal(unittest.TestCase):
                'NIGHTLY_PROJECT prj_built\nNIGHTLY_BUILD {"message": "like prj_foreign"}\n',
                'NIGHTLY_PROJECT prj_broken\nTraceback (most recent call last):\n']
     BUILDS = [{'project_id': 'prj_built', 'status': 'ready'}, {'project_id': 'prj_broken', 'status': 'failed'}]
+    OVER = {'project_id': 'prj_broken', 'status': 'failed', 'error_code': 'per_build_cap_exceeded'}
 
     def test_only_the_ids_this_run_printed_and_a_really_built_one_stays(self):
-        self.assertEqual(F.to_remove(self.OUTPUTS, self.BUILDS), (['prj_smoke', 'prj_broken'], ['prj_built']))
+        self.assertEqual(F.to_remove(self.OUTPUTS, self.BUILDS), (['prj_smoke', 'prj_broken'], {'prj_built': 'ready'}))
+        self.assertEqual(F.to_remove(self.OUTPUTS, [self.BUILDS[0], self.OVER]),
+                         (['prj_smoke'], {'prj_built': 'ready', 'prj_broken': 'over_cap'}))
 
     def test_it_deletes_by_id_through_the_product_route_and_says_what_was_not_removed(self):
         calls, said = [], []
 
         def api(method, path, body=None, token=None):
             calls.append((method, path))
+            if method == 'GET':
+                return 200, {'build': None}
             return (409 if path.endswith('prj_busy') else 202), {}
         self.assertEqual(F.remove_projects(['prj_one', 'prj_busy'], 'T', api, said.append), 1)
-        self.assertEqual(calls, [('DELETE', '/api/v28/projects/prj_one'), ('DELETE', '/api/v28/projects/prj_busy')])
+        self.assertEqual([c for c in calls if c[0] == 'DELETE'],
+                         [('DELETE', '/api/v28/projects/prj_one'), ('DELETE', '/api/v28/projects/prj_busy')])
         self.assertEqual(F.removal_outcome(['prj_one', 'prj_busy', 'prj_silent'], '\n'.join(said)),
-                         (['prj_one'], {'prj_busy': 'HTTP 409', 'prj_silent': 'the removal did not report on it'}))
+                         (['prj_one'], {'prj_busy': 'HTTP 409', 'prj_silent': 'the removal did not report on it'}, {}))
+
+    def test_a_project_is_removed_only_with_no_build_or_a_failed_one(self):
+        # the body shape of GET .../builds/latest: {'build': None | {'build_id', 'status'}}
+        states = {'prj_none': None, 'prj_failed': 'failed', 'prj_queued': 'queued', 'prj_running': 'running',
+                  'prj_cancelled': 'cancelled', 'prj_ready': 'ready'}
+        deleted, said = [], []
+
+        def api(method, path, body=None, token=None):
+            project = path.split('/')[4]
+            if method == 'DELETE':
+                deleted.append(project)
+                return 202, {}
+            F.gate(method, path)                                     # the read is one the neutralised process may send
+            state = states[project]
+            return 200, {'build': state and {'build_id': 'bld_x', 'status': state}}
+        self.assertEqual(F.remove_projects(list(states), 'T', api, said.append), 0)
+        self.assertEqual(deleted, ['prj_none', 'prj_failed'])
+        self.assertEqual(F.removal_outcome(list(states), '\n'.join(said))[2],
+                         {'prj_queued': 'queued', 'prj_running': 'running', 'prj_cancelled': 'cancelled', 'prj_ready': 'ready'})
+
+    def test_a_build_state_that_cannot_be_read_removes_nothing(self):
+        deleted, said = [], []
+
+        def api(method, path, body=None, token=None):
+            if method == 'DELETE':
+                deleted.append(path)
+            return 503, {}
+        self.assertEqual(F.remove_projects(['prj_one'], 'T', api, said.append), 1)
+        self.assertEqual((deleted, said), ([], ['NIGHTLY_NOT_REMOVED prj_one the build state could not be read (HTTP 503)']))
+
+    def record(self, outputs, builds, removed_text):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp)
+            (state / 'a.out').write_text(outputs)
+            (state / 'builds.json').write_text(json.dumps(builds))
+            with redirect_stdout(io.StringIO()) as out:
+                rc = N._remove_record(state, removed_text)
+        return rc, out.getvalue()
+
+    def test_a_tick_is_printed_only_for_projects_that_were_removed(self):
+        rc, text = self.record('NIGHTLY_PROJECT prj_late\n', [], 'NIGHTLY_KEPT prj_late queued\n')
+        self.assertEqual(rc, 0)
+        self.assertNotIn('✓', text)
+        self.assertIn('○ הפרויקט prj_late לא נמחק: הבנייה עדיין בתור.', text)
+
+    def test_against_an_older_worker_image_it_says_nothing_was_removed_and_why(self):
+        # the older image prints no NIGHTLY_PROJECT line: its payload names the project, or nothing does
+        rc, text = self.record('NIGHTLY_BUILD {}\n', [{'project_id': 'prj_oldimg', 'status': 'failed'}], '')
+        self.assertNotIn('✓', text)
+        self.assertIn('prj_oldimg לא נמחק: ה-image של ה-worker ישן', text)
+        rc, text = self.record('usage: python -m omni_prod.nightly_selftest\n', [], '')
+        self.assertNotIn('✓', text)
+        self.assertIn('לא נמחק שום פרויקט', text)
+        self.assertIn('ישן', text)
+
+
+class ThePreviewCheckInAPublicLog(unittest.TestCase):
+    def check(self, view, err):
+        def api(method, path, body=None, token=None):
+            if path == '/api/v28/projects':
+                return 200, {'projects': [{'id': 'prj_abc', 'title': 'SECRET TITLE'}]}
+            return 200, {'status': 'ready', 'result_version_id': 'ver_1'}
+        return S.check_preview_tab(types.SimpleNamespace(token='T', api=api, launch_preview=lambda p, v: (view, err)))
+
+    def test_it_prints_the_project_id_the_error_class_and_the_stage_only(self):
+        for view, err, cls, stage in (
+                ({'status': 'FAILED', 'error_message': 'container log: PASSWORD=x'}, None, 'preview_failed', 'run'),
+                (None, "launch 500 {'log': 'PASSWORD=x'}", 'http_500', 'launch'),
+                (None, 'preview did not settle', 'did_not_settle', 'wait')):
+            ok, reason = self.check(view, err)
+            self.assertEqual((ok, reason), (False, f'לשונית התצוגה לא נפתחה לבנייה האחרונה (פרויקט prj_abc, שגיאה {cls}, שלב {stage}).'))
+        ok, reason = self.check({'status': 'RUNNING', 'preview_url': 'https://p'}, None)
+        self.assertEqual((ok, reason), (True, 'לשונית התצוגה נפתחה לבנייה האחרונה (פרויקט prj_abc).'))
 
 
 DOCKER = r'''#!/bin/bash
@@ -173,9 +253,89 @@ n=$(wc -l < "$DOCKER_LOG")
 case "$1" in
   free-smoke|smoke) echo "NIGHTLY_PROJECT prj_smoke"; echo 'NIGHTLY_SMOKE [{"name": "a", "ok": true, "mark": "v", "reason": "r"}]';;
   platform-*) echo "NIGHTLY_PROJECT prj_kind$n"; echo "Traceback (most recent call last):"; exit 1;;
-  remove-projects) shift; while [ $# -gt 0 ]; do echo "NIGHTLY_REMOVED $2"; shift 2; done;;
+  remove-projects) shift; while [ $# -gt 0 ]; do case "$2" in prj_kind3) echo "NIGHTLY_KEPT $2 queued";; *) echo "NIGHTLY_REMOVED $2";; esac; shift 2; done;;
 esac
 '''
+
+
+# ---- a pressed self-test build asks for no site or game art: its $2 quote prices none (review 2026-12-26) ---------------------------
+OWNER_ID = 'usr_GCWlMxENgr9vpwph'
+
+
+def quote(nightly):
+    return {'components': {'llm_maximum_usd': '2', **({'nightly_selftest': True} if nightly else {})}}
+
+
+class NoArtForAPressedSelfTest(unittest.TestCase):
+    """The worker's own three art decisions, with the flags on for the owner's account: the self-test's quote switches each off,
+    and the owner's own build (same account, same flags, an ordinary quote) keeps each."""
+
+    def setUp(self):
+        self.patch = pytest.MonkeyPatch()
+        self.addCleanup(self.patch.undo)
+
+    def test_the_site_pictures_are_not_asked(self):
+        from tests.test_site_art import ON, _gates
+        for nightly, asked in ((True, []), (False, ['bld_1'])):
+            with self.subTest(nightly=nightly), pytest.MonkeyPatch.context() as patch:
+                _, calls = _gates('bld_1', OWNER_ID, ON, patch, request_extra={'economics_quote': quote(nightly)})
+                self.assertEqual([c['build_id'] for c in calls], asked)
+
+    def test_the_free_game_gets_no_art_plan_and_no_provider(self):
+        from tests.test_game_free_art import GAME, worker_engine
+        env = {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}
+        _, seen = worker_engine(self.patch, {**GAME, 'economics_quote': quote(True)}, env, image_provider=None)
+        self.assertEqual((seen['art_plan'], seen['photos_read']), (None, 0))     # a provider was never asked for: None would have raised
+        _, seen = worker_engine(self.patch, {**GAME, 'economics_quote': quote(False)}, env, image_provider=object())
+        self.assertIsNotNone(seen['art_plan'])
+
+    def test_the_kit_game_gets_no_provider_art(self):
+        from omni_prod import worker_tasks as W
+        self.patch.setenv('OMNI_GAME_ART', 'provider')
+        self.patch.setenv('OMNI_GAME_FREE', 'off')
+        for nightly, built in ((True, 0), (False, 1)):
+            request = {'user_id': OWNER_ID, 'prompt': 'a game', 'economics_quote': quote(nightly)}
+            asked = []
+            with self.subTest(nightly=nightly), \
+                    mock.patch('omni_prod.game_kit.builder.is_game_build', return_value=True), \
+                    mock.patch('omni_prod.feature_flags.output_rollout', return_value=True), \
+                    mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', return_value=object()), \
+                    mock.patch('omni_prod.providers.image_provider.PostgresSubmissionJournal', return_value=object()), \
+                    mock.patch('omni_prod.providers.image_provider.build_image_provider', lambda *a, **k: asked.append(1) or object()), \
+                    mock.patch('omni_prod.game_kit.builder.game_engine', return_value='engine'):
+                W.game_engine_for(types.SimpleNamespace(get_request=lambda _bid: request), 'bld_1', object(), None)
+                self.assertEqual(len(asked), built)
+
+    def test_the_planners_pictures_stay_because_the_quote_prices_them(self):
+        from omni_prod import generated_images as G
+        from omni_prod.a4 import ITEM_PURPOSE
+        from tests.test_site_art_route import RESTAURANT, compile_contract, on, owner_engine
+        plan = compile_contract(RESTAURANT).capability_plan
+        with on():
+            for nightly in (True, False):
+                got = G.without_site_art_item_pictures(plan, engine=owner_engine(),
+                                                       request={'user_id': OWNER_ID, 'economics_quote': quote(nightly)})
+                self.assertEqual(got is plan, nightly)
+        self.assertTrue([r for r in plan.requirements if r.purpose == ITEM_PURPOSE])
+
+    def test_the_build_says_so_in_its_evidence(self):
+        from tests.m5_worker_harness import ContractBuildHarness
+        for nightly in (True, False):
+            h = ContractBuildHarness(prompt='Build a website for a bakery')
+            h.jobs.request = {**h.jobs.request, 'user_id': OWNER_ID, 'economics_quote': quote(nightly)}
+            with self.subTest(nightly=nightly), mock.patch.dict(os.environ, {'OMNI_SITE_ART': 'owner'}), \
+                    mock.patch('omni_prod.site_art.install', lambda engine, **kw: kw['prompt']):
+                h.run()
+                evidence = h.final['evidence_json']
+                self.assertEqual('pictures_skipped' in evidence, nightly, sorted(evidence))
+
+    def test_a_build_that_failed_says_so_too(self):
+        from tests.m5_worker_harness import ContractBuildHarness
+        h = ContractBuildHarness(prompt='Build a website for a bakery', engine_exc=RuntimeError('the model did not answer'))
+        h.jobs.request = {**h.jobs.request, 'user_id': OWNER_ID, 'economics_quote': quote(True)}
+        with mock.patch.dict(os.environ, {'OMNI_SITE_ART': 'owner'}), mock.patch('omni_prod.site_art.install', lambda engine, **kw: kw['prompt']):
+            self.assertRaises(RuntimeError, h.run)
+        self.assertIn('pictures_skipped', h.final['evidence_json'])
 
 
 class TheWorkflowItself(unittest.TestCase):
@@ -214,7 +374,8 @@ class TheWorkflowItself(unittest.TestCase):
         self.assertEqual(log[-1], 'remove-projects --id prj_kind2 --id prj_kind3 --id prj_kind4 --id prj_smoke')
         self.assertNotEqual(codes[0][0], 0)                                       # every check crashed: red
         self.assertEqual((result['mode'], result['ok'], result['charged_usd']), ('free', False, '0'))
-        self.assertEqual(result['cleanup']['removed'], ['prj_kind2', 'prj_kind3', 'prj_kind4', 'prj_smoke'])
+        self.assertEqual(result['cleanup']['removed'], ['prj_kind2', 'prj_kind4', 'prj_smoke'])
+        self.assertEqual(result['cleanup']['kept'], {'prj_kind3': 'queued'})          # the step's filter passes the line on
 
     def test_an_event_it_does_not_know_starts_nothing(self):
         codes, log, _ = self.run_job('push')

@@ -754,26 +754,40 @@ def _remove_projects(argv: list[str]) -> int:
             print(f'::warning title=selftest logout::the removal session could not be revoked ({type(exc).__name__}); it expires within an hour')
 
 
-def _run_outputs(state: Path) -> tuple[list[str], list[str]]:
-    """(remove, keep) from what this run's containers printed (`*.out` under the state directory of this run)."""
-    builds = json.loads((state / 'builds.json').read_text()) if (state / 'builds.json').exists() else []
+def _builds(state: Path) -> list[dict]:
+    return json.loads((state / 'builds.json').read_text()) if (state / 'builds.json').exists() else []
+
+
+def _run_outputs(state: Path) -> tuple[list[str], dict[str, str]]:
+    """(remove, {kept id: why}) from what this run's containers printed (`*.out` under the state directory of this run)."""
     outputs = [f.read_text(encoding='utf-8', errors='replace') for f in sorted(state.glob('*.out'))]
-    return nightly_free.to_remove(outputs, builds)
+    return nightly_free.to_remove(outputs, _builds(state))
 
 
 def _remove_record(state: Path, text: str) -> int:
-    """What the removal did, into result.json and one line: a project that was not removed fails the run, by its id."""
-    remove, keep = _run_outputs(state)
-    removed, failed = nightly_free.removal_outcome(remove, text)
+    """What the removal did, into result.json and the log: every project that stays is named with its reason, a tick is
+    printed only for projects that were removed, and a project that should have been removed fails the run."""
+    remove, kept = _run_outputs(state)
+    removed, failed, by_state = nightly_free.removal_outcome(remove, text)
+    kept = {**kept, **by_state}
+    # a result can name a project whose container never printed its NIGHTLY_PROJECT line: the worker image predates it
+    unreported = sorted({b['project_id'] for b in _builds(state) if b.get('project_id')} - set(remove) - set(kept))
     for project_id, why in failed.items():
         print(f'::error title=selftest removal::✗ הפרויקט {project_id} לא נמחק ({_escape(why)}). צריך למחוק אותו ידנית.')
-    if not failed:
-        kept = f', {len(keep)} נשארו כי נבנו בהצלחה' if keep else ''
-        print(f'::notice title=selftest removal::✓ נמחקו {len(removed)} פרויקטים שהריצה יצרה{kept}.')
+    for project_id, why in kept.items():
+        print(f'::notice title=selftest removal::○ הפרויקט {project_id} לא נמחק: {_escape(nightly_free.KEPT_WHY.get(why, why))}.')
+    for project_id in unreported:
+        print(f'::warning title=selftest removal::○ הפרויקט {project_id} לא נמחק: ה-image של ה-worker ישן ולא דיווח שהוא נוצר '
+              'בריצה הזו. צריך למחוק אותו ידנית.')
+    if removed:
+        print(f'::notice title=selftest removal::✓ נמחקו {len(removed)} פרויקטים שהריצה יצרה.')
+    elif not (failed or kept or unreported):
+        print('::warning title=selftest removal::○ לא נמחק שום פרויקט: אף קונטיינר לא דיווח על מזהה פרויקט. אם ה-image של '
+              'ה-worker ישן, פרויקט שנוצר נשאר בחשבון; אחרת לא נוצר פרויקט.')
     path = state / 'result.json'
     if path.exists():
         data = json.loads(path.read_text())
-        data['cleanup'] = {'removed': removed, 'not_removed': failed, 'kept': keep}
+        data['cleanup'] = {'removed': removed, 'not_removed': failed, 'kept': kept, 'unreported': unreported}
         data['ok'] = bool(data.get('ok')) and not failed
         path.write_text(json.dumps(redact_json(data), ensure_ascii=False, indent=1))
     return 1 if failed else 0

@@ -100,10 +100,21 @@ def check_preview_tab(p: Probe):
     for project in _projects(p)[:15]:                                   # newest first
         status, build = p.api('GET', f"/api/v28/projects/{project['id']}/builds/latest", None, p.token)
         if status == 200 and str((build or {}).get('status', '')).lower() == 'ready' and build.get('result_version_id'):
-            view, err = p.launch_preview(project['id'], build['result_version_id'])
+            # The run's log is public: the project's id, the error class and the stage. Never the title, and never the
+            # preview's error text, which can carry the container's log tail.
+            def closed(error_class: str, stage: str):
+                return False, (f"לשונית התצוגה לא נפתחה לבנייה האחרונה (פרויקט {project['id']}, שגיאה {error_class}, "
+                               f'שלב {stage}).')
+            try:
+                view, err = p.launch_preview(project['id'], build['result_version_id'])
+            except Exception as exc:
+                return closed(type(exc).__name__, 'launch')
             if view and view.get('status') == 'RUNNING' and view.get('preview_url'):
-                return True, f"לשונית התצוגה נפתחה לבנייה האחרונה ({project.get('title', '')})."
-            return False, f"לשונית התצוגה לא נפתחה לבנייה האחרונה ({project.get('title', '')}): {err or (view or {}).get('error_message') or (view or {}).get('status')}."
+                return True, f"לשונית התצוגה נפתחה לבנייה האחרונה (פרויקט {project['id']})."
+            if view:
+                return closed(f"preview_{str(view.get('status') or 'unknown').lower()}", 'run')
+            refused = re.match(r'launch (\d{3}) ', err or '')
+            return closed(f'http_{refused.group(1)}', 'launch') if refused else closed('did_not_settle', 'wait')
     return None, 'אין עדיין בנייה מוצלחת בחשבון הבעלים, ולכן אין מה לפתוח בלשונית התצוגה.'
 
 

@@ -313,7 +313,8 @@ class Jobs:
         return self.request
 
 
-GAME = {'user_id': OWNER, 'prompt': 'a football game', 'public_project_id': 'p1', 'output_kind': 'game'}
+GAME = {'user_id': OWNER, 'prompt': 'a football game', 'public_project_id': 'p1', 'output_kind': 'game',
+        'economics_quote': {'components': {'llm_maximum_usd': '2'}}}      # an ordinary build's quote: without one the worker draws no art
 
 
 def worker_engine(monkeypatch, request, env, image_provider='unset', real_engine=False, photos=(((PHOTO[0], 'image/png', 'a boy', 'person')),)):

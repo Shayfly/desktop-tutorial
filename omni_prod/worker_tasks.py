@@ -2130,6 +2130,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'round_snapshots': round_snapshots,
             'kept_round': kept_round(engine, result),     # the round whose evidence the stage rows read
             **plan_evidence(agent_recorder),              # OMNI_PLAN_DRIVEN=owner: per task, who ran, what it made, what checked it
+            **_selftest_pictures_evidence(request),       # a self-test build asked for no site or game art: said here
             # offscreen.rewrite: every hiding rule the platform rewrote in the generated code ('path:line prop value')
             'offscreen_rewrites': list(getattr(getattr(engine, 'core', engine), 'offscreen_rewrites', None) or [])[:40],
         }
@@ -2250,6 +2251,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'site_route': _site_route_evidence(engine),
                            **plan_evidence(agent_recorder),
                            'site_art': _site_art_evidence(engine),
+                           **_selftest_pictures_evidence(request),
                            'request_cut': _request_cut_evidence(prompt),
                            'model_budget_binding': model_budget_binding, **memory_evidence, **_asked_again_evidence(attempt_pool, build_id)},
             actual_provider_cost_usd=actual_cost,
@@ -2336,6 +2338,37 @@ def _review_is_nightly(request) -> bool:
         return True
 
 
+# Review of the free nightly run (2026-12-26): the $2 quote of a self-test build prices model calls and the capability planner's pictures, and
+# nothing of site or game art, which keep caps of their own (site_art.MAX_BUILD_USD 3.00, game_studio_art.MAX_BUILD_USD 1.50). So a self-test
+# build asks for none, the way it asks for no video (`_review_is_nightly`: a missing or unreadable quote counts as one). No other build changes.
+SELFTEST_NO_PICTURES = ('nightly self-test build (or a quote that cannot be read): its quote does not price site or game art, so none was '
+                        'asked and the build went on without it')
+
+
+def _selftest_pictures_evidence(request) -> dict:
+    """{'pictures_skipped': why} for a self-test build whose site or game would otherwise have had art; {} for every other build."""
+    try:
+        if not _review_is_nightly(request):
+            return {}
+        account = (request or {}).get('user_id')
+        from .game_kit.builder import art_mode, is_game_build
+        if is_game_build(request):
+            from . import game_studio_art
+            from .game_free.flag import free_enabled
+            from .pricing import owner_account
+            if free_enabled(account):
+                wanted = game_studio_art.art_enabled(account)
+            else:
+                wanted = art_mode() == 'provider' or (art_mode() == 'owner' and owner_account(account))
+        else:
+            from . import site_art
+            wanted = site_art.site_art_enabled(account) and site_art.is_site(request.get('prompt') or '')
+    except Exception:  # noqa: BLE001 -- evidence never fails a build; a flag that cannot be read raises where the art is decided
+        logging.getLogger(__name__).warning('self-test picture evidence failed', exc_info=True)
+        return {}
+    return {'pictures_skipped': SELFTEST_NO_PICTURES} if wanted else {}
+
+
 def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: str | None = None):
     """The builder of the build's output profile (omni_prod/output_profile). A game (`canvas_game_v1`, S12.1) is built by the
     same AutonomousProductEngine with the game agents (omni_prod/game_kit/builder.py); every other build keeps `engine`
@@ -2369,7 +2402,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
         with_video = with_video and not _review_is_nightly(request)
         if with_video and not GA.art_enabled(request.get('user_id')):
             raise RuntimeError('OMNI_GAME_VIDEO=owner needs OMNI_GAME_FREE_ART=owner: a clip starts from a drawn picture')
-        if GA.art_enabled(request.get('user_id')):
+        if GA.art_enabled(request.get('user_id')) and not _review_is_nightly(request):   # no art for the self-test: see SELFTEST_NO_PICTURES
             # ALL of the generated-art wiring is here, behind OMNI_GAME_FREE_ART=owner and the owner's account: with the flag off the free builder gets no photos and no
             # plan, the request reaches it unchanged and the website's main-image step runs as before (tests/test_game_free_art.py::TestFlagOffIsMain).
             from . import investor_app
@@ -2424,7 +2457,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None
-    mode = art_mode()
+    mode = 'procedural' if _review_is_nightly(request) else art_mode()   # no provider art for the self-test (SELFTEST_NO_PICTURES)
     from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
     if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
@@ -2661,6 +2694,8 @@ class BuildGates:
         if not _site_build:                                  # it decides itself: the owner, the flag on; an unreadable flag is reported, not raised (review of #856)
             site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id: nothing is asked, and the evidence says why
         _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
+        if _review_is_nightly(request):
+            _site_build = None            # no site pictures for the self-test (SELFTEST_NO_PICTURES)
         if _site_build and site_art.site_art_enabled(request.get('user_id')):
             from .image_prompt import gateway_translator as _site_translator
             from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider, continued_journal

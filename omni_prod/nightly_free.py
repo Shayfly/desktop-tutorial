@@ -40,6 +40,7 @@ ALLOWED = (
 CREATED = 'NIGHTLY_PROJECT '
 REMOVED = 'NIGHTLY_REMOVED '
 NOT_REMOVED = 'NIGHTLY_NOT_REMOVED '
+KEPT = 'NIGHTLY_KEPT '
 _PROJECT_ID = re.compile(r'[A-Za-z0-9_-]{4,80}')
 
 
@@ -78,25 +79,55 @@ def _ids(text: str, prefix: str) -> list[str]:
     return found
 
 
-def to_remove(outputs: list[str], builds: list[dict]) -> tuple[list[str], list[str]]:
-    """(remove, keep) out of the projects THIS run's containers printed. Kept: a project that was really built in a
-    pressed run (a `ready` result), because the owner wants to see it."""
+KEPT_WHY = {
+    'ready': 'נבנה בהצלחה',
+    'over_cap': 'הבנייה עברה את תקרת העלות',
+    'queued': 'הבנייה עדיין בתור',
+    'running': 'הבנייה עדיין רצה',
+    'cancelled': 'הבנייה בוטלה',
+}
+
+
+def to_remove(outputs: list[str], builds: list[dict]) -> tuple[list[str], dict[str, str]]:
+    """(remove, {kept id: why}) out of the projects THIS run's containers printed. Kept here by the recorded result: a
+    project that was really built (`ready`, the owner wants to see it) and one whose build passed the per-build cap.
+    What is left is only a candidate: `remove_projects` asks the server for the build's state before each DELETE."""
     created: list[str] = []
     for text in outputs:
         created += [i for i in _ids(text, CREATED) if i not in created]
-    built = {b.get('project_id') for b in builds if b.get('status') == 'ready'}
-    return [i for i in created if i not in built], [i for i in created if i in built]
+    keep = {b.get('project_id'): 'ready' for b in builds if b.get('status') == 'ready'}
+    keep.update({b.get('project_id'): 'over_cap' for b in builds if b.get('error_code') == 'per_build_cap_exceeded'})
+    return [i for i in created if i not in keep], {i: keep[i] for i in created if i in keep}
+
+
+def _keeps_it(project_id: str, token: str, api) -> str | None:
+    """None when the project may be removed: it has no build, or its latest build FAILED (the one final state with
+    nothing to see and nothing still running). Else the build's state. A state that cannot be read raises."""
+    status, body = api('GET', f'/api/v28/projects/{project_id}/builds/latest', None, token)
+    if status != 200 or not isinstance(body, dict) or 'build' not in body:
+        raise LookupError(f'the build state could not be read (HTTP {status})')
+    if body['build'] is None:
+        return None
+    state = str(body['build'].get('status') or 'unknown').lower()
+    return None if state == 'failed' else state
 
 
 def remove_projects(ids: list[str], token: str, api, say) -> int:
-    """DELETE each project by its id. One line per id, printed as it happens; 1 when any was not removed."""
+    """DELETE each project by its id, unless its build keeps it. One line per id, printed as it happens; 1 when any was
+    neither removed nor kept for a named reason."""
     failed = 0
     for project_id in ids:
         try:
             if not _PROJECT_ID.fullmatch(project_id):
                 raise ValueError('not a project id')
+            kept = _keeps_it(project_id, token, api)
+            if kept is not None:
+                say(f'{KEPT}{project_id} {kept}')
+                continue
             status, _ = api('DELETE', f'/api/v28/projects/{project_id}', None, token)
             why = None if status in (200, 202) else f'HTTP {status}'
+        except LookupError as exc:
+            why = str(exc)
         except Exception as exc:
             why = type(exc).__name__
         failed += why is not None
@@ -104,16 +135,22 @@ def remove_projects(ids: list[str], token: str, api, say) -> int:
     return 1 if failed else 0
 
 
-def removal_outcome(requested: list[str], text: str) -> tuple[list[str], dict[str, str]]:
-    """(removed, {id: why not}). An id with no line at all was not removed: a container that died proves nothing."""
-    done = set(_ids(text, REMOVED))
-    why = {}
+def _reasons(text: str, prefix: str) -> dict[str, str]:
+    out = {}
     for line in (text or '').splitlines():
-        if line.startswith(NOT_REMOVED):
-            parts = line[len(NOT_REMOVED):].split(' ', 1)
-            why[parts[0]] = parts[1] if len(parts) > 1 else 'unknown'
+        if line.startswith(prefix):
+            parts = line[len(prefix):].strip().split(' ', 1)
+            out[parts[0]] = parts[1] if len(parts) > 1 else 'unknown'
+    return out
+
+
+def removal_outcome(requested: list[str], text: str) -> tuple[list[str], dict[str, str], dict[str, str]]:
+    """(removed, {id: why not}, {id: the build state that keeps it}). An id with no line at all was not removed: a
+    container that died proves nothing."""
+    done, why, kept = set(_ids(text, REMOVED)), _reasons(text, NOT_REMOVED), _reasons(text, KEPT)
     return ([i for i in requested if i in done],
-            {i: why.get(i, 'the removal did not report on it') for i in requested if i not in done})
+            {i: why.get(i, 'the removal did not report on it') for i in requested if i not in done and i not in kept},
+            {i: kept[i] for i in requested if i in kept})
 
 
 # ---- the walk -----------------------------------------------------------------------------------------------------
