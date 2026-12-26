@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "456c0078cb41136219c2a7ec4652fee3cdb58653478ebcbd24c6ff2b9eab9a6a",
+ "reason": "one comment line of the game video block said site builds ask no clip; with OMNI_SITE_VIDEO (#911) the owner's site builds do, so the line is rewritten in place to say where the provider is read (tests/test_game_worker_host.py)",
+ "pr": "site-google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}

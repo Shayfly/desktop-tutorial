@@ -64,7 +64,28 @@ def label_of(host: str, domain: str) -> str | None:
     return label if names.allowed(label) else None
 
 
-def serve(store, objects, host: str, path: str, domain: str, *, method: str = 'GET') -> tuple[int, dict, bytes]:
+_RANGE = re.compile(r'bytes=(\d{0,18})-(\d{0,18})')
+
+
+def _byte_range(header, size: int):
+    """None: send the whole file (no Range header, or one that is not a single `bytes=a-b` / `bytes=a-` / `bytes=-n` range, which RFC 9110 lets a server ignore).
+    (start, end) inclusive: a 206. 'unsatisfiable': a 416. A phone asks a video for a range (iOS Safari plays nothing else) and expects a 206 with Content-Range."""
+    m = _RANGE.fullmatch((header or '').strip())
+    if not m or not (m.group(1) or m.group(2)):
+        return None
+    first, last = m.groups()
+    if first:
+        start, end = int(first), (int(last) if last else size - 1)
+        if start >= size or start > end:
+            return 'unsatisfiable'
+        return start, min(end, size - 1)
+    n = int(last)
+    if n == 0 or size == 0:
+        return 'unsatisfiable'
+    return max(0, size - n), size - 1
+
+
+def serve(store, objects, host: str, path: str, domain: str, *, method: str = 'GET', range_header: str | None = None) -> tuple[int, dict, bytes]:
     label = label_of(host, domain)
     if label is None:
         return _page(404, 'visitor_unknown')
@@ -110,5 +131,12 @@ def serve(store, objects, host: str, path: str, domain: str, *, method: str = 'G
         log.error('the object store failed (%s)', type(exc).__name__, exc_info=True)
         return _page(502, 'visitor_broken')
     headers = {**_BASE, 'Content-Type': entry['content_type'], 'Cache-Control': CACHE, 'ETag': f'"{entry["sha256"]}"',
-               'Content-Length': str(len(data)), 'Content-Security-Policy': PAGE_CSP}
+               'Content-Length': str(len(data)), 'Content-Security-Policy': PAGE_CSP, 'Accept-Ranges': 'bytes'}
+    wanted_range = _byte_range(range_header, len(data))
+    if wanted_range == 'unsatisfiable':
+        return 416, {**headers, 'Content-Range': f'bytes */{len(data)}', 'Content-Length': '0'}, b''
+    if wanted_range is not None:
+        start, end = wanted_range
+        part = data[start:end + 1]
+        return 206, {**headers, 'Content-Range': f'bytes {start}-{end}/{len(data)}', 'Content-Length': str(len(part))}, (b'' if method == 'HEAD' else part)
     return 200, headers, (b'' if method == 'HEAD' else data)

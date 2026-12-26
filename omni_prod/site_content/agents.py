@@ -831,6 +831,8 @@ class ContentSiteGenerator:
         core = self.core
         images = list(getattr(core, 'uploaded_images', None) or ()) + list(getattr(core, 'generated_images', None) or ())
         sheet = Fx.fact_sheet(route.prompt, asset_plan=getattr(core, 'asset_plan', None), images=images)
+        sheet.video_portrait = getattr(core, 'site_video_content_portrait', None)
+        sheet.video = getattr(core, 'site_video_content', None)        # OMNI_SITE_VIDEO=owner: the clip site_video made (None for every other build)
         if sheet.problems:
             raise SiteRenderDefect(f'the fact sheet cannot be rendered on this route: {sheet.problems}')
         if sheet.canon_hash != route.canon_hash:

@@ -89,7 +89,7 @@ def sites(path: str, request: Request) -> Response:
         return _refuse(503, 'sites are misconfigured: ' + str(exc))
     try:
         status, headers, body = sv.serve(store, objects, request.headers.get('host', ''), '/' + path, domain,
-                                         method=request.method)
+                                         method=request.method, range_header=request.headers.get('range'))
     except SiteStoreMissing as exc:
         return _refuse(503, 'sites are not installed on this database: ' + str(exc))
     return Response(content=body, status_code=status, headers=headers)

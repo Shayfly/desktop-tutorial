@@ -1337,7 +1337,7 @@ class ItemArt:
                                'build_upper_bound_usd': ((str(spend_now) if spend_now else '0') if known else 'unknown')}
 
 def install(engine, *, request: dict, prompt: str, build_id: str, translate, provider_factory, planner_spend, env=None, store=None,
-            clock=time.monotonic, classify=None) -> str:
+            clock=time.monotonic, classify=None, video_open=None, no_video=None) -> str:
     """The worker's one call, before the asset plan (a4.install) so a generated hero is placed like any other. Returns the build prompt (with the
     hero's line when a hero was made). For any account but the owner's, or with the flag off, nothing happens and no provider is built."""
     if not site_art_enabled(request.get('user_id'), env):
@@ -1357,6 +1357,12 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         return prompt
     if getattr(core, 'only_delivering', None) is True:
         needs.no_new = 'the pictures of this build are decided (it is only being delivered, or it continues a saved build): no picture is asked for'
+    video_wanted = False
+    if video_open is not None:
+        # OMNI_SITE_VIDEO=owner (site_video.py): read BEFORE the first picture is asked, so that a value the code does not know stops the build here and not after
+        # the pictures were paid for. Owner's account only; any other account, or the flag off: no clip and no provider.
+        from . import site_video
+        video_wanted = site_video.site_video_enabled(request.get('user_id'), env)
     provider, unavailable = None, None
     if any((needs.hero, needs.symbol, needs.share, needs.story, needs.items)):
         try:
@@ -1368,6 +1374,15 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
             _LOG.warning('SITE_ART_FALLBACK build=%s %s', build_id, unavailable)
     made = generate(provider, build_id=build_id, prompt=prompt, needs=needs, translate=translate, planner_spend=planner_spend, store=store,
                     project_id=request.get('public_project_id'), clock=clock, unavailable=unavailable, classify=classify)
+    if video_wanted and made['hero'] is not None:
+        # the hero picture, brought to life by Google, counted inside this build's one cap. Never raises: a clip that could not be made leaves the picture and
+        # is said in core.site_video. `stop` is the picture step's own (an unknown outcome, the step's budget): after it no clip is asked either.
+        from . import site_video
+        planner, second = made['report'].get('planner') or {}, made.get('second') or {}
+        made['files'].update(site_video.install(core, hero=made['hero'], spend=second.get('spend'), stop=second.get('stop'), studio_factory=video_open,
+                                                build_id=build_id, planner_usd=(planner.get('usd') if planner.get('read', True) is not False else None), env=env,
+                                                no_clip=no_video))
+        made['report']['video'] = core.site_video
     core.site_art = made['report']
     if made['files']:
         core.repository_transform = SiteArtTransform(getattr(core, 'repository_transform', None), made['files'],

@@ -178,7 +178,7 @@ grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # (omni_prod/game_video, game_motion) for HIS account only (OMNI_GAME_VIDEO=owner: pricing.owner_account, never a list; the code default is off and an unknown value
 # raises). PAID: one clip per motion and per moving background, under the one cap of the build's pictures and video (game_video.MAX_BUILD_USD, 20 USD), checked before
 # every submit. It needs the generated art above (OMNI_GAME_FREE_ART=owner: with the art `off` and this on, the owner's game build stops and says so), the GEMINI_API_KEY
-# of the image block below and the provider chosen here (OMNI_MEDIA_PROVIDER_VIDEO, read by game_video.open_studio alone; site builds ask no clip). A value from
+# of the image block below and the provider chosen here (OMNI_MEDIA_PROVIDER_VIDEO, read by game_video.open_studio, which the owner's site clips use too: OMNI_SITE_VIDEO below). A value from
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
 grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=google_video" >> .env
@@ -198,6 +198,14 @@ grep -q '^OMNI_SITE_ART=.' .env || echo "OMNI_SITE_ART=owner" >> .env
 # numbers count up, a slow zoom on the hero picture) is on for HIS account only (OMNI_SITE_MOTION=owner: pricing.owner_account, never a list; the code default is
 # off and an unknown value raises). No model call and no picture. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_SITE_MOTION=.' .env || echo "OMNI_SITE_MOTION=owner" >> .env
+# The owner 2026-12-23 (a live Google background video in the hero of a site, omni_prod/site_video, WAREHOUSE 137/153; "מקדימים את #911", relayed by the coordinator):
+# on for HIS account only (OMNI_SITE_VIDEO=owner: pricing.owner_account, never a list; the code default is off and an unknown value raises). Two clips of 8 seconds at
+# 720p (16:9 and 9:16) inside the build's one USD 3 cap shared with the pictures; the nightly self-test buys none. The provider is the one OMNI_MEDIA_PROVIDER_VIDEO chose above for the game's video (game_video.open_studio reads it for a site too).
+# This file does NOT declare OMNI_GOOGLE_VIDEO_COMMERCIAL_USE (the operator's own legal declaration that the output may be sold; the owner makes it). Nothing on the request
+# path reads that variable, so the clips ARE bought without it (the coordinator's review of #911, B1: the owner approved the video knowing the terms were not read);
+# every build's evidence records `commercial use: not declared` (core.site_video['commercial_use']). A value from WORKER_ENV or a
+# secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_VIDEO=.' .env || echo "OMNI_SITE_VIDEO=owner" >> .env
 # The owner 2026-12-19 ("no manual steps"): the reading of a picture he uploads (omni_prod/image_reading, P1+P2 #803) is on for HIS account only
 # (OMNI_IMAGE_READING=on: the code checks pricing.owner_account too; the code default is off and an unknown value raises). A value from
 # WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off. It also needs the reservation service and the cap of

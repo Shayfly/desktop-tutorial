@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "fc04f02621cf329e974ee4c79c215d8a547cf30beea008835dc6f72acf9e9880",
+ "reason": "the video markup and the page script take the phone variant (SCRIPT_PHONES) and the 9:16 source; each rewritten line is rewritten in place with the old behaviour kept for a video without the phone mark (tests/test_site_video.py, tests/test_hero_video.py)",
+ "pr": "site-google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}

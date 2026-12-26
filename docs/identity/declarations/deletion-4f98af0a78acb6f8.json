@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/sites_app.py",
+ "deleted_sha256": "69fdb32cc88ad6746284f44a78f3f84c2c4537d1223fc4421508ef234c3f0527",
+ "reason": "the one call of serve() now also passes the Range header of the request (S4 of the review of #911); the line is rewritten in place (tests/test_site_video_range.py, SV59)",
+ "pr": "site-google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}

@@ -2666,6 +2666,10 @@ class BuildGates:
                 store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
                 # what the planner's own pictures of this build already cost counts in the build cap; read only, after the owner check above
                 planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),     # its own rows: they hold the ones it took over
+                # OMNI_SITE_VIDEO=owner (site_video.py; the owner 2026-12-22): a live clip of the hero picture, inside the same cap. Built only when site_art.install
+                # decides the flag and the account allow it, so no provider exists for any other build.
+                video_open=lambda planner_usd: _site_video_studio(_site_build, planner_usd, workspace, _site_app),
+                no_video=_site_no_video(request),            # the nightly self-test buys no video (an unreadable quote counts as the self-test)
                 classify=site_art.gateway_classifier(gateway))    # the business type when the catalogue names none (validated, bounded)
         # A4 (the owner 2026-11-16, stage D): one asset plan -- every image, uploaded or generated, has one place
         from .a4 import install as install_asset_plan
@@ -2694,6 +2698,20 @@ class BuildGates:
 
 
 install_build_gates = BuildGates.install
+
+
+def _site_no_video(request):
+    """A reason when this build may buy no video clip, else None: the nightly self-test (its own money cap measures the customer path), or a build whose quote
+    cannot be read (fail closed, as the picture review does: _review_is_nightly)."""
+    return 'the nightly self-test, or a build whose admission quote cannot be read, buys no video' if _review_is_nightly(request) else None
+
+
+def _site_video_studio(build_id, planner_usd, workspace, app):
+    """The video studio of one site build (site_video.py): Google's video provider on the build's one cap of pictures and clips together."""
+    from . import game_video as GV, site_video as SV
+    from .providers.image_provider import PostgresSubmissionJournal
+    journal = SV.journal_for(PostgresSubmissionJournal(getattr(app, '_v28_pool', None)), build_id=build_id, env=os.environ, planner_usd=planner_usd)
+    return GV.open_studio(build_id, env=os.environ, journal=journal, artifact_store=getattr(workspace, 'storage', None))
 
 
 def _site_planner_spend(app, build_id, *, repository=None):

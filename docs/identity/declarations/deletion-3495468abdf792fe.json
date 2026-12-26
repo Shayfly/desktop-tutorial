@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/fixtures/site_crew_flag_off_main_c188539b.json",
+ "deleted_sha256": "aebe4e76952fd472050971daeee972312be852cce155780c2d396cdf0321664f",
+ "reason": "the golden of the flag-off site build holds the sha256 of every generated file; the site's own generated server (render.APP_PY) now answers a byte range (S4 of the review of #911), so the hash of app.py, and only that file (checked: the other files of both prompts are byte-identical to the golden), changes in the two prompts; the two hash lines are rewritten in place (tests/test_site_crew_route.py passes, test_site_crew_design and the negative controls apply)",
+ "pr": "site-google-video-1",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "pending: the coordinator signs after a separate reviewer; the author wrote no reviewer name"
+}
