@@ -237,7 +237,7 @@ class TurningThePhone(unittest.TestCase):
     def test_a_rival_put_on_the_line_in_every_update_stands_on_it_across_a_turn(self):
         """An actor keeps the y it was last given (the kit's fighters and Studio.foes, where it exists, only walk him along it), so the game gives him the line in every update."""
         code = game().replace("move: 'lr'", "move: 'dpad'").replace("c.fillStyle = '#fc4';", "Studio.art.backdrop(c, g, g.stage(0)); c.fillStyle = '#fc4';")
-        code = code.replace("g.track(g.state.f); }", "g.state.hero = Studio.actor(g, 'hero', { x: 300, y: 300, tall: 150 }); g.state.foe = Studio.actor(g, 'foe', { x: 600, y: 300, face: -1, tall: 150 }); "
+        code = code.replace("g.track(g.state.f); }", "g.state.hero = Studio.actor(g, 'hero', { x: 300, y: 300 }); g.state.foe = Studio.actor(g, 'foe', { x: 600, y: 300, face: -1 }); "
                             "g.state.gang = Studio.foes ? Studio.foes(g, {}) : null; g.track(g.state.f); }")
         code = code.replace("update: function (g) { ", "update: function (g, dt) { const S = g.state; if (g.stage(0)) S.hero.y = S.foe.y = g.groundY(0, 0, 300); if (S.gang) S.gang.step(dt, [S.foe], S.hero); S.hero.update(dt); S.foe.update(dt); ")
         read = "() => { const g = window.__probeG; return { hero: g.state.hero.y, foe: g.state.foe.y, far: g.groundY(0, 0, 7) }; }"
