@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/fast_suite.json",
+ "deleted_sha256": "31b2615176181e834492315b9bb605f2c6261e9fcb0df016ddc9740df6da9827",
+ "reason": "one number: the control NC3 quotes the line with the new count (992 instead of 891); what it breaks and what must catch it are unchanged",
+ "pr": "bundle-2026-12-26-next",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "NOT SIGNED. The date is the day the record was prepared; it waits for the owner's signature."
+}

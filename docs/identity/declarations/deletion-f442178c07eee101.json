@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/fast_suite.txt",
+ "deleted_sha256": "87aa9a0bc45e855a153258c32bfebb5f14d5fde699b54ce7b0eed19a95aac1ec",
+ "reason": "one number in a comment: the quick list was measured again at 992 test files (891 before); the list of files is unchanged",
+ "pr": "bundle-2026-12-26-next",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "NOT SIGNED. The date is the day the record was prepared; it waits for the owner's signature."
+}
