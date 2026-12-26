@@ -1,0 +1,171 @@
+{
+ "pr": "browser-controls-split",
+ "sha256": [
+  ".github/workflows/browser-python.yml",
+  "scripts/nc_browser_costs_2vcpu.json",
+  "tests/test_browser_cost_table.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the second game-kit job runs the first half again: one half runs twice and one never",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SHARD: \"2/2\"\n        run: python scripts/run_negative_controls.py game_kit",
+     "new": "          NC_SHARD: \"1/2\"\n        run: python scripts/run_negative_controls.py game_kit"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the second visual-motion job runs the first half again",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SHARD: \"2/2\"\n        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion",
+     "new": "          NC_SHARD: \"1/2\"\n        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "game-kit runs all its controls again beside the half of game-kit-controls: every control of the other half runs twice and the step is back near its limit",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SHARD: \"1/2\"          # the other half: the job game-kit-controls\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the cost table no longer lists visual_motion: it is not cut, one job holds all six controls and the other none",
+   "mutations": [
+    {
+     "file": "scripts/nc_browser_costs_2vcpu.json",
+     "old": "  \"game_kit_solver.json\": 49,\n  \"visual_motion.json\": 606\n",
+     "new": "  \"game_kit_solver.json\": 49\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the job visual-motion-controls runs another spec: half of the motion controls run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "          NC_SHARD: \"2/2\"\n        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion",
+     "new": "          NC_SHARD: \"2/2\"\n        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_none"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the job game-kit-controls is switched off: half of the game controls run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-kit-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    if: false\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the job visual-motion-controls may fail without failing the workflow",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  visual-motion-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  visual-motion-controls:\n    runs-on: ubuntu-latest\n    continue-on-error: true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the job game-kit-controls sets NC_SCOPE for itself: its half is cut from another list and controls fall between the halves",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-kit-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    env: {NC_SCOPE: declared}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "visual_motion grew since it was measured and the table was not: the halves are planned too short",
+   "mutations": [
+    {
+     "file": "scripts/nc_browser_costs_2vcpu.json",
+     "old": "\"visual_motion.json\": 6\n",
+     "new": "\"visual_motion.json\": 5\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  }
+ ]
+}

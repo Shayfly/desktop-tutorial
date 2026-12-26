@@ -21,7 +21,7 @@ Repair has priority: the builder runs only when no failed build needs a repair, 
 agents draw on the one $100 cap, and a run is reserved in the ledger before any agent starts. A build or task with any ledger line
 is not taken again, unless every attempt stopped before the model at $0 (` model=none`), up to `FREE_RETRIES` in all. A build named by hand (workflow input) is repaired or refused; it never turns into a builder task.
 
-- Workflow: `.github/workflows/auto-repair.yml` (name `claude-agents`). It runs hourly at :17, or by hand from
+- Workflow: `.github/workflows/auto-repair.yml` (name `claude-agents`). It runs every 3 hours at :17, or by hand from
   Actions -> claude-agents -> Run workflow, with an optional build id.
 - Code: `scripts/auto_repair.py`. Tests: `tests/test_auto_repair.py`. Controls: `tests/negative_controls/auto_repair.json`.
 

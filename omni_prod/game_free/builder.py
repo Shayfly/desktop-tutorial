@@ -31,9 +31,10 @@ from .. import game_studio_art as GA
 from .. import game_motion as GM
 from .. import game_moves as MV
 from .. import game_roster as R
-from ..game_lines import VIDEO_LIVE, customer_lines, outcome_sentence, video_live_line, video_outcome
+from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
+from . import kept_answer
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, SYSTEM
 
@@ -102,6 +103,7 @@ class FreeState(GameState):
         self.dropped = []                    # roles the planner cut (game_studio_art.prioritise) from the model's latest answer: [{'role', 'kind', 'reason'}]
         self.fight_said = False              # a refused answer of the model said that this is a fighting game with a roster (_read_fight)
         self.fight_denied = False            # the last answer was refused and said that this is NOT a fighting game with a roster (_read_fight)
+        self.video_off_by_version = False    # this account buys videos, and the version being continued was made without any: none is added (restore_state)
         self.characters = {}         # which sprites are people and their own moves (game_moves.parse_characters), from the model's accepted answers
         self.backgrounds_asked = []          # state.backgrounds as the last video step had it: what the game was to have moving (game_lines.videos)
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
@@ -179,6 +181,8 @@ def _known(state: FreeState):
 
 def _fitted(data, state: FreeState):
     """The answer with its faults of form repaired (game_studio_art.fit_answer), before anything reads it."""
+    if isinstance(data, dict):          # half a character in a title or a picture's words breaks the build after its pictures were paid for; in the code the checker names it
+        data = {k: v if k == 'code' else _encodable(v) for k, v in data.items()}
     return GA.fit_answer(data, art=state.art_plan is not None, heroes=_known_heroes(state), known=_known(state) or set(), photo_hero=bool(state.art and state.art.hero))
 
 
@@ -244,6 +248,11 @@ def _take_sprites(state: FreeState, data) -> None:
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
+def _encodable(value):
+    """The same JSON value with '?' for half a character (a lone surrogate): what the model reads back and what a refused game is stored as must be text that can be sent."""
+    return json.loads(json.dumps(value, ensure_ascii=False).encode('utf-8', 'replace').decode('utf-8'))
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
@@ -262,6 +271,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
+        fix = _encodable(fix)
         data = _fitted(gateway.complete_json(system=SYSTEM, user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
@@ -271,6 +281,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         except InvalidFreeGame as second:
             _refused_fight(state, data)
             message = f'the model returned game code the checker refused twice: {second} (first: {first})'
+            data = _encodable(data)
             lenient = _lenient(data, state)
             if state.rejected_rounds <= 0:
                 raise ValueError(message) from second
@@ -620,10 +631,12 @@ def restore_state(state: FreeState, repository: dict) -> None:
     state.characters = dict((report or {}).get('characters') or {})
     state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None          # the quote is only in the evidence of the first build
     state.backgrounds_asked = list(state.backgrounds)
+    state.video_off_by_version = art is None and getattr(state.art_plan, 'video', None) is not None
     if art is None:
         state.art_plan = None
     elif getattr(state.art_plan, 'video', None) is not None and 'video' not in report:
         state.art_plan = replace(state.art_plan, video=None)
+        state.video_off_by_version = True
     if refused:
         state.rejections, state.rejection = 1, check_code(code, limits_for(state.owner)[0]) or ['the answer that carried this code was not in the required shape']
 
@@ -723,14 +736,22 @@ class FreeGenerator:
     def __init__(self, gateway, state: FreeState):
         self.gateway, self.state = gateway, state
 
+    def continue_with(self, written: dict) -> bool:
+        return kept_answer.continue_with(self, written)
+
+    def build_failed(self, exc: Exception) -> None:
+        kept_answer.count_error(self, exc)
+
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
         _ensure_art(self.state)
         _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
+        kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
+        kept_answer.count_failures(self, spec)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
@@ -793,11 +814,14 @@ class FreeRepairer:
         return _patch(self.state, got)
 
 
+NO_VIDEO_VERSION = 'this version was made without video and continuing it adds none: nothing in it moves by video'
+
+
 def _art_warning(state) -> str:
     """One sentence for the build's evidence when generated art was asked for and some of it is missing, or the photo was not used; '' otherwise."""
     art = getattr(state, 'art', None)
     if art is None:
-        return ''
+        return 'VIDEO WARNING: ' + NO_VIDEO_VERSION + '.' if getattr(state, 'video_off_by_version', False) else ''
     rep = art.report or {}
     parts = [f"{f.get('role')}: {str(f.get('reason'))[:120]}" for f in rep.get('failed', [])]
     photo = rep.get('photo') or {}
@@ -817,6 +841,12 @@ def _art_warning(state) -> str:
     if video.get('genre') == 'fight' and not video.get('blocked') and R.sentence(art):
         notes.append(R.sentence(art))
     notes += MV.gaps(art, getattr(state, 'code', '') or '')[:12]
+    if stills := unanimated(art):
+        notes.append('no video was asked for any character: none is of a kind that gets one (' + ', '.join(stills[:12]) + ')')
+    elif lost := no_kind(art):
+        notes += [f'{role} has a picture and no kind: no video was asked for it' for role in lost[:12]]
+    if getattr(state, 'video_off_by_version', False):
+        notes.append(NO_VIDEO_VERSION)
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
     return text
@@ -894,7 +924,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             # every role, where its picture came from and why it fell back, in the build's evidence (the behaviour row): the same rows as .omni/art.json
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
-        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, backgrounds=self.state.backgrounds_asked) if art is not None else []
+        lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None or getattr(getattr(self, 'state', None), 'video_off_by_version', False) else []
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence
@@ -1103,6 +1133,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
+    kept_answer.install(engine)
     if executor.review_gateway is not None:
         from .flag import playtest_returns_enabled, playtest_returns_mode
         if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for

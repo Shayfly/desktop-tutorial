@@ -8,8 +8,10 @@ runs `python -m pytest -q` with no paths, so it collects every tests/**/test_*.p
 Browser rule (2026-12-22, #909 review): v24-ci skips every browser test (no Chromium there), so the rule above cannot
 see a browser test file or a negative-control spec with a `browser` control that no browser job runs -- the poses tests
 and PB1-PB4 ran nowhere for weeks. A test file that is named *_browser.py or mentions
-sync_playwright must be named as tests/<file> in some .github/workflows/*.yml; a spec with a control whose envs holds
-`browser` must be selected by an argument of scripts/run_negative_controls.py in some workflow (the runner reads each argument as a file-name prefix). A known gap goes into
+sync_playwright must be named as tests/<file> in a pytest command of a step of some .github/workflows/*.yml; a spec with a
+control whose envs holds `browser` must be selected by an argument of scripts/run_negative_controls.py in a step whose
+NC_ENV is browser (the runner reads each argument as a file-name prefix). The workflows are read as parsed YAML: an
+`echo`, a comment, an `if: false` step or an NC_ENV=pg step is no run (2026-12-23). A known gap goes into
 tests/browser_not_yet_run.txt with the reason, in the format of tests/pg_not_yet_run.txt.
 
   python scripts/ci_test_coverage.py        # exit 1 and one ::error per uncovered file
@@ -65,9 +67,14 @@ def not_yet(text: str, name: str = NOT_YET.name) -> dict[str, str]:
     return out
 
 
+# a test file needs a browser when it imports playwright (`import playwright`, `from playwright...`), uses sync_playwright, or
+# looks for a browser the way the repository's browser tests do (HAVE_BROWSER, OMNI_CHROMIUM, CHROMIUM_PATH, /opt/pw-browsers)
+BROWSER_MARK = re.compile(r'^\s*(?:from|import)\s+playwright\b|sync_playwright|\bHAVE_BROWSER\b|OMNI_CHROMIUM|CHROMIUM_PATH|/opt/pw-browsers', re.M)
+
+
 def needs_browser(path: Path) -> bool:
     text = path.read_text(encoding='utf-8', errors='replace')
-    return path.name.endswith('_browser.py') or 'sync_playwright' in text
+    return path.name.endswith('_browser.py') or BROWSER_MARK.search(text) is not None
 
 
 def spec_needs_browser(path: Path) -> bool:
@@ -81,27 +88,101 @@ def spec_needs_browser(path: Path) -> bool:
     return any(isinstance(c, dict) and 'browser' in (c.get('envs') or []) for c in controls)
 
 
-def runner_prefixes(text: str) -> set[str]:
-    """The spec prefixes the workflows hand to scripts/run_negative_controls.py. The runner takes every argument as a
-    file-name PREFIX (select_specs: `p.name.startswith(prefix)`), so `click_flow` runs click_flow_port_squatter.json too
-    (#909 review, 2026-12-23: the first version matched whole words and listed three running specs as gaps)."""
-    out = set()
-    for m in re.finditer(r'run_negative_controls\.py([^\n;|&#]*)', text):
-        out.update(t for t in m.group(1).split() if re.fullmatch(r'[\w.-]+', t))
+def _segments(run: str):
+    """The commands of a step's `run` text: backslash continuations joined, comments cut, split at ; && || and |.
+    Each yields (inline_env, words) -- `NC_SCOPE=declared python scripts/x.py a b` gives ({'NC_SCOPE': 'declared'},
+    ['python', 'scripts/x.py', 'a', 'b'])."""
+    text = re.sub(r'\\\n\s*', ' ', run)
+    for line in text.splitlines():
+        line = re.sub(r'(^|\s)#.*$', '', line)
+        for seg in re.split(r'\s*(?:;|&&|\|\||\|)\s*', line):
+            words = seg.split()
+            env = {}
+            while words and re.fullmatch(r'[A-Za-z_]\w*=\S*', words[0]):
+                k, _, v = words.pop(0).partition('=')
+                env[k] = v.strip('"\'')
+            if words:
+                yield env, words
+
+
+def _is_off(node: dict) -> bool:
+    """A job or step with `if: false` (also `${{ false }}`) never runs."""
+    return str(node.get('if', '')).strip().lower() in ('false', '${{ false }}', '${{false}}')
+
+
+_KEYWORDS = ('if', 'then', 'else', 'elif', 'do', 'while', 'until', '!', '{', '(')
+_PYTEST_SKIP_VALUE = ('--ignore', '--ignore-glob', '--deselect', '-p', '-c', '--rootdir', '--junitxml', '-k', '-m', '--durations')
+
+
+def _job_has_chromium(job: dict) -> bool:
+    """A job that installs no Chromium (`playwright install`) runs no browser test: they skip there."""
+    return any(isinstance(st, dict) and isinstance(st.get('run'), str) and 'playwright install' in st['run']
+               for st in job.get('steps') or [])
+
+
+def _pytest_files(words: list[str]) -> set[str]:
+    """tests/<file>.py named in a pytest command; the value of --ignore / --deselect is not a run, and `file.py::Test`
+    runs that file's test (the part after :: is cut)."""
+    out, skip_next = set(), False
+    for w in words:
+        if skip_next:
+            skip_next = False
+            continue
+        if w in _PYTEST_SKIP_VALUE:
+            skip_next = True
+            continue
+        m = re.fullmatch(r'(tests/[\w/]+\.py)(?:::\S+)?', w)
+        if m:
+            out.add(m.group(1))
     return out
 
 
-def spec_named(spec_file: str, text: str) -> bool:
-    """True when some argument given to run_negative_controls.py is a prefix of the spec's file name (<spec>.json)."""
-    return any(spec_file.startswith(prefix) for prefix in runner_prefixes(text))
+def browser_runs(root: Path = ROOT) -> tuple[set[str], set[str]]:
+    """What the workflows really run, read from the parsed YAML (#909 follow-up, 2026-12-23: text search counted an echo
+    or an NC_ENV=pg step as a run): the set of tests/<file>.py named in a `pytest` command, and the set of spec prefixes
+    handed to scripts/run_negative_controls.py by a step whose NC_ENV is browser (step env, job env, workflow env or
+    inline), both only in a job that installs Chromium. The runner reads every argument as a file-name PREFIX
+    (select_specs), so `click_flow` runs click_flow_port_squatter.json too. Runs nothing: a job or a step that is
+    `if: false`, an `echo`, a command after a shell keyword that is an echo (`if x; then echo python ...; fi`), a
+    --ignore / --deselect value, and a job without a Chromium install."""
+    files, prefixes = set(), set()
+    for wf in sorted((root / '.github' / 'workflows').glob('*.yml')):
+        try:
+            doc = yaml.safe_load(wf.read_text(encoding='utf-8')) or {}
+        except yaml.YAMLError:
+            continue
+        for job in (doc.get('jobs') or {}).values():
+            if not isinstance(job, dict) or _is_off(job) or not _job_has_chromium(job):
+                continue
+            for step in job.get('steps') or []:
+                if not isinstance(step, dict) or _is_off(step) or not isinstance(step.get('run'), str):
+                    continue
+                base = {}
+                for scope in (doc.get('env'), job.get('env'), step.get('env')):
+                    if isinstance(scope, dict):
+                        base.update({str(k): str(v) for k, v in scope.items()})
+                for inline, words in _segments(step['run']):
+                    while words and words[0] in _KEYWORDS:
+                        words = words[1:]
+                    if not words or words[0] in ('echo', 'printf', 'true', ':'):
+                        continue
+                    if 'pytest' in words:
+                        files.update(_pytest_files(words))
+                    elif any(w.endswith('run_negative_controls.py') for w in words):
+                        if {**base, **inline}.get('NC_ENV') == 'browser':
+                            i = next(i for i, w in enumerate(words) if w.endswith('run_negative_controls.py'))
+                            prefixes.update(w for w in words[i + 1:] if re.fullmatch(r'[\w.-]+', w))
+    return files, prefixes
+
+
+def spec_named(spec_file: str, prefixes: set[str]) -> bool:
+    """True when some browser-run argument of run_negative_controls.py is a prefix of the spec's file name (<spec>.json)."""
+    return any(spec_file.startswith(prefix) for prefix in prefixes)
 
 
 def browser_problems(root: Path = ROOT) -> list[str]:
     out = []
-    wf_dir = root / '.github' / 'workflows'
-    text = '\n'.join(
-        '\n'.join(l for l in p.read_text(encoding='utf-8').splitlines() if not l.lstrip().startswith('#'))
-        for p in sorted(wf_dir.glob('*.yml')))
+    run_files, run_prefixes = browser_runs(root)
     nyr_file = root / 'tests' / 'browser_not_yet_run.txt'
     waived = not_yet(nyr_file.read_text(encoding='utf-8'), nyr_file.name) if nyr_file.exists() else {}
     covered = set()
@@ -109,7 +190,7 @@ def browser_problems(root: Path = ROOT) -> list[str]:
         rel = str(p.relative_to(root))
         if not needs_browser(p):
             continue
-        if re.search(r'(?<![\w/])' + re.escape(rel) + r'(?![\w])', text):
+        if rel in run_files:
             covered.add(rel)
         elif rel not in waived:
             out.append(f'{rel} needs a browser but no workflow runs it: add it to a browser job, '
@@ -118,7 +199,7 @@ def browser_problems(root: Path = ROOT) -> list[str]:
         rel = str(p.relative_to(root))
         if not spec_needs_browser(p):
             continue
-        if spec_named(p.name, text):
+        if spec_named(p.name, run_prefixes):
             covered.add(rel)
         elif rel not in waived:
             out.append(f'{rel} has a browser control but no workflow runs the spec: add it to a browser job, '

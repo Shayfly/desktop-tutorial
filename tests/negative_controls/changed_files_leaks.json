@@ -1,0 +1,478 @@
+{
+ "pr": "changed-files-leaks",
+ "sha256": [
+  "tests/test_changed_files_leaks.py",
+  "scripts/changed_files_sane.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the job never runs the leak scan",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "problems(changed, root) + leaks(argv[0], changed, root)",
+     "new": "problems(changed, root)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld",
+    "test_a_nul_byte_does_not_hide_personal_data",
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
+    "test_only_added_lines_count",
+    "test_personal_data_only_in_the_evidence_folders",
+    "test_text_inside_a_binary_and_utf16_are_read"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "tests/ is skipped, as in the old tree scan",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "    for p in paths:\n        lines = added(anchor, p, root)",
+     "new": "    for p in paths:\n        if p.startswith('tests/'):\n            continue\n        lines = added(anchor, p, root)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "Markdown is skipped, as in the old tree scan",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "    for p in paths:\n        lines = added(anchor, p, root)",
+     "new": "    for p in paths:\n        if p.endswith('.md'):\n            continue\n        lines = added(anchor, p, root)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
+    "test_only_added_lines_count",
+    "test_personal_data_only_in_the_evidence_folders"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a finding prints the line it found",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "out += [f'{p}:{n}: {what}' for",
+     "new": "out += [f'{p}:{n}: {what} {dict(lines)[n]}' for"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld",
+    "test_every_suffix_and_folder_is_read_and_the_value_is_never_printed",
+    "test_personal_data_only_in_the_evidence_folders"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a binary's bytes are not read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "'--text', ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_nul_byte_does_not_hide_personal_data",
+    "test_text_inside_a_binary_and_utf16_are_read"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a pattern of the redactor is left out",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "_PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern)}",
+     "new": "_PATTERNS = {n: p for n, p in vars(secret_redaction).items() if isinstance(p, re.Pattern) and n != '_JWT'}"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_pattern_of_the_redactor_is_used"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a password under a quoted JSON key is missed",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "_JSON_KEY.sub(r'\\1\\2', _TYPED.sub(r'\\1=', _AUTH_QUOTE.sub(r'\\1: ', text)))",
+     "new": "_TYPED.sub(r'\\1=', _AUTH_QUOTE.sub(r'\\1: ', text))"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_harmless_name_before_it_does_not_hide_a_quoted_one",
+    "test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash",
+    "test_a_json_key_and_a_quoted_literal_in_code",
+    "test_a_literal_in_code_that_is_not_plainly_quoted",
+    "test_what_a_person_types_as_a_password"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "personal data in the evidence folders is not read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "PERSONAL_PATHS = ('docs/evidence/', 'smoke/')",
+     "new": "PERSONAL_PATHS = ('docs/none/',)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld",
+    "test_a_nul_byte_does_not_hide_personal_data",
+    "test_personal_data_only_in_the_evidence_folders"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a hash that holds 05... is called a phone number",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": " and not _IN_A_WORD.search(text[:m.start()][-1:] + '|' + text[m.end():][:1])",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_is_not_personal"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a quoted Authorization header is missed",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "_JSON_KEY.sub(r'\\1\\2', _TYPED.sub(r'\\1=', _AUTH_QUOTE.sub(r'\\1: ', text)))",
+     "new": "_JSON_KEY.sub(r'\\1\\2', _TYPED.sub(r'\\1=', text))"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_harmless_name_before_it_does_not_hide_a_quoted_one",
+    "test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash",
+    "test_a_quoted_header_and_a_value_before_markup"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a value in a comment or a string of code is an expression",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "return inside or not ",
+     "new": "return not "
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_literal_in_code_that_is_not_plainly_quoted"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a path that is itself a credential is printed",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "found = withheld(problems(changed, root) + leaks(argv[0], changed, root), changed)",
+     "new": "found = problems(changed, root) + leaks(argv[0], changed, root)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_file_name_is_read_and_withheld",
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a name is read only up to its last dot",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "[(0, p), (0, p.rsplit",
+     "new": "[(0, p.rsplit"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a long name is cut before it is withheld",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "invalid json ({exc})')",
+     "new": "invalid json ({exc})'[:200])"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_long_name_and_a_name_after_the_last_dot_are_withheld"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "punctuation ends a quoted password",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "if whole and not",
+     "new": "if False and not"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_a_person_types_as_a_password"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "every group of small words is a name, not a passphrase",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "_A_NAME.fullmatch(token) and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_a_person_types_as_a_password"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "markup hides the value after a bold name",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "            text = _MARKUP.sub('', text)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_header_set_in_code_and_a_name_with_a_space_or_a_slash"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "only the rewritten line is read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "dict.fromkeys((text, plain))",
+     "new": "(text,)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_colon_or_a_quoted_name_before_it_does_not_hide_a_name"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the words of a name are unbounded",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "{{2,12}}",
+     "new": "{{2,}}"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_name_of_many_words_is_read_quickly"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "json too deep to parse ends the scan with an error",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "(ValueError, RecursionError)",
+     "new": "ValueError"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_json_too_deep_to_parse_is_reported"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "after a harmless name the rewritten line is no longer read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "            for line, m in [(t, m)",
+     "new": "            for text, m in [(t, m)"
+    },
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "line[:m.start(2)]",
+     "new": "text[:m.start(2)]"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_harmless_name_before_it_does_not_hide_a_quoted_one"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the word password excuses any value",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "if least == 16 and _SAMPLE.fullmatch(token)",
+     "new": "if 'password' in token"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_the_word_password_excuses_a_named_sample_only"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the rest of the *_KEY family is not read",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "|signing|encryption|session|service|master|auth|role|admin|review)",
+     "new": "|signing|encryption)"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_every_name_of_the_key_family"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a type runs on over a comma to the next parameter",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "{0,8}[\\w. |]{0,40}(?:",
+     "new": "{0,8}[\\w., |:]{0,40}(?:"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_what_cannot_be_a_credential"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a key name hides the one after it",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "(?=([^\\s,;]{1,400}))')",
+     "new": "([^\\s,;]{1,400})')"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_key_name_that_is_the_value_of_another"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the value of a key name has no length bound",
+   "mutations": [
+    {
+     "file": "scripts/changed_files_sane.py",
+     "old": "[^\\s,;]{1,400}",
+     "new": "[^\\s,;]+"
+    }
+   ],
+   "targets": [
+    "tests/test_changed_files_leaks.py"
+   ],
+   "expect_failed": [
+    "test_a_key_name_that_is_the_value_of_another"
+   ]
+  }
+ ]
+}

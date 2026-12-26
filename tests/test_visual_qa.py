@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.visual_qa import SCRIPT, VISUAL_FAILURE_ID, VisualQAExecutor, build_script, parse
+from tests.sandbox_double import PassedInner, printed
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'visual'
 CHROMIUM = os.environ.get('OMNI_CHROMIUM') or next((p for p in ('/opt/pw-browsers/chromium', '/usr/bin/chromium')
@@ -30,35 +31,29 @@ def _stdout(findings, shot=b'\xff\xd8jpeg'):
             'OMNI_VISUAL_QA ' + json.dumps({'viewport': 'x', 'findings': findings, 'controls': 3, 'text_elements': 5}))
 
 
-class _Inner:
-    def __init__(self, findings):
-        self.findings, self.calls = findings, []
-
-    def execute(self, **k):
-        return ExecutionReport(True, (), '')
-
-    def _run(self, repo, argv, tag, profile=None):
-        self.calls.append((argv[-1], profile))
-        return {'returncode': 0, 'stdout': _stdout(self.findings.get(argv[-1], [])), 'stderr': ''}
+def _inner(findings):
+    """The visual script printed these findings, by viewport (the script's last argument)."""
+    return PassedInner(lambda payload: {'returncode': 0, 'stderr': '',
+                                        'stdout': _stdout(findings.get(payload['argv'][-1], []))})
 
 
 class ExecutorTests(unittest.TestCase):
     def test_shadow_mode_records_but_does_not_block(self):
-        inner = _Inner({'mobile': [{'kind': 'h_overflow', 'detail': 'page width 600px', 'at': ''}]})
+        inner = _inner({'mobile': [{'kind': 'h_overflow', 'detail': 'page width 600px', 'at': ''}]})
         ex = VisualQAExecutor(inner)
         stored = {}
         ex.screenshot_sink = lambda vp, jpg: stored.setdefault(vp, f'k/{vp}.jpg')
         with patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': ''}):          # explicit shadow mode
             self.assertTrue(ex.execute(repository={}, spec=None).passed)
-        self.assertEqual([c[0] for c in inner.calls], ['desktop', 'mobile'])
-        self.assertTrue(all(c[1] == 'browser' for c in inner.calls))
+        self.assertEqual([r['argv'][-1] for r in inner.requests], ['desktop', 'mobile'])
+        self.assertTrue(all(r['profile'] == 'browser' for r in inner.requests))
         self.assertEqual(ex.last_visual['status'], 'FINDINGS')
         self.assertEqual(ex.last_visual['mode'], 'shadow')
         self.assertEqual(ex.last_visual['viewports']['mobile']['counts'], {'h_overflow': 1})
         self.assertEqual(ex.last_visual['viewports']['desktop']['screenshot_key'], 'k/desktop.jpg')
 
     def test_enforced_rule_blocks_with_a_repairable_failure(self):
-        inner = _Inner({'mobile': [{'kind': 'h_overflow', 'detail': 'page width 600px', 'at': ''}]})
+        inner = _inner({'mobile': [{'kind': 'h_overflow', 'detail': 'page width 600px', 'at': ''}]})
         with patch.dict(os.environ, {'OMNI_VISUAL_QA_ENFORCE': 'h_overflow,unknown_rule'}):
             report = VisualQAExecutor(inner).execute(repository={}, spec=None)
         self.assertFalse(report.passed)
@@ -68,9 +63,9 @@ class ExecutorTests(unittest.TestCase):
     def test_layout_rules_block_by_default_but_contrast_does_not(self):
         env = dict(os.environ); env.pop('OMNI_VISUAL_QA_ENFORCE', None)
         with patch.dict(os.environ, env, clear=True):
-            contrast = _Inner({'desktop': [{'kind': 'low_contrast', 'detail': '4.1:1', 'at': 'button'}]})
+            contrast = _inner({'desktop': [{'kind': 'low_contrast', 'detail': '4.1:1', 'at': 'button'}]})
             self.assertTrue(VisualQAExecutor(contrast).execute(repository={}, spec=None).passed)
-            overflow = _Inner({'mobile': [{'kind': 'h_overflow', 'detail': '600px', 'at': ''}]})
+            overflow = _inner({'mobile': [{'kind': 'h_overflow', 'detail': '600px', 'at': ''}]})
             self.assertFalse(VisualQAExecutor(overflow).execute(repository={}, spec=None).passed)
 
     def test_the_evidence_says_how_many_texts_were_judged_for_contrast(self):
@@ -512,8 +507,7 @@ class FloatOverlapPolicyTests(unittest.TestCase):
 
     def run_check(self, findings, scan, enforce=None):
         out = self.stdout(findings, scan)
-        inner = _Inner({})
-        inner._run = lambda repo, argv, tag, profile=None: {'returncode': 0, 'stdout': out, 'stderr': ''}
+        inner = PassedInner(printed(out))
         ex = VisualQAExecutor(inner)
         env = {} if enforce is None else {'OMNI_VISUAL_QA_ENFORCE': enforce}
         with patch.dict(os.environ, env):
@@ -571,7 +565,7 @@ class FloatOverlapPolicyTests(unittest.TestCase):
 
     def test_the_replay_names_the_scan_status_of_every_viewport(self):
         from omni_prod.gate_replay import _visual_summary
-        ex = VisualQAExecutor(_Inner({}))
+        ex = VisualQAExecutor(_inner({}))
         ex.last_visual = {'status': 'FINDINGS', 'viewports': {'desktop': {'status': 'FINDINGS', 'counts': {'float_overlap': 1}, 'float_scan': {'status': 'PARTIAL'}},
                                                               'mobile': {'status': 'PASS', 'counts': {}, 'float_scan': {'status': 'OK'}}}}
         ex.last_visual['viewports']['desktop']['float_scan']['skipped'] = [{'page': '/x', 'reason': 'HTTP error status'}]
