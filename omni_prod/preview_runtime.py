@@ -33,6 +33,7 @@ from urllib import request as urlrequest
 from urllib.parse import urlsplit
 
 from . import preview_network
+from .game_serve import files_for_preview
 from .repository_patch import normalize_repo_path
 
 PREVIEW_SCHEMA_VERSION = 2
@@ -462,7 +463,8 @@ class DockerPreviewProvider:
         # removed by the stop task or by any failure path below.
         root = Path(tempfile.mkdtemp(prefix=f'{PREVIEW_WORKDIR_PREFIX}{preview_id}-'))
         try:
-            _materialize_repository(root, repository)
+            served = files_for_preview(repository, preview_id)      # an old game's server, brought forward in this folder only
+            _materialize_repository(root, served)
             _make_world_readable(root)
             data_dir = self.ensure_data_dir(project_id) if (persistent and self.persistent_data) else None
             argv = build_run_argv(preview_id=preview_id, contract=contract, workdir=str(root),

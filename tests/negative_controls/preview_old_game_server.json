@@ -1,0 +1,113 @@
+{
+ "pr": "preview-copy-new-game-server",
+ "sha256": [
+  "tests/test_preview_old_game_server.py"
+ ],
+ "controls": [
+  {
+   "id": "TPV1",
+   "what": "the preview is written from the stored files",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_runtime.py",
+     "old": "_materialize_repository(root, served)",
+     "new": "_materialize_repository(root, repository)"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_old_game_server.py"
+   ],
+   "expect_failed": [
+    "test_records_are_refused_and_the_game_is_served",
+    "test_nothing_else_in_the_folder_changes"
+   ]
+  },
+  {
+   "id": "TPV2",
+   "what": "a server changed by hand is replaced too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "not in PLATFORM_SERVERS:",
+     "new": "in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_old_game_server.py"
+   ],
+   "expect_failed": [
+    "test_a_server_changed_by_hand_stays_and_one_line_says_so"
+   ]
+  },
+  {
+   "id": "TPV3",
+   "what": "a site with the same server text is replaced",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "not (\n            'game.json' in repository or ('game.js' in repository and '.omni/design.json' in repository)):",
+     "new": "False:"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_old_game_server.py"
+   ],
+   "expect_failed": [
+    "test_a_site_keeps_its_server_even_one_with_the_same_text"
+   ]
+  },
+  {
+   "id": "TPV4",
+   "what": "the version handed to start() is changed in place",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "    return {**repository, 'app.py': SERVER_APP}\n",
+     "new": "    repository['app.py'] = SERVER_APP\n    return repository\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_old_game_server.py"
+   ],
+   "expect_failed": [
+    "test_records_are_refused_and_the_game_is_served"
+   ]
+  },
+  {
+   "id": "TPV5",
+   "what": "the server of 2026-12-23 is not in the list",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "    'f67c5bb006cd56adb41a2e8d62a6da65b7f6a10610bbde9f75dee8d0c6218aa3',   # 2026-12-23, byte ranges\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_old_game_server.py"
+   ],
+   "expect_failed": [
+    "test_records_are_refused_and_the_game_is_served",
+    "test_nothing_else_in_the_folder_changes",
+    "test_every_server_text_the_platform_wrote_is_replaced"
+   ]
+  },
+  {
+   "id": "TPV6",
+   "what": "a hand-changed server is left alone silently",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "        print(f'preview {preview_id}: the game server (app.py) is not one the platform wrote, left as it is', flush=True)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_preview_old_game_server.py"
+   ],
+   "expect_failed": [
+    "test_a_server_changed_by_hand_stays_and_one_line_says_so"
+   ]
+  }
+ ]
+}
