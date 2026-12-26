@@ -1,3 +1,10 @@
+# 2026-12-26 - Deleting projects in the workspace (Claude Code; branch `claude/delete-projects`, base 7f03ffd6; the owner's request of 2026-12-26; a new task to upgrade what the customer sees)
+
+- WHAT: in "all projects" a delete button per row and a select mode (select all that are shown, delete N); a delete button in the project menu; a confirmation that starts on "keep"; "Undo" after deleting; he/en/ar.
+- SERVER: DELETE refuses (409 `project_busy`) while a build or change is queued or running (a queued one older than 6 h counts as abandoned, as for the janitor); build and change admission hold the project row (410 `project_gone` after a deletion); new `POST /api/v28/projects/{id}/undelete` inside the 30 days. No schema change. A published site goes down with the project and is not put back by undo.
+- VERIFIED LOCALLY: `tests/test_project_delete_pg.py` 16/16 and `tests/test_project_delete_browser.py` 6/6 (real app, PostgreSQL, Chromium phone page); spec `project_delete` 6 pg and 6 browser controls; `tests/test_tenant_isolation_pg.py` and its registry.
+- NOT VERIFIED: production, an iPhone's Safari, CI. A build the janitor no longer re-sends but that is still in a queue is not covered.
+
 # 2026-12-20 - Intake: the owner's 2D game "שליח הכוכבים" is told only what is true (Claude Code; branch `claude/star-courier-intake-fixes`, base main 97a96ed; a new task to upgrade the results the customer sees, own session)
 
 - FROM: the owner's real chat of 2026-12-20 (screenshots), the brief verbatim in `tests/test_star_courier_intake.py`.

@@ -59,7 +59,7 @@
    "envs": ["browser"],
    "mutations": [{"file": "omni_prod/assets/app.js", "old": "return await confirmDeletion(targets) ? deleteProjects(targets) : null;", "new": "return deleteProjects(targets);"}],
    "targets": ["tests/test_project_delete_browser.py"],
-   "expect_failed": []
+   "expect_failed": ["test_a_busy_open_project_says_so_in_its_menu_and_stays", "test_deleting_the_open_project_from_its_menu_moves_to_a_new_project", "test_many_with_the_search_and_select_all_shown", "test_one_project_confirmed_then_undone", "test_partial_failure_and_a_running_build_are_said_and_stay_selected"]
   },
   {
    "id": "B2",
@@ -67,7 +67,7 @@
    "envs": ["browser"],
    "mutations": [{"file": "omni_prod/assets/app.js", "old": "$('deleteNo').focus();                                  // the safe choice first", "new": "$('deleteYes').focus();"}],
    "targets": ["tests/test_project_delete_browser.py"],
-   "expect_failed": []
+   "expect_failed": ["test_deleting_the_open_project_from_its_menu_moves_to_a_new_project", "test_one_project_confirmed_then_undone"]
   },
   {
    "id": "B3",
@@ -75,7 +75,7 @@
    "envs": ["browser"],
    "mutations": [{"file": "omni_prod/assets/app.js", "old": "Array.from({ length: DELETIONS_AT_ONCE }, worker)", "new": "Array.from({ length: targets.length }, worker)"}],
    "targets": ["tests/test_project_delete_browser.py"],
-   "expect_failed": []
+   "expect_failed": ["test_many_with_the_search_and_select_all_shown"]
   },
   {
    "id": "B4",
@@ -83,7 +83,7 @@
    "envs": ["browser"],
    "mutations": [{"file": "omni_prod/assets/app.js", "old": "for (const id of PICK.shown) if", "new": "for (const id of S.projects.map(p => p.id)) if"}],
    "targets": ["tests/test_project_delete_browser.py"],
-   "expect_failed": []
+   "expect_failed": ["test_many_with_the_search_and_select_all_shown"]
   },
   {
    "id": "B5",
@@ -91,7 +91,7 @@
    "envs": ["browser"],
    "mutations": [{"file": "omni_prod/assets/app.js", "old": "  if (result.failed.length) said.push(fill('notDeleted', { list: failedList(result.failed) }));\n", "new": ""}],
    "targets": ["tests/test_project_delete_browser.py"],
-   "expect_failed": []
+   "expect_failed": ["test_partial_failure_and_a_running_build_are_said_and_stay_selected"]
   },
   {
    "id": "B6",
@@ -99,7 +99,7 @@
    "envs": ["browser"],
    "mutations": [{"file": "omni_prod/assets/app.js", "old": "  if (S.projectId === id) await selectProject('');        // the new-project state: no address hash, no timer, no request for it\n", "new": ""}],
    "targets": ["tests/test_project_delete_browser.py"],
-   "expect_failed": []
+   "expect_failed": ["test_deleting_the_open_project_from_its_menu_moves_to_a_new_project"]
   }
  ]
 }
