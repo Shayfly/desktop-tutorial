@@ -26,6 +26,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from .preview_access import COOKIE, HEADER, OWNER_TTL, QUERY_PARAM
+from .game_serve import records_address, serves_a_game
 from .preview_runtime import preview_id_from_host_label
 
 _HOP_BY_HOP = {'connection', 'keep-alive', 'proxy-authenticate', 'proxy-authorization', 'te', 'trailers',
@@ -168,6 +169,14 @@ def make_handler(routes: RouteTable, suffix: str, upstream_host: str = '127.0.0.
                     self.send_header('Referrer-Policy', 'no-referrer')
                     self.end_headers()
                     return
+            if records_address(_strip_token(self.path) or '/'):
+                # A game's records are not part of the game (a game built before its own server refused them).
+                try:
+                    game = serves_a_game(upstream_host, port)
+                except OSError:
+                    return self._plain(502, 'The preview did not answer.')
+                if game:
+                    return self._plain(404, 'Not found.')
             length = int(self.headers.get('Content-Length') or 0)
             if length > _MAX_BODY:
                 return self._plain(413, 'request body too large')

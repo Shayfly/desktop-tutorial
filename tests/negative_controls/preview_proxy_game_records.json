@@ -1,0 +1,115 @@
+{
+ "pr": "preview-proxy-hides-game-records",
+ "sha256": [
+  "tests/test_preview_router_game_records.py"
+ ],
+ "controls": [
+  {
+   "id": "PRG1",
+   "what": "the proxy refuses nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "                if game:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_game_records.py"
+   ],
+   "expect_failed": [
+    "test_its_records_answer_404_through_the_proxy",
+    "test_no_spelling_of_the_address_reaches_a_record",
+    "test_no_folder_lists_its_files",
+    "test_its_records_answer_404_and_the_game_passes"
+   ]
+  },
+  {
+   "id": "PRG2",
+   "what": "every product is treated as a game",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_router.py",
+     "old": "                if game:\n",
+     "new": "                if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_game_records.py"
+   ],
+   "expect_failed": [
+    "test_the_pages_of_a_site_are_not_touched"
+   ]
+  },
+  {
+   "id": "PRG3",
+   "what": "a free game is not recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "== 'free_game_v1'",
+     "new": "== 'another_builder'"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_game_records.py"
+   ],
+   "expect_failed": [
+    "test_its_records_answer_404_through_the_proxy",
+    "test_no_spelling_of_the_address_reaches_a_record",
+    "test_no_folder_lists_its_files"
+   ]
+  },
+  {
+   "id": "PRG4",
+   "what": "a kit game is not recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "        return isinstance(json.loads(definition), dict)\n",
+     "new": "        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_game_records.py"
+   ],
+   "expect_failed": [
+    "test_its_records_answer_404_and_the_game_passes"
+   ]
+  },
+  {
+   "id": "PRG5",
+   "what": "folders list their files through the proxy",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "(path.rstrip().endswith('/') or top in",
+     "new": "(top in"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_game_records.py"
+   ],
+   "expect_failed": [
+    "test_no_folder_lists_its_files"
+   ]
+  },
+  {
+   "id": "PRG6",
+   "what": "the address is judged before it is decoded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "posixpath.normpath(unquote(path))",
+     "new": "posixpath.normpath(path)"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_router_game_records.py"
+   ],
+   "expect_failed": [
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  }
+ ]
+}
