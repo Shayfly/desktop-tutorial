@@ -134,8 +134,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        if core(page_in_repo) is None or core(page_in_repo) != core(page):",
-     "new": "        if False:"
+     "old": "        elif core(page_in_repo) is None or core(page_in_repo) != core(page):",
+     "new": "        elif False:"
     }
    ],
    "targets": [
@@ -202,8 +202,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        if core(page_in_repo) is None or core(page_in_repo) != core(page):",
-     "new": "        if page_in_repo != page:"
+     "old": "        elif core(page_in_repo) is None or core(page_in_repo) != core(page):",
+     "new": "        elif page_in_repo != page:"
     }
    ],
    "targets": [

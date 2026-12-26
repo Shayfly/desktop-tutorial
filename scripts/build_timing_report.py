@@ -19,9 +19,10 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from omni_prod.build_stages import STAGES  # noqa: E402
 from omni_prod.metrics import timing_report  # noqa: E402
 
-ORDER = ('STARTING', 'PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING', 'RUN')
+ORDER = (*STAGES, 'RUN')
 TITLES = {'ready': 'Ready builds', 'not_ready': 'Failed or stopped builds (the last stage was cut short)'}
 
 

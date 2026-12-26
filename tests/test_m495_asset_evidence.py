@@ -14,13 +14,13 @@ class AssetEvidenceManifestTests(unittest.TestCase):
 
     def test_legacy_manifest_shape_remains_readable_without_materialization_evidence(self):
         files=self.director.repository_files(self.plan)
-        payload=json.loads(files['assets/148ai-asset-manifest.json'])
+        payload=json.loads(files['docs/creative/148ai-asset-manifest.json'])
         self.assertIn('requests', payload)
         self.assertIn('accessibility', payload)
         self.assertIn('rights_policy', payload)
         self.assertNotIn('capability_materializations', payload)
         self.assertGreaterEqual(payload['schema_version'], 2)
-        self.assertEqual(files['assets/148ai-asset-manifest.json'], files['assets/omni-asset-manifest.json'])
+        self.assertEqual(files['docs/creative/148ai-asset-manifest.json'], files['docs/creative/omni-asset-manifest.json'])
 
     def test_verified_capability_evidence_is_additive_and_preserves_unknown_actual(self):
         evidence={
@@ -39,7 +39,7 @@ class AssetEvidenceManifestTests(unittest.TestCase):
             }],
         }
         files=self.director.repository_files(self.plan, capability_evidence=evidence)
-        payload=json.loads(files['assets/148ai-asset-manifest.json'])
+        payload=json.loads(files['docs/creative/148ai-asset-manifest.json'])
         item=payload['capability_materializations'][0]
         self.assertEqual(item['capability_key'],'media.3d.mesh.generate')
         self.assertEqual(item['artifact_key'],'projects/p/b/cap/mesh.glb')

@@ -33,8 +33,12 @@ class TheFontRangeIsCheckedInCI(unittest.TestCase):
         self.assertEqual(step['run'].strip(), 'NC_SCOPE=declared python scripts/run_negative_controls.py font_range')
         browser = [c for c in SPEC['controls'] if c.get('envs') == ['browser']]
         self.assertEqual(len(browser), 5)
+        live = 'tests/test_font_pair_range_live.py'
         for c in browser:
-            self.assertEqual(c['targets'], ['tests/test_font_pair_range_live.py'], c['id'])
+            # a control of the page runs the page test only: on 2026-12-25 FB1 and FB2 were red beside a busy raw.githubusercontent.com,
+            # which only the list test asks
+            asks_upstream = 'test_the_allowed_list_is_what_google_fonts_states_today' in c['expect_failed']
+            self.assertEqual(c['targets'], [live if asks_upstream else live + '::EveryHebrewPairOnTheLibraryPage'], c['id'])
 
     def test_the_steps_fit_inside_the_job(self):
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])

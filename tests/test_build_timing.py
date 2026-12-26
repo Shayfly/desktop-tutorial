@@ -18,6 +18,7 @@ from unittest import mock
 
 from omni_prod import build_control, evidence_export, metrics, product_review, worker_tasks
 from omni_prod.build_control import BuildCancelled, StageTimer
+from omni_prod.build_stages import CUSTOMER_PHASES
 from omni_prod.infrastructure_provisioner import InfrastructureProvisioningService, MemoryInfrastructureBindingRepository
 from omni_prod.product_architect import ProductArchitect
 from tests.m5_worker_harness import ContractBuildHarness, FakeJobs
@@ -84,6 +85,10 @@ def build(*, seconds=None, pool=None, contract=None, run=None, **harness):
     return h.final, h.jobs, raised
 
 
+# the stages of build_stages.py between and after the phases: they take no time on this file's clock (tests/test_build_stages.py)
+SETUP, CLOSING = {'ASSEMBLING': 0, 'PREPARING': 0}, {'REVIEWING': 0, 'SAVING': 0, 'SETTLING': 0}
+
+
 def ms(final) -> dict:
     return {row['stage']: row['ms'] for row in final['evidence_json']['stage_timing']['stages']}
 
@@ -94,8 +99,8 @@ class WorkerRecordsTiming(unittest.TestCase):
         self.assertIsNone(raised)
         self.assertEqual(final['target'].value, 'ready')
         timing = final['evidence_json']['stage_timing']
-        self.assertEqual(ms(final), {'STARTING': 0, 'PLANNING': 2000, 'GENERATING': 60500, 'VERIFYING': 4000})
-        self.assertEqual(['STARTING', *jobs.phases], list(ms(final)))       # every phase the worker reported, in order
+        self.assertEqual(ms(final), {'STARTING': 0, 'PLANNING': 2000, **SETUP, 'GENERATING': 60500, 'VERIFYING': 4000, **CLOSING})
+        self.assertEqual(jobs.phases, [s for s in ms(final) if s in CUSTOMER_PHASES])       # every phase the worker reported, in order
         self.assertEqual(timing['run_ms'], 66500)
         self.assertEqual(timing['queue_wait_ms'], 7250)
         self.assertFalse(timing['partial'])
@@ -110,14 +115,14 @@ class WorkerRecordsTiming(unittest.TestCase):
         self.assertIsNone(raised)
         self.assertEqual(final['target'].value, 'ready')
         self.assertEqual(ms(final), {'STARTING': 0, 'PLANNING': 2000, 'INFRASTRUCTURE': 3000, 'ASSETS': 5000,
-                                     'GENERATING': 60500, 'VERIFYING': 4000})
+                                     **SETUP, 'GENERATING': 60500, 'VERIFYING': 4000, **CLOSING})
         self.assertEqual(final['evidence_json']['stage_timing']['run_ms'], 74500)
 
     def test_a_build_that_raised_keeps_the_time_until_it_stopped(self):
         final, _, raised = build(engine_exc=RuntimeError('boom'))
         self.assertIsInstance(raised, RuntimeError)
         self.assertEqual(final['target'].value, 'failed')
-        self.assertEqual(ms(final), {'STARTING': 0, 'PLANNING': 2000, 'GENERATING': 60500})
+        self.assertEqual(ms(final), {'STARTING': 0, 'PLANNING': 2000, **SETUP, 'GENERATING': 60500})
         self.assertEqual(final['evidence_json']['stage_timing']['ended_in'], 'GENERATING')
 
     def test_a_build_its_owner_stopped_has_its_timing(self):

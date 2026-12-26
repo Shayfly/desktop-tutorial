@@ -34,6 +34,7 @@ from .. import game_moves as MV
 from .. import game_roster as R
 from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
+from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from . import kept_answer
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
@@ -568,6 +569,7 @@ def _files(state: FreeState) -> dict[str, str]:
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
                                     **({'backgrounds': state.backgrounds} if state.backgrounds else {}),          # what moves in each stage: a build that continues asks for the loops still missing
+                                    **({} if state.rejection else {KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))}),
                                     **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n',
             **({ART_FILE: json.dumps(art_file(state), ensure_ascii=False, indent=1) + '\n'} if state.art else {})}
 
@@ -810,6 +812,8 @@ class FreeRepairer:
                 return repository
             notes = json.loads(repository[NOTES_FILE])
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
+            notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))
+            repository = {**repository, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
             logging.getLogger(__name__).warning('GAME_PAGE_NOT_REASSEMBLED build=%s: %s: %s', self.state.build_id, type(exc).__name__, str(exc)[:300])
             return repository
@@ -885,6 +889,8 @@ class FreeProbeExecutor(GameProbeExecutor):
     """free_probe as the engine's verification step: the game stage of the production chain, as GameProbeExecutor is for the four kinds
     (attach, check, the time budget and the NOT_RUN rule are inherited). Only what is played and how the page is compared differ."""
 
+    recorded_kit = False       # the daily replay only (gate_replay): the STORED page is played, held to the kit its own build recorded
+
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
         def failed(message):
             return ExecutionReport(False, (AcceptanceFailure(_probe_id(message), message[:900], ''),), message[:900], 0)
@@ -898,9 +904,14 @@ class FreeProbeExecutor(GameProbeExecutor):
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
-        if core(page_in_repo) is None or core(page_in_repo) != core(page):
+        if self.recorded_kit:
+            problem = stored_page_problem(page_in_repo, code, notes.get(KIT_RECORD), roster=bool(art.get('roster')))
+            if problem:
+                return failed(problem)
+            page = page_in_repo
+        elif core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
-        if art.get('roster') and ROSTER_BLOCK not in page_in_repo:
+        elif art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
         probe = self._probe
         if probe is None and self._sandbox is not None:

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_control.py",
+ "deleted_sha256": "3797fa2765971d08b7100fc9ce12522ffc0a43b0cee24c6432d0b420d82d31ca",
+ "reason": "One line of #951, the start of the dictionary StageTimer.evidence returns: version becomes 2, because PLANNING, INFRASTRUCTURE, ASSETS, GENERATING and VERIFYING cover less than in #951. The rest of the line is unchanged.",
+ "pr": "claude/e05-build-stages",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/part_ledger.py",
+ "deleted_sha256": "162685f0b7f473a64a4f62cb16697f86d4f547b03f7c8f03c690669298961b75",
+ "reason": "The creative records moved from assets/ to docs/creative/: only the paths changed (the part ledger also keeps reading the old ones).",
+ "pr": "creative records outside assets",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: awaiting the owner"
+}
