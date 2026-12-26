@@ -171,7 +171,7 @@ class TheAdviceWorks(Chat):
         self.assertIsNone(self.kept())
 
     def test_the_customers_own_choice_carries_the_same_advice(self):
-        for lang, say in self.SAY.items():
+        for lang, say in SAY.items():
             told = FW.words('personal data without sign-in', lang)['next']
             self.assertIn(say, told)
             self.assertTrue(told.endswith({'he': 'עדיין לא זמינה', 'ar': 'غير متاح بعد', 'en': 'not available yet'}[lang]), told)
