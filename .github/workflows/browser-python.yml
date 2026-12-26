@@ -297,6 +297,36 @@ jobs:
         env:
           NC_ENV: browser
           NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "1/2"          # the other half: the job game-kit-controls
+        run: python scripts/run_negative_controls.py game_kit
+
+  # 2026-12-25: the other half of game-kit's controls. The one step took 426 to 532 s of its 10 minutes in three green main runs (51671912630,
+  # 51745506256, 51761795429), so it could fail with no change at all. Every control still runs, once: the runner shares them by measured
+  # seconds (NC_SHARD, NC_COSTS), and tests/test_browser_cost_table.py proves that the two halves hold all of them.
+  game-kit-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the game controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (browser)
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "2/2"
         run: python scripts/run_negative_controls.py game_kit
 
   # Game plan G4a (2026-12-04): the `rider` kind is played in real Chromium -- game_probe on a computer, a phone and a 1024x600
@@ -1335,4 +1365,33 @@ jobs:
         env:
           NC_ENV: browser
           NC_JOBS: "1"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "1/2"          # the other half: the job visual-motion-controls
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion
+
+  # 2026-12-25: the other half of visual-motion's controls (one at a time, about 100 s each). The one step took 590 to 606 s of its 12 minutes
+  # in the same three runs. tests/test_browser_cost_table.py proves that the two halves hold all of them.
+  visual-motion-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 6
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 100 "the motion controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (browser)
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "2/2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion
