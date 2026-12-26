@@ -494,8 +494,8 @@
      "new": "for hop in list(["
     },
     {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if value not in ('off', 'on'):\n",
+     "file": "omni_prod/feature_flags.py",
+     "old": "    if value not in ('off', 'owner', 'on'):\n",
      "new": "    if False:\n"
     },
     {

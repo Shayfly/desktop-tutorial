@@ -572,6 +572,9 @@ class Session:
         behaviour = find_in_chain(chain, BehaviorAcceptanceExecutor)
         if scope is not None and behaviour is not None:
             behaviour.scope = scope
+        own = find_in_chain(getattr(self.core, 'executor', None), BehaviorAcceptanceExecutor)
+        if own is not None and behaviour is not None:
+            behaviour.account_id = own.account_id
         visual = find_in_chain(chain, VisualQAExecutor)
         visual.full_page_review = False
         browser = find_in_chain(chain, BrowserFlowExecutor)

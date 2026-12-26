@@ -1800,6 +1800,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         design_review_on = install_design_critic(engine, request, prompt)
         install_rejected_json_sink(gateway, workspace, build_id)
         set_acceptance_scope(engine, build_contract.to_dict() if build_contract is not None else None)
+        from .behavior_acceptance import bind_account
+        bind_account(getattr(engine, 'executor', None), request.get('user_id'))
         control.checkpoint()
         # #324 (Michael 2026-11-13): the plan's verified generated images go INTO the page -- with their purpose,
         # dimensions and an alt from the brief -- and the build is not accepted until each is visible with that alt.
@@ -2653,8 +2655,8 @@ class BuildGates:
         # E07 stage 3 (OMNI_BUSINESS_KIT, off by default: then nothing is installed): users, organisations and permissions of a
         # business system come from a tested file of the platform, not from a new one in every build.
         from .business_kit import install as install_business_kit
-        install_business_kit(engine, contract=request.get('build_contract'), is_game=_is_game_build(request),
-                             history=lambda: workspace.history(request['internal_project_id']))
+        install_business_kit(engine, contract=request.get('build_contract'), account_id=request.get('user_id'),
+                             is_game=_is_game_build(request), history=lambda: workspace.history(request['internal_project_id']))
         # The owner 2026-12-20 ("גוגל יצייר את הכול"), his account only (OMNI_SITE_ART=owner): Google draws the hero a site lacks, the brand
         # symbol of a site with no logo kit and the share scene. Before the asset plan, so a generated hero is placed like any other. Any other
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
@@ -2927,6 +2929,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
         # Requirements-aware behavioural acceptance for the change too.
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
+        from .behavior_acceptance import bind_account
+        bind_account(executor, request.get('user_id'))
         acceptance_target = find_in_chain(executor, BehaviorAcceptanceExecutor)
         scope_pool = getattr(workspace, 'pool', None)
         if acceptance_target is not None and scope_pool is not None:

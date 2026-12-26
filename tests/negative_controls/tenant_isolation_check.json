@@ -30,9 +30,9 @@
      "new": "        if False and not any("
     },
     {
-     "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "        raise ValueError(f\"{TENANT_FLAG}",
-     "new": "        return False and (f\"{TENANT_FLAG}"
+     "file": "omni_prod/feature_flags.py",
+     "old": "        raise ValueError(f\"{name} must be 'off', 'owner'",
+     "new": "        return False and (f\"{name} must be 'off', 'owner'"
     }
    ],
    "targets": [

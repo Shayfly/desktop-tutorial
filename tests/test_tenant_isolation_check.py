@@ -356,7 +356,7 @@ class WhenItRuns(unittest.TestCase):
         self.assertFalse(tenants.organisations_required({'prompt': 'כל ארגון. Sign-in: NONE', 'user_roles': ['user']}))
 
     def test_an_unknown_value_of_the_flag_raises(self):
-        for value in ('1', 'true', 'owner'):
+        for value in ('1', 'true', 'all'):
             with mock.patch.dict(os.environ, {tenants.TENANT_FLAG: value}), self.assertRaises(ValueError):
                 tenants.tenant_check_enabled()
         with mock.patch.dict(os.environ, clear=True):

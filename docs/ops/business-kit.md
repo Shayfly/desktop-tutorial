@@ -1,6 +1,6 @@
 # Business kit: users, organisations, permissions, activity log and files in built products
 
-E07 stages 3 to 6. Flag `OMNI_BUSINESS_KIT=off|on`, default off; any other value stops the build, and stops a deploy before
+E07 stages 3 to 6. Flag `OMNI_BUSINESS_KIT=off|owner|on`, default off; `owner` is the owner's account only, `on` is every account; any other value stops the build, and stops a deploy before
 the workers are drained. With the flag off a build is byte for byte what it was.
 
 ## What it does when on
@@ -31,7 +31,8 @@ An old browser without that header is held by the cookie's `SameSite=Lax`.
 ## Files
 Uploaded files are kept in the folder of the product, beside its database. A request for uploads therefore needs no
 storage service, unless it names one (S3, Google Drive, Dropbox and the like): the contract says `object_storage: SELF_CONTAINED`, and the build does not stop at
-`infrastructure_not_configured`. The flag has to be on where the contract is made (the API) and in the worker. A contract
+`infrastructure_not_configured`. The flag has to be on where the contract is made (the API) and in the worker, with the same value.
+With `owner`, both ask whose build it is; one whose account is not known (a rehearsal) is not the owner's. A contract
 made with it on is built with the kit even if the flag is off by then.
 
 - **Who gets a file:** whoever may read the record that holds it. Before a record holds it, only the user who sent it.
@@ -106,6 +107,11 @@ That was before uploads were kept on the disk until their turn; it was not measu
   product (`/data`) has no limit of its own on the server.
 - **The files are not in the daily copy's per-product restore** until stage 7; today's copy takes the preview folder whole.
 - **The check that the database is not opened elsewhere reads imports.** It stops a mistake, not code written to hide.
+
+## Turning it on for the owner alone
+Set `OMNI_BUSINESS_KIT=owner` and `OMNI_TENANT_ISOLATION_CHECK=owner` in `WORKER_ENV_OVERRIDES`, and `OMNI_BUSINESS_KIT=owner`
+in the API's environment, then deploy both. It is the owner's decision. The deploy check prints `owner: the owner's account
+only` for each. It reads the worker's environment only: an unknown value in the API's makes every new contract fail.
 
 ## Turning it off
 Set `OMNI_BUSINESS_KIT=off` and deploy. Products already built keep working; the kit is in them, and a change keeps

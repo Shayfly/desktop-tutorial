@@ -183,13 +183,13 @@
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if not enabled() or not applies(contract)[0]:\n        return infrastructure",
-     "new": "    if not enabled():\n        return infrastructure"
+     "old": "    if not enabled(account_id) or not applies(contract)[0]:\n        return infrastructure",
+     "new": "    if not enabled(account_id):\n        return infrastructure"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if not enabled() and not _holds_files(contract):",
-     "new": "    if not enabled():"
+     "old": "    if not enabled(account_id) and not _holds_files(contract):",
+     "new": "    if not enabled(account_id):"
     }
    ],
    "targets": [
@@ -497,7 +497,7 @@
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if not enabled() or not applies(contract)[0]:\n        return infrastructure",
+     "old": "    if not enabled(account_id) or not applies(contract)[0]:\n        return infrastructure",
      "new": "    if not applies(contract)[0]:\n        return infrastructure"
     },
     {

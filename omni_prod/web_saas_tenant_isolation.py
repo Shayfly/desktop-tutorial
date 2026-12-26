@@ -1,6 +1,6 @@
 """Two organisations in the product that was built: one must not reach the records of the other (E07 stage 2).
 
-OMNI_TENANT_ISOLATION_CHECK = off | on, default off; any other value raises. Off, the acceptance runner, its script and
+OMNI_TENANT_ISOLATION_CHECK = off | owner | on, default off (`owner`: the owner's account only); any other value raises. Off, the acceptance runner, its script and
 its configuration are byte for byte what they were. On, and when the approved text asks for separate organisations, the
 behavioural acceptance goes on after the plan's own steps: it opens two organisations through the product's own sign-up
 step, creates in both the records the plan creates, and tries from the second, knowing the ids, to list, read, change and
@@ -20,7 +20,6 @@ except NameError:  # pragma: no cover - normal import
                                       _resolve, json, re, replace)
 
 import datetime
-import os
 import secrets
 import time
 from types import SimpleNamespace
@@ -53,11 +52,9 @@ _WITHOUT = re.compile(
     r'workspaces)|multi[- ]?\w+\s+is\s+not\s+(?:needed|required)', re.I)
 
 
-def tenant_check_enabled() -> bool:
-    value = (os.getenv(TENANT_FLAG) or 'off').strip().lower()
-    if value not in ('off', 'on'):
-        raise ValueError(f"{TENANT_FLAG} must be 'off' or 'on', not {value!r}")
-    return value == 'on'
+def tenant_check_enabled(account_id=None) -> bool:
+    from .feature_flags import owner_or_all
+    return owner_or_all(TENANT_FLAG, account_id)
 
 
 def organisations_required(build_contract) -> bool:

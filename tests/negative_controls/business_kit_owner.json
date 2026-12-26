@@ -1,0 +1,171 @@
+{
+ "pr": "e07-business-kit-owner",
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "`owner` is every account; the plan does not say whose it is; the worker does not tell the check whose build it is; the writer's own run is for nobody; a replay is for nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "        return owner_account(account_id)\n    return value == 'on'",
+     "new": "        return True\n    return value == 'on'"
+    },
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "architect=ProductArchitect(account_id=account_id)",
+     "new": "architect=ProductArchitect()"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        bind_account(getattr(engine, 'executor', None), request.get('user_id'))\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            behaviour.account_id = own.account_id",
+     "new": "            pass"
+    },
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "            bind_account(chain, user_id)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_owner.py::TheBuild::test_a_replay_is_for_the_account_that_built_the_version",
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_build_is_given_the_kit",
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_product_is_attacked_by_a_second_organisation",
+    "tests/test_business_kit_owner.py::TheBuild::test_the_worker_tells_whose_build_it_is",
+    "tests/test_business_kit_owner.py::TheBuild::test_the_writers_own_run_is_for_the_same_account",
+    "tests/test_business_kit_owner.py::TheContract::test_only_the_owners_contract_keeps_files_inside_the_product",
+    "tests/test_business_kit_owner.py::TheContract::test_the_plan_and_the_build_compile_for_the_account_that_asks",
+    "tests/test_business_kit_owner.py::WhoGetsIt::test_an_operator_list_does_not_widen_it_and_another_value_raises",
+    "tests/test_business_kit_owner.py::WhoGetsIt::test_each_value_reaches_the_accounts_it_names"
+   ],
+   "expect_failed": [
+    "test_a_replay_is_for_the_account_that_built_the_version",
+    "test_an_operator_list_does_not_widen_it_and_another_value_raises",
+    "test_each_value_reaches_the_accounts_it_names",
+    "test_only_the_owners_build_is_given_the_kit",
+    "test_only_the_owners_contract_keeps_files_inside_the_product",
+    "test_only_the_owners_product_is_attacked_by_a_second_organisation",
+    "test_the_plan_and_the_build_compile_for_the_account_that_asks",
+    "test_the_worker_tells_whose_build_it_is",
+    "test_the_writers_own_run_is_for_the_same_account"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "`owner` is nobody; the build request does not say whose it is; a change is judged for nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "        return owner_account(account_id)\n    return value == 'on'",
+     "new": "        return False\n    return value == 'on'"
+    },
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "architect=ProductArchitect(account_id=account.id)",
+     "new": "architect=ProductArchitect()"
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        bind_account(executor, request.get('user_id'))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_owner.py::TheBuild::test_a_change_is_judged_for_the_account_that_owns_the_product",
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_build_is_given_the_kit",
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_product_is_attacked_by_a_second_organisation",
+    "tests/test_business_kit_owner.py::TheContract::test_only_the_owners_contract_keeps_files_inside_the_product",
+    "tests/test_business_kit_owner.py::TheContract::test_the_plan_and_the_build_compile_for_the_account_that_asks",
+    "tests/test_business_kit_owner.py::WhoGetsIt::test_each_value_reaches_the_accounts_it_names"
+   ],
+   "expect_failed": [
+    "test_a_change_is_judged_for_the_account_that_owns_the_product",
+    "test_each_value_reaches_the_accounts_it_names",
+    "test_only_the_owners_build_is_given_the_kit",
+    "test_only_the_owners_contract_keeps_files_inside_the_product",
+    "test_only_the_owners_product_is_attacked_by_a_second_organisation",
+    "test_the_plan_and_the_build_compile_for_the_account_that_asks"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the kit is asked without the account; the second organisation is sent to nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    return owner_or_all(FLAG, account_id)",
+     "new": "    return owner_or_all(FLAG)"
+    },
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "tenants.tenant_check_enabled(self.account_id)",
+     "new": "tenants.tenant_check_enabled()"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_build_is_given_the_kit",
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_product_is_attacked_by_a_second_organisation",
+    "tests/test_business_kit_owner.py::TheContract::test_only_the_owners_contract_keeps_files_inside_the_product",
+    "tests/test_business_kit_owner.py::WhoGetsIt::test_each_value_reaches_the_accounts_it_names"
+   ],
+   "expect_failed": [
+    "test_each_value_reaches_the_accounts_it_names",
+    "test_only_the_owners_build_is_given_the_kit",
+    "test_only_the_owners_contract_keeps_files_inside_the_product",
+    "test_only_the_owners_product_is_attacked_by_a_second_organisation"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an operator list widens the owner; the contract is compiled without the account; the installation does not ask whose build it is",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "        from .pricing import owner_account\n        return owner_account(account_id)\n    return value == 'on'",
+     "new": "        from .pricing import m5_founder_account\n        return m5_founder_account(account_id)\n    return value == 'on'"
+    },
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "\"defaults\": role_defaults}, self.account_id)",
+     "new": "\"defaults\": role_defaults})"
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if not enabled(account_id) and not _holds_files",
+     "new": "    if not enabled() and not _holds_files"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_owner.py::TheBuild::test_only_the_owners_build_is_given_the_kit",
+    "tests/test_business_kit_owner.py::TheContract::test_only_the_owners_contract_keeps_files_inside_the_product",
+    "tests/test_business_kit_owner.py::WhoGetsIt::test_an_operator_list_does_not_widen_it_and_another_value_raises"
+   ],
+   "expect_failed": [
+    "test_an_operator_list_does_not_widen_it_and_another_value_raises",
+    "test_only_the_owners_build_is_given_the_kit",
+    "test_only_the_owners_contract_keeps_files_inside_the_product"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an unknown value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/feature_flags.py",
+     "old": "    if value not in ('off', 'owner', 'on'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_owner.py::WhoGetsIt::test_an_operator_list_does_not_widen_it_and_another_value_raises"
+   ],
+   "expect_failed": [
+    "test_an_operator_list_does_not_widen_it_and_another_value_raises"
+   ]
+  }
+ ]
+}

@@ -182,11 +182,19 @@ def _failure_text(report: dict) -> tuple[str, str]:
     return message, detail
 
 
+def bind_account(executor, account_id) -> None:
+    """Tell the behavioural check of this chain whose product it judges: a flag may be on for one account only."""
+    target = find_in_chain(executor, BehaviorAcceptanceExecutor)
+    if target is not None:
+        target.account_id = account_id
+
+
 class BehaviorAcceptanceExecutor:
     def __init__(self, inner, *, enabled: bool = True):
         self._inner = inner
         self._enabled = enabled
         self.scope: dict | None = None          # set from the approved contract by the worker
+        self.account_id: str | None = None      # whose product it is, set beside the scope (bind_account)
         self.last_report: dict | None = None
         self.history: list[dict] = []
 
@@ -233,7 +241,7 @@ class BehaviorAcceptanceExecutor:
         if KIT_FILE in repository:                     # E07 stage 3: its cookie is `Secure`; sign in as a browser does
             config['runner'], script = browser_sign_in(config['runner'], script)
         from . import web_saas_tenant_isolation as tenants
-        if tenants.tenant_check_enabled():             # E07 stage 2: a second organisation attacks the first one's record
+        if tenants.tenant_check_enabled(self.account_id):             # E07 stage 2: a second organisation attacks the first one's record
             organisations = 'RUN' if tenants.organisations_required(self.scope) else 'NOT_REQUIRED'
             if organisations == 'RUN':
                 config['runner'], script = tenants.ship(config['runner'], script)

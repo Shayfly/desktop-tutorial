@@ -1,6 +1,6 @@
 """A tested kit of users, organisations and permissions, placed in the business systems 148AI builds (E07 stage 3).
 
-OMNI_BUSINESS_KIT = off | on, default off; any other value raises. Off, a build is byte for byte what it was. On, in a
+OMNI_BUSINESS_KIT = off | owner | on, default off (`owner`: the owner's account only); any other value raises. Off, a build is byte for byte what it was. On, in a
 build whose approved text asks for separate organisations, for staff permissions or for uploaded files:
   * the generator is told how to use the kit (one requirement in the spec), instead of writing sign-in again each time;
   * `business_kit.py` is put in the product after generation and after every repair, always these exact bytes;
@@ -19,7 +19,6 @@ import contextlib
 import json
 from dataclasses import replace
 import logging
-import os
 import re
 from pathlib import Path
 
@@ -50,11 +49,9 @@ RULE = (
     'Record ids are strings; times are seconds since 1970. In web_saas_acceptance each persona signs up first, then logs in.')
 
 
-def enabled() -> bool:
-    value = (os.getenv(FLAG) or 'off').strip().lower()
-    if value not in ('off', 'on'):
-        raise ValueError(f"{FLAG} must be 'off' or 'on', not {value!r}")
-    return value == 'on'
+def enabled(account_id=None) -> bool:
+    from ..feature_flags import owner_or_all
+    return owner_or_all(FLAG, account_id)
 
 
 # Appended to the acceptance runner, inside the sandbox. A browser sends a `Secure` cookie to http://127.0.0.1; the standard
@@ -411,10 +408,10 @@ def _beside(before: dict) -> str:
 _NAMED_STORE = re.compile(r'(?<!\w)(?:s3|r2|bucket|google drive|dropbox|onedrive|sharepoint|azure|cloudinary|google cloud|גוגל דרייב|דרופבוקס)(?!\w)', re.I)
 
 
-def files_in_product(infrastructure: tuple, contract) -> tuple:
+def files_in_product(infrastructure: tuple, contract, account_id=None) -> tuple:
     """The infrastructure of a new contract. In a product with the kit the uploaded files are in its own folder, beside its
     database, so no storage service is needed."""
-    if not enabled() or not applies(contract)[0]:
+    if not enabled(account_id) or not applies(contract)[0]:
         return infrastructure
     from ..intake.families import read_output_type
     if read_output_type(contract['prompt']) == 'game' or _NAMED_STORE.search(contract['prompt']):
@@ -506,11 +503,11 @@ def _as_code(path: str | None) -> str:
 MOST_VERSIONS = 30                                          # that a build looks back at; each is read from the storage
 
 
-def install(engine, *, contract, is_game: bool = False, history=None) -> str:
+def install(engine, *, contract, account_id=None, is_game: bool = False, history=None) -> str:
     """'flag_off' (nothing touched), 'not_applicable', or 'on'. `history()` is every version of the project, the newest last: a
     project built again keeps its data folder, so the new product must fit the records in it."""
     # A contract approved with its files inside the product is built that way: without the kit nothing would keep them.
-    if not enabled() and not _holds_files(contract):
+    if not enabled(account_id) and not _holds_files(contract):
         return 'flag_off'
     core = getattr(engine, 'core', engine)
     ok, why = (False, 'game') if is_game else applies(contract)

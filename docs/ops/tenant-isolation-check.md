@@ -1,6 +1,6 @@
 # Two organisations in a built product (E07 stage 2)
 
-`OMNI_TENANT_ISOLATION_CHECK=off|on`, default `off`. Any other value fails the deploy check before the workers are drained.
+`OMNI_TENANT_ISOLATION_CHECK=off|owner|on`, default `off`. `owner` is the owner's account only, `on` is every account. Any other value fails the deploy check before the workers are drained.
 
 **What it does when on.** When the approved text asks for separate organisations ("כל ארגון רואה רק...", "multi-tenant"),
 the behavioural acceptance of every build goes on after the plan's own steps:
@@ -57,6 +57,6 @@ the results of the plan are kept.
 scan of `omni_prod/secret_scan.py`. It extends `omni_prod/web_saas_tenant_isolation.py` (the sender `nobody`); it does not
 start a second mechanism. It is not built here.
 
-**Turn on:** `OMNI_TENANT_ISOLATION_CHECK=on` in `WORKER_ENV_OVERRIDES`, then deploy the worker. **Turn off:** `off`, deploy.
+**Turn on:** `OMNI_TENANT_ISOLATION_CHECK=owner` (or `on`) in `WORKER_ENV_OVERRIDES`, then deploy the worker. **Turn off:** `off`, deploy.
 The model is not told about the rule before it writes the product (stage 3 does that), so with the flag on alone a leaking
 product is repaired in a repair round.
