@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "d543c208546f84001504b6aec62a5e8b1e613691e164fc327b2928cccc6caa4e",
+ "reason": "bundle-2026-12-26-games: Two changes in one bundle, each reviewed on its own pull request. claude/e09-game-frames: Lines of the score written again so that the kit can put them in a frame Google drew. Without frames the score is drawn with the same numbers as before. || #976: One line of the kit's public object written again with Studio.foes beside Studio.actor. || landscape-only: Landscape only (owner 2026-12-24). The turn-your-screen notice, the fit-to-screen button and the portrait world are removed: a turned phone is turned by the kit, a tall window shows the wide world. The play room gets a floor. The floor of a stage meets the buttons (g.stageLift, one helper lays the band), g.ground is added, and a long header on a phone is one line.",
+ "pr": "bundle-2026-12-26-games + landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
