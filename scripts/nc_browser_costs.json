@@ -15,7 +15,7 @@
    "section_library 1/3": 350,
    "section_library 2/3": 396,
    "section_library 3/3": 205,
-   "render_check": 45,
+   "section_library_render": 45,
    "float_overlap": 140,
    "typography_126_129": 37,
    "repair_converge_offscreen": 306,
@@ -23,7 +23,7 @@
   },
   "controls": {
    "section_library": 25,
-   "render_check": 2,
+   "section_library_render": 2,
    "float_overlap": 27,
    "typography_126_129": 4,
    "repair_converge_offscreen": 4,

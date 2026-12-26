@@ -39,7 +39,11 @@ def job_gate_passes(scope_result, heavy, test_result, test_heavy, ran):
 
 
 def main():
-    if sys.argv[1:] == ['--verify-job-gate']:
+    if sys.argv[1:] not in ([], ['--verify-gate']):
+        raise SystemExit(f'unknown arguments: {sys.argv[1:]}')          # not a classification that ends 0: a gate would read it as a pass
+    # One command for both gates: a pull request behind main runs main's workflow with the script of its own head, and an older script
+    # answers a command it does not know by classifying, exit 0. With this one it still refuses a failed, cancelled or skipped job.
+    if sys.argv[1:] == ['--verify-gate'] and 'TEST_HEAVY' in os.environ:
         env = os.environ.get
         passed = job_gate_passes(env('SCOPE_RESULT'), env('HEAVY'), env('TEST_RESULT'), env('TEST_HEAVY'), env('TEST_RAN'))
         print(f"Heavy-check gate passed={passed} (tests ran: {env('TEST_RAN') or 'no'}; changes says heavy={env('HEAVY')}, "

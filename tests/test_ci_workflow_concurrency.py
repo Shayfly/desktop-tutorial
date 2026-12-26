@@ -60,7 +60,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
             self.assertEqual(gate['if'], '${{ !cancelled() }}')   # 2026-12-25: a cancelled run ends (GateJobsOfACancelledRun)
             self.assertEqual(gate['needs'], ['changes', heavy_job])
             step = gate['steps'][-1]
-            self.assertEqual(step['run'], 'python scripts/ci_scope.py ' + ('--verify-job-gate' if heavy_job == 'browser-tests' else '--verify-gate'))
+            self.assertEqual(step['run'], 'python scripts/ci_scope.py --verify-gate')
             self.assertEqual(step['env']['SCOPE_RESULT'], '${{ needs.changes.result }}')
             self.assertEqual(step['env']['TEST_RESULT'], '${{ needs.' + heavy_job + '.result }}')
 

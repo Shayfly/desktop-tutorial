@@ -680,11 +680,11 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Require browser success or an explicit documentation-only skip
+      - name: Require browser success or two answers that only documentation changed
         env:
           SCOPE_RESULT: ${{ needs.changes.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
           TEST_RESULT: ${{ needs.browser-tests.result }}
           TEST_HEAVY: ${{ needs.browser-tests.outputs.heavy }}
           TEST_RAN: ${{ needs.browser-tests.outputs.ran }}
-        run: python scripts/ci_scope.py --verify-job-gate
+        run: python scripts/ci_scope.py --verify-gate

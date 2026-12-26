@@ -111,19 +111,20 @@
   },
   {
    "id": "BD7",
-   "what": "the gate of the skipped job is used: `success` with nothing run is refused or, with the mark lost, passes",
+   "what": "the gate has a command of its own: the script of a pull request behind main does not know it and ends 0 whatever the browser tests did",
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "--verify-job-gate",
-     "new": "--verify-gate"
+     "old": "          TEST_RAN: ${{ needs.browser-tests.outputs.ran }}\n        run: python scripts/ci_scope.py --verify-gate\n",
+     "new": "          TEST_RAN: ${{ needs.browser-tests.outputs.ran }}\n        run: python scripts/ci_scope.py --verify-job-gate\n"
     }
    ],
    "targets": [
     "tests/test_browser_job_decides_itself.py"
    ],
    "expect_failed": [
-    "test_it_asks_both_jobs_and_the_mark"
+    "test_it_asks_both_jobs_and_the_mark",
+    "test_a_script_that_does_not_know_the_new_answers_refuses_every_failure"
    ]
   },
   {
@@ -193,6 +194,40 @@
    ],
    "expect_failed": [
     "test_two_answers_pass_and_every_other_one_fails"
+   ]
+  },
+  {
+   "id": "BD12",
+   "what": "a command the script does not know is a classification that ends 0",
+   "mutations": [
+    {
+     "file": "scripts/ci_scope.py",
+     "old": "    if sys.argv[1:] not in ([], ['--verify-gate']):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_a_script_that_does_not_know_the_new_answers_refuses_every_failure"
+   ]
+  },
+  {
+   "id": "BD13",
+   "what": "a browser test leaves the job",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: node tests/project_scope_browser.cjs\n",
+     "new": "      - run: echo nothing\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_no_browser_test_leaves_the_job_unnoticed"
    ]
   }
  ]

@@ -9,7 +9,7 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "browser-python drops shard 4 from its matrix: the typography, repair and hero controls and a part of section_library never run",
+   "what": "browser-python drops shard 4 from its matrix: the repair controls and a part of section_library never run",
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
@@ -151,7 +151,7 @@
    "mutations": [
     {
      "file": ".github/workflows/browser-python.yml",
-     "old": "        run: NC_SCOPE=declared python scripts/run_negative_controls.py render_check\n",
+     "old": "        run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render\n",
      "new": "        run: echo nothing  # NEGATIVE CONTROL\n"
     }
    ],

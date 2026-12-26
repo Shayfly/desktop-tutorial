@@ -69,6 +69,7 @@
 3. **התקנת תלויות חוזרת בכל job:** `pip install -r requirements-production.txt -r requirements-test.txt` בלי `cache: pip` (ב-`setup-python@v6` אין `cache`). מדידה: 13 שניות בחציון בכל job של negative-controls (13,922 ריצות, 2,912 דקות), 12 שניות ב-tests-shard (604 דקות) וב-pg-tests (534 דקות), כלומר כ-4,050 דקות בחודש במדגם בלבד.
 4. **Playwright:** יש מטמון ב-`v24-ci` (`actions/cache@v5`, `~/.cache/ms-playwright`). ב-`browser-python` וב-`a2-offline` יש `playwright install --with-deps` עם תקרת 160 שניות ושלושה ניסיונות, בלי מטמון שמצאתי; זמן ההתקנה שם **לא נמדד** (לא פירקתי שלבים).
 5. **תקרת סינון:** רק `browser-tests` נשען על `changes` (`scripts/ci_scope.py`, מזהה רק PR של `.md` ברמה העליונה או תחת `docs/`). `tests-shard` ו-`negative-controls` רצים תמיד. PRים מסוג מסמכים בלבד הם **32 מתוך 910 הרצות v24-ci על PR (3.5 אחוז)**, ו-4,693 מתוך 122,431 דקות (3.8 אחוז); לכן "Smart CI למסמכים" לבדו מחזיר מעט.
+   (עדכון 2026-12-26: `browser-tests` כבר לא מחכה ל-`changes`; הוא קורא את השינוי בעצמו, באותו כלל.)
 6. **Docker/Worker:** לא נמדד (ראו 7).
 
 ## 7. מה לא נמדד, ולמה (בגלוי)

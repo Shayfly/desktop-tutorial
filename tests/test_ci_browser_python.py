@@ -107,7 +107,7 @@ class TheBrowserJob(unittest.TestCase):
         ran = sorted((x for k in self.shards() for x in self.nc_runs(k)), key=str)
         self.assertEqual(ran, sorted([
             ('section_library', '1/3', None), ('section_library', '2/3', None), ('section_library', '3/3', None),
-            ('render_check', None, 'declared'),   # #1003: the render check's NC26 and NC27, on the shard with room
+            ('section_library_render', None, 'declared'),   # #1003: the render check's NC26 and NC27, on the shard with room
             ('library_cookie_banner', None, None),
             ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 13 controls, all in Chromium
             ('typography_126_129', None, 'declared'),      # bundle 2 (warehouse 126): its 4 browser controls
@@ -144,9 +144,9 @@ class TheBrowserJob(unittest.TestCase):
         # #1003: in section_library.json they moved the cut of its three parts, and shard 4 ran past its 14 minutes twice
         def ids(name):
             return [c['id'] for c in json.loads((ROOT / 'tests/negative_controls' / name).read_text(encoding='utf-8'))['controls']]
-        self.assertEqual(ids('render_check.json'), ['NC26', 'NC27'])
+        self.assertEqual(ids('section_library_render.json'), ['NC26', 'NC27'])
         self.assertEqual(set(ids('section_library.json')) & {'NC26', 'NC27'}, set())
-        render = json.loads((ROOT / 'tests/negative_controls/render_check.json').read_text(encoding='utf-8'))
+        render = json.loads((ROOT / 'tests/negative_controls/section_library_render.json').read_text(encoding='utf-8'))
         for control in render['controls']:
             self.assertEqual(control['envs'], ['browser'])
             self.assertLessEqual(set(control['expect_failed']), set(BROWSER_ONLY))
