@@ -81,8 +81,7 @@ _LOOKS = """([colors, before]) => { const S = window.__studio, cv = document.get
   return [seen, error]; }"""
 
 
-def run(html, files, colors, seconds_before=0, js=None, real_clock=False):
-    """real_clock: only for a live video, which plays in real time and which a frozen game does not draw."""
+def run(html, files, colors, seconds_before=0, js=None):
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -101,7 +100,8 @@ def run(html, files, colors, seconds_before=0, js=None, real_clock=False):
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             pg.wait_for_timeout(500)
             pg.click('#screen-btn')
-            if not js and not real_clock:
+            live = any(name.endswith('.mp4') for name in files)          # a live video plays in real time, and a frozen game does not draw it
+            if not js and not live:
                 seen, error = pg.evaluate(_LOOKS, [[list(c) for c in colors], round(seconds_before * STEPS_A_SECOND)])
                 return {int(k): v for k, v in seen.items()}, pg.evaluate('() => window.__studio.stats().art.sprites.roles.hero'), errors + ([error] if error else [])
             if seconds_before:
@@ -266,7 +266,7 @@ class ALiveBackgroundThatCannotPlayLeavesThePicture(unittest.TestCase):
         files = {SPRITE: still(IDLE, (8, 8)), 'assets/148ai-stage-0.png': still((0, 128, 255), (320, 180)), 'assets/148ai-live-0.mp4': b'not a video at all'}
         html = page("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, update: function (g, dt, i) {}, "
                     "draw: function (g, c) { var im = g.stage(0); if (im) c.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, g.W, g.H); } });", art)
-        seen, _, errors = run(html, files, [(0, 128, 255)], real_clock=True)
+        seen, _, errors = run(html, files, [(0, 128, 255)])
         self.assertGreater(seen.get(0, 0), 10, seen)
         self.assertEqual(errors, [])
 
@@ -285,7 +285,7 @@ class ALiveBackgroundThatPlaysIsDrawnInPlaceOfThePicture(unittest.TestCase):
 
     def test_the_playing_video_replaces_the_picture_on_the_canvas_and_the_ground_line_is_the_pictures(self):
         files = {SPRITE: still(IDLE, (8, 8)), 'assets/148ai-stage-0.png': still((0, 128, 255), (320, 180)), 'assets/148ai-live-0.mp4': _loop_mp4()}
-        seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0, real_clock=True)
+        seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0)
         self.assertGreater(seen.get(1, 0), 10, seen)           # the red video is on the canvas
         self.assertEqual(errors, [])
 

@@ -1563,7 +1563,7 @@
    "mutations": [
     {
      "file": "tests/test_game_free_motion_browser.py",
-     "old": "            if not js and not real_clock:\n",
+     "old": "            if not js and not live:\n",
      "new": "            if False:\n"
     }
    ],
