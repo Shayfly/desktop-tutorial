@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "d162f49286e919b31dbdfc3c26b845bd6899e2486a92269e494ef832f7274692",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. claude/e09-game-frames: Lines of the score written again so that the kit can put them in a frame Google drew. Without frames the score is drawn with the same numbers as before. || #976: One line of the kit's public object written again with Studio.foes beside Studio.actor.",
+ "pr": "bundle-2026-12-26-games",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending"
+}
