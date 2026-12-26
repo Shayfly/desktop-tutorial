@@ -2340,15 +2340,15 @@ def _review_is_nightly(request) -> bool:
 
 # Review of the free nightly run (2026-12-26): the $2 quote of a self-test build prices model calls and the capability planner's pictures, and
 # nothing of site or game art, which keep caps of their own (site_art.MAX_BUILD_USD 3.00, game_studio_art.MAX_BUILD_USD 1.50). So a self-test
-# build asks for none, the way it asks for no video (`_review_is_nightly`: a missing or unreadable quote counts as one). No other build changes.
-SELFTEST_NO_PICTURES = ('nightly self-test build (or a quote that cannot be read): its quote does not price site or game art, so none was '
-                        'asked and the build went on without it')
+# build asks for none. It is recognised ONLY by its own marker (stage_routing.request_is_selftest): a request with no quote is ordinary here.
+SELFTEST_NO_PICTURES = 'nightly self-test build: its quote does not price site or game art, so none was asked and the build went on without it'
 
 
 def _selftest_pictures_evidence(request) -> dict:
     """{'pictures_skipped': why} for a self-test build whose site or game would otherwise have had art; {} for every other build."""
+    from .stage_routing import request_is_selftest
     try:
-        if not _review_is_nightly(request):
+        if not request_is_selftest(request):
             return {}
         account = (request or {}).get('user_id')
         from .game_kit.builder import art_mode, is_game_build
@@ -2377,6 +2377,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
     `picture_build_id`: the build whose pictures this one continues (build_checkpoint.picture_build); its own id when none."""
     pictures = picture_build_id or build_id
     from .game_kit.builder import art_mode, game_engine, is_game_build
+    from .stage_routing import request_is_selftest
     request = jobs.get_request(build_id)
     if not is_game_build(request):
         return engine
@@ -2402,7 +2403,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
         with_video = with_video and not _review_is_nightly(request)
         if with_video and not GA.art_enabled(request.get('user_id')):
             raise RuntimeError('OMNI_GAME_VIDEO=owner needs OMNI_GAME_FREE_ART=owner: a clip starts from a drawn picture')
-        if GA.art_enabled(request.get('user_id')) and not _review_is_nightly(request):   # no art for the self-test: see SELFTEST_NO_PICTURES
+        if GA.art_enabled(request.get('user_id')) and not request_is_selftest(request):   # no art for the self-test: see SELFTEST_NO_PICTURES
             # ALL of the generated-art wiring is here, behind OMNI_GAME_FREE_ART=owner and the owner's account: with the flag off the free builder gets no photos and no
             # plan, the request reaches it unchanged and the website's main-image step runs as before (tests/test_game_free_art.py::TestFlagOffIsMain).
             from . import investor_app
@@ -2457,7 +2458,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None
-    mode = 'procedural' if _review_is_nightly(request) else art_mode()   # no provider art for the self-test (SELFTEST_NO_PICTURES)
+    mode = 'procedural' if request_is_selftest(request) else art_mode()   # no provider art for the self-test (SELFTEST_NO_PICTURES)
     from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
     if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
@@ -2694,7 +2695,8 @@ class BuildGates:
         if not _site_build:                                  # it decides itself: the owner, the flag on; an unreadable flag is reported, not raised (review of #856)
             site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id: nothing is asked, and the evidence says why
         _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
-        if _review_is_nightly(request):
+        from .stage_routing import request_is_selftest
+        if request_is_selftest(request):
             _site_build = None            # no site pictures for the self-test (SELFTEST_NO_PICTURES)
         if _site_build and site_art.site_art_enabled(request.get('user_id')):
             from .image_prompt import gateway_translator as _site_translator

@@ -481,8 +481,7 @@ def notice_line(result: dict) -> str:
         ok = result['status'] == PLANNED
         why = nightly_free.PLANNED_REASON
         if not ok:
-            why = (f"{nightly_free.STEPS.get(result.get('step'), 'הבדיקה לא רצה עד הסוף')}: "
-                   f"{_escape((result['message'] or result['error_code'] or '')[:400])}")
+            why = f"{nightly_free.STEPS.get(result.get('step'), 'הבדיקה לא רצה עד הסוף')} (שגיאה {_code(result['error_code'])})."
         return nightly_free.check_line(result['kind'], ok, why, result.get('project_id'))
     ok = result['status'] == READY
     body = (f"kind={result['kind']} status={result['status']} stage={result['stage']} error_code={result['error_code'] or '-'} "
@@ -490,13 +489,20 @@ def notice_line(result: dict) -> str:
             f"project_id={result.get('project_id') or '-'} project={result.get('project_title') or '-'} "
             f"open={result.get('link') or 'none'}")
     if not ok:
-        body += ' message=' + _escape((result['message'] or '')[:600])
+        body += f" step={_code(result.get('step'))} message=the error text is not written to the public log"
     return f"::{'notice' if ok else 'error'} title=selftest build::{body}"
 
 
 def cause_notices(result: dict) -> list[str]:
     """One `::error title=selftest cause::` line per cause line of a failed build, so the log says why, not only that."""
     return [f"::error title=selftest cause::{_escape(line)}" for line in result.get('cause') or []]
+
+
+def _code(value) -> str:
+    """An error class, code or step name as it may appear in the public log: a single short word, else 'unknown'.
+    A build's or a database's error TEXT can carry a log tail, a host or a user, and is never printed."""
+    text = str(value or '-')
+    return text if re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', text) else 'unknown'
 
 
 def _escape(text: str) -> str:
@@ -746,7 +752,7 @@ def _remove_projects(argv: list[str]) -> int:
         identity = pd.pool_identity()
         token = owner_token(identity)
     except Exception as exc:
-        print(f'::error title=selftest remove::{_escape(f"{type(exc).__name__}: {exc}")}')
+        print(f'::error title=selftest remove::המחיקה לא התחילה ({type(exc).__name__}). פרטי השגיאה לא נכתבים ביומן הציבורי.')
         return 1
     try:
         return nightly_free.remove_projects(ids, token, pd.api, lambda line: print(line, flush=True))

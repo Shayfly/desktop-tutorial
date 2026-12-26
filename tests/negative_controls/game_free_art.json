@@ -394,7 +394,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        if GA.art_enabled(request.get('user_id')) and not _review_is_nightly(request):   # no art for the self-test: see SELFTEST_NO_PICTURES\n            # ALL",
+     "old": "        if GA.art_enabled(request.get('user_id')) and not request_is_selftest(request):   # no art for the self-test: see SELFTEST_NO_PICTURES\n            # ALL",
      "new": "        if True:\n            # ALL"
     }
    ],

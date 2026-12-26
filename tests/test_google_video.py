@@ -511,7 +511,7 @@ def test_with_what_the_host_writes_the_owners_game_gets_a_video_studio(monkeypat
 @pytest.mark.parametrize('request_', [NIGHTLY, dict(GAME, economics_quote=None), dict(GAME, economics_quote={'components': {}}), dict(GAME, economics_quote='unreadable')],
                          ids=['nightly', 'no_quote', 'empty_quote', 'unreadable_quote'])
 def test_the_nightly_self_test_buys_no_clip_on_the_owners_account(monkeypatch, request_):
-    """The self-test runs a game on the owner's account every night, in the host's own environment: no studio, no video journal, no clip, and no art plan.
+    """The self-test runs a game on the owner's account every night, in the host's own environment: no studio, no video journal, no clip.
     A quote that is missing or cannot be read counts as nightly. Everything else is main's build."""
     env, opened, journals = host_env(monkeypatch), [], []
     monkeypatch.setattr(GV, 'open_studio', lambda *a, **k: opened.append('studio'))
@@ -519,7 +519,11 @@ def test_the_nightly_self_test_buys_no_clip_on_the_owners_account(monkeypatch, r
     monkeypatch.setattr('omni_prod.providers.image_provider.CappedJournal', lambda *a, **k: journals.append(CappedJournal(*a, **k)) or journals[-1])
     assert GV.video_enabled(OWNER, env) is True                                                  # the flag IS on for this account
     plan = worker_engine(monkeypatch, request_, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
-    assert plan is None and opened == [] and journals == []          # 2026-12-26: no drawn art either, its quote prices none
+    if request_ is NIGHTLY:                       # 2026-12-26: the self-test's own marker also means no drawn art: its quote prices none
+        assert plan is None and opened == [] and journals == []
+        return
+    assert plan.video is None and opened == []
+    assert (journals[-1].prefix, journals[-1].cap) == (GA.art_prefix('b1'), GA.MAX_IMAGES) and GA.build_cap(SimpleNamespace(journal=journals[-1])) == GA.MAX_BUILD_USD
 
 
 def test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video(monkeypatch):

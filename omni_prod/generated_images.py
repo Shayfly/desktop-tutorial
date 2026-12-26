@@ -379,8 +379,8 @@ def without_free_game_pictures(plan, *, request: dict, prompt: str):
         raise ValueError(f'requirements {needing} depend on an image that a free game leaves out: refused, not guessed')
     from .capability_planner import game_subject
     why = LEFT_OUT_GAME_ART if art_enabled(account) else LEFT_OUT_GAME_CODE
-    from .stage_routing import quote_nightly_selftest
-    if quote_nightly_selftest(((request or {}).get('economics_quote') or {}).get('components') or {}):
+    from .stage_routing import request_is_selftest
+    if request_is_selftest(request):
         why = LEFT_OUT_GAME_CODE             # the self-test's game asks for no art (worker_tasks.SELFTEST_NO_PICTURES): drawn in code
     shown = game_subject(prompt or '') or 'המשחק'
     notes = tuple(left_out_note(picture=_kind(r.purpose), subject=shown, why=why) for r in images)
@@ -402,8 +402,8 @@ def without_site_art_item_pictures(plan, *, engine, request: dict, prompt: str =
     images = [r for r in getattr(plan, 'requirements', ()) or () if r.key == IMAGE_CAPABILITY and r.purpose == ITEM_PURPOSE]
     if not images or not site_art.site_art_enabled((request or {}).get('user_id')):
         return plan
-    from .stage_routing import quote_nightly_selftest
-    if quote_nightly_selftest(((request or {}).get('economics_quote') or {}).get('components') or {}):
+    from .stage_routing import request_is_selftest
+    if request_is_selftest(request):
         return plan          # site_art asks nothing for a self-test build, so the planner's pictures, which its quote prices, stay
     route = getattr(getattr(engine, 'core', engine), 'site_route', None)
     if getattr(route, 'route', None) != 'section_library':

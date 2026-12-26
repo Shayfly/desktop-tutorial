@@ -433,6 +433,78 @@ class SmokeErrorsInAPublicLog(unittest.TestCase):
         self.assertNotIn(self.MARKER, out.getvalue())
 
 
+# ---- an ordinary request with no quote is not a self-test (review of aecf0169) -----------------------------------------------------
+NO_QUOTE = ({}, {'economics_quote': None}, {'economics_quote': {}}, {'economics_quote': {'components': {}}},
+            {'economics_quote': 'unreadable'}, {'economics_quote': {'components': {'nightly_selftest': 'yes'}}})
+
+
+class AMissingQuoteChangesNoArt(unittest.TestCase):
+    def test_only_the_marker_itself_is_a_self_test(self):
+        from omni_prod.stage_routing import request_is_selftest
+        self.assertEqual([request_is_selftest(r) for r in (*NO_QUOTE, None)], [False] * 7)
+        self.assertEqual((request_is_selftest({'economics_quote': quote(True)}), request_is_selftest({'economics_quote': quote(False)})),
+                         (True, False))
+
+    def test_a_free_game_with_no_quote_still_gets_its_art(self):
+        from tests.test_game_free_art import GAME, worker_engine
+        env = {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}
+        for extra in NO_QUOTE[:5]:
+            with self.subTest(quote=extra), pytest.MonkeyPatch.context() as patch:
+                _, seen = worker_engine(patch, {**GAME, **extra}, env, image_provider=object())
+                self.assertIsNotNone(seen['art_plan'])
+        with pytest.MonkeyPatch.context() as patch:             # ... and its errors: no provider is still an error
+            with self.assertRaisesRegex(RuntimeError, 'no image provider is configured'):
+                worker_engine(patch, GAME, env, image_provider=None)
+
+    def test_a_site_and_the_planner_are_unchanged_with_no_quote(self):
+        from omni_prod import generated_images as G
+        from omni_prod import worker_tasks as W
+        from tests.test_site_art import ON, _gates
+        from tests.test_site_art_route import RESTAURANT, compile_contract, on, owner_engine
+        with pytest.MonkeyPatch.context() as patch:
+            _, calls = _gates('bld_1', OWNER_ID, ON, patch)
+            self.assertEqual([c['build_id'] for c in calls], ['bld_1'])
+        plan = compile_contract(RESTAURANT).capability_plan
+        with on():
+            for extra in NO_QUOTE[:5]:
+                request = {'user_id': OWNER_ID, 'prompt': 'Build a website for a bakery', **extra}
+                self.assertIsNot(G.without_site_art_item_pictures(plan, engine=owner_engine(), request=request), plan, extra)
+                self.assertEqual(W._selftest_pictures_evidence(request), {}, extra)
+
+
+class TheResultLinesInAPublicLog(unittest.TestCase):
+    TEXT = 'db host db.internal user owner: connection refused'
+
+    def result(self, mode):
+        return {'mode': mode, 'status': 'failed', 'step': 'discovery', 'stage': 'preview', 'error_code': 'OperationalError',
+                'message': self.TEXT, 'kind': 'web_app', 'project_id': 'prj_abc', 'cost_known': False, 'cost_usd': None,
+                'build_id': 'bld_1'}
+
+    def test_a_free_failure_line_has_the_step_and_the_class_only(self):
+        line = N.notice_line(self.result('free'))
+        self.assertIn('שאלות ההבהרה לא הושלמו (שגיאה OperationalError).', line)
+        self.assertNotIn('db.internal', line)
+
+    def test_a_paid_failure_line_has_the_step_and_the_class_only(self):
+        line = N.notice_line(self.result('paid'))
+        self.assertIn('error_code=OperationalError', line)
+        self.assertIn('step=discovery message=the error text is not written to the public log', line)
+        self.assertNotIn('db.internal', line)
+
+    def test_an_error_code_that_is_a_sentence_is_not_printed(self):
+        line = N.notice_line({**self.result('free'), 'error_code': self.TEXT})
+        self.assertIn('(שגיאה unknown)', line)
+        self.assertNotIn('db.internal', line)
+
+    def test_a_removal_that_cannot_start_prints_the_class_only(self):
+        with mock.patch.object(N, '_free_process'), mock.patch.object(pd, 'start_api', side_effect=RuntimeError(self.TEXT)), \
+                redirect_stdout(io.StringIO()) as out:
+            rc = N._remove_projects(['--id', 'prj_abc'])
+        self.assertEqual(rc, 1)
+        self.assertIn('RuntimeError', out.getvalue())
+        self.assertNotIn('db.internal', out.getvalue())
+
+
 class TheWorkflowItself(unittest.TestCase):
     def run_job(self, event):
         """The job's own run steps under bash, as Actions runs them: a later step runs after a failure only if it says
