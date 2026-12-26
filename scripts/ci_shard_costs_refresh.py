@@ -3,7 +3,7 @@
     python3 scripts/ci_shard_costs_refresh.py REPORT.xml [REPORT.xml ...] [--write]
     python3 scripts/ci_shard_costs_refresh.py --log REPORT.xml     (CI: one `CI-SHARD-COST <file> <seconds>` line per file)
     python3 scripts/ci_shard_costs_refresh.py --from-log JOB_LOG.txt [JOB_LOG.txt ...] [--write]
-        (rebuild the table from the job logs of the tests-shard jobs of one run: the lines the step above printed)
+        (rebuild the table from the job logs of the four tests-shard jobs of one run: the lines the step above printed)
 
 Seconds per test FILE = the sum of the `time` of its testcases. The reports are those of one full run of `pytest tests`
 (the merged `pytest-report.xml` artifact of a v24-ci run, or `--junitxml` of a local run on a runner of the same size).
@@ -25,7 +25,7 @@ OUT = ROOT / 'scripts' / 'ci_shard_costs.json'
 NOTE = ('Measured seconds per test file (sum of the testcase times of one full `pytest tests` run), read by '
         'scripts/ci_shard_plugin.py to balance the tests-shard jobs by time instead of by file size. A file not listed '
         'is new and is weighed by its size at the table\'s median seconds per byte. Rebuild from a junit report: '
-        'python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write; or from the job logs of the tests-shard jobs of one run: '
+        'python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write; or from the job logs of the four tests-shard jobs of one run: '
         'python3 scripts/ci_shard_costs_refresh.py --from-log LOG ... --write')
 
 
@@ -72,7 +72,7 @@ def from_logs(paths, gone: list | None = None) -> dict[str, float]:
     test files` line whose M equals the number of cost lines in that log: the cost step runs only on success, so the log of
     a failed shard has no lines and raises, and a log cut short raises (the error names the log and both numbers). "One
     run" means one N: the logs carry no checked-out SHA, so that they are the logs of ONE run is the operator's job
-    (take all of them from the same run and attempt). A line for a file that is no longer in the repository is left out and appended
+    (take all four from the same run and attempt). A line for a file that is no longer in the repository is left out and appended
     to `gone` when a list is given."""
     out: dict[str, float] = {}
     shards: list[tuple[int, int]] = []
