@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "a539d6392257579d0963b2ceda976c3cd0e7dae1dc1f94bec84d371e88115efd",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. claude/e09-prompt-art-on: The calls of the writer take the prompt of the build (with pictures: no drawing in code), and three notes of the input lose the words that taught drawing in code. Without pictures every prompt is byte for byte as it was. || claude/e09-game-frames: Lines written again with the files of the drawn frames added: what a continued build reads back and what the check of the build is given. Without frames both lists are what they were. || claude/verify-replay (#1013): The probe step's two hand-edit checks become elif branches after the replay-only branch (recorded kit); a build runs them unchanged.",
+ "pr": "bundle-2026-12-26-next",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: waits for the owner"
+}
