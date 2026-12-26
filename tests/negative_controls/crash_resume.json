@@ -1182,7 +1182,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "**({OPEN: True} if outcome in ('skipped', 'timeout') else {}), ",
+     "old": "**({OPEN: True} if outcome in ('skipped', 'timeout') or free else {}), ",
      "new": ""
     }
    ],
