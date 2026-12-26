@@ -309,7 +309,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         # when the request (or the approved brief) says there is no sign-in.
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
-        "scheduled_http": bool(_schedule_words(low)) and "scheduled_http" not in dismissed,
+        "scheduled_http": bool(_schedule_words(low)),       # what the customer released leaves below, with every other released kind
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
                      or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
@@ -318,11 +318,23 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
     for managed in MANAGED_WEB_SAAS_V1.requirements:
         if not needed[managed.kind]:
             continue
-        if managed.kind in embedded and not managed_db:
-            out.append(embedded[managed.kind])
-        else:
+        released = managed.kind in dismissed                # the customer released it while it blocked (capability_dismissal.WHEN_BLOCKING)
+        if managed.kind in embedded and (not managed_db or released):
+            out.append(embedded[managed.kind])              # "build what you can": the one we do build, inside the product itself
+        elif not released:
             out.append(managed)
     return tuple(out)
+
+
+# What the contract may not ask for once the customer released the kind that carries it: the contract kept `email` after "תשחרר" released
+# sending out, the prompt said "do not build outbound email", and the build was asked for an integration step it was told not to build
+# (review of #979, blocker 1).
+_RELEASED_WITH = {"outbound": ("email", "messaging", "webhook"), "object_storage": ("storage",)}
+
+
+def _without_released(integrations, dismissed) -> tuple[str, ...]:
+    gone = {i for kind in dismissed or () for i in _RELEASED_WITH.get(kind, ())}
+    return tuple(i for i in integrations if i not in gone)
 
 
 def scheduled_words(text: str | None) -> list[str]:
@@ -513,6 +525,7 @@ class ProductArchitect:
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
         dismissed_infra = infrastructure_from_prompt(prompt)                 # the customer's own removal of a kind only their words asked for
+        pre_integrations = _without_released(pre_integrations, dismissed_infra)
         pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined,
                                           dismissed=dismissed_infra)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
@@ -537,6 +550,7 @@ class ProductArchitect:
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
+        integrations_found = _without_released(integrations_found, dismissed_infra)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)

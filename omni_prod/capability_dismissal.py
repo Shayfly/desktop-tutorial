@@ -79,6 +79,84 @@ INFRASTRUCTURE: dict[str, tuple[bool, str]] = {
     'scheduled_http': (_D, 'words_only'), 'outbound': (_P, 'outbound'),
 }
 
+# The owner, 2026-12-24: "אם יש לו בעיה בבנייה שאנחנו עדיין לא בונים אותה ואנחנו רושמים לו לבנות בלי, הוא מבטל בלי אותה הבעיה".
+# What must stay while it WORKS may still go while it BLOCKS ("we do not build this yet"): the customer chooses between a product without
+# it and no product. This is the ONE table of that rule; the owner's answer about a row is one line here. What is in neither table
+# (the build steps, the product itself, the delivery of the site, the agent's core) is not a feature and nothing releases it.
+WHEN_BLOCKING = {
+    'integration.payment': 'online payment', 'ecosystem.marketplace': 'a marketplace', 'ecosystem.revenue_share': 'revenue share',
+    'integration.email': 'sending mail', 'integration.sms': 'sending SMS', 'integration.messaging': 'sending messages',
+    'integration.storage': 'file storage', 'integration.database': 'a database', 'integration.oauth': 'sign-in with another service',
+    'publish.android': 'the Android store', 'publish.ios': 'the App Store', 'publish.asset': 'publishing an asset',
+    'database': 'a database', 'auth_session': 'sign-in', 'object_storage': 'file storage', 'outbound': 'sending out',
+}
+# A second form of the product, beside the one that is built: an app for the phone or the desktop next to a website. While it blocks and the
+# product's own target works, it may go like any feature (the owner's own brief said "מותאם למובייל" about a website, the plan added an
+# Android app we do not build, and nothing could take it out). Alone in the plan it IS the product, and stays; today every real plan
+# has the web target beside it (unified_engine), so on a real plan the release leaves the website, and the chat says so.
+SECOND_TARGET = {
+    'target.android.source': 'an Android app', 'target.android.build': 'an Android install file',
+    'target.ios.source': 'an iPhone app', 'target.ios.build': 'an iPhone install file', 'target.desktop.source': 'a desktop program',
+}
+NOT_A_FEATURE = {
+    'floor': 'a build step: without it nothing is built',
+    'product': 'the product itself: without it this is another product',
+    'publish': 'the delivery of what is built: without it the customer receives nothing',
+    'agent_core': 'the agent itself, where the product is an agent',
+}
+
+
+# The kinds every product has inside itself. Releasing one while its managed version blocks does not remove it: the product is built with
+# its own built-in version (product_architect._infer_infrastructure). The chat and the build prompt say exactly that, never "not built":
+# the prompt told the builder "do not build sign-in" for a site that keeps customers' details (review of #979, blocker 2).
+BUILT_IN = ('database', 'auth_session')
+
+
+def releasable(key, blocking=()) -> bool:
+    """May this key leave the plan now: decided dismissible, or it blocks the build right now and is a feature (WHEN_BLOCKING)."""
+    if dismissible(key):
+        return True
+    if key not in blocking:
+        return False
+    if key in WHEN_BLOCKING:
+        return True
+    # a second target: only where the plan is known and another target, the product's own, is in it and works (a plain list knows no plan)
+    return key in SECOND_TARGET and any(isinstance(k, str) and k.startswith('target.') and k not in SECOND_TARGET and k not in blocking
+                                        for k in getattr(blocking, 'plan', ()))
+
+
+def recorded(key) -> bool:
+    """A key the record may hold: it was releasable when the customer released it (a later plan does not bring it back)."""
+    return dismissible(key) or key in WHEN_BLOCKING or key in SECOND_TARGET
+
+
+class Blocking(list):
+    """What blocks a plan now, with the keys of that plan (`plan`): the rule of a second target needs to know what else is built."""
+
+    def __init__(self, keys=(), plan=()):
+        super().__init__(keys)
+        self.plan = tuple(plan)
+
+
+def not_releasable() -> dict[str, str]:
+    """key -> reason, for every capability and infrastructure kind that no sentence and no button ever releases."""
+    return {k: NOT_A_FEATURE.get(r, r) for k, (ok, r) in {**DECISIONS, **INFRASTRUCTURE}.items()
+            if not ok and k not in WHEN_BLOCKING and k not in SECOND_TARGET}
+
+
+# The blockers that say "we do not build this yet" about a part of the product. Every other blocker (the customer's credit, our own
+# configuration, an approval that is missing) is about no feature, and removing a feature does not answer it.
+def blocking(preview) -> Blocking:
+    """The capability keys and infrastructure kinds that block this plan now because we do not build them yet."""
+    blockers = (preview or {}).get('blockers') or []
+    keys = [k for b in blockers if b.get('code') in ('cost_quote_unknown', 'capability_not_feasible') for k in b.get('capability_keys') or []]
+    codes = [str(b.get('code') or '') for b in blockers]
+    kinds = [i['kind'] for i in (preview or {}).get('infrastructure') or [] if i.get('kind') and i.get('required')]
+    keys += [k for k in kinds if any(c.startswith(f'infrastructure_{k}_') for c in codes)]
+    plan = [c.get('key') for c in (preview or {}).get('capabilities') or [] if isinstance(c, dict)] + kinds
+    return Blocking(dict.fromkeys(k for k in keys if isinstance(k, str)), plan=[k for k in plan if isinstance(k, str)])
+
+
 DEPENDENCY_PURPOSE = 'dependency required by capability DAG'
 
 
@@ -150,27 +228,29 @@ def is_dismissible(key: str) -> bool:
     return decision(key)[0]
 
 
-def require_dismissible(key: str) -> None:
+def require_dismissible(key: str, blocking=()) -> None:
     decided = decision(key)
     if decided is None:
         raise DismissalError('unknown_capability', f'unknown capability: {key!r}')
-    if not decided[0]:
+    if not decided[0] and not releasable(key, blocking):
         raise DismissalError('capability_not_dismissible', f'{key} must stay in the plan ({decided[1]})', reason=decided[1])
 
 
 def dismissed_keys(brief) -> list[str]:
     """What the customer dismissed, in order. Keys no longer dismissible (the table changed) are not honoured."""
     raw = str((getattr(brief, 'hints', None) or {}).get('dismissed') or '')
-    return [k for k in dict.fromkeys(raw.split(',')) if dismissible(k)]
+    return [k for k in dict.fromkeys(raw.split(',')) if recorded(k)]
 
 
-def with_dismissed(brief, keys):
-    """A copy of the brief with exactly `keys` dismissed (the caller saves it as the next revision)."""
+def with_dismissed(brief, keys, blocking=()):
+    """A copy of the brief with exactly `keys` dismissed (the caller saves it as the next revision). A key that must stay while it works
+    is accepted only while it blocks (`blocking`), or when the record already holds it."""
     from .discovery import Brief
     new = Brief.from_dict(json.loads(json.dumps(brief.to_dict())))
     keys = [k for k in dict.fromkeys(keys)]
+    had = set(dismissed_keys(brief))
     for k in keys:
-        require_dismissible(k)
+        require_dismissible(k, blocking if k in blocking else Blocking([k] if k in had else [], plan=getattr(blocking, 'plan', ())))
     if keys:
         new.hints['dismissed'] = ','.join(keys)
     else:
@@ -200,7 +280,7 @@ def _line_keys(full_prompt: str) -> list[str]:
         keys = json.loads(lines[0][len(DISMISSED_PREFIX):])
     except ValueError:
         return []
-    return [k for k in keys if dismissible(k)] if isinstance(keys, list) else []
+    return [k for k in keys if recorded(k)] if isinstance(keys, list) else []
 
 
 def read_from_prompt(full_prompt: str) -> list[dict]:
@@ -224,7 +304,7 @@ def dependents_in(registry, plan_keys, key: str) -> list[str]:
     return [k for k in plan_keys if k != key and registry.contains(k) and key in registry.get(k).dependency_keys]
 
 
-def row_flags(registry, rows: list[Mapping], dismissed: list[str]) -> None:
+def row_flags(registry, rows: list[Mapping], dismissed: list[str], blocking=()) -> None:
     """Marks, in place, which rows of the plan the customer may remove: asked for directly (not pulled in as a dependency),
     dismissible, and not needed by another capability that stays."""
     keys = [r['key'] for r in rows]
@@ -232,6 +312,6 @@ def row_flags(registry, rows: list[Mapping], dismissed: list[str]) -> None:
         # in the plan only because another capability needs it (the caller then replaces the planner's English sentence by the name)
         r['dependency'] = str(r.get('purpose') or '').startswith(DEPENDENCY_PURPOSE)
         r['can_dismiss'] = bool(
-            dismissible(r['key'])
+            releasable(r['key'], blocking)
             and not r['dependency']
             and not dependents_in(registry, keys, r['key']))

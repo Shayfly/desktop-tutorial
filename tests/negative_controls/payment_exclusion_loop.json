@@ -146,6 +146,7 @@
     "test_a_change_of_mind_brings_the_payment_back",
     "test_a_contact_on_whatsapp_beside_mail_sends_nothing",
     "test_a_message_the_product_sends_is_asked_about",
+    "test_a_named_refusal_leaves_out_only_what_it_names",
     "test_a_plain_no_to_the_map_still_ends_the_question",
     "test_a_second_wish_beside_the_refusal_drops_nothing",
     "test_every_plain_answer_ends_the_question_for_good",

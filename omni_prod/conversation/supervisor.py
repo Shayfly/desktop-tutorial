@@ -72,6 +72,14 @@ from ..planning.architect import ChiefArchitect
 _TURN_ACCOUNT: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_account', default=None)
 # the sensitive value free text only PROPOSED in this turn: (field, value) -- _turn replaces the reply with its confirmation
 _PROPOSAL: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_proposal', default=None)
+# what the turn removed because the chat's model read the message as a release (interpreter rule 11): said in front of the model's reply
+_RELEASED: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_released', default=None)
+# the part ids of the one question this turn asks ("להוריד את ... ולבנות בלעדיהם?"): stored on the assistant message, so that a yes to it
+# releases exactly those parts and nothing is guessed from the text of the previous message
+_OFFER: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_release_offer', default=None)
+# the block message this turn wrote, (part ids it may release, the sentence); the parts this turn's removal took
+_BLOCK: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_block_said', default=None)
+_GONE: contextvars.ContextVar = contextvars.ContextVar('conversation_turn_gone', default=None)
 
 
 def _platform_truth(account_id) -> dict:
@@ -944,6 +952,12 @@ def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str],
     if not pending or not text or len(text) > 160 or '?' in text or '؟' in text:
         return [], False
     later, whole = bool(_LATER_RX.search(text)), _WHOLE.fullmatch(text)
+    # the owner, 2026-12-24: "אם בצ'אט אני אומר לו לשחרר, אז הוא משחרר". "תשחרר", "תבטל", "תעשה מה שאתה יכול" at this very question were answered
+    # "עוד לא קיבלתי תשובה לשאלה הזאת" (second review of #979, 2). They are the answer "build without it" to what the question named.
+    from . import chat_removal as CR
+    plain = CR._plain_removal(said)      # "תוריד את זה ותתחיל": the same answer with "start" after it
+    if CR.RELEASE.fullmatch(plain) or CR.GO_ON.fullmatch(plain):
+        return list(pending), later
     if (whole and courtesies_only(whole.group('tail') or '')) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch(said))):
         return list(pending), later
     text = _BUILD_IT.sub('', text)
@@ -1076,8 +1090,8 @@ class ConversationSupervisor:
                     one = len(said) == 1 and ' ' not in said[0]
                     nxt = (f'{item} נכנסו לתוכנית בגלל {"המילה" if one else "המילים"} {quoted} בבקשה שלכם. ' if he else
                            f'{item[:1].upper() + item[1:]} are in the plan because your request says {quoted}. ') + nxt
-        return [(f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
-                (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}')]
+        return [self._block_said(preview, (f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
+                                 (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}'))]
 
     def _admission_block(self, project_id: str, row, lang: str) -> str | None:
         """79: the sentence the banner shows, when admission refuses -- or None (no admission check, or it allows).
@@ -1095,7 +1109,15 @@ class ConversationSupervisor:
         from ..build_readiness import primary_blocker
         reason = preview.get('blocked_reason') or primary_blocker(preview, lang)
         head = {'he': 'לא ניתן להתחיל בבנייה כרגע', 'ar': AR_.INLINE['build_blocked_head']}.get(lang, 'The build cannot start yet')
-        return f"{head}: {reason['message']} {reason['next']}"
+        return self._block_said(preview, f"{head}: {reason['message']} {reason['next']}")
+
+    @staticmethod
+    def _block_said(preview, sentence: str) -> str:
+        """The block message of this turn, with the parts it holds that may be released: `_stored_release` stores them with the reply."""
+        from .. import capability_dismissal as CD
+        blocked = CD.blocking(preview)
+        _BLOCK.set(([k for k in blocked if CD.releasable(k, blocked)], sentence))
+        return sentence
 
     def intake_mode(self, project_id, account_id=None):
         from ..intake import budget as B
@@ -1342,11 +1364,17 @@ class ConversationSupervisor:
         from .. import capability_dismissal as CD
         for k in CD.dismissed_keys(row.brief):             # 2026-12-21: what the customer removed with "I did not ask for this" / "בלי": said in the spec they approve
             name = R.display_name(k, lang)
-            if name not in said:
+            if k in CD.BUILT_IN:      # released, not removed: the product keeps its own (the same turn said both: second review of #979, 1)
+                from . import chat_removal as CR
+                excluded.append(CR.own_note(k, lang))
+            elif name not in said:
                 said.add(name)
                 excluded.append(f'أزلتم {name} من الخطة، لذلك لن يُبنى.' if lang == 'ar' else
                                 f'את {name} הסרתם מהתוכנית, ולכן זה לא ייבנה.' if lang == 'he' else
                                 f'You removed {name} from the plan, so it is not built.')
+                if k in CD.SECOND_TARGET:       # what they get instead, in the spec they approve
+                    from . import chat_removal as CR
+                    excluded[-1] += ' ' + CR.instead_note(lang)
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
         excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
@@ -1524,8 +1552,20 @@ class ConversationSupervisor:
         # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
         # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
         removal_said = None
+        _RELEASED.set(None)
+        _OFFER.set(None)
+        _BLOCK.set(None)
+        _GONE.set(None)
+        without_said = None
+        if items and message:      # a release sentence answered "build without it?": said plainly, by name, before anything else
+            from . import chat_removal as CR
+            plain = CR._plain_removal(message.strip())
+            if CR.RELEASE.fullmatch(plain) or CR.GO_ON.fullmatch(plain):
+                without_said = CR.without_note(items, lang)
         if row and (not answers or items) and message and not attachments:
-            removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
+            # the release is read FIRST, before the approval path and before any other reader: the stored question's answer, or a whole order
+            removed = (self._words_release(project_id, account_id, row, message, lang) if not items
+                       else self._chat_removal(project_id, account_id, row, message, lang, decided=answers))
             if removed is not None:
                 row, removal_said = removed
                 if not items:
@@ -1545,7 +1585,12 @@ class ConversationSupervisor:
                 turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            removal_said = removal_said or _RELEASED.get()      # by its words above, or by the model's reading of its meaning inside the turn
+            removal_said = ' '.join(x for x in (without_said, removal_said) if x) or None
             if removal_said:
+                if not any((a or {}).get('type') == 'approve_spec' for a in turn.actions or []):      # the button is promised only where it is
+                    from . import chat_removal as CR
+                    removal_said = CR.without_button(removal_said, lang)
                 turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
@@ -1644,6 +1689,7 @@ class ConversationSupervisor:
         self.store.add_message(project_id=project_id, account_id=account_id, role='assistant', content=turn.reply,
                                brief_revision=turn.brief_row.revision if turn.brief_row else None,
                                interpretation={'intent': turn.intent, **(turn.interpretation or {}),
+                                               **self._stored_release(turn.reply, lang),
                                                'asked': [q.id for q in turn.questions]
                                                         + list(getattr(turn, 'asked_in_words', None) or ()),
                                                # R1/8.6: every time the system asks the persistence decision it is
@@ -2189,6 +2235,9 @@ class ConversationSupervisor:
             source.platform = _platform_truth(account_id)
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
+                holds = self._led_blocking(project_id, row, lang)
+                if holds:                                 # rule 11: only when something that may be released holds the build
+                    led_ctx['blocking'] = holds[:6]
                 if attachments:                           # what each attached picture shows (its one reading), or why it was not read
                     led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
@@ -2200,6 +2249,7 @@ class ConversationSupervisor:
             interp = source.interpret(message, row.brief if row else None)
             if led_typed and not closed and not led_capped:
                 interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
+                row = self._led_release(project_id, account_id, row, interp, message, lang)
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2982,6 +3032,104 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    def _led_blocking(self, project_id, row, lang) -> list[str]:
+        """The names of what holds the build now and may be released (rule 11's context.led.blocking). [] before there is a plan, and on any failure:
+        the model is then not asked about a release at all."""
+        if self.admission is None or row is None or not row.complete:
+            return []
+        from .. import capability_dismissal as CD
+        from ..build_readiness import display_name
+        try:
+            blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+        except Exception:
+            logging.getLogger(__name__).warning('led blocking check failed for %s', project_id, exc_info=True)
+            return []
+        return [display_name(k, lang) for k in blocked if CD.releasable(k, blocked)]
+
+    @staticmethod
+    def _stored_release(reply, lang) -> dict:
+        """What this turn stores for the next message, as state and never as a search in a text: the part ids of the release question the
+        FINAL reply shows (a yes can answer only a question the customer saw), or of the block message when the reply is that message, asks
+        nothing else and removed nothing; and the parts this turn's removal took ("בעצם תחזיר")."""
+        from . import chat_removal as CR
+        reply, offer, block, gone = reply or '', _OFFER.get(), _BLOCK.get(), _GONE.get()
+        if offer and CR.ask_note(list(offer), lang) in reply:
+            return {'release_offer': list(offer), 'release_asked': True}
+        if gone:
+            return {'released': list(gone)}
+        if block and block[0] and block[1] in reply and not re.search(r'[?؟]', reply.replace(block[1], '')):
+            return {'release_offer': list(block[0])}
+        return {}
+
+    def _release_offer(self, project_id) -> tuple[list[str], bool]:
+        """(part ids, asked) the previous assistant message stored: with its release question (asked), or with the block message."""
+        before = next((m for m in reversed(self.store.messages_for(project_id, limit=6)) if m.get('role') == 'assistant'), None)
+        told = (before or {}).get('interpretation') or {}
+        offer = told.get('release_offer')
+        return ([str(k) for k in offer] if isinstance(offer, list) else []), bool(told.get('release_asked'))
+
+    def _words_release(self, project_id, account_id, row, message, lang):
+        """The customer's own words, read before the approval path and before any model (`chat_removal.weigh`): an order that names parts
+        releases them with what depends on them; a yes or a pointing form releases exactly the stored list; what is asked is asked
+        here, in one question that is stored with its parts. Everything else goes to the reader of whole sentences, which then reads no pointing form. (row, sentence) or None."""
+        from . import chat_removal as CR
+        from .. import capability_dismissal as CD
+        said = (message or '').strip()
+        offer, asked = self._release_offer(project_id)
+        waiting = bool(d.pending_unavailable(row.brief))      # "build without it?" is open: its own reader answers it
+        if self.admission is None or waiting or not row.complete or not said or not (offer or CR.led_candidate(said)):
+            return self._chat_removal(project_id, account_id, row, message, lang, pointable=False)
+        try:
+            blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+        except Exception:
+            logging.getLogger(__name__).warning('release order check failed for %s', project_id, exc_info=True)
+            return None
+        may = [k for k in blocked if CD.releasable(k, blocked)]
+        weighed = CR.weigh(said, may, lang, offer=offer, asked=asked)
+        if any(k in CR.NOT_BY_NAME and CR._part(k).search(said) for k in weighed.release):      # the words about sign-in itself go to the sign-in question
+            return None
+        if weighed.release and not weighed.named:
+            return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)
+        # a sentence the reader of whole sentences knows is read by it first: it knows the request's own words ("בלי תזכורות")
+        first = self._chat_removal(project_id, account_id, row, message, lang, pointable=False)
+        if first or weighed.release:
+            return first or self._chat_removal(project_id, account_id, row, 'תשחרר', lang, named=weighed.release)
+        if not weighed.ask:
+            return None
+        _OFFER.set(list(weighed.ask))                        # the one question, in every kind of conversation; stored only if it is shown
+        return row, CR.ask_note(weighed.ask, lang, weighed.needs)
+
+    def _led_release(self, project_id, account_id, row, interp, message, lang):
+        """A led turn after the model answered: the same `chat_removal.weigh` of the customer's own words. Release: the removal the words
+        "תשחרר" make (`_chat_removal`: the same record, the same sentence). Ask: the reply is the one question that names the parts, stored
+        with their ids, and nothing changes. The model's reading (`interp.release`) releases nothing. Its text is never replaced: when it
+        says a part left the plan and nothing left, the code's true sentence is added after it. Returns the row to go on with."""
+        from . import chat_removal as CR
+        from .. import capability_dismissal as CD
+        if row is None or self.admission is None or interp is None or not row.complete or not (message or '').strip() or _RELEASED.get():
+            return row
+        reply = getattr(interp, 'reply', None) or ''
+        if not (CR.led_candidate(message) or CR.claim_word(reply)):
+            return row                                       # nothing about a release in this turn: no plan is computed
+        try:
+            blocked = CD.blocking(self.admission(project_id, row, lang) or {})
+        except Exception:
+            logging.getLogger(__name__).warning('led release check failed for %s', project_id, exc_info=True)
+            return row
+        may = [k for k in blocked if CD.releasable(k, blocked)]
+        if not may:
+            return row
+        offer, asked = self._release_offer(project_id)
+        weighed = CR.weigh(message, may, lang, offer=offer, asked=asked)
+        released = (self._chat_removal(project_id, account_id, row, 'תשחרר', lang, **{'named' if weighed.named else 'only': weighed.release})
+                    if weighed.release else None)
+        if released is not None:
+            _RELEASED.set(released[1])
+            return released[0]
+        if CR.claims(reply, may):
+            interp.reply = reply.rstrip() + ' ' + CR.still_note(may, lang)
+        return row
+
     @staticmethod
     def _led_wait(source) -> None:
         """The calls of a led turn share ONE wait (ML.LED_TURN_WAIT_SECONDS), counted from here: a slow answer is waited for, not asked for again."""
@@ -3537,7 +3685,7 @@ class ConversationSupervisor:
         return {'he': 'בחרו למטה, או כתבו כאן "בלי זה".', 'ar': 'اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".'}.get(
             lang, 'Choose below, or write "without it" here.')
 
-    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None):
+    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None, only=None, pointable=True, named=None):
         """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
         screen's button (capability_dismissal.with_dismissed); a model is never called. While "build without it?" is open (#753) the plan is read as
         it will be once that is answered; `decided`: this very message answered it, so only what else it removes is added here."""
@@ -3557,13 +3705,10 @@ class ConversationSupervisor:
         except Exception:      # a bug here never silences the conversation
             logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
             return None
-        blocked = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
-                                     for k in b.get('capability_keys') or []))
         # 2026-12-24: what is not ready on our side blocks too (the plan screen's "חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות"), and what only
-        # the request's words asked for can be removed the same way
+        # the request's words asked for can be removed the same way. One rule of what blocks, shared with the plan screen's button.
+        blocked = CD.blocking(preview)
         infra = [i['kind'] for i in preview.get('infrastructure') or [] if i.get('kind') and i.get('required')]
-        codes = [str(b.get('code') or '') for b in preview.get('blockers') or []]
-        blocked += [k for k in infra if k not in blocked and any(c.startswith(f'infrastructure_{k}_') for c in codes)]
         rows = [c for c in preview.get('capabilities') or [] if c.get('key')]
         plan_keys = [c['key'] for c in rows] + infra
         own = [c['key'] for c in rows if not (c.get('dependency') or str(c.get('purpose') or '').startswith(CD.DEPENDENCY_PURPOSE))] + infra
@@ -3571,16 +3716,33 @@ class ConversationSupervisor:
         from ..product_architect import scheduled_words
         reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
                           causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
-                          built=bool((self.context(project_id) or {}).get('latest_version_id')))
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')), only=only,
+                          pointable=pointable or bool(open_items) or decided is not None, named_keys=named,
+                          last=next((t['released'] for m in reversed(self.store.messages_for(project_id, limit=12))
+                                     for t in [m.get('interpretation') or {}] if t.get('released')), None))
         if reading is None or (open_items and not reading.keys):
             return None
         if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
             reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))
         if reading.keys:
             keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
-            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys, blocking=blocked),
                                    expected_revision=row.revision)
-        return row, CR.say(reading, lang)
+            _GONE.set(list(reading.keys) if reading.action == 'remove' else None)
+        held = False
+        if reading.action == 'remove' and reading.keys and not reading.left and not reading.still:
+            # the approval is promised only when the plan really opens: with sign-in asked for and not buildable the chat said "approve: the
+            # button below" over a plan whose only action was to edit the request (review of #979, 4). A failed check promises nothing.
+            after = row
+            if open_items:      # this very message also answered "build without it?" (`decided`): the plan is read as it is once that is recorded
+                answered = d.answer(d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), decided)
+                after = SimpleNamespace(**{**vars(row), 'brief': answered, 'complete': True})
+            try:
+                held = bool((self.admission(project_id, after, lang) or {}).get('blockers')) or self._feasibility(after).get('buildable') is False
+            except Exception:
+                logging.getLogger(__name__).warning('chat removal re-check failed for %s', project_id, exc_info=True)
+                held = True
+        return row, CR.say(reading, lang, held=held)
 
     def _led_unpriced(self, project_id, account_id, row, lang):
         """The capabilities the admission check finds unpriced and the conversation may exclude are declared excluded (the same exclusion the
@@ -3758,6 +3920,8 @@ class ConversationSupervisor:
     def _not_repeated(self, project_id, turn, T) -> str:
         """Warehouse 113: the assistant never sends the same message twice in a row. When nothing moved, it says so in
         other words (and, with a question card, points at the card) instead of repeating itself."""
+        if _OFFER.get():                 # the one release question may be asked again: a restated order is never answered with silence
+            return turn.reply
         try:
             prev = self.store.messages_for(project_id, limit=6)
         except Exception:
@@ -3889,7 +4053,8 @@ class ConversationSupervisor:
         if asking == [_SUBJECT_ID]:       # the open question of the first reply: one question in the customer's own words
             from ..intake import conversation_agent as agent
             turn.reply = turn.reply.replace(agent.SUBJECT_QUESTION[_L(lang)], FC.open_question(lang))
-        reply = FC.keep_one_question(turn.reply, prefer=None)
+        from . import chat_removal as CR      # this turn's release question is the one question kept, whatever the block text asks after it
+        reply = FC.keep_one_question(turn.reply, prefer=CR.ask_note(list(_OFFER.get()), lang) if _OFFER.get() else None)
         summary = bool(turn.gate) or any(a.get('type') in ('approve_spec', 'approve_build', 'show_plan') for a in turn.actions)
         dropped = []
         if not summary:      # a summary says what the customer asked to leave out, in their words: only chat replies are checked

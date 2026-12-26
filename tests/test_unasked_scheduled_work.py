@@ -470,12 +470,14 @@ class ScheduledWorkInTheChat(Chat):
         for text in ('לא רוצה', 'לא ביקשתי', 'תוריד'):
             self.assertFalse(CR.WHOLE.fullmatch(text) or CR.NOT_ASKED.fullmatch(text), text)
 
-    def test_sending_out_is_not_opened_to_removal(self):
+    def test_sending_out_goes_while_it_blocks_by_the_name_the_chat_itself_gave_it(self):
         self.start(WEB_HE + ' הרשמה לניוזלטר שבועי.')
         self.say('בלי לובי')
+        self.assertIn('infrastructure_outbound_not_configured', blocker_codes(self.plan()))
         turn = self.say('בלי שליחה החוצה (מייל / הודעות)')
-        self.assertNotIn('outbound', self.dismissed())
-        self.assertNotIn('הסרתי מהתוכנית: שליחה החוצה', turn.reply)
+        self.assertIn('outbound', self.dismissed())
+        self.assertIn('הסרתי מהתוכנית: שליחה החוצה', turn.reply)
+        self.assertTrue(self.plan()['can_build'])
 
 
 class TheOwnersGame(Chat):
@@ -604,13 +606,14 @@ class ThePair(Chat):
 class ThePlanScreen(Chat):
     """D: the bodies of the real routes the plan screen draws from."""
 
-    def test_the_scheduled_row_is_marked_and_no_other_infrastructure_row_is(self):
+    def test_the_rows_that_block_are_marked_and_a_row_that_works_is_not(self):
         self.start(REMINDER_APP + ' הרשמה לניוזלטר שבועי.')
         rows = {i['kind']: i for i in self.plan()['infrastructure']}
         self.assertTrue(rows['scheduled_http']['can_dismiss'])
         self.assertEqual(rows['scheduled_http']['name'], 'משימות מתוזמנות')
-        self.assertEqual([k for k, i in rows.items() if i['can_dismiss']], ['scheduled_http'])
-        self.assertIn('outbound', rows)
+        self.assertIn('infrastructure_outbound_not_configured', blocker_codes(self.plan()))
+        self.assertEqual(sorted(k for k, i in rows.items() if i['can_dismiss']), ['outbound', 'scheduled_http'])      # both block
+        self.assertFalse(rows['database']['can_dismiss'])      # it works: no button
 
     def test_the_button_removes_it_brings_it_back_and_refuses_what_must_stay(self):
         self.start(REMINDER_APP)

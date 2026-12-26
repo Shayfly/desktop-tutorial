@@ -85,7 +85,7 @@ class A_TheModelReadsIt(unittest.TestCase):
     def test_c_the_instruction_to_the_model_is_rule_10(self):
         self.assertIn(' 10. ATTACHMENTS', ML.LED_SYSTEM)
         self.assertIn('never pretend', ML.LED_SYSTEM)
-        self.assertEqual(ML.LED_PROMPT_VERSION, 'intake-prompt/9-led-c')
+        self.assertEqual(ML.LED_PROMPT_VERSION, 'intake-prompt/9-led-d')      # rule 11 came after rule 10 (9-led-c)
 
     def test_d_a_card_answer_still_falls_through(self):
         model = L.LedModel(lambda n, m, led, b: L.reply('x'))

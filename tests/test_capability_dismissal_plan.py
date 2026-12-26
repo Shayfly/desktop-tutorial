@@ -258,10 +258,14 @@ class DismissalOnTheRealPlan(unittest.TestCase):
         brief = d.start(HE_BRIEF)
         prompt, _ = d.build_prompt(CD.with_dismissed(brief, ['game.matchmaking']))
         self.assertEqual([x['key'] for x in CD.read_from_prompt(prompt)], ['game.matchmaking'])
-        # a protected key written into a brief by hand is not honoured either
+        # a key that is not a feature, written into a brief by hand, is not honoured either
         hand = d.start(HE_BRIEF)
-        hand.hints['dismissed'] = 'integration.payment,game.matchmaking'
+        hand.hints['dismissed'] = 'software.build,target.web,game.matchmaking'
         self.assertEqual(CD.dismissed_keys(hand), ['game.matchmaking'])
+        with self.assertRaises(CD.DismissalError):      # and what must stay while it works is written only while it blocks
+            CD.with_dismissed(d.start(HE_BRIEF), ['integration.payment'])
+        self.assertEqual(CD.dismissed_keys(CD.with_dismissed(d.start(HE_BRIEF), ['integration.payment'], blocking=['integration.payment'])),
+                         ['integration.payment'])
 
 
 if __name__ == '__main__':

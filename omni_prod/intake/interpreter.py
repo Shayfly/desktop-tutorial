@@ -75,6 +75,9 @@ class Interpretation:
     asks: list = field(default_factory=list)          # item ids its reply asks about (checked against the open items by the supervisor)
     changes: list = field(default_factory=list)       # exact quotes of the customer's message that change the request
     game_look: dict | None = None                     # the look of a game's pictures the message asks for, with its quote (game_look_choice.valid)
+    # the owner, 2026-12-24 ("זה כאילו שיחה חופשית"): the model read the message as "go on without what holds the build". It decides nothing by
+    # itself: the supervisor then removes only what blocks and may be released (capability_dismissal), and says it by name
+    release: bool | list | None = None
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -87,7 +90,8 @@ class Interpretation:
                 **({'ready': self.ready} if self.ready is not None else {}),
                 **({'asks': list(self.asks)} if self.asks else {}),
                 **({'changes': list(self.changes)} if self.changes else {}),
-                **({'game_look': dict(self.game_look)} if self.game_look else {})}
+                **({'game_look': dict(self.game_look)} if self.game_look else {}),
+                **({'release': self.release} if self.release is not None else {})}
 
 
 def language_of(text: str) -> str:
@@ -599,7 +603,7 @@ _NOTICE = {
 }
 _TOP_KEYS = {'language', 'product_family', 'proposals', 'delegate_rest', 'requirements', 'reply', 'semantic_decisions',
              'is_request'}
-_LED_KEYS = {'ready', 'asks', 'changes'}          # read only inside a led turn; anywhere else they are an unknown key, as before
+_LED_KEYS = {'ready', 'asks', 'changes', 'release'}          # read only inside a led turn; anywhere else they are an unknown key, as before
 
 
 def _bound_applied(kind: str, note: str, lang: str, dropped: list, notices: list) -> None:
@@ -782,6 +786,13 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         if changes and len(quoted) < (len(changes) if isinstance(changes, list) else 1):
             dropped.append(f'changes: {len(changes) if isinstance(changes, list) else 1 } quoted, {len(quoted)} found in the message')
         led_fields = {'ready': ready, 'asks': [x for x in asks if isinstance(x, str)][:8], 'changes': quoted}
+        release = raw.get('release')
+        if isinstance(release, list) and 0 < len(release) <= 6 and all(isinstance(n, str) and 0 < len(n) <= 80 for n in release):
+            pass                                                        # the names of context.led.blocking the customer drops (the supervisor checks them)
+        elif release is not None and not isinstance(release, bool):
+            dropped.append(f'release {str(release)[:20]!r}')            # "true" as text releases nothing: read as not said
+            release = None
+        led_fields['release'] = release
         if look_on and raw.get('game_look') is not None:
             from .. import game_look_choice as GL
             led_fields['game_look'] = GL.valid(raw['game_look'], message)
@@ -804,7 +815,7 @@ def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost
                           interpreter, model.dropped, None if cost_usd is None else str(cost_usd), cost_state,
                           reservation_id, model.reply, model.semantic_decisions,
                           notices=list(base.notices) + [n for n in model.notices if n not in base.notices],
-                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes), game_look=model.game_look)
+                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes), game_look=model.game_look, release=model.release)
 
 
 class ModelInterpreter:
