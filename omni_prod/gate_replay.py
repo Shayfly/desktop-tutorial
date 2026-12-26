@@ -149,6 +149,7 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
     fails the stage naming that cause); it never passes."""
     import time
     from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
+    from .behavior_acceptance import bind_account
     from .investor_app import _v28, _v28_pool, _verification_executor
     from .spec_repository import PostgresSpecRepository
     from .worker_tasks import contract_scope_for_version
@@ -172,6 +173,7 @@ def verify_versions(limit: int, deadline_s: float = 2400) -> dict:
             # fails "the product has no behavioural acceptance plan".
             chain = _verification_executor(None, game_stage=game_stage_for(repo, user_id=user_id, request=request) if family == 'game' else None)
             _replay_screenshots(chain, vid)
+            bind_account(chain, user_id)
             apply_version_scope(find_in_chain(chain, BehaviorAcceptanceExecutor),
                                 contract_scope_for_version(_v28_pool, project_id=pid, version_id=vid))
             t0 = time.monotonic()

@@ -85,6 +85,17 @@ def webapp_quality(account_id=None) -> bool:
     return False
 
 
+# ---- the business kit and the two-organisation check (E07 stages 2 to 6) ----------------------------------------------------
+# OMNI_BUSINESS_KIT and OMNI_TENANT_ISOLATION_CHECK = off | owner | on, default off. `owner` is the owner's account only
+# (pricing.owner_account); `on` is every account. A build whose account is not known is not the owner's. Any other value raises.
+def owner_or_all(name: str, account_id=None) -> bool:
+    value = (os.getenv(name) or 'off').strip().lower()
+    if value not in ('off', 'owner', 'on'):
+        raise ValueError(f"{name} must be 'off', 'owner' or 'on', not {value!r}")
+    from .pricing import owner_account
+    return value == 'on' or (value == 'owner' and owner_account(account_id))
+
+
 # ---- skill focus in repair rounds (skill selection stage B; designed, NOT switched on) -------------------------------------
 # OMNI_SKILL_FOCUS = off | on, default off. On, a repair round whose failures are ALL review findings of named skills gets
 # the guidance of those skills plus a fixed core, instead of every skill of the role (omni_prod/skill_selection). Off, the

@@ -102,6 +102,9 @@ OWNER = {
     'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
     'APP-DESIGN': 'platform',
+    # app builds only (omni_prod/business_kit, flag OMNI_BUSINESS_KIT): the requirement and its static checks
+    'BUSINESS-KIT': 'platform',
+    'business-kit:': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',
@@ -125,6 +128,7 @@ OWNER = {
 # verification_verdict): the check did not judge the copy, so the platform owns it.
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')
 PREFIXES = tuple(k for k in OWNER if k.endswith('-'))
+PREFIXES += ('business-kit:',)
 
 # REVIEW static findings, in order (skills_runtime._invented_contact and the other static checks). 'customer' holds
 # only when the approved prompt lists that fact as missing from the customer (fact_canon.needs_customer_input);

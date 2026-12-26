@@ -3700,7 +3700,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         return quote
 
     preview = build_plan_preview(
-        architect=ProductArchitect(), repository=repository, project_id=project_id, prompt=prompt,
+        architect=ProductArchitect(account_id=account_id), repository=repository, project_id=project_id, prompt=prompt,
         economics=economics,
         authorize_quote=None if internal_qa else lambda quote: _v28.subscriptions.authorize(
             user_id=account_id, cost_class=build_class, credits=build_credits,
@@ -3895,7 +3895,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
         contracts = PostgresBuildContractRepository(_v28_pool)
         try:
             build_contract = _m5_resolve_build_contract(
-                repository=contracts, architect=ProductArchitect(), project_id=project_id,
+                repository=contracts, architect=ProductArchitect(account_id=account.id), project_id=project_id,
                 prompt=req.prompt, requested_contract_id=req.build_contract_id,
             )
         except M5BuildContractBlocked as exc:

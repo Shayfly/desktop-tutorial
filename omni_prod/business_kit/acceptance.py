@@ -1,0 +1,333 @@
+"""Does the running product really keep its records in the kit? (E07). Runs inside the sandbox, after the two-organisation check, in
+every product that holds the kit, whatever the flags say.
+
+The static check reads the code, and code that imports the kit may still keep the records in a dictionary. So the product is used as a
+client uses it, and what it did is read from the disk: what was sent is in the kit's database and in no other file; the product is
+stopped and started, and still shows it; a visitor who is not signed in adds nothing; and each role is refused what the product's own
+`roles` do not give it.
+"""
+from __future__ import annotations
+
+# In the sandbox these are above this file already: `ship` takes the import out.
+from ..web_saas_tenant_isolation import (AcceptanceCheckResult, _CannotCheck, _is_read, _is_signup, _leaves, _letters, _method, _names,
+                                         _Organisation, _plans, _STARTED, check_organisations, json, re, replace, time)
+
+KIT_KIND = 'business_kit'
+_KIT_SECONDS, _KIT_RUN_SECONDS = 40, 165                       # of this check; of the whole run, which is stopped at 180
+_LARGEST = 20_000_000
+_LOG_FILE = re.compile(r'\.log(?:\.\d+)?$')                    # a log of requests is no place of records
+_RESTART = '''
+def restart():
+    global p
+    p.terminate()
+    try:
+        p.wait(timeout=5)
+    except Exception:
+        p.kill(); p.wait()
+    p = subprocess.Popen(c["start"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(75):
+        if p.poll() is not None:
+            return False
+        try:
+            urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=2)
+            return True
+        except urllib.error.HTTPError:
+            return True
+        except Exception:
+            time.sleep(0.2)
+    return False
+if ok:
+'''
+
+
+def ship(runner_source: str, script: str) -> tuple[str, str]:
+    """(runner source, sandbox script) with this check around the two-organisation check, which must be there already. The product gets a
+    home folder of its own, so that what it leaves there is seen."""
+    from pathlib import Path
+    for old, new in (('report = mod.check_organisations(runner, report, ', 'report = mod.check_kit([data_dir, home], restart, cfg["kit_roles"], runner, report, '),
+                     ('env = dict(os.environ, PORT=str(port), HOME=scratch, ', 'home = tempfile.mkdtemp(prefix="home-", dir=scratch)\n'
+                      'env = dict(os.environ, PORT=str(port), HOME=home, TMPDIR=home, '),
+                     ('\nif ok:\n', _RESTART)):
+        if script.count(old) != 1:
+            raise RuntimeError('the acceptance script changed: the check of the business kit has no place to run')
+        script = script.replace(old, new)
+    source = Path(__file__).read_text(encoding='utf-8')
+    return runner_source + '\n\n' + source[source.index('KIT_KIND = '):], script
+
+
+# ---------------------------------------------------------------- runs inside the sandbox
+class _Kit:
+    """The database of the kit and the other files, as they are on the disk."""
+
+    def __init__(self, folders):
+        import os
+        self.folder, self.places, self.path = folders[0], [*folders, os.getcwd()], None
+        for path in self._walk(self.folder):
+            with open(path, 'rb') as f:
+                if f.read(16) == b'SQLite format 3\0' and self._ask(path, "SELECT count(*) FROM sqlite_master WHERE name = 'kit_log'")[0][0]:
+                    self.path = path
+        if self.path is None:
+            raise _CannotCheck('no database of the kit is in DATA_DIR after the product started')
+        self.own = self.path + '-', os.path.join(os.path.dirname(self.path), 'kit_files') + os.sep
+
+    @staticmethod
+    def _walk(folder):
+        import os
+        for at, folders, names in os.walk(folder):
+            folders[:] = [f for f in folders if f not in ('.omni', '.git', '__pycache__')]
+            yield from (p for p in (os.path.join(at, n) for n in names) if os.path.isfile(p))
+
+    @staticmethod
+    def _ask(path, sql, *given):
+        import contextlib
+        import sqlite3
+        from urllib.parse import quote
+        with contextlib.closing(sqlite3.connect(f'file:{quote(path)}?mode=ro', uri=True, timeout=10)) as db:
+            return db.execute(sql, given).fetchall()
+
+    def last(self):
+        return self._ask(self.path, 'SELECT coalesce(max(rowid), 0) FROM kit_log')[0][0]
+
+    def written_since(self, line):
+        """{(what was done, table)} since that line of the log."""
+        return {(a, t) for a, t in self._ask(self.path, 'SELECT action, what FROM kit_log WHERE rowid > ?', line) if a in _RIGHTS}
+
+    def tables_with(self, mark):
+        """The tables of the product with this text, or this id, in a record."""
+        found = set()
+        for table, in self._ask(self.path, 'SELECT DISTINCT in_table FROM kit_columns'):
+            columns = [r[1] for r in self._ask(self.path, f'PRAGMA table_info("{table}")') if r[1] not in ('org_id', 'created_at', 'updated_at')]
+            if self._ask(self.path, f'SELECT 1 FROM "{table}" WHERE ' + ' OR '.join(f'instr(lower("{c}"), ?1)' for c in columns) + ' LIMIT 1', mark.lower()):
+                found.add(table)
+        return found
+
+    def others(self):
+        """{path: (time, size)} of the files in DATA_DIR that are not the kit's and not a log."""
+        import os
+        out = {}
+        for path in self._walk(self.folder):
+            if path != self.path and not path.startswith(self.own) and not _LOG_FILE.search(path):
+                try:
+                    seen = os.stat(path)
+                except FileNotFoundError:
+                    continue
+                out[path] = seen.st_mtime_ns, seen.st_size
+        return out
+
+    def holding(self, marks, name):
+        """The files that are not the kit's and hold one of `marks`, or `name` (a user or an organisation: a log may tell of them)."""
+        import os
+        found = set()
+        for place in self.places:
+            for path in self._walk(place):
+                try:
+                    if path == self.path or path.startswith(self.own) or os.path.getsize(path) > _LARGEST:
+                        continue
+                    with open(path, 'rb') as f:
+                        text = f.read()
+                except OSError:
+                    continue
+                if any(m.encode() in text for m in ([*marks] if _LOG_FILE.search(path) else [*marks, name])):
+                    found.add(os.path.relpath(path, place))
+        return sorted(found)
+
+
+_RIGHTS = {'created': 'create', 'changed': 'update', 'deleted': 'delete'}
+
+
+def _shown(response):
+    """The answer as a person reads it: no signs of JSON or HTML inside a word."""
+    import html
+    try:
+        return json.dumps(response.json(), ensure_ascii=False)
+    except ValueError:
+        return html.unescape(response.text())
+
+
+def _page(response):
+    kind = next((str(v) for k, v in response.headers.items() if k.lower() == 'content-type'), '')
+    return 'html' in kind.lower() or '<html' in response.text()[:2000].lower()
+
+
+class _Client(_Organisation):
+    """A client whose every request is followed into the kit. Each record it creates has a marker of its own."""
+
+    def __init__(self, runner, base_url, end, kit, like=None, signed=True):
+        super().__init__(runner, base_url, end)
+        self.kit, self.signed, self.wrote, self.answers, self.marks, self.missing, self.sent, self.first = kit, signed, {}, {}, {}, set(), set(), None
+        if like:                                               # says what that one said, in its own name
+            self.variables, self.names = dict(like.variables), dict(like.names)
+
+    def write(self, step):
+        self.marker = 'zq' + _letters(6)
+        response, sent, marked = super().write(step)
+        if marked and step.get('kind') == 'data_create':
+            self.marks[id(step)] = self.marker
+            if not self.kit.tables_with(self.marker):
+                self.missing.add(id(step))
+        return response, sent, marked
+
+    def send(self, step, body=None, **how):
+        line = self.kit.last()
+        response, sent = super().send(step, body, **{'signed_in': self.signed, **how})
+        self.wrote.setdefault(id(step), set()).update(self.kit.written_since(line))
+        self.answers[id(step)] = response, sent
+        if response.status < 300:
+            if self.first is None and _is_signup(step):
+                self.first = body
+            if not _is_read(step) and not str(step.get('path')).startswith('/auth/'):
+                self.sent |= {v for _, _, v in _leaves(body) if isinstance(v, str) and len(v) >= 3}
+        return response, sent
+
+
+def check_kit(folders, restart, roles, runner, report, base_url, personas):
+    """The report of the two organisations, and after it what this check found. One that could not run is a FAIL."""
+    report = check_organisations(runner, report, base_url, personas)
+    if not report.checks:
+        return report
+    checks = []
+
+    def add(name, why, detail='', response=None, sent='nothing'):
+        checks.append(AcceptanceCheckResult(
+            persona_id='business_kit', step_id=name, kind=KIT_KIND, acceptance_ids=(), passed=not why, detail=why or detail, request=sent,
+            http_status=response.status if response else None, response_excerpt=response.text()[:300] if response and why else None))
+    try:
+        end = min(time.monotonic() + _KIT_SECONDS, _STARTED + _KIT_RUN_SECONDS)
+        plans, kit = _plans(runner, personas), _Kit(folders)
+        if not plans:
+            raise _CannotCheck('the plan has no sign-up step (POST /auth/signup)')
+        for n, steps in enumerate(plans, 1):
+            _used(runner, base_url.rstrip('/'), steps, roles, kit, restart, end, add, f'user_{n}_' if n > 1 else '')
+            if any(not c.passed for c in checks):
+                break
+    except Exception as exc:
+        add('kit_in_use', 'could not check that the product keeps its records in business_kit: ' + (
+            str(exc) if isinstance(exc, _CannotCheck) else f'{type(exc).__name__}: {exc}'))
+    failed = [c for c in checks if not c.passed]
+    # The sandbox keeps the end of a long output only: what passed is told in short.
+    report = replace(report, checks=tuple(replace(c, request=(c.request or '')[:80]) if c.passed else c for c in (*report.checks, *checks)))
+    if not failed:
+        return report
+    return replace(report, status='FAIL', release_eligible=False, summary=(report.summary + '; ' if report.status != 'PASS' else '')
+                   + 'the records are not kept by business_kit: ' + ', '.join(c.step_id for c in failed))
+
+
+def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
+    last = max((i for i, s in enumerate(steps) if s.get('kind') == 'data_create'), default=0)
+    removes = [i for i, s in enumerate(steps) if _method(s) == 'DELETE' or s.get('kind') == 'data_delete']
+    kept = [s for i, s in enumerate(steps) if i not in removes and (i <= last or _is_read(s))]
+    freed = {id(s) for s in steps[removes[0]:]} if removes else set()
+    owner, before = _Client(runner, base_url, end, kit), kit.others()
+    records = owner.replay(kept, freed)
+    creates = [s for s in kept if s.get('kind') == 'data_create' and _method(s) in ('POST', 'PUT', 'PATCH')
+               and not str(s.get('path')).startswith('/auth/') and owner.answers.get(id(s), (None,))[0] is not None
+               and owner.answers[id(s)][0].status < 300]
+    if not creates:
+        raise _CannotCheck('the plan has no data_create step of the product itself (not under /auth/) after its sign-up, so no record '
+                           'shows where the product keeps it')
+
+    # ---- every record is in the kit, and nowhere else
+    for s in creates:
+        response, sent = owner.answers[id(s)]
+        why = 'the kit wrote nothing' if not owner.wrote[id(s)] else (
+            f'the text that holds {owner.marks[id(s)]} is in no table of the kit' if id(s) in owner.missing else '')
+        add(f'{tag}kept_{s["id"]}', why and (
+            f'the product answered that it was saved, and {why}: what is kept in a variable, in a file or in another database is lost at a restart or seen by every organisation. Keep all of it '
+            'with kit.store(self.headers); a list inside a record is a table of its own with a `ref`'),
+            'the record is in the kit', response, sent)
+    where = kit.holding(set(owner.marks.values()), owner.tag)
+    changed = sorted(p.removeprefix(kit.folder).lstrip('/') for p, seen in kit.others().items() if before.get(p) != seen)
+    add(f'{tag}nowhere_else', f'records or users are also written to {", ".join([*where, *(c for c in changed if c not in where)][:5])}: only '
+        'business_kit keeps data. Give what is written there a table, or a `file` field, in the kit; a log of requests is a file *.log with '
+        'no text of a record in it' if where or changed else '', 'no other file changed')
+
+    # ---- stopped and started, it shows what it showed
+    reads = [s for s in kept if _is_read(s) and _names(s) <= set(owner.variables)]
+    for r in records:
+        path = owner.path_of(r.step, owner.variables, owner.names).split('?')[0].rstrip('/')
+        reads += [{'id': f'list_of_{r.step["id"]}', 'method': 'GET', 'path': path}] + [
+            {'id': f'get_{r.step["id"]}', 'method': 'GET', 'path': f'{path}/{v}'} for v in r.values if re.fullmatch(r'[\w.~-]{1,80}', v)]
+    reads = list({owner.path_of(s, owner.variables, owner.names): s for s in reversed(reads)}.values())      # the plan's own name for it
+
+    def look(steps_, who=owner):
+        """{step: answer}. An address that breaks the handler shows nothing: the plan may never ask for it."""
+        out = {}
+        for s in steps_:
+            try:
+                out[id(s)] = who.send(s, path=owner.path_of(s, owner.variables, owner.names))[0]
+            except (RuntimeError, OSError):
+                pass
+        return out
+    ids = {v for r in records for v in r.values if len(v) >= 8}
+    was = {i: a for i, a in look(reads).items() if 200 <= a.status < 300}
+    showed = {i: {v for v in owner.sent | ids if v in _shown(a)} for i, a in was.items()}
+    if not restart():
+        add(f'{tag}starts_again', 'the product was stopped and did not start again on its own data: its log tells why')
+        return
+    for _ in range(3):                                         # a page that shows one record at random
+        asked = [s for s in reads if showed.get(id(s))]
+        now = look(asked)
+        for i in map(id, asked):
+            showed[i] = {v for v in showed[i] if i not in now or v not in _shown(now[i])}
+    for s in reads:
+        if showed.get(id(s)):
+            add(f'{tag}after_a_restart_{s["id"]}', f'the product was stopped and started, and {sorted(showed[id(s)])[:3]} is gone from the answer: it was in '
+                'a variable. Keep it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`', '', owner.answers[id(s)][0],
+                owner.answers[id(s)][1])
+    if any(showed.values()):
+        return
+    add(f'{tag}starts_again', '', f'stopped and started, {len(was)} addresses show what they showed')
+
+    def accepted(who, step):
+        """Did it take the record from one who may not add it? An answer that is a page may be the refusal: then it is looked for."""
+        response, sent, _ = who.write(step)
+        taken = 200 <= response.status < 300 and not _page(response)
+        if not taken and response.status < 400:
+            taken = bool(kit.tables_with(who.marker) or kit.holding([who.marker], who.marker)) or any(who.marker in _shown(a) for a in look(reads).values())
+        return taken, response, sent
+
+    # ---- nobody adds without signing in
+    nobody = _Client(runner, base_url, end, kit, like=owner, signed=False)
+    for s in creates:
+        taken, response, sent = accepted(nobody, s)
+        add(f'{tag}signed_out_{s["id"]}', 'accepted a record from a visitor who is not signed in: answer 401, as kit.store(self.headers) does'
+            if taken else '', f'HTTP {response.status}', response, sent)
+
+    # ---- each role is refused what `roles` does not give it
+    places = {m: kit.tables_with(m) for m in {*owner.marks.values(), *ids}}
+    admin = None
+    for role, given in sorted(roles.items()):
+        def may(right, table):
+            return given == '*' or right in given.get(table, ())
+        hidden = {m for m, tables in places.items() if tables and not any(may('read', t) for t in tables)}
+        refused = [s for s in creates if owner.wrote[id(s)] and not any(may(_RIGHTS[a], t) for a, t in owner.wrote[id(s)])]
+        if role == 'admin' or not hidden and not refused:
+            continue
+        if admin is None:
+            admin = _Client(runner, base_url, end, kit)
+            _ask_kit(admin, 'login', {k: (owner.first or {}).get(k) for k in ('email', 'password')}, 200)
+        invited, member = _ask_kit(admin, 'invitations', {'role': role}, 201), _Client(runner, base_url, end, kit, like=owner)
+        _ask_kit(member, 'signup', {'email': f'{role}.{member.tag}@member.example', 'password': _letters(14), 'invitation': invited.get('invitation')}, 201)
+        leaks = 0
+        seen = look(reads, member) if hidden else {}
+        for s in (s for s in reads if id(s) in seen):
+            path, (response, sent) = owner.path_of(s, owner.variables, owner.names), member.answers[id(s)]
+            text = _shown(response)
+            if any(m in text and m not in path for m in hidden) or 200 <= response.status < 300 and id(s) in was and any(
+                    m in path for m in hidden) and response.body == was[id(s)].body:
+                leaks += 1
+                add(f'{tag}role_{role}_{s["id"]}', f'shows a user of the role {role} a record that `roles` does not let it read: read it with '
+                    'kit.store(self.headers) of this request', '', response, sent)
+        if hidden and not leaks:
+            add(f'{tag}role_{role}', '', f'{len(seen)} addresses show nothing that `roles` does not give')
+        for s in refused:
+            taken, response, sent = accepted(member, s)
+            add(f'{tag}role_{role}_adds_{s["id"]}', f'accepted a record from a user of the role {role}, whom `roles` does not let write it'
+                if taken else '', f'HTTP {response.status}', response, sent)
+
+
+def _ask_kit(who, what, body, expected):
+    response, _ = who.send({'id': what, 'method': 'POST', 'path': '/auth/' + what}, body)
+    if response.status != expected:
+        raise _CannotCheck(f'POST /auth/{what} answered {response.status} {response.text()[:120]!r}')
+    return response.json()

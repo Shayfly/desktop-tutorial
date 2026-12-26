@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "93818b2eb75e2c8c8af288be986733c91429c4415408ea868fa544eff8acb141",
+ "reason": "the evidence file's sha256 of omni_prod/behavior_acceptance.py follows the file (a check behind a flag that is off); the T4 probe was re-run: exit 0, the same stdout digest 07a67642, no case, result or line changed",
+ "pr": "E07 stage 2",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "NOT SIGNED. The date is the day the record was prepared; it waits for the owner's signature."
+}

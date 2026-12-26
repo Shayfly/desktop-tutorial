@@ -425,7 +425,9 @@ class ProductArchitect:
         capability_registry: CapabilityRegistry | None = None,
         skills_registry: MasterSkillsRegistry | None = None,
         agents_registry: MasterAgentsRegistry | None = None,
+        account_id: str | None = None,
     ) -> None:
+        self.account_id = account_id                       # whose contract it is; read only by a flag that is on for one account
         self.capabilities = capability_registry or CapabilityRegistry()
         self.skills = skills_registry or build_canonical_skills_registry(self.capabilities)
         self.agents = agents_registry or build_canonical_agents_registry(self.skills)
@@ -540,9 +542,13 @@ class ProductArchitect:
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)
+        from .business_kit import files_in_product                # E07 stage 5: the same requirements unless OMNI_BUSINESS_KIT is on
+        infrastructure = files_in_product(infrastructure, {"prompt": clean, "user_roles": roles, "defaults": role_defaults}, self.account_id)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
+        if any(r.kind == "object_storage" for r in infrastructure):           # the self-contained profile has no such kind
+            profile = MANAGED_WEB_SAAS_V1
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required)
