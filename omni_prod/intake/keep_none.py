@@ -101,8 +101,13 @@ def rest(text: str) -> list[str]:
     if span is not None:
         pieces = [text[:span[0]], text[span[1]:]]
     else:                                      # read by the model or by an older rule: the sentence that says it is left out
-        pieces = [x for x in re.split(r'(?<=[.!?])\s|\n|,\s', text or '') if 'personal' not in exclusion_quotes(x)
-                  and not re.search(_KEEP_NONE, _plain_quotes(x), re.I) and not _EXCEPT.match(x)]
+        pieces = []
+        for x in re.split(r'(?<=[.!?])\s|\n|,\s', text or ''):
+            said_here = re.search(_KEEP_NONE, _plain_quotes(x), re.I)
+            if said_here:                      # "add a team page without personal details of the staff": the page stays asked for
+                pieces.append(x[:said_here.start()])
+            elif 'personal' not in exclusion_quotes(x) and not _EXCEPT.match(x):
+                pieces.append(x)
     trimmed = (p.strip()[(m.end() if (m := _HEAD.match(p.strip())) else 0):].rstrip(' \t\r\n,،;:()\u2013\u2014-') for p in pieces)
     return [x for x in trimmed if re.search(r'\w{2}', x) and not _ONLY_SAID.fullmatch(x)]
 

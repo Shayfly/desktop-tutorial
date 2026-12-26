@@ -494,6 +494,23 @@
    "expect_failed": [
     "test_a_very_long_message_is_read_in_no_time"
    ]
+  },
+  {
+   "id": "WC27",
+   "what": "the page asked for beside \"no personal details\" is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "                pieces.append(x[:said_here.start()])",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_what_else_the_message_says"
+   ]
   }
  ]
 }
