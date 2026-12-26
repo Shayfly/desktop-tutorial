@@ -729,7 +729,8 @@ class TheReleasePolicyIsEnforced(Live):
         from omni_prod.preview_smoke import PreviewReadyExecutor
         from omni_prod.visual_qa import VisualQAExecutor
         from omni_prod.intake import contract as C
-        from tests.test_behavior_acceptance_in_build import LocalSandbox, NO_LOGIN_SCOPE, repository
+        from tests.sandbox_double import PassedInner
+        from tests.test_behavior_acceptance_in_build import NO_LOGIN_SCOPE, repository
         criteria = C.build(complete_brief(self.CONTRACT)).acceptance_criteria
         self.assertEqual({'N1', 'N2'} & {a['covers'] for a in criteria}, {'N1', 'N2'})
         recording, real = attempt_ledger.RecordingExecutor, H.answer
@@ -742,7 +743,7 @@ class TheReleasePolicyIsEnforced(Live):
                 return report
 
         def chain(checks, recorder):
-            checks._run = LocalSandbox()._run
+            checks._run = PassedInner()._run
             behaviour = BehaviorAcceptanceExecutor(PreviewReadyExecutor(ConsistencyGateExecutor(recording(checks, recorder))))
             behaviour.scope = NO_LOGIN_SCOPE
             return Browser(behaviour)

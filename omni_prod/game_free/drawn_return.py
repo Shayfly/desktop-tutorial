@@ -25,6 +25,7 @@ PICTURE = 'computer'
 CLEAN = 'in this play no world and no character drawn with code was seen (what the measure cannot see is listed in drawn.py)'
 UNSURE = 'something is drawn with code and the measure cannot tell what it is: nothing is sent back for a repair'
 MIN_SECONDS_TO_LOOK = 300          # one measure takes up to 150 s in the sandbox; a finished game is not put at risk for it
+CROWD = 4                          # with more figures than this on the screen their number says nothing about one of them: the repair is taken, and the evidence says not_sure
 PAINTS = re.compile(r'\.(?:fill|stroke|fillRect|strokeRect|arc|ellipse|lineTo|rect|roundRect|rrect|circle)\s*\(')
 
 
@@ -56,16 +57,25 @@ def findings(seen: dict, pictures: dict) -> list[dict]:
 
 def left_over(before: dict, after: dict) -> set:
     """The kinds that were sure before and of which something nobody can name is left in the same place: a floor that became thin or dark, a character that became one shape. A sword or a dialog that stood
-    beside them all along is none of that."""
+    beside them all along is none of that. Known limits, a good repair that is refused: with up to
+    CROWD figures, another upright thing came for the one that is gone; more than half of the old floor's place is taken by other things that touch each other. A floor cut to less than
+    WORLD_SHARE of the screen (drawn.py) is not seen at all."""
     out, w, was = set(), after.get('world'), before.get('world')
     if w and was and not w['sure']:
         inside = max(0, min(w['x1'], was['x1']) - max(w['x0'], was['x0'])) * max(0, min(w['y1'], was['y1']) - max(w['y0'], was['y0']))
         if inside >= 0.5 * (was['x1'] - was['x0']) * (was['y1'] - was['y0']):
             out.add('world')
     c, had = after.get('character'), before.get('character')
-    if had and (c and not c['sure'] and c['count'] >= had['count'] or after.get('single') and not before.get('single')):
+    if had and (c and not c['sure'] and had['count'] <= CROWD and c['count'] >= had['count'] or had['count'] <= CROWD and after.get('single') and not before.get('single')):
         out.add('character')
     return out
+
+
+def thinner(before: dict, after: dict) -> bool:
+    """A floor or a sky that was sent back and came back much smaller: the same strip at the same edge, and no bar (letters on it, or painted over the characters). The version is better and is taken, and the customer is told that it is still code."""
+    w, was = after.get('world'), before.get('world')
+    return bool(w and was and not w.get('bar') and w['x0'] <= .05 and w['x1'] >= .95 and w['y0'] >= was['y0'] - .02 and w['y1'] <= was['y1'] + .02
+                and (w['y0'] <= .05 and was['y0'] <= .05 or w['y1'] >= .95 and was['y1'] >= .95))
 
 
 def would_return(seen: dict) -> list[dict]:
@@ -196,6 +206,8 @@ class DrawnReturn(X.PictureReturns):
         if adopted:
             self._keep(adopted[2])
             self.kinds += [f['kind'] for f in back if f['kind'] not in (*self.record['returns'][-1]['fixed'], *self.kinds)]          # returned, and now something nobody can name: still code
+            if 'world' not in self.kinds and any(f['kind'] == 'world' for f in back) and thinner(self.record['looks'][0]['measure'], self.record['looks'][-1]['measure']):
+                self.kinds.append('world')
             self.record['status'] = 'partly_repaired' if self.kinds else 'repaired_not_sure' if adopted[2]['not_sure'] else 'repaired'
             yield adopted[0], adopted[1]
 
@@ -215,7 +227,8 @@ class DrawnReturn(X.PictureReturns):
         if self.shipped and X.CR._sha(repo) != self.shipped:          # the picture reviewer replaced the version that was measured: what is said is about the one that ships
             look = self._look(X.CR._sha(repo), 'shipped', repo)
             now = [f['kind'] for f in look['findings']]
-            still = left_over(self.record['looks'][0]['measure'], self.record['looks'][-1]['measure']) if look['status'] == 'REVIEWED' else set()
+            two = self.record['looks'][0]['measure'], self.record['looks'][-1]['measure']
+            still = left_over(*two) | ({'world'} if thinner(*two) else set()) if look['status'] == 'REVIEWED' else set()
             self.kinds = now + [k for k in self.kinds if k in still and k not in now]
             self.record.pop('open_findings', None)
             self.record['shipped_look'] = 'measured' if look['status'] == 'REVIEWED' else f"the version that ships was not measured, nothing is said about it: {look['reason']}"

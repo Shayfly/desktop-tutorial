@@ -21,7 +21,7 @@ gradients, many small shapes, a drawing made off the screen first. The game, the
     missed: a fighter for whom no picture was made, one who stands still, one drawn as one path.
   * ONE SHAPE, `single`: one path, one Path2D or one drawing made off the screen (OffscreenCanvas, an ImageBitmap of it), of a character's size and with no picture under it. It may be a character
     and it may be a rock: this measure cannot tell, so it is never sent back for a repair, and a game that has one is never said to be clean.
-  * STILL WRONG, known: a hoop or a chest that stands upright in a game with no picture of a character on the screen, and a tray or a bar without letters that is painted before the characters,
+  * STILL WRONG, known: a hoop or a chest that stands upright in a game with no picture of a character on the screen, and a tray or a bar without letters on the bar itself that is painted before the characters,
     can be called sure.
   * BLIND, and said in the result as `pieces`: separate pieces that do not touch (platforms, bricks). Not seen at all: a part of the game that this short play never reaches, a
     character that touches a crowd drawn in code, letters used as a picture.
@@ -128,6 +128,9 @@ SCRIPT = r"""(function () {
     var first = firstPicture(W), over = first < 0 ? [] : ops.slice(first), not = used.concat(over, letters(W, H), board(W, H)), a = areas(replay(function (o) { return !o.panel && !o.clear && !o.dark && not.indexOf(o) < 0; }))[0];
     if (first < 0 && !people.some(function (g) { return g.sure; }) && !ops.some(function (o) { return o.k === 'add' && !o.panel && not.indexOf(o) < 0 && o.x1 - o.x0 >= 0.9 * W; })) return false;          // nobody is on the screen and no one shape crosses it: two halves to touch
     return !!a && a.share >= SURE_SHARE && a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE) && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0); }
+  function isBar(W, H, a) {          // a strip that is a bar and no floor: letters on it, or one shape that makes most of it was painted over the characters
+    function common(o) { return Math.max(0, Math.min(o.x1, a.x1 * W) - Math.max(o.x0, a.x0 * W)) * Math.max(0, Math.min(o.y1, a.y1 * H) - Math.max(o.y0, a.y0 * H)); }
+    var first = firstPicture(W); return letters(W, H).some(function (o) { return common(o) > 0; }) || first >= 0 && ops.slice(first).some(function (o) { return o.k === 'add' && !o.panel && 2 * common(o) >= (a.x1 - a.x0) * W * (a.y1 - a.y0) * H; }); }
   function sureFigure(g, W) {
     if (g.ops.some(function (o) { return PERSON[o.lib]; })) return true; if (firstPicture(W) >= 0) return false;          // a sword, a hoop or a flag beside the hero
     return upright(g); }
@@ -140,14 +143,16 @@ SCRIPT = r"""(function () {
     function root(i) { while (of[i] !== i) i = of[i] = of[of[i]]; return i; }
     var gap = W * 0.004; small.forEach(function (a, i) { for (var j = Math.max(0, i - (PERSON[a.lib] ? 200 : NEAR)); j < i; j++) { var b = small[j]; if (PERSON[a.lib] || PERSON[b.lib]) { if (a.call === b.call && a.lib === b.lib) of[root(i)] = root(j); } else if (a.x0 < b.x1 + gap && b.x0 < a.x1 + gap && a.y0 < b.y1 + gap && b.y0 < a.y1 + gap) of[root(i)] = root(j); } });
     var groups = {}; small.forEach(function (o, i) { var r = root(i), g = groups[r] = groups[r] || { ops: [], colours: {}, x0: 1e9, y0: 1e9, x1: 0, y1: 0 }; g.ops.push(o); g.colours[o.colour] = 1; g.x0 = Math.min(g.x0, o.x0); g.x1 = Math.max(g.x1, o.x1); g.y0 = Math.min(g.y0, o.y0); g.y1 = Math.max(g.y1, o.y1); });
-    return Object.keys(groups).map(function (r) { return groups[r]; }).filter(function (g) {
+    var all = Object.keys(groups).map(function (r) { return groups[r]; }).filter(function (g) {
       var w = g.x1 - g.x0, h = g.y1 - g.y0, person = g.ops.some(function (o) { return PERSON[o.lib]; });
       if (h > FIGURE_HIGH * H || w > FIGURE_WIDE * W || h < FIGURE_LOW * H * (person ? 0.5 : 1)) return false;
       g.full = person || g.ops.length >= FIGURE_CALLS && Object.keys(g.colours).length >= FIGURE_COLOURS && w <= FIGURE_FLAT * h;
       if (!g.full && (g.ops.length < 3 || h < 1.3 * w || g.ops.filter(function (o) { return Math.abs(o.x1 - o.x0 - g.ops[0].x1 + g.ops[0].x0) < 1 && Math.abs(o.y1 - o.y0 - g.ops[0].y1 + g.ops[0].y0) < 1; }).length >= 0.7 * g.ops.length)) return false;          // a figure of strokes or of two colours is kept, never sure; a column of equal tiles is none
       // a hat, a sword or an aura on a character that is a picture is no character
       return !ops.some(function (o) { return o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && Math.max(0, Math.min(o.x1, g.x1) - Math.max(o.x0, g.x0)) * Math.max(0, Math.min(o.y1, g.y1) - Math.max(o.y0, g.y0)) >= 0.5 * w * h; }); })
-      .sort(function (a, b) { return b.ops.length - a.ops.length; }).slice(0, 4).filter(function (g) { var s = replay(function (o) { return g.ops.indexOf(o) >= 0; }); g.share = s.share; return s.share >= 0.0015; }); }
+      .sort(function (a, b) { return b.ops.length - a.ops.length; });
+    var few = all.slice(0, 4).filter(function (g) { var s = replay(function (o) { return g.ops.indexOf(o) >= 0; }); g.share = s.share; return s.share >= 0.0015; });
+    few.total = all.length; return few; }          // four are looked at; how many there are is what a repair is judged by
   function company(W, H, people) {          // the hero's picture (the tallest of a character's size; a strip of the background at the edge of the screen is taller) and the upright figures of shapes that are there with him: where each stands on the screen and in the world
     var hero = null; ops.forEach(function (o) { var h = o.y1 - o.y0; if (o.k === 'erase' && o.n === 'drawImage' && o.x1 - o.x0 <= 0.5 * W && h >= FIGURE_LOW * H && h <= FIGURE_HIGH * H && (!hero || h > hero.h)) hero = { x: (o.x0 + o.x1) / 2, y: o.y1, h: h }; });
     var men = people.filter(function (g) { return !g.sure && g.full && upright(g) && !!hero && g.y1 - g.y0 >= BESIDE_LOW * hero.h && g.y1 - g.y0 <= BESIDE_HIGH * hero.h; });
@@ -172,11 +177,11 @@ SCRIPT = r"""(function () {
   function look() {
     var W = main.canvas.width, H = main.canvas.height, out = { scenery: [] }; panels(W, H);
     var people = figures(W, H), used = []; people.forEach(function (g) { g.sure = sureFigure(g, W); if (g.full) used = used.concat(g.ops); }); people.sort(function (a, b) { return b.sure - a.sure; });
-    if (people.length) out.figure = { n: people.length, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, sure: people[0].sure, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
+    if (people.length) out.figure = { n: people.total, shapes: people[0].ops.length, tall: (people[0].y1 - people[0].y0) / H, sure: people[0].sure, library: people.some(function (g) { return g.ops.some(function (o) { return PERSON[o.lib]; }); }) };
     out.men = company(W, H, people);
     var one = lone(W, H, used); if (one) out.single = one;
     var rest = replay(function (o) { return !o.panel && used.indexOf(o) < 0; }), all = areas(rest); out.painted = rest.share;
-    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used, people); } out.pieces = rest.share - (big ? big.share : 0);
+    var big = all.filter(function (a) { return a.share >= WORLD_SHARE && (a.x1 - a.x0 >= SPAN || a.y1 - a.y0 >= SPAN); })[0]; if (big) { out.world = big; big.sure = sureWorld(W, H, used, people); big.bar = isBar(W, H, big); } out.pieces = rest.share - (big ? big.share : 0);
     Object.keys(SCENERY).forEach(function (n) { if (ops.some(function (o) { return o.lib === n; }) && replay(function (o) { return o.lib === n; }).share >= 0.005) out.scenery.push(n); });
     looks.push(out); }
   function sure(rows) { return half(rows.filter(function (r) { return r.sure; }).length); }
@@ -185,7 +190,7 @@ SCRIPT = r"""(function () {
   function result() {
     var worlds = looks.filter(function (l) { return l.world; }).map(function (l) { return l.world; }), people = looks.filter(function (l) { return l.figure; }).map(function (l) { return l.figure; }), alone = looks.filter(function (l) { return l.single; }).map(function (l) { return l.single; });
     var scenery = Object.keys(SCENERY).filter(function (n) { return half(looks.filter(function (l) { return l.scenery.indexOf(n) >= 0; }).length); });
-    return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), sure: sure(worlds), looks: worlds.length } : null, scenery: scenery,
+    return { looks: looks.length, world: half(worlds.length) ? { share: middle(worlds, 'share'), x0: middle(worlds, 'x0'), x1: middle(worlds, 'x1'), y0: middle(worlds, 'y0'), y1: middle(worlds, 'y1'), sure: sure(worlds), bar: half(worlds.filter(function (w) { return w.bar; }).length), looks: worlds.length } : null, scenery: scenery,
              character: half(people.length) ? { count: middle(people, 'n'), shapes: middle(people, 'shapes'), tall: middle(people, 'tall'), sure: sure(people), library: people.some(function (p) { return p.library; }), looks: people.length } : null,
              beside: beside(),
              single: half(alone.length) ? { tall: middle(alone, 'tall'), off_screen: alone.some(function (a) { return a.off; }), looks: alone.length } : null,

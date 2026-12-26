@@ -667,6 +667,66 @@
    ]
   },
   {
+   "id": "DR42",
+   "what": "the count of figures stops at four",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "n: people.total,",
+     "new": "n: people.length,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_every_figure_is_counted"
+   ],
+   "expect_failed": [
+    "test_every_figure_is_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR43",
+   "what": "letters on a strip do not make it a bar",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "return letters(W, H).some(function (o) { return common(o) > 0; }) || first",
+     "new": "return first"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_bar_is_told_from_a_floor"
+   ],
+   "expect_failed": [
+    "test_a_bar_is_told_from_a_floor"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR44",
+   "what": "a strip painted over the characters is a floor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " || first >= 0 && ops.slice(first).some(",
+     "new": " || false && ops.slice(first).some("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_bar_is_told_from_a_floor"
+   ],
+   "expect_failed": [
+    "test_a_bar_is_told_from_a_floor"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
    "id": "DR34",
    "what": "a role whose picture was drawn is named",
    "mutations": [

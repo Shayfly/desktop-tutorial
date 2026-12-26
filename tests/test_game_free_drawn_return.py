@@ -165,6 +165,20 @@ class OneRepair(Case):
         self.assertEqual((self.ev['still_drawn'], self.lines), ([], []))
         self.ships(self.build([seen(character=MAN), seen(character=sword)]), 1, 'revision_rejected')          # as many as before: it is the same one
 
+    def test_a_crowded_screen_refuses_no_repair(self):
+        crowd = dict(MAN, count=6, shapes=5, sure=False)
+        self.ships(self.build([seen(character=dict(MAN, count=6)), seen(character=crowd)]), 2, 'repaired_not_sure')
+        self.assertEqual(len(self.ev['returns']), 1)
+        self.ships(self.build([seen(character=dict(MAN, count=6)), seen(single={'tall': 0.3, 'off_screen': False, 'looks': 90})]), 2, 'repaired_not_sure')
+
+    def test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told(self):
+        floor = dict(WORLD, share=0.30, x0=0, x1=1, y0=0.7, y1=1)
+        strip = dict(floor, share=0.12, y0=0.88, sure=False)
+        self.ships(self.build([seen(floor), seen(strip)]), 2, 'partly_repaired')
+        self.assertEqual((self.ev['still_drawn'], len(self.lines)), (['world'], 1))
+        self.ships(self.build([seen(floor), seen(dict(strip, bar=True))]), 2, 'repaired_not_sure')          # a bar of buttons that was under the floor
+        self.assertEqual((self.ev['still_drawn'], self.lines), ([], []))
+
     def test_a_fighter_beside_the_hero_is_recorded_and_nothing_is_sent_back(self):
         beside = {'looks': 80, 'seconds': 40.0, 'shapes': 6, 'tall': 0.3, 'moves': True, 'moved': {'screen': 0.4, 'world': 0.4, 'hero': 2.1}}
         self.ships(self.build([seen(character=dict(MAN, sure=False), beside=beside, never_drawn=['foe'])]), 1, 'not_sure')
