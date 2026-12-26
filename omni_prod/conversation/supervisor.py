@@ -675,8 +675,8 @@ STILL_OPEN = {'he': 'עדיין פתוח: {topics}. אפשר לענות מתי �
 # the same message is never sent twice in a row (warehouse 113): when the whole reply would be the previous one again
 STILL_OPEN_AGAIN = {'he': 'לפני הסיכום אצטרך את תשובתכם על: {topics}. אפשר מתי שנוח.',
                     'en': 'Before the summary I will need your answer on: {topics}. No rush, whenever it suits you.', 'ar': AR_.STILL_OPEN_AGAIN}
-LIST_AS_PICTURES = {'he': 'כדי שאשמור את הרשימה, כתבו כך: "תמונות: פריט ראשון, פריט שני".',
-                    'en': 'To save the list, write it like this: "pictures: first item, second item".', 'ar': AR_.LIST_AS_PICTURES}
+LIST_AS_PICTURES = {'he': 'כדי שאשמור את הרשימה, כתבו כך:\nתמונות: פריט ראשון, פריט שני',
+                    'en': 'To save the list, write it like this:\npictures: first item, second item', 'ar': AR_.LIST_AS_PICTURES}
 # Words that bring the full question back. They decide only what is SHOWN: nothing is recorded from them, and one too many shows the question once more.
 _ASK_IN_FULL_RX = re.compile(
     r'[?؟]|לא הבנתי|לא ברור|תסביר|הסבר|סיכום|סכם|חסר|פתוח|תבנ[הוי]|לבנות|לבנייה|תכין את|קדימה|מאשר|להתחיל'
@@ -2800,7 +2800,8 @@ class ConversationSupervisor:
             return
         topics = '; '.join(OPEN_TOPIC[_L(lang)][x] for x in ids)
         before = next((str(m.get('content') or '') for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), '')
-        first, other = ((turn.reply.strip() + ' ' + form[_L(lang)].format(topics=topics)).strip() for form in (STILL_OPEN, STILL_OPEN_AGAIN))
+        gap = '\n' if '\n' in turn.reply.strip() else ' '       # a line of its own after a list
+        first, other = ((turn.reply.strip() + gap + form[_L(lang)].format(topics=topics)).strip() for form in (STILL_OPEN, STILL_OPEN_AGAIN))
         turn.reply = other if first in before else first       # `in`: a note about a picture may follow it
         turn.asked_in_words = list(getattr(turn, 'asked_in_words', None) or ()) + ids
         turn.interpretation = {**(turn.interpretation or {}), 'still_open': ids}

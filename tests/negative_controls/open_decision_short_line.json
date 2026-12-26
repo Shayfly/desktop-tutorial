@@ -426,6 +426,23 @@
    "expect_failed": [
     "test_a_list_of_items_is_never_lost_in_silence"
    ]
+  },
+  {
+   "id": "OD23",
+   "what": "the short line is a line of its own after a list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "gap = '\\n' if '\\n' in turn.reply.strip() else ' '",
+     "new": "gap = ' '"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_list_of_items_is_never_lost_in_silence"
+   ]
   }
  ]
 }

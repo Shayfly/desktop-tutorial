@@ -233,7 +233,8 @@ class ALateAnswerIsRead(Chat):
         self.assertIn('לאילו פריטים לשים תמונה?', said[-1]['content'])
         self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', said[-1]['content'])
         self.assertTrue(said[-1]['content'].endswith(CONTENT_LINES), said[-1]['content'])
-        self.assertIn('כתבו כך: "תמונות: ', said[-1]['content'])
+        self.assertIn('כתבו כך:\nתמונות: ', said[-1]['content'])
+        self.assertTrue(said[-1]['content'].split('\n')[-1].startswith(('עדיין פתוח', 'לפני הסיכום')), said[-1]['content'])
         pictures = lambda: (self.briefs.latest('p').brief.assets.get('pictures') or {}).get('image_items')
         start = (shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'דג, עוף')
         # a list with no heading is never guessed to be the pictures, sent once or twice (third and fourth review), and no default is recorded

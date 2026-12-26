@@ -81,7 +81,7 @@ TXT = {
 
 # the decision named in a word or two (SHORT) and what was chosen for the customer, said as a whole sentence (PLAIN_*)
 STILL_OPEN = 'ما زال مفتوحًا: {topics}. يمكنكم الإجابة متى شئتم، قبل الملخص.'
-LIST_AS_PICTURES = 'لحفظ القائمة اكتبوها هكذا: "صور: العنصر الأول، العنصر الثاني".'
+LIST_AS_PICTURES = 'لحفظ القائمة اكتبوها هكذا:\nصور: العنصر الأول، العنصر الثاني'
 STILL_OPEN_AGAIN = 'قبل الملخص سأحتاج إلى إجابتكم عن: {topics}. متى شئتم.'
 OPEN_TOPIC = {'access_scope': 'من يرى التفاصيل', 'content_only': 'هل الموقع يعرض معلومات فقط أم يحفظ بيانات أيضًا'}
 SHORT = {
