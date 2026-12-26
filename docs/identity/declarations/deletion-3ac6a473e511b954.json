@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "31347fd04cb1bdfc9dd9af6b42f99f832e9ed38b150b7dc866b0b1229c043f45",
+ "reason": "law 5 text brought up to date: it said that an added skip or || true passes every check; scripts/weakening_declared.py has read them since 2026-11-25",
+ "pr": "e16-law5-gaps",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
