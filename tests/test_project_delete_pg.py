@@ -58,8 +58,8 @@ if _SKIP is None:
 class Owner:
     def __init__(self):
         self.client = TestClient(IA.app)
-        r = self.client.post('/api/v28/auth/register',
-                             json={'email': f'del-{uuid.uuid4().hex[:12]}@example.test', 'password': 'Delete-test-123!'})
+        made = uuid.uuid4().hex + 'aA1!'                          # a throwaway account's, made here
+        r = self.client.post('/api/v28/auth/register', json={'email': f'del-{uuid.uuid4().hex[:12]}@example.test', 'password': made})
         assert r.status_code == 200, r.text
         self.token, self.id = r.json()['token'], r.json()['user']['id']
         self.client.cookies.clear()
