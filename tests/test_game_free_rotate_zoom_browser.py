@@ -198,21 +198,65 @@ class TurningThePhone(unittest.TestCase):
                 under = page.evaluate("() => { const c = document.getElementById('game'), d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data; return [d[0], d[1], d[2]]; }")
                 self.assertNotEqual(under, [17, 34, 51])
                 bare = page.evaluate("""() => { const g = window.__probeG, c = document.createElement('canvas'); c.width = g.W; c.height = g.H; const x = c.getContext('2d');
-                  Studio.art.backdrop(x, { H: g.H, W: g.W, cam: g.cam, stageLift: g.stageLift }, g.stage(0)); return x.getImageData(g.W >> 1, g.H - 2, 1, 1).data[3]; }""")
+                  Studio.art.backdrop(x, { H: g.H, W: g.W, cam: g.cam, stageRaise: g.stageRaise }, g.stage(0)); return x.getImageData(g.W >> 1, g.H - 2, 1, 1).data[3]; }""")
                 self.assertEqual(bare, 255, 'the picture that went up leaves no gap under it')
         with self.subTest('a mouse'), with_stage(DECLARED_BAND, (1280, 800), code, touch=False) as page:
             self.assertEqual(page.evaluate('() => window.__probeG.stageLift(window.__probeG.stage(0))'), 0)
-        own = code.replace('Studio.art.backdrop(c, g, g.stage(0));', 'if (g.stage(0)) c.drawImage(g.stage(0), 0, 0, g.W, g.H);')
+        own = code.replace('Studio.art.backdrop(c, g, g.stage(0));', 'Studio.art.backdrop(c, g, g.stage(0)); if (g.stage(0)) c.drawImage(g.stage(0), 0, 0, g.W, g.H);')
         with self.subTest('a game that draws its stage itself'), with_stage(DECLARED_BAND, (390, 664), own) as page:
             page.wait_for_timeout(300)
             self.assertEqual(page.evaluate('() => window.__probeG.stageLift(window.__probeG.stage(0))'), 0)
         with self.subTest('its own ground line'), with_stage(DECLARED_BAND, (390, 664), code.replace("init: function (g) { ", "init: function (g) { g.ground = 123; ")) as page:
             self.assertEqual(page.evaluate('() => window.__probeG.ground'), 123)
 
+    def test_a_stage_painted_without_the_kit_is_not_raised_under_the_ground_line(self):
+        base = game().replace("move: 'lr'", "move: 'dpad'")
+        forms = {'a pattern': "if (g.stage(0)) { c.fillStyle = c.createPattern(g.stage(0), 'repeat'); c.fillRect(0, 0, g.W, g.H); } ",
+                 'a copy on another canvas': "if (g.stage(0)) { const o = document.createElement('canvas'); o.width = g.W; o.height = g.H; o.getContext('2d').drawImage(g.stage(0), 0, 0, g.W, g.H); c.drawImage(o, 0, 0); } ",
+                 'backdrop with an object of its own': "Studio.art.backdrop(c, { W: g.W, H: g.H, cam: g.cam }, g.stage(0)); "}
+        for name, paint in forms.items():
+            with self.subTest(name), with_stage(DECLARED_BAND, (390, 664), base.replace("c.fillStyle = '#fc4';", paint + "c.fillStyle = '#fc4';")) as page:
+                page.wait_for_timeout(300)
+                r = page.evaluate("() => { const g = window.__probeG; return { lift: g.stageLift(g.stage(0)), far: g.groundY(0, 0, 7), want: g.H * (1 - (1 - 0.67) * Math.max(g.H / 100, g.W / 200) * 100 / g.H) }; }")
+                self.assertEqual(r['lift'], 0)
+                self.assertAlmostEqual(r['far'], r['want'], places=3, msg='the line is where the picture is drawn')
+
+    def test_a_character_put_on_the_line_in_every_update_is_on_it_after_a_turn_and_one_put_there_once_is_not(self):
+        """The line is live: it moves with the screen. A game that stores it once keeps the old number (the limit, said to the model: call it every update)."""
+        code = game().replace("move: 'lr'", "move: 'dpad'").replace("c.fillStyle = '#fc4';", "Studio.art.backdrop(c, g, g.stage(0)); c.fillStyle = '#fc4';")
+        code = code.replace("update: function (g) { ", "update: function (g) { if (g.stage(0)) { g.state.f.y = g.groundY(0, 0, 7); if (g.time > 0.3 && g.state.once === undefined) g.state.once = g.state.f.y; } ")
+        read = "() => { const g = window.__probeG; return { live: g.state.f.y, once: g.state.once, far: g.groundY(0, 0, 7) }; }"
+        with with_stage(DECLARED_BAND, (390, 664), code) as page:
+            page.wait_for_timeout(700)
+            turn(page, (932, 430))                  # sideways and taller (the browser's bars went away): the buttons take less of the world
+            page.wait_for_timeout(300)
+            r = page.evaluate(read)
+            self.assertAlmostEqual(r['live'], r['far'], places=3)
+            self.assertGreater(abs(r['once'] - r['far']), 5, 'a stored number does not follow')
+
+    def test_a_rival_put_on_the_line_in_every_update_stands_on_it_across_a_turn(self):
+        """An actor keeps the y it was last given (the kit's fighters and Studio.foes, where it exists, only walk him along it), so the game gives him the line in every update."""
+        code = game().replace("move: 'lr'", "move: 'dpad'").replace("c.fillStyle = '#fc4';", "Studio.art.backdrop(c, g, g.stage(0)); c.fillStyle = '#fc4';")
+        code = code.replace("g.track(g.state.f); }", "g.track(g.state.f); g.state.hero = Studio.actor(g, 'hero', { x: 300, y: 300, tall: 150 }); g.state.foe = Studio.actor(g, 'foe', { x: 600, y: 300, face: -1, tall: 150 }); "
+                            "g.state.gang = Studio.foes ? Studio.foes(g, {}) : null; }")
+        code = code.replace("update: function (g) { ", "update: function (g, dt) { const S = g.state; if (g.stage(0)) S.hero.y = S.foe.y = g.groundY(0, 0, 300); if (S.gang) S.gang.step(dt, [S.foe], S.hero); S.hero.update(dt); S.foe.update(dt); ")
+        read = "() => { const g = window.__probeG; return { hero: g.state.hero.y, foe: g.state.foe.y, far: g.groundY(0, 0, 7) }; }"
+        with with_stage(DECLARED_BAND, (390, 664), code) as page:
+            page.wait_for_timeout(700)
+            before = page.evaluate(read)
+            turn(page, (932, 430))
+            page.wait_for_timeout(300)
+            after = page.evaluate(read)
+            self.assertGreater(abs(after['far'] - before['far']), 5, 'the line moved: the test is not vacuous')
+            for r in (before, after):
+                self.assertAlmostEqual(r['hero'], r['far'], places=3)
+                self.assertAlmostEqual(r['foe'], r['far'], places=3)
+
     def test_the_hero_sample_stands_above_the_buttons(self):
         code = (Path(assemble.__file__).parent / 'samples' / 'hero.js').read_text(encoding='utf-8')
         self.assertIn('g.track(s.p);', code)
         code = code.replace('g.track(s.p);', 'g.track(s.p); window.__probeG = g;')
+        code = "(function () { const b = Studio.art.block; Studio.art.block = function (c, x, y, s, k) { if (typeof k !== 'string') window.__badKind = k; return b.apply(this, arguments); }; })();\n" + code
         code = "(function () { const t = CanvasRenderingContext2D.prototype.translate; CanvasRenderingContext2D.prototype.translate = function (x, y) { if (x === 0 && y < 0) window.__oy = y; return t.apply(this, arguments); }; })();\n" + code
         with with_stage(GROUND_ART, (390, 664), code) as page:
             page.wait_for_timeout(600)
@@ -220,6 +264,7 @@ class TurningThePhone(unittest.TestCase):
               const top = Math.min(...[...document.querySelectorAll('#touch .tb')].map(e => e.getBoundingClientRect()).filter(b => b.width).map(b => (innerWidth - b.right - w.voy) / w.s));
               return { feet: window.__oy + p.y + p.h, top: top }; }""")
             self.assertLessEqual(r['feet'], r['top'] + 1)
+            self.assertIsNone(page.evaluate('() => window.__badKind || null'), 'every block is given its kind where a kind goes')
 
     def test_a_long_header_on_a_small_turned_phone_never_lies_over_the_play(self):
         lines = ''.join(f"g.hud.line('{k}', 'a line of the game that is long, forty.'); " for k in 'abcd')
@@ -478,7 +523,9 @@ class TurningThePhone(unittest.TestCase):
                 self.assertGreaterEqual(r['got'], r['far'] - 1e-6, 'never above the floor')
                 self.assertLessEqual(r['got'], r['near'] + 1e-6, 'never below the near edge')
                 self.assertAlmostEqual(r['got'], max(r['far'], min(r['near'], r['line'])), places=3)
-        with with_stage(DECLARED_BAND, (844, 390), two) as page:                       # the buttons reach higher than the floor would here: the picture is raised to meet them
+        kit = two.replace("c.fillStyle = '#fc4';", "Studio.art.backdrop(c, g, g.stage(0)); c.fillStyle = '#fc4';")
+        with with_stage(DECLARED_BAND, (844, 390), kit) as page:                       # the buttons reach higher than the floor would here: the picture is raised to meet them
+            page.wait_for_timeout(300)
             r = page.evaluate(script)
             self.assertAlmostEqual(r['line'], r['far'], places=3, msg='the floor meets the buttons')
             self.assertAlmostEqual(r['got'], r['far'], places=3)

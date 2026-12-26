@@ -243,10 +243,12 @@
       return g.H - h - g.stageLift(im) + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
     // THE FLOOR MEETS THE BUTTONS: on a touch screen the buttons can begin above the far edge of a generated floor (a d-pad is three rows high) and the hero stood behind them. The picture is then drawn that much
     // higher (Studio.art.backdrop, which fills the bottom with its own mirror, under the buttons) and g.groundY moves with it. 0 without a declared band, without a finger, and for a game that draws the stage itself.
-    var ownStage = false;
+    // Only once Studio.art.backdrop was given the real g: a stage painted any other way (a pattern, a copy on another canvas, backdrop with an object of its own) is never raised, and a line that moved would float.
+    var ownStage = false, raised = false;
+    g.stageRaise = function (im) { raised = true; return g.stageLift(im); };
     g.stageLift = function (im) {
       var a = laid(stageImgs.indexOf(im));
-      return ownStage || !a || !isTouchScreen() ? 0 : Math.max(0, g.safe.bottom - a.h * (1 - a.w.walk_top)); };
+      return ownStage || !raised || !a || !isTouchScreen() ? 0 : Math.max(0, g.safe.bottom - a.h * (1 - a.w.walk_top)); };
     // every other generated picture (game_studio_art.draw_sprites): a transparent sprite per role the game named. g.drawSprite draws the picture, or calls the
     // game's own code-drawn fallback ONLY when that role has no picture (it fell back, or it has not loaded); both are counted per role for the probe.
     var spriteImgs = {}, spriteUse = {};

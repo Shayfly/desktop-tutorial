@@ -157,7 +157,7 @@
   function backdrop(c, g, img, o) {
     if (!img) return;      // g.stage(i) is null until it loads
     o = o || {}; var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height, s = Math.max(g.H / ih, g.W / iw), w = iw * s, h = ih * s;
-    var lift = g.stageLift ? g.stageLift(img) : 0;      // the floor meets the on-screen buttons (studio.js): the picture goes up, its mirror fills below
+    var lift = g.stageRaise ? g.stageRaise(img) : 0;      // the floor meets the on-screen buttons (studio.js): the picture goes up, its mirror fills below
     var pan = (o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0) * (o.parallax === undefined ? 0.2 : o.parallax), y0 = g.H - h - lift;
     var k = Math.floor(pan / w);
     // It covers the SCREEN, wherever it is called: g.draw runs inside the camera's transform, and there the picture was carried away with the world, so a player who walked on saw the
