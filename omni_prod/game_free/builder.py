@@ -736,8 +736,8 @@ class FreeGenerator:
     def continue_with(self, written: dict) -> bool:
         return kept_answer.continue_with(self, written)
 
-    def build_failed(self, exc: Exception) -> None:
-        kept_answer.count_error(self, exc)
+    def build_failed(self, exc: Exception | None = None, stop_reason: str | None = None) -> None:
+        kept_answer.count_end(self, exc, stop_reason)
 
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
@@ -748,7 +748,7 @@ class FreeGenerator:
         kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
-        kept_answer.count_failures(self, spec)
+        kept_answer.count_failures(self)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))

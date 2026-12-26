@@ -192,7 +192,7 @@ def test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_n
     _, done = road.build(resume=saved, epoch=1, record_at='spec')
     assert road.worker.outcome == 'failed' and 'AmbiguousSubmission' in done.final['error_message'], done.final
     kept = written(road.worker.saved)
-    assert kept['answer']['code'] == GAME and (kept['failed'], kept['stops']) == ({}, 1)
+    assert kept['answer']['code'] == GAME and (kept['failed'], kept['stops']) == ({}, 0)
     assert road.pictures <= before + len(SPRITES) - 1                # only pictures the lost worker had not asked yet
     asked = road.pictures
     _, done = road.build(resume=road.worker.saved, build='second')
@@ -220,36 +220,115 @@ def refused_with(code):
     return do
 
 
-@pytest.mark.parametrize('do', [refused_with(400), refused_with(403), refused_with(404)], ids=['400', '403', '404'])
-def test_a_refused_key_or_model_is_not_the_fault_of_the_picture(road, do):
+def switched_off():
+    from omni_prod.model_policy import SPEND_DISABLED, ModelPolicyViolation
+    raise ModelPolicyViolation(SPEND_DISABLED)
+
+
+@pytest.mark.parametrize('do', [outage, refused_with(503), refused_with(403), refused_with(404), switched_off], ids=['line-down', '503', '403', '404', 'spending-off'])
+def test_what_says_nothing_about_the_game_never_costs_the_code(road, monkeypatch, do):
+    from omni_prod import game_studio_art as GA
+    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
     with pictures_do(road, LOOK, do):
-        road.build(first=said(), record_at='spec')
+        for n in range(K.MAX_STOPS + 1):
+            _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
+            assert road.worker.outcome == 'failed' and 'game_written_anew' not in done.final['evidence_json']
+            kept = written(road.worker.saved)
+            assert (kept['failed'], kept['stops']) == ({}, 0)
+    _, done = road.build(resume=road.worker.saved, build='last')
+    assert road.worker.outcome == 'ready', done.final.get('error_message')
+
+
+def test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told(road):
+    """A 400 may be a bad key and may be what was asked: the code is kept for four more tries, not for ever."""
+    with pictures_do(road, LOOK, refused_with(400)):
+        for n in range(K.MAX_STOPS):
+            _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
+            assert ('game_written_anew' in done.final['evidence_json']) == (n == K.MAX_STOPS - 1), n
+    assert written(road.worker.saved) is None
+
+
+def test_the_same_picture_over_the_cap_twice_lets_the_answer_go(road):
+    """The cap is of the whole chain of builds: the pictures of the first try count in the second, so the same ones are refused again."""
+    from decimal import Decimal
+    from omni_prod import game_studio_art as GA
+    from omni_prod.providers.image_provider import BuildBudgetJournal
+    room = BuildBudgetJournal._room
+
+    def tight(self, keys, usd, what):
+        self.cap_usd = Decimal('0.20')                               # the stages and a few of the characters
+        return room(self, keys, usd, what)
+    with mock.patch.object(BuildBudgetJournal, '_room', tight), mock.patch.object(GA, 'build_cap', lambda provider: Decimal('9')):
+        _, done = road.build(first=said(), record_at='spec')
+        assert 'USD cap of this build' in done.final['error_message'] and written(road.worker.saved)['stops'] == 1
+        paid = road.pictures
         road.build(resume=road.worker.saved, build='second', record_at='spec')
-    assert road.worker.outcome == 'failed'
-    kept = written(road.worker.saved)
-    assert (kept['failed'], kept['stops']) == ({}, 2)
+    assert road.worker.outcome == 'failed' and written(road.worker.saved) is None and road.pictures == paid
 
 
-def test_a_fault_of_our_own_in_the_picture_step_is_not_counted_on_every_picture(road):
+def test_an_outage_of_our_own_in_the_picture_step_is_not_counted(road):
     from omni_prod import game_studio_art as GA
     with mock.patch.object(GA, 'run_sprites', side_effect=TimeoutError('db pool timeout')):
         road.build(first=said(), record_at='spec')
         road.build(resume=road.worker.saved, build='second', record_at='spec')
     kept = written(road.worker.saved)
-    assert road.worker.outcome == 'failed' and (kept['failed'], kept['stops']) == ({}, 2)
+    assert road.worker.outcome == 'failed' and (kept['failed'], kept['stops']) == ({}, 0)
 
 
-def test_an_outage_does_not_cost_the_code_until_the_fifth_stop(road, monkeypatch):
-    from omni_prod import game_studio_art as GA
-    monkeypatch.setattr(GA, 'UNKNOWN_PAUSE_S', 0)
-    with pictures_do(road, LOOK, outage):
-        road.build(first=said(), record_at='spec')
-        for stop in range(1, K.MAX_STOPS):
-            kept = written(road.worker.saved)
-            assert (kept['failed'], kept['stops']) == ({}, stop)
-            road.build(resume=road.worker.saved, build=f'try-{stop}', record_at='spec')
+def failing_checks(road, count, stop_reason='max_repair_rounds'):
+    """Builds whose checks do not pass and whose 'code' save point was not stored (the harness hands the writer no database)."""
+    from omni_prod.autonomous_core import AutonomousProductEngine as Engine, AutonomousResult
+    real = Engine._build
+
+    def failed(self, prompt, resume=None):
+        done = real(self, prompt, resume)
+        return AutonomousResult('failed', done.spec, done.repository, done.repair_rounds, done.report, stop_reason, ())
+    with mock.patch.object(Engine, '_build', failed):
+        for n in range(count):
+            _, done = road.build(first=NOBODY if n else said(), resume=road.worker.saved if n else None, build=f'try-{n}', record_at='spec')
             assert road.worker.outcome == 'failed'
-    assert written(road.worker.saved) is None
+    return done
+
+
+def test_checks_that_never_pass_are_counted_and_the_customer_is_told(road):
+    done = failing_checks(road, K.MAX_STOPS - 1)
+    assert written(road.worker.saved)['stops'] == K.MAX_STOPS - 1 and 'game_written_anew' not in done.final['evidence_json']
+    road.worker.saved = None
+    done = failing_checks(road, K.MAX_STOPS)
+    assert written(road.worker.saved) is None and done.final['evidence_json']['game_written_anew'] is True
+
+
+def test_a_build_that_ended_without_a_verdict_on_the_game_is_not_counted(road):
+    failing_checks(road, 1, stop_reason='time_budget')
+    assert written(road.worker.saved)['stops'] == 0
+
+
+@pytest.mark.parametrize('lang', ['he', 'en', 'ar'])
+def test_the_customer_reads_that_the_next_try_writes_the_game_anew(lang):
+    from omni_prod.build_announcement import TEXT, message_for
+    said_ = message_for(build_id='b', error_code='worker_exception', billing='released', lang=lang, resume_available=True, resume_from_build_id='a', written_anew=True)
+    assert TEXT[lang]['written_anew'] in said_['content'] and TEXT[lang]['retry_saved'] not in said_['content'] and TEXT[lang]['refunded'] in said_['content']
+    assert TEXT[lang]['written_anew'] not in message_for(build_id='b', error_code='worker_exception', billing='released', lang=lang, resume_available=True)['content']
+
+
+def test_code_with_half_a_character_that_the_checker_refuses_twice_is_stored_as_text_and_repaired(road):
+    broken = {**said(), 'code': HALF}
+    calls, call = [], P.Model.complete_json
+
+    def model(self, **kw):
+        kw['user'].encode()
+        calls.append(1)
+        out = call(self, **kw)
+        return broken if len(calls) <= 2 else out
+    stored = []
+    real = B._lenient
+
+    def lenient(data, state):
+        stored.append(data['code'])
+        return real(data, state)
+    with mock.patch.object(P.Model, 'complete_json', model), mock.patch.object(B, '_lenient', lenient):
+        road.build(first=said(), repairs=(said(),))
+    assert stored and all(c.encode('utf-8') for c in stored)
 
 
 def test_the_failures_of_one_answer_are_not_counted_on_the_next(road):
@@ -295,7 +374,7 @@ def test_the_last_reason_decides_not_the_one_of_the_first_try(road, monkeypatch)
         _, done = road.build(first=said(), record_at='spec')
     assert 'not valid JSON' in done.final['error_message'] and 'the first try: Google returned no image' in done.final['error_message']
     kept = written(road.worker.saved)
-    assert (kept['failed'], kept['stops']) == ({}, 1)
+    assert (kept['failed'], kept['stops']) == ({}, 0)
 
 
 @pytest.mark.parametrize('error, tries', [(ValueError, 2), (RuntimeError, K.MAX_STOPS)], ids=['of-the-text', 'any-other'])
@@ -397,20 +476,22 @@ def test_the_queues_own_time_limit_is_not_counted(road, monkeypatch):
 
 
 def test_an_error_while_counting_does_not_hide_the_error_of_the_build(road):
-    with mock.patch.object(B, '_patch', side_effect=RuntimeError('the real one')), mock.patch.object(K, 'count_error', side_effect=KeyError('counting')):
+    with mock.patch.object(B, '_patch', side_effect=RuntimeError('the real one')), mock.patch.object(K, 'count_end', side_effect=KeyError('counting')):
         _, done = road.build(first=said(), breaks=(RuntimeError,))
     assert 'the real one' in done.final['error_message']
 
 
-def test_an_error_after_a_newer_answer_is_not_counted_against_the_one_that_was_kept():
-    saves, inner = [], SimpleNamespace(complete_json=lambda **kw: {'code': 'new'})
+def test_what_is_counted_is_the_answer_that_was_kept_and_once_in_a_build():
+    """The repairer answered since: the next try is still given the kept answer, not the newer one."""
+    saves, inner = [], SimpleNamespace(complete_json=lambda **kw: {'code': kw['say']})
     gateway = K.AnswerGateway(inner, SimpleNamespace(rejection=None, fight_said=False, fight_denied=False, build_id='b'))
     writer = SimpleNamespace(gateway=gateway, state=gateway._state, save_point=saves.append, later_point=lambda: False)
-    gateway.complete_json()
+    gateway.complete_json(say='kept')
     K.keep(writer, 'plan')
-    gateway.complete_json()                                          # the repairer's answer: nobody kept it
-    K.count_error(writer, ValueError('x'))
-    assert len(saves) == 1
+    gateway.complete_json(say='newer')
+    K.count_end(writer, ValueError('x'))
+    K.count_end(writer, ValueError('x'))
+    assert len(saves) == 2 and saves[1]['written']['answer'] == {'code': 'kept'} and saves[1]['written']['stops'] == 1
 
 
 def test_an_answer_the_checker_refused_is_never_kept(road):

@@ -15,28 +15,18 @@
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py"
+    "tests/test_game_kept_answer.py::test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "tests/test_game_kept_answer.py::test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "tests/test_game_kept_answer.py::test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "tests/test_game_kept_answer.py::test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own",
+    "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try"
    ],
    "expect_failed": [
-    "test_a_kept_answer_that_cannot_be_read_is_said_and_the_plan_still_serves",
-    "test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_what_is_wrong",
     "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
-    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[any-other]",
-    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]",
-    "test_an_error_after_the_finished_game_was_stored_does_not_put_the_older_point_over_it",
-    "test_an_older_answer_with_half_a_character_does_not_hold_the_customer",
-    "test_half_a_character_goes_back_to_the_model_and_is_never_kept",
-    "test_half_a_character_outside_the_code_costs_nothing[backgrounds]",
-    "test_half_a_character_outside_the_code_costs_nothing[design_notes]",
-    "test_half_a_character_outside_the_code_costs_nothing[look]",
-    "test_half_a_character_outside_the_code_costs_nothing[title]",
     "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
     "test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
     "test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
-    "test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own",
-    "test_the_owners_stop_and_the_time_limit_are_not_counted",
-    "test_the_queues_own_time_limit_is_not_counted",
-    "test_what_the_first_build_settled_about_a_fighting_game_is_kept_with_the_answer"
+    "test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own"
    ]
   },
   {
@@ -50,72 +40,66 @@
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py"
+    "tests/test_game_kept_answer.py::test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "tests/test_game_kept_answer.py::test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "tests/test_game_kept_answer.py::test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "tests/test_game_kept_answer.py::test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own",
+    "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try"
    ],
    "expect_failed": [
-    "test_a_fault_of_our_own_in_the_picture_step_is_not_counted_on_every_picture",
-    "test_a_kept_answer_that_todays_checker_refuses_goes_back_to_the_model_with_what_is_wrong",
-    "test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
-    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[400]",
-    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[403]",
-    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[404]",
     "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
-    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[any-other]",
-    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]",
-    "test_an_error_after_the_finished_game_was_stored_does_not_put_the_older_point_over_it",
-    "test_an_older_answer_with_half_a_character_does_not_hold_the_customer",
-    "test_an_outage_does_not_cost_the_code_until_the_fifth_stop",
-    "test_half_a_character_outside_the_code_costs_nothing[backgrounds]",
-    "test_half_a_character_outside_the_code_costs_nothing[design_notes]",
-    "test_half_a_character_outside_the_code_costs_nothing[look]",
-    "test_half_a_character_outside_the_code_costs_nothing[title]",
     "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
     "test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
     "test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
-    "test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own",
-    "test_the_owners_stop_and_the_time_limit_are_not_counted"
+    "test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own"
    ]
   },
   {
    "id": "KA3",
-   "what": "an answer whose picture was refused twice is kept for ever",
+   "what": "a picture or an error that comes back twice is kept for ever",
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "max(gateway.failed.values(), default=0) < SAME_PICTURE",
+     "old": "max(failed.values(), default=0) < THE_SAME",
      "new": "True"
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py"
+    "tests/test_game_kept_answer.py::test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
+    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go",
+    "tests/test_game_kept_answer.py::test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
    ],
    "expect_failed": [
     "test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
     "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]",
-    "test_an_older_answer_with_half_a_character_does_not_hold_the_customer"
+    "test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
    ]
   },
   {
    "id": "KA4",
-   "what": "any failure in the picture step counts as the fault of the picture",
+   "what": "an outage, a refused key and spending switched off cost the code",
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "if any(p in str(f.get('reason')).split(' (after one retry')[0] for p in THE_PICTURE)",
-     "new": "if True"
+     "old": "fault=bool(of_it) or any(not any(p in _head(f) for p in OUTSIDE) for f in bad)",
+     "new": "fault=True"
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py"
+    "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
+    "tests/test_game_kept_answer.py::test_an_outage_of_our_own_in_the_picture_step_is_not_counted",
+    "tests/test_game_kept_answer.py::test_the_last_reason_decides_not_the_one_of_the_first_try",
+    "tests/test_game_kept_answer.py::test_what_says_nothing_about_the_game_never_costs_the_code"
    ],
    "expect_failed": [
-    "test_a_fault_of_our_own_in_the_picture_step_is_not_counted_on_every_picture",
-    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[400]",
-    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[403]",
-    "test_a_refused_key_or_model_is_not_the_fault_of_the_picture[404]",
     "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
-    "test_an_outage_does_not_cost_the_code_until_the_fifth_stop",
-    "test_the_last_reason_decides_not_the_one_of_the_first_try"
+    "test_an_outage_of_our_own_in_the_picture_step_is_not_counted",
+    "test_the_last_reason_decides_not_the_one_of_the_first_try",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[403]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[404]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[503]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[line-down]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[spending-off]"
    ]
   },
   {
@@ -124,16 +108,19 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "gateway.stops < MAX_STOPS and ",
+     "old": "record['stops'] < MAX_STOPS and ",
      "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py"
+    "tests/test_game_kept_answer.py::test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told",
+    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go",
+    "tests/test_game_kept_answer.py::test_checks_that_never_pass_are_counted_and_the_customer_is_told"
    ],
    "expect_failed": [
+    "test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told",
     "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[any-other]",
-    "test_an_outage_does_not_cost_the_code_until_the_fifth_stop"
+    "test_checks_that_never_pass_are_counted_and_the_customer_is_told"
    ]
   },
   {
@@ -193,18 +180,20 @@
    "mutations": [
     {
      "file": "omni_prod/autonomous_core.py",
-     "old": "                    told(exc)\n",
-     "new": "                    pass  # NEGATIVE CONTROL\n"
+     "old": "                told(exc, stop_reason)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
     }
    ],
    "targets": [
     "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go",
-    "tests/test_game_kept_answer.py::test_an_older_answer_with_half_a_character_does_not_hold_the_customer"
+    "tests/test_game_kept_answer.py::test_an_older_answer_with_half_a_character_does_not_hold_the_customer",
+    "tests/test_game_kept_answer.py::test_checks_that_never_pass_are_counted_and_the_customer_is_told"
    ],
    "expect_failed": [
     "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[any-other]",
     "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]",
-    "test_an_older_answer_with_half_a_character_does_not_hold_the_customer"
+    "test_an_older_answer_with_half_a_character_does_not_hold_the_customer",
+    "test_checks_that_never_pass_are_counted_and_the_customer_is_told"
    ]
   },
   {
@@ -213,15 +202,17 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "(BuildCancelled, BuildDeadline, GameArtFailed, *queue_timeouts())",
-     "new": "GameArtFailed"
+     "old": "(*control_exceptions(), ModelGatewayError)",
+     "new": "(ModelGatewayError,)"
     }
    ],
    "targets": [
-    "tests/test_game_kept_answer.py::test_the_owners_stop_and_the_time_limit_are_not_counted"
+    "tests/test_game_kept_answer.py::test_the_owners_stop_and_the_time_limit_are_not_counted",
+    "tests/test_game_kept_answer.py::test_the_queues_own_time_limit_is_not_counted"
    ],
    "expect_failed": [
-    "test_the_owners_stop_and_the_time_limit_are_not_counted"
+    "test_the_owners_stop_and_the_time_limit_are_not_counted",
+    "test_the_queues_own_time_limit_is_not_counted"
    ]
   },
   {
@@ -247,8 +238,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "'Google returned no image', GA.NOT_TRANSPARENT, ' does not fit '",
-     "new": "'Google returned no image', ' does not fit '"
+     "old": "'Google returned no image', GA.NOT_TRANSPARENT, ",
+     "new": "'Google returned no image', "
     }
    ],
    "targets": [
@@ -264,8 +255,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": "str(f.get('reason')).split(' (after one retry')[0]",
-     "new": "str(f.get('reason'))"
+     "old": "str(failed.get('reason')).split(' (after one retry')[0]",
+     "new": "str(failed.get('reason'))"
     }
    ],
    "targets": [
@@ -301,8 +292,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/kept_answer.py",
-     "old": " or generator.later_point() or",
-     "new": " or"
+     "old": " or generator.later_point():",
+     "new": ":"
     }
    ],
    "targets": [
@@ -310,6 +301,110 @@
    ],
    "expect_failed": [
     "test_an_error_after_the_finished_game_was_stored_does_not_put_the_older_point_over_it"
+   ]
+  },
+  {
+   "id": "KA16",
+   "what": "a build whose checks do not pass is never counted",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self._tell_generator(stop_reason=result.stop_reason)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "KA17",
+   "what": "a build that ended without a verdict on the game is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "fault=stop_reason not in NOT_CHECKED",
+     "new": "fault=True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_build_that_ended_without_a_verdict_on_the_game_is_not_counted"
+   ],
+   "expect_failed": [
+    "test_a_build_that_ended_without_a_verdict_on_the_game_is_not_counted"
+   ]
+  },
+  {
+   "id": "KA18",
+   "what": "pictures over the cap are not counted against the answer that asked for them",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": ", ' USD cap of ', 'SubmissionCapReached: ')",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
+   ],
+   "expect_failed": [
+    "test_the_same_picture_over_the_cap_twice_lets_the_answer_go"
+   ]
+  },
+  {
+   "id": "KA19",
+   "what": "code with half a character, refused twice, goes on as text that cannot be sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            data = _encodable(data)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_code_with_half_a_character_that_the_checker_refuses_twice_is_stored_as_text_and_repaired"
+   ],
+   "expect_failed": [
+    "test_code_with_half_a_character_that_the_checker_refuses_twice_is_stored_as_text_and_repaired"
+   ]
+  },
+  {
+   "id": "KA20",
+   "what": "the customer is not told that the next try writes the game anew",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "        parts.append(T['written_anew'])\n",
+     "new": "        parts.append(T['retry_saved'])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_customer_reads_that_the_next_try_writes_the_game_anew"
+   ],
+   "expect_failed": [
+    "test_the_customer_reads_that_the_next_try_writes_the_game_anew[ar]",
+    "test_the_customer_reads_that_the_next_try_writes_the_game_anew[en]",
+    "test_the_customer_reads_that_the_next_try_writes_the_game_anew[he]"
+   ]
+  },
+  {
+   "id": "KA21",
+   "what": "an answer is counted twice in one build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "gateway.saved is None or gateway.counted or",
+     "new": "gateway.saved is None or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_what_is_counted_is_the_answer_that_was_kept_and_once_in_a_build"
+   ],
+   "expect_failed": [
+    "test_what_is_counted_is_the_answer_that_was_kept_and_once_in_a_build"
    ]
   }
  ]

@@ -739,7 +739,8 @@ def _aborted_review_evidence(engine) -> dict:
     rounds = [{'round': review['round'], 'skill_execution': review['skill_execution']}
               for review in reviews if review.get('skill_execution')]
     from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
-    returns = picture_returns_evidence(engine)
+    from .game_free.kept_answer import evidence as written_anew_evidence
+    returns = {**picture_returns_evidence(engine), **written_anew_evidence(engine)}
     if returns:
         return {**returns, **({'product_review_skill_execution': rounds} if rounds else {})}
     return {'product_review_skill_execution': rounds} if rounds else {}
@@ -2294,6 +2295,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     rescue = build_rescue_evidence(engine)
     if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
         evidence['build_rescue'] = rescue
+    from .game_free.kept_answer import evidence as written_anew_evidence
+    evidence.update(written_anew_evidence(engine))            # a game whose code broke every try: the customer is told that the next one writes it anew
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED

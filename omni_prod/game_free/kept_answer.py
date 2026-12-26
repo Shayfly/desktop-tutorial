@@ -5,11 +5,13 @@ could not be drawn, paid for the code again and got ANOTHER game, whose list may
 save point of the plan (stage 'spec', `written`). A build that continues from it runs the same steps with the same answer in place of the model call: the answer is
 checked again by today's checker, and pictures and clips are read back by their keys, as in every restart from the plan.
 
-A picture that cannot be drawn stops the build (GameArtFailed), and the customer's next try asks for it again with the same answer. The failures are counted with the
-answer, so that it does not hold the customer for ever: when Google said twice of the same picture that it drew nothing, or drew it unusable (THE_PICTURE), or after
-MAX_STOPS stops, the answer is let go and the next try writes the game anew. A build that ends in an error after the pictures is counted too (count_error), and
-the same error of the kind that text brings about counts like a picture: twice. The owner's stop, a time limit and a lost worker in the clips are not counted. Everything else (a lost worker, an outage, a refused key, spending switched
-off, a reason nobody thought of) says nothing about the game and counts only as a stop: a new game would meet the same wall after its code was paid for again.
+A build that fails leaves the answer for the customer's next try, unless the answer is what fails it: then it is let go, the next try writes the game anew, and the
+customer is told so (`let_go`, build_announcement.py and app.js). Each build counts at most once, and only for a fault of the answer or of our code on it:
+  * the same picture twice: Google said it drew nothing or drew it unusable, it is over our own limit, or its price is over the cap (OF_THE_PICTURE);
+  * the same error twice, of the kind that text brings about (OF_THE_TEXT);
+  * MAX_STOPS builds that ended for any other fault: an error of our code, a failure of a picture we do not know, checks that did not pass.
+Not counted, however often: the owner's stop, a time limit, a lost worker, an outage, a refused key, spending switched off and a budget that ran out. A new game would
+meet the same wall after its code was paid for again.
 
 Not covered: an answer that the REPAIRER got accepted after the first ones were refused. A worker lost during the pictures of that round pays for that repair again."""
 from __future__ import annotations
@@ -22,9 +24,14 @@ from .. import game_studio_art as GA
 _LOG = logging.getLogger(__name__)
 VERSION = 1
 MAX_STOPS = 5
-SAME_PICTURE = 2
-OF_THE_ANSWER = (ValueError, TypeError, LookupError, AttributeError)          # errors that text brings about (UnicodeEncodeError is a ValueError): the same one twice is enough
-THE_PICTURE = ('Google returned no image', GA.NOT_TRANSPARENT, ' does not fit ')          # in the reason of a failed picture: the only failures that are about what was asked
+THE_SAME = 2
+OF_THE_TEXT = (ValueError, TypeError, LookupError, AttributeError)          # UnicodeEncodeError is a ValueError
+# In the reason of a failed picture (game_studio_art: '<type>: <text>'). The only failures that are about what was asked:
+OF_THE_PICTURE = ('Google returned no image', GA.NOT_TRANSPARENT, ' does not fit ', ' USD cap of ', 'SubmissionCapReached: ')
+# and the ones that say nothing about the game: an outage, a request of unknown outcome, a refused key, a limit of requests, spending switched off
+OUTSIDE = ('CapabilityOutcomeUnknown: ', 'AmbiguousSubmission: ', 'ProviderRateLimited: ', 'ModelPolicyViolation: ', 'ModelGatewayError: ', 'ConnectionError: ', 'ConnectionResetError: ',
+           'TimeoutError: ', 'URLError: ', 'OperationalError: ', 'refused the image request (HTTP 401)', 'refused the image request (HTTP 403)', 'refused the image request (HTTP 404)', 'refused the image request (HTTP 429)')
+NOT_CHECKED = ('time_budget', 'repair_model_unavailable', 'needs_customer_input', 'resumed_check_not_run')          # a build that failed without a verdict on the game
 
 
 class AnswerGateway:
@@ -34,14 +41,15 @@ class AnswerGateway:
         self._inner, self._state = inner, state
         self.kept = None            # what a build that continues was given, until it is used
         self.last = None            # the latest answer as it came: before its form is repaired (game_studio_art.fit_answer)
-        self.saved = None           # the plan this answer was kept with: the answer is the one a next try would be given
-        self.failed, self.stops = {}, 0         # of this answer, over all the builds that used it: picture -> lasting failures, and how often a picture stopped a build
+        self.failed, self.stops = {}, 0         # of this answer, over all the builds that used it: what failed -> how often, and how many builds
+        self.saved = None           # (the plan, the record) as it was kept: what the next try is given, whatever the repairer answered since
+        self.counted = False        # this build was counted (or found not to count)
+        self.let_go = False         # this build dropped the answer: the customer is told
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
 
     def complete_json(self, **kwargs):
-        self.saved = None
         if self.kept is not None:
             kept, self.kept = self.kept, None
             self.failed, self.stops = dict(kept.get('failed') or {}), int(kept.get('stops') or 0)
@@ -67,49 +75,62 @@ def keep(generator, spec) -> None:
     """After the model's answer was accepted, before its pictures. A refused answer (the build then repairs it) is not kept."""
     gateway, state = generator.gateway, generator.state
     if isinstance(gateway, AnswerGateway) and state.rejection is None and isinstance(gateway.last, dict):
-        gateway.saved = spec
-        generator.save_point({'spec': spec, 'written': {'version': VERSION, 'answer': gateway.last, 'fight_said': state.fight_said, 'fight_denied': state.fight_denied,
-                                                        'failed': gateway.failed, 'stops': gateway.stops}})
+        gateway.saved = spec, {'version': VERSION, 'answer': gateway.last, 'fight_said': state.fight_said, 'fight_denied': state.fight_denied,
+                               'failed': gateway.failed, 'stops': gateway.stops}
+        generator.save_point({'spec': spec, 'written': gateway.saved[1]})
 
 
-def count_failures(generator, spec) -> None:
-    """After the pictures: when one of them is about to stop the build (builder._stop_on_art_failure), write that down with the answer, or let the answer go."""
-    gateway, state = generator.gateway, generator.state
-    if not isinstance(gateway, AnswerGateway) or state.rejection is not None or state.art is None:
-        return
-    bad = [f for f in (state.art.report or {}).get('failed', []) if f.get('asked') and f.get('kind') != 'pose']
-    if not bad:
-        return
-    gateway.stops += 1
-    for role in sorted({str(f.get('role')) for f in bad if any(p in str(f.get('reason')).split(' (after one retry')[0] for p in THE_PICTURE)}):
-        gateway.failed[role] = int(gateway.failed.get(role) or 0) + 1
-    _keep_or_let_go(generator, spec)
+def _head(failed: dict) -> str:
+    """The reason that decided: the last one, not the one of the first try."""
+    return str(failed.get('reason')).split(' (after one retry')[0]
 
 
-def count_error(generator, exc: Exception) -> None:
-    """The build ended in an error (autonomous_core.build). When this answer is still what the next try would be given, the error is counted with it: an answer that breaks every
-    build after its pictures must not be given back for ever. Not counted: the owner's stop, a time limit (nothing is wrong with the answer) and a failed picture (counted above).
-    A lost worker never gets here."""
-    from ..build_control import BuildCancelled, BuildDeadline
-    from ..verification_verdict import queue_timeouts
+def count_failures(generator) -> None:
+    """After the pictures: one of them is about to stop the build (builder._stop_on_art_failure)."""
+    art = generator.state.art
+    bad = [f for f in ((art.report if art is not None else None) or {}).get('failed', []) if f.get('asked') and f.get('kind') != 'pose']
+    if bad:
+        of_it = sorted({str(f.get('role')) for f in bad if any(p in _head(f) for p in OF_THE_PICTURE)})
+        _count(generator, of_it, fault=bool(of_it) or any(not any(p in _head(f) for p in OUTSIDE) for f in bad))
+
+
+def count_end(generator, exc: Exception | None = None, stop_reason: str | None = None) -> None:
+    """The build failed (autonomous_core.build): with this error, or, without one, because its checks did not pass. A lost worker never gets here."""
+    from ..model_gateway import ModelGatewayError
+    from ..verification_verdict import control_exceptions
     from .builder import GameArtFailed
+    if exc is None:
+        _count(generator, [], fault=stop_reason not in NOT_CHECKED)
+    elif isinstance(exc, GameArtFailed):          # of a repair round: the first round was counted when it failed
+        count_failures(generator)
+    else:
+        outside = isinstance(exc, (*control_exceptions(), ModelGatewayError)) or f'{type(exc).__name__}: ' in OUTSIDE
+        _count(generator, [f'error {type(exc).__name__}'] if isinstance(exc, OF_THE_TEXT) else [], fault=not outside)
+
+
+def _count(generator, names, *, fault: bool) -> None:
+    """Once in a build, and only while the kept answer is what the next try would be given: write the count down with it, or let it go."""
     gateway = generator.gateway
-    if not isinstance(gateway, AnswerGateway) or gateway.saved is None or generator.later_point() or isinstance(exc, (BuildCancelled, BuildDeadline, GameArtFailed, *queue_timeouts())):
+    if not isinstance(gateway, AnswerGateway) or gateway.saved is None or gateway.counted or generator.later_point():
         return
-    gateway.stops += 1
-    if isinstance(exc, OF_THE_ANSWER):
-        name = f'error {type(exc).__name__}'
-        gateway.failed[name] = int(gateway.failed.get(name) or 0) + 1
-    _keep_or_let_go(generator, gateway.saved)
-
-
-def _keep_or_let_go(generator, spec) -> None:
-    gateway, state = generator.gateway, generator.state
-    if gateway.stops < MAX_STOPS and max(gateway.failed.values(), default=0) < SAME_PICTURE:
-        keep(generator, spec)
+    gateway.counted = True
+    if not fault:
         return
-    _LOG.warning('GAME_ANSWER_LET_GO build=%s: failed=%s stops=%s, the next try writes the game again', state.build_id, gateway.failed, gateway.stops)
+    spec, record = gateway.saved
+    failed = {**record['failed'], **{n: int(record['failed'].get(n) or 0) + 1 for n in names}}
+    record = {**record, 'failed': failed, 'stops': record['stops'] + 1}
+    if record['stops'] < MAX_STOPS and max(failed.values(), default=0) < THE_SAME:
+        generator.save_point({'spec': spec, 'written': record})
+        return
+    _LOG.warning('GAME_ANSWER_LET_GO build=%s: failed=%s stops=%s, the next try writes the game again', generator.state.build_id, failed, record['stops'])
+    gateway.let_go = True
     generator.save_point({'spec': spec})
+
+
+def evidence(engine) -> dict:
+    """{'game_written_anew': True} for a failed build that dropped the kept answer; {} for every other build."""
+    gateway = getattr(getattr(getattr(engine, 'core', engine), 'generator', None), 'gateway', None)
+    return {'game_written_anew': True} if isinstance(gateway, AnswerGateway) and gateway.let_go else {}
 
 
 def continue_with(generator, written) -> bool:
