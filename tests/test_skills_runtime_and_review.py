@@ -6,7 +6,7 @@ from decimal import Decimal
 from omni_prod.autonomous_core import AcceptanceFailure, ExecutionReport
 from omni_prod.product_review import REVIEW_FAILURE_ID, ProductReviewExecutor
 from omni_prod.product_spec import ProductSpec
-from omni_prod.skills_runtime import (WEB_SKILLS, applied_skills, checklist_for_review, guidance_for,
+from omni_prod.skills_runtime import (WEB_SKILLS, checklist_for_review, guidance_for, registered_skills,
                                       static_findings)
 
 CLEAN = {
@@ -85,7 +85,7 @@ class Guidance(unittest.TestCase):
     def test_skill_contract_fields(self):
         for s in WEB_SKILLS:
             self.assertTrue(s.purpose and s.boundaries and s.roles and s.guidance and s.checklist and s.version)
-        self.assertEqual(len(applied_skills()), len(WEB_SKILLS))
+        self.assertEqual(len(registered_skills()), len(WEB_SKILLS))
         self.assertTrue(all(c['checks'] for c in checklist_for_review()))
         self.assertEqual(guidance_for('nobody'), '')
 
@@ -136,7 +136,10 @@ class ReviewExecutor(unittest.TestCase):
         third = ex.execute(repository=BAD, spec=_spec())  # cap reached: never stuck in review
         self.assertTrue(third.passed)
         self.assertEqual([x['enforced'] for x in ex.reviews], [True, True, False])
-        self.assertEqual(ex.reviews[-1]['skills'], applied_skills())
+        for round_ in ex.reviews:               # law 4: a round lists the skills whose checks it completed, no other
+            ran = [(r['key'], r['version']) for r in round_['skill_execution'] if r['status'] == 'STATIC_CHECKS_COMPLETED']
+            self.assertEqual([(s['key'], s['version']) for s in round_['skills']], ran)
+            self.assertTrue(0 < len(ran) < len(WEB_SKILLS))
 
     def test_advisory_only_passes_and_is_recorded(self):
         r = _Reviewer([{'skill': 'spec', 'severity': 'advisory', 'problem': 'README is short', 'fix': 'add usage'}])
