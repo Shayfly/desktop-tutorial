@@ -86,8 +86,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "    (_KEEP_NONE, 'personal_data', 'no', HIGH),\n",
-     "new": ""
+     "old": "        if brief is not None and brief.values().get('personal_data') == 'yes' and (m := re.search(_KEEP_NONE, text, re.I)):\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
@@ -155,8 +155,8 @@
    "mutations": [
     {
      "file": "omni_prod/planning/feasibility_words.py",
-     "old": "כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'",
-     "new": "כתבו לי כאן שאתם צריכים התחברות'"
+     "old": "אם זה לא מתאים לכם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'",
+     "new": "אם זה לא מתאים לכם, כתבו לי כאן שאתם צריכים התחברות'"
     }
    ],
    "targets": [
@@ -182,6 +182,23 @@
    ],
    "expect_failed": [
     "test_a_question_a_condition_and_a_remainder_are_not_a_request"
+   ]
+  },
+  {
+   "id": "WC12",
+   "what": "the new wordings set the value before anything is recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "        if brief is not None and brief.values().get('personal_data') == 'yes' and (m := re.search(_KEEP_NONE, text, re.I)):\n",
+     "new": "        if (m := re.search(_KEEP_NONE, text, re.I)):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_before_anything_is_recorded_the_new_wordings_set_nothing"
    ]
   }
  ]

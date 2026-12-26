@@ -121,7 +121,8 @@ _STAFF_WORDS = _terms('צוות', 'עובדים', 'עובדי', 'אנשי הצו
                       'team members')
 
 # "do not keep personal details" as people write it (2026-12-26): only "לא לשמור פרטים אישיים" was read, in Hebrew; "אל תשמרו", "I don't want
-# to store personal details" and every Arabic wording changed nothing. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
+# to store personal details" and every Arabic wording changed nothing. Read only as a CHANGE of a recorded "yes" (then the conversation checks
+# it with one question); before anything is recorded free text only proposes, as before. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
 _KEEP_NONE = (
     r'(?:(?:אל|לא|שלא)\s+(?:תשמרו|תשמור|תשמרי|נשמור|יישמרו|ישמרו|נשמרים|שומרים)'
     r'|(?:לא|אינני|איננו)\s+(?:רוצה|רוצים|צריך|צריכה|צריכים|מעוניין|מעוניינת|מעוניינים)\s+(?:לשמור|שתשמרו|שתשמור|שנשמור|שיישמרו|שישמרו)'
@@ -139,7 +140,6 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
     (r'((עם|צריך|דרוש)\s+(התחברות|סיסמה|לוגין)|users? (must|should|need to) (login|sign in)|requires? (login|sign in))', 'login', 'simple', HIGH),
     (_LOGIN_WORDS, 'login', 'simple', MEDIUM),
     (r'(בלי|ללא|לא לשמור)\s+(פרטים אישיים|פרטים מזהים)|no personal (data|details)', 'personal_data', 'no', HIGH),
-    (_KEEP_NONE, 'personal_data', 'no', HIGH),
     (_COLLECT, 'personal_data', 'yes', MEDIUM),
     # "רק אני יכול לשנות מחירים" (the owner, 2026-11-17) is who EDITS the site, not who reads it: an editing verb after
     # "only I" is not an audience (it was read as "internal team", and the conversation then asked "which is right?")
@@ -197,6 +197,8 @@ class DeterministicInterpreter:
             cur = best.get(fld)
             if cur is None or (cur.confidence != HIGH and conf == HIGH):
                 best[fld] = Proposal(fld, value, conf, m.group(0)[:120])
+        if brief is not None and brief.values().get('personal_data') == 'yes' and (m := re.search(_KEEP_NONE, text, re.I)):
+            best['personal_data'] = Proposal('personal_data', 'no', HIGH, m.group(0)[:120])
         # Extract colour words, never copy an entire product brief into a CSS value.
         unique_colours = d.colour_palette(message)
         if unique_colours:

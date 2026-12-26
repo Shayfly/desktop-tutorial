@@ -94,8 +94,14 @@ class TheAdviceWorks(Chat):
         self.talk(LIST, 'נכון, לא לשמור')                                                                # the first question, not the check
         self.assertIsNone(self.kept())
 
+    def test_before_anything_is_recorded_the_new_wordings_set_nothing(self):
+        for text in ('אל תשמרו פרטים אישיים', "don't store personal details", 'عدم حفظ البيانات الشخصية'):
+            self.assertEqual([p for p in DeterministicInterpreter().interpret(text).proposals if p.field == 'personal_data'], [], text)
+
     def test_a_question_a_condition_and_a_remainder_are_not_a_request(self):
+        self.settled()
+        brief = self.briefs.latest('p').brief                                                             # "yes" is recorded
         for text in ('למה אתם לא שומרים פרטים אישיים?', 'אל תשמרו פרטים אישיים בלי סיסמה', 'אל תשמרו פרטים אישיים אחרים',
                      'do not keep personal details without a password', 'why do you not store personal data?', 'لا تحفظوا بيانات شخصية أخرى'):
-            read = {p.value for p in DeterministicInterpreter().interpret(text).proposals if p.field == 'personal_data'}
+            read = {p.value for p in DeterministicInterpreter().interpret(text, brief).proposals if p.field == 'personal_data'}
             self.assertNotIn('no', read, text)
