@@ -416,21 +416,21 @@ class ThePreviewCheckAgainstTheRealRoutes(unittest.TestCase):
 
 
 class SmokeErrorsInAPublicLog(unittest.TestCase):
-    SECRET = 'text-of-the-error-7731'
+    MARKER = 'text-of-the-error-7731'
 
     def test_a_check_that_raises_prints_its_class_and_a_fixed_sentence_only(self):
         def boom(_):
-            raise RuntimeError(self.SECRET)
+            raise RuntimeError(self.MARKER)
         result, = S.run_checks(None, checks=(('בדיקה', boom),))
         self.assertEqual((result['ok'], result['reason']),
                          (False, 'הבדיקה עצמה נכשלה (RuntimeError). פרטי השגיאה לא נכתבים ביומן הציבורי.'))
 
     def test_smoke_that_cannot_start_prints_the_class_only(self):
-        with mock.patch.object(pd, 'start_api', side_effect=RuntimeError(self.SECRET)), redirect_stdout(io.StringIO()) as out:
+        with mock.patch.object(pd, 'start_api', side_effect=RuntimeError(self.MARKER)), redirect_stdout(io.StringIO()) as out:
             rc = N._smoke({'SELFTEST_EVENT': 'workflow_dispatch'})
         self.assertEqual(rc, 1)
         self.assertIn('RuntimeError', out.getvalue())
-        self.assertNotIn(self.SECRET, out.getvalue())
+        self.assertNotIn(self.MARKER, out.getvalue())
 
 
 class TheWorkflowItself(unittest.TestCase):
