@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "9e389053b973af68931854798da47a619d4e376e9239f1c78b5aefe0aea933b2",
+ "reason": "browser-tests no longer waits for the changes job; it reads the diff itself by the same rule, and the gate customer-ui also asks for proof that the last browser step was reached",
+ "pr": "e16-ci-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

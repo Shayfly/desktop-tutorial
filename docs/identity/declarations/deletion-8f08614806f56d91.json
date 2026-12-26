@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_browser_costs.json",
+ "deleted_sha256": "1a2947f124b81135d2e332790e7bb116d24d26fa76f056cd3aa3396902a59d1f",
+ "reason": "repair_converge_offscreen's listed cost is corrected from 63 to 161 (306 s on 2 vCPU), the note says how, and a table of measured steps is added",
+ "pr": "e16-ci-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

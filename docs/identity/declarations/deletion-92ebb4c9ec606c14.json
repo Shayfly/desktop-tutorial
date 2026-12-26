@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_workspace_tests_in_ci.py",
+ "deleted_sha256": "93492e1819a359612b32152d2daeb888f8301029f518656bab063ce7cdec25cd",
+ "reason": "the steps may carry the job's one condition and no other; before, no condition was allowed",
+ "pr": "e16-ci-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
