@@ -622,8 +622,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": ", controlsCover(ch, H * view.s)) / view.s)",
-     "new": ") / view.s)"
+     "old": "controlsCover(ch, H * view.s), 0) / view.s)",
+     "new": "0) / view.s)"
     }
    ],
    "targets": [

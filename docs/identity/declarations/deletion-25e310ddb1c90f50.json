@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/samples/hero.js",
+ "deleted_sha256": "e320a063e86efddffbbf3981a866af4412870ef07b81a385f11d91e654a2795d",
+ "reason": "The hero sample stood behind the left arrows; its level now stands on g.ground.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

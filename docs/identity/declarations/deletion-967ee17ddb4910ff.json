@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_playtest.json",
+ "deleted_sha256": "9259b7b4866392cc7754a23488ed95a7442dc08e69b766bc6d3e399ff42a63a1",
+ "reason": "Landscape only (owner 2026-12-24). NCP15 removed: it mutated the tap on the removed fit-to-screen button.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

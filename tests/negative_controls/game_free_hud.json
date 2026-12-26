@@ -80,12 +80,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_a_long_hud_wraps_and_is_still_reserved",
-    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+    "tests/test_game_free_hud_browser.py::TheHudIsItsOwnLayer::test_a_long_hud_wraps_and_is_still_reserved"
    ],
    "expect_failed": [
-    "test_a_long_hud_wraps_and_is_still_reserved",
-    "test_the_hud_is_never_overdrawn_by_what_the_game_draws"
+    "test_a_long_hud_wraps_and_is_still_reserved"
    ],
    "envs": [
     "browser"

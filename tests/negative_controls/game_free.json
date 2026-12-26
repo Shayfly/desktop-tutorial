@@ -1158,8 +1158,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(",
-     "new": "Math.max(padOn ? 124 : 0, 0, controlsCover("
+     "old": "Math.max((padOn ? 124 : 0) - bar, (ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0) - bar, controlsCover(",
+     "new": "Math.max((padOn ? 124 : 0) - bar, 0, controlsCover("
     },
     {
      "file": "omni_prod/game_free/studio.js",
