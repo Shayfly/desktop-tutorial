@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intent_terms.py",
+ "deleted_sha256": "704a946455f2993d5ff4a1fa51f26633648aaeeebf809db8cd2aec0d4f65a4e1",
+ "reason": "without_non_requests also cuts refused messages and off-site payment; its return line is rewritten",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

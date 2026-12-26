@@ -114,7 +114,15 @@ def _first(pattern: re.Pattern, clause: str):
     return next((m for m in pattern.finditer(clause) if not _negated(clause, m.start())), None)
 
 
+# "תמונה של הכריכה אם יש": the customer's (or the user's) own picture, when there is one -- not one to make per item
+_IF_THERE_IS = re.compile(r'(?:תמונה|תמונות|תמונת|צילום|איור)[^,;:]{0,30}?(?<![א-ת])אם\s+(?:יש|קיימת|קיים)'
+                          r'(?:\s+(?:אחת|כזו|כזאת|לי|לנו|לכם))?\s*(?:$|[.!?)])'
+                          r'|\b(?:picture|image|photo)s?\b[^,;:]{0,30}?\bif\s+(?:there\s+is\s+one|any|available)\b', re.I)
+
+
 def _picture_per_item(clause: str) -> str | None:
+    if _IF_THERE_IS.search(clause):
+        return None
     m = _first(_PICTURES_OF_SET_HE, clause) or _first(_PICTURES_OF_SET_EN, clause)
     if m:
         return m.group(0)

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "f62b55095702c9355ec35955370d18c518858d340b9be8181bf05e18521bd5ca",
+ "reason": "Substring matches of the words for server and publish replaced by whole-word readers",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}
