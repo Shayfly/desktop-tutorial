@@ -28,7 +28,23 @@ def gate_passes(scope_result, heavy, test_result):
     )
 
 
+def job_gate_passes(scope_result, heavy, test_result, test_heavy, ran):
+    """The gate of a job that classifies the diff itself (`browser-tests`, 2026-12-26): it is never skipped, it ends `success` with
+    nothing run on a documentation-only diff. So its own answer must equal the one of `changes`, and `ran` (written by its last
+    step) says whether the tests ran."""
+    return scope_result == 'success' and test_result == 'success' and (
+        (heavy == 'true' and test_heavy == 'true' and ran == 'true')
+        or (heavy == 'false' and test_heavy == 'false' and not ran)
+    )
+
+
 def main():
+    if sys.argv[1:] == ['--verify-job-gate']:
+        env = os.environ.get
+        passed = job_gate_passes(env('SCOPE_RESULT'), env('HEAVY'), env('TEST_RESULT'), env('TEST_HEAVY'), env('TEST_RAN'))
+        print(f"Heavy-check gate passed={passed} (tests ran: {env('TEST_RAN') or 'no'}; changes says heavy={env('HEAVY')}, "
+              f"the job says heavy={env('TEST_HEAVY')}, result {env('TEST_RESULT')})")
+        raise SystemExit(0 if passed else 1)
     if sys.argv[1:] == ['--verify-gate']:
         passed = gate_passes(
             os.environ.get('SCOPE_RESULT'), os.environ.get('HEAVY'),

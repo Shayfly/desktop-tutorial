@@ -58,7 +58,7 @@ class SidebarRunsOnADevelopmentServer(unittest.TestCase):
         for step in steps:
             with self.subTest(step=step.get('name') or step['run'][:40]):
                 self.assertNotIn('continue-on-error', step)
-                self.assertNotIn('if', step)
+                self.assertEqual(step['if'], "steps.scope.outputs.heavy == 'true'")   # the job's one condition, no other (2026-12-26)
                 self.assertNotRegex(step['run'], r'set \+e|\|\|\s*true|\|\|\s*:')
 
     def test_the_test_lists_its_mutations(self):

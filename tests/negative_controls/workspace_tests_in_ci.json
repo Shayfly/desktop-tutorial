@@ -183,8 +183,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "        timeout-minutes: 9\n        run: |\n          OMNI_ENV=development",
-     "new": "        timeout-minutes: 9\n        run: |\n          set +e  # NEGATIVE CONTROL\n          OMNI_ENV=development"
+     "old": "        timeout-minutes: 9\n        if: steps.scope.outputs.heavy == 'true'\n        run: |\n          OMNI_ENV=development",
+     "new": "        timeout-minutes: 9\n        if: steps.scope.outputs.heavy == 'true'\n        run: |\n          set +e  # NEGATIVE CONTROL\n          OMNI_ENV=development"
     }
    ],
    "targets": [

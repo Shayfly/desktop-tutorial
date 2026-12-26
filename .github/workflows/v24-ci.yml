@@ -436,8 +436,12 @@ jobs:
       - run: cp .env.example .env
       - run: docker compose -f docker-compose.international.yml config >/dev/null
   browser-tests:
-    needs: changes
-    if: needs.changes.outputs.heavy == 'true'
+    # 2026-12-26: this job no longer waits for `changes` only to be told to run. Created after every other job, it got its runner
+    # last: in eight full runs it waited 11 to 22 minutes and ended the CI. It reads the diff itself, by the same rule; every later
+    # step carries the same `if`, and `customer-ui` passes only when the last step was reached or both jobs say documentation only.
+    outputs:
+      heavy: ${{ steps.scope.outputs.heavy }}
+      ran: ${{ steps.ran.outputs.ran }}
     runs-on: ubuntu-latest
     timeout-minutes: 20          # 2026-12-22: 16 -> 20 for tests/site_motion_browser.cjs (about 2.5 minutes measured, step limit 6)
     steps:
@@ -447,12 +451,25 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0             # the diff is measured from the base commit, as in `changes`
           persist-credentials: false
+      - name: Classify changed files (unknown diffs run the browser tests)
+        id: scope
+        env:
+          CI_EVENT: ${{ github.event_name }}
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python3 scripts/ci_scope.py
+      - name: Nothing to run (documentation only)
+        if: steps.scope.outputs.heavy == 'false'
+        run: echo "::notice title=browser-tests::NOT RUN -- only documentation changed, so no browser test ran in this job"
       - uses: actions/setup-node@v5
+        if: steps.scope.outputs.heavy == 'true'
         with: {node-version: "22"}
       # 2026-11-27 (warehouse 132): customer_flow_browser.cjs reads its 409 from the real admission gate
       # (tests/customer_flow_409_fixture.py imports omni_prod.investor_app), so this job needs the app's Python deps
       - uses: actions/setup-python@v6
+        if: steps.scope.outputs.heavy == 'true'
         with:
           python-version: "3.12"
           cache: pip
@@ -460,7 +477,9 @@ jobs:
             requirements-production.txt
             requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
+        if: steps.scope.outputs.heavy == 'true'
       - name: Parse-check browser scripts before downloading Chromium
+        if: steps.scope.outputs.heavy == 'true'
         run: |
           node --check omni_prod/assets/app.js
           node --check omni_prod/assets/visual-edit.js
@@ -490,107 +509,135 @@ jobs:
           node --check tests/site_motion_browser.cjs
       # axe-core: the WCAG engine of the platform accessibility check (the owner, 2026-11-22: accessible to everyone)
       - run: npm install --no-save --package-lock=false playwright@1.62.1 axe-core@4.10.3
+        if: steps.scope.outputs.heavy == 'true'
       # 2026-10-27: `playwright install --with-deps` hung for the whole 5-minute step on 2 of the last ~15 runs
       # (normally ~22s), which skipped the browser tests and failed customer-ui without testing anything. The
       # browser download is cached per Playwright version; every attempt (download + apt deps) is bounded and
       # retried, and three failures still fail the job loudly -- never a skipped test reported as fine.
       - name: Cache Playwright browsers
+        if: steps.scope.outputs.heavy == 'true'
         uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-1.62.1-chromium
       - name: Install Chromium (bounded attempts, retried)
         timeout-minutes: 9
+        if: steps.scope.outputs.heavy == 'true'
         run: |
           sudo bash scripts/ci_drop_broken_apt_sources.sh
           bash scripts/ci_install_chromium.sh 160 "browser tests cannot run" npx playwright install --with-deps chromium
       - run: node tests/customer_flow_browser.cjs
         timeout-minutes: 5
+        if: steps.scope.outputs.heavy == 'true'
       - run: node tests/question_card_edit_browser.cjs
         timeout-minutes: 5
+        if: steps.scope.outputs.heavy == 'true'
       - run: node tests/preview_frame_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       - run: node tests/project_scope_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       - run: node tests/approval_one_truth_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # WCAG 2.2 AA on every platform screen, in every UI language, at 320/390/1440 px; it also proves it catches
       # seven deliberate faults on every run (tests/platform_a11y_browser.cjs)
       - run: node tests/platform_a11y_browser.cjs
         timeout-minutes: 8
+        if: steps.scope.outputs.heavy == 'true'
       # the platform design's review fixes (F1 preview after a failed rebuild, F2 project status, F3 who said what,
       # F5 a late reply in another project); each scenario also fails with its fix taken out
       - run: node tests/workspace_review_fixes_browser.cjs
         timeout-minutes: 4
+        if: steps.scope.outputs.heavy == 'true'
       # usable by anyone who can read (the owner, 2026-11-22): no name asked before the first message, zero technical
       # terms, reading text 16px+, every control 44px+, three text sizes, the owner's example look (open dark rail, dark top
       # bar, the preview's phone view, the build steps in plain words); it also proves it catches twelve deliberate faults
       - run: node tests/platform_for_everyone_browser.cjs
         timeout-minutes: 6
+        if: steps.scope.outputs.heavy == 'true'
       # warehouse 133's mutation table, the four rows no other test plants: secondary in yellow, status in colour only,
       # a failed build with an empty frame, a raw id on a version's main line
       - run: node tests/shell_133_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # gate 1's spec as the card "זה מה שנבנה" (the owner's example): each business detail once; fails without the card
       - run: node tests/spec_card_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # the direction sketch's card (S6.3): the draft pill, the sandboxed frame painted within 60 s with no worker, the words as
       # text, both font hosts, the switch by keyboard; five mutations of app.js must each make it fail
       - run: node tests/direction_sketch_browser.cjs
         timeout-minutes: 5
+        if: steps.scope.outputs.heavy == 'true'
       # the photo and the logo chosen in the chat (the owner, 2026-11-30), on the real app served by tests/logo_photos_server.py:
       # nine Unsplash thumbnails in a 3 x 3 grid under the app's own CSP, the three logo options, keyboard, phone widths,
       # RTL; eleven mutations of app.js, app.css and the CSP must each make it fail
       - run: node tests/logo_photos_browser.cjs
         timeout-minutes: 8
+        if: steps.scope.outputs.heavy == 'true'
       # every platform language whole: no key falls back, no text in another script, the picker switches
       - run: node tests/ui_languages_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # the owner's phone report (2026-11-23): Enter is a new line on a phone and sends on a computer; the workspace
       # takes the visible height and returns to the top when the keyboard closes; a card opens as a full sheet with a
       # close button -- each also fails with its fix removed
       - run: node tests/phone_chat_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # the microphone beside the chat box (the owner, 2026-12-23): the words go into the box, nothing is sent by itself,
       # every error is said; the browser's recognition is the one double, and each fault planted must make it fail
       - run: node tests/voice_input_browser.cjs
         timeout-minutes: 4
+        if: steps.scope.outputs.heavy == 'true'
       # an image the build never checked must not be reported as one that does not show what was asked (bld_7b541f93)
       - run: node tests/image_failure_words_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # the design's guards against late answers (a stale quote, a late plan, a restore after moving to another
       # project), each scenario also run with its guard taken out, where it must fail (review item T2)
       - run: node tests/workspace_guards_browser.cjs
         timeout-minutes: 4
+        if: steps.scope.outputs.heavy == 'true'
       # the owner's motion pack (OMNI_SITE_MOTION=owner, new task to upgrade what the customer sees): a menu of 120 dishes on two phones, the counters, the
       # first-screen and first-scroll arming, a browser with no frames, visual_qa's audit and LCP; eight faults planted in the page's script must each make it fail
       - run: node tests/site_motion_browser.cjs
         timeout-minutes: 6
+        if: steps.scope.outputs.heavy == 'true'
       # the owner, 2026-11-29: signing in lands on the welcome with the customer's first name, not on the last project; an
       # explicit link and the sidebar still open a project; each of four changes put back must make it fail
       - run: node tests/welcome_on_signin_browser.cjs
         timeout-minutes: 4
+        if: steps.scope.outputs.heavy == 'true'
       # warehouse 132: the findings of the feasibility gate on the plan screen, in Hebrew, Arabic and English, each as its
       # words with the next action and none of the platform's names; six mutations of app.js must each make it fail
       - run: node tests/feasibility_words_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # the owner, 2026-12-21: the plan screen's "I did not ask for this" button, on the real plan bodies of a blocked hotel-lobby game:
       # the tap removes the capability and its dependency, the price appears, the screen says what happened, a reload keeps it, "bring back"
       # returns it; nine mutations of app.js and a stale-tab scenario must each make it fail
       - run: node tests/capability_dismissal_browser.cjs
         timeout-minutes: 3
+        if: steps.scope.outputs.heavy == 'true'
       # Codex's sidebar test against the real development API (review item T1): a disposable server with in-memory
       # accounts, the test, then the test once per mutation -- each must fail, and a mutation whose anchor is gone
       # from the code is not counted as caught
       - uses: actions/setup-python@v5
+        if: steps.scope.outputs.heavy == 'true'
         with: {python-version: "3.12"}
       - run: python -m pip install -r requirements-production.txt
+        if: steps.scope.outputs.heavy == 'true'
       # warehouse 124: the build card (the sketch card's component), the screenshot upload and the fix, in Hebrew, Arabic and English; its
       # fixture runs the real round (omni_prod/shot_fix.py: Pillow, from requirements-production.txt); seven mutations of app.js must each fail it
       - run: node tests/shot_fix_browser.cjs
         timeout-minutes: 4
+        if: steps.scope.outputs.heavy == 'true'
       - name: Sidebar against the development API, and its mutations
         timeout-minutes: 9
+        if: steps.scope.outputs.heavy == 'true'
         run: |
           OMNI_ENV=development OMNI_CREATOR_PERSISTENCE=memory python -m uvicorn omni_prod.investor_app:app --host 127.0.0.1 --port 18749 --log-level warning > devserver.log 2>&1 &
           for i in $(seq 1 40); do curl -fsS -o /dev/null http://127.0.0.1:18749/ && break; sleep 1; done
@@ -615,6 +662,10 @@ jobs:
             fi
           done
           exit $missed
+      - name: Every browser test above ran
+        id: ran
+        if: steps.scope.outputs.heavy == 'true'
+        run: echo "ran=true" >> "$GITHUB_OUTPUT"
   customer-ui:
     # Preserve the required check name and fail closed if classification fails.
     needs: [changes, browser-tests]
@@ -634,4 +685,6 @@ jobs:
           SCOPE_RESULT: ${{ needs.changes.result }}
           HEAVY: ${{ needs.changes.outputs.heavy }}
           TEST_RESULT: ${{ needs.browser-tests.result }}
-        run: python scripts/ci_scope.py --verify-gate
+          TEST_HEAVY: ${{ needs.browser-tests.outputs.heavy }}
+          TEST_RAN: ${{ needs.browser-tests.outputs.ran }}
+        run: python scripts/ci_scope.py --verify-job-gate

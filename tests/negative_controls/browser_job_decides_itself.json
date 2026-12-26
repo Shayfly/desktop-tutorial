@@ -1,0 +1,199 @@
+{
+ "pr": "browser-job-decides-itself",
+ "sha256": [
+  ".github/workflows/v24-ci.yml",
+  "scripts/ci_scope.py",
+  "tests/test_browser_job_decides_itself.py"
+ ],
+ "controls": [
+  {
+   "id": "BD1",
+   "what": "browser-tests waits for `changes` again: it enters the runner queue last",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "  browser-tests:\n",
+     "new": "  browser-tests:\n    needs: changes\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_it_waits_for_no_job_and_is_never_skipped"
+   ]
+  },
+  {
+   "id": "BD2",
+   "what": "one browser step never runs, and nothing says so",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "      - run: node tests/customer_flow_browser.cjs\n        timeout-minutes: 5\n        if: steps.scope.outputs.heavy == 'true'\n",
+     "new": "      - run: node tests/customer_flow_browser.cjs\n        timeout-minutes: 5\n        if: steps.scope.outputs.heavy == 'yes'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_every_step_runs_when_there_is_something_to_run"
+   ]
+  },
+  {
+   "id": "BD3",
+   "what": "the mark is written whatever happened before it",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        id: ran\n        if: steps.scope.outputs.heavy == 'true'\n",
+     "new": "        id: ran\n        if: always()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_every_step_runs_when_there_is_something_to_run"
+   ]
+  },
+  {
+   "id": "BD4",
+   "what": "the job measures the diff from another commit than `changes`: its base is not in the clone",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "          fetch-depth: 0             # the diff is measured from the base commit, as in `changes`\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_it_reads_the_diff_by_the_same_rule_as_changes"
+   ]
+  },
+  {
+   "id": "BD5",
+   "what": "the mark is written by the first step: a job cut in the middle would count as run",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "        run: python3 scripts/ci_scope.py\n",
+     "new": "        run: python3 scripts/ci_scope.py; echo \"ran=true\" >> \"$GITHUB_OUTPUT\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_it_reads_the_diff_by_the_same_rule_as_changes",
+    "test_only_the_last_step_says_that_the_tests_ran"
+   ]
+  },
+  {
+   "id": "BD6",
+   "what": "a documentation-only run does not say that no browser test ran",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "::notice title=browser-tests::NOT RUN",
+     "new": "done"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_every_step_runs_when_there_is_something_to_run"
+   ]
+  },
+  {
+   "id": "BD7",
+   "what": "the gate of the skipped job is used: `success` with nothing run is refused or, with the mark lost, passes",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "--verify-job-gate",
+     "new": "--verify-gate"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_it_asks_both_jobs_and_the_mark"
+   ]
+  },
+  {
+   "id": "BD8",
+   "what": "the gate does not ask whether the tests ran",
+   "mutations": [
+    {
+     "file": "scripts/ci_scope.py",
+     "old": " and ran == 'true')",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_two_answers_pass_and_every_other_one_fails",
+    "test_the_real_script_from_the_diff_to_the_gate"
+   ]
+  },
+  {
+   "id": "BD9",
+   "what": "the gate does not compare the two answers",
+   "mutations": [
+    {
+     "file": "scripts/ci_scope.py",
+     "old": "(heavy == 'true' and test_heavy == 'true' and",
+     "new": "(heavy == 'true' and"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_two_answers_pass_and_every_other_one_fails"
+   ]
+  },
+  {
+   "id": "BD10",
+   "what": "a job that says documentation only passes although `changes` says there is something to run",
+   "mutations": [
+    {
+     "file": "scripts/ci_scope.py",
+     "old": "        or (heavy == 'false' and test_heavy == 'false' and not ran)",
+     "new": "        or (test_heavy == 'false' and not ran)"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_two_answers_pass_and_every_other_one_fails"
+   ]
+  },
+  {
+   "id": "BD11",
+   "what": "the result of the job is not asked",
+   "mutations": [
+    {
+     "file": "scripts/ci_scope.py",
+     "old": "scope_result == 'success' and test_result == 'success' and (",
+     "new": "scope_result == 'success' and ("
+    }
+   ],
+   "targets": [
+    "tests/test_browser_job_decides_itself.py"
+   ],
+   "expect_failed": [
+    "test_two_answers_pass_and_every_other_one_fails"
+   ]
+  }
+ ]
+}

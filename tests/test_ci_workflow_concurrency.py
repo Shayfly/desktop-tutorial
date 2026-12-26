@@ -48,7 +48,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
         [declared] = [r for r in runs if 'deletions_declared.py "$anchor"' in r]
         self.assertTrue(declared.rstrip().endswith('python3 scripts/deletions_declared.py "$anchor"'))   # its exit code decides
         self.assertNotIn('ready_for_review', str(read('v24-ci.yml')[True]['pull_request']))
-        self.assertIn("needs.changes.outputs.heavy == 'true'", jobs['browser-tests']['if'])
+        # browser-tests decides by itself since 2026-12-26 (tests/test_browser_job_decides_itself.py)
         pg_jobs = read('intake-budget-pg.yml')['jobs']
         pg = pg_jobs['pg-tests']
         self.assertIn("needs.changes.outputs.heavy == 'true'", pg['if'])
@@ -60,7 +60,7 @@ class WorkflowConcurrencyTests(unittest.TestCase):
             self.assertEqual(gate['if'], '${{ !cancelled() }}')   # 2026-12-25: a cancelled run ends (GateJobsOfACancelledRun)
             self.assertEqual(gate['needs'], ['changes', heavy_job])
             step = gate['steps'][-1]
-            self.assertEqual(step['run'], 'python scripts/ci_scope.py --verify-gate')
+            self.assertEqual(step['run'], 'python scripts/ci_scope.py ' + ('--verify-job-gate' if heavy_job == 'browser-tests' else '--verify-gate'))
             self.assertEqual(step['env']['SCOPE_RESULT'], '${{ needs.changes.result }}')
             self.assertEqual(step['env']['TEST_RESULT'], '${{ needs.' + heavy_job + '.result }}')
 
