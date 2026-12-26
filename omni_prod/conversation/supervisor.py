@@ -675,6 +675,8 @@ STILL_OPEN = {'he': 'עדיין פתוח: {topics}. אפשר לענות מתי �
 # the same message is never sent twice in a row (warehouse 113): when the whole reply would be the previous one again
 STILL_OPEN_AGAIN = {'he': 'לפני הסיכום אצטרך את תשובתכם על: {topics}. אפשר מתי שנוח.',
                     'en': 'Before the summary I will need your answer on: {topics}. No rush, whenever it suits you.', 'ar': AR_.STILL_OPEN_AGAIN}
+LIST_AS_PICTURES = {'he': 'כדי שאשמור את הרשימה, כתבו כך: "תמונות: פריט ראשון, פריט שני".',
+                    'en': 'To save the list, write it like this: "pictures: first item, second item".', 'ar': AR_.LIST_AS_PICTURES}
 # Words that bring the full question back. They decide only what is SHOWN: nothing is recorded from them, and one too many shows the question once more.
 _ASK_IN_FULL_RX = re.compile(
     r'[?؟]|לא הבנתי|לא ברור|תסביר|הסבר|סיכום|סכם|חסר|פתוח|תבנ[הוי]|לבנות|לבנייה|תכין את|קדימה|מאשר|להתחיל'
@@ -2733,7 +2735,8 @@ class ConversationSupervisor:
             turn.questions = [q for q in turn.questions if q.id not in quiet] or [q for q in asking if q.id not in quiet][:1]
             held_open = list(held_open) + sorted(quiet)
             if not turn.questions and self._lists_items(message):
-                # a list of items sent while the pictures question waits is not lost in silence: that question is asked again now, in full
+                # a list of items sent while the pictures question waits is not lost in silence: that question is asked again now, in full, with
+                # the words that make a list its answer (a list alone may be names of people or "thanks, that is good": never guessed)
                 turn.questions = [_ContractAsk(q) for q in self._contract_open(row) if q.id == 'image_items'
                                   and self._times_contract_asked(project_id, q.id)][:1]
         card_limited = card_limited or FC.scoped()      # the free-conversation agent asks ONE question, never the numbered list
@@ -2766,6 +2769,8 @@ class ConversationSupervisor:
                     # asked before and not answered in words the planner reads: said, as when it is asked alone
                     words = _PICTURE_NOTES[lang if lang in _PICTURE_NOTES else 'en']
                     lines.insert(0, words[{'image_items': 'items', 'image_subject': 'subject'}[picture[0].id] + '_again'])
+                if any(q.id == 'image_items' for q in turn.questions):
+                    lines.append(LIST_AS_PICTURES[_L(lang)])
                 turn.reply = '\n'.join(([base] if base else []) + lines)
                 if picture:
                     # the reply is read as its answer, and the line counts toward the cap of two asks like any ask
@@ -2839,16 +2844,6 @@ class ConversationSupervisor:
         """The message is a plain list of two or more items ("a, b, c"), as the planner reads the answer to the pictures question."""
         from ..capability_planner import read_picture_answer
         return bool(re.search(r'[,،\n]', (message or '').strip())) and read_picture_answer(message, 'image_items')[0] == 'answer'
-
-    def _same_list_again(self, project_id, message) -> bool:
-        """The customer sent this list, was asked "which items get a picture?" beside a decision only mentioned, and sends the same list
-        again. Any other text with commas ("תודה, זה טוב", names of people) is not taken as a list of pictures."""
-        if not self._only_mentioned(project_id) or not self._lists_items(message):
-            return False
-        rows = self._messages(project_id)
-        last = max((i for i, m in enumerate(rows) if m.get('role') == 'assistant'), default=0)
-        before = next((str(m.get('content') or '') for m in reversed(rows[:last]) if m.get('role') != 'assistant'), '')
-        return ' '.join(before.split()) == ' '.join(message.split())
 
     def _only_mentioned(self, project_id) -> list:
         """The ids the last reply only mentioned in the short line."""
@@ -4147,8 +4142,6 @@ class ConversationSupervisor:
         if numbered:
             message = part
             edited = ()        # what the interpreter set came from the OTHER parts of the reply, not from this line
-        elif len(order) > 1 and not edited and self._same_list_again(project_id, message):
-            pass         # the very list this question was asked again for: the customer repeats it, so it is the answer
         elif len(order) > 1 and qid in order and not (
                 read_picture_answer(message, qid)[0] == 'answer'
                 and re.search(r'תמונ|picture|image|photo|صور', message.partition(':')[0], re.I) and ':' in message):

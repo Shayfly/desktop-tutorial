@@ -412,29 +412,12 @@
   },
   {
    "id": "OD22",
-   "what": "the same list sent again is read as its answer",
+   "what": "the reply says how to write the list so that it is saved",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "and not edited and self._same_list_again(project_id, message):",
-     "new": "and False:"
-    }
-   ],
-   "targets": [
-    "tests/test_open_decision_short_line.py"
-   ],
-   "expect_failed": [
-    "test_a_list_of_items_is_never_lost_in_silence"
-   ]
-  },
-  {
-   "id": "OD23",
-   "what": "any other text with commas is never stored as the pictures",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/supervisor.py",
-     "old": "        return ' '.join(before.split()) == ' '.join(message.split())\n",
-     "new": "        return True\n"
+     "old": "                    lines.append(LIST_AS_PICTURES[_L(lang)])\n",
+     "new": "                    pass\n"
     }
    ],
    "targets": [

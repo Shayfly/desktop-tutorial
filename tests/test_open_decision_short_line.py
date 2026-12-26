@@ -233,15 +233,20 @@ class ALateAnswerIsRead(Chat):
         self.assertIn('לאילו פריטים לשים תמונה?', said[-1]['content'])
         self.assertIn('לא הצלחתי לקרוא מההודעה רשימת פריטים', said[-1]['content'])
         self.assertTrue(said[-1]['content'].endswith(CONTENT_LINES), said[-1]['content'])
-        self.sup.turn(project_id='p', account_id='a', lang='he', message='המבורגר, פיצה, סלט')
-        self.assertIn('המבורגר, פיצה, סלט', str(self.briefs.latest('p').brief.to_dict()))
-        self.assertEqual(self.field('content_only'), {})
+        self.assertIn('כתבו כך: "תמונות: ', said[-1]['content'])
+        pictures = lambda: (self.briefs.latest('p').brief.assets.get('pictures') or {}).get('image_items')
         start = (shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'דג, עוף')
-        for words in ('תודה, זה טוב', 'אני, אשתי, המזכירה', 'דף הבית, אודות, צור קשר', 'כחול, לבן', 'ok, thanks'):       # third review, F1
-            self.talk(*start, words)
-            self.assertNotIn('image_items', self.briefs.latest('p').brief.assets.get('pictures') or {}, words)      # no items and no default
-            self.sup.turn(project_id='p', account_id='a', lang='he', message='תמונות: המבורגר, פיצה')         # and a named list is still read
-            self.assertIn('המבורגר, פיצה', str(self.briefs.latest('p').brief.to_dict()), words)
+        # a list with no heading is never guessed to be the pictures, sent once or twice (third and fourth review), and no default is recorded
+        for words in ('תודה, זה טוב', 'אני, אשתי, המזכירה', 'דף הבית, אודות, צור קשר', 'כחול, לבן', 'ok, thanks', 'דג, עוף'):
+            self.talk(*start, words, words)
+            self.assertIsNone(pictures(), words)
+            self.sup.turn(project_id='p', account_id='a', lang='he', message='תמונות: המבורגר, פיצה')         # written as the reply says
+            self.assertEqual(pictures(), {'answer': 'המבורגר, פיצה'}, words)
+        for lang, words in (('en', 'pictures: burger, pizza'), ('ar', 'صور: برجر، بيتزا')):
+            said = self.talk(*start, lang=lang)
+            self.assertIn(S.LIST_AS_PICTURES[lang], said[-1]['content'])
+            self.sup.turn(project_id='p', account_id='a', lang=lang, message=words)
+            self.assertEqual(pictures(), {'answer': words.split(': ')[1]})
         said = self.talk(shop, 'תוסיף מפה', 'הטון רשמי', 'תוסיף שעות פתיחה', 'תוסיף גלריה', 'תוסיף עמוד צוות, ועמוד מחירים')
         for r in said[-2:]:                                     # no list of items: only the short line
             self.assertNotIn('לאילו פריטים', r['content'])
