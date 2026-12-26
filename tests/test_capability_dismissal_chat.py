@@ -159,6 +159,8 @@ class ChatRemoval(unittest.TestCase):
         self.assertFalse(row.complete)
         self.say('תבנה בלי')
         self.assertEqual(self.dismissed(), [])
+        self.say('בלי לובי')                            # a part by its name too: a pointing form alone is read only with a stored list
+        self.assertEqual(self.dismissed(), [])
 
     def test_a_message_with_more_in_it_is_not_swallowed(self):
         self.start(WEB_HE)

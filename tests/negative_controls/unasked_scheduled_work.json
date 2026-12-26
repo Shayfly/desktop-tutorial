@@ -533,8 +533,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": " or bool(NOT_ASKED.fullmatch(text))",
-     "new": ""
+     "old": " or NOT_ASKED.fullmatch(text) or _BARE.fullmatch(text))",
+     "new": " or _BARE.fullmatch(text))"
     }
    ],
    "targets": [
