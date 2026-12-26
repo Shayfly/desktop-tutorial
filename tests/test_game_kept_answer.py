@@ -348,6 +348,71 @@ def test_an_older_answer_with_half_a_character_does_not_hold_the_customer(road):
         assert written(road.worker.saved) is None
 
 
+def _broken(field):
+    out = json.loads(json.dumps(said()))
+    if field == 'look':
+        out['sprites'][-1]['look'] += '\ud83d'
+    elif field == 'backgrounds':
+        out['backgrounds'][0] += '\ud83d'
+    else:
+        out[field] += '\ud83d'
+    return out
+
+
+@pytest.mark.parametrize('field', ['title', 'design_notes', 'backgrounds', 'look'])
+def test_half_a_character_outside_the_code_costs_nothing(road, field):
+    """It broke the build after every picture and clip was bought. A fresh answer and one that was already stored take the same road."""
+    with mock.patch.object(B, '_ensure_sprites', side_effect=P.WorkerLost()):
+        saved = road.build(first=_broken(field), dies=True)
+    assert '\\ud83d' in json.dumps(written(saved)['answer'])
+    _, done = road.build(resume=saved)
+    assert road.worker.outcome == 'ready', done.final.get('error_message')
+    assert len(videos(road.files(done))) == CLIPS and all(f.encode() is not None for f in road.files(done).values())
+
+
+def test_an_error_after_the_finished_game_was_stored_does_not_put_the_older_point_over_it(road):
+    from omni_prod.autonomous_core import AutonomousProductEngine as Engine
+    stored = []
+
+    def write(pool, build_id, epoch, record):                        # as the database answers: with the record it holds now
+        stored.append((record['stage'], 'written' in record))
+        return record
+    with mock.patch.object(B, '_ensure_sprites', side_effect=P.WorkerLost()):
+        saved = road.build(first=said(), dies=True)                  # only a build that continues has a database in this harness
+    with mock.patch.object(C, 'write_record', write), mock.patch.object(Engine, '_observed_failures', side_effect=KeyError('after the game')):
+        road.build(resume=saved, breaks=(KeyError,))
+    assert road.worker.outcome == 'failed' and stored == [('spec', True), ('code', False)]
+
+
+def test_the_queues_own_time_limit_is_not_counted(road, monkeypatch):
+    from omni_prod import verification_verdict as V
+
+    class QueueTimeout(Exception):
+        pass
+    monkeypatch.setattr(V, 'queue_timeouts', lambda: (QueueTimeout,))
+    with mock.patch.object(B, '_patch', side_effect=QueueTimeout('time')):
+        road.build(first=said(), record_at='spec', breaks=(QueueTimeout,))
+    kept = written(road.worker.saved)
+    assert (kept['failed'], kept['stops']) == ({}, 0)
+
+
+def test_an_error_while_counting_does_not_hide_the_error_of_the_build(road):
+    with mock.patch.object(B, '_patch', side_effect=RuntimeError('the real one')), mock.patch.object(K, 'count_error', side_effect=KeyError('counting')):
+        _, done = road.build(first=said(), breaks=(RuntimeError,))
+    assert 'the real one' in done.final['error_message']
+
+
+def test_an_error_after_a_newer_answer_is_not_counted_against_the_one_that_was_kept():
+    saves, inner = [], SimpleNamespace(complete_json=lambda **kw: {'code': 'new'})
+    gateway = K.AnswerGateway(inner, SimpleNamespace(rejection=None, fight_said=False, fight_denied=False, build_id='b'))
+    writer = SimpleNamespace(gateway=gateway, state=gateway._state, save_point=saves.append, later_point=lambda: False)
+    gateway.complete_json()
+    K.keep(writer, 'plan')
+    gateway.complete_json()                                          # the repairer's answer: nobody kept it
+    K.count_error(writer, ValueError('x'))
+    assert len(saves) == 1
+
+
 def test_an_answer_the_checker_refused_is_never_kept(road):
     with mock.patch.object(B, 'check_code', lambda code, limit: ['never good enough']):
         road.build(first=said(), repairs=(said(), said(), said()), record_at='spec')

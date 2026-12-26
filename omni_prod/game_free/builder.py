@@ -180,6 +180,8 @@ def _known(state: FreeState):
 
 def _fitted(data, state: FreeState):
     """The answer with its faults of form repaired (game_studio_art.fit_answer), before anything reads it."""
+    if isinstance(data, dict):          # half a character in a title or a picture's words breaks the build after its pictures were paid for; in the code the checker names it
+        data = {k: v if k == 'code' else _encodable(v) for k, v in data.items()}
     return GA.fit_answer(data, art=state.art_plan is not None, heroes=_known_heroes(state), known=_known(state) or set(), photo_hero=bool(state.art and state.art.hero))
 
 

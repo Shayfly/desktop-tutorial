@@ -608,7 +608,11 @@ class AutonomousProductEngine:
         except Exception as exc:
             told = getattr(self.generator, 'build_failed', None)          # what the generator kept for the next try may be what breaks it (game_free/kept_answer.py)
             if callable(told):
-                told(exc)
+                try:
+                    told(exc)
+                except Exception:                                         # counting must never hide the error that ended the build
+                    import logging
+                    logging.getLogger(__name__).warning('the build\'s error was not counted', exc_info=True)
             raise
         finally:
             self._refresh_taxonomy(result)
