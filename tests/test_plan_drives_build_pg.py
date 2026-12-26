@@ -815,7 +815,7 @@ class TheReleasePolicyIsEnforced(Live):
 
 class TheTeamOfTheProduct(Live):
     """The production chain (investor_app._verification_executor: the real group and its real checks) on the worker's path. What
-    stands in is the sandbox: its answers are written here. The
+    stands in is the sandbox's runner: its answers are written here, and every request passes the real policy. The
     first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
 
     def built(self, flag, *, languages=('he',), complexity='standard', api_flag=None, reads='') -> tuple[dict, dict]:
@@ -823,6 +823,7 @@ class TheTeamOfTheProduct(Live):
         from omni_prod.intake import contract as C
         from omni_prod.planning.architect import ChiefArchitect
         from tests import test_verification_group as V
+        from tests.sandbox_double import RealPolicySandbox
         from tests.test_behavior_acceptance_in_build import repository
         contract = C.build(complete_brief())
         contract.languages, contract.complexity = list(languages), complexity
@@ -836,18 +837,18 @@ class TheTeamOfTheProduct(Live):
         said = {'behavior-acceptance': 'BEHAVIOR-ACCEPTANCE ' + json.dumps(passed), 'browser-probe': V.BROWSER_OK, 'preview-smoke': '',
                 'rtl-verify': 'OMNI_RTL ' + json.dumps(wrong_dir)}
 
-        class Sandbox:
+        def runner(request):
+            if request['build_id'] == 'behavior-acceptance' and 'VERSION = 3' in request['repository']['app.py']:
+                return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
+            shot = '\nOMNI_VISUAL_SHOT aGk=' if request['build_id'].startswith('visual') else ''
+            return {'returncode': 0, 'stdout': said.get(request['build_id'], V.VISUAL_OK) + shot, 'stderr': ''}
+
+        class Sandbox(RealPolicySandbox):                    # the real request policy; only the runner's answers are written here
             def __init__(self, config, **_):
-                pass
+                super().__init__(runner)
 
             def execute(self, *, repository, spec):
                 return held['checks'].execute(repository=repository, spec=spec)
-
-            def _run(self, repository, argv, build_id, profile='default'):
-                if build_id == 'behavior-acceptance' and 'VERSION = 3' in repository['app.py']:
-                    return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
-                shot = '\nOMNI_VISUAL_SHOT aGk=' if build_id.startswith('visual') else ''
-                return {'returncode': 0, 'stdout': said.get(build_id, V.VISUAL_OK) + shot, 'stderr': ''}
 
         def gateway(url):
             held['gateway'] = real_gateway(url)
