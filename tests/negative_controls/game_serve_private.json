@@ -1,0 +1,132 @@
+{
+ "pr": "game-server-hides-records",
+ "sha256": [
+  "tests/test_game_serve_private.py"
+ ],
+ "controls": [
+  {
+   "id": "GSP1",
+   "what": "the server checks no address",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "              \"        if self._private():\\n            self.send_error(404)\\n            return None\\n\"\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_every_record_answers_404_to_get_head_and_range",
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  },
+  {
+   "id": "GSP2",
+   "what": "docs/ is served",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "top in ('docs', 'rights')",
+     "new": "top in ('rights',)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_every_record_answers_404_to_get_head_and_range",
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  },
+  {
+   "id": "GSP3",
+   "what": "rights/ is served",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "top in ('docs', 'rights')",
+     "new": "top in ('docs',)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_every_record_answers_404_to_get_head_and_range",
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  },
+  {
+   "id": "GSP4",
+   "what": "dot folders are served",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "(top.startswith('.') and top != '.')",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_every_record_answers_404_to_get_head_and_range",
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  },
+  {
+   "id": "GSP5",
+   "what": "the old assets/ records are served",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "or rel in ('assets/148ai-asset-manifest.json', 'assets/omni-asset-manifest.json', 'assets/README.md'))",
+     "new": "or rel in ())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_every_record_answers_404_to_get_head_and_range",
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  },
+  {
+   "id": "GSP6",
+   "what": "folders list their files again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "              '    def list_directory(self, path):\\n'\n",
+     "new": "              '    def unused_listing(self, path):\\n'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_no_folder_lists_its_files"
+   ]
+  },
+  {
+   "id": "GSP7",
+   "what": "the address is judged as written, not as the file it resolves to",
+   "mutations": [
+    {
+     "file": "omni_prod/game_serve.py",
+     "old": "os.path.relpath(self.translate_path(self.path), os.getcwd()).replace(os.sep, '/')",
+     "new": "self.path.split('?')[0].lstrip('/')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_serve_private.py"
+   ],
+   "expect_failed": [
+    "test_no_spelling_of_the_address_reaches_a_record"
+   ]
+  }
+ ]
+}
