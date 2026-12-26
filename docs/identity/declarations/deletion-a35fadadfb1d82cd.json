@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "57adfcef8bf33443f1f5a2d29677e6fb4d4fe44261d31e98b15010aeca57c20d",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): two assertions select by requirement_id now that the header logo is a third generated image: no second hero is still asserted exactly, the story and hero slots as before, plus the icon slot (the exact count of header logos is asserted in test_site_restaurant).",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

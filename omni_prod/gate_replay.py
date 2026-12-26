@@ -134,6 +134,7 @@ def game_stage_for(repo: dict[str, str], *, user_id=None, request: str = ''):
         stage = FreeProbeExecutor(None, remote_executor_from_env())
         stage.state = FreeState(build_id='replay', owner=owner_account(user_id))
         stage.state.request = (request or '').strip()
+        stage.recorded_kit = True          # the kit changes between releases: a stored game is held to the kit ITS build recorded, and is played as stored
         return stage.attach
     if DEFINITION_FILE in repo:
         return GameProbeExecutor(None, remote_executor_from_env()).attach

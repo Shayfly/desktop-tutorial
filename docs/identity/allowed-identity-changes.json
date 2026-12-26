@@ -1463,6 +1463,61 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-25",
     "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-25 (chat: \"מאשר את 1\", his answer to the request to sign the declarations of #987 and #974 in his name); precedent #371; the author did not decide this: the owner did. The change upgrades the system: the log redaction layer reads more forms of a named credential."
+  },
+  {
+    "id": "plan-team-by-product-source-only",
+    "kind": "source_only",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "added": [
+      "omni_prod/planning/team.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/agent_os/recorder.py",
+      "omni_prod/planning/architect.py",
+      "omni_prod/planning/contracts.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/agent_os/recorder.py": "c02cf7e6b37883808bcae9bc9b29f0b2025c1b87ecb6e8746f2905839ac48eae",
+      "omni_prod/planning/architect.py": "d1c8e9c97796421f30e09d1dbc5024a7694d47a936b2b91dbaf086c1e712c716",
+      "omni_prod/planning/contracts.py": "0a97aa259114b5444b271252e9501ee2556c8b91c67d7250aa1677ee212b6ca8",
+      "omni_prod/planning/team.py": "09453c731d0f787bfd6f90719a92ccbc5cc312885a0146f55c352f6ab3c858e7"
+    },
+    "reason": "OMNI_PLAN_DRIVEN=owner (off by default): the plan of a web build gets the agents its product needs beside main's fifteen tasks. With the flag off the plans of 486 contracts are identical to main's and the pipeline digest is equal.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-26",
+    "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+  },
+  {
+    "id": "games-bundle-preview-reads-the-whole-page",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+    "added": [
+      "omni_prod/game_parts.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/game_free/assemble.py",
+      "omni_prod/game_free/builder.py",
+      "omni_prod/game_free/edit.py",
+      "omni_prod/game_free/guard.py",
+      "omni_prod/game_free/probe.py",
+      "omni_prod/game_free/prompt.py",
+      "omni_prod/game_studio_art.py",
+      "omni_prod/preview_smoke.py"
+    ],
+    "data_changed": [
+      "omni_prod/game_free/physics.js",
+      "omni_prod/game_free/studio.js"
+    ],
+    "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) reads a page, a script and a stylesheet whole instead of their first 200000 bytes, and checks every picture a page names instead of the first 50. A game's page had grown past that length and a missing picture named after it passed. What the check asks of a page is the same; it asks it of all of the page, so a fault it used to miss now fails. The first 200000 bytes are read exactly as before. After them it stops for a server that never stops sending (25 MB in all), is too slow (20 seconds in all) or goes silent; then what came is checked and the evidence says what was not read. That script is the only thing that moves the flag-off digest; the other paths are the rest of this bundle (#976, #1004 and #1010), which leave it as it was.",
+    "author": "claude",
+    "reviewer": "pending",
+    "reviewed_at": "2026-12-26",
+    "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
   }
  ]
 }

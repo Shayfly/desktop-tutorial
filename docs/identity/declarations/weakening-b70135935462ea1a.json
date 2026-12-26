@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_click_flow_drawer.py",
+ "line_sha256": "adcfef3ac0c0f5a44c1442038f984aac65ec0128ab060e9dd6b551735fff70d9",
+ "count": 1,
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the class DrawersInARealBrowser (drawers walked by the click-through probe at 390 and 320 px). It runs with a real Chromium in CI job restaurant-browser (.github/workflows/browser-python.yml): pytest tests/test_click_flow_drawer.py tests/test_site_restaurant.py, then the step 'No test may be skipped' fails the job on any skipped case. It skips only where no browser is meant to run: v24-ci's test job (no Python Playwright installed), the negative-controls runner outside the browser job (OMNI_TESTS_NO_BROWSER=1), and the nested acceptance run (OMNI_M4_ACCEPTANCE_W_NESTED=1).",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

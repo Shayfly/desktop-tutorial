@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_motion.py",
+ "deleted_sha256": "8cf0518340d443381401278842aea4315436e1352c0d93e39cdcccd6654e973d",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): STAGGER_MARKERS gains the folded price group's class; every marker of main stays (site_motion 40/40, SR21).",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

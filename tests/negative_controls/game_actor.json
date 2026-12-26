@@ -462,6 +462,244 @@
    "expect_failed": [
     "test_a_body_of_the_games_own_in_the_air_does_not_guard"
    ]
+  },
+  {
+   "id": "GA28",
+   "what": "a strike reaches whoever stands behind the one who strikes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "x: a.face > 0 ? a.x : a.x - reach, y: a.y - a.lift - high",
+     "new": "x: a.x - reach, y: a.y - a.lift - high"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_it_meets_the_near_side_of_the_body_and_only_within_its_reach"
+   ],
+   "expect_failed": [
+    "test_it_meets_the_near_side_of_the_body_and_only_within_its_reach"
+   ]
+  },
+  {
+   "id": "GA29",
+   "what": "who lies on the ground can still be hit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return a.down ? null : { x: a.x - BODY",
+     "new": "return { x: a.x - BODY"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_who_ducks_is_missed_by_a_punch_and_who_is_down_by_everything"
+   ],
+   "expect_failed": [
+    "test_who_ducks_is_missed_by_a_punch_and_who_is_down_by_everything"
+   ]
+  },
+  {
+   "id": "GA30",
+   "what": "who crouches is as tall as who stands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "h = a.state === 'crouch' ? t * LOW : t",
+     "new": "h = t"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_who_ducks_is_missed_by_a_punch_and_who_is_down_by_everything"
+   ],
+   "expect_failed": [
+    "test_who_ducks_is_missed_by_a_punch_and_who_is_down_by_everything"
+   ]
+  },
+  {
+   "id": "GA31",
+   "what": "a guard stops a blow from behind",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "blocked: target.state === 'block' && target.face === -a.face",
+     "new": "blocked: target.state === 'block'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_guard_stops_what_comes_from_the_front_only"
+   ],
+   "expect_failed": [
+    "test_a_guard_stops_what_comes_from_the_front_only"
+   ]
+  },
+  {
+   "id": "GA32",
+   "what": "a ball out of reach is kicked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (Math.hypot(b.x - x, b.y - y) >= b.r) return null;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_foot_reaches_a_ball_and_a_box"
+   ],
+   "expect_failed": [
+    "test_a_foot_reaches_a_ball_and_a_box"
+   ]
+  },
+  {
+   "id": "GA33",
+   "what": "an actor with no height hits nothing and says nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!(C.tall > 0)) no(where",
+     "new": "if (!(C.tall > 0) && C.tall !== 0) no(where"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_missing_height_and_a_wrong_target_are_errors_at_once"
+   ],
+   "expect_failed": [
+    "test_a_missing_height_and_a_wrong_target_are_errors_at_once"
+   ]
+  },
+  {
+   "id": "GA34",
+   "what": "who jumps over a kick is hit by it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "y: a.y - a.lift - h, w",
+     "new": "y: a.y - h, w"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_who_jumps_over_a_low_kick_is_not_hit"
+   ],
+   "expect_failed": [
+    "test_who_jumps_over_a_low_kick_is_not_hit"
+   ]
+  },
+  {
+   "id": "GA35",
+   "what": "a kick made in the air hits what stands on the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "y: a.y - a.lift - high",
+     "new": "y: a.y - high"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_strike_from_the_air_passes_over_and_a_ball_behind_him_is_not_kicked"
+   ],
+   "expect_failed": [
+    "test_a_strike_from_the_air_passes_over_and_a_ball_behind_him_is_not_kicked"
+   ]
+  },
+  {
+   "id": "GA36",
+   "what": "a jump avoids nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "JUMP = 0.95,",
+     "new": "JUMP = 0.5,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_jump_goes_over_a_kick_and_a_punch_at_every_size"
+   ],
+   "expect_failed": [
+    "test_a_jump_goes_over_a_kick_and_a_punch_at_every_size"
+   ]
+  },
+  {
+   "id": "GA37",
+   "what": "seen from above, only what is beside him is reached",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "      if (C.above) return ground(target, b, ball, reach, BODY * t);\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_seen_from_above_a_kick_reaches_the_ball_whichever_way_he_runs"
+   ],
+   "expect_failed": [
+    "test_seen_from_above_a_kick_reaches_the_ball_whichever_way_he_runs"
+   ]
+  },
+  {
+   "id": "GA38",
+   "what": "he kicks a ball that is behind him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "dx * a.dir.x + dy * a.dir.y < -near - r",
+     "new": "false"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_seen_from_above_a_kick_reaches_the_ball_whichever_way_he_runs"
+   ],
+   "expect_failed": [
+    "test_seen_from_above_a_kick_reaches_the_ball_whichever_way_he_runs"
+   ]
+  },
+  {
+   "id": "GA39",
+   "what": "seen from above, a guard stops what comes from behind",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "target.dir.x * dx + target.dir.y * dy <= 0 }",
+     "new": "true }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_seen_from_above_a_man_a_box_a_guard_and_what_means_nothing_there"
+   ],
+   "expect_failed": [
+    "test_seen_from_above_a_man_a_box_a_guard_and_what_means_nothing_there"
+   ]
+  },
+  {
+   "id": "GA40",
+   "what": "he turns in the middle of a strike",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!act) { var l = Math.hypot(goX, goY);",
+     "new": "if (true) { var l = Math.hypot(goX, goY);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_a_body_the_game_moves_and_one_who_looks_at_someone_head_that_way"
+   ],
+   "expect_failed": [
+    "test_a_body_the_game_moves_and_one_who_looks_at_someone_head_that_way"
+   ]
+  },
+  {
+   "id": "GA41",
+   "what": "a guard does not stop a blow from straight beside him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "target.dir.y * dy <= 0 }",
+     "new": "target.dir.y * dy < 0 }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AStrikeReachesOrItDoesNot::test_seen_from_above_what_is_beside_him_is_not_behind_him"
+   ],
+   "expect_failed": [
+    "test_seen_from_above_what_is_beside_him_is_not_behind_him"
+   ]
   }
  ]
 }

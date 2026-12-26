@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/agents.py",
+ "deleted_sha256": "da966a959f73ff1027cef432af87e678bd22a4a05bba60319086dac9ae8983a4",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): _pack's one-line return becomes a dict that may also carry menu_accordion, and menu_fold=False when the owner's business is not a food business so its price list stays open (the motion pack's decision unchanged, site_motion NC4 retargeted, 40/40; SR41); the item art call gains dishes_first from the route's palette category (S111 retargeted).",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

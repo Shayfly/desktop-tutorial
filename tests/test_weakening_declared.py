@@ -167,6 +167,21 @@ _wf('or_exit_0', '        run: python -m pytest -q || exit 0', '|| exit 0')
 _wf('if_false', '        if: false', 'if: false')
 _wf('if_false_expression', '        if: ${{ false }}', 'if: false')
 _wf('python_kind_in_a_workflow', "        run: python -c 'import pytest; pytest.skip(\"x\")'", 'pytest.skip(')
+# 2026-12-25: a test leaves the run with no skip in its own file, or a check no longer starts
+_wf('ignore', '        run: python -m pytest -q tests --ignore=tests/test_a.py', '--ignore')
+_wf('ignore_glob', "        run: python -m pytest -q tests --ignore-glob 'tests/test_a*'", '--ignore')
+_wf('deselect', '        run: python -m pytest -q --deselect tests/test_a.py::T::test_x', '--deselect')
+_wf('k_not', '        run: python -m pytest -q -k "not test_x"', '-k/-m not')
+_wf('m_and_not', "        run: python -m pytest -q -m 'slow and not flaky'", '-k/-m not')
+_wf('ignore_in_a_list', "        run: python -c 'x([\"--ignore\", \"tests/a.py\"])'", '--ignore')
+_wf('deselect_ends_the_line', '          --deselect', '--deselect')
+_wf('k_not_in_brackets', '        run: python -m pytest -q -k "not(test_x)"', '-k/-m not')
+_wf('k_and_brackets', '        run: python -m pytest -q -k "test_a[1] and (not flaky)"', '-k/-m not')
+_wf('then_true', '        run: python -m pytest -q; true', '; true')
+_wf('then_colon', '        run: python -m pytest -q; :', '; :')
+_wf('paths_ignore', "    paths-ignore: ['omni_prod/**']", 'paths-ignore')
+_wf('branches_ignore', "    branches-ignore: ['claude/**']", 'paths-ignore')
+_py('not_collected_class', BODY, '    __test__ = False', '__test__ = False')
 _js('js_skip', "test.skip('later', () => {});", '.skip(')
 _js('js_xit', "xit('later', () => {});", 'xit(')
 _js('js_xdescribe', "xdescribe('later', () => {});", 'xdescribe(')
@@ -191,6 +206,8 @@ SPELLINGS['fast_suite_script'] = ('scripts/test_fast.sh', ANCHOR_FILES['scripts/
 SPELLINGS['needs_env_entry'] = ('tests/needs_env.txt', ANCHOR_FILES['tests/needs_env.txt']
                                 + '# another comment\ntests/test_a.py::T::test_x\n', ['tests/test_a.py::T::test_x'],
                                 W.RUNS['tests/needs_env.txt'])
+SPELLINGS['browser_not_yet_run_entry'] = ('tests/browser_not_yet_run.txt', '# a comment\n\ntests/test_x_browser.py  # later\n',
+                                          ['tests/test_x_browser.py  # later'], W.RUNS['tests/browser_not_yet_run.txt'])
 # lines that only name a pattern, or are no weakening: never flagged
 QUIET = {
     'tests/test_mentions.py': ('"""pytest.mark.skip and self.skipTest() are named here, never used."""\nimport unittest\n\n'
@@ -201,6 +218,10 @@ QUIET = {
     '.github/workflows/s_comment.yml': WORKFLOW + '          # a failure is never swallowed with || true or set +e here\n',
     '.github/workflows/s_false.yml': WORKFLOW + '        continue-on-error: false\n'
                                      '      - {name: t, run: echo, continue-on-error: false}\n',
+    '.github/workflows/s_near.yml': WORKFLOW + '      - run: npm ci --ignore-scripts; git status --ignored\n'
+                                    '      - run: while true; do git commit -m "is not a test filter"; exit 0; done\n'
+                                    '      - run: if test -f a; then :; fi; python -m pytest -q -k "notes" -m slow; truer\n',
+    'tests/fixtures/s_clip.mp4': '\x01a; : \x02;:\n',
     'tests/negative_controls/s_spec.json': '{"new": "        run: pytest || true"}\n',
 }
 BROKEN = ('tests/test_s_broken.py', 'x = """never closed\n@unittest.skip("x")\n', '@unittest.skip("x")')
@@ -234,7 +255,7 @@ class EverySpellingIsRead(unittest.TestCase):
     def test_the_run_fails_and_reads_every_file(self):
         shared = shared_run()
         self.assertEqual(shared['rc'], 1, shared['out'])
-        self.assertEqual(len(SPELLINGS), 48)
+        self.assertEqual(len(SPELLINGS), 63)
 
     def test_python_mentions_in_strings_comments_and_docstrings_are_not_read(self):
         self.assertNotIn('tests/test_mentions.py', shared_run()['flagged'])
@@ -244,6 +265,12 @@ class EverySpellingIsRead(unittest.TestCase):
 
     def test_continue_on_error_false_is_no_weakening_in_block_or_flow_style(self):
         self.assertNotIn('.github/workflows/s_false.yml', shared_run()['flagged'])
+
+    def test_lines_that_only_look_like_a_removed_test_are_not_read(self):
+        self.assertNotIn('.github/workflows/s_near.yml', shared_run()['flagged'])
+
+    def test_the_bytes_of_a_media_file_are_no_shell_line(self):
+        self.assertNotIn('tests/fixtures/s_clip.mp4', shared_run()['flagged'])
 
     def test_a_python_file_that_does_not_tokenize_is_read_as_raw_text(self):
         path, _, line = BROKEN

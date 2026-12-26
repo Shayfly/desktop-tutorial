@@ -2,6 +2,7 @@
 deployment the same way, on a phone and on a computer. The game's code goes in its own script block after the kit's."""
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 import re
@@ -33,7 +34,9 @@ background:linear-gradient(180deg,#fff,#ffd166);-webkit-background-clip:text;bac
 .stat span{font-size:13px;opacity:.7}.stat b{font-size:26px}
 #screen-btn{font:inherit;font-size:22px;font-weight:800;min-width:200px;min-height:60px;border:0;border-radius:18px;padding:0 34px;cursor:pointer;color:#0b1020;
 background:linear-gradient(180deg,#fff,#ffd166);box-shadow:0 10px 30px rgba(255,209,102,.35),inset 0 -3px 0 rgba(0,0,0,.12);transition:transform .12s}
-#screen-fit{font:inherit;font-size:18px;font-weight:700;min-height:48px;border-radius:14px;padding:0 24px;cursor:pointer;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.3)}#screen-fit[hidden]{display:none}
+body.rot .padside:not(.right)~.padside.right{flex-direction:row}
+@media (max-height:480px){body.rot .padside.dpad~.padside.right{flex-direction:column-reverse}}
+body.rot #touch{padding:14px max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-top))}
 #screen-btn:active{transform:scale(.96)}#screen-btn:focus-visible{outline:4px solid #fff;outline-offset:4px}
 .chip{position:fixed;top:max(10px,env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.3);background:rgba(6,10,22,.72);
 color:#fff;line-height:0;display:grid;place-items:center;padding:0;backdrop-filter:blur(4px);cursor:pointer}.chip svg{display:block}
@@ -41,6 +44,9 @@ color:#fff;line-height:0;display:grid;place-items:center;padding:0;backdrop-filt
 #screen-progress[hidden]{display:none}
 html[dir=rtl] #mute{left:max(10px,env(safe-area-inset-left))}html[dir=rtl] #pausebtn{left:calc(max(10px,env(safe-area-inset-left)) + 58px)}
 html[dir=ltr] #mute{right:max(10px,env(safe-area-inset-right))}html[dir=ltr] #pausebtn{right:calc(max(10px,env(safe-area-inset-right)) + 58px)}
+body.rot .chip{top:max(10px,env(safe-area-inset-right))}
+html[dir=rtl] body.rot #mute{left:max(10px,env(safe-area-inset-top))}html[dir=rtl] body.rot #pausebtn{left:calc(max(10px,env(safe-area-inset-top)) + 58px)}
+html[dir=ltr] body.rot #mute{right:max(10px,env(safe-area-inset-bottom))}html[dir=ltr] body.rot #pausebtn{right:calc(max(10px,env(safe-area-inset-bottom)) + 58px)}
 #touch{position:fixed;inset:auto 0 0 0;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none;direction:ltr;
 padding:14px max(16px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 #touch[hidden]{display:none}.padside{display:flex;gap:14px}
@@ -59,7 +65,7 @@ clip-path:polygon(64% 14%,80% 30%,56% 50%,80% 70%,64% 86%,20% 50%)}
 .tb .ring{position:absolute;inset:-6px;width:calc(100% + 12px);height:calc(100% + 12px);transform:rotate(-90deg);pointer-events:none;fill:none;stroke-width:6;stroke-linecap:round}
 .tb .ring .track{stroke:rgba(255,255,255,.18)}.tb .ring .fill{stroke:#ffd166}.tb.on{background:rgba(255,255,255,.35);transform:scale(.94)}
 .stick{position:fixed;width:112px;height:112px;border-radius:50%;border:1.5px solid rgba(255,255,255,.32);background:radial-gradient(circle at 50% 40%,rgba(30,36,56,.68),rgba(10,14,30,.76) 70%);box-shadow:inset 0 2px 10px rgba(0,0,0,.22);pointer-events:none}
-.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.9}.stick[hidden]{display:none}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 32%,rgba(255,255,255,.85),rgba(255,255,255,.45));box-shadow:0 3px 10px rgba(0,0,0,.3)}
+.stick.rest{left:calc(max(16px,env(safe-area-inset-left)) + 12px);top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 12px);opacity:.9}.stick[hidden]{display:none}body.rot .stick.rest{left:calc(max(16px,env(safe-area-inset-top)) + 12px);bottom:calc(max(18px,env(safe-area-inset-left)) + 12px)}.knob{position:absolute;left:30px;top:30px;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 40% 32%,rgba(255,255,255,.85),rgba(255,255,255,.45));box-shadow:0 3px 10px rgba(0,0,0,.3)}
 """
 
 
@@ -98,6 +104,9 @@ def _check_video_art(art: dict) -> None:
     moves = art.get('moves', [])
     if not (isinstance(moves, list) and all(isinstance(x, str) and re.fullmatch(r'[a-z]{2,16}', x) for x in moves)):
         raise ValueError(f'art moves is a list of one-word move names, not {moves!r}')
+    ui = art.get('ui')
+    if ui is not None and not (isinstance(ui, dict) and set(ui) == {'panel', 'bar'} and all(_frame(n, d) for n, d in ui.items())):
+        raise ValueError(f'art ui is the two frames of game_parts, {{panel, bar: {{path: assets/148ai-ui-<part>.png, w, h, window: [x, y, w, h] inside it, r}}}}, not {ui!r}')
     roster = art.get('roster')
     gone = art.get('roster_gone', [])
     if not (isinstance(gone, list) and all(isinstance(x, str) and SPRITE_PATH.fullmatch(f'assets/148ai-sprite-{x}.png') for x in gone) and not set(gone) & set(roster or ())):
@@ -118,11 +127,20 @@ def _check_video_art(art: dict) -> None:
             raise ValueError(f'a live background is a file assets/148ai-live-<n>.mp4 (or null for a stage with none), not {p!r} at stage {n}')
 
 
+def _frame(name: str, d) -> bool:
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0
+    if not (isinstance(d, dict) and set(d) == {'path', 'w', 'h', 'window', 'r'} and d['path'] == f'assets/148ai-ui-{name}.png' and isinstance(d['window'], list) and len(d['window']) == 4
+            and all(whole(v) for v in (d['w'], d['h'], d['r'], *d['window']))):
+        return False
+    x, y, w, h = d['window']
+    return min(x, y, w, h) > 0 and x + w < d['w'] and y + h < d['h'] and 2 * d['r'] <= min(w, h) + 1
+
+
 def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'roster', 'roster_gone') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'roster', 'roster_gone', 'ui') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
@@ -187,6 +205,60 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         (ROSTER_BLOCK if video.get('roster') else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
+
+
+KIT_RECORD = 'kit_sha256'          # .omni/design.json: the digest of the kit the page was assembled with, written by whatever assembles it
+
+
+def _digest(text: str) -> str:
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def kit_record(*, roster: bool) -> dict:
+    """The digests of the kit that build_page puts into a page now. Taken from the kit's own text, never from a page."""
+    return {'studio': _digest(STUDIO), **({'roster': _digest(ROSTER_KIT)} if roster else {})}
+
+
+def with_kit_record(notes: dict, *, roster: bool) -> dict:
+    """.omni/design.json's record with today's kit digest, where the builder itself writes it (before generated_art): a stored version is
+    compared byte for byte with what the builder writes from it (collect_videos), so the order of the keys is part of the file."""
+    out = {k: v for k, v in notes.items() if k not in (KIT_RECORD, 'generated_art')}
+    out[KIT_RECORD] = kit_record(roster=roster)
+    if 'generated_art' in notes:
+        out['generated_art'] = notes['generated_art']
+    return out
+
+
+def _script_before(page: str, end: int, digest: str) -> int | None:
+    """Where the script element that closes right before `end` starts, when its text has this digest; None otherwise."""
+    close = end - len('</script>\n')
+    if close < 0 or page[close:end] != '</script>\n':
+        return None
+    start = page.rfind('<script>', 0, close)
+    while start >= 0:
+        block = page[start + len('<script>'):close]
+        if _digest(block) == digest:
+            return start
+        start = page.rfind('<script>', 0, start)
+    return None
+
+
+def stored_page_problem(page: str, code: str, record, *, roster: bool) -> str | None:
+    """Why a STORED page, assembled with an earlier kit, may not be played by the daily replay; None when it may. The game's script block
+    must hold game.js exactly, and the kit right before it must be the one the build recorded. As with core(), nothing else on the page is
+    compared (the platform adds to it), and the record lives in the same repository as the page: this is not a proof against whoever can
+    write both."""
+    if not isinstance(record, dict) or not isinstance(record.get('studio'), str) or (roster and not isinstance(record.get('roster'), str)):
+        return 'no recorded kit digest: built before the kit digest was recorded'
+    game = page.find('<script>\n' + code + '\n</script>\n')
+    if game < 0:
+        return 'the game script of index.html is not game.js: the page was edited by hand'
+    start = _script_before(page, game, record['studio'])
+    if start is None:
+        return 'the kit in index.html is not the kit the build recorded: the page was edited by hand'
+    if roster and _script_before(page, start, record['roster']) is None:
+        return 'the choosing screen in index.html is not the one the build recorded: the page was edited by hand'
+    return None
 
 
 def core(page: str) -> str | None:

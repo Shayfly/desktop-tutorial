@@ -1,0 +1,59 @@
+{
+ "pr": "verify-replay-one-row-per-notice",
+ "sha256": [
+  "tests/test_verify_replay_rows.py"
+ ],
+ "controls": [
+  {
+   "id": "VRR1",
+   "what": "a row is cut at 3800 characters",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "              print(f\"::notice title=verify replay result {i} of {len(r['results'])}::\" + json.dumps(x, ensure_ascii=False).replace(\"%\", \"%25\"))\n",
+     "new": "              print(f\"::notice title=verify replay result {i} of {len(r['results'])}::\" + json.dumps(x, ensure_ascii=False).replace(\"%\", \"%25\")[:3800])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_verify_replay_rows.py"
+   ],
+   "expect_failed": [
+    "test_ten_long_rows_give_ten_lines_and_none_is_cut"
+   ]
+  },
+  {
+   "id": "VRR2",
+   "what": "the rows are joined into one cut notice again",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "              print(f\"::notice title=verify replay result {i} of {len(r['results'])}::\" + json.dumps(x, ensure_ascii=False).replace(\"%\", \"%25\"))\n",
+     "new": "              if i == 1: print(f\"::notice title=verify replay result {i} of {len(r['results'])}::\" + json.dumps(x, ensure_ascii=False).replace(\"%\", \"%25\"))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_verify_replay_rows.py"
+   ],
+   "expect_failed": [
+    "test_ten_long_rows_give_ten_lines_and_none_is_cut"
+   ]
+  },
+  {
+   "id": "VRR3",
+   "what": "only the first four rows are printed",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "enumerate(r[\"results\"], 1)",
+     "new": "enumerate(r[\"results\"][:4], 1)"
+    }
+   ],
+   "targets": [
+    "tests/test_verify_replay_rows.py"
+   ],
+   "expect_failed": [
+    "test_ten_long_rows_give_ten_lines_and_none_is_cut"
+   ]
+  }
+ ]
+}
