@@ -36,7 +36,8 @@ def site(tmp: str) -> str:
 
 class SlowHero:
     """The page served over HTTP from a thread; its hero photo (img/p0.jpg) is held until release(): the window's load event comes when the
-    test says, so it can fall in the middle of the scroll a click started (at most 20 s)."""
+    test says, so it can fall in the middle of a scroll (at most 20 s). GET /release opens it too: RELEASE_ON_SCROLL asks for it from the page
+    itself at its first scroll event, with no round trip through the test."""
 
     def __init__(self, root: str):
         import functools
@@ -46,6 +47,10 @@ class SlowHero:
 
         class Handler(http.server.SimpleHTTPRequestHandler):
             def do_GET(self):
+                if self.path == '/release':
+                    gate.set()
+                    self.send_response(204)
+                    return self.end_headers()
                 if self.path.startswith('/img/p0.jpg'):
                     gate.wait(20)
                 return super().do_GET()
@@ -95,6 +100,11 @@ def chromium():
 
 NO_SCROLLEND = """delete Window.prototype.onscrollend; delete window.onscrollend;
   if ('onscrollend' in window) throw new Error('scrollend is still there');"""
+
+
+RELEASE_ON_SCROLL = """window.__seen = [];
+  addEventListener('scroll', () => { __seen.push('scroll'); fetch('/release'); }, {once: true, passive: true});
+  addEventListener('scrollend', () => __seen.push('scrollend'), {once: true}); addEventListener('load', () => __seen.push('load'), {once: true});"""
 
 
 @unittest.skipIf(chromium() is None, 'NOT_RUN: no Python Playwright or OMNI_TESTS_NO_BROWSER=1 (the visual-motion job runs it and fails on a skip)')
@@ -210,11 +220,17 @@ class TheFirstClick(unittest.TestCase):
                 self.assertEqual(page.evaluate(WHERE, TARGET)['opacity'], 1)
 
     def test_an_address_with_a_hash_opens_at_its_section_and_stays(self):
+        # 2026-12-26: opened by file URL, the load event sometimes came before the first scroll, where a refresh harms nothing, so MF2 was not
+        # caught in one CI run (#1021). The photo is now let through by the page's own first scroll, and the order is checked.
         for width, height in ((390, 844), (1280, 800)):
             with self.subTest(width=width):
+                server = SlowHero(str(Path(self._tmp.name) / 'public'))
+                self.addCleanup(server.close)
                 page = self.page(width, height)
-                page.goto(f'{self.url}#{TARGET}', wait_until='load')
+                page.add_init_script(RELEASE_ON_SCROLL)
+                page.goto(f'{server.url}#{TARGET}', wait_until='load')
                 m = self.settle(page)
+                self.assertEqual(page.evaluate('window.__seen.slice(0, 2)'), ['scroll', 'load'])     # the load came while the page was scrolling
                 self.landed(m, width)
                 page.wait_for_timeout(1200)
                 again = page.evaluate(WHERE, TARGET)
