@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -64,6 +64,7 @@ from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
+from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
@@ -3325,6 +3326,20 @@ def v28_conversation_history(project_id: str, request: Request, before: str | No
         raise HTTPException(422, detail={'error': 'invalid_history_page', 'message': str(exc)}) from exc
 
 
+def _turn_call_state(account_id: str, project_id: str, request_key: str) -> str | None:
+    from .conversation.progress import latest_call_state
+    return latest_call_state(_v28_pool, account_id=account_id, project_id=project_id, request_key=request_key)
+
+
+@app.get('/api/v28/projects/{project_id}/conversation/progress')
+def v28_conversation_progress(project_id: str, request: Request, request_key: str = Query(min_length=1, max_length=80, pattern=r'^[^\x00]+$')) -> dict:
+    """The stage of a message that is being answered, for the screen's status line. Read only (conversation/progress.py)."""
+    from .conversation.progress import stage
+    account = _discovery_account(request, project_id)
+    return {'stage': stage(_conversation_store().turn_roles(project_id, request_key),
+                           _turn_call_state(account.id, project_id, request_key))}
+
+
 @app.get('/api/v28/projects/{project_id}/memory')
 def v28_project_memory(project_id: str, request: Request) -> dict:
     """Structured project memory: thirteen separate sections from durable tables."""
@@ -4197,6 +4212,9 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
     try:
         # Enforces isolation: internal_project_id bounds the build_id lookup.
         details = jobs.get_details(build_id, internal_project_id=key)
+        # build_jobs.status is stored lowercase (models.BuildStatus); modification_requests.status is uppercase.
+        if details.status == 'queued':
+            idle_gate.note_waiting(os.getenv('OMNI_REDIS_URL', '').strip())
         return {
             "build_id": build_id,
             "status": details.status,
@@ -4213,7 +4231,7 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
             # warehouse 124: the screenshots a customer took of this build, both images and the five lines of each round
             "screenshots": _build_screenshots(project_id, build_id),
             # 2026-11-15: jobs ahead of a queued build on the single worker (a count only); None once it runs
-            "queue_ahead": jobs.queue_ahead(build_id, internal_project_id=key) if details.status == 'QUEUED' else None,
+            "queue_ahead": jobs.queue_ahead(build_id, internal_project_id=key) if details.status == 'queued' else None,
         }
     except KeyError:
         raise HTTPException(404, "Build not found or access denied")
@@ -4638,6 +4656,8 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         d = PostgresModificationRepository(_v28_pool).get_details(modification_id, key)
     except KeyError:
         raise HTTPException(404, 'modification not found or access denied')
+    if d.status == 'QUEUED':
+        idle_gate.note_waiting(os.getenv('OMNI_REDIS_URL', '').strip())
     return {
         'modification_id': modification_id, 'status': d.status,
         'classification': d.classification, 'classification_reason': d.classification_reason,
