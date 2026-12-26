@@ -4077,6 +4077,14 @@ const TT = {
     browser_flow:'فحص في المتصفح', visual_qa:'فحص بصري', security_scan:'فحص الأمان', code_review:'مراجعة الكود',
     release_gate:'بوابة الإطلاق', version_release:'حفظ النسخة', cost_settlement:'حساب التكلفة' },
 };
+// The members a plan-driven build gets (OMNI_PLAN_DRIVEN) and the plan of a product nothing builds yet. Every task key the plan
+// can produce has a label in every language of the table: tests/test_task_labels.py reads the keys from the plan code.
+Object.assign(TT.he, { right_to_left:'כתיבה מימין לשמאל', screen_states:'מצבי מסך', data_kept:'שמירת הנתונים',
+  mobile_app_build:'בניית אפליקציה לטלפון', game_build:'בניית משחק', ai_agent_build:'בניית סוכן בינה מלאכותית', automation_build:'בניית אוטומציה',
+  api_integration_build:'חיבור בין מערכות', media_build:'יצירת מדיה', '3d_experience_build':'בניית חוויה תלת-ממדית' });
+Object.assign(TT.ar, { right_to_left:'الكتابة من اليمين إلى اليسار', screen_states:'حالات الشاشة', data_kept:'حفظ البيانات',
+  mobile_app_build:'بناء تطبيق للهاتف', game_build:'بناء لعبة', ai_agent_build:'بناء وكيل ذكاء اصطناعي', automation_build:'بناء أتمتة',
+  api_integration_build:'ربط بين الأنظمة', media_build:'إنتاج وسائط', '3d_experience_build':'بناء تجربة ثلاثية الأبعاد' });
 const ttLabel = k => (TT[S.lang] && TT[S.lang][k]) || String(k).replace(/_/g, ' ');
 async function loadTasks() {
   if (!S.build || !S.build.id) return;
