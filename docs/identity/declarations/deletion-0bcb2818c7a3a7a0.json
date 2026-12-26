@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/postdeploy_checks.py",
+ "deleted_sha256": "b4f643a4c0c656543d450589ee7a42ab9d17b10172b405df04d2496fa095ccbe",
+ "reason": "plan_and_build split into plan_and_approve and start_build with the same requests; the free run calls only the first",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

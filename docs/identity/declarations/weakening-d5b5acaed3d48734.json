@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": ".github/workflows/golden-rehearsal.yml",
+ "line_sha256": "9abf489d23ba9ac3f0b80ccf494933599aea436f4a09fbabcd5b8d7c0a387b32",
+ "count": 1,
+ "reason": "set +e in the new removal step: a failed docker rm or an empty grep must not stop it before remove-record, which exits 1 for any project not removed",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

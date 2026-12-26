@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_nightly_selftest.py",
+ "deleted_sha256": "a45df9cae45be45bbf8750e203ec5dcb89581d9ba361aa5ecd1f9795f2101006",
+ "reason": "new run_platform_build signature; a failed project creation is now a /bin/bash failed result instead of a raise (owner decision: a refusal before POST /builds counts /bin/bash)",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

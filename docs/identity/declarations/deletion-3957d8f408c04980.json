@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nightly_selftest_review.json",
+ "deleted_sha256": "271f8467f6f6b60366c0c1b73ea9d62f870bdf03176a31930e2b6e7825f58c7e",
+ "reason": "R2c, R4d, R6b, R6c mutate the same workflow lines at their new text; same tests expected to fail",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

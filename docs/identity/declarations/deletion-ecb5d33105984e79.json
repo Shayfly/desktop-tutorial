@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_nightly_selftest_review.py",
+ "deleted_sha256": "46b5684fb78566c002457eb51ee3674b054e28f25eec5a9d600f3c82643d317a",
+ "reason": "the container commands are variables now and run_platform_build takes the split plan and build; same assertions",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

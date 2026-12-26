@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/nightly_selftest.py",
+ "deleted_sha256": "da5fc497c8251f548bc208a3118db5db31f3219ef65557eb2a9484c643c287d7",
+ "reason": "replaced: module docstring, run_platform_build (free mode, spec approval, /bin/bash before POST /builds), result and summary lines that must also accept a free pass",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}
