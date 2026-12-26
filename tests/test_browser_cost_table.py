@@ -29,5 +29,71 @@ class TheBrowserCostTable(unittest.TestCase):
         self.assertEqual(sum(u[4] for x in parts for u in x), costs['section_library.json'])  # the table is used as measured
 
 
+class TheSplitStepsRunEveryControlOnce(unittest.TestCase):
+    """2026-12-25: the controls of game-kit and of visual-motion were one step each, at 532 s of 600 and 606 s of 720. Two jobs share each
+    of them now. The steps are read from the workflow and planned by the real runner with the steps' own environment."""
+
+    SPLIT = {'game_kit': ('game-kit', 'game-kit-controls'), 'visual_motion': ('visual-motion', 'visual-motion-controls')}
+
+    def shares(self, prefix):
+        """[(job, the controls it runs, the seconds planned, the step)] for every step of browser-python.yml that runs `prefix`."""
+        import importlib.util
+        import os
+        import re
+        from unittest import mock
+
+        import yaml
+        jobs = yaml.safe_load((ROOT / '.github/workflows/browser-python.yml').read_text(encoding='utf-8'))['jobs']
+        out = []
+        for name, job in jobs.items():
+            for step in job['steps']:
+                m = re.fullmatch(r'(?:NC_SCOPE=(\w+) )?python scripts/run_negative_controls\.py (\w+)', str(step.get('run', '')).strip())
+                if not m or m.group(2) != prefix:
+                    continue
+                # nothing around the step may switch it off, let it fail quietly or change what it runs
+                self.assertEqual({k for k in ('if', 'needs', 'continue-on-error', 'env', 'strategy') if k in job}, set(), name)
+                self.assertNotIn('continue-on-error', step, name)
+                self.assertEqual(step.get('if'), 'always()' if name == self.SPLIT[prefix][0] else None, name)
+                self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'], name)
+                env = {'NC_SCOPE': m.group(1) or 'all', 'NC_SHARD': '', 'NC_COSTS': '', **step['env']}
+                spec_ = importlib.util.spec_from_file_location('nc_split', ROOT / 'scripts' / 'run_negative_controls.py')
+                nc = importlib.util.module_from_spec(spec_)
+                with mock.patch.dict(os.environ, env):
+                    spec_.loader.exec_module(nc)
+                loaded = [(p, json.loads(p.read_text(encoding='utf-8')))
+                          for p in sorted((ROOT / 'tests/negative_controls').glob(f'{prefix}*.json'))]
+                index, count = nc.SHARD or (1, 1)
+                mine = nc.plan(loaded, count)[index - 1]
+                here = [(p.name, c['id']) for p, spec in loaded for c in spec['controls'] if nc.runs_here(c)]
+                out.append((name, [(loaded[u[0]][0].name, loaded[u[0]][1]['controls'][ci]['id']) for u in mine for ci in u[3]],
+                            sum(u[4] for u in mine), step, here))
+        return out
+
+    def test_the_two_jobs_together_run_every_control_exactly_once(self):
+        for prefix, names in self.SPLIT.items():
+            with self.subTest(prefix):
+                shares = self.shares(prefix)
+                self.assertEqual(tuple(s[0] for s in shares), names)
+                self.assertGreater(len(shares[0][4]), 0)
+                self.assertEqual(sorted(c for s in shares for c in s[1]), sorted(shares[0][4]))
+
+    def test_the_cost_table_measured_the_controls_the_specs_have_today(self):
+        """The runner takes the seconds of this table as they are: a spec that grew, or a new one that is not listed, would be planned too short."""
+        table = json.loads((ROOT / 'scripts/nc_browser_costs_2vcpu.json').read_text(encoding='utf-8'))
+        have = {}
+        for prefix in self.SPLIT:
+            for spec, _ in self.shares(prefix)[0][4]:
+                have[spec] = have.get(spec, 0) + 1
+        self.assertEqual(table['controls'], have, 'measure the step again in CI and write its seconds and its number of controls')
+        self.assertEqual(set(table['costs']), set(have))
+
+    def test_each_half_is_planned_at_no_more_than_half_of_its_step(self):
+        for prefix in self.SPLIT:
+            for name, controls, seconds, step, _ in self.shares(prefix):
+                with self.subTest(name):
+                    self.assertTrue(controls)
+                    self.assertLessEqual(seconds, step['timeout-minutes'] * 60 / 2)
+
+
 if __name__ == '__main__':
     unittest.main()
