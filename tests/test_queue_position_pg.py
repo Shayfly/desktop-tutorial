@@ -146,7 +146,8 @@ class QueuePosition(unittest.TestCase):
             conn.rollback()
             exported = evidence_export.export(conn, 'bld_1', {})
             conn.rollback()
-        self.assertEqual([s['stage'] for s in stored['stages']], ['STARTING', 'PLANNING', 'GENERATING', 'VERIFYING'])
+        self.assertEqual([s['stage'] for s in stored['stages']],
+                         ['STARTING', 'PLANNING', 'ASSEMBLING', 'PREPARING', 'GENERATING', 'REVIEWING', 'VERIFYING', 'SAVING', 'SETTLING'])
         self.assertEqual(sum(s['ms'] for s in stored['stages']), stored['run_ms'])
         self.assertTrue(461_000 <= stored['queue_wait_ms'] < 471_000, stored)
         self.assertEqual(exported['stage_timing'], stored)
