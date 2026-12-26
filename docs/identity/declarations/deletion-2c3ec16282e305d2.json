@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skill_checks.py",
+ "deleted_sha256": "2651f4104193d2c0d6251017f99920b2748151083f39a9051571e71335acdd6c",
+ "reason": "4 lines replaced because skill.visual_design got its first owner check: the import adds FINDING_CLEARED, the set of skills with checks has one more, the served-page test leaves visual_design out (its page was not served there), and the table of expected findings has one more key. No assertion is dropped",
+ "pr": "claude/e03-token-check",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: prepared by Claude Code for the owner. Why it upgrades the system: the tests now cover the check for a style that uses a design token nobody defines"
+}
