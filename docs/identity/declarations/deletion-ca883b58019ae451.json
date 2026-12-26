@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "f1614eef5ee775a54811fa110acd30e69ce2c47cb68ee7562c006d2b519a4592",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): S111's mutation text follows the item art call, which now passes dishes_first; the mutation still removes the call and fails the same test (138/138).",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

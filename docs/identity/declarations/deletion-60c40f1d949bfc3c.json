@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/__init__.py",
+ "deleted_sha256": "43d36658738b1e8af8a3358e79edf0f1bf1755fcedbcb9bc81770169ebe68bbb",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): pricelist's group markup is wrapped in an owner-only branch (menu_accordion and at least two groups); for one group the owner's markup carries price-group--cards, any other account gets main's markup byte for byte (test_without_the_flag_the_page_is_what_main_builds, test_a_price_list_of_one_group_is_not_folded, SR34, SR36). layout_for's seed line is replaced by the same hash over layout_seed when it is given (the declared name with its quotes, as main read it) and the name otherwise: the layout main gave a quoted name is kept (test_a_quoted_name_keeps_main_s_layout_and_shows_without_its_quotes, SR43); every page whose name had no quotes is seeded exactly as on main.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

@@ -1,0 +1,338 @@
+{
+ "pr": "acceptance-w-parts",
+ "sha256": [
+  "tests/test_acceptance_w_parts.py",
+  "scripts/acceptance_w_parts.py"
+ ],
+ "controls": [
+  {
+   "id": "WP1",
+   "what": "a module falls out of the list: no part runs it",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "    return [m for m in _NON_FASTAPI_TEST_MODULES if (m in _W_SECOND_PART) == bool(part)]",
+     "new": "    return [m for m in _NON_FASTAPI_TEST_MODULES if (m in _W_SECOND_PART) == bool(part) and m != 'tests.test_led_conversation']"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_the_parts_together_are_the_whole_list_each_module_once"
+   ]
+  },
+  {
+   "id": "WP2",
+   "what": "a module runs in both parts",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "    return [m for m in _NON_FASTAPI_TEST_MODULES if (m in _W_SECOND_PART) == bool(part)]",
+     "new": "    return [m for m in _NON_FASTAPI_TEST_MODULES if (m in _W_SECOND_PART) == bool(part) or m == 'tests.test_led_conversation']"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_the_parts_together_are_the_whole_list_each_module_once"
+   ]
+  },
+  {
+   "id": "WP3",
+   "what": "the second file runs the first part again: no shard runs the second part",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance_w2.py",
+     "old": "    PART = 1\n",
+     "new": "    PART = 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ]
+  },
+  {
+   "id": "WP4",
+   "what": "W passes over a module in which it ran nothing, though nothing says that another job runs it",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "        unknown = sorted(set(_w_modules_without_tests(proc.stderr)) - _W_NO_UNITTEST_TESTS)",
+     "new": "        unknown = []"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_w_fails_on_an_empty_module_that_nothing_accounts_for"
+   ]
+  },
+  {
+   "id": "WP5",
+   "what": "a module of pytest-style functions weighs its pytest seconds: the halves are uneven",
+   "mutations": [
+    {
+     "file": "scripts/acceptance_w_parts.py",
+     "old": "**{m: 0.0 for m in modules if m in weightless}",
+     "new": "**{}"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_a_module_in_which_w_runs_nothing_has_no_weight"
+   ]
+  },
+  {
+   "id": "WP6",
+   "what": "the runner with workers does not name a module in which it found no test",
+   "mutations": [
+    {
+     "file": "scripts/timed_unittest.py",
+     "old": "                events.put(('empty', index, name))\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in[4]"
+   ]
+  },
+  {
+   "id": "WP7",
+   "what": "the names of the modules W runs nothing in are not written",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "    if empty and path: ",
+     "new": "    if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in[1]",
+    "test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in[4]"
+   ]
+  },
+  {
+   "id": "WP8",
+   "what": "a PostgreSQL module that W and the shards cannot run leaves the PostgreSQL job",
+   "mutations": [
+    {
+     "file": ".github/workflows/intake-budget-pg.yml",
+     "old": "tests/test_site_publish_pg.py",
+     "new": "tests/test_site_publish_pg_gone.py"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_a_module_that_w_cannot_test_is_run_by_another_job"
+   ],
+   "expect_failed": [
+    "test_a_module_that_w_cannot_test_is_run_by_another_job"
+   ]
+  },
+  {
+   "id": "WP9",
+   "what": "the second part is always skipped: half of W runs nothing and pytest stays green",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance_w2.py",
+     "old": "class AcceptanceWSecondPart(",
+     "new": "@unittest.skip('x')\nclass AcceptanceWSecondPart("
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ]
+  },
+  {
+   "id": "WP10",
+   "what": "a module whose tests are all switched off by a skip mark counts as run by the shards",
+   "mutations": [
+    {
+     "file": "tests/test_acceptance_w_parts.py",
+     "old": "if evaluate_skip_marks(item) is None})",
+     "new": "})"
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_a_module_whose_tests_are_all_skipped_does_not_count_as_run"
+   ]
+  },
+  {
+   "id": "WP11",
+   "what": "the published summary says that W passed when only one of its parts ran",
+   "mutations": [
+    {
+     "file": ".github/workflows/v24-ci.yml",
+     "old": "{'AcceptanceW', 'AcceptanceWSecondPart'} <= ran)",
+     "new": "{'AcceptanceW'} <= ran)"
+    }
+   ],
+   "targets": [
+    "tests/test_pytest_shards.py::PublishedReport"
+   ],
+   "expect_failed": [
+    "test_w_passes_only_when_both_of_its_parts_ran"
+   ]
+  },
+  {
+   "id": "WP12",
+   "what": "in CI a missing server package makes the second part skip instead of fail: half of W runs nothing and the job is green",
+   "mutations": [
+    {
+     "file": "tests/test_m4_acceptance.py",
+     "old": "                self.assertFalse(os.environ.get('CI'), ",
+     "new": "                self.assertFalse(False, "
+    }
+   ],
+   "targets": [
+    "tests/test_acceptance_w_parts.py::test_the_parts_together_are_the_whole_list_each_module_once",
+    "tests/test_acceptance_w_parts.py::test_every_part_is_run_by_one_test_class_in_a_file_of_its_own",
+    "tests/test_acceptance_w_parts.py::test_the_two_parts_run_in_different_shards",
+    "tests/test_acceptance_w_parts.py::test_each_class_gives_the_runner_its_own_part_and_the_same_deadline",
+    "tests/test_acceptance_w_parts.py::test_the_halves_weigh_the_same_by_the_measured_seconds",
+    "tests/test_acceptance_w_parts.py::test_neither_part_is_skipped_where_the_server_packages_are_installed",
+    "tests/test_acceptance_w_parts.py::test_a_module_whose_tests_are_all_skipped_does_not_count_as_run",
+    "tests/test_acceptance_w_parts.py::test_w_fails_on_an_empty_module_that_nothing_accounts_for",
+    "tests/test_acceptance_w_parts.py::test_w_writes_the_count_and_the_names_of_the_modules_it_runs_nothing_in",
+    "tests/test_acceptance_w_parts.py::test_a_testcase_written_inside_a_string_is_not_a_test_class",
+    "tests/test_acceptance_w_parts.py::test_no_part_is_an_error",
+    "tests/test_acceptance_w_parts.py::test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ],
+   "expect_failed": [
+    "test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
+   ]
+  }
+ ]
+}

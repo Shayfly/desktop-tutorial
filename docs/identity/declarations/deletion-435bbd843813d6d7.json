@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_rotate_zoom_browser.py",
+ "deleted_sha256": "832ec8c2f5ce7eab3defd08c25c1d2b0b7b8ec2cdaff4f49bc1f70210ddf0519",
+ "reason": "Landscape only (owner 2026-12-24). Removed with the notice and fit button: continue_holds_the_same_size, fit_to_screen_begins_again, turn_fit_and_turn_back, turning_back_takes_the_notice_away and turning_back_while_hidden: replaced by \"a turn never stops the play\" (test_turning_a_window_without_touch_never_stops_the_play_or_changes_the_world; for the hidden page, test_turning_a_page_in_the_background_does_not_run_the_play_unseen_and_the_score_stays) and \"nothing is cut on any shape\" (test_no_screen_needs_a_fit_button_the_whole_game_is_seen_on_every_shape). Rewritten: pause and end-screen turn tests now use real touch; world-keeping and line-anchor tests change window shape. The sideways formula test now asserts the floor meets the button line (the picture is raised), where it asserted the line lay above the floor.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

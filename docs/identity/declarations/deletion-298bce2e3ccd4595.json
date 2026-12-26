@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "d0469a068214442fc5068a6219969ecbf10474a15f2a6e6274cc63332b5693bf",
+ "reason": "Three lines, measured against main because #953 goes in with this bundle. One: the pinned digest of the flag-off pipeline is written again, because the preview check reads the whole page (identity record games-bundle-preview-reads-the-whole-page). Two: the one-line readers of a flag now include planning/architect.py, so the same check covers one more file (#953; the owner signed that line on 2026-12-26 in the record this one replaces, digest 689d663aee5d). No assertion is removed.",
+ "pr": "bundle-2026-12-26-games",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

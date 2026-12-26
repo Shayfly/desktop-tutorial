@@ -1,0 +1,88 @@
+{
+ "pr": "motion-first-click-1",
+ "sha256": [
+  "tests/test_motion_first_click.py",
+  "omni_prod/section_library/vendor/motion.js"
+ ],
+ "controls": [
+  {
+   "id": "MF1",
+   "what": "the refresh runs at the first scroll event again (a visitor's first menu click stops after 2 px)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "    whenStill(function () { S.refresh(); });",
+     "new": "    S.refresh();"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"fbfdd8699f4de19805a2da2d39b24b04551c651ba35e722190773a552b97ec41\",\n   \"bytes\": 2753,"
+    }
+   ],
+   "targets": [
+    "tests/test_motion_first_click.py::TheFirstClick::test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section",
+    "tests/test_motion_first_click.py::TheFirstClick::test_without_scrollend_the_quiet_time_keeps_the_first_click"
+   ],
+   "expect_failed": [
+    "test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section",
+    "test_without_scrollend_the_quiet_time_keeps_the_first_click"
+   ]
+  },
+  {
+   "id": "MF2",
+   "what": "the motion starts before the page has loaded (ScrollTrigger's own refresh on load cancels a scroll in progress: an address with a hash, or a click while a picture loads)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "  if (document.readyState === \"complete\") begin(); else window.addEventListener(\"load\", begin, { once: true });",
+     "new": "  start();"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"d972a3b24c2d7c7bb648280e357a8e66629a02de988902951180f60c4d055059\",\n   \"bytes\": 2680,"
+    }
+   ],
+   "targets": [
+    "tests/test_motion_first_click.py::TheFirstClick::test_an_address_with_a_hash_opens_at_its_section_and_stays",
+    "tests/test_motion_first_click.py::TheFirstClick::test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page"
+   ],
+   "expect_failed": [
+    "test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page",
+    "test_an_address_with_a_hash_opens_at_its_section_and_stays"
+   ]
+  },
+  {
+   "id": "MF3",
+   "what": "no quiet-time fallback: a browser without scrollend never refreshes",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/vendor/motion.js",
+     "old": "    function moved() { clearTimeout(t); if (!native) t = setTimeout(go, 200); }",
+     "new": "    function moved() { clearTimeout(t); }"
+    },
+    {
+     "file": "omni_prod/section_library/vendor/manifest.json",
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"3e264367589af51cfa7a9bc10b453109134bbd04b5f3c99e79767f9631148e57\",\n   \"bytes\": 2743,"
+    }
+   ],
+   "targets": [
+    "tests/test_motion_first_click.py::TheFirstClick::test_without_scrollend_the_quiet_time_keeps_the_first_click"
+   ],
+   "expect_failed": [
+    "test_without_scrollend_the_quiet_time_keeps_the_first_click"
+   ]
+  }
+ ]
+}

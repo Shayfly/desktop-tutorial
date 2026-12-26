@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/fact_canon.py",
+ "deleted_sha256": "f85e1f8d0786d75066b7976a362115b481c999912fdc722e1554394a5b3055fd",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): the declared name's line passes the name through unwrap_name: one pair of quotes around the WHOLE name is dropped, inner quotes stay (Q1-Q3); a name with no wrapping pair is exactly as before.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

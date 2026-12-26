@@ -1,0 +1,4 @@
+{"pr": "e02-task-labels", "sha256": ["tests/test_task_labels.py"], "controls": [
+ {"id": "NC1", "what": "a task of a plan-driven build loses its Hebrew label", "mutations": [{"file": "omni_prod/assets/app.js", "old": "right_to_left:'כתיבה מימין לשמאל', ", "new": ""}], "targets": ["tests/test_task_labels.py"], "expect_failed": ["test_every_task_key_has_a_label_in_every_language_of_the_table"]},
+ {"id": "NC2", "what": "the plan gains a task nobody named", "mutations": [{"file": "omni_prod/planning/architect.py", "old": "'data': ('T18', 'data_kept',", "new": "'data': ('T18', 'data_kept_unnamed',"}], "targets": ["tests/test_task_labels.py"], "expect_failed": ["test_every_task_key_has_a_label_in_every_language_of_the_table"]}
+]}

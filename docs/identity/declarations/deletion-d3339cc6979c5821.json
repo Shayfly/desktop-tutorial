@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/vendor/motion.js",
+ "deleted_sha256": "3caab1e64f8df299c6d2a70778dfe9aa35623bc7c37aa1120d7b6a14d9494913",
+ "reason": "PR #1002 (motion.js first menu click): the immediate ScrollTrigger.refresh() in arm() becomes a refresh once the scroll has ended, and the start (plugin, parallax, the arm listener) moves into start(), run after load once the page is still. Every behaviour kept: reduced motion returns first, nothing is hidden before the first scroll (test_open_resources TheMotion, visual_motion 34/34).",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}
