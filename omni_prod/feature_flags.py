@@ -92,10 +92,8 @@ def owner_or_all(name: str, account_id=None) -> bool:
     value = (os.getenv(name) or 'off').strip().lower()
     if value not in ('off', 'owner', 'on'):
         raise ValueError(f"{name} must be 'off', 'owner' or 'on', not {value!r}")
-    if value == 'owner':
-        from .pricing import owner_account
-        return owner_account(account_id)
-    return value == 'on'
+    from .pricing import owner_account
+    return value == 'on' or (value == 'owner' and owner_account(account_id))
 
 
 # ---- skill focus in repair rounds (skill selection stage B; designed, NOT switched on) -------------------------------------
