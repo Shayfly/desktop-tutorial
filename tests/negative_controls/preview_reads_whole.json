@@ -341,8 +341,8 @@
    "mutations": [
     {
      "file": "omni_prod/preview_smoke.py",
-     "old": "stdout=log,",
-     "new": "stdout=subprocess.PIPE,"
+     "old": "reader.start()\n",
+     "new": ""
     }
    ],
    "expect_failed": [
@@ -350,6 +350,23 @@
    ],
    "targets": [
     "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_writes_a_line_for_each_of_many_files_still_answers"
+   ]
+  },
+  {
+   "id": "PW20",
+   "what": "all the output of the server is kept in the memory of the check",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "tail[0] = (tail[0] + piece)[-20000:]",
+     "new": "tail[0] = tail[0] + piece; len(tail[0]) < 1000000 or os._exit(9)"
+    }
+   ],
+   "expect_failed": [
+    "test_a_server_that_never_stops_writing_is_checked_as_any_other"
+   ],
+   "targets": [
+    "tests/test_preview_reads_whole.py::ThePreviewReadsTheWholePage::test_a_server_that_never_stops_writing_is_checked_as_any_other"
    ]
   }
  ]

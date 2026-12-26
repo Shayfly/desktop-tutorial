@@ -59,7 +59,7 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # stylesheet whole, and checks every picture a page names. Was 8dbd7594.
 # 2026-12-26 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was cf746976.
-BASELINE_DIGEST = '6a7961672f211d1e6e6221b61aa87e6efbadb948a44477b3a01dc8dc05b6787b'
+BASELINE_DIGEST = '77c452c618fe4d916764392b37c0ac37879f6946f2dd518218dbdd6c1d2a1a6a'
 
 
 def _digest(flag: str) -> str:

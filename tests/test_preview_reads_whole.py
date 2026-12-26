@@ -192,6 +192,15 @@ http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000')))
         report, _ = self.smoke(files)
         self.assertTrue(report.passed, [f.message for f in report.failures])
 
+    def test_a_server_that_never_stops_writing_is_checked_as_any_other(self):
+        flood = ("import sys, threading\n\n\ndef flood():\n    while True:\n        sys.stdout.write('x' * 1000000)\n\n\n"
+                 "threading.Thread(target=flood, daemon=True).start()\nhttp.server.ThreadingHTTPServer")
+        files = self.served_by(self.LONG, 'time.sleep(1)')
+        files['app.py'] = files['app.py'].replace('http.server.ThreadingHTTPServer', flood, 1)
+        report, ex = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertTrue(ex.last_pages['/'].startswith('<!doctype html>'))
+
 
 if __name__ == '__main__':
     unittest.main()

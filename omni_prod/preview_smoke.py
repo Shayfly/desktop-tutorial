@@ -38,13 +38,18 @@ PREVIEW_SHAPE = (
 
 # Runs inside the sandbox. Starts the declared server, polls its health path.
 _SMOKE = r'''
-import json, os, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import json, os, subprocess, sys, threading, time, urllib.request, urllib.error
 c = json.load(open(".omni/project.json"))
 port, path = int(c["port"]), c.get("health_path", "/")
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
-# into a file: a pipe nobody reads fills after some hundreds of requests, and the server stops answering
-log = tempfile.TemporaryFile()
-p = subprocess.Popen(c["start"], env=env, stdout=log, stderr=subprocess.STDOUT)
+p = subprocess.Popen(c["start"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+# Its output is read while it runs and the end of it is kept: a pipe nobody reads fills, and the server stops answering.
+tail = [b""]
+def drain():
+    for piece in iter(lambda: p.stdout.read1(65536), b""):
+        tail[0] = (tail[0] + piece)[-20000:]
+reader = threading.Thread(target=drain, daemon=True)
+reader.start()
 # A page, a script or a stylesheet is read whole (2026-12-25: only the first 200000 bytes were, and a broken picture named after them
 # passed). Those first bytes are read exactly as before. What follows is read until the end, %(bytes)d bytes or %(seconds)d seconds of
 # reading for all of them together, or a server that goes silent: then what came is checked, and the output says what was not read.
@@ -56,6 +61,8 @@ def whole_body(r, what):
     length = r.length
     parts = [r.read(200000)] if not late["since"] else [r.read1(65536)]
     size, began, why = len(parts[0]), late["since"] or time.time(), ""
+    if late["since"]:
+        left["bytes"] -= size
     while (late["since"] or size >= 200000) and parts[-1] and size != length and not why:
         if left["bytes"] <= 0:
             why = "it did not end"
@@ -247,8 +254,8 @@ try:
     p.wait(timeout=3)
 except Exception:
     p.kill()
-log.seek(max(0, log.seek(0, 2) - 20000))
-out = log.read()
+reader.join(3)
+out = tail[0]
 print("PREVIEW-SMOKE " + verdict)
 # the notes last: a failure keeps the end of the output, and the verdict above must stay in it
 print("\n".join([out.decode("utf-8", "replace")] + ["PREVIEW-CUT " + note for note in cut])[-1500:])
