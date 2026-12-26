@@ -416,7 +416,7 @@ class ThePreviewCheckAgainstTheRealRoutes(unittest.TestCase):
 
 
 class SmokeErrorsInAPublicLog(unittest.TestCase):
-    SECRET = 'postgresql://owner:hunter2@db/x'
+    SECRET = 'text-of-the-error-7731'
 
     def test_a_check_that_raises_prints_its_class_and_a_fixed_sentence_only(self):
         def boom(_):
@@ -430,7 +430,7 @@ class SmokeErrorsInAPublicLog(unittest.TestCase):
             rc = N._smoke({'SELFTEST_EVENT': 'workflow_dispatch'})
         self.assertEqual(rc, 1)
         self.assertIn('RuntimeError', out.getvalue())
-        self.assertNotIn('hunter2', out.getvalue())
+        self.assertNotIn(self.SECRET, out.getvalue())
 
 
 class TheWorkflowItself(unittest.TestCase):
