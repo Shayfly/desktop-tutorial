@@ -98,6 +98,9 @@ def _check_video_art(art: dict) -> None:
     moves = art.get('moves', [])
     if not (isinstance(moves, list) and all(isinstance(x, str) and re.fullmatch(r'[a-z]{2,16}', x) for x in moves)):
         raise ValueError(f'art moves is a list of one-word move names, not {moves!r}')
+    ui = art.get('ui')
+    if ui is not None and not (isinstance(ui, dict) and set(ui) == {'panel', 'bar'} and all(_frame(n, d) for n, d in ui.items())):
+        raise ValueError(f'art ui is the two frames of game_parts, {{panel, bar: {{path: assets/148ai-ui-<part>.png, w, h, window: [x, y, w, h] inside it, r}}}}, not {ui!r}')
     roster = art.get('roster')
     gone = art.get('roster_gone', [])
     if not (isinstance(gone, list) and all(isinstance(x, str) and SPRITE_PATH.fullmatch(f'assets/148ai-sprite-{x}.png') for x in gone) and not set(gone) & set(roster or ())):
@@ -118,11 +121,20 @@ def _check_video_art(art: dict) -> None:
             raise ValueError(f'a live background is a file assets/148ai-live-<n>.mp4 (or null for a stage with none), not {p!r} at stage {n}')
 
 
+def _frame(name: str, d) -> bool:
+    whole = lambda v: isinstance(v, int) and not isinstance(v, bool) and v >= 0
+    if not (isinstance(d, dict) and set(d) == {'path', 'w', 'h', 'window', 'r'} and d['path'] == f'assets/148ai-ui-{name}.png' and isinstance(d['window'], list) and len(d['window']) == 4
+            and all(whole(v) for v in (d['w'], d['h'], d['r'], *d['window']))):
+        return False
+    x, y, w, h = d['window']
+    return min(x, y, w, h) > 0 and x + w < d['w'] and y + h < d['h'] and 2 * d['r'] <= min(w, h) + 1
+
+
 def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i)."""
     art = art or {}
-    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'roster', 'roster_gone') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'roster', 'roster_gone', 'ui') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')

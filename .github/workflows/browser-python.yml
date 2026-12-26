@@ -675,6 +675,51 @@ jobs:
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_clips
 
+  # The health bars and the score in their drawn frames (tests/test_game_free_frames_browser.py and its browser controls). A job of its own, as game-roster is.
+  game-frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the tests of the frames cannot run" python -m playwright install --with-deps chromium
+      - name: Frame tests
+        timeout-minutes: 8
+        run: python -m pytest -q -rs -s --junitxml=frames.xml tests/test_game_free_frames_browser.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('frames.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=game-frames::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser, frames)
+        if: always()
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_free_frames
+
   # What a game with Google's pictures still draws with code (tests/test_game_free_drawn_browser.py and its browser controls). A job of its own, as game-roster is.
   game-drawn:
     runs-on: ubuntu-latest

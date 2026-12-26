@@ -573,6 +573,9 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
         hero, stg = ar['hero'], ar['stages']
         if hero['declared'] and not hero['loaded'] or stg['declared'] and stg['loaded'] < stg['declared']:
             bad('art_not_loaded', 'a picture generated for this game (the hero or a stage background) did not load: the file is missing or is not an image')
+        frame = (page.evaluate('() => window.__studio.stats().hud') or {}).get('frame')
+        if frame and frame['loaded'] < frame['declared']:
+            bad('art_not_loaded', 'the drawn frame of the score or of a health bar did not load: the file is missing or is not an image')
         if hero['declared'] and hero['loaded'] and hero['draws'] == 0:
             bad('art_unused', 'a cartoon hero was generated from the customer\'s picture and the game never draws it visibly (on the canvas, at least 5% of its height): use Studio.art.sprite(c, g.hero(), x, feetY, height)')
         if stg['declared'] and stg['loaded'] == stg['declared'] and stg['draws'] == 0:
