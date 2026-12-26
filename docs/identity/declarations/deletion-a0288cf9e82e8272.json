@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "5196d1b54824d25b23f164d2fc63862bdf7ab4121a73d3981314f80c81bbd39c",
+ "reason": "the typography and hero control specs move from shard 4 to a step of their own on shard 2; a step of several specs runs them all and fails on any (before, bash stopped at the first failure); the three parts of section_library ask for its exact file, so the render check's two controls no longer run twice; every control still runs and no limit changes",
+ "pr": "e16-ci-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

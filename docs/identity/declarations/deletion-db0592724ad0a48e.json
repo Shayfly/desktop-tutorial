@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_workflow_concurrency.py",
+ "deleted_sha256": "266f895be799e88a48730c9b192534fefa4c7fecac666f04902864bb4c0ee673",
+ "reason": "the test asked that browser-tests waits for the changes job; tests/test_browser_job_decides_itself.py now holds the job's own rule",
+ "pr": "e16-ci-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
