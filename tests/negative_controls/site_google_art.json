@@ -2008,7 +2008,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/agents.py",
-     "old": "                item_art(doc, sheet)",
+     "old": "                item_art(doc, sheet, dishes_first=getattr(route, 'palette_category', None) in FOOD_CATEGORIES)    # dishes first: a food business only",
      "new": "                pass"
     }
    ],

@@ -610,8 +610,13 @@ def pricelist(c: dict, tone: str) -> str:
         desc = f'<p>{e(i["desc"])}</p>' if i.get('desc') else ''
         fig = item_figure([i.get('image')], 0)          # a dish with a picture (the owner's account): the picture first, the name and the price beside it
         return f'<li>{fig}<div class="item-head"><h4>{e(i["name"])}</h4>{price}</div>{desc}</li>'
-    groups = ''.join(f'<div class="price-group"><h3>{e(g["title"])}</h3><ul class="items">'
-                     f'{"".join(row(i) for i in g["items"])}</ul></div>' for g in p['groups'])
+    if c.get('menu_accordion') and len(p['groups']) >= 2:      # the owner's account (2026-12-25): each group folds, the first open; no script, every item stays in the page; one group is not folded
+        groups = ''.join(f'<details class="price-group price-group--fold"{" open" if n == 0 else ""}><summary><h3>{e(g["title"])}</h3></summary>'
+                         f'<ul class="items">{"".join(row(i) for i in g["items"])}</ul></details>' for n, g in enumerate(p['groups']))
+    else:       # one group on the owner's account: not folded, its dishes still cards from 900 px (the review of #999: one full-width row per dish)
+        cls = 'price-group price-group--cards' if c.get('menu_accordion') else 'price-group'
+        groups = ''.join(f'<div class="{cls}"><h3>{e(g["title"])}</h3><ul class="items">'
+                         f'{"".join(row(i) for i in g["items"])}</ul></div>' for g in p['groups'])
     return _section('pricelist', tone, f'{_head(p, "pricelist")}<div class="price-groups">{groups}</div>')
 
 
@@ -898,7 +903,7 @@ def layout_for(c: dict) -> dict:
     bad = {k: v for k, v in given.items() if k not in LAYOUTS or v not in LAYOUTS[k]}
     if bad:
         raise ValueError(f'unknown layout {bad!r}; the library has {LAYOUTS!r}')
-    seed = hashlib.sha256(str(c['name']).encode('utf-8')).digest()
+    seed = hashlib.sha256(str(c.get('layout_seed') or c['name']).encode('utf-8')).digest()     # layout_seed: the name as typed, quotes and all
     out = {k: given.get(k) or opts[seed[i] % len(opts)] for i, (k, opts) in enumerate(LAYOUTS.items())}
     if c['direction'] == 'elegant':
         out['hero'] = 'split'       # elegant's hero is its centred block; a banner would undo the direction

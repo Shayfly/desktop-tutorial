@@ -39,6 +39,29 @@ _NAME = re.compile(r"(?:^|\n|\s)(?:שם העסק|שם המקום|business name)\
                    r"(?=\s*(?:[–—,.\n]|כתובת|טלפון|$)|\s+(?:" + _NEXT_LABEL + r")\s*:)", re.I)
 
 
+# A pair of quotation marks that wraps the WHOLE declared name ("שם העסק: \"מלח ורשת\"") is how the customer marked the name, not part of
+# it (2026-12-25, the orchestrator's review of the restaurant screenshots: the page showed the quotes). Inner quotes stay: מסעדת "הדג".
+_WRAP_QUOTES = (('"', '"'), ("'", "'"), ('״', '״'), ('“', '”'), ('„', '“'), ('«', '»'), ('‘', '’'))
+
+
+def unwrap_name(name: str) -> str:
+    """The name without one pair of quotes around all of it; unchanged when the quotes do not wrap the whole name or the same quote is inside."""
+    s = (name or '').strip()
+    for open_, close in _WRAP_QUOTES:
+        if len(s) > 2 and s.startswith(open_) and s.endswith(close):
+            inner = s[len(open_):-len(close)]
+            if open_ not in inner and close not in inner and inner.strip():
+                return inner.strip()
+    return s
+
+
+def declared_name(source_ref: str) -> str | None:
+    """The declared name exactly as main read it, quotes and all, from a name fact's raw span (Fact.source_ref): the seed of the page's layout, so
+    that unwrapping the quotes (unwrap_name) does not reshuffle the layout of a customer's existing site on a rebuild (the review of #999, N3)."""
+    m = _NAME.search(source_ref or '')
+    return m.group(1).strip() if m else None
+
+
 # ---- normalisation (Michael 2026-11-10: pure functions, a reason on failure, Hebrew/Arabic edge cases) ----
 _INVISIBLE = re.compile('[\u00A0\u2007\u202F\u200B-\u200F\u202A-\u202E\u2066-\u2069\u061C\u0640\uFEFF]')
 _DASHES = re.compile('[\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]')
@@ -828,7 +851,7 @@ def build_canon(request_text: str, *, source: str = 'brief') -> Canon:
         for value in sorted(encode(parse(span))):
             add('hours_day', value, span)
     for m in _NAME.finditer(text):
-        add('name', m.group(1).strip(), m.group(0))
+        add('name', unwrap_name(m.group(1)), m.group(0))
     # Reviews the customer GAVE: a quote followed by a dash and a name ("הקפה הכי טוב בחיפה" – דנה). The value is
     # "<normalised text>|<normalised author>"; a page review matches only when BOTH are identical after normalisation.
     for m in _QUOTE.finditer(text):

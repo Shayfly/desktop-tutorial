@@ -85,6 +85,9 @@ MAX_ACTIONS = 40                # actions clicked per viewport (all pages)
 MAX_ENUM = 80                   # elements looked at per page state
 MAX_PAGES = 4                   # `/` and the pages it links to, same origin
 WALL_SECONDS = 90               # per viewport
+CTL_SETTLE_MS = 1000           # an opened menu's slide-in is waited for this long at most before it is measured (MENU_INSIDE)
+MENU_INSIDE = 0.5              # an opened menu with less of its area on the screen is not open for the visitor
+MENU_EDGE_PX = 2               # a side drawer of a right-to-left page opens from the right edge: its right side within this of the window's
 SETTLE_MS = 450                 # what a click may take to show its effect; also the length of the watch before the click
 SLOW_MS = 1500                  # a handler slower than this reads as dead
 SETTLE_MAX_MS = 4000            # a page's first load: to stop changing and to show its first action
@@ -100,7 +103,7 @@ CLICK_TIMEOUT_MS = 2500
 LIMITS = {'max_actions': MAX_ACTIONS, 'max_enum': MAX_ENUM, 'max_pages': MAX_PAGES, 'wall_s': WALL_SECONDS,
           'settle_ms': SETTLE_MS, 'slow_ms': SLOW_MS, 'settle_max_ms': SETTLE_MAX_MS, 'settle_fresh_ms': SETTLE_FRESH_MS,
           'quiet_ms': QUIET_MS, 'learn_ms': LEARN_MS, 'click_ms': CLICK_TIMEOUT_MS, 'max_text': MAX_TEXT,
-          'max_not_run': MAX_NOT_RUN, 'max_output': MAX_OUTPUT}
+          'max_not_run': MAX_NOT_RUN, 'max_output': MAX_OUTPUT, 'ctl_settle_ms': CTL_SETTLE_MS}
 _LOG = logging.getLogger(__name__)
 
 
@@ -251,7 +254,20 @@ ELSTATE = """(n) => { const el = document.querySelector('[data-omni-flow="' + n 
   let shown = null;
   if (ctl) { const s = getComputedStyle(ctl); const r = ctl.getBoundingClientRect();
     shown = s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0 && !ctl.hidden; }
-  return {expanded: el.getAttribute('aria-expanded'), ctl_exists: cid ? !!ctl : null, ctl_shown: shown}; }"""
+  let box = null;      // where the opened menu is (2026-12-25): a drawer that is "shown" but off the screen, or on the wrong side of a right-to-left page
+  if (ctl && shown) { const vw = innerWidth, vh = innerHeight, r = ctl.getBoundingClientRect();
+    const iw = Math.max(0, Math.min(r.right, vw) - Math.max(r.left, 0)), ih = Math.max(0, Math.min(r.bottom, vh) - Math.max(r.top, 0));
+    box = {left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), height: Math.round(r.height), vw: vw, vh: vh,
+           inside: (r.width * r.height) ? (iw * ih) / (r.width * r.height) : 0, rtl: getComputedStyle(ctl).direction === 'rtl'}; }
+  return {expanded: el.getAttribute('aria-expanded'), ctl_exists: cid ? !!ctl : null, ctl_shown: shown, box: box}; }"""
+# a menu that slides in is measured where it stops: true once no animation of it, of what it holds or of what holds it (a drawer moved by its
+# wrapper) is running. Polled by Playwright's wait_for_function with ITS timeout (LIM["ctl_settle_ms"]): a page that replaces setTimeout or runs
+# an endless animation cannot hold the probe (review of 2026-12-25).
+CTL_SETTLE = """(n) => { const el = document.querySelector('[data-omni-flow="' + n + '"]'); if (!el) return true;
+  const cid = el.getAttribute('aria-controls'); const ctl = cid ? document.getElementById(cid) : null;
+  if (!ctl || !document.getAnimations) return true;
+  return !document.getAnimations().some(a => a.playState === 'running' && a.effect && a.effect.target
+    && (a.effect.target.contains(ctl) || ctl.contains(a.effect.target))); }"""
 SCROLL_TO = """(n) => { const el = document.querySelector('[data-omni-flow="' + n + '"]');
   if (el) el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); return [scrollX, scrollY]; }"""
 SCROLL_AT = """() => [scrollX, scrollY]"""
@@ -411,12 +427,17 @@ if out["started"]:
                 rec["opens"] = st["opens"]
                 if st["opens"]: rec["effects"].append("open")
                 try:
+                    page.wait_for_function(CTL_SETTLE, arg=d["n"], timeout=LIM["ctl_settle_ms"])
+                except Exception as exc:        # said, never silent: the menu is then measured where it is now (a timeout: still moving)
+                    rec["ctl_settle_error"] = type(exc).__name__
+                try:
                     after = page.evaluate(ELSTATE, d["n"])
                 except Exception:
                     after = None
                 if before and after and (before["expanded"] != after["expanded"] or before["ctl_shown"] != after["ctl_shown"]):
                     rec["effects"].append("toggle")
                 if after: rec["ctl_exists"] = after["ctl_exists"]
+                if after: rec["menu_box"], rec["expanded_after"] = after.get("box"), after.get("expanded")
             else:
                 try: page.wait_for_load_state("load", timeout=3000)
                 except Exception: pass
@@ -760,6 +781,29 @@ def judge_action(r: dict, facts: Facts, viewport: str) -> dict:
     return out
 
 
+MENU_NAME = re.compile(r'(?:menu|nav|burger|hamburger|תפריט|ניווט)', re.I)     # the probe's MENU_WORDS: a button that names a menu
+
+
+def menu_off_screen(r: dict, *, mobile: bool = True) -> str | None:
+    """Why an opened menu is not open for the visitor (2026-12-25, the restaurant audit): it is "shown" (display, size) but less than
+    MENU_INSIDE of it is on the screen, or, on a phone's width (`mobile`), it is a side drawer of a right-to-left page that is not at the window's
+    right edge. Only a button that names a menu (its words, label, id or the id it controls: MENU_NAME) is judged: a disclosure ("show more",
+    an FAQ answer) opens where it opens, often below the screen (review of 2026-12-25). None: it is where it should be, it is no menu, or it was
+    not measured (a menu that closed, or a page that gave no box)."""
+    box = r.get('menu_box')
+    if not isinstance(box, dict) or r.get('expanded_after') != 'true':
+        return None
+    if not MENU_NAME.search(' '.join(str(r.get(k) or '') for k in ('text', 'label', 'id', 'controls'))):
+        return None
+    inside = box.get('inside') or 0
+    if inside < MENU_INSIDE:
+        return f'the menu opened, but only {round(inside * 100)}% of it is on the screen'
+    side = box.get('height', 0) >= 0.6 * box.get('vh', 0) and box.get('width', 0) < 0.9 * box.get('vw', 0)
+    if mobile and box.get('rtl') and side and abs(box.get('vw', 0) - box.get('right', 0)) > MENU_EDGE_PX:
+        return 'the menu opened as a side drawer away from the right edge of a right-to-left page'
+    return None
+
+
 def _judge_action(r: dict, facts: Facts, viewport: str) -> dict:
     tag, href = r.get('tag'), (r.get('href') or '').strip()
     label = _label(r)
@@ -825,6 +869,9 @@ def _judge_action(r: dict, facts: Facts, viewport: str) -> dict:
         if covered or not _did_something(r):
             return dead('FLOW_MENU_DEAD', 'the menu button was pressed and no menu opened or closed' +
                         (f' ({covered})' if covered else '') + note)
+        off = menu_off_screen(r, mobile=viewport in VIEWPORTS and bool(VIEWPORTS[viewport][2]))      # an unknown width: no side rule
+        if off:
+            return fail('FLOW_MENU_DEAD', off, toks + [r.get('controls') or ''])
         return {'status': 'pass'}
     if covered or not _did_something(r):
         return dead('FLOW_DEAD_BUTTON', 'the button was pressed and nothing changed' + (f' ({covered})' if covered else '') + note)

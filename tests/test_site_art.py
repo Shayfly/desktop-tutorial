@@ -250,7 +250,7 @@ def test_a_site_that_already_has_a_main_picture_gets_no_second_hero():
     eng = engine(generated_images=[have])
     install(eng, lambda: make_provider(t))
     assert [i['role'] for i in eng.core.site_art['images']] == ['symbol', 'share'] and len(t.bodies) == 2
-    assert eng.core.generated_images == [have]
+    assert [i for i in eng.core.generated_images if i.purpose != SA.HEADER_SYMBOL_PURPOSE] == [have]      # no second hero (the header logo is another kind)
 
 
 def test_the_customers_no_pictures_is_respected():
@@ -795,10 +795,12 @@ def test_story_an_empty_story_section_gets_a_google_picture_placed_in_the_story_
     story = [i for i in eng.core.generated_images if i.requirement_id == SA.STORY_REQUIREMENT]
     assert len(story) == 1 and story[0].purpose == a4.STORY_PURPOSE and story[0].marker in out
     slots = a4.plan((), eng.core.generated_images)
-    assert {s['marker']: s['place'] for s in slots} == {eng.core.generated_images[0].marker: 'hero', story[0].marker: 'story'}
+    hero = [i for i in eng.core.generated_images if i.requirement_id == SA.HERO_REQUIREMENT]
+    logo = [i for i in eng.core.generated_images if i.requirement_id == 'site-art-header-logo']
+    assert {s['marker']: s['place'] for s in slots} == {hero[0].marker: 'hero', story[0].marker: 'story', logo[0].marker: 'icon'}
     assert t.bodies[-1]['generationConfig']['imageConfig']['aspectRatio'] == '4:3'
     placed, problems = Fx._images(slots, eng.core.generated_images)
-    assert not problems and set(placed) == {'hero', 'story'}               # the section library renders both slots
+    assert not problems and set(placed) == {'hero', 'story', 'icon'}       # the section library renders every slot: the header logo too (2026-12-25)
 
 
 def test_story_the_section_library_shows_the_story_picture_beside_the_about_text():
