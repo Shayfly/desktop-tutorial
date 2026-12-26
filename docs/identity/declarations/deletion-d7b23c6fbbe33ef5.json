@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/section_library_render.json",
+ "deleted_sha256": "a6c2232ba2871f46bf3af1a9ed22b0fea3890ca9ec2a51c3895c0d7e69be8e9e",
+ "reason": "the file has a new name, render_check.json, with the same two controls: under the old name a step that runs section_library ran them a second time",
+ "pr": "e16-ci-queue",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
