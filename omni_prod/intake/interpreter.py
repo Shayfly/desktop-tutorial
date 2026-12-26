@@ -120,6 +120,18 @@ _PUBLIC_WORDS = _terms('לקוחות', 'לקוח', 'הציבור', 'ציבור',
 _STAFF_WORDS = _terms('צוות', 'עובדים', 'עובדי', 'אנשי הצוות', 'מלצרים', 'מדריכים', 'staff', 'employees', 'my team',
                       'team members')
 
+# "do not keep personal details" as people write it (2026-12-26): only "לא לשמור פרטים אישיים" was read, in Hebrew; "אל תשמרו", "I don't want
+# to store personal details" and every Arabic wording changed nothing. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
+_KEEP_NONE = (
+    r'(?:(?:אל|לא|שלא)\s+(?:תשמרו|תשמור|תשמרי|נשמור|יישמרו|ישמרו|נשמרים|שומרים)'
+    r'|(?:לא|אינני|איננו)\s+(?:רוצה|רוצים|צריך|צריכה|צריכים|מעוניין|מעוניינת|מעוניינים)\s+(?:לשמור|שתשמרו|שתשמור|שנשמור|שיישמרו|שישמרו)'
+    r'|(?:תבטלו|תבטל|לבטל|תפסיקו|להפסיק)\s+(?:את\s+)?(?:לשמור|שמירת|השמירה\s+של))'
+    r'\s+(?:את\s+)?ה?(?:פרטים|נתונים|מידע)\s+ה?(?:אישיים|אישי|מזהים)\b(?!\s+(?:אחרים|נוספים|בלי|ללא|אלא|בגלוי))(?![^.!\n]*\?)'
+    r"|\b(?:do\s*n['o]?t|never|not|stop)\s+(?:want\s+(?:you\s+)?to\s+|need\s+to\s+)?(?:keep|store|sav|collect)(?:e|ing)?\s+(?:any\s+|the\s+)?"
+    r"(?:(?:customers?|visitors?|users?|people)'?s?'?\s+)?personal\s+(?:details|data|information)\b(?!\s+(?:without|unless|in the open|publicly))(?![^.!\n]*\?)"
+    r'|(?:لا|عدم|بدون|بلا|من دون)\s+(?:(?:تحفظوا|تحفظ|نحفظ|تخزنوا|تخزن|حفظ|تخزين)\s+)?(?:أي\s+)?(?:ال)?(?:بيانات|معلومات|تفاصيل)\s+(?:ال)?شخصية\b'
+    r'(?!\s+(?:أخرى|بدون|بلا|إلا))(?![^.!\n]*؟)')
+
 RULES: tuple[tuple[str, str, str, str], ...] = (
     (r'(בלי|ללא|לא צריך|אין צורך ב|לא צריכים|לא חייב)\s*-?\s*(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)', 'login', 'none', HIGH),
     (r'\b(no|without|don\'?t need( a)?)\s+(login|sign ?in|accounts?|passwords?|users)\b', 'login', 'none', HIGH),
@@ -127,6 +139,7 @@ RULES: tuple[tuple[str, str, str, str], ...] = (
     (r'((עם|צריך|דרוש)\s+(התחברות|סיסמה|לוגין)|users? (must|should|need to) (login|sign in)|requires? (login|sign in))', 'login', 'simple', HIGH),
     (_LOGIN_WORDS, 'login', 'simple', MEDIUM),
     (r'(בלי|ללא|לא לשמור)\s+(פרטים אישיים|פרטים מזהים)|no personal (data|details)', 'personal_data', 'no', HIGH),
+    (_KEEP_NONE, 'personal_data', 'no', HIGH),
     (_COLLECT, 'personal_data', 'yes', MEDIUM),
     # "רק אני יכול לשנות מחירים" (the owner, 2026-11-17) is who EDITS the site, not who reads it: an editing verb after
     # "only I" is not an audience (it was read as "internal team", and the conversation then asked "which is right?")

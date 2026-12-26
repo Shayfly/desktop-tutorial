@@ -172,18 +172,18 @@ WORDS: dict[str, Entry] = {
          'If that is not what you wanted, write to me here that sign-in is needed')),
     'personal data without sign-in, not chosen by the customer': Entry(
         ('פרטים אישיים יהיו גלויים לכל מי שיש לו את הקישור', 'אנחנו בחרנו בזה, לא אתם',
-         'אם זה לא מתאים לכם, כתבו לי כאן שאתם צריכים התחברות'),
+         'אם זה לא מתאים לכם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'),
         ('ستكون البيانات الشخصية ظاهرة لكل من لديه الرابط', 'نحن اخترنا ذلك، وليس أنتم',
-         'إذا لم يكن هذا مناسبا لكم فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
+         'إذا لم يكن هذا مناسبا لكم فاكتبوا لي هنا: لا تحفظوا البيانات الشخصية. تسجيل الدخول غير متاح بعد'),
         ('Personal details will be visible to anyone who has the link', 'we chose this, not you',
-         'If this does not suit you, write to me here that sign-in is needed'), shown=True),
-    'personal data kept and not shown': Entry(                      # the same default as intake.lead.ACCESS_DEFAULT_HE
-        ('הפרטים שהמבקרים ימלאו יישמרו, והאתר לא יציג אותם', 'זו ברירת מחדל שאנחנו קבענו, לא אתם',
-         'אם אתם צריכים לראות את הרשימה באתר, כתבו לי כאן שאתם צריכים התחברות'),
-        ('ستحفظ البيانات التي يملؤها الزوار ولن يعرضها الموقع', 'هذا إعداد افتراضي حددناه نحن، وليس أنتم',
-         'إذا كنتم تريدون رؤية القائمة في الموقع فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
-        ('What visitors fill in will be kept, and the site will not show it', 'this is a default we set, not you',
-         'If you need to see the list on the site, write to me here that sign-in is needed'), shown=True),
+         'If this does not suit you, write to me here: do not keep personal details. Sign-in is not available yet'), shown=True),
+    'personal data kept and not shown': Entry(                      # "the plan is": the rule is an instruction to the builder, no check holds the site to it
+        ('הפרטים שהמבקרים ימלאו יישמרו, והתוכנית היא לא להציג אותם באתר', 'זו ברירת מחדל שאנחנו קבענו, לא אתם',
+         'אם אתם מעדיפים שלא יישמרו, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות לצפייה ברשימה עדיין לא זמינה'),
+        ('ستحفظ البيانات التي يملؤها الزوار، والخطة هي عدم عرضها في الموقع', 'هذا إعداد افتراضي حددناه نحن، وليس أنتم',
+         'إذا كنتم تفضلون عدم حفظها فاكتبوا لي هنا: لا تحفظوا البيانات الشخصية. تسجيل الدخول لرؤية القائمة غير متاح بعد'),
+        ('What visitors fill in will be kept, and the plan is not to show it on the site', 'this is a default we set, not you',
+         'If you prefer that it is not kept, write to me here: do not keep personal details. Signing in to see the list is not available yet'), shown=True),
     'registries': Entry(
         ('לא הצלחנו כרגע לבדוק מה אפשר לבנות', 'אנחנו לא מניחים שאפשר כשלא בדקנו', _OURS['he']),
         ('لم ننجح حاليا في فحص ما يمكن بناؤه', 'نحن لا نفترض أن ذلك ممكن عندما لا نفحص', _OURS['ar']),

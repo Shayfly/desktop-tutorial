@@ -3,7 +3,9 @@
  "sha256": [
   "tests/test_who_chose_open_access.py",
   "omni_prod/planning/feasibility.py",
-  "omni_prod/planning/feasibility_words.py"
+  "omni_prod/planning/feasibility_words.py",
+  "omni_prod/intake/interpreter.py",
+  "omni_prod/conversation/supervisor.py"
  ],
  "controls": [
   {
@@ -76,6 +78,110 @@
     "test_the_sentence_says_who_chose_in_every_language",
     "test_only_what_the_platform_chose_is_said_outside_the_list",
     "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  },
+  {
+   "id": "WC5",
+   "what": "the other wordings of \"do not keep personal details\" are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "    (_KEEP_NONE, 'personal_data', 'no', HIGH),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_words_of_the_advice_change_it_in_every_language",
+    "test_other_wordings_ask_the_same_check"
+   ]
+  },
+  {
+   "id": "WC6",
+   "what": "the change said again after the check is dropped in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    got.update(again)\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_change_said_again_after_the_check_is_taken"
+   ]
+  },
+  {
+   "id": "WC7",
+   "what": "it is taken although the check was not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if not any((c.get('field'), c.get('current'), c.get('proposed')) == ('personal_data', 'yes', 'no') for c in checked):\n            return {}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_nothing_else_after_the_check_changes_it"
+   ]
+  },
+  {
+   "id": "WC8",
+   "what": "an answered change is asked once more",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    proposal = None        # answered: not said back once more\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_change_said_again_after_the_check_is_taken"
+   ]
+  },
+  {
+   "id": "WC9",
+   "what": "the advice sends the customer to a sign-in that blocks the build",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'",
+     "new": "כתבו לי כאן שאתם צריכים התחברות'"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_words_of_the_advice_change_it_in_every_language",
+    "test_no_advice_sends_the_customer_to_a_sign_in_that_blocks_the_build"
+   ]
+  },
+  {
+   "id": "WC10",
+   "what": "a condition or a remainder is read as the whole request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "(?!\\s+(?:אחרים|נוספים|בלי|ללא|אלא|בגלוי))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_question_a_condition_and_a_remainder_are_not_a_request"
    ]
   }
  ]

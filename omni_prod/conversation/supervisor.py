@@ -2267,6 +2267,10 @@ class ConversationSupervisor:
                             got[q.id] = value
                 engaged = bool(got)
                 got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
+                again = self._said_again(project_id, ids, message)
+                if again:
+                    got.update(again)
+                    proposal = None        # answered: not said back once more
                 held = self._hold_content_only_yes(got, awaited, message, shown_lines)
                 if 'content_only' in got and 'content_only' in self._only_mentioned(project_id):
                     # "לא, תוסיף מפה" after the short line: its yes / no was not on the screen, so the value is said back, never set
@@ -4569,6 +4573,21 @@ class ConversationSupervisor:
             if qid in proposals:
                 return direct, (qid, proposals[qid])
         return direct, None
+
+    def _said_again(self, project_id, ids, message) -> dict:
+        """{'personal_data': 'no'} when the last reply checked exactly this change ("you said yes, now it sounds like no: yes or no?") and the
+        customer says it again in words ("נכון, לא לשמור"). Free text is not an answer to a sensitive question, so it was dropped, and because
+        the field already held "yes" nothing asked again: the details stayed kept. Only towards keeping less; "yes" still needs a plain yes."""
+        from ..intake import conversation_agent as agent
+        if ids != ['personal_data']:
+            return {}
+        last = next((m for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), None)
+        checked = [c for c in ((last or {}).get('interpretation') or {}).get('conflicts') or () if isinstance(c, dict)]
+        if not any((c.get('field'), c.get('current'), c.get('proposed')) == ('personal_data', 'yes', 'no') for c in checked):
+            return {}
+        read = [p.value for p in DeterministicInterpreter().interpret(message).proposals if p.field == 'personal_data']
+        clean = agent.typed_choice(d.BY_ID['personal_data'], message) == 'no' and 'no' in agent._deciding_values('personal_data', message)
+        return {'personal_data': 'no'} if '?' not in message and '؟' not in message and (read == ['no'] or (clean and not read)) else {}
 
     def _awaiting_ordered(self, project_id) -> list:
         """The question ids the last assistant turn asked, in the order it asked them (the numbered list's order)."""
