@@ -228,12 +228,20 @@ class BehaviorAcceptanceExecutor:
                               report.build_log)
         config = {'runner': _RUNNER_SOURCE, 'required_kinds': list(plan.required_kinds), 'scope': self.scope,
                   'acceptance': acceptance, 'personas': [dict(p) for p in plan.personas]}
+        organisations = None
+        from . import web_saas_tenant_isolation as tenants
+        if tenants.tenant_check_enabled():             # E07 stage 2: a second organisation attacks the first one's record
+            organisations = 'RUN' if tenants.organisations_required(self.scope) else 'NOT_REQUIRED'
+            if organisations == 'RUN':
+                config['runner'], script = tenants.ship(config['runner'], _SCRIPT)
         # The run gets a copy of the repository plus its configuration file;
         # the product's own repository is not changed.
         staged = dict(repository)
         staged['.omni/_behavior_run.json'] = json.dumps(config, ensure_ascii=False)
         try:
             staged, argv = staged_script(staged, 'behavior_acceptance', _SCRIPT)
+            if organisations == 'RUN':
+                staged, argv = staged_script(staged, 'behavior_acceptance', script)    # the same file, with the attack
             result = run(staged, argv, 'behavior-acceptance')
         except Exception as exc:
             reraise_control(exc)                       # T4: cancel / ledger / budget stop the build
@@ -269,8 +277,15 @@ class BehaviorAcceptanceExecutor:
             self.last_report = {'status': 'FAIL', 'summary': 'PASS with a failed or malformed check'}
             return unverified(BEHAVIOR_FAILURE_ID, 'the acceptance run reported PASS but not every check passed',
                               report.build_log)
+        if organisations == 'RUN' and not any(isinstance(c, dict) and c.get('kind') == tenants.TENANT_KIND for c in checks):
+            if parsed.get('status') == 'PASS':         # a missing result is never a pass
+                self.last_report = {'status': 'NOT_RUN', 'summary': 'the two-organisation check left no result'}
+                return unverified(BEHAVIOR_FAILURE_ID, 'the approved product separates organisations and the two-organisation '
+                                  'check left no result', report.build_log)
         self.last_report = {k: parsed.get(k) for k in ('status', 'summary', 'checks', 'missing_acceptance_ids',
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
+        if organisations:
+            self.last_report['organisations'] = organisations
         self.history.append({'status': parsed.get('status'), 'summary': parsed.get('summary')})
         if parsed.get('status') == 'PASS':
             return report
