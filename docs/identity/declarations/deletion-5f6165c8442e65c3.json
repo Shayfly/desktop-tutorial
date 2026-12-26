@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_announcement.py",
+ "deleted_sha256": "fc75dc7aa522b0f0632e4835b1c5d9e87a24b755c8ecb641b6e0019ba927ef9d",
+ "reason": "message_for takes one more argument and says one more sentence; the sentence about a saved step stays for every other build",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "c4bec5854ffab7c0a0c7849af65e6f0ee65f2f4524f3814648249ff2a2560a40",
+ "reason": "the evidence of a build that ended in an error also says that the game is written anew; what it carried before is kept",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: waits for the owner"
+}

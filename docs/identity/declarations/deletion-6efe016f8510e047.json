@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_core.py",
+ "deleted_sha256": "ee9b361459e780620d3acce584de369c6bef57b0f7350fcb61dd7f11d5392b91",
+ "reason": "telling the generator that a build failed moves to one method, so a build that failed without an error is told too; an error in it still never hides the build's own",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: waits for the owner"
+}

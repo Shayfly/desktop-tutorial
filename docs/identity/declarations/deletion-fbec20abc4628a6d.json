@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "58df998c7ec21bafb84dd8298f02dba10fcdeed950cfa810fb63fdbfc0f42a09",
+ "reason": "the calls to kept_answer change their form and the two rows of a failed picture also say whether the fault was outside the game",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: waits for the owner"
+}

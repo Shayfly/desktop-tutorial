@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "467855ff3fe81270e6b95753deeece8979691512b8c903828f69ca0bc55d56fd",
+ "reason": "the failure text gets one more sentence (the next try writes the game anew): three lines are rewritten with it, no text is removed",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "not signed: waits for the owner"
+}
