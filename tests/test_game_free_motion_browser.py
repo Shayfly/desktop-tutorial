@@ -68,7 +68,21 @@ _SAMPLE = """(colors) => new Promise(res => { const cv = document.getElementById
     if (++n >= 30) { clearInterval(t); res(seen); } }, 55); })"""
 
 
-def run(html, files, colors, seconds_before=0, js=None):
+STEPS_A_SECOND = 60          # the kit's own step (studio.js, STEP)
+# The same 30 looks by the GAME's clock: the kit is frozen, starts a fresh play and is stepped three steps (0.05 s) a look, each step drawn. In wall-clock time a loaded machine drew the one second of a strike
+# before the fifth look, or had not reached the end of a motion yet (2026-12-26: 5 of 12 runs red at load 8); here the number of looks at a motion does not depend on the machine.
+_LOOKS = """([colors, before]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), seen = {}; let error = null;
+  S.freeze(true);
+  try { S.start(); if (before) S.run(before, [], 1);
+    for (let n = 0; n < 30; n++) { S.run(3, [], 1); const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data, c = {};
+      for (let i = 0; i < d.length; i += 4) for (let k = 0; k < colors.length; k++) { const q = colors[k]; if (Math.abs(d[i] - q[0]) < 30 && Math.abs(d[i + 1] - q[1]) < 30 && Math.abs(d[i + 2] - q[2]) < 30 && d[i + 3] > 20) c[k] = (c[k] || 0) + 1; }
+      Object.keys(c).forEach(k => { if (c[k] > 300) seen[k] = (seen[k] || 0) + 1; }); }
+  } catch (e) { error = String(e && e.message || e); }
+  return [seen, error]; }"""
+
+
+def run(html, files, colors, seconds_before=0, js=None, real_clock=False):
+    """real_clock: only for a live video, which plays in real time and which a frozen game does not draw."""
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
         (Path(d) / 'index.html').write_text(html, encoding='utf-8')
@@ -87,6 +101,9 @@ def run(html, files, colors, seconds_before=0, js=None):
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             pg.wait_for_timeout(500)
             pg.click('#screen-btn')
+            if not js and not real_clock:
+                seen, error = pg.evaluate(_LOOKS, [[list(c) for c in colors], round(seconds_before * STEPS_A_SECOND)])
+                return {int(k): v for k, v in seen.items()}, pg.evaluate('() => window.__studio.stats().art.sprites.roles.hero'), errors + ([error] if error else [])
             if seconds_before:
                 pg.wait_for_timeout(int(seconds_before * 1000))
             seen = pg.evaluate(js or _SAMPLE, [list(c) for c in colors])
@@ -168,6 +185,7 @@ def box(html, files):
             pg.wait_for_timeout(500)
             pg.click('#screen-btn')
             pg.wait_for_timeout(300)
+            pg.evaluate('() => { const S = window.__studio; S.freeze(true); S.start(); S.run(30, [], 1); }')          # the same step of the game in every picture
             return pg.evaluate(_BOX)
         finally:
             browser.close()
@@ -208,6 +226,22 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
         self.assertEqual(errors, [])
         self.assertGreaterEqual(seen.get(0, 0) + seen.get(1, 0), 5, seen)
 
+    def test_a_slow_machine_sees_the_strike_as_often_as_a_fast_one(self):
+        """Once he walks on, a strike is shown for 0.35 s of the game (studio.js, MOVING_HOLD_S): 21 steps, 7 looks, all on its first frame. By the wall clock that was about 6 looks on a fast machine and 4 on a
+        loaded one. Every frame of the second page takes 0.12 s, as on a loaded machine."""
+        fast = page(pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'punch')"), art=P_ART)
+        slow = fast.replace('<head>', "<head><script>(f => { window.requestAnimationFrame = cb => f(t => { const until = performance.now() + 120; while (performance.now() < until) {} cb(t); }); })(window.requestAnimationFrame.bind(window));</script>", 1)
+        self.assertNotEqual(fast, slow)
+        for each in (fast, slow):
+            seen, _, errors = run(each, P_FILES, PUNCH)
+            self.assertEqual((seen, errors), ({0: 7}, []))
+
+    def test_a_punch_named_once_by_a_character_who_stands_is_played_to_its_end(self):
+        """One second, 2 frames at 2 a second: 10 looks at each, then he stands."""
+        seen, _, errors = run(page(pressed("g.state.n ? (g.state.n++, 'idle') : (g.state.n = 1, 'punch')"), art=P_ART), P_FILES, [IDLE] + PUNCH)
+        self.assertEqual(errors, [])
+        self.assertEqual((seen.get(1), seen.get(2)), (10, 10), seen)
+
     def test_run_with_no_run_video_walks_and_a_move_with_no_video_is_not_an_error(self):
         seen, _, errors = run(page(pressed("'run'"), art=P_ART), P_FILES, WALK)
         self.assertEqual(errors, [])
@@ -232,7 +266,7 @@ class ALiveBackgroundThatCannotPlayLeavesThePicture(unittest.TestCase):
         files = {SPRITE: still(IDLE, (8, 8)), 'assets/148ai-stage-0.png': still((0, 128, 255), (320, 180)), 'assets/148ai-live-0.mp4': b'not a video at all'}
         html = page("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, init: function (g) {}, update: function (g, dt, i) {}, "
                     "draw: function (g, c) { var im = g.stage(0); if (im) c.drawImage(im, 0, 0, im.naturalWidth, im.naturalHeight, 0, 0, g.W, g.H); } });", art)
-        seen, _, errors = run(html, files, [(0, 128, 255)])
+        seen, _, errors = run(html, files, [(0, 128, 255)], real_clock=True)
         self.assertGreater(seen.get(0, 0), 10, seen)
         self.assertEqual(errors, [])
 
@@ -251,7 +285,7 @@ class ALiveBackgroundThatPlaysIsDrawnInPlaceOfThePicture(unittest.TestCase):
 
     def test_the_playing_video_replaces_the_picture_on_the_canvas_and_the_ground_line_is_the_pictures(self):
         files = {SPRITE: still(IDLE, (8, 8)), 'assets/148ai-stage-0.png': still((0, 128, 255), (320, 180)), 'assets/148ai-live-0.mp4': _loop_mp4()}
-        seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0)
+        seen, _, errors = run(page(self.CODE, self.ART), files, [(0, 128, 255), (255, 0, 0)], seconds_before=1.0, real_clock=True)
         self.assertGreater(seen.get(1, 0), 10, seen)           # the red video is on the canvas
         self.assertEqual(errors, [])
 
@@ -283,6 +317,7 @@ class AMovingLiveBackgroundDoesNotMakeTheProbeSeeAGameThatChangesByItself(unitte
 
 
 _EXTENT = """(colors) => new Promise(res => { const cv = document.getElementById('game'), x = cv.getContext('2d'); setTimeout(() => {
+  const S = window.__studio; S.freeze(true); S.start(); S.run(60, [], 1);          // one second of the game: the motion is at its last frame on any machine
   const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data, q = colors[0]; let lo = w, hi = -1;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4; if (Math.abs(d[k] - q[0]) < 30 && Math.abs(d[k + 1] - q[1]) < 30 && Math.abs(d[k + 2] - q[2]) < 30 && d[k + 3] > 20) { if (i < lo) lo = i; if (i > hi) hi = i; } }
   res({ lo: lo, hi: hi, w: w }); }, 400); })"""

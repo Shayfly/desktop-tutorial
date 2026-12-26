@@ -1556,6 +1556,46 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "GV-GC1",
+   "what": "the looks are taken by the wall clock again: how often a strike is seen depends on the machine",
+   "mutations": [
+    {
+     "file": "tests/test_game_free_motion_browser.py",
+     "old": "            if not js and not real_clock:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_slow_machine_sees_the_strike_as_often_as_a_fast_one"
+   ],
+   "expect_failed": [
+    "test_a_slow_machine_sees_the_strike_as_often_as_a_fast_one"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GV-GC2",
+   "what": "a strike of a character who stands is cut like that of one who walks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)",
+     "new": "(g.time - tr.t0 < MOVING_HOLD_S)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_punch_named_once_by_a_character_who_stands_is_played_to_its_end"
+   ],
+   "expect_failed": [
+    "test_a_punch_named_once_by_a_character_who_stands_is_played_to_its_end"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
