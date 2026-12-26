@@ -78,12 +78,12 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": "-e OMNI_INTAKE_VIA_WORKER=1 ",
-          "new": ""
+          "old": "SMOKE_ROUTE=(-e OMNI_INTAKE_VIA_WORKER=1)",
+          "new": "SMOKE_ROUTE=()"
         }
       ],
       "targets": ["tests/test_nightly_selftest_base_url.py"],
-      "expect_failed": ["test_the_smoke_container_has_a_model_route"]
+      "expect_failed": ["test_the_pressed_smoke_container_alone_has_a_model_route"]
     },
     {
       "id": "B7",

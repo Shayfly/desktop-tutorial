@@ -1,7 +1,8 @@
 """Free smoke checks before the nightly builds (the owner, 2026-11-30, in the morning clarification).
 
 Each night, before any build: is the platform up for the owner? Six checks, each ONE line: a mark and a plain-Hebrew reason.
-They spend no model money except one cheap conversation turn, and they reuse the post-deploy pieces (the local API, the
+In a pressed (paid) run they spend no model money except one cheap conversation turn; in the free run that turn is
+"not checked" and nothing is spent (omni_prod.nightly_free). They reuse the post-deploy pieces (the local API, the
 RQ worker registration, the preview launch, the money ledger reads) instead of a second set of probes (law 9).
 
 A check returns (ok, reason): True = passed, False = failed, None = could not be judged tonight (nothing to check yet), which
@@ -32,6 +33,7 @@ class Probe:
     launch_preview: Callable  # (project_id, version_id) -> (view or None, error text)
     sql: Callable            # (query) -> rows
     founder_guards: Callable  # () -> list of failure texts (empty = the guards hold)
+    free: bool = False        # the free run: no check that needs a model (omni_prod.nightly_free)
 
 
 def _projects(p: Probe) -> list[dict]:
@@ -65,6 +67,8 @@ def _model_failure_text(text: str) -> str | None:
 
 
 def check_conversation(p: Probe):
+    if p.free:
+        return None, 'לא נבדק בריצה החינמית: תשובה בשיחה דורשת קריאה למודל בתשלום.'
     project = p.smoke_project()
     status, view = p.api('POST', f'/api/v28/projects/{project}/conversation?lang=he',
                          {'message': CONVERSATION_PROMPT}, p.token)

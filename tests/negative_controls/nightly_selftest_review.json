@@ -249,8 +249,8 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": "[A-Za-z]+Error|.*No module named)' > \"$STATE/$i.out\"",
-          "new": "[A-Za-z]+Error)' > \"$STATE/$i.out\""
+          "old": "[A-Za-z]+Error|.*No module named)' --line-buffered > \"$STATE/$i.out\"",
+          "new": "[A-Za-z]+Error)' --line-buffered > \"$STATE/$i.out\""
         }
       ],
       "targets": [
@@ -335,7 +335,7 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": "            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE ",
+          "old": "            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_SMOKE ",
           "new": "            | grep -E '^(::|NIGHTLY_SMOKE "
         }
       ],
@@ -352,7 +352,7 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": "              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD ",
+          "old": "              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_BUILD ",
           "new": "              | grep -E '^(::|NIGHTLY_BUILD "
         }
       ],
@@ -524,8 +524,8 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": " -e OMNI_NIGHTLY_SELFTEST=1 \\\n",
-          "new": " \\\n"
+          "old": " -e OMNI_NIGHTLY_SELFTEST=1 -e SELFTEST_EVENT",
+          "new": " -e SELFTEST_EVENT"
         }
       ],
       "targets": [

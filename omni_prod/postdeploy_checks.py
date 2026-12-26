@@ -99,7 +99,12 @@ def save_state(state: dict) -> None:
 
 
 # ---------------------------------------------------------------- HTTP ------
+REQUEST_GATE = None    # set by the free nightly run (omni_prod.nightly_free.gate): it raises before a request is sent
+
+
 def http(method: str, url: str, body=None, token: str | None = None, timeout: float = 60.0, headers=None):
+    if REQUEST_GATE is not None:
+        REQUEST_GATE(method, url)
     data = None if body is None else json.dumps(body).encode()
     headers = dict(headers or {})
     if body is not None:
@@ -272,7 +277,28 @@ def run_discovery(token, project_id, prompt, known: dict | None = None) -> tuple
     raise RuntimeError('discovery did not complete')
 
 
-def plan_and_build(token, project_id, revision, prompt) -> dict:
+def approve_spec(token, project_id) -> int:
+    """Gate 1, the owner's "yes, that is right", through its own route: without it every project made on the two-gate
+    flow is refused at the plan approval with spec_not_approved. A default recorded by the approval itself changes the
+    spec, so the newest fingerprint is read again, at most three times. Returns the revision that was approved: the
+    approval itself may save a new one (the facts the customer gave up), and a plan for the older one is refused."""
+    reply = None
+    for _ in range(3):
+        status, view = api('GET', f'/api/v28/projects/{project_id}/discovery?lang=he', None, token)
+        if status != 200:
+            raise RuntimeError(f'spec read {status} {view}')
+        status, reply = api('POST', f'/api/v28/projects/{project_id}/spec-approval?lang=he',
+                            {'brief_fingerprint': view['brief']['fingerprint'], 'canon_ack': True,
+                             'request_key': uuid.uuid4().hex}, token)
+        if status != 200:
+            raise RuntimeError(f'spec approval {status} {reply}')
+        if (reply.get('turn') or {}).get('plan_id'):
+            return reply['discovery']['brief']['revision']
+    raise RuntimeError(f"spec not approved: {str((reply.get('turn') or {}).get('reply'))[:400]}")
+
+
+def plan_and_approve(token, project_id, revision, prompt) -> dict:
+    """The priced plan and its approval. Deterministic and free: nothing is reserved and nothing is built."""
     status, plan = api('POST', f'/api/v28/projects/{project_id}/build-contracts',
                        {'prompt': prompt, 'brief_revision': revision}, token)
     if status != 200 or not plan.get('can_build'):
@@ -283,13 +309,23 @@ def plan_and_build(token, project_id, revision, prompt) -> dict:
                        {'build_contract_id': plan['build_contract_id'], 'brief_revision': revision}, token)
     if status != 200:
         raise RuntimeError(f'approval {status} {appr}')
+    return {'plan': plan.get('build_contract_id'), 'approval': appr['approval_id']}
+
+
+def start_build(token, project_id, prompt, approved: dict) -> str:
+    """The one request here that starts paid work."""
     status, build = api('POST', f'/api/v28/projects/{project_id}/builds',
-                        {'prompt': prompt, 'build_contract_id': plan['build_contract_id'],
-                         'approval_id': appr['approval_id'],
+                        {'prompt': prompt, 'build_contract_id': approved['plan'],
+                         'approval_id': approved['approval'],
                          'idempotency_key': uuid.uuid4().hex}, token)
     if status not in (200, 202):
         raise RuntimeError(f'build {status} {build}')
-    return {'build_id': build['build_id'], 'plan': plan.get('build_contract_id'), 'approval': appr['approval_id']}
+    return build['build_id']
+
+
+def plan_and_build(token, project_id, revision, prompt) -> dict:
+    approved = plan_and_approve(token, project_id, revision, prompt)
+    return {'build_id': start_build(token, project_id, prompt, approved), **approved}
 
 
 def reservation(build_id):

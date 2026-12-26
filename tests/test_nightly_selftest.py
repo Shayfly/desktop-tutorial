@@ -375,7 +375,7 @@ class Workflow(unittest.TestCase):
 
     def test_the_loop_checks_the_cap_before_each_build_and_fails_the_job(self):
         script = next(s['run'] for s in self.wf['jobs']['nightly-selftest']['steps'] if s.get('name') == NIGHTLY_STEP)
-        self.assertLess(script.index(' gate '), script.index('platform-build'))
+        self.assertLess(script.index(' gate '), script.index('"$BUILD" --kind'))
         self.assertLess(script.index(' smoke-record '), script.index(' gate '))        # the free checks run before any build
         self.assertRegex(script, r'exit \$overall')
         self.assertIn(' finish ', script)
@@ -482,7 +482,8 @@ class PlatformBuild(unittest.TestCase):
         result = N.run_platform_build(
             'web_app', {'request': 'בקשה', 'answers': {'login': 'none'}}, day=DAY, base_url=base, identity=ident, api=api,
             discover=lambda t, p, r, a: calls.append(('discover', a)) or (3, {}),
-            plan_build=lambda t, p, rev, r: calls.append(('build', rev)) or {'build_id': 'bld_9'},
+            approve_spec=lambda t, p: 3, plan_approve=lambda t, p, rev, r: calls.append(('plan', rev)) or {'plan': 'c1', 'approval': 'a1'},
+            start_build=lambda t, p, r, approved: calls.append(('build', approved['approval'])) or 'bld_9',
             reservation=lambda b: {'settled': cost, 'actual': None}, clock=lambda: clock[0], sleep=sleep, wait_seconds=100, poll_seconds=10)
         return result, calls
 
@@ -517,9 +518,10 @@ class PlatformBuild(unittest.TestCase):
         r, _ = self.run_build(cost=None)
         self.assertIsNone(r['cost_usd'])
 
-    def test_a_project_that_cannot_be_created_raises_and_revokes(self):
-        with self.assertRaises(N.SelftestError):
-            self.run_build(create_status=500)
+    def test_a_project_that_cannot_be_created_fails_at_no_cost_and_revokes(self):
+        r, calls = self.run_build(create_status=500)
+        self.assertEqual((r['status'], r['step'], r['cost_usd'], r['project_id']), (N.FAILED, 'create_project', '0', None))
+        self.assertEqual(calls[-1], ('logout', 'TOKEN'))
 
 
 class Smoke(unittest.TestCase):

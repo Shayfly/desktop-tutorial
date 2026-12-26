@@ -31,7 +31,7 @@ def nightly_script() -> str:
 def build_command() -> str:
     """The build container's whole command: the logical line of the script (backslash continuations joined)."""
     logical = re.sub(r'\\\n\s*', ' ', nightly_script())
-    return next(l for l in logical.splitlines() if 'platform-build --kind' in l)
+    return next(l for l in logical.splitlines() if '"$BUILD" --kind' in l)
 
 
 class S2WorkerFollowsTheQuote(unittest.TestCase):
@@ -221,7 +221,7 @@ class S1TheCapSurvivesADeadRun(StateCase):
     def test_the_workflow_writes_the_provisional_entry_before_the_container_and_stops_when_it_cannot(self):
         script = nightly_script()
         self.assertIn(' provisional ', script)
-        self.assertLess(script.index(' provisional '), script.index('platform-build --kind'))
+        self.assertLess(script.index(' provisional '), script.index('"$BUILD" --kind'))
         self.assertRegex(script, r'st provisional [^\n]*\|\| \{ overall=1; break; \}')
 
 
@@ -413,7 +413,7 @@ class S6TheGuardsAreTested(unittest.TestCase):
             self.assertNotRegex(done, r'AIza[a]|sk-ant-b|sk-c')
             self.assertIn('[redacted]', done)
             self.assertIn('kept: build 7', done)
-        self.assertEqual(script.count('| sed -E'), script.count('python -m omni_prod.nightly_selftest smoke') + script.count('platform-build --kind'))
+        self.assertEqual(script.count('| sed -E'), script.count('python -m omni_prod.nightly_selftest "$SMOKE"') + script.count('"$BUILD" --kind'))
 
     def test_a_suspended_deleted_or_pending_deletion_account_is_refused_a_purpose_session(self):
         from omni_prod.identity_lifecycle import IdentityAccount, IdentityService, MemoryIdentityRepository
@@ -445,7 +445,7 @@ class S6TheGuardsAreTested(unittest.TestCase):
         script = nightly_script()
         line = next(l for l in script.splitlines() if ' smoke-record ' in l)
         self.assertTrue(line.rstrip().endswith('|| overall=1'), line)
-        self.assertLess(script.index(' smoke-record '), script.index('platform-build --kind'))
+        self.assertLess(script.index(' smoke-record '), script.index('"$BUILD" --kind'))
 
     def test_a_session_that_cannot_be_revoked_is_a_warning_not_silence(self):
         calls, clock = [], [0.0]
@@ -459,7 +459,8 @@ class S6TheGuardsAreTested(unittest.TestCase):
             result = N.run_platform_build(
                 'web_app', {'request': 'בקשה', 'answers': {}}, day=DAY, base_url='https://app.example', identity=ident,
                 api=lambda m, p, b=None, t=None: (200, {'id': 'prj_1', 'status': 'ready', 'evidence': {}}),
-                discover=lambda t, p, r, a: (1, {}), plan_build=lambda t, p, rev, r: {'build_id': 'bld_1'},
+                discover=lambda t, p, r, a: (1, {}), approve_spec=lambda t, p: 1,
+                plan_approve=lambda t, p, rev, r: {'plan': 'c', 'approval': 'a'}, start_build=lambda t, p, r, x: 'bld_1',
                 reservation=lambda b: {'settled': '0.5'}, clock=lambda: clock[0], sleep=lambda s: None)
         finally:
             sys.stdout = old

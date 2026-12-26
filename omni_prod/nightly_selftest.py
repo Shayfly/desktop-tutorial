@@ -1,13 +1,25 @@
-"""Nightly self-test: Claude's own real builds of everything 148AI builds today (the owner, 2026-11-29).
+"""Nightly self-test of everything 148AI builds today (the owner, 2026-11-29; free since 2026-12-26).
+
+Two modes, and the workflow picks one by how it was started (the owner, 2026-12-26: "מעולה שתהיה חינמית"):
+  * FREE, the schedule: tonight's requests are walked up to an approved plan (discovery answers, spec approval, plan,
+    price, plan approval) and stop there. No build, no paid call (omni_prod.nightly_free holds that in the process), no
+    ledger and no cap, cost $0. The subcommands are `platform-check` and `free-smoke`: an image too old to know them
+    fails instead of running the paid ones.
+  * PAID, only a workflow_dispatch the owner presses: the builds described below (`platform-build`, `smoke`; both refuse
+    any other event).
+Either way the run removes the projects it created (`remove-list` / `remove-projects` / `remove-record`), except a
+project that a paid run really built.
+
+The paid run, as the owner ordered it on 2026-11-29:
 
 "no Sentry. Instead, an automatic self-test: Claude itself runs real builds of everything 148AI can build today ... to
-see the errors that arise, and from those errors we know what to fix." One build a night; on 2026-11-30 the owner cut the
+see the errors that arise, and from those errors we know what to fix." On 2026-11-30 the owner cut the
 hard daily cap to $3 ("yes at 3 dollars, and I want to SEE results") and ordered the build INSIDE the platform ("1 תבנה את
 זה בתוך הפלטפורמה", then "2 אני איתך": a server-issued token for his account). The per-build cap of $2 is unchanged
 (DECISIONS.md). $3 funds ONE build a night (3 // 2): the kind rotates each day, so every kind is built once every
 len(kinds) days.
 
-Each night builds ONE project on the owner's account through the production routes, like omni_prod.postdeploy_checks
+A paid run builds projects on the owner's account through the production routes, like omni_prod.postdeploy_checks
 (which this reuses: the local API, discovery, contract, approval, build, the ledger read), so the build is in his History
 and opens in his preview tab. This module adds only what a daily run needs:
   * WHICH build: derived from the output_profile registry (a profile per executable family, and for a page family one
@@ -16,7 +28,8 @@ and opens in his preview tab. This module adds only what a daily run needs:
   * WHO: `owner_token` issues a session for pricing.OWNER_ACCOUNT_ID only, for at most an hour, purpose-tagged.
   * HOW MUCH: a hard daily cap, checked before every build against the cost of every selftest build recorded earlier
     today (the `nightly-selftest-result` artifacts of this workflow) plus this run's own. A build whose cost was not
-    captured counts as the whole per-build cap, never as zero.
+    captured counts as the whole per-build cap, never as zero. A run that was refused before it sent POST .../builds
+    counts $0.
   * WHAT HAPPENED: one result per build (status, stage of failure, error code, provider cost, project and build id, the
     link to open it), a notice per result, a JSON artifact, and the failure as a build incident record
     (omni_prod.build_incidents, record mode only, no GitHub issue is opened here; PR #585).
@@ -36,6 +49,8 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from . import nightly_free
 
 BRIEFS = Path(__file__).with_name('selftest_briefs.json')
 SCHEMA = 'omni_prod.selftest_briefs/1'
@@ -58,6 +73,8 @@ TERMINAL = ('ready', 'failed', 'cancelled', 'canceled')
 MAX_BUILDS_PER_RUN = 3     # kinds planned per night; check_cap decides how many start (two $1 builds, one $2 build, ...)
 
 READY, FAILED = 'ready', 'failed'
+PLANNED = 'planned'        # the free run's pass: an approved, priced plan and no build
+PRESSED = 'workflow_dispatch'   # SELFTEST_EVENT of the only runs that may spend
 
 
 class SelftestError(RuntimeError):
@@ -258,53 +275,68 @@ def cost_of(reservation: dict | None) -> str | None:
     return None
 
 
-def run_platform_build(kind: str, brief: dict, *, day: date, base_url: str, identity, api, discover, plan_build,
-                       reservation, clock, sleep, wait_seconds: int = PLATFORM_WAIT_SECONDS, poll_seconds: int = 20) -> dict:
-    """One build of `kind` as the owner through the production routes (the same calls the post-deploy paid stage makes):
-    a project titled for tonight, discovery with the brief's own answers, contract, approval, build, then wait for the
-    worker to finish it. Returns the payload the workflow prints. The session is revoked at the end, whatever happened.
-    A build that does not finish in `wait_seconds` is reported as failed, never as ready."""
+def run_platform_build(kind: str, brief: dict, *, day: date, base_url: str, identity, api, discover, approve_spec,
+                       plan_approve, start_build, reservation, clock, sleep, free: bool = False, say=None,
+                       wait_seconds: int = PLATFORM_WAIT_SECONDS, poll_seconds: int = 20) -> dict:
+    """`kind` as the owner through the production routes: a project titled for tonight, discovery with the brief's own
+    answers, spec approval, the priced plan and its approval. `free` stops there. Otherwise the build is started and
+    waited for. The project's id is said (`say`) the moment it exists, so the removal step knows it even if this process
+    dies. The session is revoked at the end, whatever happened. A build that does not finish in `wait_seconds` is
+    reported as failed, never as ready."""
     link = open_link(base_url)                                   # before any token and any spend
+    say = say or (lambda line: print(line, flush=True))
     token = owner_token(identity)
     started = clock()
-    out = {'kind': kind, 'project_title': project_title(day), 'link': link, 'project_id': None, 'build_id': None}
+    out = {'kind': kind, 'project_title': project_title(day), 'link': link, 'project_id': None, 'build_id': None,
+           'mode': 'free' if free else 'paid'}
+    step, build_requested = 'create_project', False
     try:
         status, body = api('POST', '/api/v28/projects', {'title': out['project_title']}, token)
         if status != 200:
             raise SelftestError(f'create project: HTTP {status}')
         out['project_id'] = body.get('id') or body.get('project_id') or body['project']['id']
-        revision, _ = discover(token, out['project_id'], brief['request'], brief['answers'])
-        built = plan_build(token, out['project_id'], revision, brief['request'])
-        out['build_id'] = built['build_id']
-        deadline = started + wait_seconds
-        view = {}
-        while clock() < deadline:
-            status, view = api('GET', f"/api/v28/projects/{out['project_id']}/builds/{out['build_id']}", None, token)
-            if status == 200 and str(view.get('status', '')).lower() in TERMINAL:
-                break
-            sleep(poll_seconds)
+        say(nightly_free.created_line(out['project_id']))
+        step = 'discovery'
+        discover(token, out['project_id'], brief['request'], brief['answers'])
+        step = 'spec_approval'
+        revision = approve_spec(token, out['project_id'])      # the approval may save a new revision: plan that one
+        step = 'plan_approval'
+        approved = plan_approve(token, out['project_id'], revision, brief['request'])
+        if free:
+            out.update(status=PLANNED, error_code=None, message='', contract_id=approved['plan'],
+                       approval_id=approved['approval'], cost_usd='0')
         else:
-            out.update(status=FAILED, error_code='build_wait_timeout',
-                       message=f'the build did not finish within {wait_seconds} s (status {view.get("status")!r})')
-            view = None
-        if view is not None:
-            ready = str(view.get('status', '')).lower() == 'ready'
-            evidence = view.get('evidence') or {}
-            out.update(status=READY if ready else FAILED, error_code=None if ready else (view.get('error_code') or 'unknown'),
-                       message='' if ready else str(view.get('error_message') or view.get('message') or '')[:600],
-                       version_id=view.get('result_version_id'), repair_rounds=view.get('repair_rounds'),
-                       failure_taxonomy=(evidence.get('failure_taxonomy') or [])[:20])
-        out['cost_usd'] = cost_of(reservation(out['build_id']))
-    except SelftestError:
-        raise
-    except Exception as exc:                                     # a route, the database, a timeout: failed loudly, with the stage
-        out.update(status=FAILED, error_code=type(exc).__name__, message=str(exc)[:600])
-        out.setdefault('cost_usd', None)
+            step, build_requested = 'build', True                # from here on a build may exist, whatever the answer
+            out['build_id'] = start_build(token, out['project_id'], brief['request'], approved)
+            deadline = started + wait_seconds
+            view = {}
+            while clock() < deadline:
+                status, view = api('GET', f"/api/v28/projects/{out['project_id']}/builds/{out['build_id']}", None, token)
+                if status == 200 and str(view.get('status', '')).lower() in TERMINAL:
+                    break
+                sleep(poll_seconds)
+            else:
+                out.update(status=FAILED, error_code='build_wait_timeout',
+                           message=f'the build did not finish within {wait_seconds} s (status {view.get("status")!r})')
+                view = None
+            if view is not None:
+                ready = str(view.get('status', '')).lower() == 'ready'
+                evidence = view.get('evidence') or {}
+                out.update(status=READY if ready else FAILED, error_code=None if ready else (view.get('error_code') or 'unknown'),
+                           message='' if ready else str(view.get('error_message') or view.get('message') or '')[:600],
+                           version_id=view.get('result_version_id'), repair_rounds=view.get('repair_rounds'),
+                           failure_taxonomy=(evidence.get('failure_taxonomy') or [])[:20])
+            out['cost_usd'] = cost_of(reservation(out['build_id']))
+    except Exception as exc:                                     # a route, the database, a timeout: failed loudly, with the step
+        out.update(status=FAILED, error_code=type(exc).__name__, message=str(exc)[:600], step=step)
+        out.setdefault('cost_usd', None if build_requested else '0')   # nothing was asked to be built: nothing was spent
     finally:
         try:
             identity.logout(token)
         except Exception as exc:                                 # it expires in an hour either way, but it is said, never silent
             print(f'::warning title=selftest logout::the self-test session could not be revoked ({type(exc).__name__}); it expires within an hour')
+    if out['status'] == FAILED:
+        out.setdefault('step', step)
     out['seconds'] = int(clock() - started)
     return out
 
@@ -355,7 +387,7 @@ def failure_stage(taxonomy) -> str:
     return best or 'platform_build'
 
 
-def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -> dict:
+def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str, free: bool = False) -> dict:
     """One build's result from what its container printed and its exit code. A payload with a nonzero exit, or a zero
     exit with no payload, is a failure; so is a ready build with no link, no project or no build id."""
     payload = parse_platform(text)
@@ -368,25 +400,34 @@ def result_from_output(kind: str, index: int, text: str, rc: int, run_id: str) -
                             and kept[0].startswith(f'::error title={NOT_STARTED_TITLE}::'))
     if refused_before_start:
         spend = Decimal('0')
+    if free:                      # a free check cannot pay (nightly_free), and it is never charged, whatever it printed
+        spend = Decimal('0')
     known = spend is not None
     over = known and spend > PER_BUILD_CAP_USD            # the $2 cap is the platform's job; a build past it is a defect
-    ok = (payload is not None and rc == 0 and payload.get('status') == READY and not over
-          and all(payload.get(k) for k in ('build_id', 'project_id', 'link')))
+    wanted, needed = ((PLANNED, ('contract_id', 'approval_id', 'project_id', 'link')) if free
+                      else (READY, ('build_id', 'project_id', 'link')))
+    ok = (payload is not None and rc == 0 and payload.get('status') == wanted and not over
+          and all(payload.get(k) for k in needed) and not (free and payload.get('build_id')))
     code = 'per_build_cap_exceeded' if over else (payload or {}).get('error_code')
+    if free and (payload or {}).get('build_id'):
+        code = 'build_started_in_free_run'
     message = (payload or {}).get('message') or ''
     if over:
         message = f'the build cost ${spend}, over the per-build cap of ${PER_BUILD_CAP_USD}'
     if not ok and not message:
         message = f'exit code {rc}' + ('' if payload else ' and no NIGHTLY_BUILD payload in its output')
     return {
-        'kind': kind, 'index': index, 'build_id': (payload or {}).get('build_id') or f'nightly-{run_id}-{index}',
+        'kind': kind, 'index': index, 'build_id': (payload or {}).get('build_id') or (None if free else f'nightly-{run_id}-{index}'),
         'project_id': (payload or {}).get('project_id'), 'project_title': (payload or {}).get('project_title'),
         'link': (payload or {}).get('link'),
-        'status': READY if ok else FAILED,
-        'stage': '-' if ok else ('per_build_cap' if over else failure_stage((payload or {}).get('failure_taxonomy')) if payload else 'no_payload'),
+        'status': wanted if ok else FAILED, 'mode': 'free' if free else 'paid', 'step': (payload or {}).get('step'),
+        'stage': '-' if ok else ('per_build_cap' if over else (payload or {}).get('step') if free and payload else
+                                 failure_stage((payload or {}).get('failure_taxonomy')) if payload else 'no_payload'),
         'error_code': None if ok else (code or ('no_payload' if payload is None else 'unknown')),
         'cost_usd': str(spend) if known else None, 'cost_known': known,
-        'cost_basis': ('refused before the build started: no project, no model call' if refused_before_start else
+        'cost_basis': ('free run: no build and no paid call' if free else
+                       'refused before the build started: no project, no model call' if refused_before_start else
+                       'no build was requested' if payload and not payload.get('build_id') and spend == 0 else
                        'credit reservation of the build' if known else 'not captured: counted as the per-build cap'),
         'seconds': (payload or {}).get('seconds'), 'exit_code': rc,
         'message': message if not ok else '', 'failure_taxonomy': ((payload or {}).get('failure_taxonomy') or [])[:20],
@@ -436,6 +477,13 @@ def record_incident(result: dict, build_incidents=None) -> dict:
 
 def notice_line(result: dict) -> str:
     """One workflow line per result (CLAUDE.md section 9): status, cost, project and build ids, and where to open it."""
+    if result.get('mode') == 'free':
+        ok = result['status'] == PLANNED
+        why = nightly_free.PLANNED_REASON
+        if not ok:
+            why = (f"{nightly_free.STEPS.get(result.get('step'), 'הבדיקה לא רצה עד הסוף')}: "
+                   f"{_escape((result['message'] or result['error_code'] or '')[:400])}")
+        return nightly_free.check_line(result['kind'], ok, why, result.get('project_id'))
     ok = result['status'] == READY
     body = (f"kind={result['kind']} status={result['status']} stage={result['stage']} error_code={result['error_code'] or '-'} "
             f"cost_usd={result['cost_usd'] if result['cost_known'] else 'unknown'} build_id={result['build_id']} "
@@ -481,6 +529,12 @@ class Summary:
     cap_reached: str | None = None
     smoke: list | None = None
     budget_stop: str | None = None
+    free: bool = False
+
+    @property
+    def bad(self) -> list:
+        passed = PLANNED if self.free else READY
+        return [b for b in self.builds if b['status'] != passed]
 
     @property
     def smoke_failed(self) -> list:
@@ -488,15 +542,14 @@ class Summary:
 
     @property
     def failed(self) -> bool:
-        return (self.cap_reached is not None or any(b['status'] != READY for b in self.builds)
-                or bool(self.smoke_failed) or self.smoke is None)
+        return (self.cap_reached is not None or bool(self.bad) or bool(self.smoke_failed) or self.smoke is None)
 
     def to_dict(self) -> dict:
         """The one machine-readable summary the main session reads each morning (uploaded as the workflow artifact)."""
         charged_usd = sum((charged(b) for b in self.builds), Decimal('0'))
         return redact_json({   # free text (messages, taxonomy, smoke reasons) never reaches the artifact raw
             'schema': 'omni_prod.nightly_selftest_result/2', 'date': self.day, 'ok': not self.failed,
-            'smoke': self.smoke, 'builds': [
+            'mode': 'free' if self.free else 'paid', 'smoke': self.smoke, 'builds': [
                 {k: b.get(k) for k in ('kind', 'project_title', 'status', 'stage', 'error_code', 'cost_usd', 'cost_known',
                                        'link', 'project_id', 'build_id', 'message', 'seconds', 'failure_taxonomy', 'cause')}
                 for b in self.builds],
@@ -518,8 +571,14 @@ def finish_lines(summary: Summary) -> list[str]:
         lines.append('::error title=selftest smoke::the smoke checks left no result')
     if summary.cap_reached:
         lines.append(f'::error title=selftest daily cap::{_escape(summary.cap_reached)}')
-    bad = [b for b in summary.builds if b['status'] != READY]
+    bad = summary.bad
     total = sum((charged(b) for b in summary.builds), Decimal('0'))
+    if summary.free:
+        lines.append(nightly_free.NOT_COVERED)
+        lines.append(f"::{'error' if summary.failed else 'notice'} title=selftest result::{len(summary.builds)} plans checked, "
+                     f"{len(summary.builds) - len(bad)} passed, {len(bad)} failed, {len(summary.smoke_failed)} smoke checks "
+                     "failed, $0: nothing was built")
+        return lines
     lines.append(f"::{'error' if summary.failed else 'notice'} title=selftest result::{len(summary.builds)} builds, "
                  f"{len(summary.builds) - len(bad)} ready, {len(bad)} failed, {len(summary.smoke_failed)} smoke checks failed, "
                  f"charged ${total} of the ${DAILY_CAP_USD} daily cap")
@@ -536,7 +595,7 @@ def _summary(state: Path, builds: list, today_file: Path) -> Summary:
     smoke = json.loads(read('smoke.json')) if read('smoke.json') else None
     ran = {b['kind'] for b in builds}
     return Summary(info['date'], builds, [k for k in info['kinds'] if k not in ran] + info['not_today'], info['unsupported'],
-                   read('cap_reached.txt'), smoke, read('budget_stop.txt'))
+                   read('cap_reached.txt'), smoke, read('budget_stop.txt'), bool(info.get('free')))
 
 
 def _state(argv: list[str]) -> Path:
@@ -555,13 +614,29 @@ def _today() -> date:
     return datetime.now(timezone.utc).date()
 
 
-def _smoke(env) -> int:
-    """smoke: the free checks (omni_prod.nightly_smoke), inside the worker image like platform-build. Prints one
+def _require_pressed(env) -> None:
+    """A run that may spend is one the owner pressed. The workflow passes its own event name."""
+    if env.get('SELFTEST_EVENT') != PRESSED:
+        raise NotStarted(f'SELFTEST_EVENT={env.get("SELFTEST_EVENT")!r}: only a {PRESSED} run may spend')
+
+
+def _free_process(pd) -> None:
+    """Before the API is imported: no key, no spend, and only the listed requests (omni_prod.nightly_free)."""
+    import os
+    nightly_free.neutralise(os.environ)
+    pd.REQUEST_GATE = nightly_free.gate
+
+
+def _smoke(env, free: bool = False) -> int:
+    """smoke / free-smoke: the checks of omni_prod.nightly_smoke, inside the worker image like platform-build. Prints one
     `NIGHTLY_SMOKE [json]` line. The owner token is issued the same locked way and revoked at the end."""
-    import time
     from . import nightly_smoke
     from . import postdeploy_checks as pd
     try:
+        if free:
+            _free_process(pd)
+        else:
+            _require_pressed(env)
         pd.start_api()
         identity = pd.pool_identity()
         token = owner_token(identity)
@@ -575,6 +650,7 @@ def _smoke(env) -> int:
         def smoke_project():
             if not project:
                 project.append(pd.new_project(token, f'בדיקת עשן לילית – {_today():%d.%m}'))
+                print(nightly_free.created_line(project[0]), flush=True)
             return project[0]
 
         def get_page(path):
@@ -604,7 +680,7 @@ def _smoke(env) -> int:
             token=token, owner_id=OWNER_ACCOUNT_ID, api=pd.api, get_page=get_page, smoke_project=smoke_project,
             build_workers=workers, sandbox_health=env.get('SANDBOX_HEALTH', 'unknown'),
             launch_preview=lambda p, v: pd.preview_launch(token, p, v, seconds=240),
-            sql=pd.sql, founder_guards=guards)
+            sql=pd.sql, founder_guards=guards, free=free)
         results = nightly_smoke.run_checks(probe)
     finally:
         try:
@@ -615,7 +691,7 @@ def _smoke(env) -> int:
     return 0
 
 
-def _platform_build(argv: list[str], env) -> int:
+def _platform_build(argv: list[str], env, free: bool = False) -> int:
     """platform-build --kind K: runs INSIDE the worker image on the worker host, like omni_prod.postdeploy_checks (the
     local API, the production database and queue, a worker that picks the build up). The brief comes in the environment
     (SELFTEST_REQUEST, SELFTEST_ANSWERS); it takes no account id. Prints one `NIGHTLY_BUILD {json}` line, never the token."""
@@ -635,12 +711,17 @@ def _platform_build(argv: list[str], env) -> int:
             open_link(env.get('OMNI_PUBLIC_BASE_URL'))     # the link the notice carries: checked before the API starts
         except SelftestError as exc:
             raise NotStarted(str(exc)) from exc
+        if not free:
+            _require_pressed(env)
         from . import postdeploy_checks as pd
+        if free:
+            _free_process(pd)
         pd.start_api()
         payload = run_platform_build(
             kind, brief, day=_today(), base_url=env.get('OMNI_PUBLIC_BASE_URL', ''), identity=pd.pool_identity(),
-            api=pd.api, discover=lambda t, p, r, a: pd.run_discovery(t, p, r, known=a), plan_build=pd.plan_and_build,
-            reservation=pd.reservation, clock=time.monotonic, sleep=time.sleep)
+            api=pd.api, discover=lambda t, p, r, a: pd.run_discovery(t, p, r, known=a), approve_spec=pd.approve_spec,
+            plan_approve=pd.plan_and_approve, start_build=pd.start_build, reservation=pd.reservation, clock=time.monotonic,
+            sleep=time.sleep, free=free)
     except NotStarted as exc:
         print(f'::error title={NOT_STARTED_TITLE}::{_escape(str(exc))}')
         return 1
@@ -648,37 +729,99 @@ def _platform_build(argv: list[str], env) -> int:
         print(f'::error title=selftest::{_escape(str(exc))}')
         return 1
     print('NIGHTLY_BUILD ' + json.dumps(payload, ensure_ascii=False))
-    return 0 if payload.get('status') == READY else 1
+    return 0 if payload.get('status') == (PLANNED if free else READY) else 1
+
+
+def _remove_projects(argv: list[str]) -> int:
+    """remove-projects --id A [--id B]: inside the worker image; DELETE each project as the owner, one line per id. The
+    process is neutralised like a free check: removing a project never needs a provider."""
+    from . import postdeploy_checks as pd
+    ids = [argv[i + 1] for i, a in enumerate(argv[:-1]) if a == '--id']
+    try:
+        _free_process(pd)
+        pd.start_api()
+        identity = pd.pool_identity()
+        token = owner_token(identity)
+    except Exception as exc:
+        print(f'::error title=selftest remove::{_escape(f"{type(exc).__name__}: {exc}")}')
+        return 1
+    try:
+        return nightly_free.remove_projects(ids, token, pd.api, lambda line: print(line, flush=True))
+    finally:
+        try:
+            identity.logout(token)
+        except Exception as exc:
+            print(f'::warning title=selftest logout::the removal session could not be revoked ({type(exc).__name__}); it expires within an hour')
+
+
+def _run_outputs(state: Path) -> tuple[list[str], list[str]]:
+    """(remove, keep) from what this run's containers printed (`*.out` under the state directory of this run)."""
+    builds = json.loads((state / 'builds.json').read_text()) if (state / 'builds.json').exists() else []
+    outputs = [f.read_text(encoding='utf-8', errors='replace') for f in sorted(state.glob('*.out'))]
+    return nightly_free.to_remove(outputs, builds)
+
+
+def _remove_record(state: Path, text: str) -> int:
+    """What the removal did, into result.json and one line: a project that was not removed fails the run, by its id."""
+    remove, keep = _run_outputs(state)
+    removed, failed = nightly_free.removal_outcome(remove, text)
+    for project_id, why in failed.items():
+        print(f'::error title=selftest removal::✗ הפרויקט {project_id} לא נמחק ({_escape(why)}). צריך למחוק אותו ידנית.')
+    if not failed:
+        kept = f', {len(keep)} נשארו כי נבנו בהצלחה' if keep else ''
+        print(f'::notice title=selftest removal::✓ נמחקו {len(removed)} פרויקטים שהריצה יצרה{kept}.')
+    path = state / 'result.json'
+    if path.exists():
+        data = json.loads(path.read_text())
+        data['cleanup'] = {'removed': removed, 'not_removed': failed, 'kept': keep}
+        data['ok'] = bool(data.get('ok')) and not failed
+        path.write_text(json.dumps(redact_json(data), ensure_ascii=False, indent=1))
+    return 1 if failed else 0
 
 
 def main(argv: list[str] | None = None, env=None) -> int:
-    """plan --state D: print how many builds run today (N); write N.kind, N.request, N.answers and the ledger of today
+    """plan [--free] --state D: print how many builds run today (N); write N.kind, N.request, N.answers and the ledger of today
     (the GITHUB_REPOSITORY and GITHUB_TOKEN of the environment read the artifacts).
     gate --state D: exit 3, loudly, when the next build may not fit under the daily cap.
     provisional --state D --kind K --index N --run-id I: write the build's $2 entry to result.json BEFORE it starts.
     record --state D --kind K --index N --output F --rc C --run-id I: append one result, print its notice.
-    finish --state D: print the summary, write result.json, exit 1 when anything failed."""
+    finish --state D: print the summary, write result.json, exit 1 when anything failed.
+    The free run uses `plan --free`, `free-smoke`, `platform-check --kind K` and `record --free`, and neither gate nor
+    provisional. After either run: remove-list --state D prints the ids to remove, remove-projects --id ... removes them
+    (inside the image), remove-record --state D --output F records the outcome."""
     import os
     argv = list(sys.argv[1:] if argv is None else argv)
     env = os.environ if env is None else env
-    if not argv or argv[0] not in ('plan', 'gate', 'record', 'finish', 'platform-build', 'smoke', 'smoke-record', 'provisional'):
-        print('usage: python -m omni_prod.nightly_selftest plan|gate|provisional|record|finish --state DIR ... | platform-build --kind K', file=sys.stderr)
+    if not argv or argv[0] not in ('plan', 'gate', 'record', 'finish', 'platform-build', 'smoke', 'smoke-record', 'provisional',
+                                   'platform-check', 'free-smoke', 'remove-list', 'remove-projects', 'remove-record'):
+        print('usage: python -m omni_prod.nightly_selftest plan|gate|provisional|record|finish|remove-list|remove-record '
+              '--state DIR ... | platform-build|platform-check --kind K | smoke|free-smoke | remove-projects --id ID',
+              file=sys.stderr)
         return 2
-    if argv[0] == 'platform-build':
-        return _platform_build(argv, env)
-    if argv[0] == 'smoke':
-        return _smoke(env)
+    if argv[0] in ('platform-build', 'platform-check'):
+        return _platform_build(argv, env, free=argv[0] == 'platform-check')
+    if argv[0] in ('smoke', 'free-smoke'):
+        return _smoke(env, free=argv[0] == 'free-smoke')
+    if argv[0] == 'remove-projects':
+        return _remove_projects(argv)
     cmd, state = argv[0], _state(argv)
     state.mkdir(parents=True, exist_ok=True)
     ledger, today_file, results = state / 'ledger.json', state / 'today.json', state / 'builds.json'
     try:
+        if cmd == 'remove-list':
+            print(' '.join(_run_outputs(state)[0]))
+            return 0
+        if cmd == 'remove-record':
+            return _remove_record(state, Path(_arg(argv, '--output')).read_text(encoding='utf-8', errors='replace'))
         if cmd == 'plan':
             day = _today()
+            free = '--free' in argv
             briefs = load_briefs()
             todays, later = select(day, list(briefs))        # load_briefs proved the briefs ARE kinds()
-            ledger.write_text(json.dumps(fetch_records(env.get('GITHUB_REPOSITORY', ''), env.get('GITHUB_TOKEN', ''), day)))
+            ledger.write_text(json.dumps([] if free else       # a free run spends nothing: there is no cap to check
+                              fetch_records(env.get('GITHUB_REPOSITORY', ''), env.get('GITHUB_TOKEN', ''), day)))
             today_file.write_text(json.dumps({'date': day.isoformat(), 'kinds': todays, 'not_today': later,
-                                              'unsupported': unsupported()}))
+                                              'unsupported': unsupported(), 'free': free}))
             results.write_text('[]')
             (state / 'limits.env').write_text(f'BUILD_TIMEOUT_SECONDS={BUILD_TIMEOUT_SECONDS}\n')
             for i, kind in enumerate(todays, 1):                 # the files the workflow's loop reads: no JSON in shell
@@ -731,8 +874,9 @@ def main(argv: list[str] | None = None, env=None) -> int:
         if cmd == 'record':
             kind, index = _arg(argv, '--kind'), int(_arg(argv, '--index'))
             text = Path(_arg(argv, '--output')).read_text(encoding='utf-8', errors='replace')
-            result = result_from_output(kind, index, text, int(_arg(argv, '--rc')), _arg(argv, '--run-id'))
-            if result['status'] != READY:
+            result = result_from_output(kind, index, text, int(_arg(argv, '--rc')), _arg(argv, '--run-id'),
+                                        free='--free' in argv)
+            if result['status'] == FAILED:
                 result['incident'] = record_incident(result)
                 if result['incident']['state'] != 'recorded':
                     print(f"::warning title=selftest incident::{result['incident']['reason']}")
