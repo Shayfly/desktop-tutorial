@@ -86,8 +86,8 @@
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "return any(re.search(p, text or '', re.I) for p in (_KEEP_NONE, _KEEP_NONE_PLAIN))",
-     "new": "return any(re.search(p, text or '', re.I) for p in (_KEEP_NONE_PLAIN,))"
+     "old": "r'(?:(?<![\\w\\u0590-\\u05ff])(?:(?:אל|ו?לא|שלא)\\s+",
+     "new": "r'(?:(?<![\\w\\u0590-\\u05ff])(?:(?:ו?לא)\\s+"
     }
    ],
    "targets": [
@@ -95,10 +95,7 @@
    ],
    "expect_failed": [
     "test_an_answer_in_words",
-    "test_an_unclear_answer_is_asked_once_more_and_then_said",
-    "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
-    "test_other_wordings_ask_the_same_question",
-    "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
+    "test_other_wordings_ask_the_same_question"
    ]
   },
   {
@@ -115,8 +112,11 @@
     "tests/test_who_chose_open_access.py"
    ],
    "expect_failed": [
+    "test_an_answer_in_words",
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes",
     "test_an_unclear_answer_is_asked_once_more_and_then_said",
-    "test_an_answer_in_words"
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask"
    ]
   },
   {
@@ -133,12 +133,18 @@
     "tests/test_who_chose_open_access.py"
    ],
    "expect_failed": [
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes",
     "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question",
     "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
     "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
     "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
     "test_other_wordings_ask_the_same_question",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask",
     "test_the_question_is_asked_and_yes_changes_it",
+    "test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not",
     "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
    ]
   },
@@ -157,9 +163,12 @@
    ],
    "expect_failed": [
     "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question",
     "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
     "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
     "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
     "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
     "test_the_question_is_asked_and_yes_changes_it",
     "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
@@ -185,12 +194,12 @@
   },
   {
    "id": "WC10",
-   "what": "a condition or a remainder is read as the whole request",
+   "what": "a condition, a remainder or a question is read as the whole request",
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "(?!\\s+(?:אחרים|נוספים|בלי|ללא|אלא|בגלוי))",
-     "new": ""
+     "old": "if not re.search(_KEEP_NONE_PART, sentence, re.I):",
+     "new": "if True:"
     }
    ],
    "targets": [
@@ -214,8 +223,10 @@
     "tests/test_who_chose_open_access.py"
    ],
    "expect_failed": [
-    "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
     "test_a_first_answer_of_no_withdraws_it_too",
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
     "test_the_question_is_asked_and_yes_changes_it"
    ]
   },
@@ -225,32 +236,35 @@
    "mutations": [
     {
      "file": "omni_prod/intake/keep_none.py",
-     "old": "if not (brief.assets.get(ASSET) or collect_quote(text) or",
-     "new": "if not (brief.assets.get(ASSET) or"
+     "old": "if not (brief.assets.get(ASSET) or collect_quote(text) or _KEEPS.search(text))",
+     "new": "if not (brief.assets.get(ASSET))"
     }
    ],
    "targets": [
     "tests/test_who_chose_open_access.py"
    ],
    "expect_failed": [
-    "test_a_first_answer_of_no_withdraws_it_too"
+    "test_a_first_answer_of_no_withdraws_it_too",
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them"
    ]
   },
   {
    "id": "WC14",
-   "what": "after a \"no\" the led summary says that nothing is collected",
+   "what": "the led conversation reads the asked words as an exclusion before they are answered",
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": " if KN.wants_none(said_all) else said_all ",
-     "new": " if False else said_all "
+     "old": "        if turn.keep_none or KN.was_asked(messages):",
+     "new": "        if False:"
     }
    ],
    "targets": [
     "tests/test_who_chose_open_access.py"
    ],
    "expect_failed": [
-    "test_no_leaves_it_and_the_summary_does_not_say_the_opposite"
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read"
    ]
   },
   {
@@ -268,11 +282,16 @@
    ],
    "expect_failed": [
     "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question",
     "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
     "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
     "test_other_wordings_ask_the_same_question",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask",
     "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
     "test_the_question_is_asked_and_yes_changes_it",
+    "test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not",
     "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
    ]
   },
@@ -291,6 +310,128 @@
    ],
    "expect_failed": [
     "test_the_question_is_asked_and_yes_changes_it"
+   ]
+  },
+  {
+   "id": "WC17",
+   "what": "\"no, keep\" is read as \"do not keep\"",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "    plain = ' '.join(_POLITE_END.sub('', _plain_quotes(text)).split())",
+     "new": "    plain = ' '.join(_POLITE_END.sub('', _plain_quotes(text)).replace(',', ' ').split())"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_in_words",
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes"
+   ]
+  },
+  {
+   "id": "WC18",
+   "what": "an answer that only contains the request is read as yes",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "if words and keep_none_span(words) == (0, len(words)):",
+     "new": "if words and keep_none_span(words):"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes"
+   ]
+  },
+  {
+   "id": "WC19",
+   "what": "\"build it\" drops the open question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if waits == 'again':",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question"
+   ]
+  },
+  {
+   "id": "WC20",
+   "what": "the current message is read twice in the led conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "        rows = rows[:-1]\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read"
+   ]
+  },
+  {
+   "id": "WC21",
+   "what": "another request in the same message is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "for x in (KN.rest(str(c)) if KN.wants_none(str(c)) else [c])]",
+     "new": "for x in ([] if KN.wants_none(str(c)) else [c])]"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_another_request_in_the_same_message_is_kept"
+   ]
+  },
+  {
+   "id": "WC22",
+   "what": "the refused words become content of the site",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            message = '\\n'.join(KN.rest(message))          #",
+     "new": "            pass          #"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not"
+   ]
+  },
+  {
+   "id": "WC23",
+   "what": "the free conversation closes the second ask",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if turn.keep_none in ('ask', 'again'):\n            return ",
+     "new": "        if False:\n            return "
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask"
    ]
   }
  ]

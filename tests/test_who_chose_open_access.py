@@ -104,8 +104,37 @@ class TheAdviceWorks(Chat):
         for text in ('כן?', 'למה לא לשמור?', 'תוסיף מפה', 'כן, תשמרו', 'לא, תשמרו', 'כן אבל רק טלפון', 'לא הבנתי'):
             self.assertEqual((KN.read_answer(text, 1), KN.read_answer(text, 2)), ('again', 'left'), text)
 
+    def test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes(self):
+        for text in ('לא, לשמור', 'لا، تحفظوا', 'לא. בלי פרטים אישיים אין טעם', 'لا. بدون بيانات شخصية لا فائدة', 'No. With no personal details the site is useless',
+                     'I never said do not keep personal details', 'לא אמרתי לא לשמור פרטים אישיים', 'No, do not stop keeping personal details',
+                     'אל תפסיקו לשמור פרטים אישיים', 'yes, but do not keep personal details only of staff', 'תשאירו את השם. לא לשמור פרטים אישיים'):
+            self.assertEqual(KN.read_answer(text, 1), 'again', text)
+        self.settled(SAY['he'], 'לא, לשמור')
+        self.assertEqual(self.kept(), 'yes')
+
+    def test_build_it_or_another_question_does_not_drop_the_open_question(self):
+        for other in ('תבנה', 'כמה זה עולה?', 'מה חסר?'):
+            self.talk(LIST, 'כן', 'תחליט אתה', 'תוכן: שירותים, מחירים', 'תחליט אתה', SAY['he'], other)
+            last = self.sup.store.messages_for('p', limit=500)[-1]
+            self.assertTrue(last['content'].endswith(KN.question('again', 'he')), last['content'])
+            self.assertEqual([x['type'] for x in last['interpretation']['actions'] if x['type'].startswith('approve')], [], other)
+            self.sup.turn(project_id='p', account_id='a', lang='he', message='כן')
+            self.assertEqual(self.kept(), 'no', other)
+        self.talk(LIST, 'כן', 'תחליט אתה', 'תוכן: שירותים, מחירים', 'תחליט אתה', SAY['he'], 'תבנה', 'תבנה')
+        self.assertTrue(self.sup.store.messages_for('p', limit=500)[-1]['content'].startswith(KN.said('left', 'he')))
+
+    def test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not(self):
+        self.talk(LIST, 'כן', 'תחליט אתה', 'תוכן: שירותים, מחירים', 'תחליט אתה', SAY['he'] + ', והמחיר של תספורת 80 ₪')
+        last = self.sup.store.messages_for('p', limit=500)[-1]
+        self.assertEqual(last['content'], KN.noted('he') + '\n\n' + KN.question('ask', 'he'))
+        self.sup.turn(project_id='p', account_id='a', lang='he', message='לא')
+        text = D.build_prompt(self.briefs.latest('p').brief)[0]
+        self.assertIn('80 ₪', text)
+        self.assertNotIn(SAY['he'], text)
+
     def test_other_wordings_ask_the_same_question(self):
-        for lang, say in (('he', 'אל תשמרו פרטים אישיים'), ('he', 'אני לא רוצה לשמור פרטים אישיים'), ('he', 'תבטלו את שמירת הפרטים האישיים'),
+        for lang, say in (('he', 'אל תשמרו פרטים אישיים'), ('he', 'אני לא רוצה לשמור פרטים אישיים'), ('he', 'תבטלו את שמירת הפרטים האישיים'), ('he', 'לא לאסוף פרטים אישיים'), ('he', 'לא לשמור פרטים של לקוחות'), ('en', 'without storing personal details'), ('ar', 'لا تجمعوا بيانات شخصية'), ('he', 'בלי לשמור פרטים אישיים'),
+                          ('en', 'don’t keep personal details'), ('ar', 'لا أريد حفظ البيانات الشخصية'),
                           ('en', "please don't store personal details"), ('ar', 'عدم حفظ البيانات الشخصية'), ('ar', 'بدون بيانات شخصية')):
             self.asks(self.settled(say, lang=lang), lang)
 
@@ -134,7 +163,10 @@ class TheAdviceWorks(Chat):
     def test_a_question_a_condition_and_a_remainder_are_not_a_request(self):
         for text in ('למה אתם לא שומרים פרטים אישיים?', 'אל תשמרו פרטים אישיים בלי סיסמה', 'אל תשמרו פרטים אישיים אחרים', 'בלי פרטים אישיים נוספים',
                      'do not keep personal details without a password', 'why do you not store personal data?', 'لا تحفظوا بيانات شخصية أخرى',
-                     'תוסיף מפה', 'אל תשמרו את התמונות', 'לא צריך התחברות'):
+                     'תוסיף מפה', 'אל תשמרו את התמונות', 'לא צריך התחברות', 'תכתבו באתר "אנחנו לא שומרים פרטים אישיים"',
+                     'אל תפסיקו לשמור פרטים אישיים', 'no personal details needed in the header', 'אל תשמרו פרטים אישיים אם לא אישרו', 'never store personal data unencrypted',
+                     'do not keep personal details if they did not agree', 'do not keep personal details except the phone', 'لا تحفظوا البيانات الشخصية باستثناء الاسم',
+                     'do not keep personal details longer than a year', 'the form is not saving personal details', "I didn't say do not keep personal details", 'אל תשמרו פרטים אישיים, חוץ מטלפון'):
             self.assertFalse(KN.wants_none(text), text)
 
 
@@ -173,6 +205,45 @@ class TheAdviceWorksInTheLedConversation(unittest.TestCase):
         self.assertNotIn(SAY['he'], done.reply + self.brief.prompt)
 
 
+    def gym(self, *then, flag='owner_led'):
+        """The opening has no words that say details are kept: the customer's answer says it."""
+        def script(n, message, led, brief):
+            if n == 0:
+                return LED.reply('האם האתר ישמור פרטים אישיים של אנשים (שם, טלפון)?', asks=['personal_data'])
+            read = [{'field': 'personal_data', 'value': 'yes', 'confidence': 'high', 'quote': message}] if n == 1 else []
+            return LED.reply(f'רשמתי ({n}).', ready=True, proposals=read, changes=[message] if n > 1 else [])
+        turns, self.sup, metas, _ = LED.drive(['אתר למכון כושר לציבור, הלקוחות נרשמים לחוגים. בלי התחברות. טלפון 03-5551234', 'כן, צריך רשימה של הנרשמים', *then],
+                                              script, flag=flag)
+        self.brief = self.sup.briefs.latest(LED.PROJECT).brief
+        return turns[-1]
+
+    def test_the_asking_turn_changes_nothing_and_its_answer_is_read(self):
+        self.gym(SAY['he'])
+        self.assertEqual(self.value('personal_data'), 'yes')
+        done = self.gym(SAY['he'], 'כן')
+        self.assertEqual((self.value('personal_data'), done.reply.startswith(KN.said('yes', 'he'))), ('no', True), done.reply)
+        self.assertIn(KN.WITHDRAWN, D.build_prompt(self.brief)[0])
+        done = self.gym(SAY['he'], 'לא')
+        self.assertEqual((self.value('personal_data'), done.reply.startswith(KN.said('no', 'he'))), ('yes', True), done.reply)
+        self.assertEqual(self.gym(SAY['he'], '🙂').reply, KN.question('again', 'he'))
+
+    def test_build_it_after_the_question_is_not_a_contradicting_summary(self):
+        for talk in (self.talk, self.gym):
+            asked = talk(SAY['he'], 'תבנה')
+            self.assertEqual((asked.reply, asked.gate, self.value('personal_data')), (KN.question('again', 'he'), None, 'yes'))
+            talk(SAY['he'], 'תבנה', 'כן')
+            self.assertEqual(self.value('personal_data'), 'no')
+
+    def test_another_request_in_the_same_message_is_kept(self):
+        for answer in ('כן', 'לא'):
+            self.gym(SAY['he'] + ', ותוסיף עמוד צוות', answer)
+            self.assertIn('ותוסיף עמוד צוות', self.brief.prompt)
+            self.assertNotIn(SAY['he'], self.brief.prompt)
+
+    def test_the_free_conversation_flag_keeps_the_question_on_the_second_ask(self):
+        self.assertTrue(self.gym('כן', SAY['he'], '🙂', flag='owner').reply.endswith(KN.question('ask', 'he')))
+
+
 class TheBuilderGetsOneOrder(Chat):
     """The prompt a build starts from carried "do not store" and, as its main action, "a saved list of customers"."""
     def prompt(self, *then):
@@ -199,3 +270,7 @@ class TheBuilderGetsOneOrder(Chat):
         for source in ('answer', 'default'):
             brief = D.Brief(prompt='אתר לבית קפה, טלפון 03-5551234', fields={'personal_data': {'value': 'no', 'source': source}})
             self.assertNotIn(KN.WITHDRAWN, D.build_prompt(brief)[0])
+        for request, withdrawn in (('A website for my shoe store, phone 03-5551234, show the shoes and prices', False), ('טופס הזמנה שנשלח לוואטסאפ, טלפון 03-5551234', False),
+                                   ('a saved list of customers with name and phone', True), ('قائمة زبائن محفوظة', True), ('לשמור רשימת לקוחות', True)):
+            brief = D.Brief(prompt=request, fields={'personal_data': {'value': 'no', 'source': 'answer'}})
+            self.assertEqual(KN.WITHDRAWN in D.build_prompt(brief)[0], withdrawn, request)

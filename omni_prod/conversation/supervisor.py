@@ -1552,6 +1552,7 @@ class ConversationSupervisor:
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
             asks_change = turn.keep_none in ('ask', 'again')
+            stated_then = KN.stated(row.brief) if row is not None else None
             if asks_change:
                 proposal = [('personal_data', 'no')]        # one question, about the change itself; nothing else is asked with it
             if proposal:
@@ -1561,6 +1562,8 @@ class ConversationSupervisor:
                 turn.reply = agent.confirm_questions(proposal, lang)
                 if asks_change:
                     turn.reply = KN.question(turn.keep_none, lang)
+                    if stated_then is not None and KN.stated(turn.brief_row.brief) != stated_then:
+                        turn.reply = KN.noted(lang) + '\n\n' + turn.reply       # what else the message said is in the brief
                 turn.questions, turn.asked_in_words, turn.blocked = [], [], []
                 turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'show_plan', 'edit_requirements',
                                                                               'open_requirements')]
@@ -1613,6 +1616,18 @@ class ConversationSupervisor:
                 turn.actions.append({'type': 'confirm_modification', 'version_id': ctx.get('latest_version_id'),
                                      'request': message,
                                      **({'attachment_ids': [a['id'] for a in attachments]} if attachments else {})})
+            row, waits = self._keep_none(project_id, account_id, row, '', {}, attachments)
+            if waits == 'again':
+                # "build it", "what does it cost?" while the question about the change is open: it is answered and asked once more, never dropped,
+                # and nothing is offered for approval beside it
+                turn.keep_none = waits
+                turn.reply = '\n\n'.join(x for x in ('' if intent == 'approve' else turn.reply, KN.question(waits, lang)) if x)
+                turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'approve_build', 'show_plan', 'edit_requirements',
+                                                                              'open_requirements')]
+                turn.questions, turn.asked_in_words, turn.gate = [], [], None
+                turn.interpretation = {**(turn.interpretation or {}), 'confirm': {'field': 'personal_data', 'value': 'no', 'change': 2}}
+            elif waits == 'left':
+                turn.reply = '\n\n'.join(x for x in (KN.said(waits, lang), turn.reply) if x)
             if row is not None and intent != 'attachment':
                 turn.questions = intake_agent.apply(row.brief, DeterministicInterpreter().interpret('', row.brief),
                                                     infer_defaults=False).asked if intent == 'missing' else []
@@ -2152,7 +2167,7 @@ class ConversationSupervisor:
         """(row, state). The customer asks to keep no personal details while the brief says they are kept: `ask` once about the change itself, then
         read the answer: `yes` (stored here), `no` (left as it was), `again` (unclear: asked once more), `left` (unclear twice: left, and said)."""
         from ..intake import conversation_agent as agent
-        if row is None or not message or answers or attachments or not agent.enabled() or d.is_game(row.brief):
+        if row is None or not agent.enabled() or d.is_game(row.brief):
             return row, None
         entry = row.brief.assets.get(L.KEY) or {}
         kept = row.brief.values().get('personal_data') or ((entry.get('proposed') or {}).get('personal_data') or {}).get('value')
@@ -2160,7 +2175,12 @@ class ConversationSupervisor:
             return row, None
         asked = (self._pending_confirm(project_id) or {}).get('change')
         closed = self._closed(project_id)
-        state = KN.read_answer(message, asked) if asked else ('ask' if KN.wants_none(message) else None)
+        if asked and set(answers) & {'personal_data', 'access_scope'}:
+            return row, None                                  # a button of that very decision
+        if answers or attachments or not message:
+            state = ('again' if asked < 2 else 'left') if asked else None         # something else was sent: the open question is not dropped
+        else:
+            state = KN.read_answer(message, asked) if asked else ('ask' if KN.wants_none(message) else None)
         if closed and state in ('ask', 'again'):
             state = 'left'
         if state != 'yes':
@@ -2252,7 +2272,7 @@ class ConversationSupervisor:
                 interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
         if keep_none and interp is not None:         # settled by its own question, never by a reading of this same message
             interp.proposals = [p for p in interp.proposals if p.field not in ('personal_data', 'access_scope')]
-            interp.changes = [c for c in interp.changes or () if not KN.wants_none(str(c))]
+            interp.changes = [x for c in interp.changes or () for x in (KN.rest(str(c)) if KN.wants_none(str(c)) else [c])]      # the rest is kept
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2439,9 +2459,13 @@ class ConversationSupervisor:
             new_brief.semantic_decisions = updated_decisions(
                 new_brief.semantic_decisions, interp.semantic_decisions)
         recorded = False
+        whole = message
+        if keep_none == 'ask':
+            message = '\n'.join(KN.rest(message))          # the words its own question settles are not content of the site
         if (message and row is not None and row.complete and not res.applied and not res.conflicts and not res.corrected
                 and not answers and _CONTENT_RX.search(message) and not intake_agent._off_topic('content', message)):
             new_brief, recorded = _record_content(new_brief, message), True
+        message = whole
         if message:
             # #335 (Michael 2026-11-13): every fact the customer states (phone, e-mail, address, hours, a closed day) is
             # kept verbatim from EVERY message -- the "מה נכון?" loop lost the cafe's phone and hours from the fields.
@@ -3165,7 +3189,8 @@ class ConversationSupervisor:
         #    churn is not a change of the request, so it is settled first and the fingerprints below mean what the customer sees
         row = self._led_normalize(project_id, account_id, row)
         said_all = '\n'.join([str(m.get('content') or '') for m in messages if m.get('role') == 'customer'] + [message])
-        said_all = '\n'.join(KN.without_asked(messages, message, bool(turn.keep_none))) if KN.wants_none(said_all) else said_all      # its question decides
+        if turn.keep_none or KN.was_asked(messages):
+            said_all = '\n'.join(KN.without_asked(messages, message, turn.keep_none == 'ask'))      # its own question decides those words
         row = self._led_stated(project_id, account_id, row, said_all)
         # 1. what the customer changed, in their own words (a quote of this message): the request, the fingerprint and so the summary follow
         changes = ML.clean_changes(interp.changes, message, row.brief.prompt)
@@ -3862,6 +3887,8 @@ class ConversationSupervisor:
             per-brief bound allows; otherwise the fixed words);
           * the reply ends with one clear next step.
         Nothing here asks, records or approves: it only shapes the words and closes; the stored `fc` says what it did."""
+        if turn.keep_none in ('ask', 'again'):
+            return                             # one question, asked at most twice (_keep_none): nothing to shape or to close
         log = logging.getLogger(__name__)
         messages = self._messages(project_id)
         try:                                   # `_messages` turns a read error into [], which would read as "no call made yet": the cap needs the truth

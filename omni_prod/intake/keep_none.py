@@ -13,6 +13,7 @@ _ASK = {'he': 'רק לוודא: לשנות כך שפרטים אישיים של �
         'ar': 'فقط للتأكد: هل نغيّر ذلك بحيث لا تُحفظ في الموقع بيانات الأشخاص الشخصية (الاسم والهاتف والبريد)؟ (نعم / لا)'}
 _AGAIN = {'he': 'לא הבנתי אם לשנות, ובינתיים לא שיניתי.', 'en': 'I did not understand whether to change it, and nothing has changed yet.',
           'ar': 'لم أفهم هل نغيّر ذلك، ولم أغيّر شيئًا بعد.'}
+_NOTED = {'he': 'רשמתי את השאר.', 'en': 'I noted the rest.', 'ar': 'سجّلت الباقي.'}
 _SAID = {'yes': {'he': 'שיניתי: פרטים אישיים של אנשים לא יישמרו באתר.', 'en': "Changed: people's personal details will not be kept on the site.",
                  'ar': 'تم التغيير: لن تُحفظ بيانات الأشخاص الشخصية في الموقع.'},
          'no': {'he': 'השארתי כמו שהיה: הפרטים יישמרו.', 'en': 'Left as it was: the details will be kept.', 'ar': 'تركت الأمر كما كان: ستُحفظ البيانات.'},
@@ -20,10 +21,16 @@ _SAID = {'yes': {'he': 'שיניתי: פרטים אישיים של אנשים ל
                   'en': 'Nothing changed: the details will be kept. To change it, write to me here: do not keep personal details.',
                   'ar': 'لم يتغير شيء: ستُحفظ البيانات. للتغيير اكتبوا لي هنا: لا تحفظوا البيانات الشخصية.'}}
 
-_CHANGE_IT = re.compile(r"(?:(?:כן|yes|نعم)\s+)?(?:לשנות|תשנו|תשנה|תשני|שנו|change it|do it|غيروا|غيروه|غيّروا)(?:\s+(?:את זה|please|ذلك))?", re.I)
-_LEAVE_IT = re.compile(r"(?:(?:לא|no|لا)\s+)?(?:אל תשנו|אל תשנה|לא לשנות|להשאיר|תשאירו|תשאיר|do not change it|don'?t change it|leave it|لا تغيروا|اتركوه|اتركوا)"
+_YES_FIRST = r"(?:כן|נכון|בדיוק|yes|right|correct|نعم|صحيح)"
+_NO_FIRST = r"(?:לא|no|لا)"
+_CHANGE_IT = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+)?(?:לשנות|תשנו|תשנה|תשני|שנו|change it|do it|غيروا|غيروه|غيّروا)(?:\s+(?:את זה|ذلك))?", re.I)
+_LEAVE_IT = re.compile(rf"(?:{_NO_FIRST}\s*,?\s+)?(?:אל תשנו|אל תשנה|לא לשנות|להשאיר|תשאירו|תשאיר|do not change it|don't change it|leave it|لا تغيروا|اتركوه|اتركوا)"
                        r"(?:\s+(?:את זה|כמו שזה|כמו שהיה|ככה|as it is|as is|كما هو))?", re.I)
-_KEEP_NONE_SHORT = re.compile(r"(?:(?:כן|נכון|לא|yes|right|no|نعم|لا)\s+)?(?:לא לשמור|אל תשמרו|אל תשמור|do not keep(?: them| it)?|don'?t keep(?: them| it)?|لا تحفظوا(?:ها)?)", re.I)
+# the request said again, short; its own negator is in it, so "לא, לשמור" ("no, keep") is never it
+_NOT_KEEP = r"(?:לא לשמור|אל תשמרו|אל תשמור|do not keep(?: them| it)?|don't keep(?: them| it)?|لا تحفظوا(?:ها)?)"
+_SAID_AGAIN = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+|{_NO_FIRST}\s*,\s*)?{_NOT_KEEP}", re.I)
+_LEAD = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+|{_NO_FIRST}\s*,\s*)", re.I)
+_POLITE_END = re.compile(r"[\s,.!]*(?:(?:בבקשה|תודה(?: רבה)?|please|thanks|thank you|شكرا|من فضلكم)[\s.!]*)?$", re.I)
 
 
 def _lang(lang: str) -> str:
@@ -34,59 +41,94 @@ def question(state: str, lang: str) -> str:
     return (_AGAIN[_lang(lang)] + ' ' if state == 'again' else '') + _ASK[_lang(lang)]
 
 
+def noted(lang: str) -> str:
+    return _NOTED[_lang(lang)]
+
+
 def said(state: str | None, lang: str) -> str:
     return _SAID[state][_lang(lang)] if state in _SAID else ''
 
 
 def wants_none(text: str) -> bool:
-    """The words ask to keep no personal details (the interpreter's own rules; a question, a condition or a remainder is not that request)."""
-    from .interpreter import asks_to_keep_none
-    return asks_to_keep_none(text)
+    """The words ask to keep no personal details (interpreter.keep_none_span)."""
+    from .interpreter import keep_none_span
+    return keep_none_span(text) is not None
 
 
 def read_answer(text: str, asked: int) -> str:
-    """yes / no / again / left: the answer to the question about the change. Only the whole message counts; the request said again is a yes."""
+    """yes / no / again / left: the answer to the question about the change. Only a message that is wholly a yes, a no, or the request said again counts:
+    a comma is kept ("לא, לשמור" is "no, keep"), and one word more ("yes, but only of staff") is asked again, never guessed."""
     from .conversation_agent import explicit_yesno
-    plain = ' '.join(re.sub(r"[^\w\u0590-\u05ff'?؟\s]", ' ', text or '').split())
+    from .interpreter import _plain_quotes, keep_none_span
+    plain = ' '.join(_POLITE_END.sub('', _plain_quotes(text)).split())
     verdict = explicit_yesno(text)
-    if verdict is None and _CHANGE_IT.fullmatch(plain):
+    if verdict is None and (_CHANGE_IT.fullmatch(plain) or _SAID_AGAIN.fullmatch(plain)):
         verdict = 'yes'
     elif verdict is None and _LEAVE_IT.fullmatch(plain):
         verdict = 'no'
-    elif verdict is None and (_KEEP_NONE_SHORT.fullmatch(plain) or wants_none(text)):
-        verdict = 'yes'
+    elif verdict is None:
+        lead = _LEAD.match(plain)
+        for words in (plain, plain[lead.end():] if lead else ''):
+            if words and keep_none_span(words) == (0, len(words)):
+                verdict = 'yes'
     return verdict or ('again' if asked < 2 else 'left')
 
 
+def rest(text: str) -> list[str]:
+    """What else the message says, piece by piece, without the request to keep no details: it is recorded like any other request."""
+    from .interpreter import keep_none_span
+    from .model_led import exclusion_quotes
+    span = keep_none_span(text)
+    if span is not None:
+        pieces = [text[:span[0]], text[span[1]:]]
+    else:                                      # read by the model or by an older rule: the sentence that says it is left out
+        pieces = [x for x in re.split(r'(?<=[.!?])\s+|\n+', text or '') if 'personal' not in exclusion_quotes(x)]
+    return [x for x in (p.strip(' ,،;.!-\n\t') for p in pieces) if re.search(r'\w{2}', x)]
+
+
 def without_asked(messages, message: str, now: bool) -> list[str]:
-    """The customer's messages, without the words that the question about the change was asked for: only its answer decides them."""
-    from .interpreter import drop_keep_none
+    """The customer's messages (`messages` already ends with the current one), without the words the question about the change was asked for: only its
+    answer decides them."""
     rows = [m for m in messages if m.get('role') in ('customer', 'assistant')]
+    if rows and rows[-1].get('role') == 'customer' and str(rows[-1].get('content') or '') == message:
+        rows = rows[:-1]
     out = []
     for m, after in zip(rows, rows[1:] + [{}]):
         if m.get('role') != 'customer':
             continue
         text = str(m.get('content') or '')
         checked = ((after.get('interpretation') or {}).get('confirm') or {}).get('change') if after.get('role') == 'assistant' else None
-        out.append(drop_keep_none(text) if checked else text)
-    return out + [drop_keep_none(message) if now else message]
+        out.append('\n'.join(rest(text)) if checked else text)
+    return out + ['\n'.join(rest(message)) if now else message]
+
+
+def stated(brief) -> tuple:
+    """What the customer has said so far, as the brief holds it."""
+    return brief.prompt, {k: f.get('value') for k, f in brief.fields.items() if f.get('source') in ('answer', 'message')}
+
+
+def was_asked(messages) -> bool:
+    return any(((m.get('interpretation') or {}).get('confirm') or {}).get('change') for m in messages if m.get('role') == 'assistant')
 
 
 def withdrawn_line(brief) -> str | None:
     """The line of the build prompt that takes back what the request says about keeping people's details, when the customer decided later that none are
     kept. The request stays as they wrote it; without this line the builder got both orders."""
     from .. import discovery as d
-    from ..vocabulary import PERSONAL_DATA_COLLECT
     from .model_led import collect_quote
     decided = [brief.fields.get('personal_data') or {}, brief.fields.get('access_scope') or {}]
     if not any(f.get('value') in ('no', 'no_personal') and f.get('source') in ('answer', 'message') for f in decided):
         return None
     text = '\n'.join([brief.prompt or '', *(str(brief.values().get(k) or '') for k in ('goal', 'screens', 'content'))])
-    if not (brief.assets.get(ASSET) or collect_quote(text) or re.search(PERSONAL_DATA_COLLECT, text, re.I)) or d.is_game(brief):
+    if not (brief.assets.get(ASSET) or collect_quote(text) or _KEEPS.search(text)) or d.is_game(brief):
         return None
     return WITHDRAWN
 
 
-WITHDRAWN = ('Withdrawn by the customer: their later decision is that no details of people (customers, visitors) are kept. Every part of the request, and '
-             'of the lines above that repeat it, which has such details kept is withdrawn: do not build that part. '
-             "The business's own contact details stay on the site.")
+WITHDRAWN = ('Withdrawn by the customer: they decided that no details of people (customers, visitors) are kept. Wherever the request, or a line above that '
+             'repeats it, has such details kept, the keeping is withdrawn: do not build it. A form or a button that keeps nothing, and the '
+             "business's own contact details, stay.")
+# the request asks to KEEP people's details (a business's own phone, or an order sent to WhatsApp, is not that)
+_KEEPS = re.compile(r"(?<![\w\u0590-\u05ff])(?:רשימת|מאגר|לשמור|שמירת)\s+(?:\S+\s+){0,3}?ה?(?:לקוחות|נרשמים|פונים|משתמשים|מבקרים)(?![\w\u0590-\u05ff])"
+                    r"|\b(?:saved?|keeps?|list of)\b[^.\n]{0,40}\b(?:customers?|clients?|visitors?)\b"
+                    r"|(?:قائمة|حفظ|تخزين)\s+(?:\S+\s+){0,3}?(?:ال)?(?:زبائن|عملاء|زوار)", re.I)
