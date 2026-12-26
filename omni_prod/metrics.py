@@ -68,6 +68,9 @@ def _ms(value) -> bool:
 def _stages(timing) -> dict | None:
     """{stage: ms} of one build's timing with the whole run under RUN, or None when it is not a valid measurement."""
     rows = timing.get('stages')
+    version = timing.get('version')
+    if type(version) is not int or version < 1:    # which stages its names mean is unknown
+        return None
     if not isinstance(rows, list) or not rows or not _ms(timing.get('run_ms')):
         return None
     out = {}
@@ -85,6 +88,9 @@ def timing_report(exports) -> dict:
     not in a percentile is
     counted by its reason, never dropped: `not_recorded` (built before the timing existed, or never finished by a worker),
     `partial` (a recovered or continued run), `invalid` (a timing that is not a measurement, with the build ids)."""
+    # The same stage name covers other work in each `version` of the timing (build_control.StageTimer.evidence), so the stage
+    # figures are of one version only, `stage_version`: the newest that any build here was measured with. The others are
+    # counted in `older_stages`. The queue wait means the same in every version and is given for all.
     builds, duplicates = {}, 0
     for export in exports:
         build_id = export['build']['id']
@@ -98,6 +104,7 @@ def timing_report(exports) -> dict:
     counts = {'unfinished': 0, 'not_recorded': 0, 'partial': 0, 'queue_wait_not_recorded': 0}
     measured = {'ready': 0, 'not_ready': 0}
     invalid = []
+    timed = []
     left_out = {'ready': 0, 'not_ready': 0}        # shown beside every n, so the sample never looks like every build
     for build_id, export in builds.items():
         state = str(export['build'].get('status')).lower()
@@ -126,10 +133,17 @@ def timing_report(exports) -> dict:
             invalid.append(build_id)
             left_out[group] += 1
             continue
+        timed.append((timing['version'], group, stages))
+    newest = max((version for version, _, _ in timed), default=None)
+    for version, group, stages in timed:
+        if version != newest:
+            left_out[group] += 1
+            continue
         measured[group] += 1
         for stage, ms in stages.items():
             groups[group].setdefault(stage, []).append(ms)
     return {'builds': len(builds), 'duplicates': duplicates, 'status': status, **counts, 'invalid': invalid, 'left_out': left_out,
+            'stage_version': newest, 'older_stages': sum(version != newest for version, _, _ in timed),
             'queue_wait': {**summarise(waits), 'left_out': len(builds) - len(waits)},
             **model_report(builds.values()),
             'stages': {name: {s: summarise(v) for s, v in group.items()} for name, group in groups.items()},

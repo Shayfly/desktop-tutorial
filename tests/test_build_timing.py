@@ -278,6 +278,29 @@ class Report(unittest.TestCase):
             [export(f'b{i}', stages={'GENERATING': 1, **({'ASSETS': 2} if i < 3 else {})}) for i in range(10)])
         self.assertEqual(said['did_not_run']['ready'], {'GENERATING': 0, 'ASSETS': 7, 'RUN': 0})
 
+    def test_two_versions_of_the_stages_are_never_in_one_average(self):
+        """Version 1's GENERATING held the checks and the repairs too; version 2's is only the writing (E05)."""
+        old = [export(f'v1_{i}', stages={'GENERATING': 900_000}, queue_wait_ms=4000) for i in range(3)]
+        new = [export('v2_a', stages={'GENERATING': 100_000, 'CHECKING': 5000}, version=2), export('v2_b', stages={'GENERATING': 300_000}, version=2)]
+        for order in (old + new, new + old):               # the newest wins wherever it stands
+            said = metrics.timing_report(order)
+            self.assertEqual((said['stage_version'], said['older_stages']), (2, 3))
+            row = said['stages']['ready']['GENERATING']
+            self.assertEqual((row['n'], row['median']), (2, 200_000))
+            self.assertEqual((said['left_out']['ready'], said['did_not_run']['ready']['CHECKING']), (3, 1))
+            self.assertEqual((said['queue_wait']['n'], said['queue_wait']['median']), (5, 4000))      # the same in every version
+
+    def test_builds_of_one_older_version_are_still_reported(self):
+        partial = export('v2', stages={'GENERATING': 5}, version=2, partial=True)       # measured by no figure, so it hides none
+        said = metrics.timing_report([export('v1', stages={'GENERATING': 7000}), partial])
+        self.assertEqual((said['stage_version'], said['older_stages'], said['stages']['ready']['GENERATING']['median']), (1, 0, 7000))
+
+    def test_a_timing_without_a_readable_version_is_invalid(self):
+        odd = [export(f'odd_{i}', stages={'GENERATING': 5}, version=v) for i, v in enumerate((None, '2', True, 0, 2.0))]
+        said = metrics.timing_report(odd + [export('ok', stages={'GENERATING': 7000}, version=2)])
+        self.assertEqual(said['invalid'], [f'odd_{i}' for i in range(5)])
+        self.assertEqual(said['stages']['ready']['GENERATING']['n'], 1)
+
     def test_a_queued_or_running_build_is_not_a_failed_one(self):
         said = metrics.timing_report([export('a', 'queued'), export('b', 'running'), export('c', 'failed', stages={'GENERATING': 1})])
         self.assertEqual((said['unfinished'], said['not_recorded']), (2, 0))
@@ -320,6 +343,10 @@ class Script(unittest.TestCase):
         row = next(r for r in done.stdout.splitlines() if 'ASSETS' in r)
         self.assertTrue(row.endswith('did not run it: 7  left out: 0'), done.stdout)
         self.assertIn('1 not finished (queued or running)', done.stdout)
+
+    def test_builds_with_an_older_set_of_stages_are_named(self):
+        done = self.run_script([export('v1', stages={'GENERATING': 5}), export('v2', stages={'GENERATING': 7000}, version=2)])
+        self.assertIn('1 build(s) measured with an older set of stages are left out below; the figures are of version 2', done.stdout)
 
     def test_an_unreadable_file_is_named_and_the_exit_is_not_zero(self):
         done = self.run_script([export('a', stages={'GENERATING': 1})], raw='{')

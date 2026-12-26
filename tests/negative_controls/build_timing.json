@@ -199,6 +199,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_of_one_older_version_are_still_reported",
     "test_builds_left_out_are_counted_in_their_own_group",
     "test_every_line_says_how_many_builds_it_leaves_out",
     "test_what_is_left_out_is_counted"
@@ -235,6 +236,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_a_timing_without_a_readable_version_is_invalid",
     "test_a_build_exported_twice_counts_once_and_its_timing_wins",
     "test_what_is_left_out_is_counted"
    ]
@@ -401,6 +403,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_two_versions_of_the_stages_are_never_in_one_average",
     "test_a_stage_says_how_many_builds_never_ran_it",
     "test_the_printed_line_names_the_builds_that_never_ran_the_stage"
    ]
@@ -555,6 +558,75 @@
    ],
    "expect_failed": [
     "test_build_status_endpoint_does_not_return_stage_timing"
+   ]
+  },
+  {
+   "id": "BT30",
+   "what": "two versions of the stages share one average",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "        if version != newest:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_two_versions_of_the_stages_are_never_in_one_average"
+   ]
+  },
+  {
+   "id": "BT31",
+   "what": "the oldest version wins, so new builds are the ones left out",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "newest = max((version for",
+     "new": "newest = min((version for"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_two_versions_of_the_stages_are_never_in_one_average",
+    "test_builds_with_an_older_set_of_stages_are_named"
+   ]
+  },
+  {
+   "id": "BT32",
+   "what": "a timing with no readable version is averaged as if it were known",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "if type(version) is not int or version < 1:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_timing_without_a_readable_version_is_invalid"
+   ]
+  },
+  {
+   "id": "BT33",
+   "what": "the printed report does not say that older builds were left out",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "    if report['older_stages']:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_builds_with_an_older_set_of_stages_are_named"
    ]
   }
  ]

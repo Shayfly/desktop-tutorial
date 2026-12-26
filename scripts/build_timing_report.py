@@ -91,6 +91,8 @@ def render(report: dict) -> str:
            '', 'Queue wait (every build that recorded it)', line('QUEUE', report['queue_wait'], report['queue_wait']['left_out'])]
     if report['queue_wait_not_recorded']:
         out.append(f"  not recorded for {report['queue_wait_not_recorded']} build(s) with a timing")
+    if report['older_stages']:
+        out += ['', f"{report['older_stages']} build(s) measured with an older set of stages are left out below; the figures are of version {report['stage_version']}"]
     for group, title in TITLES.items():
         rows = report['stages'][group]
         out += ['', title]
