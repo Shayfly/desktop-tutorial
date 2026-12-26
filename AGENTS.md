@@ -153,6 +153,14 @@ GitHub rule. "Not required" means a red result does not block a merge.
    - *Missing:* CONNECTED derived from stored builds (`build_jobs.evidence_json` → `product_review[].skill_execution`).
      Each skill needs a probe that completed in a real build and a finding that a later round cleared (the effect).
      `applied_skills()` should report only the skills that ran.
+   - *Note, 2026-12-26 (after #949, merged in #1019):* the law is now **PARTIAL**, and the lines above are kept as the
+     record of the audit of 2026-11-25. `applied_skills()` reports only the skills whose checks completed in the round. A
+     runtime skill is CONNECTED only from stored builds: its checks completed in at least 3 delivered builds and at least
+     one of them cleared a finding (`skill_effect.connected_skills`). The builds are counted by
+     `scripts/skill_effect_aggregate.py`, without the nightly self-test and the internal QA builds; the owner's own builds
+     count. No runtime skill is CONNECTED today. Still missing: a role is CONNECTED from its configuration or unit tests alone
+     (`registry_audit.py`), the count does not name the version of a skill, and a cleared finding shows that the build
+     changed, not that the text of the skill caused it.
 
 5. **No test is weakened to get a green result.**
    - *Forbidden:* deleting, loosening, skipping or neutralising a test or a CI step so that red reads green.
