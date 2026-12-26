@@ -1,0 +1,448 @@
+{
+ "pr": "open-decision-short-line",
+ "sha256": [
+  "tests/test_open_decision_short_line.py",
+  "omni_prod/conversation/supervisor.py"
+ ],
+ "controls": [
+  {
+   "id": "OD1",
+   "what": "after two full asks the question is only mentioned",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "ASK_IN_FULL = 2\n",
+     "new": "ASK_IN_FULL = 99\n"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_never_answers_a_question_the_line_only_mentioned",
+    "test_a_changed_mind_in_a_real_conversation",
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one",
+    "test_a_list_of_items_is_never_lost_in_silence",
+    "test_a_no_about_something_else_is_said_back_and_never_stored",
+    "test_a_question_not_yet_asked_twice_is_asked_in_full_beside_the_short_line",
+    "test_after_the_short_line_a_number_and_words_are_read",
+    "test_any_question_or_word_about_the_decision_brings_it_back",
+    "test_dont_know_again_and_again_is_not_a_loop_either",
+    "test_the_access_question_is_written_out_twice_and_not_twelve_times",
+    "test_the_content_only_question_is_not_written_out_ten_times",
+    "test_the_line_is_in_the_language_of_the_conversation",
+    "test_the_same_message_is_never_sent_twice_in_a_row",
+    "test_when_the_customer_asks_what_it_means_or_what_is_missing",
+    "test_when_the_customer_changes_their_mind"
+   ]
+  },
+  {
+   "id": "OD2",
+   "what": "the short line says what is open and that the summary waits",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            else:\n                self._say_still_open(turn, project_id, lang)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_never_answers_a_question_the_line_only_mentioned",
+    "test_a_changed_mind_in_a_real_conversation",
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one",
+    "test_a_list_of_items_is_never_lost_in_silence",
+    "test_a_no_about_something_else_is_said_back_and_never_stored",
+    "test_after_the_short_line_a_number_and_words_are_read",
+    "test_any_question_or_word_about_the_decision_brings_it_back",
+    "test_the_access_question_is_written_out_twice_and_not_twelve_times",
+    "test_the_content_only_question_is_not_written_out_ten_times",
+    "test_the_line_is_in_the_language_of_the_conversation",
+    "test_the_same_message_is_never_sent_twice_in_a_row",
+    "test_when_the_customer_asks_what_it_means_or_what_is_missing"
+   ]
+  },
+  {
+   "id": "OD3",
+   "what": "the question stays recorded as asked, so a late answer is read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "list(getattr(turn, 'asked_in_words', None) or ()) + ids\n",
+     "new": "list(getattr(turn, 'asked_in_words', None) or ())\n"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_changed_mind_in_a_real_conversation",
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one",
+    "test_a_list_of_items_is_never_lost_in_silence",
+    "test_a_no_about_something_else_is_said_back_and_never_stored",
+    "test_after_the_short_line_a_number_and_words_are_read",
+    "test_the_access_question_is_written_out_twice_and_not_twelve_times"
+   ]
+  },
+  {
+   "id": "OD4",
+   "what": "a change of a related field asks in full again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and all(m['asked_when'].get(f) == now.get(f) for f in FC.related_fields(q.id))",
+     "new": "and True"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_when_the_customer_changes_their_mind"
+   ]
+  },
+  {
+   "id": "OD5",
+   "what": "a question, \"explain\", \"summary\" or \"build\" asks in full again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "_ASK_IN_FULL_RX.search(said) or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_any_question_or_word_about_the_decision_brings_it_back",
+    "test_when_the_customer_asks_what_it_means_or_what_is_missing",
+    "test_when_the_customer_wants_the_summary_or_the_build"
+   ]
+  },
+  {
+   "id": "OD6",
+   "what": "words about the decision itself ask in full again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "not _ON_TOPIC_RX[q.id].search(said) and times(q)",
+     "new": "times(q)"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_any_question_or_word_about_the_decision_brings_it_back"
+   ]
+  },
+  {
+   "id": "OD7",
+   "what": "a bare yes / no never answers a question the line only mentioned",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if short and (agent.explicit_yesno(message) or (in_full",
+     "new": "if short and ((in_full"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_never_answers_a_question_the_line_only_mentioned",
+    "test_a_number_beside_a_full_question_belongs_to_the_full_question"
+   ]
+  },
+  {
+   "id": "OD8",
+   "what": "a bare yes / no that settled nothing asks in full again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if agent.explicit_yesno(said) or _ASK_IN_FULL_RX",
+     "new": "if _ASK_IN_FULL_RX"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_never_answers_a_question_the_line_only_mentioned"
+   ]
+  },
+  {
+   "id": "OD9",
+   "what": "a number beside a full question belongs to the full question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "or (in_full and re.search(r'\\d', message or ''))",
+     "new": "or False"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_number_beside_a_full_question_belongs_to_the_full_question",
+    "test_two_numbered_answers_are_both_read"
+   ]
+  },
+  {
+   "id": "OD10",
+   "what": "the free-conversation agent keeps its own bound",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "return agent.enabled() and not FC.scoped()",
+     "new": "return agent.enabled()"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_the_free_conversation_agent_keeps_its_own_bound"
+   ]
+  },
+  {
+   "id": "OD11",
+   "what": "the same message is never sent twice in a row, a note about a picture included",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "other if first in before else first",
+     "new": "other if first == before else first"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_the_same_message_is_not_repeated_with_pictures_either"
+   ]
+  },
+  {
+   "id": "OD12",
+   "what": "the card limit's own full question is replaced too",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "_no_question(reply_before_limit.replace(",
+     "new": "_no_question(turn.reply.replace("
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one",
+    "test_the_access_question_is_written_out_twice_and_not_twelve_times",
+    "test_the_line_is_in_the_language_of_the_conversation"
+   ]
+  },
+  {
+   "id": "OD13",
+   "what": "a question whose safe default may still be used is always asked in full",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "and (q.field not in SAFE_DEFAULT or self._default_contradicts(brief, q.field))]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_question_whose_safe_default_may_still_be_used_is_not_shortened"
+   ]
+  },
+  {
+   "id": "OD14",
+   "what": "a \"no\" about something else after the short line is said back, never stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "held = [('content_only', got.pop('content_only'))]",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_no_about_something_else_is_said_back_and_never_stored"
+   ]
+  },
+  {
+   "id": "OD15",
+   "what": "the state at the time of each ask is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "'asked_when': self._decision_stamps(turn.brief_row.brief)}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_or_no_never_answers_a_question_the_line_only_mentioned",
+    "test_a_changed_mind_in_a_real_conversation",
+    "test_a_list_of_items_is_never_lost_in_silence",
+    "test_a_no_about_something_else_is_said_back_and_never_stored",
+    "test_after_the_short_line_a_number_and_words_are_read",
+    "test_any_question_or_word_about_the_decision_brings_it_back",
+    "test_dont_know_again_and_again_is_not_a_loop_either",
+    "test_the_access_question_is_written_out_twice_and_not_twelve_times",
+    "test_the_content_only_question_is_not_written_out_ten_times",
+    "test_the_line_is_in_the_language_of_the_conversation",
+    "test_the_same_message_is_never_sent_twice_in_a_row",
+    "test_what_is_missing_does_not_lose_the_change_that_follows_it",
+    "test_when_the_customer_asks_what_it_means_or_what_is_missing"
+   ]
+  },
+  {
+   "id": "OD16",
+   "what": "a blocked item is not a question that takes the number",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "[x for x in ids if x in d.BY_ID and x not in short]",
+     "new": "[x for x in ids if x not in short]"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_number_is_read_when_something_else_is_blocked"
+   ]
+  },
+  {
+   "id": "OD17",
+   "what": "what the reply left out is not put back in the numbered list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            held_open = list(held_open) + sorted(quiet)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_list_holds_the_other_questions_and_the_line_holds_this_one"
+   ]
+  },
+  {
+   "id": "OD18",
+   "what": "\"I am done\" / \"go on\" asks in full again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " or _GO_ON_RX.search(said):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_i_am_done_and_go_on_bring_it_back"
+   ]
+  },
+  {
+   "id": "OD19",
+   "what": "two numbered answers are both read",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": " > len(in_full) > 0:",
+     "new": " > 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_two_numbered_answers_are_both_read"
+   ]
+  },
+  {
+   "id": "OD20",
+   "what": "odd stored values are ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if isinstance(m.get('asked_when'), dict) and m['asked_when'] and",
+     "new": "if m.get('asked_when') and"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_odd_stored_values_are_ignored"
+   ]
+  },
+  {
+   "id": "OD21",
+   "what": "a list of items sent while the line is short brings the pictures question back",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if not turn.questions and self._lists_items(message):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_list_of_items_is_never_lost_in_silence"
+   ]
+  },
+  {
+   "id": "OD22",
+   "what": "the reply says how to write the list so that it is saved",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    lines.append(LIST_AS_PICTURES[_L(lang)])\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_list_of_items_is_never_lost_in_silence"
+   ]
+  },
+  {
+   "id": "OD23",
+   "what": "the short line is a line of its own after a list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "gap = '\\n' if '\\n' in turn.reply.strip() else ' '",
+     "new": "gap = ' '"
+    }
+   ],
+   "targets": [
+    "tests/test_open_decision_short_line.py"
+   ],
+   "expect_failed": [
+    "test_a_list_of_items_is_never_lost_in_silence"
+   ]
+  }
+ ]
+}
