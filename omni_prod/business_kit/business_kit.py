@@ -171,8 +171,12 @@ def _watch(event, args):
         for one in given if isinstance(given, (list, tuple)) else (given,):
             if isinstance(one, (str, bytes, os.PathLike)):
                 text = os.fsdecode(one)
+                if event in _COMMANDS and any(g in text or re.search(r"(?<![\w.-])" + re.escape(os.path.dirname(g)) + r"/?(?![\w./-])", text)
+                                              for g in _GUARDED) and not _ours(sys._getframe(1)):
+                    raise PermissionError("the database of business_kit is in this folder: no command is given it")
                 full = os.path.realpath(urllib.parse.unquote(text[5:].partition("?")[0]) if text.startswith("file:") else text)
-                if any(full == g or full.startswith((g + "-", g + os.sep)) or g in text and event in _COMMANDS for g in _GUARDED) and not _ours(sys._getframe(1)):
+                if any(full == g or full.startswith((g + "-", g + os.sep)) or event == "os.rename" and g.startswith(full + os.sep)
+                       for g in _GUARDED) and not _ours(sys._getframe(1)):
                     raise PermissionError(f"{os.path.basename(full)} belongs to business_kit: use kit.store(self.headers), and "
                                           "/auth/files/<id> for a file")
 
@@ -235,15 +239,18 @@ class Kit(_Whole):
         put back. When a database that knows them returns, so do they."""
         with self._read() as db:
             known = {r["id"] for r in db.execute("SELECT id FROM kit_files")}
-        aside = [e.name for e in os.scandir(self._files) if re.fullmatch("[0-9a-f]{32}", e.name) and e.name not in known
-                 and e.is_file() and time.time() - e.stat().st_mtime > 3600]
+        aside = []
+        for e in os.scandir(self._files):
+            with contextlib.suppress(FileNotFoundError):       # another start of the product was first
+                if re.fullmatch("[0-9a-f]{32}", e.name) and e.name not in known and e.is_file() and time.time() - e.stat().st_mtime > 3600:
+                    aside.append(e.name)
         there = os.listdir(self._aside) if os.path.isdir(self._aside) else []
         back = [n for n in there if n in known and not os.path.exists(os.path.join(self._files, n))]
         if aside:
             os.makedirs(self._aside, exist_ok=True)
         for names, start, end in ((aside, self._files, self._aside), (back, self._aside, self._files)):
             for name in names:
-                with contextlib.suppress(FileNotFoundError):   # another start of the product was first
+                with contextlib.suppress(FileNotFoundError):
                     os.rename(os.path.join(start, name), os.path.join(end, name))
         if aside or back:
             print(f"business_kit: {len(aside)} files are not in the database and were put in {self._aside}; {len(back)} came back from it",
@@ -368,6 +375,7 @@ class Kit(_Whole):
             if self._other_version(db):
                 with self._write():
                     pass
+            db.execute("BEGIN")                                # all that is read here is of one moment
             yield db
         except UnicodeEncodeError:
             raise Refused(400, "the text is not valid") from None
@@ -467,7 +475,8 @@ class Kit(_Whole):
 
     def store(self, headers):
         """The records of the user of this request. For this request only: another one asks again."""
-        if hasattr(headers, "get_all") and getattr(self._now, "headers", None) is not headers:
+        now = getattr(self._now, "headers", None)
+        if now is None or (now is not headers if hasattr(headers, "get_all") else _header(now, "Cookie") != _header(headers, "Cookie")):
             raise RuntimeError("begin every do_GET, do_POST, do_PUT, do_PATCH and do_DELETE with: if kit.handle(self): return")
         session, user = self._session(headers), self.user(headers)
         if user is None:
@@ -965,7 +974,7 @@ class Store(_Whole):
         """The database, for this request and with the user as they are at this moment: signed out, removed or given another role since
         the request began, what they do now goes by that."""
         if self._kit._request() is not self._request:
-            raise RuntimeError("a store is for one request: call kit.store(self.headers) in each and do not keep it")
+            raise RuntimeError("a store is for one request, in the thread that answers it: call kit.store(self.headers) in each and do not keep it")
         with self._kit._write() if write else self._kit._read() as db:
             self._user = self._kit._signed_in(db, self._session)
             if self._user is None:

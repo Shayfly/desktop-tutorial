@@ -19,14 +19,27 @@ Three lines, each for what the one before cannot see. All three run in every pro
 1. **The code is read** before it runs: every Python file that the server imports, whatever its folder. A product that changes the kit,
    never calls `kit.handle` or `kit.store`, uses a database module or reaches inside the kit fails its round with the reason.
 2. **The kit refuses while the product runs.** Its database and its folder of files are opened by the kit alone: `open`, `sqlite3`, a
-   copy, a move or a command that names them raises `PermissionError` in any other code of the process. What is inside a `Kit` or a
+   copy, a move or a command that names them (or their whole folder) raises `PermissionError` in any other code of the process. What is inside a `Kit` or a
    `Store` cannot be read or changed. A `Store` is for one request; kept for the next one it raises. A handler that does not begin with
    `kit.handle(self)` gets no store.
 3. **The acceptance uses the product as a client and reads the disk** (`omni_prod/business_kit/acceptance.py`), after the two-organisation
-   check, which also runs in each of these products. Every record that is created leaves a line in the kit's log; no other file in
-   `DATA_DIR` changes (but `*.log`), and none there or beside the code holds what was created; a visitor who is not signed in adds nothing; a user of each role is refused the
-   records and the additions that `roles` does not give. No model call; it stops at 40 seconds, or 165 after the run began.
+   check, which also runs in each of these products:
+   - the text of every record that is created is in a table of the kit;
+   - no other file in `DATA_DIR` changes (but `*.log` and `*.log.1`), and none there, beside the code, in the home folder or with the
+     temporary files holds what was created. A log may tell of a user; it may not hold the text of a record. A counter of visits or a
+     cache in a file of its own fails;
+   - the product is stopped and started on the same data, and each address shows what it showed. A list that only a variable holds,
+     such as the lines of an order, is found here;
+   - a visitor who is not signed in adds nothing;
+   - a user of each role is refused the records and the additions that `roles` does not give. A record that the role may read is no
+     fault when it holds the id of one that the role may not. A new record that changes another one goes by the right to change;
+   - an answer that is a page is judged by what was done, as a refusal may be a page too.
+
+   No model call; it stops at 40 seconds, or 165 after the run began.
    A plan with no record of the product to create fails: there is nothing to prove it on.
+
+A right product should pass, whatever its style: pages made by the server, a kit under another name or given as a parameter, a copy of
+the headers, connections that stay open. A product that is refused wrongly is a fault of the check, not of the product.
 
 The user is looked up again in the transaction of every read and every write. One who signed out, was removed or got another role after
 the request began is answered by that, and so is an admin who changes members.

@@ -38,8 +38,10 @@ RULE = (
     f'Users, organisations and permissions come from {FILE}. The platform puts this file beside the server code: import it, '
     'never write, change or copy it, and never open its database or its files. The product keeps nothing by itself: no record in a '
     'variable, in a file or in another database, because it would be lost at a restart or seen by every organisation. The platform runs the '
-    'product and checks this: what was created must be in the kit and nowhere else, a visitor who is not signed in gets 401, and each '
-    'role is refused what `roles` does not give it. The plan needs a data_create step of a product address and a GET that reads it back. '
+    'product and checks this: what was created must be in the kit and nowhere else (a log of requests is a file named *.log, with no text of a '
+    'record in it), the product is stopped and started and still shows it, a visitor who is not signed in gets 401, and each '
+    'role is refused what `roles` does not give it. A record holds no list: the lines of an order are a table of their own, with a `ref` to '
+    'the order. The plan needs a data_create step of a product address and a GET that reads it back. '
     'Every text that a user wrote (names, e-mails, the activity log) is put in a page with textContent or escaped. Its manual:\n'
     + ast.get_docstring(ast.parse(SOURCE)) + '\n'
     'Addresses it answers under /auth/ (always send Content-Type: application/json): POST signup {email, password, organization} '
@@ -319,6 +321,8 @@ def _names_of_the_kit(trees) -> tuple[set[str], set[str]]:
         for n in ast.walk(tree):
             if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
                 given.append((_last(n.value), {_last(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])} - {''}))
+            elif isinstance(n, ast.ImportFrom):            # from server.db import kit as records
+                given += [(a.name, {a.asname}) for a in n.names if a.asname]
     while size != len(kits):                               # KIT = Kit(...), then server.kit = KIT
         size = len(kits)
         for value, names in given:
@@ -406,8 +410,7 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None, ol
                           'kit.store(self.headers), which limits it to the organisation of the signed-in user. For totals it has '
                           'store.count(table, where) and store.sum(table, field, where)'})
     used = any('business_kit' in {m.split('/')[-1] for m in _modules(tree, path)} for path, tree in trees.items())
-    called = {n.func.attr for tree in trees.values() for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
-              and _last(n.func.value) in names_of[0]}
+    called = {n.attr for tree in trees.values() for n in ast.walk(tree) if isinstance(n, ast.Attribute)}      # under any name: what it does is seen when it runs
     if not used:
         found.append({'code': 'KIT_NOT_USED', 'why': f'no server file imports business_kit: sign-in, permissions and records '
                       'come from it'})

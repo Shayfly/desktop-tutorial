@@ -21,7 +21,7 @@ from omni_prod import business_kit as B
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.business_kit.business_kit import Kit, Refused
 from tests import test_business_kit as kit_tests
-from tests.kit_inside import database
+from tests.kit_inside import database, store_of
 
 ROLES = {'admin': '*'}
 V1 = {'orders': {'name': 'text required', 'amount': 'integer', 'price': 'real', 'done': 'bool', 'paper': 'file'}}
@@ -37,10 +37,10 @@ class TheRecords(unittest.TestCase):
         kit = Kit(self.path, tables=V1, roles=ROLES)
         _, _, [(_, cookie)] = kit.auth('POST', '/auth/signup', {'email': 'a@x.example', 'password': 'long-enough', 'organization': 'A'}, {}, '')
         self.who = {'Cookie': cookie.split(';')[0]}
-        self.old = kit.store(self.who).create('orders', {'name': 'Dana', 'amount': 3, 'price': 4.5, 'done': True})
+        self.old = store_of(kit, self.who).create('orders', {'name': 'Dana', 'amount': 3, 'price': 4.5, 'done': True})
 
     def version(self, tables, **more):
-        return Kit(self.path, tables=tables, roles=ROLES, **more).store(self.who)          # still signed in
+        return store_of(Kit(self.path, tables=tables, roles=ROLES, **more), self.who)          # still signed in
 
     def test_a_new_version_reads_the_old_records_and_writes_new_ones(self):
         store = self.version(V2, fill={'orders.status': 'new'})
@@ -65,7 +65,7 @@ class TheRecords(unittest.TestCase):
     def test_two_versions_that_run_at_once_do_not_spoil_the_records(self):
         first = Kit(self.path, tables=V1, roles=ROLES)
         second = Kit(self.path, tables=V2, roles=ROLES, fill={'orders.status': 'new'})
-        v1, v2 = first.store(self.who), second.store(self.who)
+        v1, v2 = store_of(first, self.who), store_of(second, self.who)
         v1.create('orders', {'name': 'Gadi', 'price': 7.5})
         self.assertEqual({r['name']: (r['price'], r['status']) for r in v2.list('orders')}, {'Dana': ('4.5', 'new'), 'Gadi': ('7.5', 'new')})
         self.assertEqual(len(v2.list('orders', {'price': '7.5'})), 1)
@@ -110,7 +110,7 @@ class TheRecords(unittest.TestCase):
         first = Kit(self.path, tables=V1, roles=ROLES)
         self.version({'orders': {**V1['orders'], 'amount': 'real'}}).create('orders', {'name': 'x', 'amount': 1e19})
         with self.assertRaises(Refused) as no:
-            first.store(self.who)
+            store_of(first, self.who)
         self.assertEqual(no.exception.status, 409)
 
     def test_a_value_for_old_records_is_checked_like_any_other(self):

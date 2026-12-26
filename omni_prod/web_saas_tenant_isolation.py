@@ -73,6 +73,12 @@ def ship(runner_source: str, script: str) -> tuple[str, str]:
     end = 'cfg["personas"]).to_dict()'
     if script.count(end) != 1:
         raise RuntimeError('the acceptance script changed: the two-organisation check has no place to run')
+    # A product that logs each request fills a pipe that nobody reads, and stops: its output goes to a file.
+    for old, new in (('stdout=subprocess.PIPE', 'stdout=log'), ('p.communicate(timeout=3)[0] or b""', '(p.wait(timeout=3), log.seek(0), log.read())[2]'),
+                     ('p = subprocess.Popen(', 'log = tempfile.TemporaryFile()\np = subprocess.Popen(')):
+        if script.count(old) != 1:
+            raise RuntimeError('the acceptance script changed: the output of the product has no place to go')
+        script = script.replace(old, new)
     return (runner_source + '\n\n' + Path(__file__).read_text(encoding='utf-8'),
             script.replace(end, 'cfg["personas"])\n    report = mod.check_organisations(runner, report, '
                                 '"http://127.0.0.1:%d" % port, cfg["personas"]).to_dict()'))
@@ -83,7 +89,7 @@ _SIGNUP = re.compile(r'sign-?_?up|register|registration', re.I)
 _LOGOUT = re.compile(r'log-?_?out|sign-?_?out', re.I)
 _EMAIL = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
 _ORG_PATH = re.compile(r'/(?:orgs?|organi[sz]ations?|workspaces?|companies|company|tenants?|business(?:es)?|teams?)/?$', re.I)
-_KEEP_KEY = re.compile(r'pass|pwd|role|type|plan|tier|lang|locale|currency|country|zone|date|token|code|terms|accept|confirm', re.I)
+_KEEP_KEY = re.compile(r'pass|pwd|role|type|plan|tier|lang|locale|currency|country|zone|date|token|code|terms|accept|confirm|invit', re.I)
 _NAME_KEY = re.compile(r'(?:^|_)(?:org|organi[sz]ation|company|tenant|workspace|business|firm)(?:_?name)?$|'
                        r'^(?:user|username|user_name|login|login_name|handle|slug|subdomain)$', re.I)
 _USER_KEY = re.compile(r'user_?name|login(?:_name)?|handle', re.I)

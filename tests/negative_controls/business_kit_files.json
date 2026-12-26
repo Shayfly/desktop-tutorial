@@ -215,8 +215,8 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "- e.stat().st_mtime > 3600]",
-     "new": "- e.stat().st_mtime > 3600 and False]"
+     "old": "e.is_file() and time.time() - e.stat().st_mtime > 3600:",
+     "new": "False:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",

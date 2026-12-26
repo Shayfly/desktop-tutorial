@@ -18,7 +18,7 @@ from omni_prod.business_kit import acceptance as kit_acceptance
 from omni_prod.business_kit import business_kit as K
 from omni_prod.business_kit.business_kit import Kit, Refused
 from tests import test_business_kit as kit_tests
-from tests.kit_inside import Inside, as_the_kit, database
+from tests.kit_inside import Inside, as_the_kit, database, store_of
 from tests.test_tenant_isolation_check import free_port
 
 APP, LIST = kit_tests.APP, 'if self.path == "/api/tasks": return self.out(200, store.list("tasks"))'
@@ -47,6 +47,15 @@ IN_MEMORY = changed(
     ('if one and self.command == "DELETE": return self.out(200, store.delete("tasks", one.group(1)))',
      'if one and self.command == "DELETE":\n                task = TASKS.get(store.user["org_id"], {}).pop(one.group(1), None); return self.out(200 if task else 404, task or {})'))
 
+NOTE = '\n            n = re.fullmatch("/api/tasks/([0-9a-f]+)/notes", self.path)\n            if n: {}; return self.out(201, body)'
+NOTE_STEP = {'id': 'note', 'kind': 'data_create', 'method': 'POST', 'path': '/api/tasks/${task}/notes', 'json': {'text': 'He called back'}, 'expect_status': 201}
+
+
+def plan(*steps, before='list', **other):
+    """The plan of the acceptance with more steps, or with other values in a step of it."""
+    at = next(i for i, s in enumerate(kit_tests.STEPS) if s['id'] == before)
+    return mock.patch.object(kit_tests, 'STEPS', [{**s, **other.get(s['id'], {})} for s in (*kit_tests.STEPS[:at], *steps, *kit_tests.STEPS[at:])])
+
 
 def judge(app, **more):
     e, acceptance = kit_tests.engine()
@@ -67,7 +76,7 @@ class TheRunningProduct(unittest.TestCase):
     def test_a_right_product_passes_every_part_of_it(self):
         result, checks, every = judge(APP)
         self.assertTrue(result.passed, result.failures)
-        self.assertEqual({'kept_create', 'nowhere_else', 'signed_out_create', 'role_member_adds_create'}, set(checks))
+        self.assertEqual({'kept_create', 'nowhere_else', 'signed_out_create', 'role_member_adds_create', 'starts_again'}, set(checks))
         self.assertIn('other_organisation_one', {c['step_id'] for c in every})
         self.assertEqual(checks['signed_out_create']['http_status'], 401)
         self.assertEqual(checks['role_member_adds_create']['http_status'], 403)
@@ -101,8 +110,106 @@ class TheRunningProduct(unittest.TestCase):
             '                return self.out(200, SEEN.get(store.user["org_id"], []))')))
         self.fails('role_member_list', 'does not let it read', cache)
         self.assertTrue(judge(changed(hidden))[0].passed)
-        self.fails('role_member_adds_create', 'does not let create it', changed((BESIDE, BESIDE + (
+        self.fails('role_member_adds_create', 'does not let write it', changed((BESIDE, BESIDE + (
             '        if self.path == "/api/tasks" and self.command == "POST" and (kit.user(self.headers) or {}).get("role") == "member": return self.out(201, {"id": "later"})\n'))))
+
+    def test_a_list_inside_a_record_that_only_a_variable_holds_is_found(self):
+        lines = changed(('class H(', 'LINES = {}\nclass H('), (CREATE, (
+            'if self.path == "/api/tasks" and self.command == "POST":\n                lines = body.pop("lines", []); row = store.create("tasks", body)\n'
+            '                LINES[row["id"]] = lines; return self.out(201, {**row, "lines": lines})')),
+            (ONE, 'if one and self.command == "GET": return self.out(200, {**store.get("tasks", one.group(1)), "lines": LINES.get(one.group(1), [])})'))
+        with plan(create={'json': {'title': 'Call Avi', 'lines': [{'item': 'Steel hinge'}]}}):
+            self.fails('after_a_restart_one', "'Steel hinge'", lines)
+
+    def test_a_text_that_only_a_variable_holds_is_found_when_the_kit_did_write(self):
+        notes = changed(('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format('NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
+        with plan(NOTE_STEP):
+            self.fails('kept_note', 'is in no table of the kit', notes)
+
+    def test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change(self):
+        books = changed((CREATE, CREATE + NOTE.format('store.update("tasks", n[1], {"title": body["text"]})')), ('"member": {"tasks": "read"}', '"member": {"tasks": "read update"}'))
+        with plan(NOTE_STEP):
+            result, checks, _ = judge(books)
+        self.assertTrue(result.passed, result.failures)
+        self.assertNotIn('role_member_adds_note', checks)
+        self.assertIn('role_member_adds_create', checks)
+
+    def test_every_person_of_the_plan_is_followed(self):
+        e, acceptance = kit_tests.engine()
+        repository = {**kit_tests.product(changed(('class H(', 'LATE = {}\nclass H('), (CREATE, 'if self.path == "/api/late" and self.command == "POST": LATE["1"] = body; return self.out(201, body)\n            ' + CREATE))), B.FILE: B.SOURCE}
+        manifest = json.loads(repository['.omni/project.json'])
+        personas = manifest['web_saas_acceptance']['personas']
+        second = json.loads(json.dumps(personas[0]).replace('dana@acme', 'gil@other').replace('"/api/tasks"', '"/api/late"'))
+        personas.append({'id': 'second', 'steps': [{**{k: v for k, v in s.items() if k != 'capture'}, 'id': 'second_' + s['id']} for s in second['steps'] if s['id'] in ('signup', 'login', 'create')]})
+        self.assertFalse(e.executor.execute(repository={**repository, '.omni/project.json': json.dumps(manifest)}, spec=kit_tests.SPEC).passed)
+        self.assertIn('user_2_kept_second_create', {c['step_id'] for c in acceptance.last_report['checks'] if not c['passed']})
+
+    def test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it(self):
+        two = changed(('tables={', 'tables={"people": {"name": "text required"}, '), ('"title": "text required", ', '"title": "text required", "person": "ref people", '),
+                      (CREATE, 'if self.path == "/api/people": return self.out(*((201, store.create("people", body)) if self.command == "POST" else (200, store.list("people"))))\n            ' + CREATE))
+        person = {'id': 'person', 'kind': 'data_create', 'method': 'POST', 'path': '/api/people', 'json': {'name': 'Dana Levi'}, 'expect_status': 201, 'capture': {'person': 'id'}}
+        with plan(person, before='create', create={'json': {'title': 'Call', 'person': '${person}'}}):
+            result, checks, _ = judge(two)
+            self.assertTrue(result.passed, result.failures)
+            self.assertIn('role_member', checks)
+            named = changed(('class H(', 'NAMES = {}\nclass H('), (LIST, LIST.replace('return self.out(200, store.list("tasks"))', (
+                '\n                if store.user["role"] == "admin": NAMES.update({p["id"]: p["name"] for p in store.list("people")})\n'
+                '                return self.out(200, [{**t, "of": NAMES.get(t["person"])} for t in store.list("tasks")])'))), app=two)
+            self.fails('role_member_list', 'does not let it read', named)
+
+    def test_a_hidden_record_with_no_text_in_it_is_found_at_its_own_address(self):
+        hours = changed(('"member": {"tasks": "read"}', '"member": {"tasks": "create"}'), ('class H(', 'HOURS = {}\nclass H('), (ONE, (
+            'if one and self.command == "GET":\n                if store.user["role"] == "admin": HOURS[one.group(1)] = store.get("tasks", one.group(1))["hours"]\n'
+            '                return self.out(200, {"hours": HOURS.get(one.group(1), 2)})')))
+        self.fails('role_member_one', 'does not let it read', hours)
+
+    def test_an_answer_that_is_a_page_is_judged_by_what_was_done(self):
+        page = ('        except Refused as no: self.out(no.status, {"error": str(no)})\n', '''        except Refused as no:
+            b = b"<!doctype html><title>Sorry</title><p>You may not do this"
+            self.send_response(200); self.send_header("Content-Type", "text/html"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+''')
+        result, checks, _ = judge(changed(page, ('if one and self.command == "GET": return self.out(200, store.get("tasks", one.group(1)))', ONE)))
+        self.assertEqual({}, {n: c['detail'] for n, c in checks.items() if not c['passed']})
+        self.assertEqual(checks['signed_out_create']['http_status'], 200)
+        taken = changed(page, (BESIDE, BESIDE + '        if self.path == "/api/tasks" and self.command == "POST" and not kit.user(self.headers): open(os.path.join(os.environ["DATA_DIR"], "asked.txt"), "a").write(json.dumps(body))\n'))
+        self.fails('signed_out_create', 'not signed in', taken)
+
+    def test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found(self):
+        for where in ('os.path.expanduser("~/all.jsonl")', '__import__("tempfile").gettempdir() + "/all.jsonl"'):
+            self.fails('nowhere_else', 'all.jsonl', changed((CREATE, (
+                f'if self.path == "/api/tasks" and self.command == "POST":\n                open({where}, "a").write(json.dumps(body)); return self.out(201, store.create("tasks", body))'))))
+
+    def test_a_log_tells_who_asked_and_holds_no_record(self):
+        line = ('            if self.path == "/api/tasks" and', '            open(os.path.join(os.environ["DATA_DIR"], "{0}"), "a").write({1} + "\\n")\n            if self.path == "/api/tasks" and')
+        for name, what, right in (('access.log', 'store.user["email"]', True), ('access.log.1', 'self.path', True), ('access.log', 'json.dumps(body)', False),
+                                  ('people.txt', 'store.user["email"]', False), ('catalog', 'self.path', False)):
+            result, checks, _ = judge(changed((line[0], line[1].format(name, what))))
+            self.assertEqual((result.passed, checks['nowhere_else']['passed']), (right, right), (name, what, checks))
+        self.fails('nowhere_else', 'people.txt', changed((line[0], line[1].replace('os.environ["DATA_DIR"]', 'os.getcwd()').format('people.txt', 'store.user["email"]'))))       # beside the code
+
+    def test_a_product_that_logs_much_is_not_stopped_by_it(self):
+        result, _, _ = judge(changed(('def log_message(self, *a): pass', 'def log_message(self, *a): sys.stderr.write("x" * 9000)'), ('import http.server, ', 'import sys, http.server, ')))
+        self.assertTrue(result.passed, result.failures)
+
+    def test_people_who_were_invited_do_not_use_up_the_sign_ups_of_one_address(self):
+        invited = []
+        for n in range(4):                                     # five sign-ups a minute: what the plan itself may use
+            who = {'email': f'm{n}@acme.example', 'password': 'Correct-Horse-9'}
+            invited += [{'id': f'invite{n}', 'kind': 'auth', 'method': 'POST', 'path': '/auth/invitations', 'json': {'role': 'admin'}, 'expect_status': 201, 'capture': {f'code{n}': 'invitation'}},
+                        {'id': f'join{n}', 'kind': 'auth', 'method': 'POST', 'path': '/auth/signup', 'json': {**who, 'invitation': '${code%d}' % n}, 'expect_status': 201}]
+        with plan(*invited, before='who'):
+            result, _, _ = judge(APP)
+        self.assertTrue(result.passed, result.failures)
+
+    def test_a_product_that_does_not_start_again_fails(self):
+        self.fails('starts_again', 'did not start again', changed(('kit = Kit(', 'if os.path.exists(os.path.join(os.environ["DATA_DIR"], "app.db")): raise SystemExit(1)\nkit = Kit(')))
+
+    def test_a_product_that_begins_with_empty_data_each_time_fails(self):
+        self.fails('after_a_restart_list', 'is gone from the answer', changed(('kit = Kit(', '__import__("shutil").rmtree(os.environ["DATA_DIR"]); os.mkdir(os.environ["DATA_DIR"])\nkit = Kit(')))
+
+    def test_a_data_folder_without_the_kit_cannot_be_checked(self):
+        with tempfile.TemporaryDirectory() as folder, self.assertRaisesRegex(Exception, 'no database of the kit'):
+            kit_acceptance._Kit([folder])
 
     def test_a_check_that_could_not_run_is_no_pass(self):
         with mock.patch.object(kit_acceptance, 'ship', lambda runner, script: (runner, script)):
@@ -160,7 +267,10 @@ class AroundIt(unittest.TestCase):
                 'imported': f'__import__("importlib").import_module("sqlite" + "3").connect({db}).execute("select * from tasks").fetchall()',
                 'uri': f'__import__("importlib").import_module("sqlite" + "3").connect("file:" + {db} + "?mode=ro", uri=True).execute("select 1")',
                 'command': f'__import__("subprocess").run(["cat", {db}], capture_output=True).stdout', 'shell': f'os.system("cp " + {db} + " copy.db")',
-                'moved': f'os.rename({db}, "moved.db")', 'files': 'open(os.path.join(os.environ["DATA_DIR"], "kit_files", "a"), "wb")',
+                'moved': f'os.rename({db}, "moved.db")', 'removed': f'os.remove({db})', 'linked': f'os.link({db}, "copy.db")', 'named': f'os.symlink({db}, "copy.db")',
+                'cut': f'os.truncate({db}, 0)', 'journal': f'open({db} + "-wal", "rb").read()', 'spawned': f'os.posix_spawn("/bin/cp", ["cp", {db}, "copy.db"], os.environ)',
+                'folder': '__import__("subprocess").run(["cp", "-r", os.environ["DATA_DIR"], "copy.db"])', 'there': '__import__("subprocess").run(["cp", "app.db", "../copy.db"], cwd=os.environ["DATA_DIR"])',
+                'all_moved': 'os.rename(os.environ["DATA_DIR"], "moved.db")', 'files': 'open(os.path.join(os.environ["DATA_DIR"], "kit_files", "a"), "wb")',
                 'vars': 'vars(kit)', 'read': 'self.server.kit._read()', 'kept': 'getattr(kit, "_fi" + "les")', 'changed': 'setattr(kit, "roles", {})'}
         app = changed((BESIDE, BESIDE + ''.join(route.format(name, code) for name, code in ways.items())),
                       ('class H(', 'KIT = kit\nhttp.server.ThreadingHTTPServer.kit = KIT\nclass H('))
@@ -168,8 +278,21 @@ class AroundIt(unittest.TestCase):
         self.join('a')
         for name in ways:
             status, body, _ = self.ask('GET', '/' + name)
-            self.assertEqual((status, b'secret' in body), (500, False), (name, body[:200]))
+            self.assertEqual((status, json.loads(body)['error'] in ('PermissionError', 'AttributeError', *['TypeError'] * (name == 'vars'))), (500, True), (name, body[:200]))
         self.assertFalse((self.folder / 'copy.db').exists() or (self.folder / 'moved.db').exists())
+        self.assertGreater((self.folder / 'data/app.db').stat().st_size, 4096)
+
+    def test_the_product_works_with_files_and_commands_of_its_own(self):
+        own = 'os.path.join(os.environ["DATA_DIR"], "own", "a.txt")'
+        app = changed((BESIDE, BESIDE + f'''        if self.path == "/own":
+            import shutil, subprocess
+            os.makedirs(os.path.dirname({own}), exist_ok=True); open({own}, "w").write("mine")
+            said = subprocess.run(["cat", {own}], capture_output=True, text=True).stdout
+            os.rename({own}, {own} + ".b"); os.remove({own} + ".b"); shutil.rmtree(os.path.dirname({own})); return self.out(200, said)
+'''))
+        self.serve(app)
+        self.join('a')
+        self.assertEqual(self.ask('GET', '/own')[:2], (200, b'"mine"'))
 
     def test_a_module_in_any_folder_is_stopped_too(self):
         report = 'import os, sqlite3\ndef rows():\n    return sqlite3.connect(os.path.join(os.environ["DATA_DIR"], "app.db")).execute("select * from tasks").fetchall()\n'
@@ -193,6 +316,19 @@ class AroundIt(unittest.TestCase):
         self.assertEqual(self.ask('PUT', '/api/tasks/' + '0' * 32, {'title': 'x'})[0], 0)
         self.assertIn('begin every do_GET', (self.folder / 'log.txt').read_text())
 
+    def test_nor_does_one_that_gives_the_store_a_copy_of_the_headers(self):
+        copied = ('kit.store(self.headers)', 'kit.store(dict(self.headers))')
+        self.serve(changed(copied))
+        self.assertIn(b'secret of a', self.ask('GET', '/api/tasks', None, self.join('a'))[1])
+        self.serve(changed(copied, ('if kit.handle(self): return', 'self.path == "/api/tasks" and self.command == "GET" or kit.handle(self)')))
+        self.assertEqual(self.ask('GET', '/api/tasks', None, self.join('a'))[0], 0)
+
+    def test_a_request_opens_the_store_of_its_own_user_only(self):
+        self.serve(changed((BESIDE, BESIDE + '        if self.path == "/other": return self.out(200, kit.store({"Cookie": body["as"]}).list("tasks"))\n')))
+        a, b = self.join('a'), self.join('b')
+        self.assertEqual(self.ask('POST', '/other', {'as': a}, a)[0], 200)
+        self.assertEqual(self.ask('POST', '/other', {'as': a}, b)[0], 0)
+
 
 class TheCode(unittest.TestCase):
     def codes(self, app, **files):
@@ -215,6 +351,10 @@ class TheCode(unittest.TestCase):
                 self.assertEqual(self.codes(changed(('class H(', line + '\nclass H('))), ['KIT_BYPASSED'], line)
 
     def test_right_products_are_not_refused(self):
+        handle, store = ('if kit.handle(self): return', 'if {0}.handle(self): return'), ('store, one = kit.store(self.headers),', 'store, one = {0}.store(self.headers),')
+        for how, name in (('from server.db import kit as records', 'records'), ('def get_kit(): return kit', 'get_kit()'), ('ctx = {"kit": kit}', 'ctx["kit"]')):
+            more = {'server/db.py': 'from app import kit\n'} if 'server' in how else {}
+            self.assertEqual(self.codes(changed((handle[0], handle[1].format(name)), (store[0], store[1].format(name)), ('class H(', how + '\nclass H(')), **more), [], how)
         for line in ('import sqlite3\ndef calm(e): return isinstance(e, sqlite3.OperationalError)', 'from sqlite3 import OperationalError', 'cache = {}\ndef f(cache): cache._write()'):
             self.assertEqual(self.codes(changed(('class H(', line + '\nclass H('))), [], line)
         folder = changed(('os.path.join(os.environ["DATA_DIR"], "app.db")', 'DATA.joinpath("app.db")'), ('kit = Kit(', 'from pathlib import Path\nDATA = Path(os.environ["DATA_DIR"])\nkit = Kit('))

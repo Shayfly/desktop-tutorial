@@ -28,7 +28,7 @@ from omni_prod.infrastructure_provisioner import (InfrastructureProvisioningServ
                                                   MemoryInfrastructureBindingRepository, UnconfiguredInfrastructureProvisioner)
 from omni_prod.product_architect import ProductArchitect
 from tests import test_business_kit as kit_tests
-from tests.kit_inside import Inside, as_the_kit, database
+from tests.kit_inside import Inside, as_the_kit, database, store_of
 
 PDF, PNG = b'%PDF-1.7 agreement', b'\x89PNG\r\n\x1a\n picture'
 TEXT = 'מערכת לניהול תיקים למשרד עורכי דין, עם התחברות והרשאות לעובדים. העלאת מסמכים לכל תיק.'
@@ -81,7 +81,7 @@ class Files(unittest.TestCase):
         status, data, headers = self.ask('POST', '/auth/signup', {'email': email, 'password': 'long-enough', **how})
         self.assertEqual(status, 201, data)
         cookie = headers['Set-Cookie'].split(';')[0]
-        return cookie, self.kit.store({'Cookie': cookie})
+        return cookie, store_of(self.kit, {'Cookie': cookie})
 
     def member(self, admin, email, role):
         return self.join(email, invitation=json.loads(self.ask('POST', '/auth/invitations', {'role': role}, admin)[1])['invitation'])
@@ -313,7 +313,7 @@ class Files(unittest.TestCase):
             store.update('cases', row['id'], {'name': 'Dana Levi'})
             later = Kit(str(self.folder / 'app.db'), tables={**self.TABLES, 'cases': {**self.TABLES['cases'], 'city': 'text required', 'memo': 'text'}},
                         roles=self.ROLES, fill={'cases.city': 'Haifa'})
-            later.store({'Cookie': a}).update('cases', row['id'], {'city': 'Jerusalem'})
+            store_of(later, {'Cookie': a}).update('cases', row['id'], {'city': 'Jerusalem'})
             store.delete('cases', row['id'])                               # by the version that does not know the city
             self.assertEqual(self.used() - lines(), before)
 

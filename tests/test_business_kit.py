@@ -33,7 +33,7 @@ from omni_prod.product_spec import ProductSpec
 from tests.test_behavior_acceptance_in_build import repository
 from tests.test_sandbox_callers_real_policy import Inner, StubRunner
 from tests.test_tenant_isolation_check import free_port
-from tests.kit_inside import Inside, as_the_kit, database
+from tests.kit_inside import Inside, as_the_kit, database, store_of
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = r'''
@@ -256,7 +256,7 @@ class TheKit(unittest.TestCase):
     def join(self, email, **how):
         status, data, cookie = self.ask('POST', '/auth/signup', {'email': email, 'password': 'long-enough', **how})
         self.assertEqual(status, 201, data)
-        return data, cookie, self.kit.store({'Cookie': cookie})
+        return data, cookie, store_of(self.kit, {'Cookie': cookie})
 
     def refused(self, status, call, *args, **kwargs):
         with self.assertRaises(Refused) as no:
@@ -323,7 +323,7 @@ class TheKit(unittest.TestCase):
             self.assertRaises(ValueError, a.sum, 'orders', field)
         kit = Kit(self.path + '3', tables={'visits': {'n': 'integer'}}, roles={'admin': '*'})
         _, _, [(_, c)] = kit.auth('POST', '/auth/signup', {'email': 'a@x.example', 'password': 'long-enough', 'organization': 'A'}, {}, '')
-        visits = kit.store({'Cookie': c.split(';')[0]})
+        visits = store_of(kit, {'Cookie': c.split(';')[0]})
         for _ in range(2):
             visits.create('visits', {'n': 2 ** 63 - 1})
         self.assertAlmostEqual(visits.sum('visits', 'n') / 2 ** 64, 1)
@@ -443,7 +443,7 @@ class TheKit(unittest.TestCase):
             self.assertEqual(status('GET', '/auth/me', Sec_Fetch_Site=site, Sec_Fetch_Mode='no-cors'), 401)
             self.assertEqual(status('GET', '/auth/me', Sec_Fetch_Site=site, Sec_Fetch_Mode='navigate'), 200)     # a link that was followed
             with self.assertRaises(Refused):                               # the addresses of the product itself
-                self.kit.store({'Cookie': cookie, **{k.replace('_', '-'): v for k, v in form.items()}})
+                store_of(self.kit, {'Cookie': cookie, **{k.replace('_', '-'): v for k, v in form.items()}})
         self.assertEqual(status('POST', '/auth/invitations', Sec_Fetch_Site='same-origin', Origin='https://it.example'), 201)
 
     def test_signing_in_again_ends_the_session_before_and_a_new_password_a_check_that_was_running(self):
