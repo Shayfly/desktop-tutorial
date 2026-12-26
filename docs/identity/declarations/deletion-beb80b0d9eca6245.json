@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skills_runtime.py",
+ "deleted_sha256": "4735427afdb35366ad58cad995d583c48d8890340b3d75c53b674fca850b5c86",
+ "reason": "Two changes in one bundle, each reviewed on its own pull request. crew-design-skills-3: Crew design skills follow-ups of the #848 review: 3 lines of main's skills_runtime.py replaced: the `items = {...}` line of _simple_selectors (now _lower_pseudo_name: the pseudo-class NAME is lower-cased, its arguments are not) and two lines of the KNOWN LIMITS comment above _names_for (they said the opposite of what the code did). || claude/e03-skills-truth: applied_skills() takes the round's record; the full list is registered_skills(); a page check with no page is NOT_JUDGED",
+ "pr": "bundle-2026-12-25-2",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

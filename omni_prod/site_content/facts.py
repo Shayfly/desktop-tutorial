@@ -66,6 +66,11 @@ def customer_text(prompt: str) -> str:
     return '\n'.join(x for x in lines if x)
 
 
+def approved_lines(prompt: str, label: str) -> list[str]:
+    """The lines of the approved brief that start with `label`; [] for a raw request."""
+    return [ln.strip() for ln in (prompt or '').partition(BRIEF_MARKER)[2].splitlines() if ln.strip().startswith(label)]
+
+
 from .numbers import norm_number  # noqa: E402  (re-exported: validate and the tests read it from here)
 
 

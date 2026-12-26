@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/page_developer.py",
+ "deleted_sha256": "9e5c8b0f6615da9fb0de39dc20e8cca4362ca96874a6271b25702f39b6e98635",
+ "reason": "the two revision calls (a finding, a review return) also carry the project's design language in words; for a brief without one the payload is what it was",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

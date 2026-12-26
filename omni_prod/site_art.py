@@ -867,16 +867,43 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
 NO_BUILD_ID = 'the build has no id to key its pictures by, so nothing was asked (the worker sets site_art_build_id before the gates)'
 
 
-def no_build_id(engine, request: dict, prompt: str) -> None:
+def no_build_id(engine, request: dict, prompt: str, env=None) -> None:
     """The owner's flag is on but the worker gave no build id: no picture can be keyed (idempotency key = build + role), so nothing is
-    asked. Said in the build's evidence, one fallback per role with the reason, instead of a silent skip (review of #843, 2026-12-21)."""
+    asked. Said in the build's evidence, one fallback per role with the reason, instead of a silent skip (review of #843, 2026-12-21).
+    It decides itself whether it applies (review of #856, 2026-12-25): any account but the owner's, or the flag off, writes nothing (as on
+    main); a flag it cannot read is said in the report, not raised, because a build with no id went on before this guard existed. A role
+    the site does not need (needs_for: the customer asked for no pictures, the page already has one) is listed as skipped, not as a fallback."""
+    from .pricing import owner_account
+    if not owner_account(request.get('user_id')):
+        return
     core = getattr(engine, 'core', engine)
+    try:
+        if site_art_mode(env) == 'off':
+            return
+    except ValueError as exc:                     # the build with an id raises on this (site_art_enabled); the build with none never read the flag
+        core.site_art = {'skipped': [{'role': r, 'reason': f'no build id, and the flag is unreadable: {exc}'} for r in ROLES]}
+        _LOG.warning('SITE_ART_FALLBACK build=None %s', exc)
+        return
     from .game_kit.builder import is_game_build
     if is_game_build(request) or not is_site(request.get('prompt') or prompt):     # as install(): a game or an app has no site pictures to fall back from
         core.site_art = {'skipped': [{'role': r, 'reason': 'not a website or landing page'} for r in ROLES]}
         return
-    core.site_art = {'skipped': [], 'failed': [], 'images': [],
-                     'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in ROLES]}
+    try:
+        needs = needs_for(core, prompt=prompt)
+        wanted = [r for r in ROLES if getattr(needs, r, False)]
+        skipped = list(needs.skipped)
+    except Exception as exc:  # noqa: BLE001 -- what the site lacks could not be read: every role is said, as install() does
+        wanted, skipped = list(ROLES), []
+        needs, unread = None, f'what the site lacks could not be read: {type(exc).__name__}: {str(exc)[:200]}'
+        _LOG.warning('SITE_ART_FALLBACK build=None needs unreadable: %s: %s', type(exc).__name__, str(exc)[:200])
+    else:
+        unread = None
+    if needs is not None and not needs.items:                   # as install(): the second pass of a site with no pictures is said too (review of #993)
+        skipped.append({'role': 'items', 'reason': 'the customer asked for no pictures'})
+    core.site_art = {'skipped': skipped, 'failed': [], 'images': [],
+                     'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in wanted]}
+    if unread:                                                   # the reason in the report, as install() gives it, not only in the log (review of #993)
+        core.site_art['needs'] = unread
     _LOG.warning('SITE_ART_FALLBACK build=None %s', NO_BUILD_ID)
 
 

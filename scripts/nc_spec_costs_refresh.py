@@ -29,7 +29,7 @@ HEADER = ("Measured wall seconds per spec file on one 4-worker shard of v24-ci, 
           "the time between the NC-EVIDENCE RESULT lines of consecutive specs. Read by scripts/run_negative_controls.py shards(). "
           "Rebuild it with `python3 scripts/nc_spec_costs_refresh.py RUN_ID --write` when a shard's step passes 14 of its 18 minutes. "
           "'controls' is how many controls each spec had in the commit of that run (its seconds are scaled to the spec's controls now). "
-          "A spec not listed is weighted {per} s per control that runs here: specs with no control that runs in v24-ci "
+          "A spec not listed is weighted at the runner's SECONDS_PER_CONTROL per control that runs here (this table's own mean is {per} s): specs with no control that runs in v24-ci "
           "(pg-only or env-only) are not listed, and a spec added after the run is estimated until the next refresh.")
 
 

@@ -370,7 +370,12 @@ def relay_main(argv: list[str] | None = None) -> int:
     except ValueError:       # not the main thread
         pass
     try:
+        from .. import idle_gate
+        gate = idle_gate.SweepGate(redis_url, tick_seconds=args.loop, idle=idle_gate.idle_seconds() if args.loop else 0)
         while not stop.is_set():
+            if not gate.due():
+                stop.wait(gate.wait_seconds())
+                continue
             try:
                 out = {}
                 if args.cmd in ('relay', 'maintain'):
@@ -378,13 +383,15 @@ def relay_main(argv: list[str] | None = None) -> int:
                 if args.cmd in ('reconcile', 'maintain'):
                     out['reconciled'] = svc.reconcile()
                 print(f'intake {args.cmd}: {out}', flush=True)
+                gate.ran(busy=bool(out.get('relayed')) or any((out.get('reconciled') or {}).values()))
             except Exception as exc:
+                gate.ran(busy=True)
                 print(f'intake {args.cmd} failed: {type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
                 if not args.loop:
                     return 1
             if not args.loop:
                 return 0
-            stop.wait(args.loop)
+            stop.wait(gate.wait_seconds())
         print(f'intake {args.cmd}: stop signal received, exiting', flush=True)
         return 0
     finally:

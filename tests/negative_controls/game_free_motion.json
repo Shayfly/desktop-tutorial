@@ -97,7 +97,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "                    capped['cap'] = f'{exc.code}: {exc.reason}'",
+     "old": "                    capped[what] = f'{exc.code}: {exc.reason}'",
      "new": "                    pass"
     }
    ],
@@ -492,6 +492,26 @@
    ],
    "expect_failed": [
     "test_a_step_that_raises_leaves_the_build_going_and_what_came_back"
+   ]
+  },
+  {
+   "id": "GV101",
+   "what": "an actor does not say from which frame its strike is shown: the wind-up of the clip is on the screen when the blow lands",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (s.since !== undefined) q.since = s.since;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::AGameCanTimeItselfByAMotionAndStartItAgain::test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
+   ],
+   "expect_failed": [
+    "test_the_step_of_the_contact_shows_googles_frame_of_contact_and_the_press_is_answered_at_once"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -1516,6 +1536,26 @@
    ]
   },
   {"id": "GV-HM6", "what": "a strike named on one step disappears at once", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "motionRuns(by, tr.state, g.time - tr.t0)", "new": "false"}], "targets": ["tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "expect_failed": ["test_punch_named_once_is_played_to_its_end_although_the_game_walks_at_once"], "envs": ["browser"]},
-  {"id": "GV-HM15", "what": "a blow taken is carried across the ground for its whole length", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "(st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)) st", "new": "(true)) st"}], "targets": ["tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_hit_named_once_gives_way_to_the_walk"], "expect_failed": ["test_a_hit_named_once_gives_way_to_the_walk"], "envs": ["browser"]}
+  {"id": "GV-HM15", "what": "a blow taken is carried across the ground for its whole length", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "(st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)) st", "new": "(true)) st"}], "targets": ["tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_hit_named_once_gives_way_to_the_walk"], "expect_failed": ["test_a_hit_named_once_gives_way_to_the_walk"], "envs": ["browser"]},
+  {
+   "id": "VS6",
+   "what": "the kit shows the still picture of a character that stands, not its standing video",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      var want = motionName(by, state);\n",
+     "new": "      if (state === 'idle') return null;\n      var want = motionName(by, state);\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::TheEnginePlaysTheMotionOfTheState::test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video"
+   ],
+   "expect_failed": [
+    "test_a_rival_a_boss_and_a_non_player_character_that_stand_play_their_standing_video"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
  ]
 }
