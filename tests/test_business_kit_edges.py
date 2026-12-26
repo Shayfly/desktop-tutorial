@@ -76,7 +76,7 @@ class TheRunningProduct(unittest.TestCase):
     def test_a_right_product_passes_every_part_of_it(self):
         result, checks, every = judge(APP)
         self.assertTrue(result.passed, result.failures)
-        self.assertEqual({'kept_create', 'nowhere_else', 'signed_out_create', 'role_member_adds_create', 'starts_again'}, set(checks))
+        self.assertEqual({'kept_create', 'nowhere_else', 'signed_out_create', 'role_member_adds_create', 'starts_again', 'changed_update', 'removed_delete'}, set(checks))
         self.assertIn('other_organisation_one', {c['step_id'] for c in every})
         self.assertEqual(checks['signed_out_create']['http_status'], 401)
         self.assertEqual(checks['role_member_adds_create']['http_status'], 403)
@@ -120,6 +120,52 @@ class TheRunningProduct(unittest.TestCase):
             (ONE, 'if one and self.command == "GET": return self.out(200, {**store.get("tasks", one.group(1)), "lines": LINES.get(one.group(1), [])})'))
         with plan(create={'json': {'title': 'Call Avi', 'lines': [{'item': 'Steel hinge'}]}}):
             self.fails('after_a_restart_one', "'Steel hinge'", lines)
+
+    def test_a_number_that_only_a_variable_holds_is_found(self):
+        app = changed(('class H(', 'POINTS = {}\nclass H('), (CREATE, (
+            'if self.path == "/api/tasks" and self.command == "POST":\n                points = body.pop("points", []); row = store.create("tasks", body)\n'
+            '                POINTS[row["id"]] = points; return self.out(201, row)')),
+            (ONE, 'if one and self.command == "GET": return self.out(200, {**store.get("tasks", one.group(1)), "points": POINTS.get(one.group(1), [])})'))
+        with plan(create={'json': {'title': 'Call Avi', 'points': [7100, 8200.5]}}):
+            self.fails('after_a_restart_one', '7100', app)
+
+    def test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found(self):
+        kept = 'if self.path == "/api/tasks":\n                key = {0}\n                if key not in KEPT: KEPT[key] = {1}\n                return self.out(200, KEPT[key])'
+        for key, rows, step in (('self.path', 'store.list("tasks")', 'others_list'), ('self.path', '[r["title"] for r in store.list("tasks")]', 'others_list'),
+                                ('store.user["org_id"]', 'store.list("tasks")', 'new_in_list')):
+            self.fails(step, 'kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), (LIST, kept.format(key, rows))))
+
+    def test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only(self):
+        only = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, store.list("tasks")[:1])'))
+        once = changed((CREATE, 'if self.path == "/api/tasks" and self.command == "POST" and store.count("tasks"): return self.out(409, {"error": "taken"})\n            ' + CREATE))
+        for app in (only, once):
+            result, _, _ = judge(app)
+            self.assertTrue(result.passed, result.failures)
+
+    def test_a_change_or_a_removal_that_only_a_variable_holds_is_found(self):
+        put = 'if one and self.command == "PUT": return self.out(200, store.update("tasks", one.group(1), body))'
+        get = (ONE, 'if one and self.command == "GET": return self.out(200, {**store.get("tasks", one.group(1)), **NEW.get(one.group(1), {})})')
+        over = changed(('class H(', 'NEW = {}\nclass H('), get, (put, 'if one and self.command == "PUT": NEW[one.group(1)] = body; return self.out(200, {**store.get("tasks", one.group(1)), **body})'))
+        self.fails('changed_update', 'the kit wrote nothing', over)
+        with plan(update={'json': {'hours': 7}}):
+            self.fails('changed_update', 'the kit wrote nothing', over)
+        with plan(update={'json': {'hours': 2}}):                  # what it is already
+            result, checks, _ = judge(APP)
+        self.assertTrue(result.passed, result.failures)
+        self.assertIn('changed_update', checks)
+        gone = changed(('class H(', 'GONE = set()\nclass H('), (ONE, 'if one and one.group(1) in GONE: return self.out(404, {})\n            ' + ONE),
+                       ('if one and self.command == "DELETE": return self.out(200, store.delete("tasks", one.group(1)))', 'if one and self.command == "DELETE": GONE.add(one.group(1)); return self.out(200, {})'),
+                       (LIST, 'if self.path == "/api/tasks": return self.out(200, [t for t in store.list("tasks") if t["id"] not in GONE])'))
+        self.fails('removed_delete', 'the kit wrote nothing', gone)
+
+    def test_an_invitation_sent_as_a_record_of_the_plan_is_no_fault(self):
+        invites = changed((BESIDE, BESIDE + '''        if self.path == "/api/team":
+            status, said, more = kit.auth("POST", "/auth/invitations", {"role": "member"}, self.headers, self.client_address[0]); return self.out(status, said)
+'''))
+        with plan({'id': 'team', 'kind': 'data_create', 'method': 'POST', 'path': '/api/team', 'json': {'note': 'a new one'}, 'expect_status': 201}):
+            result, checks, _ = judge(invites)
+        self.assertTrue(result.passed, result.failures)
+        self.assertNotIn('kept_team', checks)
 
     def test_a_text_that_only_a_variable_holds_is_found_when_the_kit_did_write(self):
         notes = changed(('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format('NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
@@ -322,6 +368,11 @@ class AroundIt(unittest.TestCase):
         self.assertIn(b'secret of a', self.ask('GET', '/api/tasks', None, self.join('a'))[1])
         self.serve(changed(copied, ('if kit.handle(self): return', 'self.path == "/api/tasks" and self.command == "GET" or kit.handle(self)')))
         self.assertEqual(self.ask('GET', '/api/tasks', None, self.join('a'))[0], 0)
+
+    def test_a_kit_that_a_second_file_imports_from_the_first_works(self):
+        app = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, rows(self.headers))'), ('http.server.ThreadingHTTPServer((', 'if __name__ == "__main__":\n    from lists import rows\n    http.server.ThreadingHTTPServer(('))
+        self.serve(app, **{'lists.py': 'from app import kit\ndef rows(headers): return kit.store(headers).list("tasks")\n'})
+        self.assertIn(b'secret of a', self.ask('GET', '/api/tasks', None, self.join('a'))[1])
 
     def test_a_request_opens_the_store_of_its_own_user_only(self):
         self.serve(changed((BESIDE, BESIDE + '        if self.path == "/other": return self.out(200, kit.store({"Cookie": body["as"]}).list("tasks"))\n')))

@@ -32,5 +32,5 @@ def database(path, **how):
 
 def store_of(kit, headers):
     """The store of a request with these headers, as if `kit.handle` had seen it. Any thread may use it, as the tests do."""
-    Inside(kit)._now.headers = headers
+    K._NOW.headers = headers
     return kit.store(headers)

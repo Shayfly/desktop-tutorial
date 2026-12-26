@@ -159,6 +159,7 @@ def _ours(frame):
 _LIBRARY = os.path.dirname(os.__file__) + os.sep
 _COMMANDS = frozenset({"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"})
 _WATCHED = _COMMANDS | {"open", "sqlite3.connect", "os.rename", "os.remove", "os.link", "os.symlink", "os.truncate"}
+_NOW = threading.local()                                       # the request that this thread answers, for every Kit: a file may be loaded twice
 _GUARDED = set()                                               # the databases and the folders of files that kits of this process opened
 
 
@@ -222,7 +223,6 @@ class Kit(_Whole):
         described = json.dumps([LAYOUT, tables, sorted((*k, v) for k, v in self.fill.items())], sort_keys=True)
         self._version = int(hashlib.sha256(described.encode()).hexdigest()[:7], 16) or 1
         self._limits, self._limits_lock = collections.defaultdict(collections.deque), threading.Lock()
-        self._now = threading.local()                          # the request that this thread answers
         self._arriving = {}                                    # {upload: (user, organisation, bytes)} of those not yet answered
         self._large = threading.BoundedSemaphore(3)            # a request with a file takes about 40 MB while it is read
         self._hashing = threading.BoundedSemaphore(2)          # one password check holds 64 MB
@@ -471,11 +471,11 @@ class Kit(_Whole):
 
     def _request(self):
         """The request that this thread answers now, or None before the first `handle`."""
-        return getattr(self._now, "request", None)
+        return getattr(_NOW, "request", None)
 
     def store(self, headers):
         """The records of the user of this request. For this request only: another one asks again."""
-        now = getattr(self._now, "headers", None)
+        now = getattr(_NOW, "headers", None)
         if now is None or (now is not headers if hasattr(headers, "get_all") else _header(now, "Cookie") != _header(headers, "Cookie")):
             raise RuntimeError("begin every do_GET, do_POST, do_PUT, do_PATCH and do_DELETE with: if kit.handle(self): return")
         session, user = self._session(headers), self.user(headers)
@@ -622,8 +622,8 @@ class Kit(_Whole):
     # ---- the /auth/ addresses
     def handle(self, request):
         """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
-        if getattr(self._now, "headers", None) is not request.headers:
-            self._now.headers, self._now.request = request.headers, object()
+        if getattr(_NOW, "headers", None) is not request.headers:
+            _NOW.headers, _NOW.request = request.headers, object()
         if not request.path.startswith("/auth/"):
             return False
         extra, large, arrived, upload = [], False, None, object()

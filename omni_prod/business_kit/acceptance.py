@@ -10,6 +10,7 @@ from __future__ import annotations
 
 # In the sandbox these are above this file already: `ship` takes the import out.
 from ..web_saas_tenant_isolation import (AcceptanceCheckResult, _CannotCheck, _is_read, _is_signup, _leaves, _letters, _method, _names,
+                                         _same, _content, _record_id,
                                          _Organisation, _plans, _STARTED, check_organisations, json, re, replace, time)
 
 KIT_KIND = 'business_kit'
@@ -90,7 +91,14 @@ class _Kit:
 
     def written_since(self, line):
         """{(what was done, table)} since that line of the log."""
-        return {(a, t) for a, t in self._ask(self.path, 'SELECT action, what FROM kit_log WHERE rowid > ?', line) if a in _RIGHTS}
+        return set(self._ask(self.path, 'SELECT action, what FROM kit_log WHERE rowid > ?', line))
+
+    def of_others(self, email, text):
+        """The ids in this text that are of records of another organisation than this user's."""
+        ids = [*set(re.findall('[0-9a-f]{32}', text))][:500]
+        return {r[0] for table, in self._ask(self.path, 'SELECT DISTINCT in_table FROM kit_columns') for r in self._ask(
+            self.path, f'SELECT id FROM "{table}" WHERE id IN ({",".join("?" * len(ids))}) AND org_id != (SELECT org_id FROM kit_users WHERE email = ?)',
+            *ids, email.lower())}
 
     def tables_with(self, mark):
         """The tables of the product with this text, or this id, in a record."""
@@ -144,6 +152,16 @@ def _shown(response):
         return html.unescape(response.text())
 
 
+def _shows(response, value):
+    """Is this value in the answer? A number is one whole number of it."""
+    if isinstance(value, str):
+        return value in _shown(response)
+    try:
+        return any(v == value or v == str(value) for _, _, v in _leaves(response.json()))
+    except ValueError:
+        return bool(re.search(rf'(?<![\d.]){re.escape(str(value))}(?![\d])', _shown(response).replace(',', '')))
+
+
 def _page(response):
     kind = next((str(v) for k, v in response.headers.items() if k.lower() == 'content-type'), '')
     return 'html' in kind.lower() or '<html' in response.text()[:2000].lower()
@@ -154,30 +172,43 @@ class _Client(_Organisation):
 
     def __init__(self, runner, base_url, end, kit, like=None, signed=True):
         super().__init__(runner, base_url, end)
-        self.kit, self.signed, self.wrote, self.answers, self.marks, self.missing, self.sent, self.first = kit, signed, {}, {}, {}, set(), set(), None
+        self.kit, self.signed, self.wrote, self.answers, self.marks = kit, signed, {}, {}, {}
+        self.missing, self.plain, self.sent, self.besides, self.first = {}, set(), set(), set(), None
         if like:                                               # says what that one said, in its own name
             self.variables, self.names = dict(like.variables), dict(like.names)
 
     def write(self, step):
         self.marker = 'zq' + _letters(6)
         response, sent, marked = super().write(step)
-        if marked and step.get('kind') == 'data_create':
-            self.marks[id(step)] = self.marker
+        self.missing.pop(id(step), None)
+        if marked:
+            self.marks.setdefault(id(step), []).append(self.marker)
+            self.plain |= {v.removesuffix(' ' + self.marker) for _, _, v in _leaves(self.body) if isinstance(v, str) and v.endswith(self.marker)}
             if not self.kit.tables_with(self.marker):
-                self.missing.add(id(step))
+                self.missing[id(step)] = self.marker
         return response, sent, marked
 
     def send(self, step, body=None, **how):
-        line = self.kit.last()
+        line, self.body = self.kit.last(), body
         response, sent = super().send(step, body, **{'signed_in': self.signed, **how})
-        self.wrote.setdefault(id(step), set()).update(self.kit.written_since(line))
+        lines = self.kit.written_since(line)
+        self.wrote[id(step)] = {(a, t) for a, t in lines if a in _RIGHTS}
+        (self.besides.add if lines and not self.wrote[id(step)] else self.besides.discard)(id(step))
         self.answers[id(step)] = response, sent
         if response.status < 300:
             if self.first is None and _is_signup(step):
                 self.first = body
             if not _is_read(step) and not str(step.get('path')).startswith('/auth/'):
-                self.sent |= {v for _, _, v in _leaves(body) if isinstance(v, str) and len(v) >= 3}
+                self.sent |= {v for _, _, v in _leaves(body) if isinstance(v, str) and len(v) >= 3 or type(v) in (int, float) and abs(v) >= 100}
         return response, sent
+
+    def not_kept(self, step):
+        """Why what this step saved is not in the kit, or nothing."""
+        why = 'the kit wrote nothing' if not self.wrote[id(step)] else (
+            f'the text that holds {self.missing[id(step)]} is in no table of the kit' if id(step) in self.missing else '')
+        return why and (
+            f'the product answered that it was saved, and {why}: what is kept in a variable, in a file or in another database is lost at a restart '
+            'or seen by every organisation. Keep all of it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`')
 
 
 def check_kit(folders, restart, roles, runner, report, base_url, personas):
@@ -221,27 +252,22 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
     records = owner.replay(kept, freed)
     creates = [s for s in kept if s.get('kind') == 'data_create' and _method(s) in ('POST', 'PUT', 'PATCH')
                and not str(s.get('path')).startswith('/auth/') and owner.answers.get(id(s), (None,))[0] is not None
-               and owner.answers[id(s)][0].status < 300]
+               and owner.answers[id(s)][0].status < 300 and id(s) not in owner.besides]      # an invitation is a line of the kit's own
     if not creates:
         raise _CannotCheck('the plan has no data_create step of the product itself (not under /auth/) after its sign-up, so no record '
                            'shows where the product keeps it')
 
     # ---- every record is in the kit, and nowhere else
     for s in creates:
-        response, sent = owner.answers[id(s)]
-        why = 'the kit wrote nothing' if not owner.wrote[id(s)] else (
-            f'the text that holds {owner.marks[id(s)]} is in no table of the kit' if id(s) in owner.missing else '')
-        add(f'{tag}kept_{s["id"]}', why and (
-            f'the product answered that it was saved, and {why}: what is kept in a variable, in a file or in another database is lost at a restart or seen by every organisation. Keep all of it '
-            'with kit.store(self.headers); a list inside a record is a table of its own with a `ref`'),
-            'the record is in the kit', response, sent)
-    where = kit.holding(set(owner.marks.values()), owner.tag)
+        add(f'{tag}kept_{s["id"]}', owner.not_kept(s), 'the record is in the kit', *owner.answers[id(s)])
+    rights = {id(s): set(owner.wrote[id(s)]) for s in creates}
+    marks = {m for some in owner.marks.values() for m in some}
+    where = kit.holding(marks, owner.tag)
     changed = sorted(p.removeprefix(kit.folder).lstrip('/') for p, seen in kit.others().items() if before.get(p) != seen)
     add(f'{tag}nowhere_else', f'records or users are also written to {", ".join([*where, *(c for c in changed if c not in where)][:5])}: only '
         'business_kit keeps data. Give what is written there a table, or a `file` field, in the kit; a log of requests is a file *.log with '
         'no text of a record in it' if where or changed else '', 'no other file changed')
 
-    # ---- stopped and started, it shows what it showed
     reads = [s for s in kept if _is_read(s) and _names(s) <= set(owner.variables)]
     for r in records:
         path = owner.path_of(r.step, owner.variables, owner.names).split('?')[0].rstrip('/')
@@ -258,9 +284,54 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
             except (RuntimeError, OSError):
                 pass
         return out
+    # ---- an answer that is kept for the next one who asks shows another organisation, or an old list
+    def of_others(who, answers):
+        for s in (s for s in reads if id(s) in answers and answers[id(s)].status < 300):
+            answer = answers[id(s)]
+            plain = {v for _, _, v in _leaves(answer.json()) if isinstance(v, str)} if _json(answer) else set(
+                re.findall(r'>\s*([^<>]+?)\s*<', answer.text()))
+            seen = kit.of_others(who.first['email'], answer.text()) or plain & owner.plain
+            if seen:
+                add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
+                    'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *who.answers[id(s)])
+                return True
+
+    if of_others(owner, seen_first := look(reads)):
+        return
+    for s in creates:
+        path = owner.path_of(s, owner.variables, owner.names).split('?')[0]
+        its = next((r for r in reads if id(r) in seen_first and owner.path_of(r, owner.variables, owner.names).split('?')[0].rstrip('/') == path.rstrip('/')), None)
+        old = {*owner.marks.get(id(s), ()), _record_id(owner.answers[id(s)][0])} - {None}
+        response = owner.write(s)[0]
+        if its is None or response.status >= 300 or not owner.wrote[id(s)]:
+            continue                                           # the hour is taken, perhaps
+        new, now = {*owner.marks.get(id(s), ()), _record_id(response)} - {None} - old, look([its]).get(id(its))
+        if new and now is not None and now.status < 300:
+            text = _shown(now)
+            if any(str(v) in text for v in old) and not any(str(v) in text for v in new):
+                add(f'{tag}new_in_{its["id"]}', f'a record was added after this list was read, and the list still does not show it: the answer was kept in '
+                    'a variable. Read the records with kit.store(self.headers) in each request', '', *owner.answers[id(its)])
+                return
+
+    # ---- a change is in the kit too
+    changes = [s for s in steps if s not in creates and not _is_read(s) and not _is_signup(s) and s.get('kind') not in ('auth', 'data_create')
+               and not str(s.get('path')).startswith('/auth/') and (_method(s) in ('PUT', 'PATCH') or s.get('kind') == 'data_update')
+               and _names(s) <= set(owner.variables) and steps.index(s) not in removes]
+    for s in changes:
+        was_shown = look(reads)
+        response, sent, marked = owner.write(s)
+        if response.status >= 300 or _page(response) or id(s) in owner.besides:
+            continue
+        why = owner.not_kept(s)
+        if not owner.wrote[id(s)] and not marked:              # the same value again writes nothing: do the answers tell of a change?
+            now = look(reads)
+            why = why if any(not _same(_content(was_shown[i]), _content(now[i])) for i in now if i in was_shown) else ''
+        add(f'{tag}changed_{s["id"]}', why, 'the change is in the kit', response, sent)
+
+    # ---- stopped and started, it shows what it showed
     ids = {v for r in records for v in r.values if len(v) >= 8}
     was = {i: a for i, a in look(reads).items() if 200 <= a.status < 300}
-    showed = {i: {v for v in owner.sent | ids if v in _shown(a)} for i, a in was.items()}
+    showed = {i: {v for v in owner.sent | ids if _shows(a, v)} for i, a in was.items()}
     if not restart():
         add(f'{tag}starts_again', 'the product was stopped and did not start again on its own data: its log tells why')
         return
@@ -268,10 +339,10 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         asked = [s for s in reads if showed.get(id(s))]
         now = look(asked)
         for i in map(id, asked):
-            showed[i] = {v for v in showed[i] if i not in now or v not in _shown(now[i])}
+            showed[i] = {v for v in showed[i] if i not in now or not _shows(now[i], v)}
     for s in reads:
         if showed.get(id(s)):
-            add(f'{tag}after_a_restart_{s["id"]}', f'the product was stopped and started, and {sorted(showed[id(s)])[:3]} is gone from the answer: it was in '
+            add(f'{tag}after_a_restart_{s["id"]}', f'the product was stopped and started, and {sorted(showed[id(s)], key=str)[:3]} is gone from the answer: it was in '
                 'a variable. Keep it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`', '', owner.answers[id(s)][0],
                 owner.answers[id(s)][1])
     if any(showed.values()):
@@ -294,13 +365,13 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
             if taken else '', f'HTTP {response.status}', response, sent)
 
     # ---- each role is refused what `roles` does not give it
-    places = {m: kit.tables_with(m) for m in {*owner.marks.values(), *ids}}
+    places = {m: kit.tables_with(m) for m in {*ids, *(m for some in owner.marks.values() for m in some)}}
     admin = None
     for role, given in sorted(roles.items()):
         def may(right, table):
             return given == '*' or right in given.get(table, ())
         hidden = {m for m, tables in places.items() if tables and not any(may('read', t) for t in tables)}
-        refused = [s for s in creates if owner.wrote[id(s)] and not any(may(_RIGHTS[a], t) for a, t in owner.wrote[id(s)])]
+        refused = [s for s in creates if rights[id(s)] and not any(may(_RIGHTS[a], t) for a, t in rights[id(s)])]
         if role == 'admin' or not hidden and not refused:
             continue
         if admin is None:
@@ -324,6 +395,22 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
             taken, response, sent = accepted(member, s)
             add(f'{tag}role_{role}_adds_{s["id"]}', f'accepted a record from a user of the role {role}, whom `roles` does not let write it'
                 if taken else '', f'HTTP {response.status}', response, sent)
+
+    # ---- what is removed is removed from the kit: last, as the rest needs the records
+    for s in (steps[i] for i in removes):
+        if str(s.get('path')).startswith('/auth/') or not _names(s) <= set(owner.variables):
+            continue
+        response, sent = owner.send(s, owner.body_of(s) if s.get('json') is not None else None)
+        if response.status < 300 and not _page(response):
+            add(f'{tag}removed_{s["id"]}', '' if owner.wrote[id(s)] else 'the product answered that it was removed, and the kit wrote nothing: the record comes back at a '
+                'restart. Remove it with kit.store(self.headers).delete', 'the kit removed it', response, sent)
+
+
+def _json(response):
+    try:
+        return response.json() is not None
+    except ValueError:
+        return False
 
 
 def _ask_kit(who, what, body, expected):
