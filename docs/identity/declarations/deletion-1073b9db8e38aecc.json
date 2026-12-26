@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_moves.json",
+ "deleted_sha256": "6f6390ce2551f9fc1aef93aa83e3a95ee45f822455eee63f53f40df395b0bf9c",
+ "reason": "Five controls (HM1, HM9, HM12, HM14, HM17) retargeted to the changed lines; each still breaks the same guard.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

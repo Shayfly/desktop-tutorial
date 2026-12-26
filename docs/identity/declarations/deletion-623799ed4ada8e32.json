@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_clips.json",
+ "deleted_sha256": "682861c9a3c88f4b4789308b7fb9f9ec1a949ed5f5e1027ef72a4765512ba1fe",
+ "reason": "GCL5 retargeted to the changed line. The control still drops the room of left-out clips.",
+ "pr": "961",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

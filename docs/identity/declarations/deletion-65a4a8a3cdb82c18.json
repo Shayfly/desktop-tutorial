@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "a2fef702ddc451673137d6d30d0e110efa63220919803fe41af39f43f65f5057",
+ "reason": "sendChat: two lines are replaced by the same lines with an addition: the in-flight turn also gets a name so that the status line can follow it, and the finally block also clears the status line. chatBusy, S.inFlight and the send button are released exactly as before",
+ "pr": "claude/e06-chat-stream",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

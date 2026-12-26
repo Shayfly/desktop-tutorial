@@ -1117,6 +1117,8 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
     classes = {k for m in re.findall(r'class="([^"]*)"', markup) for k in m.split()}
     channel_css = CH.CSS if 'class="chans ' in markup else ''      # warehouse 155: only a page that draws channels
     library_css = CSS if design_css is None else BASE_CSS          # the crew's page: the base layer, then its own design layer
+    language = contract.get('language_values')                      # the project's design language (design_system.py): how a box is drawn
+    surface_css = language['surface_css'] if language else ''
     crew_css = '' if design_css is None else f'\n{design_css}'
     attrs = {'data-direction': direction, **({'data-display-weight': 'regular'} if single else {})}
     head = (f'<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -1125,7 +1127,7 @@ def page(content: dict, contract: dict, order: list[str] | None = None, windows=
             f'<meta property="og:type" content="website"><meta property="og:locale" content="{T.script(script)["og_locale"]}">'
             f'{"<meta name=robots content=noindex>" if draft is not None else ""}'
             f'{LP.head_links() if c.get("brand_kit") else ""}'
-            f'{font_links(contract)}<style>{contract["css"]}\n{purge(library_css, classes, attrs) if PURGE else library_css}{channel_css}{crew_css}'
+            f'{font_links(contract)}<style>{contract["css"]}\n{purge(library_css, classes, attrs) if PURGE else library_css}{channel_css}{surface_css}{crew_css}'
             f'{SM.css(hero_picture=bool(c["hero"].get("image")) and not inner) if pack else ""}</style>'
             f'{OR.style_tags(OR.MENU_CSS) if has_menu else ""}'
             f'{"" if inner else _schema(c)}')            # the business's structured data is said once, on the home page
