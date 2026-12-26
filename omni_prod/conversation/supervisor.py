@@ -41,6 +41,7 @@ from ..intake import approval_flow as AF      # the buttons' names, said in the 
 from ..intake import contract as C
 from ..intake import lead as L                 # V2 WIP-0: the OMNI_INTAKE_LEAD flag and the meter
 from ..intake import free_conversation as FC   # the free-conversation agent: the OMNI_INTAKE_CONVERSATION flag
+from ..intake import keep_none as KN            # "do not keep personal details", asked about the change itself
 from ..intake import model_led as ML                # the model-led conversation (owner_led): bounds and guards, pure
 LEAD_READ_LIMIT = 500                           # the meter's read; a conversation that fills it is recorded `partial`
 from ..intake.families import ROLLOUT_GATED
@@ -464,6 +465,7 @@ class Turn:
     venice: dict | None = None                     # agent.venice: mode, the visible stage, the cost range
     blocked: list = field(default_factory=list)    # feasibility blockers said in this turn (no plan before gate 1)
     unsupported: str | None = None                 # A0 (warehouse 69): the family refused in this turn (no output profile)
+    keep_none: str | None = None                   # "do not keep personal details" (intake/keep_none.py): ask / again / yes / no / left
     look_changed: bool = False                     # the customer changed the look of the game's pictures in this turn (game_look_choice)
 
     def to_dict(self, lang: str, founder: bool = False) -> dict:
@@ -1549,11 +1551,16 @@ class ConversationSupervisor:
                 turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
+            asks_change = turn.keep_none in ('ask', 'again')
+            if asks_change:
+                proposal = [('personal_data', 'no')]        # one question, about the change itself; nothing else is asked with it
             if proposal:
                 # fail-closed: the words only PROPOSED a sensitive value; this turn says it back as one question
                 # (warehouse 122: every value the brief stated is in that one question, with one "yes")
                 from ..intake import conversation_agent as agent
                 turn.reply = agent.confirm_questions(proposal, lang)
+                if asks_change:
+                    turn.reply = KN.question(turn.keep_none, lang)
                 turn.questions, turn.asked_in_words, turn.blocked = [], [], []
                 turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'show_plan', 'edit_requirements',
                                                                               'open_requirements')]
@@ -1573,9 +1580,17 @@ class ConversationSupervisor:
                 confirm = {'field': proposal[0][0], 'value': proposal[0][1]}   # a confirmation asks nothing else
                 if len(proposal) > 1:
                     confirm['also'] = [{'field': f, 'value': v} for f, v in proposal[1:]]
+                if asks_change:
+                    confirm['change'] = 1 if turn.keep_none == 'ask' else 2          # how many times it was asked
+                    if (turn.interpretation or {}).get('led'):
+                        # the summary this led turn built is not on the screen: it is not the one a later approval may point at
+                        led = {k: v for k, v in turn.interpretation['led'].items() if k not in ('summary_fp', 'closed', 'asks')}
+                        turn.interpretation = {**turn.interpretation, 'led': {**led, 'question': True, 'asks': []}}
                 turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
                                        'confirm': confirm}
             else:
+                if turn.keep_none:
+                    turn.reply = '\n\n'.join(x for x in (KN.said(turn.keep_none, lang), turn.reply) if x)
                 self._say_still_open(turn, project_id, lang)
         else:
             turn.brief_row = row
@@ -2127,11 +2142,46 @@ class ConversationSupervisor:
         return turn
 
     def _requirements(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=()) -> Turn:
+        """One requirements turn. "Do not keep personal details" is settled first (`_keep_none`): a yes is in the brief before any model reads it."""
+        before = row.fingerprint if row is not None else None
+        row, state = self._keep_none(project_id, account_id, row, message, answers, attachments)
+        return self._requirements_turn(project_id, account_id, row, message, answers, request_key, lang, T, attachments, keep_none=state,
+                                       before=before)
+
+    def _keep_none(self, project_id, account_id, row, message, answers, attachments):
+        """(row, state). The customer asks to keep no personal details while the brief says they are kept: `ask` once about the change itself, then
+        read the answer: `yes` (stored here), `no` (left as it was), `again` (unclear: asked once more), `left` (unclear twice: left, and said)."""
+        from ..intake import conversation_agent as agent
+        if row is None or not message or answers or attachments or not agent.enabled() or d.is_game(row.brief):
+            return row, None
+        entry = row.brief.assets.get(L.KEY) or {}
+        kept = row.brief.values().get('personal_data') or ((entry.get('proposed') or {}).get('personal_data') or {}).get('value')
+        if kept != 'yes':
+            return row, None
+        asked = (self._pending_confirm(project_id) or {}).get('change')
+        closed = self._closed(project_id)
+        state = KN.read_answer(message, asked) if asked else ('ask' if KN.wants_none(message) else None)
+        if closed and state in ('ask', 'again'):
+            state = 'left'
+        if state != 'yes':
+            return row, state
+        brief = d.answer(row.brief, {'personal_data': 'no'})
+        brief.assets[KN.ASSET] = True                         # discovery.requirements_text: the request's own words about keeping are withdrawn
+        if entry:        # what the led conversation declared about keeping details is no longer so
+            entry = {k: ({f: v for f, v in x.items() if f not in ('personal_data', 'access_scope')} if k in ('proposed', 'defaults') else x)
+                     for k, x in entry.items() if k != 'access_said'}
+            brief.assets[L.KEY] = entry
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision), state
+
+    def _requirements_turn(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=(), keep_none=None,
+                           before=None) -> Turn:
         from ..intake import lanes
         from .. import game_look_choice as GLC
         typed_message = message                     # what the customer typed, also when it is read below as the answer to a question
         led_typed = self._led_typed(project_id, message, answers, attachments)      # the model leads this turn (owner_led, typed text only)
         led_prev_fp = row.fingerprint if row is not None else None
+        if keep_none == 'yes':
+            led_prev_fp = before                     # stored before this turn's model: it is this turn's change
         led_messages = self._messages(project_id) if led_typed else []
         led_ctx, led_bound = None, None
         image_defaulted = None
@@ -2200,6 +2250,9 @@ class ConversationSupervisor:
             interp = source.interpret(message, row.brief if row else None)
             if led_typed and not closed and not led_capped:
                 interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
+        if keep_none and interp is not None:         # settled by its own question, never by a reading of this same message
+            interp.proposals = [p for p in interp.proposals if p.field not in ('personal_data', 'access_scope')]
+            interp.changes = [c for c in interp.changes or () if not KN.wants_none(str(c))]
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):
@@ -2237,6 +2290,8 @@ class ConversationSupervisor:
             awaited = [d.BY_ID[qid] for qid in ids if qid not in {x.id for x in d.IMAGE_QUESTIONS}
                        and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
             confirm = self._pending_confirm(project_id)
+            if keep_none is not None:
+                confirm = None                      # its question is already read (_keep_none)
             verdict = agent.explicit_yesno(message) if confirm else None
             if (confirm and verdict is None and not attachments
                     and re.fullmatch(r'מעולה(?:,? +קדימה)?[.!]?', message)
@@ -2267,10 +2322,6 @@ class ConversationSupervisor:
                             got[q.id] = value
                 engaged = bool(got)
                 got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
-                again = self._said_again(project_id, ids, message, row.brief)
-                if again:
-                    got.update(again)
-                    proposal = None        # answered: not said back once more
                 held = self._hold_content_only_yes(got, awaited, message, shown_lines)
                 if 'content_only' in got and 'content_only' in self._only_mentioned(project_id):
                     # "לא, תוסיף מפה" after the short line: its yes / no was not on the screen, so the value is said back, never set
@@ -2314,6 +2365,11 @@ class ConversationSupervisor:
         res = intake_agent.apply(brief, interp, require_confirmation=sensitive, message=message) if interp else intake_agent.apply(
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
+        mine = [c for c in res.conflicts if (c['field'], c['current'], c['proposed']) == ('personal_data', 'yes', 'no')]
+        if mine and agent.enabled() and message and not answers and keep_none is None and not self._closed(project_id):
+            # the model read the same request in words our own rule does not know: the same question about the change
+            keep_none = 'ask'
+            res.conflicts = [c for c in res.conflicts if c not in mine]
         if L.scoped() and message and not d.is_game(new_brief):
             changed = self._lead_explicit(new_brief, message, interp)
             changed = self._lead_bound(project_id, new_brief, res, message) or changed     # no question is asked a third time
@@ -2481,6 +2537,7 @@ class ConversationSupervisor:
             turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
             turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
         turn.gaps = gaps
+        turn.keep_none = keep_none
         if led_typed:
             return self._led_reply(project_id=project_id, account_id=account_id, row=row, prev_fp=led_prev_fp, message=message, lang=lang, T=T,
                                    request_key=request_key, interp=interp, res=res, turn=turn, answers=answers, messages=led_messages,
@@ -3108,6 +3165,7 @@ class ConversationSupervisor:
         #    churn is not a change of the request, so it is settled first and the fingerprints below mean what the customer sees
         row = self._led_normalize(project_id, account_id, row)
         said_all = '\n'.join([str(m.get('content') or '') for m in messages if m.get('role') == 'customer'] + [message])
+        said_all = '\n'.join(KN.without_asked(messages, message, bool(turn.keep_none))) if KN.wants_none(said_all) else said_all      # its question decides
         row = self._led_stated(project_id, account_id, row, said_all)
         # 1. what the customer changed, in their own words (a quote of this message): the request, the fingerprint and so the summary follow
         changes = ML.clean_changes(interp.changes, message, row.brief.prompt)
@@ -3142,6 +3200,7 @@ class ConversationSupervisor:
         last_reply = next((str(m.get('content') or '') for m in reversed(messages) if m.get('role') == 'assistant'), '')
         row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message, last_reply)
         answered = answered or typed_answered or turn.look_changed      # the look of the pictures the customer changed: the summary is said again
+        answered = answered or turn.keep_none == 'yes'
         fp_changed = row.fingerprint != prev_fp
         # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
         # bookkeeping (the detector marking a fact as asked changes the fingerprint too): the bounds below count this, not the fingerprint
@@ -4573,21 +4632,6 @@ class ConversationSupervisor:
             if qid in proposals:
                 return direct, (qid, proposals[qid])
         return direct, None
-
-    def _said_again(self, project_id, ids, message, brief) -> dict:
-        """{'personal_data': 'no'} when the last reply checked exactly this change ("you said yes, now it sounds like no: yes or no?") and the
-        customer says it again in words ("נכון, לא לשמור"). Free text is not an answer to a sensitive question, so it was dropped, and because
-        the field already held "yes" nothing asked again: the details stayed kept. Only towards keeping less; "yes" still needs a plain yes."""
-        from ..intake import conversation_agent as agent
-        if ids != ['personal_data']:
-            return {}
-        last = next((m for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), None)
-        checked = [c for c in ((last or {}).get('interpretation') or {}).get('conflicts') or () if isinstance(c, dict)]
-        if not any((c.get('field'), c.get('current'), c.get('proposed')) == ('personal_data', 'yes', 'no') for c in checked):
-            return {}
-        read = [p.value for p in DeterministicInterpreter().interpret(message, brief).proposals if p.field == 'personal_data']
-        clean = agent.typed_choice(d.BY_ID['personal_data'], message) == 'no' and 'no' in agent._deciding_values('personal_data', message)
-        return {'personal_data': 'no'} if '?' not in message and '؟' not in message and (read == ['no'] or (clean and not read)) else {}
 
     def _awaiting_ordered(self, project_id) -> list:
         """The question ids the last assistant turn asked, in the order it asked them (the numbered list's order)."""

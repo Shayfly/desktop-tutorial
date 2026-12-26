@@ -121,8 +121,8 @@ _STAFF_WORDS = _terms('צוות', 'עובדים', 'עובדי', 'אנשי הצו
                       'team members')
 
 # "do not keep personal details" as people write it (2026-12-26): only "לא לשמור פרטים אישיים" was read, in Hebrew; "אל תשמרו", "I don't want
-# to store personal details" and every Arabic wording changed nothing. Read only as a CHANGE of a recorded "yes" (then the conversation checks
-# it with one question); before anything is recorded free text only proposes, as before. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
+# to store personal details" and every Arabic wording changed nothing. Read only as a CHANGE of a recorded "yes" (then the conversation asks
+# one question about it, intake/keep_none.py), never as a rule of its own: before anything is recorded free text only proposes, as before. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
 _KEEP_NONE = (
     r'(?:(?:אל|לא|שלא)\s+(?:תשמרו|תשמור|תשמרי|נשמור|יישמרו|ישמרו|נשמרים|שומרים)'
     r'|(?:לא|אינני|איננו)\s+(?:רוצה|רוצים|צריך|צריכה|צריכים|מעוניין|מעוניינת|מעוניינים)\s+(?:לשמור|שתשמרו|שתשמור|שנשמור|שיישמרו|שישמרו)'
@@ -132,6 +132,18 @@ _KEEP_NONE = (
     r"(?:(?:customers?|visitors?|users?|people)'?s?'?\s+)?personal\s+(?:details|data|information)\b(?!\s+(?:without|unless|in the open|publicly))(?![^.!\n]*\?)"
     r'|(?:لا|عدم|بدون|بلا|من دون)\s+(?:(?:تحفظوا|تحفظ|نحفظ|تخزنوا|تخزن|حفظ|تخزين)\s+)?(?:أي\s+)?(?:ال)?(?:بيانات|معلومات|تفاصيل)\s+(?:ال)?شخصية\b'
     r'(?!\s+(?:أخرى|بدون|بلا|إلا))(?![^.!\n]*؟)')
+_KEEP_NONE_PLAIN = (r'(?:(?<![\w\u0590-\u05ff])(?:בלי|ללא|לא לשמור)\s+(?:פרטים אישיים|פרטים מזהים)|\bno personal (?:data|details))\b'
+                    r'(?!\s+(?:אחרים|נוספים|בלי|ללא|אלא|בגלוי|without|unless))(?![^.!\n]*\?)')
+
+
+def asks_to_keep_none(text: str) -> bool:
+    return any(re.search(p, text or '', re.I) for p in (_KEEP_NONE, _KEEP_NONE_PLAIN))
+
+
+def drop_keep_none(text: str) -> str:
+    for p in (_KEEP_NONE, _KEEP_NONE_PLAIN):
+        text = re.sub(p, ' ', text or '', flags=re.I)
+    return text
 
 RULES: tuple[tuple[str, str, str, str], ...] = (
     (r'(בלי|ללא|לא צריך|אין צורך ב|לא צריכים|לא חייב)\s*-?\s*(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)', 'login', 'none', HIGH),
@@ -197,8 +209,6 @@ class DeterministicInterpreter:
             cur = best.get(fld)
             if cur is None or (cur.confidence != HIGH and conf == HIGH):
                 best[fld] = Proposal(fld, value, conf, m.group(0)[:120])
-        if brief is not None and brief.values().get('personal_data') == 'yes' and (m := re.search(_KEEP_NONE, text, re.I)):
-            best['personal_data'] = Proposal('personal_data', 'no', HIGH, m.group(0)[:120])
         # Extract colour words, never copy an entire product brief into a CSS value.
         unique_colours = d.colour_palette(message)
         if unique_colours:
