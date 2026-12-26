@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/guard.py",
+ "deleted_sha256": "cedd40dcae7f4db2a0841551a00347970c1e396a631de4123ae098af2fa5ada9",
+ "reason": "One line rewritten: the list of kit handles a game may call gains 'actor' (and, in the stacked pull request of the opponents, 'foes'). No handle is removed.",
+ "pr": "973",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #973)"
+}

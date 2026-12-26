@@ -1,0 +1,141 @@
+{
+ "pr": "continue-from-code",
+ "sha256": [
+  "tests/test_continue_from_code.py"
+ ],
+ "controls": [
+  {
+   "id": "CC1",
+   "what": "the repairer of a game continued from 'code' is not given the stored code",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if callable(read_back):\n                    read_back(repo)\n",
+     "new": "                if False:  # NEGATIVE CONTROL\n                    read_back(repo)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_its_first_check_is_repaired_from_the_stored_code",
+    "test_the_pictures_it_paid_for_are_not_bought_again"
+   ]
+  },
+  {
+   "id": "CC2",
+   "what": "newer code continues from 'code' with the page of the old kit",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if resume.verify_again and callable(page_again):\n                    newer",
+     "new": "                if False:  # NEGATIVE CONTROL\n                    newer"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_newer_code_gives_it_the_kit_of_today_and_pays_for_no_repair",
+    "test_the_page_made_again_goes_through_the_platforms_own_page_changes"
+   ]
+  },
+  {
+   "id": "CC3",
+   "what": "a game that could not be read back is sent to a repair that has nothing to repair",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            if resume is not None and resume.stage == 'code' and not report.passed:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_a_version_that_cannot_be_read_back_ends_failed_and_says_why"
+   ]
+  },
+  {
+   "id": "CC4",
+   "what": "the stored code is ignored and the model is asked, and paid, for the game again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            if resume is not None and resume.stage == 'code':\n                repo = dict(resume.repository)",
+     "new": "            if resume is not None and resume.stage == 'never':\n                repo = dict(resume.repository)"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_its_first_check_is_repaired_from_the_stored_code",
+    "test_a_game_that_passes_asks_the_model_nothing",
+    "test_a_version_that_cannot_be_read_back_ends_failed_and_says_why",
+    "test_newer_code_gives_it_the_kit_of_today_and_pays_for_no_repair",
+    "test_the_page_made_again_goes_through_the_platforms_own_page_changes",
+    "test_the_pictures_it_paid_for_are_not_bought_again"
+   ]
+  },
+  {
+   "id": "CC5",
+   "what": "main before the fix: a game keeps no save point of its code, so a worker lost in the first check writes it again",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            elif callable(getattr(self.repairer, 'can_repair', None)):\n",
+     "new": "            elif False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_a_game_that_fails_its_first_check_is_repaired_from_the_stored_code",
+    "test_a_game_that_passes_asks_the_model_nothing",
+    "test_a_version_that_cannot_be_read_back_ends_failed_and_says_why",
+    "test_newer_code_gives_it_the_kit_of_today_and_pays_for_no_repair",
+    "test_the_code_is_kept_before_the_first_check_of_it",
+    "test_the_page_made_again_goes_through_the_platforms_own_page_changes",
+    "test_the_pictures_it_paid_for_are_not_bought_again"
+   ]
+  },
+  {
+   "id": "CC6",
+   "what": "the page made again is delivered without the platform's own changes",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                        repo = self.repository_transform(newer) if getattr(self, 'repository_transform', None) else newer\n",
+     "new": "                        repo = newer  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_the_page_made_again_goes_through_the_platforms_own_page_changes"
+   ]
+  },
+  {
+   "id": "CC7",
+   "what": "a game with nothing to repair from goes on to the repair rounds",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if stop_reason == 'resumed_not_repairable': ",
+     "new": "        if False: "
+    }
+   ],
+   "targets": [
+    "tests/test_continue_from_code.py"
+   ],
+   "expect_failed": [
+    "test_a_passed_round_that_newer_code_refuses_and_cannot_read_back_ends_failed_too",
+    "test_a_version_that_cannot_be_read_back_ends_failed_and_says_why"
+   ]
+  }
+ ]
+}

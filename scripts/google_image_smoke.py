@@ -118,19 +118,10 @@ def _counting(inner, state):
 
 
 def _webp_dimensions(data: bytes):
-    """(width, height) from a WebP header (VP8 lossy, VP8L lossless, VP8X extended), or (None, None)."""
-    try:
-        kind = data[12:16]
-        if kind == b'VP8 ' and data[23:26] == b'\x9d\x01\x2a':
-            return int.from_bytes(data[26:28], 'little') & 0x3FFF, int.from_bytes(data[28:30], 'little') & 0x3FFF
-        if kind == b'VP8L' and data[20] == 0x2F:
-            bits = int.from_bytes(data[21:25], 'little')
-            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
-        if kind == b'VP8X' and len(data) >= 30:
-            return int.from_bytes(data[24:27], 'little') + 1, int.from_bytes(data[27:30], 'little') + 1
-    except IndexError:
-        pass
-    return None, None
+    """(width, height) from a WebP header (VP8 lossy, VP8L lossless, VP8X extended), or (None, None): the platform's one reader,
+    providers.image_provider._webp_size (2026-12-21, W10 after #846), so the smoke checks a picture exactly as the build does."""
+    from omni_prod.providers.image_provider import _webp_size
+    return _webp_size(data)
 
 
 def _failure(exc) -> SmokeFailure:

@@ -1,0 +1,316 @@
+{
+ "pr": "slow-led-call",
+ "sha256": [
+  "tests/test_slow_led_call.py"
+ ],
+ "controls": [
+  {
+   "id": "SL1",
+   "what": "each led call is waited for only the configured wait, as before",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS",
+     "new": "            source.wait_until = None"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_a_an_answer_after_the_configured_wait_is_the_reply_and_is_paid_once"
+   ],
+   "expect_failed": [
+    "test_a_an_answer_after_the_configured_wait_is_the_reply_and_is_paid_once"
+   ]
+  },
+  {
+   "id": "SL2",
+   "what": "a call that is still running is asked again beside itself",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    if getattr(interp, 'cost_state', None) == 'PENDING':\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_g_a_call_that_has_not_ended_is_not_a_failure_and_one_that_ended_without_an_answer_is"
+   ],
+   "expect_failed": [
+    "test_g_a_call_that_has_not_ended_is_not_a_failure_and_one_that_ended_without_an_answer_is"
+   ]
+  },
+  {
+   "id": "SL3",
+   "what": "a retry starts a new wait of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            again.wait_until = getattr(source, 'wait_until', None) ",
+     "new": "            again.wait_until = again.clock() + ML.LED_TURN_WAIT_SECONDS "
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_c_a_real_failure_is_asked_again_within_the_same_wait",
+    "tests/test_slow_led_call.py::ASlowLedCall::test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ],
+   "expect_failed": [
+    "test_c_a_real_failure_is_asked_again_within_the_same_wait",
+    "test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ]
+  },
+  {
+   "id": "SL4",
+   "what": "a wait that ended without an answer is silent",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": ".error('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s",
+     "new": ".debug('INTAKE_REPLY_NOT_IN_TIME reservation=%s state=%s"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call"
+   ],
+   "expect_failed": [
+    "test_b_a_call_that_never_ends_is_bounded_said_loudly_and_opens_no_second_call"
+   ]
+  },
+  {
+   "id": "SL5",
+   "what": "a new paid call is opened with no time left for its answer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if left is not None and left < ML.LED_RETRY_MIN_SECONDS:",
+     "new": "if left is not None and left < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ],
+   "expect_failed": [
+    "test_d_a_failure_with_no_time_left_for_an_answer_opens_no_new_paid_call"
+   ]
+  },
+  {
+   "id": "SL6",
+   "what": "the old step of 0.3 s from the start",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/budget.py",
+     "old": "POLL_SLOW_SECONDS = 0.1, 10.0, 0.3",
+     "new": "POLL_SLOW_SECONDS = 0.3, 10.0, 0.3"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ThePollOfAReservation::test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ],
+   "expect_failed": [
+    "test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ]
+  },
+  {
+   "id": "SL7",
+   "what": "the quick step for the whole wait (a load on the database)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/budget.py",
+     "old": "if waited < POLL_QUICK_FOR_SECONDS else",
+     "new": "if True else"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ThePollOfAReservation::test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ],
+   "expect_failed": [
+    "test_f_an_answer_is_noticed_within_a_tenth_of_a_second_and_a_long_wait_returns_to_the_slow_step"
+   ]
+  },
+  {
+   "id": "SL8",
+   "what": "a call still in the queue at the end of the wait is left there, and is paid for later beside the next one",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "        if self.wait_until is not None and current is not None and current.state in",
+     "new": "        if False and current.state in"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_h_a_call_the_worker_never_took_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_h_a_call_the_worker_never_took_is_taken_back"
+   ]
+  },
+  {
+   "id": "SL9",
+   "what": "with no worker the customer waits the whole turn before being told",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "give_up=None if self.wait_until is None else self._nobody_there())",
+     "new": "give_up=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_h_a_call_the_worker_never_took_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_h_a_call_the_worker_never_took_is_taken_back"
+   ]
+  },
+  {
+   "id": "SL10",
+   "what": "a call no worker took is asked again into the same queue",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "    if any(NOT_TAKEN in n for n in notes):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_h_a_call_the_worker_never_took_is_taken_back"
+   ],
+   "expect_failed": [
+    "test_h_a_call_the_worker_never_took_is_taken_back"
+   ]
+  },
+  {
+   "id": "SL11",
+   "what": "a call that is already being answered is given up on early",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "            if row.state != B.RESERVED or waited < due:",
+     "new": "            if waited < due:"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time"
+   ],
+   "expect_failed": [
+    "test_i_a_call_the_worker_has_taken_is_waited_for_past_that_time"
+   ]
+  },
+  {
+   "id": "SL12",
+   "what": "a call the worker took at the last moment is recorded as taken back, at no cost",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "            if self.svc.release(r.id, reason=NOT_TAKEN):",
+     "new": "            if self.svc.release(r.id, reason=NOT_TAKEN) or True:"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_j_a_call_taken_at_the_moment_of_giving_up_is_waited_for_and_its_cost_is_not_zero"
+   ],
+   "expect_failed": [
+    "test_j_a_call_taken_at_the_moment_of_giving_up_is_waited_for_and_its_cost_is_not_zero"
+   ]
+  },
+  {
+   "id": "SL13",
+   "what": "a call that was claimed and never started is left as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "current.state in (B.RESERVED, B.CLAIMED):",
+     "new": "current.state in (B.RESERVED,):"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_j_a_call_taken_at_the_moment_of_giving_up_is_waited_for_and_its_cost_is_not_zero"
+   ],
+   "expect_failed": [
+    "test_j_a_call_taken_at_the_moment_of_giving_up_is_waited_for_and_its_cost_is_not_zero"
+   ]
+  },
+  {
+   "id": "SL14",
+   "what": "the rule of a led turn reaches the other conversations",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "        if self.wait_until is not None and current is not None and",
+     "new": "        if current is not None and"
+    }
+   ],
+   "targets": [
+    "tests/test_intake_worker_route.py::ApiSideTests::test_a_queued_call_outside_a_led_turn_is_not_taken_back"
+   ],
+   "expect_failed": [
+    "test_a_queued_call_outside_a_led_turn_is_not_taken_back"
+   ]
+  },
+  {
+   "id": "SL15",
+   "what": "a busy worker is read as a dead one, and the second customer is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "return alive is not None and not alive()",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ],
+   "expect_failed": [
+    "test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ]
+  },
+  {
+   "id": "SL16",
+   "what": "Redis is asked about the workers at every read of the reservation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "            due = waited + WORKER_CHECK_EVERY_SECONDS\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ],
+   "expect_failed": [
+    "test_k_behind_a_busy_worker_the_second_customer_is_answered_and_not_refused"
+   ]
+  },
+  {
+   "id": "SL17",
+   "what": "an unanswered question about the workers is read as a dead worker",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "type(exc).__name__)\n                return False\n        return give_up",
+     "new": "type(exc).__name__)\n                return True\n        return give_up"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_m_not_being_able_to_ask_about_the_worker_is_no_reason_to_give_up_early"
+   ],
+   "expect_failed": [
+    "test_m_not_being_able_to_ask_about_the_worker_is_no_reason_to_give_up_early"
+   ]
+  },
+  {
+   "id": "SL18",
+   "what": "the question about the workers waits for a hung Redis as long as any other request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/worker_route.py",
+     "old": "socket_timeout=1.0, socket_connect_timeout=1.0, retry=Retry(NoBackoff(), 0)",
+     "new": "socket_timeout=5.0, socket_connect_timeout=5.0"
+    }
+   ],
+   "targets": [
+    "tests/test_slow_led_call.py::ASlowLedCall::test_n_a_redis_that_hangs_holds_the_turn_for_a_moment_only"
+   ],
+   "expect_failed": [
+    "test_n_a_redis_that_hangs_holds_the_turn_for_a_moment_only"
+   ]
+  }
+ ]
+}

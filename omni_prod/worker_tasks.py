@@ -663,6 +663,9 @@ def _request_cut_evidence(prompt):
 
 def _report_phase(jobs, build_id: str, phase: str, message: str = '') -> None:
     """M5-UX01: best-effort progress for the creator timeline; never fails a build."""
+    timer = getattr(jobs, 'stage_timer', None)      # E13: build_control.StageTimer, never raises
+    if timer is not None:
+        timer.mark(phase)
     update = getattr(jobs, 'update_phase', None)
     if update is None:
         return
@@ -1554,12 +1557,15 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         logging.getLogger(__name__).warning('build %s: not claimed (not QUEUED any more): duplicate delivery or '
                                             'already handled -- nothing done', build_id)
         return None
+    from .build_control import StageTimer
+    stage_timer = StageTimer(jobs, build_id)            # E13: time per stage and the queue wait, evidence only
     beat = getattr(jobs, 'checkpoint', None)
     if callable(beat):  # crash recovery: the heartbeat starts at the claim
         try:
             beat(build_id)
         except Exception:
             logging.getLogger(__name__).warning('first heartbeat failed for %s', build_id, exc_info=True)
+    stage_timer.read_build()                            # after the heartbeat: the read can take seconds
 
     subscriptions = platform.subscriptions
     internal_project_id = request['internal_project_id']
@@ -1602,9 +1608,11 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         checkpoint_build_id = (build_id if checkpoints is not None and checkpoints.last is not None
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
+                'stage_timing': stage_timer.evidence(partial=bool(recovery_evidence)),
                 'codegen_tools': build_checkpoint.codegen_tools_of(claim),
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
+    jobs.stage_timer = stage_timer                      # read by _report_phase
 
     try:
         if preflight is not None:
@@ -2643,6 +2651,8 @@ class BuildGates:
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
         from . import site_art
         _site_build = getattr(getattr(engine, 'core', engine), 'site_art_build_id', None)   # set by _run_live_build_job; no id, no pictures
+        if not _site_build and site_art.site_art_enabled(request.get('user_id')):
+            site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id: nothing is asked, and the evidence says why
         _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
         if _site_build and site_art.site_art_enabled(request.get('user_id')):
             from .image_prompt import gateway_translator as _site_translator
