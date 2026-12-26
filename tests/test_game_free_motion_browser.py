@@ -69,8 +69,8 @@ _SAMPLE = """(colors) => new Promise(res => { const cv = document.getElementById
 
 
 STEPS_A_SECOND = 60          # the kit's own step (studio.js, STEP)
-# The same 30 looks by the GAME's clock: the kit is frozen, starts a fresh play and is stepped three steps (0.05 s) a look, each step drawn. In wall-clock time a loaded machine drew the one second of a strike
-# before the fifth look, or had not reached the end of a motion yet (2026-12-26: 5 of 12 runs red at load 8); here the number of looks at a motion does not depend on the machine.
+# The same 30 looks by the GAME's clock: the kit is frozen, starts a fresh play and is stepped three steps (0.05 s) a look, each step drawn. In wall-clock time a strike shown for 0.35 s of the game got 4 looks on
+# a loaded machine, or a motion had not reached its end yet (2026-12-26: 5 of 12 runs red at load 8); here the number of looks at a motion does not depend on the machine.
 _LOOKS = """([colors, before]) => { const S = window.__studio, cv = document.getElementById('game'), x = cv.getContext('2d'), seen = {}; let error = null;
   S.freeze(true);
   try { S.start(); if (before) S.run(before, [], 1);
@@ -99,7 +99,9 @@ def run(html, files, colors, seconds_before=0, js=None):
             pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             pg.wait_for_timeout(500)
+            pg.evaluate("() => { window.addEventListener('error', () => { window.__threw = true; }); }")
             pg.click('#screen-btn')
+            pg.wait_for_function('() => window.__studio.stats().steps > 0 || window.__threw')          # the button starts the game and the page's own loop steps it: the looks below replace both
             live = any(name.endswith('.mp4') for name in files)          # a live video plays in real time, and a frozen game does not draw it
             if not js and not live:
                 seen, error = pg.evaluate(_LOOKS, [[list(c) for c in colors], round(seconds_before * STEPS_A_SECOND)])
@@ -232,9 +234,9 @@ class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.Tes
         fast = page(pressed("g.state.n ? (g.state.n++, 'walk') : (g.state.n = 1, 'punch')"), art=P_ART)
         slow = fast.replace('<head>', "<head><script>(f => { window.requestAnimationFrame = cb => f(t => { const until = performance.now() + 120; while (performance.now() < until) {} cb(t); }); })(window.requestAnimationFrame.bind(window));</script>", 1)
         self.assertNotEqual(fast, slow)
-        for each in (fast, slow):
-            seen, _, errors = run(each, P_FILES, PUNCH)
-            self.assertEqual((seen, errors), ({0: 7}, []))
+        (seen, _, errors), (seen_slow, _, errors_slow) = run(fast, P_FILES, PUNCH), run(slow, P_FILES, PUNCH)
+        self.assertEqual((seen, errors), (seen_slow, errors_slow))
+        self.assertEqual((seen, errors), ({0: 7}, []))
 
     def test_a_punch_named_once_by_a_character_who_stands_is_played_to_its_end(self):
         """One second, 2 frames at 2 a second: 10 looks at each, then he stands."""
@@ -317,7 +319,8 @@ class AMovingLiveBackgroundDoesNotMakeTheProbeSeeAGameThatChangesByItself(unitte
 
 
 _EXTENT = """(colors) => new Promise(res => { const cv = document.getElementById('game'), x = cv.getContext('2d'); setTimeout(() => {
-  const S = window.__studio; S.freeze(true); S.start(); S.run(60, [], 1);          // one second of the game: the motion is at its last frame on any machine
+  const S = window.__studio; S.freeze(true);
+  try { S.start(); S.run(60, [], 1); } catch (e) { res(Promise.reject(e)); return; }          // one second of the game: the motion is at its last frame on any machine
   const w = cv.width, h = cv.height, d = x.getImageData(0, 0, w, h).data, q = colors[0]; let lo = w, hi = -1;
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) { const k = (j * w + i) * 4; if (Math.abs(d[k] - q[0]) < 30 && Math.abs(d[k + 1] - q[1]) < 30 && Math.abs(d[k + 2] - q[2]) < 30 && d[k + 3] > 20) { if (i < lo) lo = i; if (i > hi) hi = i; } }
   res({ lo: lo, hi: hi, w: w }); }, 400); })"""

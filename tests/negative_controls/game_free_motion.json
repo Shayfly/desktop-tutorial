@@ -1596,6 +1596,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "GV-GC3",
+   "what": "the page's own loop no longer steps the game: only the looks of the tests would",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; }",
+     "new": "while (acc >= STEP && n < 6) { acc -= STEP; n += 1; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame::test_a_move_that_was_refused_or_dropped_is_drawn_standing"
+   ],
+   "expect_failed": [
+    "test_a_move_that_was_refused_or_dropped_is_drawn_standing"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
