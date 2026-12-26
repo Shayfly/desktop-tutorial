@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
  "path": "omni_prod/nightly_smoke.py",
- "deleted_sha256": "048230cfe75945d7c0ad13d60125241f086549b8f66c7106b389c1b246d02823",
- "reason": "one docstring line replaced: the free run makes no conversation turn",
+ "deleted_sha256": "3d8f9606f4eb8514c4fe382b6f836e59ca5051c18fa63b40bbbff37a1af11ebd",
+ "reason": "docstring: the free run makes no conversation turn; the preview check prints the project id, error class and stage only (the log is public)",
  "pr": "nightly-free",
  "author": "claude",
  "reviewer": "pending",

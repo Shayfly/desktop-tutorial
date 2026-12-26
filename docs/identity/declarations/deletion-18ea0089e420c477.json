@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_art.json",
+ "deleted_sha256": "556b69cc22dc7fea50e218ec25c4843e7f864e150ca74b7971fc618c9d98bbdf",
+ "reason": "A17 mutates the same worker line at its new text; same tests expected to fail",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

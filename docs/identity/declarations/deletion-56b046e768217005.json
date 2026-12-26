@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art_google_transparent.py",
+ "deleted_sha256": "bb595a6d3b8427ede53e208685eb9971358d700fa1c42b12adb053888112e755",
+ "reason": "the fake build requests now carry an ordinary admission quote: without one the worker draws no art; same assertions",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

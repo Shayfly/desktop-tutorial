@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "f092727c3b8733657b9e7f95eed0e3ef343fb73fa3ab6561766ba2bc3dafbf07",
+ "reason": "two art decisions gained the self-test check: its quote prices no site or game art (review of c5dd3bb0)",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}
