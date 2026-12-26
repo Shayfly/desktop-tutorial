@@ -17,18 +17,28 @@ KIT_KIND = 'business_kit'
 _KIT_SECONDS, _KIT_RUN_SECONDS = 40, 165                       # of this check; of the whole run, which is stopped at 180
 _LARGEST = 20_000_000
 _LOG_FILE = re.compile(r'\.log(?:\.\d+)?$')                    # a log of requests is no place of records
+_START = '''
+import signal
+home = tempfile.mkdtemp(prefix="home-", dir=scratch)
+again = tempfile.mkdtemp(prefix="again-", dir=scratch)         # not every server of Python takes a port that was just in use
+with open(os.path.join(again, "sitecustomize.py"), "w") as f:
+    f.write("import socketserver\\nsocketserver.TCPServer.allow_reuse_address = True\\n")
+'''
 _RESTART = '''
+def stop(how):
+    try:
+        os.killpg(p.pid, how)                                  # with what the product started
+    except ProcessLookupError:
+        pass
+
+
 def restart():
     global p
-    p.terminate()
-    try:
-        p.wait(timeout=5)
-    except Exception:
-        p.kill(); p.wait()
-    p = subprocess.Popen(c["start"], env=env, stdout=log, stderr=subprocess.STDOUT)
-    for _ in range(75):
-        if p.poll() is not None:
-            return False
+    stop(signal.SIGKILL)                                       # as when the power goes: it has no time to save
+    p.wait()
+    p = subprocess.Popen(c["start"], env=env, start_new_session=True, stdout=log, stderr=subprocess.STDOUT)
+    end = time.time() + 20
+    while time.time() < end and p.poll() is None:
         try:
             urllib.request.urlopen("http://127.0.0.1:%d%s" % (port, path), timeout=2)
             return True
@@ -46,9 +56,11 @@ def ship(runner_source: str, script: str) -> tuple[str, str]:
     home folder of its own, so that what it leaves there is seen."""
     from pathlib import Path
     for old, new in (('report = mod.check_organisations(runner, report, ', 'report = mod.check_kit([data_dir, home], restart, cfg["kit_roles"], runner, report, '),
-                     ('env = dict(os.environ, PORT=str(port), HOME=scratch, ', 'home = tempfile.mkdtemp(prefix="home-", dir=scratch)\n'
-                      'env = dict(os.environ, PORT=str(port), HOME=home, TMPDIR=home, '),
-                     ('\nif ok:\n', _RESTART)):
+                     ('\nenv = dict(os.environ, PORT=str(port), HOME=scratch, ', _START + 'env = dict(os.environ, PORT=str(port), HOME=home, TMPDIR=home, '
+                      'PYTHONPATH=os.pathsep.join(filter(None, [again, os.environ.get("PYTHONPATH")])), '),
+                     ('subprocess.Popen(c["start"], env=env, ', 'subprocess.Popen(c["start"], env=env, start_new_session=True, '),
+                     ('if p.poll() is None:\n    p.terminate()\n', 'if ok:\n    stop(signal.SIGTERM)\nelif p.poll() is None:\n    p.terminate()\n'),
+                     ('\nif ok:\n    runner', _RESTART + '    runner')):
         if script.count(old) != 1:
             raise RuntimeError('the acceptance script changed: the check of the business kit has no place to run')
         script = script.replace(old, new)
@@ -153,12 +165,15 @@ def _shown(response):
 
 
 def _shows(response, value):
-    """Is this value in the answer? A number is one whole number of it."""
+    """Is this value in the answer? A number is one whole number of it; a small one, (its name, the value), is looked for by its name."""
     if isinstance(value, str):
         return value in _shown(response)
     try:
-        return any(v == value or v == str(value) for _, _, v in _leaves(response.json()))
+        leaves = list(_leaves(response.json()))
+        return (*value,) in [(k, v) for _, k, v in leaves] if isinstance(value, tuple) else any(v == value or v == str(value) for _, _, v in leaves)
     except ValueError:
+        if isinstance(value, tuple):
+            return False
         return bool(re.search(rf'(?<![\d.]){re.escape(str(value))}(?![\d])', _shown(response).replace(',', '')))
 
 
@@ -173,19 +188,16 @@ class _Client(_Organisation):
     def __init__(self, runner, base_url, end, kit, like=None, signed=True):
         super().__init__(runner, base_url, end)
         self.kit, self.signed, self.wrote, self.answers, self.marks = kit, signed, {}, {}, {}
-        self.missing, self.plain, self.sent, self.besides, self.first = {}, set(), set(), set(), None
+        self.plain, self.sent, self.besides, self.first = {}, set(), set(), None
         if like:                                               # says what that one said, in its own name
             self.variables, self.names = dict(like.variables), dict(like.names)
 
     def write(self, step):
         self.marker = 'zq' + _letters(6)
         response, sent, marked = super().write(step)
-        self.missing.pop(id(step), None)
         if marked:
             self.marks.setdefault(id(step), []).append(self.marker)
-            self.plain |= {v.removesuffix(' ' + self.marker) for _, _, v in _leaves(self.body) if isinstance(v, str) and v.endswith(self.marker)}
-            if not self.kit.tables_with(self.marker):
-                self.missing[id(step)] = self.marker
+            self.plain[id(step)] = {v.removesuffix(' ' + self.marker) for _, _, v in _leaves(self.body) if isinstance(v, str) and v.endswith(self.marker)}
         return response, sent, marked
 
     def send(self, step, body=None, **how):
@@ -199,16 +211,15 @@ class _Client(_Organisation):
             if self.first is None and _is_signup(step):
                 self.first = body
             if not _is_read(step) and not str(step.get('path')).startswith('/auth/'):
-                self.sent |= {v for _, _, v in _leaves(body) if isinstance(v, str) and len(v) >= 3 or type(v) in (int, float) and abs(v) >= 100}
+                self.sent |= {v if isinstance(v, str) and len(v) >= 3 or type(v) in (int, float) and abs(v) >= 100 else (k, v)
+                              for _, k, v in _leaves(body) if v not in (None, '')}
         return response, sent
 
     def not_kept(self, step):
         """Why what this step saved is not in the kit, or nothing."""
-        why = 'the kit wrote nothing' if not self.wrote[id(step)] else (
-            f'the text that holds {self.missing[id(step)]} is in no table of the kit' if id(step) in self.missing else '')
-        return why and (
-            f'the product answered that it was saved, and {why}: what is kept in a variable, in a file or in another database is lost at a restart '
-            'or seen by every organisation. Keep all of it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`')
+        return '' if self.wrote[id(step)] else (
+            'the product answered that it was saved, and the kit wrote nothing: what is kept in a variable, in a file or in another database is lost at a '
+            'restart or seen by every organisation. Keep all of it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`')
 
 
 def check_kit(folders, restart, roles, runner, report, base_url, personas):
@@ -285,12 +296,18 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
                 pass
         return out
     # ---- an answer that is kept for the next one who asks shows another organisation, or an old list
+    def path_of(s):
+        return owner.path_of(s, owner.variables, owner.names).split('?')[0].rstrip('/')
+
     def of_others(who, answers):
         for s in (s for s in reads if id(s) in answers and answers[id(s)].status < 300):
             answer = answers[id(s)]
-            plain = {v for _, _, v in _leaves(answer.json()) if isinstance(v, str)} if _json(answer) else set(
-                re.findall(r'>\s*([^<>]+?)\s*<', answer.text()))
-            seen = kit.of_others(who.first['email'], answer.text()) or plain & owner.plain
+            seen = kit.of_others(who.first['email'], answer.text())
+            for c in creates:                                  # its own list with the texts of the plan, and not one of what it saved itself
+                own = {*owner.marks.get(id(c), ()), _record_id(owner.answers[id(c)][0])} - {None}
+                if path_of(s) == path_of(c) and any(map(kit.tables_with, owner.marks.get(id(c), ()))) and not any(str(v) in _shown(answer) for v in own):
+                    seen = seen or owner.plain[id(c)] & ({v for _, _, v in _leaves(answer.json()) if isinstance(v, str)} if _json(answer) else set(
+                        re.findall(r'>\s*([^<>]+?)\s*<', answer.text())))
             if seen:
                 add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
                     'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *who.answers[id(s)])
@@ -299,8 +316,7 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
     if of_others(owner, seen_first := look(reads)):
         return
     for s in creates:
-        path = owner.path_of(s, owner.variables, owner.names).split('?')[0]
-        its = next((r for r in reads if id(r) in seen_first and owner.path_of(r, owner.variables, owner.names).split('?')[0].rstrip('/') == path.rstrip('/')), None)
+        its = next((r for r in reads if id(r) in seen_first and path_of(r) == path_of(s)), None)
         old = {*owner.marks.get(id(s), ()), _record_id(owner.answers[id(s)][0])} - {None}
         response = owner.write(s)[0]
         if its is None or response.status >= 300 or not owner.wrote[id(s)]:
@@ -332,10 +348,13 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
     ids = {v for r in records for v in r.values if len(v) >= 8}
     was = {i: a for i, a in look(reads).items() if 200 <= a.status < 300}
     showed = {i: {v for v in owner.sent | ids if _shows(a, v)} for i, a in was.items()}
+    for _ in range(5):                                         # a page that shows one record at random: only what each look shows
+        for i, a in look([s for s in reads if showed.get(id(s))]).items():
+            showed[i] = {v for v in showed[i] if _shows(a, v)}
     if not restart():
-        add(f'{tag}starts_again', 'the product was stopped and did not start again on its own data: its log tells why')
+        add(f'{tag}starts_again', 'the product was stopped and did not answer again on its own data within 20 seconds: its log tells why')
         return
-    for _ in range(3):                                         # a page that shows one record at random
+    for _ in range(5):
         asked = [s for s in reads if showed.get(id(s))]
         now = look(asked)
         for i in map(id, asked):
@@ -380,12 +399,15 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         invited, member = _ask_kit(admin, 'invitations', {'role': role}, 201), _Client(runner, base_url, end, kit, like=owner)
         _ask_kit(member, 'signup', {'email': f'{role}.{member.tag}@member.example', 'password': _letters(14), 'invitation': invited.get('invitation')}, 201)
         leaks = 0
+
+        def same_for_all(s, body=was):                         # a page that reads the record by itself, later
+            return any(a.body == body[id(s)].body for a in look([s], nobody).values())
         seen = look(reads, member) if hidden else {}
         for s in (s for s in reads if id(s) in seen):
             path, (response, sent) = owner.path_of(s, owner.variables, owner.names), member.answers[id(s)]
             text = _shown(response)
             if any(m in text and m not in path for m in hidden) or 200 <= response.status < 300 and id(s) in was and any(
-                    m in path for m in hidden) and response.body == was[id(s)].body:
+                    m in path for m in hidden) and response.body == was[id(s)].body and not same_for_all(s):
                 leaks += 1
                 add(f'{tag}role_{role}_{s["id"]}', f'shows a user of the role {role} a record that `roles` does not let it read: read it with '
                     'kit.store(self.headers) of this request', '', response, sent)

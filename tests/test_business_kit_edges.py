@@ -158,6 +158,54 @@ class TheRunningProduct(unittest.TestCase):
                        (LIST, 'if self.path == "/api/tasks": return self.out(200, [t for t in store.list("tasks") if t["id"] not in GONE])'))
         self.fails('removed_delete', 'the kit wrote nothing', gone)
 
+    def test_small_values_that_only_a_variable_holds_are_found(self):
+        app = changed(('class H(', 'MORE = {}\nclass H('), (CREATE, (
+            'if self.path == "/api/tasks" and self.command == "POST":\n                more = {"urgent": body.pop("urgent", None), "size": body.pop("size", None)}\n'
+            '                row = store.create("tasks", body); MORE[row["id"]] = more; return self.out(201, row)')),
+            (ONE, 'if one and self.command == "GET": return self.out(200, {**store.get("tasks", one.group(1)), **MORE.get(one.group(1), {})})'))
+        with plan(create={'json': {'title': 'Call Avi', 'urgent': True, 'size': 'XL'}}):
+            self.fails('after_a_restart_one', "('size', 'XL')", app)
+
+    def test_what_is_saved_when_the_product_ends_or_kept_by_a_child_of_it_is_found(self):
+        lines = (('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format(
+            '\n                if self.command == "GET": return self.out(200, NOTES.get(n[1], []))\n                NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
+        at_exit = changed(*lines).replace('NOTES = {}', 'import atexit, signal, sys\nPLACE = os.path.join(os.environ["DATA_DIR"], "notes.json")\n'
+                                          'NOTES = json.load(open(PLACE)) if os.path.exists(PLACE) else {}\natexit.register(lambda: json.dump(NOTES, open(PLACE, "w")))\n'
+                                          'signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))')
+        with plan(NOTE_STEP):
+            self.fails('after_a_restart_list_of_note', 'He called back', at_exit)
+            self.fails('after_a_restart_list_of_note', 'He called back', 'import subprocess, sys\nsubprocess.run([sys.executable, "web.py"])\n', **{'web.py': changed(*lines)})
+
+    def test_a_right_product_of_another_style_passes(self):
+        cut = changed((CREATE, CREATE + NOTE.format('store.get("tasks", n[1]); store.create("tasks", {"title": body["text"][:9]})')))
+        server = changed(('http.server.ThreadingHTTPServer((', 'import socketserver\nsocketserver.ThreadingTCPServer(('))
+        cookie = changed(('kit.store(self.headers)', 'kit.store({"Cookie": self.headers.get("Cookie")})'))
+        one_page = changed((ONE, 'if one and self.command == "GET": return self.out(200, {"page": "loads the record by itself"})'), ('"member": {"tasks": "read"}', '"member": {"tasks": "create"}'),
+                           (BESIDE, BESIDE + '        if re.fullmatch("/api/tasks/([0-9a-f]+)", self.path) and self.command == "GET": return self.out(200, {"page": "loads the record by itself"})\n'))
+        suggests = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, [{"title": "Call Avi"}, *store.list("tasks")])'))
+        for name, app in {'server': server, 'cookie': cookie, 'suggests': suggests}.items():
+            result, _, _ = judge(app)
+            self.assertTrue(result.passed, (name, result.failures))
+        with plan(NOTE_STEP):                                      # a text that is cut is not a text that is lost
+            result, checks, _ = judge(cut)
+        self.assertTrue(result.passed, result.failures)
+        self.assertIn('kept_note', checks)
+        with plan(one={'path': '/api/tasks/${task}'}):
+            _, checks, _ = judge(one_page)
+        self.assertEqual({}, {n: c['detail'] for n, c in checks.items() if not c['passed']})
+
+    def test_a_page_that_does_not_always_show_the_same_record_passes(self):
+        now_and_then = changed(('kit = Kit(', 'import itertools\nTURN, AGAIN = itertools.count(1), os.path.exists(os.environ["DATA_DIR"] + "/app.db")\nkit = Kit('), (LIST, LIST + (
+            '\n            if self.path == "/api/next": return self.out(200, store.list("tasks")[:1] if next(TURN) % 3 and not AGAIN else [])')))
+        with plan({'id': 'next', 'kind': 'data_read', 'method': 'GET', 'path': '/api/next', 'expect_status': 200}):
+            result, _, _ = judge(now_and_then)
+        self.assertTrue(result.passed, result.failures)
+
+    def test_people_of_one_check_have_an_address_each(self):
+        from omni_prod import web_saas_tenant_isolation as tenants
+        runner = mock.Mock(timeout_seconds=1)
+        self.assertGreater(len({tenants._Organisation(runner, '', 0).address for _ in range(500)}), 495)
+
     def test_an_invitation_sent_as_a_record_of_the_plan_is_no_fault(self):
         invites = changed((BESIDE, BESIDE + '''        if self.path == "/api/team":
             status, said, more = kit.auth("POST", "/auth/invitations", {"role": "member"}, self.headers, self.client_address[0]); return self.out(status, said)
@@ -168,9 +216,9 @@ class TheRunningProduct(unittest.TestCase):
         self.assertNotIn('kept_team', checks)
 
     def test_a_text_that_only_a_variable_holds_is_found_when_the_kit_did_write(self):
-        notes = changed(('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format('NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
+        notes = changed(('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format('\n                if self.command == "GET": return self.out(200, NOTES.get(n[1], []))\n                NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
         with plan(NOTE_STEP):
-            self.fails('kept_note', 'is in no table of the kit', notes)
+            self.fails('after_a_restart_list_of_note', 'He called back', notes)
 
     def test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change(self):
         books = changed((CREATE, CREATE + NOTE.format('store.update("tasks", n[1], {"title": body["text"]})')), ('"member": {"tasks": "read"}', '"member": {"tasks": "read update"}'))
@@ -248,7 +296,7 @@ class TheRunningProduct(unittest.TestCase):
         self.assertTrue(result.passed, result.failures)
 
     def test_a_product_that_does_not_start_again_fails(self):
-        self.fails('starts_again', 'did not start again', changed(('kit = Kit(', 'if os.path.exists(os.path.join(os.environ["DATA_DIR"], "app.db")): raise SystemExit(1)\nkit = Kit(')))
+        self.fails('starts_again', 'did not answer again', changed(('kit = Kit(', 'if os.path.exists(os.path.join(os.environ["DATA_DIR"], "app.db")): raise SystemExit(1)\nkit = Kit(')))
 
     def test_a_product_that_begins_with_empty_data_each_time_fails(self):
         self.fails('after_a_restart_list', 'is gone from the answer', changed(('kit = Kit(', '__import__("shutil").rmtree(os.environ["DATA_DIR"]); os.mkdir(os.environ["DATA_DIR"])\nkit = Kit(')))

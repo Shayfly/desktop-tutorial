@@ -206,7 +206,7 @@ class _Organisation:
         self.end, self.ids = end, set()
         self.base_url, self.transport, self.timeout = base_url, type(runner.transport)(), runner.timeout_seconds
         self.variables, self.names, self.tag, self.marker = {}, {}, _letters(8), 'zq' + _letters(6)
-        self.address = '203.0.113.%d' % (1 + secrets.randbelow(250))   # for a product that limits sign-ins by it
+        self.address = '10.%d.%d.%d' % (*secrets.token_bytes(2), 1 + secrets.randbelow(250))   # its own, for a product that limits sign-ins by it
 
     def secret(self, name):
         """Does this captured value open the record to whoever has it? Then the other organisation has no way to know it."""

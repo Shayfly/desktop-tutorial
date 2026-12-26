@@ -1188,7 +1188,7 @@ def _header(headers, name):
     many = getattr(headers, "get_all", None)
     if many:
         return ", ".join(many(name) or []) if name != "Cookie" else "; ".join(many(name) or [])
-    return next((str(v) for k, v in headers.items() if k.lower() == name.lower()), "")
+    return next((str(v or "") for k, v in headers.items() if k.lower() == name.lower()), "")
 
 
 def _from_elsewhere(headers):
