@@ -135,26 +135,40 @@ _KEEP_NONE = (
     r'|(?<![\w])(?:(?:لا|عدم|بدون|بلا|من دون)\s+(?:(?:أريد|نريد)\s+)?(?:(?:تحفظوا|تحفظ|تجمعوا|نحفظ|تخزنوا|تخزن|حفظ|تخزين)\s+)?(?:أي\s+)?(?:ال)?(?:بيانات|معلومات|تفاصيل)\s+(?:ال)?شخصية)\b)')
 # what may still stand after the words without changing them; anything else ("others", "without a password", "needed in the header") is another sentence
 _KEEP_NONE_END = (r"(?:\s+(?:באתר|אצלכם|אצלנו|בכלל|יותר|בבקשה|תודה|של\s+(?:ה?לקוחות|ה?מבקרים|אנשים|אף אחד)|on the site|at all|any ?more|please|"
-                  r"of (?:the )?(?:customers|visitors|people|anyone)|في الموقع|من فضلكم|أبدا))*\s*(?=$|[.,،;!\n]|\s+ו[\u0590-\u05ff]|\s+(?:and|و))")
-_KEEP_NONE_PART = (r'(?<![\w\u0590-\u05ff])(?:חוץ|מלבד|למעט|אלא|אם|רק|אמרתי|כתבתי|except|unless|if|only|but only|said?|say|إلا|باستثناء|إذا|فقط)(?![\w\u0590-\u05ff])|[?؟]')
+                  r"of (?:the )?(?:customers|visitors|people|anyone)|في الموقع|من فضلكم|أبدا)){0,4}(?=\s{0,3}(?:$|[.,،;!\n:(\u2013\u2014]|-\s)|\s*$|\s+ו[\u0590-\u05ff]|\s+(?:and|و))")
+_KEEP_NONE_PART = (r'(?<![\w\u0590-\u05ff])(?:חוץ|מלבד|למעט|אלא|אם|(?:לא|מעולם לא)\s+(?:אמרתי|כתבתי|ביקשתי)|except|unless|if|but only|(?:never|not|didn\'t)\s+(?:said?|say|write|wrote|ask(?:ed)?)|إلا|باستثناء|إذا)(?![\w\u0590-\u05ff])|[?؟]')
+_WINDOW = 400                                  # how far around the words their sentence is read: a long message stays cheap
 
 
 def _plain_quotes(text: str) -> str:
     return re.sub('[\u2019\u2018]', "'", text or '')
 
 
+def _hide_quotations(text: str) -> str:
+    return re.sub(r'"[^"\n]{0,300}"|«[^«»\n]{0,300}»|“[^“”\n]{0,300}”', lambda m: '_' * len(m.group(0)), text)
+
+
 def keep_none_span(text: str):
     """(start, end) of the customer's own request to keep no personal details, or None. A quotation, a question, a condition, a remainder ("others",
     "except the phone") and a sentence that says the opposite ("do not stop keeping") are not that request."""
     text = _plain_quotes(text)
-    hidden = re.sub(r'"[^"\n]*"|«[^»\n]*»|“[^”\n]*”', lambda m: '_' * len(m.group(0)), text)
+    hidden = _hide_quotations(text)
     for m in re.finditer(f'(?:{_KEEP_NONE}){_KEEP_NONE_END}', hidden, re.I):
-        start = max([0] + [x.end() for x in re.finditer(r'[.!?؟;\n]', hidden[:m.start()])])
-        stop = re.search(r'[.!;\n]|[?؟]', hidden[m.end():])
-        sentence = hidden[start:m.end() + (stop.end() if stop else len(hidden))]
+        before = re.split(r'[.!?؟;\n]', hidden[max(0, m.start() - _WINDOW):m.start()])[-1]
+        after = re.match(r'[^.!;?؟\n]*[?؟]?', hidden[m.end():m.end() + _WINDOW]).group(0)
+        sentence = before + m.group(0) + after
         if not re.search(_KEEP_NONE_PART, sentence, re.I):
             return m.start(), m.end()
     return None
+
+
+def mentions_keep_none(text: str) -> bool:
+    """The older, wider reading ("no personal details, except the phone"): enough to ASK about the change, never to read an answer."""
+    hidden = _hide_quotations(_plain_quotes(text))
+    m = re.search(r'(?<![\w\u0590-\u05ff])(?:(?:בלי|ללא|לא לשמור)\s+(?:פרטים אישיים|פרטים מזהים)|no personal (?:data|details))', hidden, re.I)
+    if m is None or re.search(r'[?؟]', hidden[m.end():m.end() + _WINDOW].split('\n')[0]):
+        return False
+    return not re.search(r"(?:לא|never|not|didn't)\s+(?:אמרתי|כתבתי|ביקשתי|said?|say|wrote?|ask(?:ed)?)\s*$", hidden[max(0, m.start() - 40):m.start()], re.I)
 
 
 RULES: tuple[tuple[str, str, str, str], ...] = (

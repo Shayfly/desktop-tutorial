@@ -1545,6 +1545,7 @@ class ConversationSupervisor:
                 # a picture alone in a led conversation (the owner, 2026-12-19): the model reads it and answers; the fixed "no analysis yet" text is
                 # not said (it was false once the picture had a reading)
                 turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
+            self._keep_none_waits(turn, project_id, account_id, row, intent, lang)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
             if removal_said:
@@ -1585,10 +1586,7 @@ class ConversationSupervisor:
                     confirm['also'] = [{'field': f, 'value': v} for f, v in proposal[1:]]
                 if asks_change:
                     confirm['change'] = 1 if turn.keep_none == 'ask' else 2          # how many times it was asked
-                    if (turn.interpretation or {}).get('led'):
-                        # the summary this led turn built is not on the screen: it is not the one a later approval may point at
-                        led = {k: v for k, v in turn.interpretation['led'].items() if k not in ('summary_fp', 'closed', 'asks')}
-                        turn.interpretation = {**turn.interpretation, 'led': {**led, 'question': True, 'asks': []}}
+                    self._keep_none_unsummarised(turn)
                 turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
                                        'confirm': confirm}
             else:
@@ -1616,18 +1614,7 @@ class ConversationSupervisor:
                 turn.actions.append({'type': 'confirm_modification', 'version_id': ctx.get('latest_version_id'),
                                      'request': message,
                                      **({'attachment_ids': [a['id'] for a in attachments]} if attachments else {})})
-            row, waits = self._keep_none(project_id, account_id, row, '', {}, attachments)
-            if waits == 'again':
-                # "build it", "what does it cost?" while the question about the change is open: it is answered and asked once more, never dropped,
-                # and nothing is offered for approval beside it
-                turn.keep_none = waits
-                turn.reply = '\n\n'.join(x for x in ('' if intent == 'approve' else turn.reply, KN.question(waits, lang)) if x)
-                turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'approve_build', 'show_plan', 'edit_requirements',
-                                                                              'open_requirements')]
-                turn.questions, turn.asked_in_words, turn.gate = [], [], None
-                turn.interpretation = {**(turn.interpretation or {}), 'confirm': {'field': 'personal_data', 'value': 'no', 'change': 2}}
-            elif waits == 'left':
-                turn.reply = '\n\n'.join(x for x in (KN.said(waits, lang), turn.reply) if x)
+            self._keep_none_waits(turn, project_id, account_id, row, intent, lang)
             if row is not None and intent != 'attachment':
                 turn.questions = intake_agent.apply(row.brief, DeterministicInterpreter().interpret('', row.brief),
                                                     infer_defaults=False).asked if intent == 'missing' else []
@@ -2177,10 +2164,10 @@ class ConversationSupervisor:
         closed = self._closed(project_id)
         if asked and set(answers) & {'personal_data', 'access_scope'}:
             return row, None                                  # a button of that very decision
-        if answers or attachments or not message:
+        if answers or not message:
             state = ('again' if asked < 2 else 'left') if asked else None         # something else was sent: the open question is not dropped
         else:
-            state = KN.read_answer(message, asked) if asked else ('ask' if KN.wants_none(message) else None)
+            state = KN.read_answer(message, asked) if asked else ('ask' if KN.asks(message) else None)
         if closed and state in ('ask', 'again'):
             state = 'left'
         if state != 'yes':
@@ -2192,6 +2179,28 @@ class ConversationSupervisor:
                      for k, x in entry.items() if k != 'access_said'}
             brief.assets[L.KEY] = entry
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision), state
+
+    def _keep_none_waits(self, turn, project_id, account_id, row, intent, lang) -> None:
+        """A turn that is no answer in words ("build it", "what does it cost?", a picture alone) while the question about the change is open: it is
+        answered and the question is asked once more, never dropped, and nothing is offered for approval beside it. The second time it is left, and said."""
+        waits = self._keep_none(project_id, account_id, row, '', {}, ())[1]
+        if waits == 'again':
+            turn.keep_none = waits
+            turn.reply = '\n\n'.join(x for x in ('' if intent == 'approve' else KN.without_questions(turn.reply, bool(turn.gate)), KN.question(waits, lang)) if x)
+            turn.actions = [a for a in turn.actions if a['type'] not in ('approve_spec', 'approve_build', 'show_plan', 'edit_requirements',
+                                                                          'open_requirements')]
+            turn.questions, turn.asked_in_words, turn.gate = [], [], None
+            turn.interpretation = {**(turn.interpretation or {}), 'confirm': {'field': 'personal_data', 'value': 'no', 'change': 2}}
+            self._keep_none_unsummarised(turn)
+        elif waits == 'left':
+            turn.reply = '\n\n'.join(x for x in (KN.said(waits, lang), turn.reply) if x)
+
+    @staticmethod
+    def _keep_none_unsummarised(turn) -> None:
+        """The summary a led turn built is not on the screen beside the question: a later approval may not point at it."""
+        if (turn.interpretation or {}).get('led'):
+            led = {k: v for k, v in turn.interpretation['led'].items() if k not in ('summary_fp', 'closed', 'asks')}
+            turn.interpretation = {**turn.interpretation, 'led': {**led, 'question': True, 'asks': []}}
 
     def _requirements_turn(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=(), keep_none=None,
                            before=None) -> Turn:
@@ -2272,7 +2281,7 @@ class ConversationSupervisor:
                 interp = self._led_retry(project_id, account_id, request_key, lane, source, interp, message, row.brief if row else None, led_messages)
         if keep_none and interp is not None:         # settled by its own question, never by a reading of this same message
             interp.proposals = [p for p in interp.proposals if p.field not in ('personal_data', 'access_scope')]
-            interp.changes = [x for c in interp.changes or () for x in (KN.rest(str(c)) if KN.wants_none(str(c)) else [c])]      # the rest is kept
+            interp.changes = [x for c in interp.changes or () for x in (KN.rest(str(c)) if KN.asks(str(c)) else [c])]      # the rest is kept
         model_family = None
         if (row is None and message and interp is not None and interp.is_request is False
                 and str(interp.interpreter or '').startswith('model') and (interp.reply or '').strip()):

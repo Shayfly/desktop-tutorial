@@ -97,7 +97,7 @@ class TheAdviceWorks(Chat):
             self.assertEqual(self.kept(), 'yes')
 
     def test_an_answer_in_words(self):
-        for text in ('כן', 'כן, תשנו', 'לשנות', 'נכון, לא לשמור', 'לא, אל תשמרו', 'אל תשמרו פרטים אישיים', 'yes, change it', 'نعم غيروا'):
+        for text in ('כן', 'כן, תשנו', 'לשנות', 'נכון, לא לשמור', 'לא, אל תשמרו', 'אל תשמרו פרטים אישיים', 'yes, change it', 'نعم غيروا', 'لا، لا تحفظوا', 'نعم من فضلكم', 'כן, תודה רבה', 'לא. אל תשמרו', 'אמרתי לא לשמור פרטים אישיים'):
             self.assertEqual(KN.read_answer(text, 1), 'yes', text)
         for text in ('לא', 'לא, תשאירו כמו שזה', 'אל תשנו', "no, don't change it", 'لا تغيروا'):
             self.assertEqual(KN.read_answer(text, 1), 'no', text)
@@ -122,6 +122,31 @@ class TheAdviceWorks(Chat):
             self.assertEqual(self.kept(), 'no', other)
         self.talk(LIST, 'כן', 'תחליט אתה', 'תוכן: שירותים, מחירים', 'תחליט אתה', SAY['he'], 'תבנה', 'תבנה')
         self.assertTrue(self.sup.store.messages_for('p', limit=500)[-1]['content'].startswith(KN.said('left', 'he')))
+
+    def test_a_file_alone_does_not_drop_the_open_question(self):
+        self.settled(SAY['he'])
+        for n, end in ((1, KN.question('again', 'he')), (2, None)):
+            t = self.sup.turn(project_id='p', account_id='a', lang='he', message='', attachments=[{'id': f'att_{n}', 'name': 'menu.pdf', 'kind': 'document', 'media_type': 'application/pdf'}])
+            if end:
+                self.assertTrue(t.reply.endswith(end), t.reply)
+                self.assertEqual(t.reply.count('?'), 1, t.reply)
+            else:
+                self.assertTrue(t.reply.startswith(KN.said('left', 'he')), t.reply)
+
+    def test_what_else_the_message_says(self):
+        for text, other in (('לא לשמור פרטים אישיים - ומחיר תספורת 80 ₪', ['ומחיר תספורת 80 ₪']), ('אמרתי לא לשמור פרטים אישיים, ומחיר תספורת 80 ₪', ['ומחיר תספורת 80 ₪']),
+                            ('לא לשמור פרטים אישיים (מחיר תספורת 80 ₪)', ['מחיר תספורת 80 ₪']), ('לא לשמור פרטים אישיים, רק להציג מחירים', ['רק להציג מחירים']),
+                            ('לא לשמור פרטים אישיים, -10% לסטודנטים', ['-10% לסטודנטים']), ('לא לשמור פרטים אישיים, חוץ מטלפון. תוסיף מפה', ['תוסיף מפה']), ('לא לשמור פרטים אישיים חוץ מטלפון, ומחיר תספורת 80 ₪', ['ומחיר תספורת 80 ₪'])):
+            self.assertTrue(KN.asks(text), text)
+            self.assertEqual(KN.rest(text), other)
+
+    def test_a_very_long_message_is_read_in_no_time(self):
+        import time
+        for text in ('כן' + ' ' * 20000 + 'x', 'כן' + '.' * 20000 + 'x', '“' * 20000, '«' * 20000, SAY['he'] + ' ' * 20000 + 'x', (SAY['he'] + ' x ') * 800):
+            start = time.monotonic()
+            self.assertEqual(KN.read_answer(text, 1), 'again')
+            KN.asks(text), KN.rest(text)
+            self.assertLess(time.monotonic() - start, 1.5, text[:30])
 
     def test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not(self):
         self.talk(LIST, 'כן', 'תחליט אתה', 'תוכן: שירותים, מחירים', 'תחליט אתה', SAY['he'] + ', והמחיר של תספורת 80 ₪')
@@ -233,6 +258,13 @@ class TheAdviceWorksInTheLedConversation(unittest.TestCase):
             self.assertEqual((asked.reply, asked.gate, self.value('personal_data')), (KN.question('again', 'he'), None, 'yes'))
             talk(SAY['he'], 'תבנה', 'כן')
             self.assertEqual(self.value('personal_data'), 'no')
+
+    def test_every_wording_that_the_led_reader_knows_is_asked_about_first(self):
+        for say in ('לא לשמור פרטים אישיים, רק להציג מחירים', 'לא לשמור פרטים אישיים, חוץ מטלפון', 'I said do not keep personal details', 'אמרתי לא לשמור פרטים אישיים'):
+            for talk in (self.talk, self.gym):
+                asked = talk(say)
+                self.assertTrue(asked.reply.endswith(KN.question('ask', 'he')), (say, asked.reply))
+                self.assertEqual((asked.gate, self.value('personal_data')), (None, 'yes'), say)
 
     def test_another_request_in_the_same_message_is_kept(self):
         for answer in ('כן', 'לא'):

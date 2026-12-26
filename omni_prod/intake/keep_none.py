@@ -21,15 +21,19 @@ _SAID = {'yes': {'he': 'שיניתי: פרטים אישיים של אנשים ל
                   'en': 'Nothing changed: the details will be kept. To change it, write to me here: do not keep personal details.',
                   'ar': 'لم يتغير شيء: ستُحفظ البيانات. للتغيير اكتبوا لي هنا: لا تحفظوا البيانات الشخصية.'}}
 
-_YES_FIRST = r"(?:כן|נכון|בדיוק|yes|right|correct|نعم|صحيح)"
+_YES_FIRST = r"(?:כבר אמרתי|אמרתי|i said|כן|נכון|בדיוק|yes|right|correct|نعم|صحيح)"
 _NO_FIRST = r"(?:לא|no|لا)"
 _CHANGE_IT = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+)?(?:לשנות|תשנו|תשנה|תשני|שנו|change it|do it|غيروا|غيروه|غيّروا)(?:\s+(?:את זה|ذلك))?", re.I)
+_HEAD = re.compile(r'(?:[\s,،;.!:()\u2013\u2014]|-\s)+')           # the punctuation a cut piece starts with (a minus before a number stays)
+_EXCEPT = re.compile(r'\s*(?:חוץ|מלבד|למעט|אלא|אם|except|unless|if|إلا|باستثناء|إذا)(?!\w)', re.I)
+_ONLY_SAID = re.compile(r'(?:כבר\s+)?(?:אמרתי|כתבתי|ביקשתי)(?:\s+(?:לכם|לך|כבר))?|i(?: already)? said', re.I)
 _LEAVE_IT = re.compile(rf"(?:{_NO_FIRST}\s*,?\s+)?(?:אל תשנו|אל תשנה|לא לשנות|להשאיר|תשאירו|תשאיר|do not change it|don't change it|leave it|لا تغيروا|اتركوه|اتركوا)"
                        r"(?:\s+(?:את זה|כמו שזה|כמו שהיה|ככה|as it is|as is|كما هو))?", re.I)
 # the request said again, short; its own negator is in it, so "לא, לשמור" ("no, keep") is never it
 _NOT_KEEP = r"(?:לא לשמור|אל תשמרו|אל תשמור|do not keep(?: them| it)?|don't keep(?: them| it)?|لا تحفظوا(?:ها)?)"
-_SAID_AGAIN = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+|{_NO_FIRST}\s*,\s*)?{_NOT_KEEP}", re.I)
-_LEAD = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+|{_NO_FIRST}\s*,\s*)", re.I)
+_SAID_AGAIN = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+|{_NO_FIRST}\s*[,.]\s*)?{_NOT_KEEP}", re.I)
+_LEAD = re.compile(rf"(?:{_YES_FIRST}\s*,?\s+|{_NO_FIRST}\s*[,.]\s*)", re.I)
+_ANSWER_MAX = 200
 _POLITE_END = re.compile(r"[\s,.!]*(?:(?:בבקשה|תודה(?: רבה)?|please|thanks|thank you|شكرا|من فضلكم)[\s.!]*)?$", re.I)
 
 
@@ -55,13 +59,28 @@ def wants_none(text: str) -> bool:
     return keep_none_span(text) is not None
 
 
+def asks(text: str) -> bool:
+    """Enough to ask the question: the request itself, or the wider older reading of it. The question says exactly what will change."""
+    from .interpreter import mentions_keep_none
+    return wants_none(text) or mentions_keep_none(text)
+
+
+def without_questions(reply: str, summary: bool) -> str:
+    """What stands above the question: no second question, and not the summary that waits for its answer."""
+    from . import free_conversation as FC
+    return '' if summary else FC.drop_questions(reply or '').strip()
+
+
 def read_answer(text: str, asked: int) -> str:
     """yes / no / again / left: the answer to the question about the change. Only a message that is wholly a yes, a no, or the request said again counts:
     a comma is kept ("לא, לשמור" is "no, keep"), and one word more ("yes, but only of staff") is asked again, never guessed."""
     from .conversation_agent import explicit_yesno
     from .interpreter import _plain_quotes, keep_none_span
-    plain = ' '.join(_POLITE_END.sub('', _plain_quotes(text)).split())
-    verdict = explicit_yesno(text)
+    plain = ' '.join(_plain_quotes(text).replace('،', ',').split())
+    if len(plain) > _ANSWER_MAX:
+        return 'again' if asked < 2 else 'left'           # an answer is never that long
+    verdict, plain = explicit_yesno(plain), _POLITE_END.sub('', plain)
+    verdict = verdict or explicit_yesno(plain)
     if verdict is None and (_CHANGE_IT.fullmatch(plain) or _SAID_AGAIN.fullmatch(plain)):
         verdict = 'yes'
     elif verdict is None and _LEAVE_IT.fullmatch(plain):
@@ -76,14 +95,16 @@ def read_answer(text: str, asked: int) -> str:
 
 def rest(text: str) -> list[str]:
     """What else the message says, piece by piece, without the request to keep no details: it is recorded like any other request."""
-    from .interpreter import keep_none_span
+    from .interpreter import _KEEP_NONE, _plain_quotes, keep_none_span
     from .model_led import exclusion_quotes
     span = keep_none_span(text)
     if span is not None:
         pieces = [text[:span[0]], text[span[1]:]]
     else:                                      # read by the model or by an older rule: the sentence that says it is left out
-        pieces = [x for x in re.split(r'(?<=[.!?])\s+|\n+', text or '') if 'personal' not in exclusion_quotes(x)]
-    return [x for x in (p.strip(' ,،;.!-\n\t') for p in pieces) if re.search(r'\w{2}', x)]
+        pieces = [x for x in re.split(r'(?<=[.!?])\s|\n|,\s', text or '') if 'personal' not in exclusion_quotes(x)
+                  and not re.search(_KEEP_NONE, _plain_quotes(x), re.I) and not _EXCEPT.match(x)]
+    trimmed = (p.strip()[(m.end() if (m := _HEAD.match(p.strip())) else 0):].rstrip(' \t\r\n,،;:()\u2013\u2014-') for p in pieces)
+    return [x for x in trimmed if re.search(r'\w{2}', x) and not _ONLY_SAID.fullmatch(x)]
 
 
 def without_asked(messages, message: str, now: bool) -> list[str]:
