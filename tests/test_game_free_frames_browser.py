@@ -33,7 +33,7 @@ def game(init=BARS % (1, 1), update='', lang='en'):
 
 
 @contextlib.contextmanager
-def playing(code, size=SIZES[0], *, ui=UI, lang='en', missing=()):
+def playing(code, size=SIZES[0], *, ui=UI, lang='en', missing=(), touch=None):
     with mock.patch.object(assemble, 'check_code', lambda c: []):
         html = assemble.build_page(code, title='t', lang=lang, art={'ui': ui} if ui else None)
 
@@ -46,7 +46,7 @@ def playing(code, size=SIZES[0], *, ui=UI, lang='en', missing=()):
     with sync_playwright() as p:
         browser = P._launch(p)
         try:
-            phone = size[0] < 1000
+            phone = size[0] < 1000 if touch is None else touch
             page = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=phone, is_mobile=phone, device_scale_factor=1).new_page()
             page.route('**/*', answer)
             page.goto('http://game.test/')
@@ -136,11 +136,12 @@ class TheFramesAreThePicture(unittest.TestCase):
 
     def test_a_long_name_stays_inside_its_bar(self):
         wide = game("g.hud.bar('me', { label: 'WWWWWWWWWWWWWWWW', value: 0, color: '#2e9bff' });")
-        for size in (SIZES[1], (390, 844)):
-            with self.subTest(size), playing(wide, size) as page:
+        # an upright touch screen is turned sideways (a wide world); a narrow world is a narrow window without touch
+        for size, touch in ((SIZES[1], None), ((390, 844), None), ((390, 844), False)):
+            with self.subTest(size=size, touch=touch), playing(wide, size, touch=touch) as page:
                 bar = hud(page)['bars'][0]
-                spans = page.evaluate("([y, w]) => { const c = document.getElementById('game'), k = c.width / innerWidth, d = c.getContext('2d').getImageData(0, Math.round(y * k), Math.round(w * k), 1).data, out = []; "
-                                      "for (let i = 0; i < d.length / 4; i++) if (d[i * 4] > 235 && d[i * 4 + 1] > 235 && d[i * 4 + 2] > 235) out.push(i / k); return [Math.min(...out), Math.max(...out)]; }", [bar['y'] + bar['h'] / 2, size[0]])
+                spans = page.evaluate("(y) => { const c = document.getElementById('game'), k = c.width / c.clientWidth, d = c.getContext('2d').getImageData(0, Math.round(y * k), c.width, 1).data, out = []; "
+                                      "for (let i = 0; i < d.length / 4; i++) if (d[i * 4] > 235 && d[i * 4 + 1] > 235 && d[i * 4 + 2] > 235) out.push(i / k); return [Math.min(...out), Math.max(...out)]; }", bar['y'] + bar['h'] / 2)
                 self.assertGreater(spans[0], bar['x'])
                 self.assertLess(spans[1], bar['x'] + bar['w'])
 
@@ -182,6 +183,24 @@ class NothingIsDrawnInItsPlace(unittest.TestCase):
         self.assertNotIn('art_not_loaded', kinds(P.probe_html(html, files=good, passes=('computer',))))
         self.assertIn('art_not_loaded', kinds(P.probe_html(html, files={**good, UI['bar']['path']: b'not an image'}, passes=('computer',))))
 
+
+    def test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band(self):
+        """The page is drawn turned a quarter: x, y of the bars are the page's own, and its width is the screen's height."""
+        lines = "g.hud.line('a', 'the first line of the game itself'); g.hud.line('b', 'the second line of the game itself'); g.hud.line('c', 'and a third one, as long');"
+        for size in ((390, 844), (375, 667), (320, 568)):
+            with self.subTest(size=size), playing(game(BARS % (0.5, 0.5) + lines), size) as page:
+                st = page.evaluate('() => window.__studio.stats()')
+                me, foe = st['hud']['bars']
+                box, s = st['hud']['box'], st['scale']
+                width, voy = size[1], (size[0] - st['H'] * s) / 2
+                self.assertTrue(page.evaluate("() => document.body.classList.contains('rot')"))
+                self.assertGreaterEqual(me['x'], 4)
+                self.assertLessEqual(foe['x'] + foe['w'], width - 4)
+                self.assertLess(me['x'] + me['w'] + 20, foe['x'])
+                for b in (me, foe):
+                    self.assertGreaterEqual(b['y'], box['y'] + box['h'], 'under the score')
+                    self.assertGreaterEqual(voy + st['safe']['top'] * s, b['y'] + b['h'] + 3, ('g.safe.top is under the bars', st['safe'], b))
+                self.assertGreaterEqual(st['H'] - st['safe']['bottom'] - st['safe']['top'], 119, 'the game keeps its room')
 
 if __name__ == '__main__':
     unittest.main()
