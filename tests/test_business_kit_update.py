@@ -21,6 +21,7 @@ from omni_prod import business_kit as B
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.business_kit.business_kit import Kit, Refused
 from tests import test_business_kit as kit_tests
+from tests.kit_inside import database
 
 ROLES = {'admin': '*'}
 V1 = {'orders': {'name': 'text required', 'amount': 'integer', 'price': 'real', 'done': 'bool', 'paper': 'file'}}
@@ -80,7 +81,7 @@ class TheRecords(unittest.TestCase):
         self.assertIsNone(self.version(optional, fill={'orders.amount': 1}).get('orders', self.old['id'])['amount'])
 
     def test_a_table_the_kit_did_not_make_is_refused(self):
-        with sqlite3.connect(self.path) as db:
+        with database(self.path) as db:
             db.execute('CREATE TABLE visits(id INTEGER PRIMARY KEY, day TEXT)')
         with self.assertRaisesRegex(RuntimeError, 'did not make'):
             self.version(V2, fill={'orders.status': 'new'})
@@ -88,7 +89,7 @@ class TheRecords(unittest.TestCase):
     def test_what_does_not_fit_stops_the_start_and_changes_nothing(self):
         store = self.version(V2, fill={'orders.status': 'new'})
         store.create('orders', {'name': 'Levi', 'amount': 2.5, 'price': 'by phone', 'status': 'open'})
-        db = sqlite3.connect(self.path)
+        db = database(self.path)
         self.addCleanup(db.close)
         before = list(db.iterdump())
         for tables in (V1, {'orders': {**V1['orders'], 'name': 'integer', 'extra': 'text'}}, {'orders': {'done': 'text'}}, {'orders': {'price': 'integer'}}, {'orders': {'name': 'ref orders'}}):
@@ -99,7 +100,7 @@ class TheRecords(unittest.TestCase):
 
     def test_the_value_that_old_records_get_takes_room(self):
         def used():
-            with sqlite3.connect(self.path) as db:
+            with database(self.path) as db:
                 return db.execute('SELECT used FROM kit_orgs').fetchone()[0]
         before = used()
         self.version(V2, fill={'orders.status': 'x' * 500})

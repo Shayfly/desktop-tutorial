@@ -69,8 +69,8 @@
     },
     {
      "file": "omni_prod/behavior_acceptance.py",
-     "old": "        if KIT_FILE in repository:",
-     "new": "        if False:"
+     "old": "        if kit:                                        # E07 stage 3",
+     "new": "        if False:                                        # E07 stage 3"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -220,8 +220,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        self._may(\"read\", table)\n        with",
-     "new": "        with"
+     "old": "            self._may(\"read\", table)\n            return self._found",
+     "new": "            return self._found"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -230,8 +230,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        if not found or _from_elsewhere(headers):",
-     "new": "        if not found:"
+     "old": " if found and not _from_elsewhere(headers) else None",
+     "new": " if found else None"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -433,8 +433,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "kit, user, dict(user)",
-     "new": "kit, user, user"
+     "old": "            self._user = self._kit._signed_in(db, self._session)\n",
+     "new": "            self._user = {**(self._kit._signed_in(db, self._session) or {}), **self.user}\n"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -475,8 +475,8 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "(owner in kits | stores or (",
-     "new": "(False or ("
+     "old": "owner in kits | stores |",
+     "new": "owner in"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -523,12 +523,12 @@
   },
   {
    "id": "NC11",
-   "what": "the kit is used from inside under a name nobody knows; an action the role was not given goes through; a record is found by its id alone, whatever the organisation; a removed member stays signed in; the log shows every organisation",
+   "what": "the class itself is asked for what is inside; an action the role was not given goes through; a record is found by its id alone, whatever the organisation; a removed member stays signed in; the log shows every organisation",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "isinstance(n.value, ast.Name) and owner not in ('self', 'cls') and",
-     "new": "False and"
+     "old": "owner in kits | stores | {'Kit', 'Store'}:",
+     "new": "owner in kits | stores:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -568,17 +568,12 @@
   },
   {
    "id": "NC12",
-   "what": "a method of the product with such a name fails; a total needs no permission to read; a list holds every organisation",
+   "what": "a total needs no permission to read; a list holds every organisation",
    "mutations": [
     {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": " and owner not in ('self', 'cls') and",
-     "new": " and"
-    },
-    {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        columns = self._may(\"read\", table)\n        values",
-     "new": "        columns = self._kit.tables[table]\n        values"
+     "old": "            columns = self._may(\"read\", table)\n            values",
+     "new": "            columns = self._kit.tables[table]\n            values"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -588,30 +583,11 @@
    ],
    "targets": [
     "tests/test_business_kit.py::TheBuild::test_a_product_on_the_kit_passes_the_two_organisation_check",
-    "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails",
     "tests/test_business_kit.py::TheKit::test_each_action_needs_its_own_permission"
    ],
    "expect_failed": [
     "test_a_product_on_the_kit_passes_the_two_organisation_check",
-    "test_a_product_that_reads_inside_the_kit_fails",
     "test_each_action_needs_its_own_permission"
-   ]
-  },
-  {
-   "id": "NC13",
-   "what": "a helper file with such a name fails",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": " and owner not in modules)):",
-     "new": ")):"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails"
-   ],
-   "expect_failed": [
-    "test_a_product_that_reads_inside_the_kit_fails"
    ]
   },
   {

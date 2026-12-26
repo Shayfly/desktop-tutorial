@@ -10,9 +10,9 @@ This file belongs to the owner of the product, like the rest of it. Use it from 
 
     In every do_GET, do_POST, do_PUT, do_PATCH and do_DELETE of an http.server handler, before anything is read:
 
-    if kit.handle(self): return                              # the kit answered its own address (/auth/...)
+    if kit.handle(self): return                              # always the first line; the kit answered its own address (/auth/...)
     try:
-        store = kit.store(self.headers)                      # the records of the signed-in user's organisation
+        store = kit.store(self.headers)                      # the signed-in user's organisation; for this request, never kept
         order = store.create("orders", {"customer_id": cid, "total": 90})
         store.get("orders", order["id"]); store.list("orders", {"done": False}, limit=50)
         store.count("orders", {"done": False}); store.sum("orders", "total", {"done": True})
@@ -23,7 +23,9 @@ This file belongs to the owner of the product, like the rest of it. Use it from 
 What it guarantees: every record belongs to one organisation and every query names it, so a record of another
 organisation answers 404 even to someone who knows its id. What a role was not given is refused. A `ref` must point to a
 record of the same organisation. One user belongs to one organisation. Signing up opens a new organisation, whose first
-user is its admin; others join only with an invitation from an admin.
+user is its admin; others join only with an invitation from an admin. The user is looked up again with every call: one who
+signed out, was removed or got another role since the request began is answered by that.
+Only the kit opens its database and its folder of files; other code that does gets PermissionError.
 A `file` field holds the id of an uploaded file: the page posts the file to /auth/files, then saves the id in the record.
 Whoever may read the record may download the file, always as a download, never shown as a page. The file goes with its
 record. `store.file(id)` gives its name, type and size. Only documents, pictures and text are taken, by what is inside them;
@@ -52,6 +54,7 @@ import re
 import secrets
 import shutil
 import sqlite3
+import sys
 import tempfile
 import threading
 import time
@@ -79,7 +82,7 @@ DROP_SECONDS = 20                                              # for any other r
 MAX_INVITATIONS = 1000                                         # open ones, of an organisation
 UNUSED_SECONDS = 24 * 3600
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
-_EMAIL = re.compile(r"[^@\s]{1,64}@[^@\s]+\.[^@\s.]+")
+_EMAIL = re.compile(r"[^@\s<>\"']{1,64}@[^@\s<>\"']+\.[^@\s.<>\"']+")          # shown on screens: no signs of HTML
 _TYPES = ("text", "integer", "real", "bool", "ref", "file")
 _OWN = ("id", "org_id", "created_at", "updated_at")
 
@@ -146,7 +149,47 @@ class _Column:
         raise ValueError
 
 
+def _ours(frame):
+    """Is this line of code in this file? What it calls in Python's own library counts as its own."""
+    while frame and frame.f_code.co_filename.startswith((_LIBRARY, "<frozen ")):
+        frame = frame.f_back
+    return bool(frame) and frame.f_globals is globals()
+
+
+_LIBRARY = os.path.dirname(os.__file__) + os.sep
+_COMMANDS = frozenset({"subprocess.Popen", "os.system", "os.exec", "os.posix_spawn"})
+_WATCHED = _COMMANDS | {"open", "sqlite3.connect", "os.rename", "os.remove", "os.link", "os.symlink", "os.truncate"}
+_GUARDED = set()                                               # the databases and the folders of files that kits of this process opened
+
+
+def _watch(event, args):
+    """Python tells this of every file that is opened. The database and the files of the kit are opened by the kit alone: in them are the
+    records and the password hashes of every organisation, and a mistake of the product must not send or change them."""
+    if event not in _WATCHED or not _GUARDED:
+        return
+    for given in args:
+        for one in given if isinstance(given, (list, tuple)) else (given,):
+            if isinstance(one, (str, bytes, os.PathLike)):
+                text = os.fsdecode(one)
+                full = os.path.realpath(urllib.parse.unquote(text[5:].partition("?")[0]) if text.startswith("file:") else text)
+                if any(full == g or full.startswith((g + "-", g + os.sep)) or g in text and event in _COMMANDS for g in _GUARDED) and not _ours(sys._getframe(1)):
+                    raise PermissionError(f"{os.path.basename(full)} belongs to business_kit: use kit.store(self.headers), and "
+                                          "/auth/files/<id> for a file")
+
+
 class _Whole:
+    """What is inside a Kit and a Store is for this file only. A product that reaches for it gets an error, not records."""
+
+    def __getattribute__(self, name):
+        if name.startswith("_") and (name == "__dict__" or not name.startswith("__")) and sys._getframe(1).f_globals is not globals():
+            raise AttributeError(f"{name} is inside business_kit: use kit.store(self.headers)")
+        return object.__getattribute__(self, name)
+
+    def __setattr__(self, name, value):
+        if sys._getframe(1).f_globals is not globals():
+            raise AttributeError(f"{name}: nothing of the kit is changed from outside")
+        object.__setattr__(self, name, value)
+
     def __init_subclass__(cls, **more):
         if cls.__module__ != __name__:                         # its methods would read the records of every organisation
             raise TypeError("no class is made from the kit: write a function that uses kit.store(self.headers)")
@@ -154,8 +197,9 @@ class _Whole:
 
 class Kit(_Whole):
     def __init__(self, path, *, tables, roles, fill=None):
-        self.path, self.files = path, os.path.join(os.path.dirname(os.path.abspath(path)), "files")
-        os.makedirs(self.files, exist_ok=True)
+        self._path, self._files = path, os.path.join(os.path.dirname(os.path.abspath(path)), "kit_files")
+        self._aside = os.path.join(self._files, "not_in_the_database")
+        os.makedirs(self._files, exist_ok=True)
         for table, columns in tables.items():
             if not _NAME.fullmatch(table) or table.startswith(("kit_", "sqlite_")) or not columns:
                 raise ValueError(f"{table!r} is not a table name of small letters, digits and _, with at least one column")
@@ -174,16 +218,36 @@ class Kit(_Whole):
         described = json.dumps([LAYOUT, tables, sorted((*k, v) for k, v in self.fill.items())], sort_keys=True)
         self._version = int(hashlib.sha256(described.encode()).hexdigest()[:7], 16) or 1
         self._limits, self._limits_lock = collections.defaultdict(collections.deque), threading.Lock()
+        self._now = threading.local()                          # the request that this thread answers
         self._arriving = {}                                    # {upload: (user, organisation, bytes)} of those not yet answered
         self._large = threading.BoundedSemaphore(3)            # a request with a file takes about 40 MB while it is read
         self._hashing = threading.BoundedSemaphore(2)          # one password check holds 64 MB
         self._nobody = self._hash(secrets.token_hex(16))       # checked for an unknown e-mail, so both take as long
         with self._transaction() as db:
             self._fit_all(db)
-        with self._read() as db:                               # what a crash left on the disk with no line in the database
+        self._tidy()
+        if not _GUARDED:
+            sys.addaudithook(_watch)
+        _GUARDED.update((os.path.realpath(path), os.path.realpath(self._files)))
+
+    def _tidy(self):
+        """Files with no line in the database are put aside, never deleted: a crash left them, or the database is an older copy that was
+        put back. When a database that knows them returns, so do they."""
+        with self._read() as db:
             known = {r["id"] for r in db.execute("SELECT id FROM kit_files")}
-        self._unlink(e.name for e in os.scandir(self.files) if re.fullmatch("[0-9a-f]{32}", e.name) and e.name not in known
-                     and e.is_file() and time.time() - e.stat().st_mtime > 3600)
+        aside = [e.name for e in os.scandir(self._files) if re.fullmatch("[0-9a-f]{32}", e.name) and e.name not in known
+                 and e.is_file() and time.time() - e.stat().st_mtime > 3600]
+        there = os.listdir(self._aside) if os.path.isdir(self._aside) else []
+        back = [n for n in there if n in known and not os.path.exists(os.path.join(self._files, n))]
+        if aside:
+            os.makedirs(self._aside, exist_ok=True)
+        for names, start, end in ((aside, self._files, self._aside), (back, self._aside, self._files)):
+            for name in names:
+                with contextlib.suppress(FileNotFoundError):   # another start of the product was first
+                    os.rename(os.path.join(start, name), os.path.join(end, name))
+        if aside or back:
+            print(f"business_kit: {len(aside)} files are not in the database and were put in {self._aside}; {len(back)} came back from it",
+                  file=sys.stderr, flush=True)
 
     def _fit_all(self, db):
         db.execute("CREATE TABLE IF NOT EXISTS kit_orgs(id TEXT PRIMARY KEY, name TEXT NOT NULL, created_at REAL NOT NULL, "
@@ -253,7 +317,7 @@ class Kit(_Whole):
 
     # ---- database
     def _connect(self):
-        db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
+        db = sqlite3.connect(self._path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")
@@ -372,20 +436,43 @@ class Kit(_Whole):
 
     def user(self, headers):
         """The signed-in user as {"id", "email", "role", "org_id", "organization"}, or None."""
-        found = re.search(r"(?:^|;\s*)" + COOKIE + r"=([A-Za-z0-9_-]+)", _header(headers, "Cookie"))
-        if not found or _from_elsewhere(headers):
+        session = self._session(headers)
+        if session is None:
             return None
         with self._read() as db:
-            row = db.execute("SELECT u.id, u.email, u.role, u.org_id, o.name AS organization FROM kit_sessions s "
-                             "JOIN kit_users u ON u.id = s.user_id JOIN kit_orgs o ON o.id = u.org_id "
-                             "WHERE s.token = ? AND s.expires_at > ?", (self._digest(found.group(1)), time.time())).fetchone()
+            return self._signed_in(db, session)
+
+    def _session(self, headers):
+        found = re.search(r"(?:^|;\s*)" + COOKIE + r"=([A-Za-z0-9_-]+)", _header(headers, "Cookie"))
+        return self._digest(found.group(1)) if found and not _from_elsewhere(headers) else None
+
+    def _signed_in(self, db, session):
+        row = db.execute("SELECT u.id, u.email, u.role, u.org_id, o.name AS organization FROM kit_sessions s "
+                         "JOIN kit_users u ON u.id = s.user_id JOIN kit_orgs o ON o.id = u.org_id "
+                         "WHERE s.token = ? AND s.expires_at > ?", (session, time.time())).fetchone()
         return dict(row) if row and row["role"] in self.roles else None
 
+    def _still(self, db, user, admin=False):
+        """The user as they are now, in the transaction of what they do: an admin may have removed them since the request began."""
+        row = db.execute("SELECT role FROM kit_users WHERE id = ? AND org_id = ?", (user["id"], user["org_id"])).fetchone()
+        if row is None or row["role"] not in self.roles:
+            raise Refused(401, "sign in first")
+        if admin and row["role"] != "admin":
+            raise Refused(403, "only an admin of the organisation may do this")
+        return {**user, "role": row["role"]}
+
+    def _request(self):
+        """The request that this thread answers now, or None before the first `handle`."""
+        return getattr(self._now, "request", None)
+
     def store(self, headers):
-        user = self.user(headers)
+        """The records of the user of this request. For this request only: another one asks again."""
+        if hasattr(headers, "get_all") and getattr(self._now, "headers", None) is not headers:
+            raise RuntimeError("begin every do_GET, do_POST, do_PUT, do_PATCH and do_DELETE with: if kit.handle(self): return")
+        session, user = self._session(headers), self.user(headers)
         if user is None:
             raise Refused(401, "sign in first")
-        return Store(self, user, _OF_THE_KIT)
+        return Store(self, user, _OF_THE_KIT, session)
 
     # ---- files
     def _may_upload(self, user):
@@ -404,7 +491,6 @@ class Kit(_Whole):
 
     def _upload(self, user, body):
         """A file of the signed-in user, not yet in a record."""
-        self._may_upload(user)
         name, data = body.get("name"), body.get("data")
         if not isinstance(name, str) or not isinstance(data, str) or not 1 <= len(name) <= 1000:
             raise Refused(400, "send {name, data}, the data in base64")
@@ -417,9 +503,10 @@ class Kit(_Whole):
             raise Refused(413, f"a file has {MAX_FILE // 1_000_000} MB at most")
         kind = _kind(name, content)
         file_id, now = secrets.token_hex(16), time.time()
-        path = os.path.join(self.files, file_id)
+        path = os.path.join(self._files, file_id)
         try:
             with self._write() as db:
+                self._may_upload(self._still(db, user))
                 self._room(db, user["org_id"])
                 unused = self._forget(db, "held_by IS NULL AND created_at < ?", (now - UNUSED_SECONDS,))
                 self._files_room(db, user["org_id"], len(content))
@@ -436,10 +523,9 @@ class Kit(_Whole):
         self._unlink(unused)
         return 201, {"id": file_id, "name": name, "type": kind, "size": len(content)}, []
 
-    def _file(self, user, file_id):
+    def _file(self, db, user, file_id):
         """The row of a file this user may read: their own upload, or the file of a record their role may read."""
-        with self._read() as db:
-            row = db.execute("SELECT * FROM kit_files WHERE id = ? AND org_id = ?", (file_id, user["org_id"])).fetchone()
+        row = db.execute("SELECT * FROM kit_files WHERE id = ? AND org_id = ?", (file_id, user["org_id"])).fetchone()
         given = self.roles[user["role"]]
         if row is None or not (row["user_id"] == user["id"] if row["held_by"] is None else
                                given == "*" or "read" in given.get(row["in_table"], ())):
@@ -447,9 +533,10 @@ class Kit(_Whole):
         return row
 
     def _download(self, user, file_id):
-        row = self._file(user, file_id)
+        with self._read() as db:
+            row = self._file(db, self._still(db, user), file_id)
         try:
-            content = open(os.path.join(self.files, row["id"]), "rb")          # sent in pieces and closed by `handle`
+            content = open(os.path.join(self._files, row["id"]), "rb")          # sent in pieces and closed by `handle`
         except FileNotFoundError:
             raise Refused(404, "no such file") from None
         # A download, whatever is in it: no browser shows it as a page of this product or runs it.
@@ -460,8 +547,8 @@ class Kit(_Whole):
                                                       + urllib.parse.quote(row["name"], safe=""))]
 
     def _remove_file(self, user, file_id):
-        self._file(user, file_id)
         with self._write() as db:
+            self._file(db, self._still(db, user), file_id)
             gone = self._forget(db, "id = ? AND held_by IS NULL", (file_id,))
             if not gone:
                 raise Refused(409, "the file is in a record: change or delete the record")
@@ -477,7 +564,7 @@ class Kit(_Whole):
     def _unlink(self, file_ids):
         for file_id in file_ids:
             with contextlib.suppress(FileNotFoundError):
-                os.unlink(os.path.join(self.files, file_id))
+                os.unlink(os.path.join(self._files, file_id))
 
     # ---- the activity log
     @staticmethod
@@ -526,6 +613,8 @@ class Kit(_Whole):
     # ---- the /auth/ addresses
     def handle(self, request):
         """Answers an /auth/ request of an http.server handler. False: the address is not the kit's, nothing was read."""
+        if getattr(self._now, "headers", None) is not request.headers:
+            self._now.headers, self._now.request = request.headers, object()
         if not request.path.startswith("/auth/"):
             return False
         extra, large, arrived, upload = [], False, None, object()
@@ -612,7 +701,7 @@ class Kit(_Whole):
             came += len(piece)
             out.write(piece)
         try:
-            out = tempfile.SpooledTemporaryFile(65536, dir=self.files)       # it has no name, and is gone when it is closed
+            out = tempfile.SpooledTemporaryFile(65536, dir=self._files)       # it has no name, and is gone when it is closed
             self._take(request, size, RECEIVE_SECONDS, keep)
             out.seek(0)
             return out
@@ -820,8 +909,7 @@ class Kit(_Whole):
         role, code = self._role(body), secrets.token_urlsafe(24)
         with self._write() as db:
             db.execute("DELETE FROM kit_invitations WHERE expires_at <= ?", (time.time(),))
-            if not db.execute("SELECT 1 FROM kit_users WHERE id = ? AND role = 'admin'", (user["id"],)).fetchone():
-                raise Refused(403, "only an admin of the organisation may do this")
+            self._still(db, user, admin=True)
             self._room(db, user["org_id"])
             if db.execute("SELECT count(*) FROM kit_invitations WHERE org_id = ?", (user["org_id"],)).fetchone()[0] >= MAX_INVITATIONS:
                 raise Refused(409, "too many open invitations: cancel some first")
@@ -832,6 +920,7 @@ class Kit(_Whole):
 
     def _cancel(self, user, code):
         with self._write() as db:
+            self._still(db, user, admin=True)
             row = db.execute("DELETE FROM kit_invitations WHERE code = ? AND org_id = ? RETURNING role", (code, user["org_id"])).fetchone()
             if row is None:
                 raise Refused(404, "no such invitation")
@@ -840,6 +929,7 @@ class Kit(_Whole):
 
     def _change_member(self, user, member_id, role):
         with self._write() as db:
+            self._still(db, user, admin=True)
             row = db.execute("SELECT role, email FROM kit_users WHERE id = ? AND org_id = ?", (member_id, user["org_id"])).fetchone()
             if row is None:
                 raise Refused(404, "no such member")
@@ -864,10 +954,23 @@ _OF_THE_KIT = object()
 class Store(_Whole):
     """The records of one organisation, as far as the role of its signed-in user allows. Only kit.store(headers) makes one."""
 
-    def __init__(self, kit, user, made=None):
+    def __init__(self, kit, user, made=None, session=None):
         if made is not _OF_THE_KIT:                            # `user` would be whatever the product writes
             raise TypeError("a Store is made by kit.store(self.headers), for the user who is signed in")
         self._kit, self._user, self.user = kit, user, dict(user)       # `user` is for the product to show: changing it opens nothing
+        self._session, self._request = session, kit._request()
+
+    @contextlib.contextmanager
+    def _open(self, write=False):
+        """The database, for this request and with the user as they are at this moment: signed out, removed or given another role since
+        the request began, what they do now goes by that."""
+        if self._kit._request() is not self._request:
+            raise RuntimeError("a store is for one request: call kit.store(self.headers) in each and do not keep it")
+        with self._kit._write() if write else self._kit._read() as db:
+            self._user = self._kit._signed_in(db, self._session)
+            if self._user is None:
+                raise Refused(401, "sign in first")
+            yield db
 
     def _may(self, action, table):
         if table not in self._kit.tables:
@@ -927,8 +1030,9 @@ class Store(_Whole):
         return sum(len(v.encode()) if isinstance(v, str) else 8 for v in values.values() if v is not None)
 
     def create(self, table, data):
-        columns, now, record_id = self._may("create", table), time.time(), secrets.token_hex(16)
-        with self._kit._write() as db:
+        now, record_id = time.time(), secrets.token_hex(16)
+        with self._open(write=True) as db:
+            columns = self._may("create", table)
             self._kit._room(db, self._user["org_id"])
             values = self._values(db, columns, data, True)
             self._kit._count(db, self._user["org_id"], 300 + self._size(values))
@@ -940,13 +1044,14 @@ class Store(_Whole):
             return self._found(db, table, record_id)
 
     def get(self, table, record_id):
-        self._may("read", table)
-        with self._kit._read() as db:
+        with self._open() as db:
+            self._may("read", table)
             return self._found(db, table, record_id)
 
     def file(self, file_id):
         """The name, type and size of a file of a record, to show beside its link /auth/files/<id>."""
-        row = self._kit._file(self._user, str(file_id))
+        with self._open() as db:
+            row = self._kit._file(db, self._user, str(file_id))
         return {"id": row["id"], "name": row["name"], "type": row["kind"], "size": row["size"]}
 
     def list(self, table, where=None, *, limit=100, offset=0):
@@ -968,17 +1073,17 @@ class Store(_Whole):
             return self._select(f'total("{field}")', table, where)[0][0]
 
     def _select(self, what, table, where, more="", *given):
-        columns = self._may("read", table)
-        values = {k: columns[k].read(v) if k in columns else None for k, v in (where or {}).items()}
-        if any(k not in columns for k in values):
-            raise Refused(400, "unknown field in the filter")
-        clause = "".join(f' AND "{k}" IS ?' for k in values)
-        with self._kit._read() as db:
+        with self._open() as db:
+            columns = self._may("read", table)
+            values = {k: columns[k].read(v) if k in columns else None for k, v in (where or {}).items()}
+            if any(k not in columns for k in values):
+                raise Refused(400, "unknown field in the filter")
+            clause = "".join(f' AND "{k}" IS ?' for k in values)
             return db.execute(f'SELECT {what} FROM "{table}" WHERE org_id = ?{clause}{more}', (self._user["org_id"], *values.values(), *given)).fetchall()
 
     def update(self, table, record_id, data):
-        columns = self._may("update", table)
-        with self._kit._write() as db:
+        with self._open(write=True) as db:
+            columns = self._may("update", table)
             before = self._found(db, table, record_id)
             values = self._values(db, columns, data, False)
             if all(v == before[k] and type(v) is type(before[k]) or isinstance(before[k], bool) and v == before[k] for k, v in values.items()):
@@ -997,8 +1102,8 @@ class Store(_Whole):
         return self._seen(table, after)
 
     def delete(self, table, record_id):
-        self._may("delete", table)
-        with self._kit._write() as db:
+        with self._open(write=True) as db:
+            self._may("delete", table)
             gone, row = self._found(db, table, record_id), dict(self._row(db, table, record_id))
             for other, columns in self._kit.tables.items():
                 for column in columns.values():

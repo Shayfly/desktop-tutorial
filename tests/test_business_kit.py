@@ -4,6 +4,7 @@ The product here is a real server that uses the kit, judged by the real chain: t
 checks of site_auth_v2 (switched on as that flag does it), the two-organisation check, and the real request policy of the sandbox. Mutations:
 tests/negative_controls/business_kit.json.
 """
+import ast
 from concurrent.futures import ThreadPoolExecutor
 import csv
 import http.client
@@ -32,6 +33,7 @@ from omni_prod.product_spec import ProductSpec
 from tests.test_behavior_acceptance_in_build import repository
 from tests.test_sandbox_callers_real_policy import Inner, StubRunner
 from tests.test_tenant_isolation_check import free_port
+from tests.kit_inside import Inside, as_the_kit, database
 
 ROOT = Path(__file__).resolve().parent.parent
 APP = r'''
@@ -131,12 +133,12 @@ class TheBuild(unittest.TestCase):
             'auth_rate_limit', 'auth_rate_limit_per_client'})
 
     def test_a_product_that_leaves_the_kit_aside_fails_with_the_reason(self):
-        around = APP.replace('import http.server', 'import sqlite3, http.server')
+        around = APP.replace('import http.server', 'import sqlite3, http.server').replace('class H(', 'sqlite3.connect("x")\nclass H(')
         for app, code in ((around, 'KIT_BYPASSED'), ('ACTIVITY = "/auth/activity"\n', 'KIT_NOT_USED'),
                           (APP.replace('/auth/activity', '/none'), 'KIT_NO_ACTIVITY_SCREEN')):
             self.assertEqual([f['code'] for f in B.check({**product(app), B.FILE: B.SOURCE})], [code])
         self.assertEqual([f['code'] for f in B.check({**product(), B.FILE: B.SOURCE + '\n'})], ['KIT_CHANGED'])
-        self.assertEqual(B.check({**product(), B.FILE: B.SOURCE, 'tests/test_app.py': 'import sqlite3\n'}), [])
+        self.assertEqual(B.check({**product(), B.FILE: B.SOURCE, 'tests/test_app.py': 'import sqlite3\nsqlite3.connect("x")\n'}), [])
         inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
         report = B.BusinessKitExecutor(inner).execute(repository={**product(around), B.FILE: B.SOURCE}, spec=SPEC)
         self.assertFalse(report.passed)
@@ -149,7 +151,7 @@ class TheBuild(unittest.TestCase):
                          ('return self.out(200, store.list("tasks"))', 'return self.out(200, kit._activity({"org_id": self.path}, "", 9))'),
                          ('return self.out(200, store.list("tasks"))', 'store._user["org_id"] = self.path; return self.out(200, store.list("tasks"))'),
                          ('return self.out(200, store.list("tasks"))', 'mine = kit.store(self.headers); mine._user = {}; return self.out(200, [])'),
-                         ('class H(', 'def rows(k): return k._read()\nclass H('),
+                         ('class H(', 'def rows(): return Kit._read(kit)\nclass H('),
                          ('class H(', 'class My(Kit): pass\nclass H('),
                          ('import Kit, Refused', 'import Kit, Refused, Store as S\ndef of(k, o): return S(k, {"org_id": o})'),
                          ('class H(', 'import business_kit\nclass My(business_kit.Kit): pass\nclass H('),
@@ -340,20 +342,20 @@ class TheKit(unittest.TestCase):
 
     def test_a_long_email_is_not_kept_in_memory(self):
         self.assertEqual(self.ask('POST', '/auth/login', {'email': 'x' * 90_000, 'password': 'long-enough'})[0], 401)
-        self.assertLess(max(len(str(key)) for key in self.kit._limits), 400)
+        self.assertLess(max(len(str(key)) for key in Inside(self.kit)._limits), 400)
 
     def test_a_database_that_is_held_is_a_busy_answer(self):
         _, cookie, a = self.join('a@x.example', organization='A')
-        connect = self.kit._connect
+        connect = Inside(self.kit)._connect
 
         def impatient():
             db = connect()
             db.execute('PRAGMA busy_timeout=50')
             return db
-        db = sqlite3.connect(self.path, isolation_level=None)
+        db = database(self.path, isolation_level=None)
         self.addCleanup(db.close)
         db.execute('BEGIN IMMEDIATE')
-        with mock.patch.object(self.kit, '_connect', impatient):
+        with mock.patch.object(Inside(self.kit), '_connect', impatient):
             self.assertEqual(self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[0], 503)
             self.refused(503, a.create, 'customers', {'name': 'x'})
         db.execute('ROLLBACK')
@@ -363,25 +365,25 @@ class TheKit(unittest.TestCase):
         _, cookie, _ = self.join('a@x.example', organization='A')
         code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
         member, member_cookie, _ = self.join('m@x.example', invitation=code)
-        limit = self.kit._limit
+        limit = Inside(self.kit)._limit
 
         def removed_meanwhile(key, *rest):
             if key[0] == 'account':
                 self.assertEqual(self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)[0], 200)
             return limit(key, *rest)
-        with mock.patch.object(self.kit, '_limit', removed_meanwhile):
+        with mock.patch.object(Inside(self.kit), '_limit', removed_meanwhile):
             self.assertEqual(self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, member_cookie)[0], 401)
 
     def test_a_member_removed_while_changing_the_password_is_signed_out(self):
         _, cookie, _ = self.join('a@x.example', organization='A')
         code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
         member, member_cookie, _ = self.join('m@x.example', invitation=code)
-        matches = self.kit._matches
+        matches = Inside(self.kit)._matches
 
         def removed_meanwhile(password, stored):
             self.assertEqual(self.ask('DELETE', '/auth/members/' + member['id'], None, cookie)[0], 200)
             return matches(password, stored)
-        with mock.patch.object(self.kit, '_matches', removed_meanwhile):
+        with mock.patch.object(Inside(self.kit), '_matches', removed_meanwhile):
             self.assertEqual(self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, member_cookie)[0], 401)
 
     def test_an_admin_rules_only_their_own_organisation_and_one_admin_stays(self):
@@ -449,14 +451,14 @@ class TheKit(unittest.TestCase):
         who = {'email': 'a@x.example', 'password': 'long-enough'}
         second = self.ask('POST', '/auth/login', who, first)[2]
         self.assertEqual([self.ask('GET', '/auth/me', None, c)[0] for c in (first, second)], [401, 200])
-        checked = self.kit._matches
+        checked = Inside(self.kit)._matches
 
         def slow(password, stored):
             good = checked(password, stored)
-            with mock.patch.object(self.kit, '_matches', checked):
+            with mock.patch.object(Inside(self.kit), '_matches', checked):
                 self.assertEqual(self.ask('POST', '/auth/password', {'password': 'long-enough', 'new_password': 'another-one'}, second)[0], 200)
             return good
-        with mock.patch.object(self.kit, '_matches', slow):
+        with mock.patch.object(Inside(self.kit), '_matches', slow):
             self.assertEqual(self.ask('POST', '/auth/login', who)[0], 401)
 
     def test_a_removed_member_is_signed_out_at_once(self):
@@ -468,7 +470,7 @@ class TheKit(unittest.TestCase):
 
     def test_guesses_of_a_password_are_limited_for_each_account(self):
         _, cookie, _ = self.join('a@x.example', organization='A')
-        with mock.patch.object(self.kit, '_matches', lambda *_: False):
+        with mock.patch.object(Inside(self.kit), '_matches', lambda *_: False):
             change = [self.ask('POST', '/auth/password', {'password': 'wrong-one', 'new_password': 'another-one'}, cookie)[0] for _ in range(21)]
             self.assertEqual(change, [403] * 20 + [429])
             self.assertEqual(self.ask('POST', '/auth/login', {'email': 'a@x.example', 'password': 'wrong-one'})[0], 429)
@@ -483,7 +485,7 @@ class TheKit(unittest.TestCase):
     def test_nothing_secret_is_stored_as_it_is(self):
         _, cookie, _ = self.join('a@x.example', organization='A')
         code = self.ask('POST', '/auth/invitations', {'role': 'member'}, cookie)[1]['invitation']
-        stored = Path(self.path).read_bytes()
+        stored = as_the_kit('open(path, "rb").read()', path=self.path)
         for secret in ('long-enough', cookie.split('=')[1], code):
             self.assertNotIn(secret.encode(), stored)
         self.assertIn(b'scrypt$65536$8$1$', stored)
@@ -524,7 +526,7 @@ class TheKit(unittest.TestCase):
     def test_a_line_of_the_log_is_never_changed_or_deleted(self):
         self.join('a@x.example', organization='A')
         for change in ("UPDATE kit_log SET email = 'x'", 'DELETE FROM kit_log'):
-            with self.assertRaises(sqlite3.IntegrityError), self.kit._write() as db:
+            with self.assertRaises(sqlite3.IntegrityError), Inside(self.kit)._write() as db:
                 db.execute(change)
 
     def test_the_log_is_read_by_an_admin_in_parts_and_as_a_file(self):
@@ -623,7 +625,7 @@ class TheKit(unittest.TestCase):
             self.assertTrue(answer.read().decode().startswith('\ufefftime (UTC),who,'))
 
     def test_it_needs_nothing_but_the_standard_library(self):
-        self.assertLessEqual(B._imports(B.SOURCE), sys.stdlib_module_names)
+        self.assertLessEqual({name.split('/')[0] for name in B._modules(ast.parse(B.SOURCE), '')}, sys.stdlib_module_names)
         self.assertIsNone(self.kit.auth('GET', '/', {}, {}, ''))
 
 

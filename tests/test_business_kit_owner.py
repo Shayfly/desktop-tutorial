@@ -19,7 +19,8 @@ from omni_prod.product_architect import ProductArchitect
 from tests import test_business_kit as kit_tests
 from tests import test_m5_build_economics as economics
 from tests.test_business_kit_files import TEXT
-from tests.worker_build_source import worker_build_source
+from tests import test_tenant_isolation_check as tenant_tests
+from tests.m5_worker_harness import ContractBuildHarness
 
 OTHERS = ('usr_other', OWNER + 'x', OWNER.lower(), '', None)
 
@@ -90,18 +91,29 @@ class TheBuild(unittest.TestCase):
                 self.assertEqual((e.architect, e.executor), before)
 
     def test_only_the_owners_product_is_attacked_by_a_second_organisation(self):
-        files = {**kit_tests.product(), B.FILE: B.SOURCE}
+        files = tenant_tests.product()                         # without the kit: a product that holds it is checked for everyone
         for account, ran in ((OWNER, 'RUN'), ('usr_other', None), (None, None)):
             e, acceptance = kit_tests.engine()
-            behavior.bind_account(e.executor, account)
+            behavior.bind_account(e.executor, OWNER)
+            behavior.bind_account(e.executor, account)         # nothing of the one before stays
             with flags('owner'):
-                self.assertTrue(e.executor.execute(repository=files, spec=kit_tests.SPEC).passed)
+                self.assertTrue(e.executor.execute(repository=files, spec=tenant_tests.SPEC).passed)
             self.assertEqual(acceptance.last_report.get('organisations'), ran, account)
 
     def test_the_worker_tells_whose_build_it_is(self):
-        source = worker_build_source()
-        self.assertIn("bind_account(getattr(engine, 'executor', None), request.get('user_id'))", source)
-        self.assertIn("install_business_kit(engine, contract=request.get('build_contract'), account_id=request.get('user_id')", source)
+        for account, kit in ((OWNER, 'separate organisations'), ('usr_other', None)):
+            with flags('owner'):
+                contract = ProductArchitect(account_id=account).compile(kit_tests.SCOPE['prompt'] + ' התחברות עם אימייל וסיסמה.', project_id='p', contract_version=1)
+                h, seen = ContractBuildHarness(contract), []
+                h.jobs.request['user_id'], h.workspace.history.return_value, h.engine.architect = account, [], kit_tests.Architect()
+
+                def build(prompt):
+                    acceptance = behavior.find_in_chain(h.engine.executor, BehaviorAcceptanceExecutor)
+                    seen.append((acceptance.account_id, acceptance.scope is not None, (B.report(h.engine) or {}).get('why')))
+                    return h.result
+                h.engine.build = build
+                h.run()
+            self.assertEqual(seen, [(account, True, kit)])
 
     def test_a_change_is_judged_for_the_account_that_owns_the_product(self):
         acceptance, seen = BehaviorAcceptanceExecutor(None), []

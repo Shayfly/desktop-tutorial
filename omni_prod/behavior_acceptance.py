@@ -237,14 +237,21 @@ class BehaviorAcceptanceExecutor:
         config = {'runner': _RUNNER_SOURCE, 'required_kinds': list(plan.required_kinds), 'scope': self.scope,
                   'acceptance': acceptance, 'personas': [dict(p) for p in plan.personas]}
         organisations, script = None, _SCRIPT
-        from .business_kit import FILE as KIT_FILE, browser_sign_in
-        if KIT_FILE in repository:                     # E07 stage 3: its cookie is `Secure`; sign in as a browser does
+        from .business_kit import FILE as KIT_FILE, browser_sign_in, declared_roles
+        kit = KIT_FILE in repository
+        if kit:                                        # E07 stage 3: its cookie is `Secure`; sign in as a browser does
             config['runner'], script = browser_sign_in(config['runner'], script)
         from . import web_saas_tenant_isolation as tenants
         if tenants.tenant_check_enabled(self.account_id):             # E07 stage 2: a second organisation attacks the first one's record
             organisations = 'RUN' if tenants.organisations_required(self.scope) else 'NOT_REQUIRED'
-            if organisations == 'RUN':
-                config['runner'], script = tenants.ship(config['runner'], script)
+        if kit:                                        # whatever the flags say: the kit opens an organisation for every sign-up
+            organisations = 'RUN'
+        if organisations == 'RUN':
+            config['runner'], script = tenants.ship(config['runner'], script)
+        if kit:
+            from .business_kit import acceptance as kit_acceptance
+            config['kit_roles'] = declared_roles(repository)
+            config['runner'], script = kit_acceptance.ship(config['runner'], script)
         # The run gets a copy of the repository plus its configuration file;
         # the product's own repository is not changed.
         staged = dict(repository)
@@ -293,6 +300,10 @@ class BehaviorAcceptanceExecutor:
                 self.last_report = {'status': 'NOT_RUN', 'summary': 'the two-organisation check left no result'}
                 return unverified(BEHAVIOR_FAILURE_ID, 'the approved product separates organisations and the two-organisation '
                                   'check left no result', report.build_log)
+        if kit and parsed.get('status') == 'PASS' and not any(isinstance(c, dict) and c.get('kind') == kit_acceptance.KIT_KIND for c in checks):
+            self.last_report = {'status': 'NOT_RUN', 'summary': 'the check of the business kit left no result'}
+            return unverified(BEHAVIOR_FAILURE_ID, 'the product holds the business kit and the check that it is in use left no result',
+                              report.build_log)
         self.last_report = {k: parsed.get(k) for k in ('status', 'summary', 'checks', 'missing_acceptance_ids',
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
         if organisations:

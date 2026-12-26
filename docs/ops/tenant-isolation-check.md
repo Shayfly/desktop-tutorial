@@ -57,6 +57,10 @@ the results of the plan are kept.
 scan of `omni_prod/secret_scan.py`. It extends `omni_prod/web_saas_tenant_isolation.py` (the sender `nobody`); it does not
 start a second mechanism. It is not built here.
 
+It also runs, whatever this flag says, in every product that holds the business kit (`docs/ops/business-kit.md`). With the flag on for an
+account, the daily replay judges the older versions of that account too: a product from before the flag that mixes organisations
+turns `postdeploy-checks` red.
+
 **Turn on:** `OMNI_TENANT_ISOLATION_CHECK=owner` (or `on`) in `WORKER_ENV_OVERRIDES`, then deploy the worker. **Turn off:** `off`, deploy.
 The model is not told about the rule before it writes the product (stage 3 does that), so with the flag on alone a leaking
 product is repaired in a repair round.

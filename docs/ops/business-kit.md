@@ -11,8 +11,25 @@ game and a product approved with no sign-in do not get it. The decision and its 
 
 `business_kit.py` is one file of the Python standard library, placed beside the product's code. It belongs to the
 customer like the rest of the product. It holds sign-up, sign-in, sessions, invitations, members, a table of role and
-action, and a record store in which every query names the organisation. The generator is given its manual. A product that
-does not use it, changes it, or opens the database in another file fails its round with the reason.
+action, and a record store in which every query names the organisation. The generator is given its manual.
+
+## How it is known that a product really uses it
+Three lines, each for what the one before cannot see. All three run in every product that holds the kit, whatever the flags say by then.
+
+1. **The code is read** before it runs: every Python file that the server imports, whatever its folder. A product that changes the kit,
+   never calls `kit.handle` or `kit.store`, uses a database module or reaches inside the kit fails its round with the reason.
+2. **The kit refuses while the product runs.** Its database and its folder of files are opened by the kit alone: `open`, `sqlite3`, a
+   copy, a move or a command that names them raises `PermissionError` in any other code of the process. What is inside a `Kit` or a
+   `Store` cannot be read or changed. A `Store` is for one request; kept for the next one it raises. A handler that does not begin with
+   `kit.handle(self)` gets no store.
+3. **The acceptance uses the product as a client and reads the disk** (`omni_prod/business_kit/acceptance.py`), after the two-organisation
+   check, which also runs in each of these products. Every record that is created leaves a line in the kit's log; no other file in
+   `DATA_DIR` changes (but `*.log`), and none there or beside the code holds what was created; a visitor who is not signed in adds nothing; a user of each role is refused the
+   records and the additions that `roles` does not give. No model call; it stops at 40 seconds, or 165 after the run began.
+   A plan with no record of the product to create fails: there is nothing to prove it on.
+
+The user is looked up again in the transaction of every read and every write. One who signed out, was removed or got another role after
+the request began is answered by that, and so is an admin who changes members.
 
 ## Activity log
 Each record created, changed or deleted, each sign-in (a failed one too), and each change of members is one line: who,
@@ -48,6 +65,9 @@ made with it on is built with the kit even if the flag is off by then.
 - **When there is no more room** in the database (90%) or in the part of an organisation, only signing in, deleting,
   cancelling and changes that save more than their line in the log go on. A line of the log takes about 140 bytes and its
   texts, 200 to 1,000 together, of the 100 MB of its organisation. It is never deleted: 100,000 to 500,000 lines fill that part.
+- **The folder** is `kit_files`, the kit's own; the product's `files` folder is not touched. Starting deletes nothing. A file with no
+  line in the database (a crash, or an older copy of the database that was put back) moves to `kit_files/not_in_the_database` and the
+  server's log says how many. It comes back when a database that knows it does. Nobody empties that folder.
 - **Removal:** a file goes when its record goes or gets another file. One that no record took goes after a day.
 
 A form that visitors fill without signing in gets no kit, so uploads in it still need a storage service.
@@ -77,7 +97,7 @@ what was in the old one is not carried over.
 ## What is tested
 `tests/test_business_kit.py` runs a real server on the kit through the build's own acceptance. It passes the sign-in
 checks of `site_auth_v2` (cookie flags, new token on every login, sign-out on the server, one error text, limits) and the
-two-organisation check (`docs/ops/tenant-isolation-check.md`). Mutations: `tests/negative_controls/business_kit*.json`.
+two-organisation check (`docs/ops/tenant-isolation-check.md`). `tests/test_business_kit_edges.py` runs products that go around the kit. Mutations: `tests/negative_controls/business_kit*.json`.
 Measured on 2026-12-25 in the preview container (512 MB): 120 uploads of 7 MB sent at once peak at 296 MB and the product goes on.
 That was before uploads were kept on the disk until their turn; it was not measured again. A request made to fill the memory
 (a long list of small things in place of a file) is refused before it is opened: three at once peak at 59 MB outside a container.
@@ -106,7 +126,14 @@ That was before uploads were kept on the disk until their turn; it was not measu
 - **The limits on room are the kit's.** Code of the product that writes files by itself passes them; the preview folder of a
   product (`/data`) has no limit of its own on the server.
 - **The files are not in the daily copy's per-product restore** until stage 7; today's copy takes the preview folder whole.
-- **The check that the database is not opened elsewhere reads imports.** It stops a mistake, not code written to hide.
+- **All of this stops mistakes, not code written to hide.** Python has no walls inside one process.
+- **A product with staff permissions and a form for visitors who do not sign in** cannot keep that form's records: the kit keeps records of
+  signed-in users only, and the acceptance refuses a product that says it kept them. Such a request fails its build while the flag is on.
+- **What the acceptance cannot see:** an address that is not in the plan and is not the usual one of a record; a copy of records that
+  stays in memory beside the kit and is shown to nobody else; what is sent to another server.
+- **A path of the database that is made inside a function**, or comes from another file, cannot be read from the code: the product is
+  refused and told to write it in the call of `Kit`.
+- **A build of an existing project stops** when its newest version cannot be read from the storage: nothing would show that its records fit.
 
 ## Turning it on for the owner alone
 Set `OMNI_BUSINESS_KIT=owner` and `OMNI_TENANT_ISOLATION_CHECK=owner` in `WORKER_ENV_OVERRIDES`, and `OMNI_BUSINESS_KIT=owner`
@@ -114,7 +141,7 @@ in the API's environment, then deploy both. It is the owner's decision. The depl
 only` for each. It reads the worker's environment only: an unknown value in the API's makes every new contract fail.
 
 ## Turning it off
-Set `OMNI_BUSINESS_KIT=off` and deploy. Products already built keep working; the kit is in them, and a change keeps
+Set `OMNI_BUSINESS_KIT=off` in both places (the worker and the API) and deploy. Products already built keep working; the kit is in them, and a change keeps
 it. **A project that holds the kit and is built again from the start while the flag is off loses it**: its records stay in the
 folder and the new product does not show them. So once customers have products with the kit, do not turn it off without a
 plan for those.

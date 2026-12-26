@@ -28,6 +28,7 @@ from omni_prod.infrastructure_provisioner import (InfrastructureProvisioningServ
                                                   MemoryInfrastructureBindingRepository, UnconfiguredInfrastructureProvisioner)
 from omni_prod.product_architect import ProductArchitect
 from tests import test_business_kit as kit_tests
+from tests.kit_inside import Inside, as_the_kit, database
 
 PDF, PNG = b'%PDF-1.7 agreement', b'\x89PNG\r\n\x1a\n picture'
 TEXT = 'מערכת לניהול תיקים למשרד עורכי דין, עם התחברות והרשאות לעובדים. העלאת מסמכים לכל תיק.'
@@ -95,7 +96,7 @@ class Files(unittest.TestCase):
         return data['id']
 
     def on_disk(self):
-        return sorted(os.listdir(self.folder / 'files'))
+        return sorted(os.listdir(self.folder / 'kit_files'))
 
     def refused(self, status, call, *args):
         with self.assertRaises(Refused) as no:
@@ -152,7 +153,7 @@ class Files(unittest.TestCase):
             headers = self.ask('GET', '/auth/files/' + data['id'], None, a)[2]
             self.assertIsNone(headers['Set-Cookie'])
         self.assertTrue(all(len(n) == 32 and set(n) <= set('0123456789abcdef') for n in self.on_disk()))
-        self.assertEqual({p.name for p in self.folder.iterdir()} - {'app.db', 'app.db-journal'}, {'files'})
+        self.assertEqual({p.name for p in self.folder.iterdir()} - {'app.db', 'app.db-journal'}, {'kit_files'})
         for path in ('../app.db', '..%2fapp.db', '%2e%2e/app.db', 'x' * 32, ''):
             self.assertEqual(self.ask('GET', '/auth/files/' + path, None, a)[0], 404, path)
 
@@ -178,7 +179,7 @@ class Files(unittest.TestCase):
 
     def test_only_a_few_files_are_in_memory_at_once(self):
         a, _ = self.join('a@x.example', organization='A')
-        now, seen, lock, read = [0], [], threading.Lock(), self.kit._body
+        now, seen, lock, read = [0], [], threading.Lock(), Inside(self.kit)._body
 
         def body(request, arrived):
             with lock:
@@ -190,7 +191,7 @@ class Files(unittest.TestCase):
             finally:
                 with lock:
                     now[0] -= 1
-        with mock.patch.object(self.kit, '_body', body), ThreadPoolExecutor(9) as pool:
+        with mock.patch.object(Inside(self.kit), '_body', body), ThreadPoolExecutor(9) as pool:
             self.assertEqual(set(pool.map(lambda _: self.send(a)[0], range(9))), {201})
         self.assertEqual((len(seen), max(seen)), (9, 3))
 
@@ -206,9 +207,9 @@ class Files(unittest.TestCase):
 
         def arriving(n):
             end = time.monotonic() + 10
-            while len(self.kit._arriving) != n and time.monotonic() < end:
+            while len(Inside(self.kit)._arriving) != n and time.monotonic() < end:
                 time.sleep(0.02)
-            self.assertEqual(len(self.kit._arriving), n)
+            self.assertEqual(len(Inside(self.kit)._arriving), n)
         slow = [begin() for _ in range(10)]
         arriving(10)
         began = time.monotonic()
@@ -240,13 +241,13 @@ class Files(unittest.TestCase):
                 self.assertEqual(answer(begin(reader, 5000)), 403)         # may not add files: nothing is kept, or waited for
             slow = begin(a, 9_000_000)
             end = time.monotonic() + 10
-            while not any(size for _, _, size in list(self.kit._arriving.values())) and time.monotonic() < end:
+            while not any(size for _, _, size in list(Inside(self.kit)._arriving.values())) and time.monotonic() < end:
                 time.sleep(0.02)
             for limit in ('MAX_ORG_FILES', 'MAX_ALL_FILES'):
                 with mock.patch.object(kit_module, limit, 9_000_100):
                     self.assertEqual(self.send(a, content=PDF + b'x' * 1000)[0], 507)
             slow.close()
-            while self.kit._arriving and time.monotonic() < end:
+            while Inside(self.kit)._arriving and time.monotonic() < end:
                 time.sleep(0.02)
             with mock.patch.object(kit_module, 'MAX_ORG_FILES', 9_000_100):
                 self.assertEqual(self.send(a)[0], 201)
@@ -254,12 +255,12 @@ class Files(unittest.TestCase):
 
     def test_a_file_that_is_being_stored_takes_its_room_once(self):
         a, _ = self.join('a@x.example', organization='A')
-        real, seen = self.kit._upload, []
+        real, seen = Inside(self.kit)._upload, []
 
         def upload(user, body):
-            seen.append(sum(n for _, _, n in self.kit._arriving.values()))
+            seen.append(sum(n for _, _, n in Inside(self.kit)._arriving.values()))
             return real(user, body)
-        with mock.patch.object(self.kit, '_upload', upload):
+        with mock.patch.object(Inside(self.kit), '_upload', upload):
             self.assertEqual(self.send(a, content=PDF + b'x' * 50_000)[0], 201)
         self.assertEqual(seen, [0])
 
@@ -298,12 +299,12 @@ class Files(unittest.TestCase):
             self.assertEqual([self.ask('POST', '/auth/invitations', {'role': 'clerk'}, a)[0] for _ in range(3)], [201, 201, 409])
 
     def used(self):
-        with contextlib.closing(sqlite3.connect(self.folder / 'app.db')) as db:
+        with contextlib.closing(database(self.folder / 'app.db')) as db:
             return db.execute('SELECT max(used) FROM kit_orgs').fetchone()[0]
 
     def test_a_record_that_came_and_went_leaves_only_its_lines(self):
         a, store = self.join('a@x.example', organization='A')
-        with contextlib.closing(sqlite3.connect(self.folder / 'app.db')) as db:
+        with contextlib.closing(database(self.folder / 'app.db')) as db:
             def lines():
                 return db.execute("SELECT sum(140 + length(email) + length(action) + length(coalesce(what, '')) + length(coalesce(record_id, '')) "
                                   "+ length(fields)) FROM kit_log").fetchone()[0]
@@ -381,19 +382,19 @@ class Files(unittest.TestCase):
         store.create('cases', {'name': 'Levi', 'paper': kept})
         self.assertEqual(self.ask('DELETE', '/auth/files/' + mine, None, a)[0], 200)
         self.assertEqual(self.on_disk(), sorted([old, kept]))
-        with self.kit._write() as db:
+        with Inside(self.kit)._write() as db:
             db.execute('UPDATE kit_files SET created_at = ?', (time.time() - 25 * 3600,))
         new = self.upload(a)
         self.assertEqual(self.on_disk(), sorted([kept, new]))
         with mock.patch.object(Kit, '_log', side_effect=RuntimeError('disk')), self.assertRaises(RuntimeError):
-            self.kit._upload(self.kit.user({'Cookie': a}), {'name': 'a.pdf', 'data': base64.b64encode(PDF).decode()})
+            Inside(self.kit)._upload(self.kit.user({'Cookie': a}), {'name': 'a.pdf', 'data': base64.b64encode(PDF).decode()})
         self.assertEqual(self.on_disk(), sorted([kept, new]))
-        (self.folder / 'files' / 'photos').mkdir()
+        (self.folder / 'kit_files' / 'photos').mkdir()
         for name, age in (('f' * 32, 7200), ('e' * 32, 0), ('price-list.pdf', 7200)):                  # a crash between the disk and the database
-            (self.folder / 'files' / name).write_bytes(b'x')
-            os.utime(self.folder / 'files' / name, (time.time() - age,) * 2)
+            as_the_kit('open(path, "wb").write(b"x")', path=self.folder / 'kit_files' / name)
+            os.utime(self.folder / 'kit_files' / name, (time.time() - age,) * 2)
         self.open()
-        self.assertEqual(self.on_disk(), sorted([kept, new, 'e' * 32, 'photos', 'price-list.pdf']))
+        self.assertEqual(self.on_disk(), sorted([kept, new, 'e' * 32, 'not_in_the_database', 'photos', 'price-list.pdf']))
 
     def test_the_log_tells_of_the_file_and_not_its_name(self):
         a, _ = self.join('a@x.example', organization='A')

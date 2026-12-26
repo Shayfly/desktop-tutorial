@@ -31,11 +31,16 @@ ACCEPTANCE_PREFIX = 'business-kit:'
 PERMISSION_WORDS = ('permissions', 'user roles', 'role-based', 'access control', 'הרשאות', 'הרשאה', 'ניהול משתמשים',
                     'תפקידי משתמשים')
 _DATABASES = frozenset({'sqlite3', 'dbm', 'shelve'})
+_SCREENS = ('.py', '.html', '.js', '.mjs', '.jsx', '.ts', '.tsx')
 _LOG = logging.getLogger(__name__)
 
 RULE = (
     f'Users, organisations and permissions come from {FILE}. The platform puts this file beside the server code: import it, '
-    'never write, change or copy it, and never open the database in another file. Its manual:\n'
+    'never write, change or copy it, and never open its database or its files. The product keeps nothing by itself: no record in a '
+    'variable, in a file or in another database, because it would be lost at a restart or seen by every organisation. The platform runs the '
+    'product and checks this: what was created must be in the kit and nowhere else, a visitor who is not signed in gets 401, and each '
+    'role is refused what `roles` does not give it. The plan needs a data_create step of a product address and a GET that reads it back. '
+    'Every text that a user wrote (names, e-mails, the activity log) is put in a page with textContent or escaped. Its manual:\n'
     + ast.get_docstring(ast.parse(SOURCE)) + '\n'
     'Addresses it answers under /auth/ (always send Content-Type: application/json): POST signup {email, password, organization} '
     '-> 201 and a session, or {email, password, invitation} to join; POST login {email, password}; POST logout -> 204; GET me; POST password '
@@ -102,16 +107,6 @@ def applies(contract) -> tuple[bool, str]:
     return (True, 'permissions') if _has_any(asked, PERMISSION_WORDS) else (False, 'neither organisations nor permissions')
 
 
-def _imports(text: str) -> set[str]:
-    out: set[str] = set()
-    for node in ast.walk(ast.parse(text)):
-        if isinstance(node, ast.Import):
-            out |= {a.name.split('.')[0] for a in node.names}
-        elif isinstance(node, ast.ImportFrom):
-            out |= {(node.module or '').split('.')[0]} | ({a.name for a in node.names} if not node.module else set())
-    return out
-
-
 _CHANGES = frozenset({'update', 'pop', 'popitem', 'setdefault', 'clear', '__setitem__', '__delitem__'})
 
 
@@ -138,18 +133,51 @@ def _written_once(tree) -> dict:
     return {name: value for name, value in top.items() if stored.count(name) == 1 and name not in changed}
 
 
+def declared_roles(repository: dict) -> dict:
+    """{role: '*' or {table: [actions]}} as the product writes them; {} when they cannot be read (`check` refuses that product)."""
+    found = _declared(repository)
+    return found['given'] if found else {}
+
+
+def _product_files(repository: dict) -> dict:
+    """{path: its tree} of the Python files that the product runs: all but its tests, and a test file too when one of them imports it."""
+    trees = {}
+    for path, text in repository.items():
+        if path != FILE and path.endswith('.py') and isinstance(text, str):
+            with contextlib.suppress(SyntaxError):         # reported by the build's own compile check
+                trees[path] = ast.parse(text)
+    from ..repair_contracts import _TEST_FILE
+    runs = [p for p in trees if not _TEST_FILE.search(p) and not p.endswith('_test.py')]
+    for path in runs:                                      # grows while it is read
+        for name in _modules(trees[path], path):
+            runs += [p for p in (name + '.py', name + '/__init__.py') if p in trees and p not in runs]
+    return {p: trees[p] for p in sorted(runs)}
+
+
+def _modules(tree, path: str) -> set[str]:
+    """What this file imports, as paths in the repository without `.py`: from its root and from its own folder."""
+    folder, out = path.rpartition('/')[0], set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            names, bases = [a.name for a in n.names], ('', folder)
+        elif isinstance(n, ast.ImportFrom):
+            start = n.module or ''
+            names = [start, *((start + '.' if start else '') + a.name for a in n.names)]
+            up = folder.split('/')[:len(folder.split('/')) - n.level + 1] if n.level else []
+            bases = ('/'.join(up),) if n.level else ('', folder)
+        else:
+            continue
+        for name in filter(None, names):
+            parts = name.split('.')
+            out |= {'/'.join(filter(None, (b, *parts[:i]))) for b in bases for i in range(1, len(parts) + 1)}
+    return out
+
+
 def _declared(repository: dict) -> dict | None:
     """{'tables': {'table.field': its text}, 'fill', 'roles', 'path'} as the one `Kit(...)` call of the product writes them, or None
     when they cannot be read. A path that needs more than the call and names given once in its file to be read is None."""
-    from ..repair_contracts import _TEST_FILE
     calls = []
-    for path, text in repository.items():
-        if path == FILE or not path.endswith('.py') or not isinstance(text, str) or _TEST_FILE.search(path):
-            continue
-        try:
-            tree = ast.parse(text)
-        except SyntaxError:
-            continue
+    for tree in _product_files(repository).values():
         named = _written_once(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.Call) and getattr(node.func, 'id', getattr(node.func, 'attr', None)) == 'Kit':
@@ -160,8 +188,11 @@ def _declared(repository: dict) -> dict | None:
     try:
         tables = ast.literal_eval(calls[0]['tables'])
         fill = ast.literal_eval(calls[0]['fill']) if 'fill' in calls[0] else {}
+        roles = ast.literal_eval(calls[0]['roles'])
+        given = {role: '*' if may == '*' else {t: ['read', 'create', 'update', 'delete'] if a == '*' else sorted(a.split()) for t, a in may.items()}
+                 for role, may in roles.items()}
         return {'tables': {f'{t}.{c}': ' '.join(text.split()) for t, columns in tables.items() for c, text in columns.items()},
-                'fill': dict(fill or {}), 'roles': sorted(ast.literal_eval(calls[0]['roles'])), 'path': _spelled(calls[0]['path'], calls[0]['named'])}
+                'fill': dict(fill or {}), 'roles': sorted(roles), 'given': given, 'path': _spelled(calls[0]['path'], calls[0]['named'])}
     except (KeyError, ValueError, TypeError, AttributeError):
         return None
 
@@ -192,6 +223,8 @@ def _spelled(node, named: dict, depth: int = 0) -> str | None:
         return _FOLDER if ast.unparse(node.value) in ('os.environ', 'environ') and of(node.slice) == 'DATA_DIR' else None
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ('resolve', 'absolute') and not node.args:
         return of(node.func.value)                                                    # Path(...).resolve()
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == 'joinpath' and node.args:
+        return together([of(node.func.value), *(of(n) for n in node.args)], '/')      # Path(...).joinpath("app.db")
     if isinstance(node, ast.Call) and node.args:
         what = ast.unparse(node.func)
         if what in ('os.environ.get', 'environ.get', 'os.getenv', 'getenv'):
@@ -272,9 +305,6 @@ def _older(versions) -> list[dict]:
     return out
 
 
-_INSIDE = frozenset({'_read', '_write', '_connect', '_transaction', '_kit'})
-
-
 def _last(node) -> str:
     """`kit` of `kit`, `self.kit` and `server.kit`; `store()` of `kit.store(...)`."""
     if isinstance(node, ast.Call):
@@ -284,14 +314,33 @@ def _last(node) -> str:
 
 def _names_of_the_kit(trees) -> tuple[set[str], set[str]]:
     """What the product calls its Kit and what it calls its stores, in any of its files."""
-    kits, stores = {'Kit()'}, {'store', 'store()'}
+    kits, stores, given, size = {'Kit()'}, {'store', 'store()'}, [], 0
     for tree in trees:
         for n in ast.walk(tree):
             if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
-                names = {_last(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])} - {''}
-                kits |= names if _last(n.value) == 'Kit()' else set()
-                stores |= names if _last(n.value) == 'store()' else set()
+                given.append((_last(n.value), {_last(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])} - {''}))
+    while size != len(kits):                               # KIT = Kit(...), then server.kit = KIT
+        size = len(kits)
+        for value, names in given:
+            kits |= names if value in kits else set()
+            stores |= names if value == 'store()' else set()
     return kits, stores
+
+
+def _databases(tree) -> str:
+    """The database module this file uses, or ''. `import sqlite3` that only names its errors is no database."""
+    names = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == 'sqlite3'}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            found = {a.name.split('.')[0] for a in n.names} & (_DATABASES - {'sqlite3'})
+        elif isinstance(n, ast.ImportFrom) and not n.level:
+            module = (n.module or '').split('.')[0]
+            found = {module} & _DATABASES if module != 'sqlite3' or not all(a.name.endswith('Error') for a in n.names) else set()
+        else:
+            found = {'sqlite3'} if isinstance(n, ast.Attribute) and getattr(n.value, 'id', None) in names and not n.attr.endswith('Error') else set()
+        if found:
+            return min(found)
+    return ''
 
 
 def _around_the_store(tree, kits: set[str], stores: set[str]) -> str:
@@ -327,8 +376,7 @@ def _around_the_store(tree, kits: set[str], stores: set[str]) -> str:
             owner = _last(n.value)
             if modules.get(owner, '').split('.')[-1] == 'business_kit' and n.attr not in ('Kit', 'Refused', 'Store'):
                 return f'uses {ast.unparse(n)}'
-            if n.attr.startswith('_') and not n.attr.startswith('__') and (owner in kits | stores or (
-                    n.attr in _INSIDE and isinstance(n.value, ast.Name) and owner not in ('self', 'cls') and owner not in modules)):
+            if n.attr.startswith('_') and not n.attr.startswith('__') and owner in kits | stores | {'Kit', 'Store'}:
                 return f'uses {ast.unparse(n)}'
     return ''
 
@@ -341,31 +389,31 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None, ol
     the product must hold (a later change of a product keeps the version it was built with). `before`: the product as it
     was before this change, or the version of the project that this build replaces. `older`: `_declared` of the other versions."""
     from ..repair_contracts import _TEST_FILE
-    found, used, screen, trees = [], False, False, {}
-    for path, text in repository.items():
-        if path != FILE and path.endswith('.py') and isinstance(text, str) and not _TEST_FILE.search(path):
-            with contextlib.suppress(SyntaxError):         # reported by the build's own compile check
-                trees[path] = ast.parse(text)
+    found, screen, trees = [], False, _product_files(repository)
     names_of = _names_of_the_kit(trees.values())
     if repository.get(FILE) != source:
         found.append({'code': 'KIT_CHANGED', 'why': f'{FILE} is missing or was changed; it must stay as the platform wrote it'})
     for path, text in sorted(repository.items()):
-        if path == FILE or not isinstance(text, str) or _TEST_FILE.search(path):
+        if path == FILE or not isinstance(text, str) or _TEST_FILE.search(path) and path not in trees:
             continue
-        screen = screen or (path.endswith(('.py', '.html', '.js')) and '/auth/activity' in text)
+        screen = screen or path.endswith(_SCREENS) and bool(re.search(r"/auth/activity|/auth/[\"'`].*\bactivity\b|\bactivity\b.*/auth/[\"'`]", text, re.S))
         if path not in trees:
             continue
-        names = _imports(text)
-        used = used or 'business_kit' in names
-        around = sorted(names & _DATABASES)
-        inside = f'imports {around[0]}' if around else _around_the_store(trees[path], *names_of)
+        around = _databases(trees[path])
+        inside = f'uses {around}' if around else _around_the_store(trees[path], *names_of)
         if inside:
             found.append({'code': 'KIT_BYPASSED', 'why': f'{path} {inside}: every record goes through '
                           'kit.store(self.headers), which limits it to the organisation of the signed-in user. For totals it has '
                           'store.count(table, where) and store.sum(table, field, where)'})
+    used = any('business_kit' in {m.split('/')[-1] for m in _modules(tree, path)} for path, tree in trees.items())
+    called = {n.func.attr for tree in trees.values() for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+              and _last(n.func.value) in names_of[0]}
     if not used:
         found.append({'code': 'KIT_NOT_USED', 'why': f'no server file imports business_kit: sign-in, permissions and records '
                       'come from it'})
+    elif missing := {'handle', 'store'} - called:
+        found.append({'code': 'KIT_NOT_USED', 'why': 'business_kit is imported, and nothing calls ' + ' or '.join(
+            {'handle': 'kit.handle(self), which answers /auth/', 'store': 'kit.store(self.headers), which keeps the records'}[m] for m in sorted(missing))})
     now = _declared(repository) if used else None
     if used and now is None:
         found.append({'code': 'KIT_TABLES_UNREADABLE', 'why': 'write exactly one call of Kit by that name, with `tables`, `roles` and `fill` as plain '

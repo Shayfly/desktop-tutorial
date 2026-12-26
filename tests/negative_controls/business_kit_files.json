@@ -215,8 +215,8 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "- e.stat().st_mtime > 3600)",
-     "new": "- e.stat().st_mtime > 3600 and False)"
+     "old": "- e.stat().st_mtime > 3600]",
+     "new": "- e.stat().st_mtime > 3600 and False]"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -507,8 +507,8 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
-     "old": "        path = os.path.join(self.files, file_id)\n",
-     "new": "        path = os.path.join(self.files, name)\n"
+     "old": "        path = os.path.join(self._files, file_id)\n",
+     "new": "        path = os.path.join(self._files, name)\n"
     }
    ],
    "targets": [
