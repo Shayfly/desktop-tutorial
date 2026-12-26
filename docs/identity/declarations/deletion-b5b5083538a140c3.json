@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/prompt.py",
+ "deleted_sha256": "ac9d7453b62833f109b983470ebf7895a5e1aa017b4ac2c27ca2168073881201",
+ "reason": "The lines that teach Studio.actor written again to teach the new hits, combos and rivals beside what they taught before. One record for #975 and #976 together.",
+ "pr": "#976",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

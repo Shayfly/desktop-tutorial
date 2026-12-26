@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/guard.py",
+ "deleted_sha256": "3bdbcf4d75244429fb16b60cc8fd62834e4aa40ba485380cae364362eb3516fb",
+ "reason": "The list of the kit's names a game may call written again with 'foes' in it.",
+ "pr": "#976",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

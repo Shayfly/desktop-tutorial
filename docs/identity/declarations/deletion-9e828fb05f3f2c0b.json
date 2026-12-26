@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/physics.js",
+ "deleted_sha256": "384b57683ee571e828aaa87a634712686408cf254d2ab3ee331e3e5ac7589ccc",
+ "reason": "Lines of Studio.actor written again with the hits added and so that a rival of Studio.foes can move him: the same checks, and nothing the actor did is removed. One record for #975 and #976 together.",
+ "pr": "#976",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
