@@ -35,6 +35,7 @@ from .. import game_roster as R
 from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .flag import clips_enabled
+from . import kept_answer
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, KEEP, SYSTEM
 
@@ -181,6 +182,8 @@ def _known(state: FreeState):
 
 def _fitted(data, state: FreeState):
     """The answer with its faults of form repaired (game_studio_art.fit_answer), before anything reads it."""
+    if isinstance(data, dict):          # half a character in a title or a picture's words breaks the build after its pictures were paid for; in the code the checker names it
+        data = {k: v if k == 'code' else _encodable(v) for k, v in data.items()}
     return GA.fit_answer(data, art=state.art_plan is not None, heroes=_known_heroes(state), known=_known(state) or set(), photo_hero=bool(state.art and state.art.hero))
 
 
@@ -257,6 +260,11 @@ def _take_sprites(state: FreeState, data) -> None:
     state.dropped = state.dropped + [d for d in cut if d['role'] not in {x['role'] for x in state.dropped}]       # a cut role stays cut in every later round
 
 
+def _encodable(value):
+    """The same JSON value with '?' for half a character (a lone surrogate): what the model reads back and what a refused game is stored as must be text that can be sent."""
+    return json.loads(json.dumps(value, ensure_ascii=False).encode('utf-8', 'replace').decode('utf-8'))
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
@@ -275,6 +283,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         note = shorten_note(data.get('code'), limit) if isinstance(data, dict) and isinstance(data.get('code'), str) else ''
         fix = dict(user, refused_answer=data if isinstance(data, dict) else str(data)[:4000], problems=first.problems[:40],
                    instruction='Return the corrected JSON with exactly the required shape; fix every listed problem.' + note)
+        fix = _encodable(fix)
         data = _fitted(gateway.complete_json(system=_system(state), user=json.dumps(fix, ensure_ascii=False), max_tokens=tokens), state)
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
@@ -284,6 +293,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         except InvalidFreeGame as second:
             _refused_fight(state, data)
             message = f'the model returned game code the checker refused twice: {second} (first: {first})'
+            data = _encodable(data)
             lenient = _lenient(data, state)
             if state.rejected_rounds <= 0:
                 raise ValueError(message) from second
@@ -754,14 +764,22 @@ class FreeGenerator:
     def __init__(self, gateway, state: FreeState):
         self.gateway, self.state = gateway, state
 
+    def continue_with(self, written: dict) -> bool:
+        return kept_answer.continue_with(self, written)
+
+    def build_failed(self, exc: Exception) -> None:
+        kept_answer.count_error(self, exc)
+
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
         _ensure_art(self.state)
         _progress_of(self.gateway)()          # the pictures are drawn: something moved (the progress window of the owner's build is 900 s)
         _stop_on_art_failure(self.state)
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
+        kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
+        kept_answer.count_failures(self, spec)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))
@@ -1144,6 +1162,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     engine.game_state = state
     engine.handles_uploaded_photos = art_plan is not None        # (only with generated art wired) the worker must not wrap this build in the website's "every photo is a visible <img>" acceptance (uploaded_assets)
     executor.core = engine
+    kept_answer.install(engine)
     if executor.review_gateway is not None:
         from .flag import playtest_returns_enabled, playtest_returns_mode
         if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for
