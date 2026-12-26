@@ -64,13 +64,22 @@ THRESHOLD = 0.98                # SSIM on luma that the converted image must kee
 # The largest the page shows each place at, long side in px, a phone counted at 2x (the docstring, point 3).
 PLACE_SIDE = {'hero': 1600, 'story': 1280, 'products': 1024, 'gallery': 1024, 'icon': 512}
 MAX_SIDE = PLACE_SIDE['hero']
+# A generated website picture (the owner, 2026-12-24: at least 780p): its short side is never taken below this, nor
+# below the source's own short side when that is smaller. Over its byte budget it loses quality before size. Opt-in
+# (rendition(min_short=...)): never for an icon or logo; uploads and games do not ask for it.
+MIN_SHORT_SIDE = 780
+# A wide source this large (a 2K picture: 2752x1536) is delivered AT the floor (about 1398x780), not at its place's long
+# side, so that the page stays light. No 1K source reaches it (the widest is 1584).
+LARGE_WIDE_LONG, LARGE_WIDE_RATIO = 2400, 1.7
 QUALITY_FLOOR = 60              # the lowest quality a search may choose (SSIM is blind below it: the docstring, point 4)
 MAX_SEARCH_ENCODES = 7          # per format: a binary search over [QUALITY_FLOOR, 100] needs 6
 LOSSLESS_COLOURS = 16_384       # at most this many colours: a lossless WebP is a candidate too
 # Over the byte budget: tried in order until one fits (scale of the place side, WebP or JPEG quality); bounded.
+SOFTER = (0.97, 0.96, 0.95)    # the similarity targets below THRESHOLD, for a caller that asks (min_similarity)
 STEPS = ((1.0, 80), (1.0, 70), (0.8, 75), (0.8, 65), (0.64, 70), (0.5, 65), (0.4, 60))
 MAX_PIXELS = 60_000_000         # a decompression bomb is refused, not decoded
-SSIM_MAX_SIDE = MAX_SIDE        # the similarity is measured at the carried size, never above this side
+MAX_FLOOR_SIDE = 4096            # the floor never takes a long side past this (WebP ends at 16,383; memory)
+SSIM_MAX_SIDE = MAX_FLOOR_SIDE  # the similarity is measured at the carried size, never above this side
 OUTPUT_MIMES = ('image/webp', 'image/jpeg')
 _FORMAT_MIME = {'JPEG': 'image/jpeg', 'MPO': 'image/jpeg', 'PNG': 'image/png', 'WEBP': 'image/webp',
                 'GIF': 'image/gif'}
@@ -311,14 +320,63 @@ def _search(img, fmt: str, tried: _Tried):
     return best, top
 
 
+def _floor_side(size, min_short: int) -> int:
+    """The smallest long side at which the short side is still min(min_short, the short side now); 0: no floor."""
+    long, short = max(size), min(size)
+    return min(MAX_FLOOR_SIDE, math.ceil(long * min(short, min_short) / short)) if min_short else 0
+
+
+def _softer(img, fmt: str, tried: _Tried, target: float):
+    """The lowest quality at or above `target`, a similarity under THRESHOLD: (the candidate or None, the most similar)."""
+    lo, hi, best, top, n = QUALITY_FLOOR, 100, None, None, 0
+    while lo <= hi and n < MAX_SEARCH_ENCODES:
+        q = (lo + hi) // 2
+        c = tried.candidate(img, fmt, q)
+        n += 1
+        if top is None or c['score'] > top['score']:
+            top = c
+        if c['score'] >= target:
+            best, hi = c, q - 1
+        else:
+            lo = q + 1
+    return best, top
+
+
+def _held(sized, floor: int, fmt: str, tried: _Tried, max_bytes: int, min_similarity: float):
+    """A picture with a floor, over its byte budget (the owner, 2026-12-24; quality first): neither floor is crossed for
+    weight. At THRESHOLD the size may come down to `floor`; only where `min_similarity` is lower (site art, whose bound
+    refuses) does the quality then give way at the floor, in small steps. (the image, the candidate, [side, quality]):
+    the first that fits, else the lightest that holds both, carried heavier and said."""
+    long = max(sized.size)
+    kept = top = None
+    rungs = [(side, THRESHOLD) for side in sorted({long, (long + floor) // 2, floor}, reverse=True)]
+    rungs += [(floor, t) for t in SOFTER if min_similarity <= t < THRESHOLD]
+    for side, target in rungs:
+        smaller = sized.copy()
+        smaller.thumbnail(_scaled(sized.size, side), _pil().Resampling.LANCZOS)
+        best, most = _search(smaller, fmt, tried) if target == THRESHOLD else _softer(smaller, fmt, tried, target)
+        if best is not None:
+            found = (smaller, best, [max(smaller.size), best['quality']])
+            if best['bytes'] <= max_bytes:
+                return found
+            if kept is None or best['bytes'] < kept[1]['bytes']:
+                kept = found
+        elif top is None or most['score'] > top[1]['score']:
+            top = (smaller, most, [max(smaller.size), most['quality']])
+    return kept or top
+
+
 def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = BUDGET_BYTES,
-              keep_mime: str | None = None, search: bool = True, label: str = 'image') -> dict:
+              keep_mime: str | None = None, search: bool = True, label: str = 'image', min_short: int = 0,
+              min_similarity: float = THRESHOLD) -> dict:
     """The page's copy of one image. {'data', 'mime', 'width', 'height', 'sha256', 'changed' (always True: nothing is
     carried as uploaded), 'original_sha256', 'original_bytes', 'original_mime', 'original_size', 'place', 'side',
     'format', 'quality', 'similarity', 'threshold', 'threshold_met', 'max_bytes', 'over_budget', 'step' (None, or
     [side, quality] of STEPS when the budget needed one), 'removed', 'icc', 'candidates', 'encodes', 'ms', 'bytes'}.
     `keep_mime` keeps the output type (the page fit: the same file). `search` False goes straight to STEPS (the page
-    fit, which already knows the threshold result is over its share). Raises RenditionError, never for weight."""
+    fit, which already knows the threshold result is over its share). Raises RenditionError, never for weight. `min_short` > 0: the
+    short side stays at least that (or the source's own, never enlarged) and the similarity at least `min_similarity`,
+    past the place's long side and the budget (_held)."""
     if place not in PLACE_SIDE:
         raise ValueError(f'unknown place {place!r}: one of {sorted(PLACE_SIDE)}')
     if keep_mime is not None and keep_mime not in OUTPUT_MIMES:
@@ -330,7 +388,9 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     started = time.perf_counter()
     img = _open(data, mime)
     original_size, facts = list(img.size), _facts(img)
-    side = PLACE_SIDE[place]
+    side = max(PLACE_SIDE[place], _floor_side(img.size, min_short))
+    if min_short and max(img.size) >= LARGE_WIDE_LONG and max(img.size) >= LARGE_WIDE_RATIO * min(img.size):
+        side = _floor_side(img.size, min_short)
     sized, icc_note = _source(img, side)
     tried = _Tried()
     lossy = 'jpeg' if keep_mime == 'image/jpeg' else 'webp'
@@ -352,19 +412,25 @@ def rendition(data: bytes, mime: str, *, place: str = 'hero', max_bytes: int = B
     if chosen is None or chosen['bytes'] > max_bytes:
         fmt = 'jpeg' if (chosen['format'] if chosen else lossy) == 'jpeg' else 'webp'
         last = None
+        long, floor, rungs = max(sized.size), _floor_side(sized.size, min_short), []
         for scale, q in STEPS:
+            rungs.append((max(1, round(long * scale)), q))
+        for long_side, q in () if floor else rungs:
             smaller = sized.copy()
-            smaller.thumbnail(_scaled(sized.size, max(1, round(max(sized.size) * scale))),
+            smaller.thumbnail(_scaled(sized.size, long_side),
                               _pil().Resampling.LANCZOS)
             last = (smaller, tried.candidate(smaller, fmt, q), [max(smaller.size), q])
             if last[1]['bytes'] <= max_bytes:
                 break
+        if floor:
+            last = _held(sized, floor, fmt, tried, max_bytes, min_similarity)
         carried, chosen, step = last
     body = chosen['data']
     r = {'data': body, 'mime': _mime(chosen['format']), 'width': carried.width, 'height': carried.height,
          'sha256': hashlib.sha256(body).hexdigest(), 'bytes': len(body), 'changed': True,
          'original_sha256': hashlib.sha256(data).hexdigest(), 'original_bytes': len(data), 'original_mime': mime,
-         'original_size': original_size, 'place': place, 'side': side, 'format': chosen['format'],
+         'original_size': original_size, 'place': place, 'side': side,
+         'min_short': min_short, 'format': chosen['format'],
          'quality': chosen['quality'], 'similarity': chosen['similarity'], 'threshold': THRESHOLD,
          'threshold_met': chosen['score'] >= THRESHOLD, 'max_bytes': max_bytes, 'over_budget': len(body) > max_bytes,
          'step': step, 'removed': facts, 'icc': icc_note, 'candidates': tried.rows, 'encodes': tried.encodes,
@@ -424,6 +490,11 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
     if bad:
         raise ValueError(f'unknown place(s) {bad}: one of {sorted(PLACE_SIDE)}')
     before = {img.marker: len(img.data) for img in images}
+    total = sum(before.values())
+    if total > budget and all(str(getattr(i, 'requirement_id', '')).startswith('site-art-') and not i.source for i in images):
+        return {'budget': budget, 'bytes_before': total, 'bytes_after': total, 'fits': False, 'images': [],
+                'note': 'not refitted: site pictures are made at their final size',
+                'above_share': sum(1 for n in before.values() if n > budget // len(images))}     # an equal share each
     done = []
 
     def made_for(img):
@@ -438,7 +509,10 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
         made_for(img)
         data, mime = img.source
         r = rendition(data, mime, place=place, max_bytes=max_bytes, keep_mime=img.mime, search=search,
-                      label=f'{img.marker} ({why})')
+                      label=f'{img.marker} ({why})',
+                      min_short=img.rendition.get('min_short', 0))
+        if r['min_short'] and (r['bytes'] >= len(img.data) or r['similarity'] < r['threshold']):
+            return                  # nothing lighter holds both floors: the picture stays as it is
         img.refit(r)
         done.append({'marker': img.marker, 'why': why, 'place': place, 'bytes_before': before[img.marker],
                      'bytes': r['bytes'], 'sha256': r['sha256'], 'size': [r['width'], r['height']],
@@ -449,13 +523,17 @@ def fit_page(images, *, budget: int, places: dict | None = None) -> dict:
         if place is not None and PLACE_SIDE[place] < PLACE_SIDE[made_for(img)]:
             redo(img, place, BUDGET_BYTES, f'made for {made_for(img)}, shown as {place}', True)
     total = sum(len(img.data) for img in images)
+    held = 0                        # pictures with a floor that stayed over their share
     if total > budget:
         for img in images:
             share = max(1, budget * len(img.data) // total)
             redo(img, made_for(img), share, f'page over {budget:,} bytes: its share is {share:,}', False)
+            held += bool((getattr(img, 'rendition', None) or {}).get('min_short')) and len(img.data) > share
     after = sum(len(img.data) for img in images)
     out = {'budget': budget, 'bytes_before': sum(before.values()), 'bytes_after': after, 'fits': after <= budget,
            'images': done}
+    if held and after > budget:     # the page is heavier, and pictures could not go to their share without crossing a floor
+        out.update(over_bytes=after - budget, held_at_floor=held)
     _LOG.log(logging.INFO if out['fits'] else logging.WARNING, 'IMAGE_PAGE_FIT budget=%s bytes_before=%s '
              'bytes_after=%s fits=%s remade=%s', budget, out['bytes_before'], after, out['fits'], len(done))
     return out

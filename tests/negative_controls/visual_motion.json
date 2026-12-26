@@ -24,8 +24,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433\",\n   \"bytes\": 1211,",
-     "new": "\"sha256\": \"e2507b7f13c726818b3b14444c3aaa0c0720c1f2e75358232cffbafbc0cb34e6\",\n   \"bytes\": 1146,"
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"f000fcf93c81cbce3df935aea6184b0d3694dbc21f7e55e1a45bf4ec5bc9b3c4\",\n   \"bytes\": 2716,"
     }
    ],
    "targets": [
@@ -50,8 +50,8 @@
     },
     {
      "file": "omni_prod/section_library/vendor/manifest.json",
-     "old": "\"sha256\": \"c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433\",\n   \"bytes\": 1211,",
-     "new": "\"sha256\": \"dce30b8b103dcfd82bb48e2c2e3a15507c017b49bf5d62e11ae25b8f7553da2b\",\n   \"bytes\": 1214,"
+     "old": "\"sha256\": \"eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab\",\n   \"bytes\": 2781,",
+     "new": "\"sha256\": \"0d5fc06f6501d78c8459523a6149bfe7ff1446ebbf370bb17bacaf93490874e1\",\n   \"bytes\": 2784,"
     }
    ],
    "targets": [

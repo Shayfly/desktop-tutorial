@@ -282,6 +282,36 @@ jobs:
         env:
           NC_ENV: browser
           NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "1/2"          # the other half: the job game-kit-controls
+        run: python scripts/run_negative_controls.py game_kit
+
+  # 2026-12-25: the other half of game-kit's controls. The one step took 426 to 532 s of its 10 minutes in three green main runs (51671912630,
+  # 51745506256, 51761795429), so it could fail with no change at all. Every control still runs, once: the runner shares them by measured
+  # seconds (NC_SHARD, NC_COSTS), and tests/test_browser_cost_table.py proves that the two halves hold all of them.
+  game-kit-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the game controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (browser)
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "2/2"
         run: python scripts/run_negative_controls.py game_kit
 
   # Game plan G4a (2026-12-04): the `rider` kind is played in real Chromium -- game_probe on a computer, a phone and a 1024x600
@@ -784,6 +814,83 @@ jobs:
           NC_ENV: browser
           NC_JOBS: "2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py click_flow
+
+  # 2026-12-25: the controls of a visitor's first menu click (vendor/motion.js: the refresh after the scroll, the start after load, the
+  # fallback without scrollend; tests/negative_controls/motion_first_click.json). The tests themselves run in visual-motion; its controls step
+  # already holds its own nine controls within that job's cap (tests/test_visual_motion_in_ci.py), so these three have a job of their own.
+  motion-first-click-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the first-click controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (browser)
+        timeout-minutes: 9
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py motion_first_click
+
+  # 2026-12-25 (the restaurant audit, the owner's account): a menu drawer off the screen or on the wrong side of a right-to-left page
+  # (tests/test_click_flow_drawer.py, the click-through probe at 390 and 320 px), and the owner's restaurant page -- the folded menu, the header
+  # logo, print, no script, the click-through gate on the folded menu (tests/test_site_restaurant.py). About 10 minutes on 4 cores locally,
+  # most of it the probe's walks; a job of its own so click-flow keeps its time. A skip fails here too.
+  restaurant-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the restaurant browser tests cannot run" python -m playwright install --with-deps chromium
+      - name: Drawer and restaurant browser tests
+        timeout-minutes: 18
+        run: python -m pytest -q -rs --durations=8 --junitxml=restaurant.xml tests/test_click_flow_drawer.py tests/test_site_restaurant.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('restaurant.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=restaurant-browser::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 15
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+        run: |
+          a=0; b=0                       # bash -e: `cmd || a=$?` keeps the second spec running when the first fails
+          NC_SCOPE=declared python scripts/run_negative_controls.py flow_drawer || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_restaurant || b=$?
+          exit $(( a | b ))
 
   # The owner, 2026-11-27 (answer 11, 2D games): a game is BUILT by the real worker (the game agents on the autonomous engine,
   # the real gateway over loopback, real PostgreSQL) and PLAYED in a real Chromium at a computer's and a phone's width. It needs
@@ -1335,7 +1442,7 @@ jobs:
           bash scripts/ci_install_chromium.sh 100 "the motion tests cannot run" python -m playwright install --with-deps chromium
       - name: Motion tests
         timeout-minutes: 6
-        run: python -m pytest -q -rs --durations=8 --junitxml=motion.xml tests/test_visual_motion.py
+        run: python -m pytest -q -rs --durations=8 --junitxml=motion.xml tests/test_visual_motion.py tests/test_motion_first_click.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -1348,7 +1455,12 @@ jobs:
           need = {'test_after_scrolling_to_the_end_no_content_stays_hidden', 'test_the_hero_photo_moves_with_the_scroll',
                   'test_with_reduced_motion_nothing_animates_and_nothing_is_hidden',
                   'test_a_tween_of_half_a_second_that_ignores_reduced_motion_is_caught',
-                  'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher'}
+                  'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher',
+                  # 2026-12-25: a visitor's first menu click, an address with a hash, the back button (tests/test_motion_first_click.py)
+                  'test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section',
+                  'test_without_scrollend_the_quiet_time_keeps_the_first_click',
+                  'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top',
+                  'test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page'}
           missing = sorted(need - {c.get('name') for c in cases})     # a renamed or deleted browser test fails here too
           print(f'::notice title=visual-motion::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped, {len(missing)} browser test(s) not run')
           for s in skipped:
@@ -1365,4 +1477,33 @@ jobs:
         env:
           NC_ENV: browser
           NC_JOBS: "1"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "1/2"          # the other half: the job visual-motion-controls
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion
+
+  # 2026-12-25: the other half of visual-motion's controls (one at a time, about 100 s each). The one step took 590 to 606 s of its 12 minutes
+  # in the same three runs. tests/test_browser_cost_table.py proves that the two halves hold all of them.
+  visual-motion-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 6
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 100 "the motion controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (browser)
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+          NC_COSTS: scripts/nc_browser_costs_2vcpu.json
+          NC_SHARD: "2/2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion

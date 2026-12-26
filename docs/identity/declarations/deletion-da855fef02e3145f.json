@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_range_in_ci.py",
+ "deleted_sha256": "105ca5788a5449f5888e4a71445b79082702e6b36ed6f83f978895d3b0f039cf",
+ "reason": "the check that every browser control runs the live file now names the page test for the three controls that need only it, and the whole file for the other two",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

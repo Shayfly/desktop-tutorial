@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_rotate_zoom.json",
+ "deleted_sha256": "e537a7bc6be7793691b7596d2ffcb3923d9560e06240a2f091645acf37a8a71f",
+ "reason": "Landscape only (owner 2026-12-24). NRZ10-13 and NRZ18-25 removed: they mutated the removed turn notice and fit button. NRZ1, NRZ2, NRZ26 follow rewritten lines; new controls cover the new behaviour. NRZ33 and NRZ37 follow the helper that now lays the band.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

@@ -639,10 +639,11 @@ def test_the_flag_off_first_model_call_has_no_art_in_its_system_prompt_or_its_in
     assert set(json.loads(call['user'])) == {'customer_request'}
 
 
-def test_with_art_the_system_prompt_is_the_same_and_the_instructions_travel_in_the_input():
+def test_with_art_the_system_prompt_is_the_one_for_pictures_and_the_instructions_travel_in_the_input():
     off = first_call()
     on = first_call(GA.ArtPlan(provider(Transport()), lambda x: x, PHOTO, CONSENT), photos=((PHOTO[0], PHOTO[1], 'a boy'),))
-    assert on['system'] == off['system'] and on['max_tokens'] == off['max_tokens']
+    from omni_prod.game_free import prompt as PR
+    assert off['system'] == PR.SYSTEM and on['system'] == PR.SYSTEM_PICTURES != PR.SYSTEM and on['max_tokens'] == off['max_tokens']
     sent = json.loads(on['user'])
     assert 'Studio.art.sprite' in sent['generated_art']['use'] and 'Studio.art.backdrop' in sent['generated_art']['use']
 

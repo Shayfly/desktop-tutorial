@@ -287,6 +287,9 @@ def _fit_page(core, uploaded, generated) -> dict:
     out['warning'] = None if out['fits'] else (
         f'{PAGE_WEIGHT_WARNING}: {len(images)} images weigh {out["bytes_after"]:,} bytes together after the page fit; '
         f'the page budget is {out["budget"]:,}. Carried by the owner\'s order (2026-11-26: no image cap).')
+    if out['warning'] and out.get('held_at_floor'):
+        out['warning'] += (f' The page is {out["over_bytes"] / 1000:,.0f} KB over; {out["held_at_floor"]} picture(s) stayed above '
+                           'their share rather than go under 780 px or similarity 0.98.')
     if out['warning']:
         _LOG.warning('%s', out['warning'])
     return out

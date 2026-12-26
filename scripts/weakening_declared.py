@@ -14,9 +14,10 @@ How each file is read (family(); SCOPE is the git pathspec of all of them):
   workflow  .github/workflows/*: the PYTHON and SHELL kinds on the raw line; a comment-only line is not read.
   js        tests/**/*.js, *.cjs, *.mjs: the JS kinds.
   runs      the files that decide what runs: any conftest.py (every added line holding code), the pytest section of
-            any pytest.ini, tox.ini, setup.cfg or pyproject.toml, scripts/test_fast.sh and tests/needs_env.txt (every
-            added line that is not blank or a comment): each such line is a weakening of its own kind.
-  text      any other file under tests/: every kind, on the raw line.
+            any pytest.ini, tox.ini, setup.cfg or pyproject.toml, scripts/test_fast.sh, tests/needs_env.txt and
+            tests/browser_not_yet_run.txt (every added line that is not blank or a comment): each such line is a
+            weakening of its own kind.
+  text      any other file under tests/: every kind but `; :` (three bytes that turn up in an mp4 or a png), on the raw line.
   not read  tests/negative_controls/*.json: mutation text the runner applies to a throw-away copy; nothing there runs
             in the tree (a .py file in that directory IS read). Measured over the last 80 first-parent merges of main.
 
@@ -59,7 +60,8 @@ import declarations as DECL  # noqa: E402  (that file plus docs/identity/declara
 SCOPE = ('tests', '.github/workflows', 'scripts/test_fast.sh', ':(glob)**/conftest.py', ':(glob)**/pytest.ini',
          ':(glob)**/tox.ini', ':(glob)**/setup.cfg', ':(glob)**/pyproject.toml')
 PYTEST_CONFIGS = ('pytest.ini', 'tox.ini', 'setup.cfg', 'pyproject.toml')
-RUNS = {'scripts/test_fast.sh': 'a line of the fast suite', 'tests/needs_env.txt': 'a needs_env entry'}
+RUNS = {'scripts/test_fast.sh': 'a line of the fast suite', 'tests/needs_env.txt': 'a needs_env entry',
+        'tests/browser_not_yet_run.txt': 'a browser_not_yet_run entry'}
 CONFTEST, PYTEST_SETTING, ALIAS = 'a line of conftest.py', 'a pytest setting', 'skip alias'
 NOT_READ = re.compile(r'^tests/negative_controls/[^/]+\.json$')
 # Lines a reader may take for a test or a check that still runs and still decides. Each name is what ::error shows.
@@ -74,6 +76,7 @@ PYTHON = (
     ('expectedFailure', re.compile(r'\bexpectedFailure\b')),
     ('SkipTest', re.compile(r'\bSkipTest\s*\(|\braise\s+(?:\w+\.)*SkipTest\b')),   # raise unittest.SkipTest(, SkipTest(
     ('importorskip(', re.compile(r'\bimportorskip\s*\(')),
+    ('__test__ = False', re.compile(r'\b__test__\s*(?::[^=]*)?=\s*(?:False|None|0)\b')),   # never collected
     ('bare skip', re.compile(r'(?<![\w.])(?<!def )skip\s*\(|@\s*skip\b')),        # from unittest/pytest import skip
 )
 SHELL = (
@@ -85,6 +88,13 @@ SHELL = (
     ('|| echo', re.compile(r'\|\|\s*echo\b')),
     ('|| exit 0', re.compile(r'\|\|\s*exit\s+0\b')),
     ('if: false', re.compile(r'(?<![\w-])[\'"]?if[\'"]?\s*:\s*[\'"]?(?:false|\$\{\{\s*false\s*\}\})[\'"]?\s*(?:[,}#]|$)')),
+    # 2026-12-25: a test that leaves the run without a skip in its own file, and a check that no longer starts
+    ('--ignore', re.compile(r'(?<![\w-])--ignore(?:-glob)?(?=[=\s\'",]|$)')),
+    ('--deselect', re.compile(r'(?<![\w-])--deselect(?=[=\s\'",]|$)')),
+    ('-k/-m not', re.compile(r'(?<![\w-])-[km]\s*=?\s*[\'"](?:[^\'"]*\b(?:and|or)\b)?[\s(]*not[\s(]')),
+    ('; true', re.compile(r';\s*(?:(?:/usr)?/bin/)?true\b')),
+    ('; :', re.compile(r';\s*:(?=\s|;|\)|$)')),
+    ('paths-ignore', re.compile(r'\b(?:paths|branches)-ignore[\'"]?\s*:')),
 )
 JS = (
     ('.skip(', re.compile(r'\.skip\s*\(')),                                # test.skip( it.skip( describe.skip(
@@ -92,7 +102,7 @@ JS = (
     ('xdescribe(', re.compile(r'\bxdescribe\s*\(')),
 )
 WEAKENINGS = PYTHON + SHELL + JS
-_ALIAS_SOURCES = tuple(rx for name, rx in PYTHON if name not in ('importorskip(', 'SkipTest'))  # these return no skip
+_ALIAS_SOURCES = tuple(rx for name, rx in PYTHON if name not in ('importorskip(', 'SkipTest', '__test__ = False'))  # these return no skip
 _ASSIGN = re.compile(r'^\s*([A-Za-z_]\w*)\s*=(?!=)(.*)$')
 _IMPORT_AS = re.compile(r'\b(?:skip|skipIf|skipUnless|expectedFailure|xfail)\s+as\s+([A-Za-z_]\w*)')
 _SECTION = re.compile(r'^\s*\[\[?\s*([^\[\]]+?)\s*\]\]?\s*(?:[#;].*)?$')
@@ -315,7 +325,7 @@ def flagged(fam: str, rev: str, path: str, numbered: list[tuple[int, str]], cwd:
         elif fam == 'js':
             names = [name for name, rx in JS if rx.search(text)]
         else:
-            names = [name for name, rx in WEAKENINGS if rx.search(text)]
+            names = [name for name, rx in WEAKENINGS if name != '; :' and rx.search(text)]
         out.append((number, text, names))
     return out
 

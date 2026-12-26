@@ -147,7 +147,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5'])
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5', 'WC1', 'WC2', 'WC3', 'WC4', 'WC5', 'WC6', 'WC7'])
 
     def test_the_fighting_game_has_a_job_of_its_own(self):
         job = WORKFLOW['jobs']['game-roster']

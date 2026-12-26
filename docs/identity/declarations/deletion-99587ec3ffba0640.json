@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/job_repository.py",
+ "deleted_sha256": "5182c7678d0d81d2a825ced70809bf22fcc3aec990276fbdd91a6ae2285677b3",
+ "reason": "queue_ahead compared build_jobs statuses in uppercase while they are stored lowercase, so it was always null for builds; an abandoned build now gets no position and an abandoned job is not counted",
+ "pr": "idle-costs-nothing",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

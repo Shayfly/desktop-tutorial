@@ -627,7 +627,13 @@ def _site_kind(route) -> str | None:
 def _pack(route) -> dict:
     """The motion pack's keyword for a render: {'motion_pack': True} on the owner's flagged build, {} for every other build (the render call is then
     exactly the one main makes)."""
-    return {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+    out = {'motion_pack': True} if getattr(route, 'motion_pack', False) is True else {}
+    if getattr(route, 'menu_accordion', False) is True:      # the owner's restaurant menu as an accordion (OMNI_SITE_ART=owner; 2026-12-25)
+        out['menu_accordion'] = True
+        from ..site_art import menu_folds
+        if not menu_folds(getattr(route, 'palette_category', None)):      # not a food business: the small lines go, the price list stays open
+            out['menu_fold'] = False
+    return out
 
 
 def _render_site(doc, sheet, route, design_css=None):
@@ -763,7 +769,8 @@ class ContentSiteGenerator:
         fixed = list(route.order) if route.order else None
 
         def check(candidate):
-            return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked)
+            return DB.validate(candidate, sheet=sheet, offered=offered, script=route.script, fixed_order=fixed, locked=locked,
+                               language=restored is not None or director.language)
         crew = report['crew'] = {'schema': DB.SCHEMA, 'locked_colours': locked, 'rounds': director.rounds}
         if restored is not None:
             # a build resumed from its spec checkpoint: the brief the spec carries is the one, never a second call (a second
@@ -787,7 +794,8 @@ class ContentSiteGenerator:
     def _ask_director(director, route, sheet, offered, locked, check, crew) -> dict:
         from . import art_director as AD
         try:
-            return director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check)
+            return director.direct(AD.build_payload(route, sheet, offered, locked=locked, script=route.script), check=check,
+                                   approved=route.prompt)
         except Exception as exc:                  # a refused brief, or the gateway's own error: the calls made are recorded
             crew.update(calls=director.calls, **({'problems': exc.problems} if isinstance(exc, AD.DesignBriefInvalid)
                                                  else {'error': type(exc).__name__}))
@@ -814,6 +822,8 @@ class ContentSiteGenerator:
         self.core.site_brief = brief
         crew.update(calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief), contract=contract['fingerprint'],
                     order_applied=order_applied, gate_relocked=relocked, replaced=before)
+        if director.language_source is not None:
+            crew['language_source'] = director.language_source
         _LOG.info('SITE_CREW brief=%s contract=%s order=%s relocked=%s', crew['fingerprint'], contract['fingerprint'],
                   order_applied, relocked)
         return brief
@@ -899,7 +909,8 @@ class ContentSiteGenerator:
             if item_art is not None:
                 # the owner's account only (site_art.ItemArt): a picture for each step and service, from its real title, once the copy stands;
                 # it never raises, and an item without a picture is rendered without one
-                item_art(doc, sheet)
+                from ..site_art import FOOD_CATEGORIES
+                item_art(doc, sheet, dishes_first=getattr(route, 'palette_category', None) in FOOD_CATEGORIES)    # dishes first: a food business only
             site = self._render_site(doc, sheet, route)
             if self.developer is not None:
                 # the website crew: the developer reads the page the platform rendered and writes its design layer (once per

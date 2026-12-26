@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_ground.json",
+ "deleted_sha256": "aaf2f6177735a2d1bfb1e344c4092ceac089ed22896d40582f1710aa7430fcd8",
+ "reason": "GR24 follows the rewritten clause of the ground rule.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

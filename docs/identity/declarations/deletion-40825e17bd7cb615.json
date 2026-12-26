@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_pair_range_live.py",
+ "deleted_sha256": "af65dfe2dea9b1b4a188fbe13c5909695cd9255801dea6bd949435e6e4e2df47",
+ "reason": "the waits for a busy outside server go from 17 s to 97 s inside a shared budget of 110 s, and one request may take 20 s instead of 30; the old lines and the end of their explanation are rewritten",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

@@ -54,7 +54,10 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # to docs/identity/allowed-identity-changes.json): the prompts of the generator, the repairer, the art director and the page developer state what their gates check,
 # plan_floor keeps a date corrected to a placeholder, quality_gate names the file of a secret blocker, and a refused sandbox
 # file is a repairable failure (ten files of the gates' closure).
-BASELINE_DIGEST = '8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76'
+# 2026-12-26 (games-bundle-preview-reads-the-whole-page, declared in docs/identity/allowed-identity-changes.json, prepared for
+# the owner's signature): the preview check shipped to the sandbox (omni_prod/preview_smoke.py) reads a page, a script and a
+# stylesheet whole, and checks every picture a page names. Was 8dbd7594.
+BASELINE_DIGEST = 'cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1'
 
 
 def _digest(flag: str) -> str:
@@ -527,8 +530,9 @@ class SourceIdentity(unittest.TestCase):
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
                                                       'omni_prod/discovery.py',      # the approved prompt's Output type line, one line
+                                                      'omni_prod/planning/architect.py',   # 2026-12-24: OMNI_PLAN_DRIVEN, one import line
                                                       'omni_prod/app_design.py'})    # 2026-12-12: OMNI_WEBAPP_QUALITY, read once, in install()
-        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py'):
+        for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py', 'omni_prod/planning/architect.py'):
             self.assertEqual(self.BASE['stripped'][one_line], {'blocks': 1, 'lines': 1, 'names': 0}, one_line)
         # 2026-12-23: the worker reads a second flag of feature_flags, OMNI_PLAN_DRIVEN (plan_driven), one more import line
         self.assertEqual(self.BASE['stripped']['omni_prod/worker_tasks.py'], {'blocks': 2, 'lines': 2, 'names': 0})

@@ -66,6 +66,11 @@ def customer_text(prompt: str) -> str:
     return '\n'.join(x for x in lines if x)
 
 
+def approved_lines(prompt: str, label: str) -> list[str]:
+    """The lines of the approved brief that start with `label`; [] for a raw request."""
+    return [ln.strip() for ln in (prompt or '').partition(BRIEF_MARKER)[2].splitlines() if ln.strip().startswith(label)]
+
+
 from .numbers import norm_number  # noqa: E402  (re-exported: validate and the tests read it from here)
 
 
@@ -118,6 +123,7 @@ class FactSheet:
     channels: list = field(default_factory=list)              # [{id, url, label?}] the customer's own addresses, valid
     channels_rejected: list = field(default_factory=list)     # addresses written and refused ({text, code}), reported
     channels_unresolved: list = field(default_factory=list)   # channels named with no address (ids), reported, never drawn
+    name_as_typed: str | None = None    # 2026-12-25: the declared name with the customer's quotes (fact_canon.declared_name): the layout's seed only
     logo_kit: bool = False          # 2026-11-30: the approved brief carries a generated logo kit (logo_picker): the page shows it
 
     def allowed_numbers(self) -> set[str]:
@@ -443,6 +449,7 @@ def fact_sheet(prompt: str, *, asset_plan=None, images=()) -> FactSheet:
     return FactSheet(
         prompt_sha256=hashlib.sha256((prompt or '').encode('utf-8')).hexdigest(), canon_hash=canon.hash,
         name=names[0] if len(names) == 1 else None, phone=main.span if main else None,
+        name_as_typed=next((F.declared_name(f.source_ref) for f in canon.facts if f.key == 'name'), None) if len(names) == 1 else None,
         whatsapp=whatsapp, whatsapp_basis=basis, email=emails[0] if len(emails) == 1 else None,
         address=addresses[0] if len(addresses) == 1 else None, hours=hours, reviews=_reviews(canon),
         prices=prices, withheld_prices=withheld, numbers=_numbers(customer), customer=customer, outline=sections,

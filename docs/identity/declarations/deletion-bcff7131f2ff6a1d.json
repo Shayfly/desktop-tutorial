@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_motion_browser.py",
+ "deleted_sha256": "aae976655fe697be9c42205f404e7380a1e4abde20b2e952f79c64f8259e3897",
+ "reason": "The helper that plays an actor's game takes the game as an argument, so the foes use the same one; every test stays.",
+ "pr": "#976",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

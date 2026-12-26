@@ -243,6 +243,7 @@
    "envs": [
     "browser"
    ]
-  }
- ]
+  },
+  {"id": "GF13", "what": "g.safe.top does not count the row of the bars", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())", "new": "Math.ceil(hudBand())"}], "targets": ["tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band"], "expect_failed": ["test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band"], "envs": ["browser"]}
+]
 }

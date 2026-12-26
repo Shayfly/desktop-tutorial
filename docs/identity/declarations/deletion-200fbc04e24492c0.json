@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/visual_motion.json",
+ "deleted_sha256": "c2ee209db919fc752f4ea5b744076a315caaadd4c7d1a81735cbdde808000458",
+ "reason": "PR #1002 (motion.js first menu click): NC1 and NC2 pair a motion.js mutation with the manifest digest of the mutated file: the digests follow the edited motion.js; the mutations are unchanged (6/6 in Chromium, 28/28 without).",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

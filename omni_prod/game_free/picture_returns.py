@@ -49,7 +49,7 @@ KINDS = RETURN_KINDS + ('looks_like_code', 'ui_covers_game')                    
 
 # Not longer than what playtest_review counts in the worst case of one call: SYSTEM + CORRECTION of this module cost at most CALL_ESTIMATE_USD, so the cap still holds MAX_SLOTS calls (tests).
 SYSTEM = (
-    'You look at three small pictures of one game that a program built, taken on a phone: "open" (just started), "sideways" (the phone turned) and "after_taps" (after twelve '
+    'You look at three small pictures of one game that a program built, taken on a phone: "open" (just started, phone upright: turned a quarter on purpose, never a fault), "sideways" (the phone turned) and "after_taps" (after twelve '
     'taps). The customer\'s request is in the user message. A developer will FIX what you put in "findings", so a false finding damages a good game. Check ONLY these kinds:\n'
     'wrong_facing: a character clearly faces or moves away from where it should.\n'
     'impossible_place: an object is where it cannot be (a goal outside the pitch).\n'
