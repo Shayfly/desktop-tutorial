@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "ce030579785603d75165428bc786f473223ca4a63fc3b48da0f58385d0322d83",
+ "reason": "Owner, said in chat 2026-12-24 (not in inbox/): website pictures of at least 780p. In site_art: checked() lowers the 780 floor in steps and logs it when over its byte or side bound, gives way in similarity to 0.95 at 780 first, and both callers write such a picture on its report row.",
+ "pr": "#959",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed"
+}
