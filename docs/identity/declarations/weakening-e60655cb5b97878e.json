@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_frames_browser.py",
+ "line_sha256": "d6e78b129ae54feab0eff709c436f8fc79bb0f65b950fca2c76c272140e33e51",
+ "count": 2,
+ "reason": "A new browser test file: it needs Chromium and runs in the job game-frames of browser-python.yml. No test that existed is skipped.",
+ "pr": "claude/e09-game-frames",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

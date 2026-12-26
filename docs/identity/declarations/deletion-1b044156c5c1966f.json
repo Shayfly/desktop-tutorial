@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "ae4b5e9c2eaba22e167817abc7072302090d7e38a7da4bd6f7195950e60a4b16",
+ "reason": "Lines of the score written again so that the kit can put them in a frame Google drew. Without frames the score is drawn with the same numbers as before.",
+ "pr": "claude/e09-game-frames",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}

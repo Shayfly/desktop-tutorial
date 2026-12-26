@@ -1,0 +1,248 @@
+{
+ "pr": "game-frames",
+ "sha256": [
+  "tests/test_game_free_frames_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "GF1",
+   "what": "the frame of a bar is not drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c.restore(); drawFrame(c, 'bar', x, q.y, q.w, q.h, q.rim); }",
+     "new": "c.restore(); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_two_bars_and_the_score_stand_in_the_drawn_frame_and_the_fill_follows_the_value"
+   ],
+   "expect_failed": [
+    "test_two_bars_and_the_score_stand_in_the_drawn_frame_and_the_fill_follows_the_value"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF2",
+   "what": "the frame of the score is not drawn",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (UI) drawFrame(c, 'panel',",
+     "new": "if (0) drawFrame(c, 'panel',"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_two_bars_and_the_score_stand_in_the_drawn_frame_and_the_fill_follows_the_value"
+   ],
+   "expect_failed": [
+    "test_two_bars_and_the_score_stand_in_the_drawn_frame_and_the_fill_follows_the_value"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF3",
+   "what": "the second bar empties toward the wrong side",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "c.fillRect(i ? x + q.w * (1 - v) : x,",
+     "new": "c.fillRect(x,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_two_bars_and_the_score_stand_in_the_drawn_frame_and_the_fill_follows_the_value"
+   ],
+   "expect_failed": [
+    "test_two_bars_and_the_score_stand_in_the_drawn_frame_and_the_fill_follows_the_value"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF4",
+   "what": "g.safe.top does not count the bars",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())",
+     "new": "Math.ceil(hudBand())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_the_bars_are_inside_the_screen_apart_under_the_score_and_the_buttons_and_the_band_is_reserved"
+   ],
+   "expect_failed": [
+    "test_the_bars_are_inside_the_screen_apart_under_the_score_and_the_buttons_and_the_band_is_reserved"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF5",
+   "what": "the pale part of a blow stays",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "clamp(1 - (t - b.at - 0.25) / 0.4, 0, 1)",
+     "new": "1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_a_blow_leaves_a_pale_part_that_goes_and_a_low_bar_is_red"
+   ],
+   "expect_failed": [
+    "test_a_blow_leaves_a_pale_part_that_goes_and_a_low_bar_is_red"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF6",
+   "what": "a new play starts with the bars of the last one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "maxPx: 0 }; hudBars = Object.create(null); barOrder = [];",
+     "new": "textRects"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_a_new_play_starts_without_the_bars_of_the_last_one_and_null_takes_one_away"
+   ],
+   "expect_failed": [
+    "test_a_new_play_starts_without_the_bars_of_the_last_one_and_null_takes_one_away"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF7",
+   "what": "a third bar is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (barOrder.length >= 2) fail(",
+     "new": "if (barOrder.length >= 9) fail("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_a_wrong_call_is_an_error_that_says_what_is_wrong"
+   ],
+   "expect_failed": [
+    "test_a_wrong_call_is_an_error_that_says_what_is_wrong"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF8",
+   "what": "a bar without its picture is drawn by code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "        if (framed) {\n",
+     "new": "        if (1) {\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_a_frame_that_did_not_load_leaves_words"
+   ],
+   "expect_failed": [
+    "test_a_frame_that_did_not_load_leaves_words"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF9",
+   "what": "a game without frames says nothing of the bars",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      if (!UI) barOrder.forEach(function (k) { out.push(",
+     "new": "      if (0) barOrder.forEach(function (k) { out.push("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_a_game_that_carries_no_frame_says_the_value_in_words_and_has_no_bar"
+   ],
+   "expect_failed": [
+    "test_a_game_that_carries_no_frame_says_the_value_in_words_and_has_no_bar"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF10",
+   "what": "a game without frames gets the wider HUD",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "pad = size * (UI ? 0.95 : 0.7)",
+     "new": "pad = size * 0.95"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_a_game_without_bars_and_without_frames_has_the_hud_main_draws"
+   ],
+   "expect_failed": [
+    "test_a_game_without_bars_and_without_frames_has_the_hud_main_draws"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF11",
+   "what": "the probe does not see a frame that did not load",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if frame and frame['loaded'] < frame['declared']:",
+     "new": "if 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_the_probe_reports_a_frame_that_did_not_load"
+   ],
+   "expect_failed": [
+    "test_the_probe_reports_a_frame_that_did_not_load"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GF12",
+   "what": "a long name runs out of its bar",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "size: Math.min(q.h * 0.72, (q.w - q.h) / long),",
+     "new": "size: q.h * 0.72,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_a_long_name_stays_inside_its_bar"
+   ],
+   "expect_failed": [
+    "test_a_long_name_stays_inside_its_bar"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

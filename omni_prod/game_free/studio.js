@@ -821,7 +821,7 @@
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
-      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
+      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -868,12 +868,47 @@
       text = String(text); if (text.length > 40) fail('g.hud.line(key, text): text is at most 40 characters');
       if (!(key in hudLines)) { if (hudOrder.length >= 4) fail('g.hud.line: at most 4 lines at once; remove one first (g.hud.line(key, ""))'); hudOrder.push(key); }
       hudLines[key] = text; } };
+    // g.hud.bar(key, {label, value 0..1, color}): the health or energy bar of a player, in a frame Google drew (ART.ui, game_parts.py). At most two: the first at the top left, the second at the top right, both
+    // under the score. The kit draws only what changes: the fill, what a blow has just taken (it stays pale for a moment, then goes) and the name. A game that carries no frame shows "Dan 80%" as words in the
+    // HUD: never a bar drawn by code.
+    var UI = ART.ui || null, uiImgs = {}, hudBars = Object.create(null), barOrder = [];
+    if (UI) Object.keys(UI).forEach(function (n) { var im = new Image(); im.src = UI[n].path; uiImgs[n] = im; });
+    function barAt(b, t) { return b.value + (b.from - b.value) * clamp(1 - (t - b.at - 0.25) / 0.4, 0, 1); }          // the pale part at time t
+    g.hud.bar = function (key, o) {
+      if (!(typeof key === 'string' && /^[A-Za-z0-9_.-]{1,24}$/.test(key))) fail('g.hud.bar(key, options): key is 1-24 letters, digits, _ . -');
+      if (o === null) { if (key in hudBars) { delete hudBars[key]; barOrder.splice(barOrder.indexOf(key), 1); } return; }
+      if (!o || typeof o !== 'object') fail('g.hud.bar(key, {label, value, color}): the options are an object, or null to take the bar away');
+      Object.keys(o).forEach(function (k) { if (['label', 'value', 'color'].indexOf(k) < 0) fail('g.hud.bar(key, options): ' + k + ' is not one of label, value, color'); });
+      if (typeof o.label !== 'string' || !o.label.trim() || o.label.length > 16) fail('g.hud.bar(key, options): label is a name of 1 to 16 characters');
+      if (typeof o.value !== 'number' || !isFinite(o.value)) fail('g.hud.bar(key, options): value is a number 0..1');
+      if (o.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(o.color)) fail('g.hud.bar(key, options): color is #rrggbb');
+      var was = hudBars[key], v = clamp(o.value, 0, 1);
+      if (!was) { if (barOrder.length >= 2) fail('g.hud.bar: at most 2 bars at once; take one away first (g.hud.bar(key, null))'); barOrder.push(key); }
+      hudBars[key] = { label: o.label.trim(), color: o.color || theme.accent, value: v, from: was ? (v < was.value ? barAt(was, g.time) : v === was.value ? was.from : v) : v, at: was && v === was.value ? was.at : g.time }; };
+    // A frame stretched to any size: its corners keep their shape, its sides are stretched (nine pieces without the middle, which is its hole). (x, y, w, h) is the hole, `edge` how thick the rim is. Made once for
+    // each size, on whole pixels, so that no line shows between the pieces.
+    var frameMade = {};
+    function rimOf(d) { return [d.window[0], d.window[1], d.w - d.window[0] - d.window[2], d.h - d.window[1] - d.window[3]]; }          // left, top, right, bottom, in the picture's pixels
+    function frameScale(d, w, h, edge) { return Math.min(edge / Math.max.apply(null, rimOf(d)), w / 2 / Math.max(1, d.r), h / 2 / Math.max(1, d.r)); }
+    function drawFrame(c, name, x, y, w, h, edge) {
+      var d = UI[name], im = uiImgs[name]; if (!ready(im)) return false;
+      var rim = rimOf(d), l = rim[0], t = rim[1], r = rim[2], b = rim[3], k = frameScale(d, w, h, edge), s = view.s * view.dpr;
+      function px(v) { return Math.max(1, Math.round(v * k * s)); }
+      var L = px(l + d.r), R = px(r + d.r), T = px(t + d.r), B = px(b + d.r), W = Math.max(L + R + 1, Math.round((w + (l + r) * k) * s)), H = Math.max(T + B + 1, Math.round((h + (t + b) * k) * s)), key = [W, H, L, T].join('x');
+      var made = frameMade[name + key];
+      if (!made) {
+        made = document.createElement('canvas'); made.width = W; made.height = H; var m = made.getContext('2d'); m.imageSmoothingQuality = 'high';
+        var sx = [0, l + d.r, d.w - r - d.r], sw = [l + d.r, d.w - l - r - 2 * d.r, r + d.r], sy = [0, t + d.r, d.h - b - d.r], sh = [t + d.r, d.h - t - b - 2 * d.r, b + d.r], dx = [0, L, W - R], dw = [L, W - L - R, R], dy = [0, T, H - B], dh = [T, H - T - B, B];
+        for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) if ((i !== 1 || j !== 1)) m.drawImage(im, sx[i], sy[j], Math.max(1, sw[i]), Math.max(1, sh[j]), dx[i], dy[j], dw[i], dh[j]);
+        if (Object.keys(frameMade).length > 24) frameMade = {}; frameMade[name + key] = made; }
+      c.drawImage(made, x - l * k, y - t * k, w + (l + r) * k, h + (t + b) * k); return true; }
     var hudBox = null, hudCache = { key: null, lay: null }, CHIPS_PX = 136;      // the sound and pause buttons, from the screen's edge: max(10 px, inset) + 48 + 10 + 48, and a 20 px gap
     function hudParts() { var out = [L.score + ' ' + g.score];
       if (def.lives !== undefined) out.push('♥'.repeat(Math.max(0, g.lives)));
       if (def.timeLimit) out.push(L.time + ' ' + Math.max(0, Math.ceil(def.timeLimit - g.time)));
       if (g.best) out.push(L.best + ' ' + g.best);
       hudOrder.forEach(function (k) { out.push('\u2068' + hudLines[k] + '\u2069'); });
+      if (!UI) barOrder.forEach(function (k) { out.push('\u2068' + hudBars[k].label + ' ' + Math.ceil(hudBars[k].value * 100) + '%\u2069'); });
       return out; }
     function hudExtras() { var r = [];
       if (goal) r.push(goal);
@@ -881,7 +916,7 @@
       return r; }
     // The HUD's lines in the width the sound and pause buttons leave (a long line wraps, it never runs under them), then a row of labelled bars (g.goal, and g.meter without touch).
     function hudLayout() {
-      var size = Math.max(22, 17 / view.s), pad = size * 0.7, parts = hudParts(), extras = hudExtras(), bar = size * 4.5, sep = '   ·   ';
+      var size = Math.max(22, 17 / view.s), pad = size * (UI ? 0.95 : 0.7), parts = hudParts(), extras = hudExtras(), bar = size * 4.5, sep = '   ·   ';
       var key = [view.s, g.W, topInset, parts.join('|'), extras.map(function (r) { return r.label; }).join('|')].join('#');
       if (hudCache.key === key) return hudCache.lay;
       var avail = Math.max(size * 6, g.W - CHIPS_PX / view.s - pad * 2), lines = [], cur = '', xrows = [], row = [], rw = 0;
@@ -915,8 +950,24 @@
     var topInset = 0;
     function readTopInset() { topInset = parseFloat(getComputedStyle(topProbe).paddingTop) || 0; }
     readTopInset();
-    function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
-      return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
+    function hudRim(hl) { return UI ? hl.size * 0.22 : 0; }          // the rim of the frame of the score
+    function hudBand() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
+      return Math.max(hl.bottom + hudRim(hl) + hl.size * 0.3, chips / (view.s || 1)); }
+    // the two bars: under the score and the buttons, on the two sides of the screen. Their place is kept from the first frame, also while the picture of the frame is loading.
+    function barRow() { var size = hudLayout().size, rim = size * 0.3, y = hudBand() + rim, w = Math.min(g.W * 0.4, g.W / 2 - size * 1.2), h = size * 1.05;
+      return { y: y, w: w, h: h, rim: rim, x: [size * 0.35 + rim, g.W - size * 0.35 - rim - w], bottom: y + h + rim + size * 0.25 }; }
+    function hudTop() { return Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand()); }
+    var barsDrawn = [];
+    function drawBars(c) {
+      barsDrawn = []; if (!UI || !barOrder.length) return; var q = barRow();
+      barOrder.forEach(function (key, i) { var b = hudBars[key], x = q.x[i], pale = Math.max(b.value, barAt(b, g.time)), low = b.value <= 0.25;
+        function part(v, color) { if (v <= 0) return; c.fillStyle = color; c.fillRect(i ? x + q.w * (1 - v) : x, q.y, q.w * v, q.h); }
+        var framed = ready(uiImgs.bar);
+        if (framed) {
+          c.save(); gfx.rrect(c, x, q.y, q.w, q.h, UI.bar.r * frameScale(UI.bar, q.w, q.h, q.rim)); c.clip(); part(1, 'rgba(6,10,22,0.8)'); part(pale, '#ffe9b0'); part(b.value, low ? '#ff3b3b' : b.color); c.restore(); drawFrame(c, 'bar', x, q.y, q.w, q.h, q.rim); }
+        var said = framed ? b.label : b.label + ' ' + Math.ceil(b.value * 100) + '%'; c.save(); c.font = '700 100px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; var long = c.measureText(said).width / 100; c.restore();          // a long name is written smaller, never outside its bar
+        gfx.text(c, said, i ? x + q.w - q.h * 0.5 : x + q.h * 0.5, q.y + q.h / 2, { size: Math.min(q.h * 0.72, (q.w - q.h) / long), align: i ? 'right' : 'left', color: '#ffffff', stroke: true });
+        barsDrawn.push({ key: key, label: b.label, value: b.value, pale: pale, framed: framed, x: vox + x * view.s, y: voy + q.y * view.s, w: q.w * view.s, h: q.h * view.s }); }); }
     // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
     var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
@@ -927,9 +978,13 @@
     function drawHUD(c) {
       var hl = hudLayout(), size = hl.size, pad8 = hl.pad, x0 = rtl ? g.W - pad8 : pad8, dir = rtl ? -1 : 1, bar = hl.bar;
       var bw = hl.width + pad8 * 1.4, bx = rtl ? x0 + pad8 * 0.7 - bw : x0 - pad8 * 0.7, by = size * 0.3, bh = hl.bottom - by;
+      if (UI && ready(uiImgs.panel)) {          // under the words, in the shape of the hole of the frame Google drew
+        c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, UI.panel.r * frameScale(UI.panel, bw, bh, hudRim(hl))); c.fill(); c.restore();
+      } else {
       c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();
-      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore();
+      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore(); }
       hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
+      if (UI) drawFrame(c, 'panel', bx, by, bw, bh, hudRim(hl)); drawBars(c);
       hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });
       hl.xrows.forEach(function (xr, j) {
         var y = size * (1.2 + 1.4 * (hl.lines.length + j)), x = x0;
@@ -984,7 +1039,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).
       run: function (n, sc, every) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
