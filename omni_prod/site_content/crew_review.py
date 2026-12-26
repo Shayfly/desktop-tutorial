@@ -53,6 +53,7 @@ from decimal import Decimal
 
 from . import page_reviewer as PR
 from .agents import _complete, attempt_cost
+from ..design_system import language_words
 from ..stage_routing import begin_repair_round
 
 _LOG = logging.getLogger(__name__)
@@ -399,6 +400,7 @@ class ShotReviewer:
 
 def payload_for(brief: dict, records: list[dict], points: list[str]) -> dict:
     return {'design_brief': {k: brief[k] for k in BRIEF_POINTS if k in brief},
+            **language_words(brief),
             'screen_goals': {s['key']: s['goal'] for s in brief.get('sections') or () if isinstance(s, dict)},
             'pictures': [{k: r[k] for k in ('picture', 'viewport', 'size', 'page', 'whole_page', 'first_screen', 'cut',
                                             'not_shown_after') if k in r} for r in records],

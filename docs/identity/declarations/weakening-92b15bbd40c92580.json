@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_chat_progress_pg.py",
+ "line_sha256": "93aef037012da0650080f88b5fe105950574af1e66d7a733f05ec1df89a7b8c0",
+ "count": 1,
+ "reason": "a new PostgreSQL test file with the guard the repository's other PostgreSQL test files carry: skipped only without M4D2_DATABASE_URL or when investor_app was already imported in the process. intake-budget-pg.yml runs it with a real database; no existing test is skipped",
+ "pr": "claude/e06-chat-stream",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

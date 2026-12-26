@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skill_effect.py",
+ "deleted_sha256": "127244b4a24dd97a7cd2f9a773407db8c8c8b33cb2309970f112f845308465fe",
+ "reason": "the full list is read by its new name; the assertions are unchanged",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

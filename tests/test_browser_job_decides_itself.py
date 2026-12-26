@@ -21,7 +21,7 @@ RUN, NOTHING = "steps.scope.outputs.heavy == 'true'", "steps.scope.outputs.heavy
 
 BROWSER_TESTS = '''customer_flow_browser question_card_edit_browser preview_frame_browser project_scope_browser approval_one_truth_browser
 platform_a11y_browser workspace_review_fixes_browser platform_for_everyone_browser shell_133_browser spec_card_browser direction_sketch_browser
-logo_photos_browser ui_languages_browser phone_chat_browser voice_input_browser image_failure_words_browser workspace_guards_browser
+logo_photos_browser ui_languages_browser phone_chat_browser voice_input_browser chat_progress_browser image_failure_words_browser workspace_guards_browser
 site_motion_browser welcome_on_signin_browser feasibility_words_browser capability_dismissal_browser shot_fix_browser
 workspace_sidebar_local profile_name_local'''
 

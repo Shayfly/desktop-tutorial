@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_crew_facts_browser.py",
+ "line_sha256": "970cdad6be8bb5fe3c70d13aa0ce78edd2de54bf66d560a310e159baab99e78e",
+ "count": 1,
+ "reason": "a new browser test class skips where Playwright is not installed, as the class above it does; the site-crew-facts job of browser-python.yml runs it and fails on any skip",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}
