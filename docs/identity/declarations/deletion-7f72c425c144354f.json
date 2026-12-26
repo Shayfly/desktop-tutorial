@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/preview_reads_whole.json",
+ "deleted_sha256": "3bf2bd8abb4de6e66a954d7960c01f58c71cc5da19f3ee7cb66c06cf91f2ec9b",
+ "reason": "The mutation of control PW10 names the new text of the line it changes. The control and the test it must fail are the same.",
+ "pr": "claude/e09-preview-all-files",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
