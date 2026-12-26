@@ -120,14 +120,14 @@ jobs:
           retention-days: 30
   # 2026-11-28: the pytest run alone took 19 min 42 s in `test` (job 141058263936) and `test` had 15-17.6 min on main,
   # so five PRs (#558 #565 #567 #568 #570) were cancelled at the 20:00 policy maximum with every step green. The suite
-  # runs as five parallel shards (`pytest --ci-shard=I/N`, scripts/ci_shard_plugin.py, scripts/ci_shard.py: every test file in
-  # exactly one shard; four until 2026-12-25, when shard 2 of run 51761781518 took 19 min 45 s of its 20); `test` below keeps its name (it is a required check) and runs the gates on the merged report.
+  # runs as four parallel shards (`pytest --ci-shard=I/N`, scripts/ci_shard_plugin.py, scripts/ci_shard.py: every test file in exactly
+  # one shard); `test` below keeps its name (it is a required check) and runs the gates on the merged report.
   tests-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
-      matrix: {shard: [1, 2, 3, 4, 5]}
+      matrix: {shard: [1, 2, 3, 4]}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -141,7 +141,7 @@ jobs:
             requirements-production.txt
             requirements-test.txt
       - run: python -m pip install -r requirements-production.txt -r requirements-test.txt
-      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml
+      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml
         env:
           OMNI_EVIDENCE_NOTICES: ${{ github.workspace }}/evidence-notices.txt
       - name: Evidence notices (readable as check-run annotations, no log access needed)
@@ -176,7 +176,7 @@ jobs:
     # 2026-11-28 (review of #576): the shard-result assertion is the LAST step (`if: always()`), so a failed shard no
     # longer skips the merge, the upload of `pytest-report` and the regression guardian: the report with the failing
     # tests is published. The job stays red on any shard result but `success`. The merge still fails loudly when a
-    # shard produced no report (--expect 5). tests/test_pytest_shards.py pins that no step-level `if` can skip the
+    # shard produced no report (--expect 4). tests/test_pytest_shards.py pins that no step-level `if` can skip the
     # assertion, the merge or the shard's pytest step.
     needs: tests-shard
     if: always()
@@ -204,7 +204,7 @@ jobs:
           pattern: pytest-report-shard-*
           path: shard-reports
       - name: Merge the shard reports (every shard must have produced one)
-        run: python scripts/merge_junit.py pytest-report.xml --expect 5 shard-reports/pytest-report-shard-1/pytest-report.xml shard-reports/pytest-report-shard-2/pytest-report.xml shard-reports/pytest-report-shard-3/pytest-report.xml shard-reports/pytest-report-shard-4/pytest-report.xml shard-reports/pytest-report-shard-5/pytest-report.xml
+        run: python scripts/merge_junit.py pytest-report.xml --expect 4 shard-reports/pytest-report-shard-1/pytest-report.xml shard-reports/pytest-report-shard-2/pytest-report.xml shard-reports/pytest-report-shard-3/pytest-report.xml shard-reports/pytest-report-shard-4/pytest-report.xml
       - name: Keep the test report for the published summary
         if: always()
         uses: actions/upload-artifact@v6
@@ -362,11 +362,11 @@ jobs:
                    f"- tests-shard jobs: **{os.environ['SHARDS_RESULT'].upper()}**"]
           partial = os.environ['SHARDS_RESULT'] != 'success'   # a failed or interrupted shard still writes a report of the tests that ran
           if not os.path.exists(path):
-              missing = [n for n in (1, 2, 3, 4, 5) if not os.path.exists(f'shard-reports/pytest-report-shard-{n}/pytest-report.xml')]
+              missing = [n for n in (1, 2, 3, 4) if not os.path.exists(f'shard-reports/pytest-report-shard-{n}/pytest-report.xml')]
               lines += ['', 'No merged pytest report was published (test job: ' + os.environ['TEST_RESULT'] + '; its log says why).']
-              lines += ['Shard reports found: ' + (', '.join(str(n) for n in (1, 2, 3, 4, 5) if n not in missing) or 'none') + '.']
+              lines += ['Shard reports found: ' + (', '.join(str(n) for n in (1, 2, 3, 4) if n not in missing) or 'none') + '.']
               if missing:
-                  lines += ['Shard(s) ' + ', '.join(map(str, missing)) + ' of 5 have no report artifact (the shard stopped before it uploaded one, or this job could not download it).']
+                  lines += ['Shard(s) ' + ', '.join(map(str, missing)) + ' of 4 have no report artifact (the shard stopped before it uploaded one, or this job could not download it).']
           else:
               per = collections.defaultdict(lambda: collections.Counter()); failed = []
               for c in ET.parse(path).getroot().iter('testcase'):

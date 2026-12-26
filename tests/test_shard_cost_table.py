@@ -14,7 +14,6 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import ci_shard, ci_shard_costs_refresh  # noqa: E402
-from scripts.ci_test_coverage import SHARDS  # noqa: E402
 
 TABLE = ROOT / 'scripts' / 'ci_shard_costs.json'
 SOME = ['tests/test_site_auth_v2.py', 'tests/test_free_conversation_writer.py', 'tests/test_led_conversation.py',
@@ -49,10 +48,10 @@ class Balance(unittest.TestCase):
         costs = ci_shard.load_costs(TABLE)
         sizes = {f: (ROOT / f).stat().st_size for f in real_files()}
         w = seconds(sizes, costs)
-        shard_of = ci_shard.assign(sizes, len(SHARDS), costs)       # the shards the workflow runs (scripts/ci_test_coverage.py)
+        shard_of = ci_shard.assign(sizes, 4, costs)
         self.assertEqual(set(shard_of), set(sizes))
-        load = [sum(w[f] for f, k in shard_of.items() if k == s) for s in SHARDS]
-        self.assertLess(max(load), 1.15 * sum(load) / len(SHARDS), load)
+        load = [sum(w[f] for f, k in shard_of.items() if k == s) for s in (1, 2, 3, 4)]
+        self.assertLess(max(load), 1.15 * sum(load) / 4, load)
 
     def test_by_size_the_same_files_are_far_less_balanced_which_is_what_the_table_fixes(self):
         sizes, costs = ({f: v[i] for f, v in MEASURED.items()} for i in (0, 1))
