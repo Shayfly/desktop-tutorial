@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_spec_costs.json",
+ "deleted_sha256": "22aedfa4b0b020a17e624f6c64e58bada5c7f1c67f7a84d933dfb4c19767f4cc",
+ "reason": "one outdated entry leaves the cost table: validate_shards.json was timed (117 s, 6 controls) when its controls ran the full discovery; its 17 controls now take 26 s locally, and an unlisted spec is estimated until the next refresh",
+ "pr": "928",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
