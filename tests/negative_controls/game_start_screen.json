@@ -74,6 +74,23 @@
    "expect_failed": [
     "test_the_sandbox_script_uses_this_pattern"
    ]
+  },
+  {
+   "id": "NC5",
+   "what": "the tests go back to one fixed port: two controls at once (NC_JOBS=2) load each other's page (#929)",
+   "mutations": [
+    {
+     "file": "tests/test_game_runtime.py",
+     "old": "PORT = free_port()",
+     "new": "PORT = 18474"
+    }
+   ],
+   "targets": [
+    "tests/test_game_runtime_rules.py"
+   ],
+   "expect_failed": [
+    "test_two_processes_at_once_do_not_share_a_port"
+   ]
   }
  ]
 }

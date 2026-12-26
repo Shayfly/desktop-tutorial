@@ -4,8 +4,8 @@ from __future__ import annotations
 # -- a limit that is not money. It lives a day. What one live preview holds, from the code (preview_runtime
 # .SECURITY_FLAGS) and the worker-host compose (infra/worker-host/docker-compose.yml): one container of python:3.11-slim
 # serving the generated app, capped at 0.5 CPU, 512 MiB of memory (its 64 MiB /tmp tmpfs counts inside that cap) and 64
-# processes, plus a small work directory on disk; the janitor stops it within 30 minutes of expiry
-# (OMNI_MAINTENANCE_INTERVAL_SECONDS=1800). ESTIMATE of what the one host carries (infra/worker-host/README_HE.md: Oracle
+# processes, plus a small work directory on disk; the janitor stops it within 2 hours of expiry
+# (OMNI_IDLE_SWEEP_SECONDS; 30 minutes while there is work). ESTIMATE of what the one host carries (infra/worker-host/README_HE.md: Oracle
 # A1.Flex, 2 OCPU, 12 GB; not measured on the live host): with ~4 GB kept for the build worker, its sandbox and
 # browser containers, the intake workers, router, janitor and Caddy, 8 GB is left. At every container's 512 MiB CAP,
 # 16 previews fit at once; a content site's server idles at tens of MiB (estimate, not measured), so ~200 fit. CPU is a

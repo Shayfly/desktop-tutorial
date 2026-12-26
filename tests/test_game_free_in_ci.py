@@ -103,7 +103,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
 
     def test_the_job_of_the_old_name_is_red_unless_every_part_succeeded(self):
         job = WORKFLOW['jobs']['game-free']
-        self.assertEqual(job['if'], 'always()')                                 # it runs when a part failed, so it can say so
+        self.assertEqual(job['if'], '${{ !cancelled() }}')                                 # it runs when a part failed, so it can say so
         self.assertEqual(sorted(job['needs']), sorted(PARTS))
         run = ' '.join(s.get('run', '') for s in job['steps'])
         self.assertIn('join(needs.*.result', str(job['steps']))
@@ -147,7 +147,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5'])
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5', 'WC1', 'WC2', 'WC3', 'WC4', 'WC5', 'WC6', 'WC7'])
 
     def test_the_fighting_game_has_a_job_of_its_own(self):
         job = WORKFLOW['jobs']['game-roster']

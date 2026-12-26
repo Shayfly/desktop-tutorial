@@ -171,9 +171,41 @@
     var canvas = document.getElementById('game'), c2 = canvas.getContext('2d'), ui = document.getElementById('ui');
     // How much of the world the game draws with code while generated art is on (the probe warns, never refuses; the canvas is wrapped only when the page carries generated art, so a game without it is unchanged): a fillRect covering at least WORLD_RECT_SHARE of the canvas, counted only inside the game's own draw().
     var codeDrawing = false, WORLD_RECT_SHARE = 0.08, worldCode = { bigRects: 0, largest: 0 }, rawFillRect = c2.fillRect;
+    // What counts is what is still SEEN of those fills when draw() ends (2026-12-25): the screen is a grid of MASK_W x MASK_H points, each knows whether a picture or a fill lies on top. A picture drawn over a fill takes its points,
+    // and only one that was really drawn and has no see-through part; a see-through fill (a night tint, a vignette, the glow of a lamp) leaves a point what it was. The parts still seen of all of them are added up.
+    // Not seen here: a floor drawn as a path (c.fill), and a picture cut by c.clip().
+    var MASK_W = 32, MASK_H = 18, TINT = 0.7, mask = null, fills = [], solid = typeof WeakMap === 'function' ? new WeakMap() : null, thin = solid && new WeakMap();
+    function maskPoints(x, y, w, h, by) {          // by: a fill's number, -1 a picture, 0 a see-through fill of the last number (only where nothing lies yet). Only the points under the drawing are looked at; the answer is how many
+      var m = c2.getTransform(), det = m.a * m.d - m.b * m.c, sx = MASK_W / canvas.width, sy = MASK_H / canvas.height, n = 0; if (!det || !isFinite(det + x + y + w + h)) return 0;
+      var xa = m.a * x + m.c * y + m.e, ya = m.b * x + m.d * y + m.f, xw = m.a * w, yw = m.b * w, xh = m.c * h, yh = m.d * h;
+      var left = Math.max(0, Math.ceil((xa + Math.min(0, xw) + Math.min(0, xh)) * sx - 0.5)), right = Math.min(MASK_W - 1, Math.floor((xa + Math.max(0, xw) + Math.max(0, xh)) * sx - 0.5));
+      var top = Math.max(0, Math.ceil((ya + Math.min(0, yw) + Math.min(0, yh)) * sy - 0.5)), low = Math.min(MASK_H - 1, Math.floor((ya + Math.max(0, yw) + Math.max(0, yh)) * sy - 0.5)), slant = m.b || m.c;
+      for (var r = top; r <= low; r++) for (var q = left; q <= right; q++) {
+        if (slant) { var px = (q + 0.5) / sx - m.e, py = (r + 0.5) / sy - m.f, u = (px * m.d - py * m.c) / det, v = (py * m.a - px * m.b) / det; if (u < Math.min(x, x + w) || u > Math.max(x, x + w) || v < Math.min(y, y + h) || v > Math.max(y, y + h)) continue; }
+        n += 1; var at = r * MASK_W + q; if (by) mask[at] = by; else if (!mask[at]) mask[at] = fills.length; }
+      return n; }
+    function alpha(style) { var a = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style); return a ? +a[1] : 1; }          // the context gives every colour back as #rrggbb or rgba(r, g, b, a)
+    function tint() { var st = c2.fillStyle; return c2.globalCompositeOperation !== 'source-over' || (typeof st === 'string' ? c2.globalAlpha * alpha(st) < TINT : c2.globalAlpha < TINT || !!thin && thin.get(st) === true); }
+    function wholePicture(im) {          // no see-through part: looked at once, 16 x 16 points of it
+      if (!solid || typeof HTMLImageElement !== 'function' || !(im instanceof HTMLImageElement) || !im.complete || !im.naturalWidth) return false;
+      if (!solid.has(im)) { var ok = true, cv = document.createElement('canvas'), x; cv.width = cv.height = 16; try { x = cv.getContext('2d'); x.drawImage(im, 0, 0, 16, 16); var d = x.getImageData(0, 0, 16, 16).data; for (var i = 3; i < d.length; i += 4) if (d[i] < 250) ok = false; } catch (e) { ok = false; } solid.set(im, ok); }
+      return solid.get(im); }
+    function maskStart() { if (window.__art && stageImgs.every(function (im) { return im.complete; })) {          // not while a picture is on its way; one that failed is complete too, and what the game fills then is seen
+      mask = []; fills = []; } }
+    function maskEnd() { if (!mask) return; var left = fills.map(function () { return 0; }), all = 0, most = 0, parts = 0; if (fills.length) mask.forEach(function (n) { if (n > 0) left[n - 1] += 1; }); mask = null;
+      fills.forEach(function (f, i) { var share = f.n ? f.share * left[i] / f.n : 0; if (share) parts += 1; all += share; most = Math.max(most, share); });
+      if (all < WORLD_RECT_SHARE) return; worldCode.bigRects += parts; if (most > worldCode.largest) worldCode.largest = most; }
+    function maskPicture(a) {          // called after the picture was drawn
+      if (!mask || c2.globalAlpha < 0.95 || c2.globalCompositeOperation !== 'source-over' || !wholePicture(a[0])) return; var n = a.length, r = n >= 9 ? [a[5], a[6], a[7], a[8]] : n >= 5 ? [a[1], a[2], a[3], a[4]] : [a[1], a[2], a[0].width, a[0].height]; maskPoints(r[0], r[1], r[2], r[3], -1); }
+    // a gradient is a tint when no stop of it covers, or when it is a round one that fades out (a glow, a vignette)
+    if (window.__art && thin) {
+      ['createLinearGradient', 'createRadialGradient', 'createConicGradient'].forEach(function (n) { var make = c2[n]; if (!make) return; c2[n] = function () { var gr = make.apply(c2, arguments), add = gr.addColorStop, full = 0, clear = 0;
+        gr.addColorStop = function (at, colour) { add.call(gr, at, colour); var was = c2.fillStyle; c2.fillStyle = colour; if (alpha(c2.fillStyle) < TINT) clear += 1; else full += 1; c2.fillStyle = was; thin.set(gr, !full || clear > 0 && n === 'createRadialGradient'); }; return gr; }; }); }
     if (window.__art) c2.fillRect = function (x, y, w, h) {
-      if (codeDrawing) { var m = c2.getTransform(), share = Math.abs(w * m.a) * Math.abs(h * m.d) / Math.max(1, canvas.width * canvas.height);
-        if (share >= WORLD_RECT_SHARE) { worldCode.bigRects += 1; if (share > worldCode.largest) worldCode.largest = share; } }
+      if (codeDrawing) { var m = c2.getTransform(), share = Math.abs(w * m.a) * Math.abs(h * m.d) / Math.max(1, canvas.width * canvas.height); if (!mask) share = 0;
+        if (share >= WORLD_RECT_SHARE) { var f = { n: 0, share: 0 }; fills.push(f); f.n = maskPoints(x, y, w, h, tint() ? 0 : fills.length);
+          var x0 = m.a * x + m.e, x1 = x0 + m.a * w, y0 = m.d * y + m.f, y1 = y0 + m.d * h, on = function (p, q, most) { return Math.max(0, Math.min(most, Math.max(p, q)) - Math.max(0, Math.min(p, q))) / most; };
+          f.share = m.b || m.c ? f.n / (MASK_W * MASK_H) : on(x0, x1, canvas.width) * on(y0, y1, canvas.height); } }          // its part on the screen, exact: a floor of 8.5% may lie between two rows of the grid
       return rawFillRect.apply(c2, arguments); };
     var g = { def: def, lang: def.lang, rtl: rtl, theme: theme, seed: def.seed || 1, status: 'title', score: 0, lives: def.lives === undefined ? 0 : def.lives, time: 0,
               W: 960, H: 540, scale: 1, steps: 0, frames: 0, state: {}, cam: { x: 0, y: 0, zoom: 1 }, best: 0, isTouch: false };
@@ -542,6 +574,7 @@
       var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
       return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
     c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && (im.__sheetRole || im.__motionRole)) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole || im.__motionRole).draws += 1; } var live = stageImgs.length && liveVids ? liveFor(im) : null; if (live) { var a = Array.prototype.slice.call(arguments); a[0] = live; if (a.length >= 9) { var kx = live.videoWidth / im.naturalWidth, ky = live.videoHeight / im.naturalHeight; a[1] *= kx; a[2] *= ky; a[3] *= kx; a[4] *= ky; } return rawDraw.apply(c2, a); } return rawDraw.apply(c2, arguments); };
+    if (window.__art) { var drawCounted = c2.drawImage; c2.drawImage = function () { var r = drawCounted.apply(c2, arguments); maskPicture(arguments); return r; }; }
     function spriteStats() { var roles = {}, names = Object.keys(spriteImgs).concat(Object.keys(spriteUse).filter(function (r) { return !spriteImgs[r]; })), drawn = 0;
       names.forEach(function (r) { var u = use(r); roles[r] = { declared: !!spriteImgs[r], loaded: ready(spriteImgs[r]), draws: u.draws, fallback: u.fallback, loading: u.loading, animated: u.animated, sheets: Object.keys(sheetImgs[r] || {}), kind: (ART.kinds || {})[r] || null }; if (spriteImgs[r] && u.draws) drawn += 1; });
       return { declared: Object.keys(spriteImgs).length, loaded: Object.keys(spriteImgs).filter(function (r) { return ready(spriteImgs[r]); }).length, drawn: drawn, roles: roles }; }
@@ -953,8 +986,10 @@
       if (shakeT > 0) { var m = shakeT * shakeT * 22; shakeX = Math.sin(g.steps * 12.9898) * m; shakeY = Math.cos(g.steps * 78.233) * m; c.translate(shakeX, shakeY); }   // a function of the step: a render never consumes the effects' random stream
       screenM = c.getTransform(); c.save(); c.scale(g.cam.zoom, g.cam.zoom); c.translate(-g.cam.x, -g.cam.y);
       codeDrawing = true;
+      maskStart();
       if (g.status !== 'title') def.draw(g, c); else if (def.draw) { try { def.draw(g, c); } catch (e) { /* a title screen before init draws nothing */ } }
       codeDrawing = false;
+      maskEnd();
       parts.forEach(function (p) { c.globalAlpha = clamp(p.t / p.life, 0, 1); c.fillStyle = p.c;
         if (p.glow) gfx.glow(c, p.x, p.y, p.s * 4, p.c, c.globalAlpha * 0.6);
         if (p.shape === 'square') c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); else { c.beginPath(); c.arc(p.x, p.y, p.s / 2, 0, 7); c.fill(); } });
@@ -1029,5 +1064,6 @@
 
   window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
                     tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
+                    actor: window.StudioPhysics.actor,
                     ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();

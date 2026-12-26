@@ -207,7 +207,7 @@ def test_a_hero_an_enemy_and_a_boss_get_their_own_motions_and_every_stage_a_loop
     GM.draw_videos('studio', art, looks=LOOKS, backgrounds=['a flag waves', 'smoke rises'])
     assert sorted(art.motions['pilot']) == sorted(GM.MOTIONS['hero']) and sorted(art.motions['bat']) == sorted(GM.MOTIONS['enemy']) and sorted(art.motions['dragon']) == sorted(GM.MOTIONS['boss'])
     assert sorted(art.live) == [0, 1] and art.report['motions_failed'] == [] and art.report['live_failed'] == []
-    assert len(p.calls) == 7 + 3 + 5 + 2 and art.report['video']['clips'] == 17 and art.report['video']['quoted_usd'] == str(Decimal('0.4') * 17)
+    assert len(p.calls) == 7 + 4 + 6 + 2 and art.report['video']['clips'] == 19 and art.report['video']['quoted_usd'] == str(Decimal('0.4') * 19)
     assert all(art.files[m['path']][1] == 'image/webp' for by in art.motions.values() for m in by.values()) and art.files['assets/148ai-live-0.mp4'][1] == 'video/mp4'
 
 
@@ -447,7 +447,7 @@ def test_the_money_of_an_earlier_round_is_not_wiped_by_the_next_call(monkeypatch
     art.sprites['bat'] = GA.SPRITE_PATH.format(role='bat')
     art.files[art.sprites['bat']] = (png(Image.new('RGBA', (60, 90), (40, 40, 200, 255))), 'image/png')
     GM.draw_videos('studio', art, looks={}, backgrounds=[])
-    assert first == Decimal('0.4') * 7 and Decimal(art.report['video']['quoted_usd']) == Decimal('0.4') * 10 and art.report['video']['clips'] == 10
+    assert first == Decimal('0.4') * 7 and Decimal(art.report['video']['quoted_usd']) == Decimal('0.4') * 11 and art.report['video']['clips'] == 11
 
 
 def test_a_loop_that_does_not_close_is_refused_and_a_closed_one_plays_at_the_speed_of_the_clip():

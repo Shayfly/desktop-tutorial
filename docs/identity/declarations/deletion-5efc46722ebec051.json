@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_spec_costs.json",
+ "deleted_sha256": "65e448e1051e35385e3669b46bce56d9327214ca6a60ee04719ad0d36cc405f2",
+ "reason": "the measured times of the control specs are replaced by the median of three green main runs; no spec leaves the table that still has a control running in v24-ci",
+ "pr": "nc-shards-45",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #998)"
+}

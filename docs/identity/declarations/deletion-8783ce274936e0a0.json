@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art_room.py",
+ "deleted_sha256": "b55416bc440867af87977a5199afe749f41d2512503a3c011d89b49ebfb642fb",
+ "reason": "The expected number of clips rises from 46 to 54 because the rivals and the boss now have a standing clip. No assertion removed.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

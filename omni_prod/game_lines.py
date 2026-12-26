@@ -14,6 +14,7 @@ LINES = {
            'gone': '{gone} לוחמים לא נכנסו למשחק, כי לא התקבלו להם תמונות. אפשר לבחור מבין {have} לוחמים.',
            'no_choosing': 'במשחק הזה אין מסך לבחירת לוחם.',
            'no_videos': 'הדמויות והרקעים במשחק הם תמונות בלי תנועה.',
+           'no_video': 'במשחק הזה לא נוצרה תנועה מווידאו לדמויות ולרקעים.',
            'slides': 'יש במשחק דמות בלי הליכה וריצה: כשהיא זזה היא תיראה כאילו היא מחליקה.', 'dead_button': 'יש במשחק כפתור פעולה שלחיצה עליו לא תראה שום תנועה.',
            'one_motion': 'תנועה אחת של דמות חסרה במשחק.', 'motions': '{n} תנועות של דמויות חסרות במשחק.',
            'one_still': 'רקע אחד נשאר תמונה בלי תנועה.', 'stills': '{n} רקעים נשארו תמונות בלי תנועה.'},
@@ -22,6 +23,7 @@ LINES = {
            'gone': '{gone} fighters are not in the game because no pictures of them were received. There are {have} fighters to choose from.',
            'no_choosing': 'This game has no screen to choose a fighter.',
            'no_videos': 'The characters and the backgrounds of the game are pictures without movement.',
+           'no_video': 'No video movement was made for the characters and the backgrounds of this game.',
            'slides': 'A character of the game has no walking and no running: when it moves it will look like it slides.', 'dead_button': 'The game has an action button that shows no movement when pressed.',
            'one_motion': 'One movement of a character is missing from the game.', 'motions': '{n} movements of characters are missing from the game.',
            'one_still': 'One background stayed a picture without movement.', 'stills': '{n} backgrounds stayed pictures without movement.'},
@@ -30,6 +32,7 @@ LINES = {
            'gone': 'عدد المقاتلين غير الموجودين في اللعبة {gone}، لأننا لم نحصل على صور لهم. عدد المقاتلين المتاحين للاختيار {have}.',
            'no_choosing': 'لا توجد في هذه اللعبة شاشة لاختيار مقاتل.',
            'no_videos': 'الشخصيات والخلفيات في اللعبة صور بلا حركة.',
+           'no_video': 'لم تُصنع في هذه اللعبة حركة فيديو للشخصيات ولا للخلفيات.',
            'slides': 'في اللعبة شخصية بلا حركة مشي ولا جري: عندما تتحرك ستبدو كأنها تنزلق.', 'dead_button': 'في اللعبة زر حركة لا تظهر أي حركة عند الضغط عليه.',
            'one_motion': 'حركة واحدة لإحدى الشخصيات ناقصة في اللعبة.', 'motions': 'عدد حركات الشخصيات الناقصة في اللعبة: {n}.',
            'one_still': 'خلفية واحدة بقيت صورة بلا حركة.', 'stills': 'عدد الخلفيات التي بقيت صورًا بلا حركة: {n}.'},
@@ -91,6 +94,8 @@ def video_outcome(art, backgrounds=()) -> dict | None:
         clip = f'{role} {what}'
         if (role, what) in why:
             reason, asked = why[(role, what)]
+        elif (role, None) in why:          # the whole role had no picture to start from
+            reason, asked = why[(role, None)]
         elif (role, what) in left:
             reason, asked = left[(role, what)], False
         else:
@@ -117,6 +122,30 @@ def video_live_line(outcome, lang: str) -> str:
     return VIDEO_LIVE[lang].format(received=outcome['received'], planned=outcome['planned'], failed=len(outcome['failed']), not_asked=len(outcome['not_asked']))
 
 
-def customer_lines(art, *, lang: str, backgrounds=(), code: str = '') -> list:
+def unanimated(art) -> list:
+    """'role (kind)' of every pictured sprite that no video was planned for because of its kind, when NOT ONE character of the game has a planned video; [] otherwise."""
+    video = art.report.get('video')
+    if not video:
+        return []
+    genre = video.get('genre') or ('fight' if art.roster else 'action')
+    kinds = {r['role']: r.get('kind') for r in art.report.get('roles') or ()} | ({'hero': 'hero'} if art.hero else {})
+    pictured = sorted(R.pictured(art))
+    if not pictured or any(MV.wanted(art.report, role, kinds.get(role), genre) for role in pictured):
+        return []
+    return [f'{role} ({kinds.get(role) or "no kind"})' for role in pictured]
+
+
+def no_kind(art) -> list:
+    """The pictured sprites with no kind on the report: no video is planned for them."""
+    if not art.report.get('video'):
+        return []
+    kinds = {r['role'] for r in art.report.get('roles') or () if r.get('kind')} | ({'hero'} if art.hero else set())
+    return sorted(r for r in set(R.pictured(art)) - kinds if not MV.is_alive(art.report, r))          # a living creature has its two clips without a kind
+
+
+def customer_lines(art, *, lang: str, backgrounds=(), code: str = '', video_off: bool = False) -> list:
     """The lines of this game, in its language; [] when nothing is missing. `backgrounds`: what the game was to have moving in each stage (FreeState.backgrounds_asked)."""
-    return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds)
+    if art is None:          # a continued game with no generated art: all there is to say is that nothing in it moves by video
+        return [LINES[lang]['no_video']] if video_off else []
+    still = [LINES[lang]['no_video']] if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []
+    return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds) + still
