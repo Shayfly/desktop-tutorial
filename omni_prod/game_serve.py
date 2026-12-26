@@ -68,6 +68,7 @@ SERVER_APP = ('import http.server, os, re\n\n\nclass _Part:\n'
 # (preview_router) refuses the same addresses for them. The rule below is SERVER_APP's, on the address as that
 # server resolves it (SimpleHTTPRequestHandler.translate_path); tests hold both to the same addresses.
 _OLD_ASSET_RECORDS = ('assets/148ai-asset-manifest.json', 'assets/omni-asset-manifest.json', 'assets/README.md')
+_RECORD_FOLDERS = ('docs', 'rights')
 
 
 def records_address(target: str) -> bool:
@@ -77,7 +78,7 @@ def records_address(target: str) -> bool:
     if not words:
         return False
     top = words[0]
-    return (path.rstrip().endswith('/') or top in ('docs', 'rights') or top.startswith('.')
+    return (path.rstrip().endswith('/') or top in _RECORD_FOLDERS or top.startswith('.')
             or '/'.join(words) in _OLD_ASSET_RECORDS)
 
 
