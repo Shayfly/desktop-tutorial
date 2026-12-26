@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art_items.py",
+ "deleted_sha256": "aa3f1d78e83a63e8c572b3f9e7f39ef333e9ddad20b9d2e0b9e61d662555dbc6",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): run()'s signature line and its hook call line gain dishes_first (None: the call main makes); every test of main is unchanged, five tests are added.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

@@ -1,0 +1,797 @@
+{
+ "pr": "site-restaurant-1",
+ "sha256": [
+  "tests/test_site_restaurant.py",
+  "omni_prod/site_art.py",
+  "omni_prod/section_library/__init__.py",
+  "omni_prod/section_library/library.css",
+  "omni_prod/site_content/render.py",
+  "omni_prod/site_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "SR1",
+   "what": "the paid symbol is not made the header logo",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if made.get('symbol') is not None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why",
+    "test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text"
+   ]
+  },
+  {
+   "id": "SR2",
+   "what": "the symbol is not handed on from the drawing to the install",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                out['symbol'] = symbol_png ",
+     "new": "                pass  # "
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why",
+    "test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text"
+   ]
+  },
+  {
+   "id": "SR3",
+   "what": "a blank or a full symbol becomes the header logo (no ink check)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if not HEADER_SYMBOL_INK[0] <= ink <= HEADER_SYMBOL_INK[1]:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_blank_a_full_or_an_unreadable_symbol_leaves_the_name_alone"
+   ]
+  },
+  {
+   "id": "SR4",
+   "what": "the white ground stays (a white square pasted on the page)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    alpha = darkest.point(lambda v: 255 if v <= lo else 0 if v >= hi else round(255 * (hi - v) / (hi - lo)))",
+     "new": "    alpha = darkest.point(lambda v: 255)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_large_symbol_is_brought_down_to_the_header_size",
+    "test_a_symbol_that_is_not_square_is_padded_never_stretched",
+    "test_the_white_ground_becomes_transparent_and_a_white_halo_rings_the_mark"
+   ]
+  },
+  {
+   "id": "SR5",
+   "what": "a symbol that is not square is stretched to a square",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if im.width != im.height:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_is_not_square_is_padded_never_stretched"
+   ]
+  },
+  {
+   "id": "SR6",
+   "what": "the header logo is read aloud beside the name (an alt instead of a decorative picture)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "alt='', data=logo)",
+     "new": "alt='logo', data=logo)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_the_paid_symbol_is_placed_in_the_header_slot_and_the_name_stays_text"
+   ]
+  },
+  {
+   "id": "SR7",
+   "what": "a symbol that failed its check is not said in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            made['report']['header_logo'] = {'used': False, 'reason': why}",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderLogoOnTheOwnersSite"
+   ],
+   "expect_failed": [
+    "test_a_symbol_that_fails_its_check_leaves_the_header_as_before_and_says_why"
+   ]
+  },
+  {
+   "id": "SR8",
+   "what": "every account gets the folded menu",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    route.menu_accordion = _site_art.site_art_enabled(_account(request))",
+     "new": "    route.menu_accordion = True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_the_owner_with_the_flag_and_no_one_else",
+    "test_a_bad_value_fails_the_owners_install_and_not_a_customers"
+   ]
+  },
+  {
+   "id": "SR9",
+   "what": "anything truthy on the route asks for the folded menu",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "    if getattr(route, 'menu_accordion', False) is True:",
+     "new": "    if getattr(route, 'menu_accordion', False):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR10",
+   "what": "the render drops the decision (the one-page site gets the flat menu)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)\n    try:\n        return L.page",
+     "new": "motion_pack=motion_pack)\n    try:\n        return L.page"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded",
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_every_group_folds_and_only_the_first_is_open",
+    "test_every_render_path_of_a_build_folds_the_menu",
+    "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
+   ]
+  },
+  {
+   "id": "SR11",
+   "what": "every group opens (the accordion folds nothing)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{\" open\" if n == 0 else \"\"}",
+     "new": "{\" open\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_group_folds_and_only_the_first_is_open"
+   ]
+  },
+  {
+   "id": "SR12",
+   "what": "no group opens (the first category is hidden too)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{\" open\" if n == 0 else \"\"}",
+     "new": "{\"\"}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_group_folds_and_only_the_first_is_open"
+   ]
+  },
+  {
+   "id": "SR13",
+   "what": "the flat page of every other build gets the key",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if menu_accordion and menu_fold:     # 2026-12-25",
+     "new": "    if True:     # 2026-12-25"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded",
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_every_render_path_of_a_build_folds_the_menu",
+    "test_without_the_flag_the_page_is_what_main_builds"
+   ]
+  },
+  {
+   "id": "SR14",
+   "what": "every business gets the dishes before the services (not only a food business)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    for part in ((dishes, services) if dishes_first is True else (services, dishes)):",
+     "new": "    for part in (dishes, services):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_shares_its_picture_and_is_asked_once",
+    "test_every_service_up_to_twenty_four_and_every_dish_gets_a_picture_in_the_order_of_the_customer_and_the_rest_is_said",
+    "test_item_list_takes_the_services_then_the_dishes_then_the_first_three_steps_and_skips_an_item_with_no_title"
+   ]
+  },
+  {
+   "id": "SR15",
+   "what": "print hides the closed groups",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media print { .price-group--fold::details-content { content-visibility: visible; display: block; } ",
+     "new": "@media print { "
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_print_shows_every_dish"
+   ],
+   "expect_failed": [
+    "test_print_shows_every_dish"
+   ]
+  },
+  {
+   "id": "SR16",
+   "what": "the group heading is a small tap target",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "gap: var(--space-16); min-height: 3rem; padding-block: var(--space-8); }",
+     "new": "gap: var(--space-16); padding-block: 0; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ],
+   "expect_failed": [
+    "test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ]
+  },
+  {
+   "id": "SR17",
+   "what": "the chevron is drawn with logical borders (it points sideways in right-to-left)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "border-right: 2px solid currentColor;\n  border-bottom: 2px solid currentColor;",
+     "new": "border-inline-end: 2px solid currentColor;\n  border-block-end: 2px solid currentColor;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ],
+   "expect_failed": [
+    "test_at_390_and_320_in_rtl_and_ltr_the_first_group_is_open_the_rest_fold_and_open_on_a_tap"
+   ]
+  },
+  {
+   "id": "SR18",
+   "what": "the one page of render_site drops the decision",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "design_css=design_css, motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)\n        return Rendered(html, skipped)",
+     "new": "design_css=design_css, motion_pack=motion_pack)\n        return Rendered(html, skipped)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_every_render_path_of_a_build_folds_the_menu"
+   ]
+  },
+  {
+   "id": "SR19",
+   "what": "the pages of a site of several pages drop the decision",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)\n    try:\n        plan = SP.resolve",
+     "new": "motion_pack=motion_pack)\n    try:\n        plan = SP.resolve"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_every_render_path_of_a_build_folds_the_menu"
+   ]
+  },
+  {
+   "id": "SR20",
+   "what": "the agents never pass the decision to the render",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "        out['menu_accordion'] = True\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion",
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_every_render_path_of_a_build_folds_the_menu",
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR21",
+   "what": "with the motion pack the folded price list stops staggering",
+   "mutations": [
+    {
+     "file": "omni_prod/site_motion.py",
+     "old": ", 'class=\"price-group price-group--fold\"')",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_with_the_motion_pack_the_folded_groups_still_stagger"
+   ]
+  },
+  {
+   "id": "SR22",
+   "what": "the build evidence does not say the menu was folded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            out['menu_accordion'] = True\n            from ..site_art import menu_folds",
+     "new": "            pass\n            from ..site_art import menu_folds"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_the_build_evidence_says_the_menu_was_folded"
+   ]
+  },
+  {
+   "id": "SR23",
+   "what": "a mark too pale for a light page is used",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if contrast < HEADER_SYMBOL_CONTRAST:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_a_mark_too_pale_for_a_light_page_leaves_the_name_alone"
+   ]
+  },
+  {
+   "id": "SR24",
+   "what": "no halo around the mark (it disappears on a dark header)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    out_im.putalpha(halo)",
+     "new": "    out_im.putalpha(0)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheHeaderSymbol"
+   ],
+   "expect_failed": [
+    "test_the_white_ground_becomes_transparent_and_a_white_halo_rings_the_mark"
+   ]
+  },
+  {
+   "id": "SR25",
+   "what": "the desktop menu stays one column of narrow rows",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR26",
+   "what": "the price is pushed away from the name on a card",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .price-group--fold > .items > li .item-head .price, .price-group--cards > .items > li .item-head .price { margin-inline-start: 0; }",
+     "new": "  .price-group--fold > .items > li .item-head .price, .price-group--cards > .items > li .item-head .price { margin-inline-start: auto; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR27",
+   "what": "the card picture collapses (the rows' align-items: start)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "li:has(.item-img) { display: flex; align-items: stretch; }",
+     "new": "li:has(.item-img) { display: flex; }"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR28",
+   "what": "a menu link lands under the sticky header",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "scroll-padding-block-start: calc(var(--space-64) + var(--space-16)); }",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_a_menu_link_lands_with_the_section_title_below_the_header_at_390_and_1280"
+   ],
+   "expect_failed": [
+    "test_a_menu_link_lands_with_the_section_title_below_the_header_at_390_and_1280"
+   ]
+  },
+  {
+   "id": "SR29",
+   "what": "a food business gets the services first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    for part in ((dishes, services) if dishes_first is True else (services, dishes)):",
+     "new": "    for part in (services, dishes):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_is_placed_dish_first_in_a_food_business_and_asked_once",
+    "test_a_food_business_draws_every_dish_then_the_services_the_pool_still_holds",
+    "test_item_list_with_dishes_first_takes_the_dishes_then_the_services_then_the_steps"
+   ]
+  },
+  {
+   "id": "SR30",
+   "what": "the item pass ignores the content engine's word",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        for kind, place, raw in item_list(doc, dishes_first=self.dishes_first):",
+     "new": "        for kind, place, raw in item_list(doc):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_items.py"
+   ],
+   "expect_failed": [
+    "test_a_dish_named_like_a_service_is_placed_dish_first_in_a_food_business_and_asked_once",
+    "test_a_food_business_draws_every_dish_then_the_services_the_pool_still_holds"
+   ]
+  },
+  {
+   "id": "SR31",
+   "what": "the content engine never says dishes first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "item_art(doc, sheet, dishes_first=getattr(route, 'palette_category', None) in FOOD_CATEGORIES)",
+     "new": "item_art(doc, sheet, dishes_first=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_the_content_engine_says_dishes_first_only_for_a_food_palette_category"
+   ]
+  },
+  {
+   "id": "SR32",
+   "what": "every account loses the small line that repeats a title (main's page changes)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if menu_accordion:      # the owner's account (OMNI_SITE_ART=owner): a small line",
+     "new": "    if True:      # the owner's account (OMNI_SITE_ART=owner): a small line"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
+   ]
+  },
+  {
+   "id": "SR33",
+   "what": "the small line that repeats a title stays",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "            if isinstance(value, dict) and value.get('eyebrow') and value.get('title') and _same_words(value['eyebrow'], value['title']):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_the_text_of_the_page_is_main_s_text_without_the_small_lines_that_repeat_a_title"
+   ]
+  },
+  {
+   "id": "SR34",
+   "what": "a price list of one group is folded",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    if c.get('menu_accordion') and len(p['groups']) >= 2:",
+     "new": "    if c.get('menu_accordion'):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded"
+   ]
+  },
+  {
+   "id": "SR35",
+   "what": "the cards stay two a row on a wide screen",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "@media (min-width: 73.75rem) { .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ],
+   "expect_failed": [
+    "test_from_900_px_the_dishes_are_cards_two_a_row_and_three_from_1180_px_with_the_price_beside_the_name"
+   ]
+  },
+  {
+   "id": "SR36",
+   "what": "a menu of one group on the owner's account loses its cards (one full-width row per dish, the price at the far end)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "        cls = 'price-group price-group--cards' if c.get('menu_accordion') else 'price-group'",
+     "new": "        cls = 'price-group'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_price_list_of_one_group_is_not_folded"
+   ]
+  },
+  {
+   "id": "SR37",
+   "what": "the one group's cards are drawn by no rule (only the folded groups are cards)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": "  .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n",
+     "new": "  .price-group--fold > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRestaurantInARealBrowser::test_a_menu_of_one_group_on_the_owner_s_account_is_cards_too"
+   ],
+   "expect_failed": [
+    "test_a_menu_of_one_group_on_the_owner_s_account_is_cards_too"
+   ]
+  },
+  {
+   "id": "SR38",
+   "what": "a misspelt food category ('restaurant'): a restaurant's art would never put its dishes first, and nothing would say so",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "FOOD_CATEGORIES = ('restaurants', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')",
+     "new": "FOOD_CATEGORIES = ('restaurant', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_every_food_category_is_a_catalogue_category_and_a_restaurant_brief_takes_one",
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR39",
+   "what": "the small line is compared without folding case or the marks of a sentence ('תפריט' and 'תפריט:' both stay)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        return ' '.join(_SENTENCE_MARKS.sub(' ', s or '').lower().split())",
+     "new": "        return s or ''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_small_line_is_the_title_again_only_when_its_words_are_the_title_s"
+   ]
+  },
+  {
+   "id": "SR40",
+   "what": "every mark that is no letter is put aside (C++ and C, 100% and 100 read as the same line)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "        return ' '.join(_SENTENCE_MARKS.sub(' ', s or '').lower().split())",
+     "new": "        return ' '.join(re.sub(r'[^\\w\\s]', ' ', s or '').lower().split())"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_small_line_is_the_title_again_only_when_its_words_are_the_title_s"
+   ]
+  },
+  {
+   "id": "SR41",
+   "what": "a salon's (or a lawyer's) price list folds like a restaurant's menu again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return palette_category in FOOD_CATEGORIES\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion",
+    "tests/test_site_restaurant.py::TheRouteDecidesByAccount"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go",
+    "test_the_build_evidence_says_the_menu_was_folded",
+    "test_the_route_asks_for_the_accordion_only_when_the_owners_flag_set_it"
+   ]
+  },
+  {
+   "id": "SR42",
+   "what": "a business whose menu does not fold keeps the small lines that repeat a title (they go only with the folding)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    if menu_accordion:      # the owner's account (OMNI_SITE_ART=owner): a small line",
+     "new": "    if menu_accordion and menu_fold:      # the owner's account (OMNI_SITE_ART=owner): a small line"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_salon_s_price_list_stays_open_and_its_repeated_small_lines_still_go"
+   ]
+  },
+  {
+   "id": "SR43",
+   "what": "the layout is seeded by the shown name, so a quoted name reshuffles a customer's existing layout on a rebuild",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "    seed = hashlib.sha256(str(c.get('layout_seed') or c['name']).encode('utf-8')).digest()",
+     "new": "    seed = hashlib.sha256(str(c['name']).encode('utf-8')).digest()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_restaurant.py::TheMenuAccordion"
+   ],
+   "expect_failed": [
+    "test_a_quoted_name_keeps_main_s_layout_and_shows_without_its_quotes"
+   ]
+  }
+ ]
+}

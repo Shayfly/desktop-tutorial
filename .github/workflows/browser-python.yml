@@ -841,6 +841,57 @@ jobs:
           NC_JOBS: "1"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py motion_first_click
 
+  # 2026-12-25 (the restaurant audit, the owner's account): a menu drawer off the screen or on the wrong side of a right-to-left page
+  # (tests/test_click_flow_drawer.py, the click-through probe at 390 and 320 px), and the owner's restaurant page -- the folded menu, the header
+  # logo, print, no script, the click-through gate on the folded menu (tests/test_site_restaurant.py). About 10 minutes on 4 cores locally,
+  # most of it the probe's walks; a job of its own so click-flow keeps its time. A skip fails here too.
+  restaurant-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the restaurant browser tests cannot run" python -m playwright install --with-deps chromium
+      - name: Drawer and restaurant browser tests
+        timeout-minutes: 18
+        run: python -m pytest -q -rs --durations=8 --junitxml=restaurant.xml tests/test_click_flow_drawer.py tests/test_site_restaurant.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('restaurant.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=restaurant-browser::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 15
+        env:
+          NC_ENV: browser
+          NC_JOBS: "1"
+        run: |
+          a=0; b=0                       # bash -e: `cmd || a=$?` keeps the second spec running when the first fails
+          NC_SCOPE=declared python scripts/run_negative_controls.py flow_drawer || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_restaurant || b=$?
+          exit $(( a | b ))
+
   # The owner, 2026-11-27 (answer 11, 2D games): a game is BUILT by the real worker (the game agents on the autonomous engine,
   # the real gateway over loopback, real PostgreSQL) and PLAYED in a real Chromium at a computer's and a phone's width. It needs
   # both a database and a browser, which no other job has; locally the tests take about 50 s. A skip fails here too.
