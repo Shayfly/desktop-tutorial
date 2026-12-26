@@ -379,7 +379,7 @@ class Kit:
         user = self.user(headers)
         if user is None:
             raise Refused(401, "sign in first")
-        return Store(self, user)
+        return Store(self, user, _OF_THE_KIT)
 
     # ---- files
     def _may_upload(self, user):
@@ -852,10 +852,15 @@ class Kit:
         return 200, {"ok": True}, []
 
 
-class Store:
-    """The records of one organisation, as far as the role of its signed-in user allows."""
+_OF_THE_KIT = object()
 
-    def __init__(self, kit, user):
+
+class Store:
+    """The records of one organisation, as far as the role of its signed-in user allows. Only kit.store(headers) makes one."""
+
+    def __init__(self, kit, user, made=None):
+        if made is not _OF_THE_KIT:                            # `user` would be whatever the product writes
+            raise TypeError("a Store is made by kit.store(self.headers), for the user who is signed in")
         self._kit, self._user, self.user = kit, user, dict(user)       # `user` is for the product to show: changing it opens nothing
 
     def _may(self, action, table):

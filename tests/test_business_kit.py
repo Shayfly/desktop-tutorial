@@ -27,7 +27,7 @@ from omni_prod import web_saas_tenant_isolation as tenants
 from omni_prod.autonomous_core import AutonomousProductEngine, ExecutionReport
 from omni_prod.behavior_acceptance import BehaviorAcceptanceExecutor
 from omni_prod.business_kit import business_kit as kit_module
-from omni_prod.business_kit.business_kit import Kit, Refused
+from omni_prod.business_kit.business_kit import Kit, Refused, Store
 from omni_prod.product_spec import ProductSpec
 from tests.test_behavior_acceptance_in_build import repository
 from tests.test_sandbox_callers_real_policy import Inner, StubRunner
@@ -155,10 +155,8 @@ class TheBuild(unittest.TestCase):
                          ('class H(', 'import business_kit\nclass My(business_kit.Kit): pass\nclass H('),
                          ('class H(', 'kit.tables["x"] = {}\nclass H('),
                          ('class H(', 'self = object\nself.kit.roles = {}\nclass H('),
-                         ('class H(', 'from db import Store\ndef of(o): return Store(kit, {"org_id": o})\nclass H('),
                          ('class H(', 'from . import business_kit as b\nclass Store: pass\ndef of(o): return b.Store(kit, {"org_id": o})\nclass H('),
                          ('class H(', 'import app.business_kit\nclass Store: pass\ndef of(o): return app.business_kit.Store(kit, {"org_id": o})\nclass H('),
-                         ('class H(', 'import business_kit\nStore = business_kit.Store\ndef of(o): return Store(kit, {"org_id": o})\nclass H('),
                          ('import Kit, Refused', 'import Kit, Refused, Store\ndef of(k, o): return Store(k, {"org_id": o})'),
                          ('import Kit, Refused', 'import Kit, Refused\nimport business_kit as b\nq = b.sqlite3')):
             self.assertIn(old, APP)
@@ -169,7 +167,7 @@ class Store:
     pass
 def branches(headers):
     records = kit.store(headers)
-    out = [Store()] and records.list("tasks")
+    out = [Store(), models.Store(1), Shops(1)] and records.list("tasks")
     for store in out:
         store["total"] = records.sum("tasks", "hours")
         store.total = 1
@@ -177,7 +175,7 @@ def branches(headers):
     store.total += 1
     return out
 '''
-        own = own.replace('import Kit, Refused', 'import Kit, Refused\nfrom business_kit import Store as Records\nimport helpers')
+        own = own.replace('import Kit, Refused', 'import Kit, Refused\nfrom business_kit import Store as Records\nimport helpers, models\nfrom models import Shop as Shops')
         self.assertEqual(B.check({**product(own), B.FILE: B.SOURCE, 'helpers.py': 'def _write(x): pass\n'}), [])
 
     def test_the_platform_puts_its_own_file_back_after_every_step(self):
@@ -289,6 +287,12 @@ class TheKit(unittest.TestCase):
         for method, path in (('GET', '/auth/members'), ('POST', '/auth/invitations'), ('DELETE', '/auth/members/' + admin.user['id'])):
             self.assertEqual(self.ask(method, path, {'role': 'admin'}, member_cookie)[0], 403)
         self.assertEqual(self.ask('POST', '/auth/signup', {'email': 'c@x.example', 'password': 'long-enough', 'invitation': code})[0], 400)
+
+    def test_a_store_is_made_only_for_the_user_who_is_signed_in(self):
+        a = self.join('a@x.example', organization='a')[2]
+        for make in (Store, type(a)):
+            with self.assertRaisesRegex(TypeError, 'kit.store'):
+                make(self.kit, {'org_id': a.user['org_id'], 'role': 'admin', 'id': ''})
 
     def test_what_a_product_does_to_the_user_it_shows_opens_nothing(self):
         a, b = (self.join(f'{x}@x.example', organization=x)[2] for x in 'ab')

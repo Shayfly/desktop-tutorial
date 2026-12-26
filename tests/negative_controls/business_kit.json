@@ -419,7 +419,7 @@
   },
   {
    "id": "NC9",
-   "what": "the kit file is used under another name; a product changes the organisation by the user it shows; any member may invite and manage members; an invitation works twice; the forgeable left end of X-Forwarded-For is counted; an unknown flag value is read as off",
+   "what": "the kit file is used under another name; a product changes the organisation by the user it shows; a product makes a Store for any organisation; any member may invite and manage members; an invitation works twice; the forgeable left end of X-Forwarded-For is counted",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -430,6 +430,11 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "kit, user, dict(user)",
      "new": "kit, user, user"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if made is not _OF_THE_KIT:",
+     "new": "        if False:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -445,25 +450,20 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "for hop in reversed([",
      "new": "for hop in list(["
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if value not in ('off', 'on'):\n",
-     "new": "    if False:\n"
     }
    ],
    "targets": [
     "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails",
-    "tests/test_business_kit.py::TheBuild::test_off_by_default_and_then_nothing_is_touched",
     "tests/test_business_kit.py::TheBuild::test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
+    "tests/test_business_kit.py::TheKit::test_a_store_is_made_only_for_the_user_who_is_signed_in",
     "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
     "tests/test_business_kit.py::TheKit::test_the_log_is_read_by_an_admin_in_parts_and_as_a_file",
     "tests/test_business_kit.py::TheKit::test_what_a_product_does_to_the_user_it_shows_opens_nothing"
    ],
    "expect_failed": [
     "test_a_product_that_reads_inside_the_kit_fails",
+    "test_a_store_is_made_only_for_the_user_who_is_signed_in",
     "test_an_invitation_ends_with_the_right_to_give_it",
-    "test_off_by_default_and_then_nothing_is_touched",
     "test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
     "test_the_log_is_read_by_an_admin_in_parts_and_as_a_file",
     "test_what_a_product_does_to_the_user_it_shows_opens_nothing"
@@ -471,7 +471,7 @@
   },
   {
    "id": "NC10",
-   "what": "something inside the kit is used by the name it was given; the session token is stored as it is; an export runs as a formula in a spreadsheet; the current password can be guessed without end; an action the role was not given goes through; a record is found by its id alone, whatever the organisation",
+   "what": "something inside the kit is used by the name it was given; the session token is stored as it is; an unknown flag value is read as off; an export runs as a formula in a spreadsheet; the current password can be guessed without end; an action the role was not given goes through",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -482,6 +482,11 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "        return hashlib.sha256(token.encode()).hexdigest()\n",
      "new": "        return token\n"
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "    if value not in ('off', 'on'):\n",
+     "new": "    if False:\n"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -497,33 +502,28 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "if given != \"*\" and action not in given.get(table, ()):",
      "new": "if False:"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "'SELECT * FROM \"{table}\" WHERE id = ? AND org_id = ?', (str(record_id), self._user[\"org_id\"])",
-     "new": "'SELECT * FROM \"{table}\" WHERE id = ? OR org_id = ?', (str(record_id), \"none\")"
     }
    ],
    "targets": [
-    "tests/test_business_kit.py::TheBuild::test_a_product_on_the_kit_passes_the_two_organisation_check",
     "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails",
+    "tests/test_business_kit.py::TheBuild::test_off_by_default_and_then_nothing_is_touched",
+    "tests/test_business_kit.py::TheBuild::test_the_kit_passes_the_sign_in_checks_of_site_auth_v2",
     "tests/test_business_kit.py::TheKit::test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
     "tests/test_business_kit.py::TheKit::test_an_invitation_ends_with_the_right_to_give_it",
-    "tests/test_business_kit.py::TheKit::test_each_action_needs_its_own_permission",
-    "tests/test_business_kit.py::TheKit::test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
+    "tests/test_business_kit.py::TheKit::test_each_action_needs_its_own_permission"
    ],
    "expect_failed": [
     "test_a_member_removed_before_the_password_is_looked_up_is_signed_out",
-    "test_a_product_on_the_kit_passes_the_two_organisation_check",
     "test_a_product_that_reads_inside_the_kit_fails",
     "test_an_invitation_ends_with_the_right_to_give_it",
     "test_each_action_needs_its_own_permission",
-    "test_the_log_is_read_by_an_admin_in_parts_and_as_a_file"
+    "test_off_by_default_and_then_nothing_is_touched",
+    "test_the_kit_passes_the_sign_in_checks_of_site_auth_v2"
    ]
   },
   {
    "id": "NC11",
-   "what": "the kit is used from inside under a name nobody knows; a total needs no permission to read; a removed member stays signed in; the log shows every organisation; a list holds every organisation",
+   "what": "the kit is used from inside under a name nobody knows; a total needs no permission to read; a record is found by its id alone, whatever the organisation; a removed member stays signed in; the log shows every organisation",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
@@ -537,6 +537,11 @@
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
+     "old": "'SELECT * FROM \"{table}\" WHERE id = ? AND org_id = ?', (str(record_id), self._user[\"org_id\"])",
+     "new": "'SELECT * FROM \"{table}\" WHERE id = ? OR org_id = ?', (str(record_id), \"none\")"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
      "old": "\"DELETE FROM kit_users WHERE id = ? AND org_id = ?\"",
      "new": "\"SELECT 1 FROM kit_users WHERE id = ? AND org_id = ?\""
     },
@@ -544,11 +549,6 @@
      "file": "omni_prod/business_kit/business_kit.py",
      "old": "FROM kit_log WHERE org_id = ? AND n < ?",
      "new": "FROM kit_log WHERE org_id != ? AND n < ?"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "WHERE org_id = ?{clause}{more}",
-     "new": "WHERE org_id != ?{clause}{more}"
     }
    ],
    "targets": [
@@ -568,18 +568,25 @@
   },
   {
    "id": "NC12",
-   "what": "a method of the product with such a name fails",
+   "what": "a method of the product with such a name fails; a list holds every organisation",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
      "old": " and owner not in ('self', 'cls') and",
      "new": " and"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "WHERE org_id = ?{clause}{more}",
+     "new": "WHERE org_id != ?{clause}{more}"
     }
    ],
    "targets": [
+    "tests/test_business_kit.py::TheBuild::test_a_product_on_the_kit_passes_the_two_organisation_check",
     "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails"
    ],
    "expect_failed": [
+    "test_a_product_on_the_kit_passes_the_two_organisation_check",
     "test_a_product_that_reads_inside_the_kit_fails"
    ]
   },
@@ -691,8 +698,8 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "in ('Kit', 'Store') if name not in classes}",
-     "new": "in ('Kit', 'Store')}"
+     "old": "return own.get(getattr(n, 'id', ''), '')",
+     "new": "return own.get(getattr(n, 'id', ''), getattr(n, 'id', ''))"
     }
    ],
    "targets": [
@@ -708,8 +715,8 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "return n.attr if n.attr in own or modules",
-     "new": "return '' if n.attr in own or modules"
+     "old": "return n.attr if modules.get(",
+     "new": "return '' if modules.get("
     }
    ],
    "targets": [
@@ -721,23 +728,6 @@
   },
   {
    "id": "NC21",
-   "what": "a Store that comes through another file is not the kit",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "own = {name: name for name in ('Kit', 'Store') if name not in classes}",
-     "new": "own = {}"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit.py::TheBuild::test_a_product_that_reads_inside_the_kit_fails"
-   ],
-   "expect_failed": [
-    "test_a_product_that_reads_inside_the_kit_fails"
-   ]
-  },
-  {
-   "id": "NC22",
    "what": "the kit inside a package is not the kit",
    "mutations": [
     {
@@ -754,7 +744,7 @@
    ]
   },
   {
-   "id": "NC23",
+   "id": "NC22",
    "what": "the kit imported from its package is not the kit",
    "mutations": [
     {
@@ -771,13 +761,13 @@
    ]
   },
   {
-   "id": "NC24",
-   "what": "the kit's Store under its own name is a class of the product",
+   "id": "NC23",
+   "what": "a Store of the product's own file is the kit's",
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "own |= names if _last(n.value) not in ('Kit', 'Store') else set()",
-     "new": "own |= names"
+     "old": "return n.attr if modules.get(_last(n.value), _last(n.value)).split('.')[-1] == 'business_kit' else ''",
+     "new": "return n.attr"
     }
    ],
    "targets": [
@@ -788,7 +778,7 @@
    ]
   },
   {
-   "id": "NC25",
+   "id": "NC24",
    "what": "a product that opens the database itself passes",
    "mutations": [
     {

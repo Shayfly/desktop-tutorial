@@ -285,26 +285,22 @@ def _last(node) -> str:
     return getattr(node, 'id', getattr(node, 'attr', ''))
 
 
-def _names_of_the_kit(trees) -> tuple[set[str], set[str], set[str]]:
-    """What the product calls its Kit, what it calls its stores, in any of its files, and which of the names Kit and Store are
-    its own classes."""
-    kits, stores, own = {'Kit()'}, {'store', 'store()'}, set()
+def _names_of_the_kit(trees) -> tuple[set[str], set[str]]:
+    """What the product calls its Kit and what it calls its stores, in any of its files."""
+    kits, stores = {'Kit()'}, {'store', 'store()'}
     for tree in trees:
         for n in ast.walk(tree):
             if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
                 names = {_last(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])} - {''}
                 kits |= names if _last(n.value) == 'Kit()' else set()
                 stores |= names if _last(n.value) == 'store()' else set()
-                own |= names if _last(n.value) not in ('Kit', 'Store') else set()              # Store = business_kit.Store is the kit's
-            elif isinstance(n, ast.ClassDef):
-                own.add(n.name)
-    return kits, stores, own & {'Kit', 'Store'}
+    return kits, stores
 
 
-def _around_the_store(tree, kits: set[str], stores: set[str], classes: set[str]) -> str:
+def _around_the_store(tree, kits: set[str], stores: set[str]) -> str:
     """What this file takes from inside the kit: a query of its own there sees the records of every organisation. '' for nothing."""
     modules = {(a.asname or a.name): a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-    own = {name: name for name in ('Kit', 'Store') if name not in classes}      # what this file calls the kit's Kit and Store
+    own = {}                                               # what this file calls Kit and Store, when they are the kit's
     for n in ast.walk(tree):
         if isinstance(n, ast.ImportFrom) and (n.module or '').split('.')[-1] == 'business_kit':
             for a in n.names:
@@ -316,12 +312,12 @@ def _around_the_store(tree, kits: set[str], stores: set[str], classes: set[str])
 
     def of_the_kit(n):
         if isinstance(n, ast.Attribute):
-            return n.attr if n.attr in own or modules.get(_last(n.value), _last(n.value)).split('.')[-1] == 'business_kit' else ''
+            return n.attr if modules.get(_last(n.value), _last(n.value)).split('.')[-1] == 'business_kit' else ''
         return own.get(getattr(n, 'id', ''), '')
     for n in ast.walk(tree):
         if isinstance(n, ast.ClassDef) and any(of_the_kit(b) in ('Kit', 'Store') for b in n.bases):
             return f'makes a class {n.name} from the kit\'s own'
-        if isinstance(n, ast.Call) and of_the_kit(n.func) == 'Store':
+        if isinstance(n, ast.Call) and of_the_kit(n.func) == 'Store':          # under any other name the kit itself refuses it
             return 'makes a Store by itself and not with kit.store(self.headers)'
         if isinstance(n, (ast.Attribute, ast.Subscript)) and not isinstance(n.ctx, ast.Load):
             outer, inner = n, n.value

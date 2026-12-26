@@ -24,7 +24,8 @@ it fails its round. The check looks for the address in the product's pages; it d
 
 ## Requests from other sites
 The kit takes JSON only and refuses a change that a page of another site sent, by the browser's `Sec-Fetch-Site`. Such a page
-is nobody to `kit.store` as well. An old browser without that header is held by the cookie's `SameSite=Lax`.
+is nobody to `kit.store` as well. A `Store` is made only by `kit.store`: made any other way, it raises an error.
+An old browser without that header is held by the cookie's `SameSite=Lax`.
 
 ## Files
 Uploaded files are kept in the folder of the product, beside its database. A request for uploads therefore needs no

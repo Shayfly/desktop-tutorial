@@ -243,12 +243,21 @@ class TheChange(unittest.TestCase):
         was, old = self.version(), self.version(tables='"orders": {"no": "integer required"}, ')
         for more, why in ((', "state": "text required"', ['orders.state']), (', "state": "text"', []), ('', [])):
             self.assertEqual(self.changed(self.version(tables='"orders": {"no": "integer required"%s}, ' % more), was, old), why, more)
+        new = self.version(tables='"orders": {"no": "integer required", "state": "text required"}, ')
+        self.assertEqual(self.changed(new, was, self.version(tables='"orders": {"no": "integer required"}, ', path='other.db')), [])
+        filled = {**new, 'app.py': new['app.py'].replace('tables={', 'fill={"orders.state": "new"}, tables={')}
+        self.assertEqual(self.changed(filled, was, old), [])
         self.assertEqual(self.changed(self.version(tables='"visits": {"no": "integer required"}, '), was, old), [])      # a new table
 
     def test_the_generator_is_told_of_a_wider_type_that_another_version_wrote(self):
         _, e = self.built_again(self.version('"due": "text"'), self.version('"due": "integer"'))
         told = {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS']
         self.assertIn('Give them this type: {"tasks.due": "text"}', told)
+        for others in (('real', 'text'), ('text', 'real')):
+            _, e = self.built_again(*(self.version(f'"due": "{t}"') for t in (*others, 'integer')))
+            self.assertIn('Give them this type: {"tasks.due": "text"}', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
+        _, e = self.built_again(self.version('"due": "text"'), *[self.version('"due": "integer"')] * B.MOST_VERSIONS)
+        self.assertNotIn('Give them', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
         _, e = self.built_again(self.version('"due": "integer"'), self.version('"due": "text"'))
         self.assertNotIn('Give them', {r.id: r.text for r in e.architect.create_spec('x').requirements}['BUSINESS-KIT-RECORDS'])
 
