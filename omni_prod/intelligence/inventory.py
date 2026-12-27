@@ -226,6 +226,12 @@ INVENTORY: tuple[ModelEntry, ...] = (
                ('GEMINI_API_KEY',), 'worker', S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
                _GEM_COMMERCIAL, _NO_SECRETS, 'called live only by the owner\'s sample runs (2026-12-22, scripts/google_video_sample.py), never by a build; the price per second comes from third-party pages only '
                '(providers/google_video.PRICES, verified=False); off unless OMNI_GAME_VIDEO=owner (the worker\'s write-env.sh writes it)', 'none'),
+    ModelEntry('venice', 'venice-minimax-h3-max-turbo-i2v', 'minimax-h3-max-turbo-image-to-video', 'docs.venice.ai/models/minimax-h3-max-turbo (read 2026-12-27)',
+               'MiniMax H3', 'video', ('media.video.generate',), ('video_asset',), 'Venice video queue',
+               'omni_prod/providers/venice_video.py', ('text', 'image', 'video'), LANG_HE_EN, None, None, False, False, False, False, True, False,
+               ('VENICE_API_KEY1',), 'worker', S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
+               'commercial use not reviewed', _NO_SECRETS, 'never called live; a one-character trial for the owner only (2026-12-27), off unless '
+               'OMNI_MEDIA_PROVIDER_VIDEO=venice_video; priced per request by POST /video/quote', 'none'),
     ModelEntry('gemini', 'gemini-3-8-flash-lite-tts', 'gemini-3.8-flash-lite-tts', 'Gemini deprecations page (2026-10-11)',
                'Gemini TTS', 'audio', ('media.speech.generate',), ('voice_asset',), 'none (adapter not written)', '',
                ('text', 'audio'), LANG_HE_EN, None, None, False, False, False, False, False, False,

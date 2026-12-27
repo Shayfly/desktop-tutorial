@@ -817,6 +817,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
+    trial = getattr(getattr(studio, 'provider', None), 'trial_motions', None)          # a trial provider (providers/venice_video): one character, these motions, no stage loop
+    if trial:
+        seconds_character = studio.provider.clip_seconds
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
     if before.get('build_spent_usd') is not None:
@@ -854,6 +857,12 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     fighters = R.GENRES[genre]['kinds'] if genre in R.GENRES else ()          # a fighter's standing is the first round of the fight, whoever plays them
     later = lambda j: j[0] == 'motion' and j[2] not in fighters and not MV.is_person(rep, j[1]) and ((j[2], j[3]) in LATER or (j[2] not in MOTIONS and MV.is_alive(rep, j[1])))          # noqa: E731
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
+    if trial:
+        who = 'hero' if 'hero' in sources else min(sources, key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r), default=None)
+        jobs = [('motion', who, kinds.get(who), m) for m in trial if who is not None and (who, m) not in art.video_done]
+        rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
+                                 'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
+                                 'end_frame': 'not sent: the model is not documented to take one'}
     if collect_only is not None:
         jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
     if chars_limit is None:
@@ -869,7 +878,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except Exception:        # noqa: BLE001
             return False
     size_of = lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1)))          # noqa: E731
-    if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
+    if genre == 'fight' and not trial:                         # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
         price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
         jobs, dropped, used = R.plan(jobs, room=room, chars=size_of, money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later, keep=clip_room, paid=paid)
         left_out, reasons = [j for j, _why in dropped], {j: why for j, why in dropped}
@@ -955,6 +964,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         return True
 
     def ask(**kw):
+        if trial:
+            kw['last_frame'] = None
         collected = False          # asked again after a timeout or an unusable answer: what comes back was accepted before, it says nothing of the limit
         for attempt in range(RETRIES + 1):
             try:
@@ -998,6 +1009,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
                 mine = MV.describe(rep, role, motion, genre) or (ALIVE_DESCRIBE.get(motion) if MV.is_alive(rep, role) and kind not in MOTIONS else None)
+                if trial:
+                    mine = mine or MV.DESCRIBE.get(motion)          # "run" and the two strikes, for a character nobody declared a person
                 if mine:
                     _c, (mine,) = _for_a_person(art.look, p, mine)
                 clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None or ((first, 'image/png') if motion == 'get-up' else None), references=(),

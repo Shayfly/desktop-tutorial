@@ -506,6 +506,22 @@ class BuildBudgetJournal:
         if self.cap < 1 or self.pictures_before < 0 or not (self.picture_usd.is_finite() and self.picture_usd > 0 and self.cap_usd.is_finite() and self.cap_usd > 0):
             raise ValueError('a build budget needs a positive picture price, picture cap and money cap')
         self.durable = getattr(inner, 'durable', False)
+        self.video_limits = None          # (clips, USD) of the video rows alone, on top of the build's cap (a trial provider)
+
+    def limit_video(self, clips: int, usd) -> None:
+        usd = Decimal(usd)
+        if type(clips) is not int or clips < 1 or not usd.is_finite() or usd <= 0:
+            raise ValueError('a video limit needs a positive number of clips and of dollars')
+        self.video_limits = (clips, usd)
+
+    def _video_room(self, keys, usd: Decimal) -> None:
+        clips, most = self.video_limits
+        mine = [k for k in keys if k.startswith(self.video_prefix)]
+        used = sum((Decimal(k.rpartition(self.MARK)[2]) for k in mine), Decimal('0'))
+        if len(mine) >= clips:
+            raise SubmissionCapReached(f'{clips} video clips of this build are already in the journal (the trial limit): nothing was sent')
+        if used + usd > most:
+            raise SubmissionCapReached(f'a video at {usd} USD would pass the {most} USD video limit of the trial ({used} USD used): nothing was sent')
 
     def _sum(self, keys) -> Decimal:
         pictures = sum(1 for k in keys if k.startswith(self.picture_prefix)) + self.pictures_before
@@ -544,6 +560,8 @@ class BuildBudgetJournal:
             written = [k for k in keys if k.startswith(idempotency_key + self.MARK)]
             if written:
                 return written[0]           # the row it already has, at the price it was begun with: never a second one
+            if self.video_limits and idempotency_key.startswith(self.video_prefix):
+                self._video_room(keys, usd)
             self._room(keys, usd, 'a video' if idempotency_key.startswith(self.video_prefix) else 'a piece of music')
             return f'{idempotency_key}{self.MARK}{usd}'
         return self.inner.begin_admitted(self.prefix, admit, provider=provider)

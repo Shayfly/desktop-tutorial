@@ -119,6 +119,11 @@ def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sl
     """The provider the deployment chose for video (OMNI_MEDIA_PROVIDER_VIDEO, intelligence/media_providers.resolve), or a loud error."""
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_video import GoogleVideoProvider
+    from .providers.venice_video import NAME as VENICE, VeniceVideoProvider
+    if str(env.get('OMNI_MEDIA_PROVIDER_VIDEO', '')).strip() == VENICE:          # the trial (providers/venice_video.py); any other name: below, as ever
+        venice = VeniceVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)
+        journal.limit_video(*venice.trial_limits)
+        return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep)
     registry = media_registry([GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)])
     return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep)
 
@@ -172,7 +177,7 @@ def _wait(studio: Studio, handle, wait_seconds=None, tick=None):
         if state is not None and state.status == 'SUCCEEDED':
             return
         if state is not None and state.terminal:
-            raise VideoError('failed', f'Google ended the {studio.provider.kind} as {state.error_code}: {state.error_message}')
+            raise VideoError('failed', f'{getattr(studio.provider, "vendor", "Google")} ended the {studio.provider.kind} as {state.error_code}: {state.error_message}')
         if studio.clock() >= end:
             raise VideoError('timeout', f'the {studio.provider.kind} was not ready after {limit:.0f} seconds; ask for the same role again to receive it (nothing is paid again)')
         studio.sleep(POLL_SECONDS)
@@ -254,6 +259,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     artifact = result.artifacts[0]
     facts, problems = artifact.metadata, []
     w, h, asked = facts['width'], facts['height'], RESOLUTIONS.get(resolution)
+    asked = asked or getattr(studio.provider, 'sides', {}).get(resolution)
     if type(seconds) is int and abs(facts['seconds'] - seconds) > 0.5:
         problems.append(f'{seconds} seconds were asked and the file has {facts["seconds"]}')
     if asked and abs(min(w, h) - asked) > asked * 0.05:         # smaller or larger
@@ -261,6 +267,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     if (w > h) != (aspect_ratio == '16:9'):
         problems.append(f'{aspect_ratio} was asked and the file is {w}x{h}')
     price = PRICES.get(resolution)
+    price = getattr(studio.provider, 'clip_price', price)
     return Clip(role=role, data=result.payloads[0].data, seconds=facts['seconds'], width=w, height=h, audio=facts['audio'], quoted_usd=quoted,
                 price_verified=bool(price and price.verified), price_source=price.source if price else '', request_id=handle.provider_task_id,
                 sha256=artifact.sha256, reused=reused, problems=tuple(problems))

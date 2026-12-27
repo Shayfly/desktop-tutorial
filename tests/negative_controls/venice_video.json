@@ -1,0 +1,39 @@
+{
+ "pr": "venice-video-trial",
+ "sha256": [
+  "tests/test_venice_video.py",
+  "omni_prod/providers/venice_video.py",
+  "omni_prod/providers/image_provider.py",
+  "omni_prod/game_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "VV1",
+   "what": "a failed queue request counts as rejected, so it is paid a second time",
+   "mutations": [{"file": "omni_prod/providers/venice_video.py", "old": "definite = status in REFUSED_AT_QUEUE", "new": "definite = True"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_a_queue_request_with_an_unknown_outcome_is_never_sent_again[answer1]", "test_a_queue_request_with_an_unknown_outcome_is_never_sent_again[answer2]"]
+  },
+  {
+   "id": "VV2",
+   "what": "the dollar cap of the trial is not counted",
+   "mutations": [{"file": "omni_prod/providers/image_provider.py", "old": "        if used + usd > most:", "new": "        if False:"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts"]
+  },
+  {
+   "id": "VV3",
+   "what": "the clip cap of the trial is not counted",
+   "mutations": [{"file": "omni_prod/providers/image_provider.py", "old": "        if len(mine) >= clips:", "new": "        if False:"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts"]
+  },
+  {
+   "id": "VV4",
+   "what": "the trial asks every character and the stage loops",
+   "mutations": [{"file": "omni_prod/game_motion.py", "old": "    if trial:\n        who = 'hero'", "new": "    if False:\n        who = 'hero'"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_video_step_asks_one_character_his_five_motions_and_no_stage_loop[action]", "test_the_video_step_asks_one_character_his_five_motions_and_no_stage_loop[fight]"]
+  }
+ ]
+}
