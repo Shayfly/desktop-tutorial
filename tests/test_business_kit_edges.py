@@ -19,7 +19,6 @@ from omni_prod.business_kit import business_kit as K
 from omni_prod.business_kit.business_kit import Kit, Refused
 from tests import test_business_kit as kit_tests
 from tests.kit_inside import Inside, as_the_kit, database, store_of
-from tests.test_tenant_isolation_check import free_port
 
 APP, LIST = kit_tests.APP, 'if self.path == "/api/tasks": return self.out(200, store.list("tasks"))'
 CREATE = 'if self.path == "/api/tasks" and self.command == "POST": return self.out(201, store.create("tasks", body))'
@@ -438,7 +437,7 @@ class AroundIt(unittest.TestCase):
     def serve(self, app, **files):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.folder, self.port = Path(folder.name), free_port()
+        self.folder, self.port = Path(folder.name), kit_tests.free_port()
         for name, text in {'app.py': app, B.FILE: B.SOURCE, **files}.items():
             (self.folder / name).parent.mkdir(exist_ok=True)
             (self.folder / name).write_text(text, encoding='utf-8')

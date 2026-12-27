@@ -12,6 +12,8 @@ import http.server
 import io
 import json
 import os
+import random
+import socket
 import sqlite3
 import sys
 import tempfile
@@ -32,7 +34,7 @@ from omni_prod.business_kit.business_kit import Kit, Refused, Store
 from omni_prod.product_spec import ProductSpec
 from tests.test_behavior_acceptance_in_build import repository
 from tests.test_sandbox_callers_real_policy import Inner, StubRunner
-from tests.test_tenant_isolation_check import free_port, product as product_without_the_kit
+from tests.test_tenant_isolation_check import product as product_without_the_kit
 from tests.kit_inside import Inside, as_the_kit, database, store_of
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -83,6 +85,18 @@ SCOPE = {'prompt': 'ניהול משימות: כל ארגון רואה רק את 
 ACCEPTANCE = [{'id': 'A1', 'requirement_id': 'R1', 'text': 'works'}]
 SPEC = ProductSpec.from_dict({'title': 'T', 'summary': 'S', 'stack': ['python'], 'requirements': [{'id': 'R1', 'text': 'tasks'}],
                               'acceptance': ACCEPTANCE})
+
+
+def free_port():
+    """Not one that the system gives out by itself (32768 and up): another test took such a port before the product started."""
+    for port in random.SystemRandom().sample(range(20000, 32000), 50):
+        with socket.socket() as s:
+            try:
+                s.bind(('127.0.0.1', port))
+                return port
+            except OSError:
+                continue
+    raise RuntimeError('no free port')
 
 
 def product(app=APP):
