@@ -409,7 +409,7 @@ class TurnedOnTheChoosingScreen(unittest.TestCase):
                 self.assertGreater(min(frames, steps), 2)
         # A turned page keeps a wide world, so only a very short screen still leaves the cards less than no height (flag off: the controls take a band). The game must go on there too; a finger is not asked
         # to reach the last card (on so short a screen it lies under the controls, known and not fixed here).
-        errors, status, frames, steps, _at, _last = self.turned(n=12, size=(480, 200), phone=False)
+        errors, status, frames, steps, _at, _last = self.turned(n=12, size=(480, 120), phone=False)
         self.assertEqual((errors, status), ([], 'playing'))
         self.assertGreater(min(frames, steps), 2)
 
