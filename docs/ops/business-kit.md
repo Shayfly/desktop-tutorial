@@ -30,7 +30,7 @@ Three lines, each for what the one before cannot see. All three run in every pro
      temporary files holds what was created. A log may tell of a user; it may not hold the text of a record. A counter of visits or a
      cache in a file of its own fails;
    - a second organisation saves the same records and opens each address right after the first one, and again after the changes:
-     neither sees a text or an id that the other one saved. No address shows a record of its own only after the product
+     neither sees a text, an id, a name or an e-mail that the other one saved. No address shows a record of its own only after the product
      is started again: an answer kept in a variable, also one that was kept when there was nothing yet. An answer
      kept for each organisation apart is refused too when it shows old records. A record that is added after a list was read is in that list;
    - each change and each removal of the plan leaves a line in the kit's log;
@@ -149,7 +149,8 @@ That was before uploads were kept on the disk until their turn; it was not measu
 - **A product with staff permissions and a form for visitors who do not sign in** cannot keep that form's records: the kit keeps records of
   signed-in users only, and the acceptance refuses a product that says it kept them. Such a request fails its build while the flag is on.
 - **A text that becomes only a number** is refused by the acceptance as one that was dropped. Look at this again before the flag is on for everyone.
-- **What the acceptance cannot see:** an answer kept in a variable that holds counts only; an address that is not in the plan and is not the usual one of a record; a text that is
+- **What the acceptance cannot see:** an answer kept in a variable that holds counts only, or only values that both organisations saved alike (a list of phone numbers); one kept by the
+  organisation's name, which two may share, and not by `org_id`; an address that is not in the plan and is not the usual one of a record; a text that is
   dropped while the kit writes another text of the product's own (a status), or beside another field of the same record; a number under 100 or a yes/no in a page (in JSON it is found by its name); an answer kept for less time than the check takes between two organisations; a copy of records that
   stays in memory beside the kit and is shown to nobody else; what is sent to another server.
 - **A page that shows one record at random** is read up to thirty times by the two-organisation check. One such product passed 60 runs of 60; with six reads it

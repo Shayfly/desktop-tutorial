@@ -53,7 +53,7 @@ NOTE_STEP = {'id': 'note', 'kind': 'data_create', 'method': 'POST', 'path': '/ap
 
 def plan(*steps, before='list', **other):
     """The plan of the acceptance with more steps, or with other values in a step of it."""
-    at = next(i for i, s in enumerate(kit_tests.STEPS) if s['id'] == before)
+    at = next((i for i, s in enumerate(kit_tests.STEPS) if s['id'] == before), len(kit_tests.STEPS))
     return mock.patch.object(kit_tests, 'STEPS', [{**s, **other.get(s['id'], {})} for s in (*kit_tests.STEPS[:at], *steps, *kit_tests.STEPS[at:])])
 
 
@@ -185,6 +185,36 @@ class TheRunningProduct(unittest.TestCase):
                     (CREATE, 'if self.path == "/api/tasks" and self.command == "POST" and store.count("tasks"): return self.out(409, {"error": "one only"})\n            ' + CREATE)))):
             with self.subTest(name), steps:
                 self.fails('others_' + ('early' if 'before' in name else 'late'), 'another organisation saved', app)
+
+    def test_nor_with_the_name_of_the_user_in_it_or_at_a_search(self):
+        begin = ('class H(', 'KEPT = {}\nclass H(')
+        stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
+        search = {'id': 'search', 'kind': 'data_read', 'method': 'POST', 'path': '/api/search', 'json': {'q': 'Call'}, 'expect_status': 200}
+        hello = '\n            if self.path == "/api/stats": return self.out(200, {}{{"hello": store.user["email"], "open": store.count("tasks")}}{})'
+        find = '\n            if self.path == "/api/search": return self.out(200, {}[t["title"] for t in store.list("tasks") if body["q"] in t["title"]]{})'
+        for step, answer, key in ((stats, hello, '"all"'), (search, find, 'body["q"]')):
+            with plan(step, before='one'):
+                self.fails('others_' + step['id'], 'another organisation saved', changed(begin, (LIST, LIST + answer.format(f'KEPT.setdefault({key}, ', ')'))))
+                result, _, _ = judge(changed((LIST, LIST + answer.format('', ''))))
+                self.assertTrue(result.passed, result.failures)
+
+    def test_an_answer_that_repeats_its_address_shows_no_other_organisation(self):
+        slug = (CREATE, CREATE.replace('store.create("tasks", body)', '{**store.create("tasks", body), "slug": body["title"].split()[-1]}'))
+        page = (LIST, LIST + '\n            if self.path.startswith("/api/search?q="): return self.out(200, {"q": self.path.split("=")[1], "found": []})')
+        create = {'capture': {'task': 'id', 'slug': 'slug'}}
+        with plan({'id': 'search', 'kind': 'data_read', 'method': 'GET', 'path': '/api/search?q=${slug}', 'expect_status': 200}, before='one', create=create):
+            result, _, _ = judge(changed(slug, page))
+        self.assertTrue(result.passed, result.failures)
+
+    def test_a_plan_in_which_a_second_organisation_signs_up_passes(self):
+        notes = changed((LIST, LIST + '\n            if self.path == "/api/notes": return self.out(*((201, store.create("tasks", body)) if self.command == "POST" else (200, store.list("tasks"))))'))
+        with plan({'id': 'second', 'kind': 'auth', 'method': 'POST', 'path': '/auth/signup', 'expect_status': 201,
+                   'json': {'email': 'rina@other.example', 'password': 'Correct-Horse-9', 'organization': 'Other'}},
+                  {'id': 'add_note', 'kind': 'data_create', 'method': 'POST', 'path': '/api/notes', 'json': {'title': 'Buy milk'}, 'expect_status': 201},
+                  {'id': 'notes', 'kind': 'data_read', 'method': 'GET', 'path': '/api/notes', 'expect_status': 200}, before=None):
+            result, checks, _ = judge(notes)
+        self.assertTrue(result.passed, result.failures)
+        self.assertIn('user_2_kept_add_note', checks)
 
     def test_a_text_of_the_plan_that_is_the_products_own_is_no_other_organisation(self):
         stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}

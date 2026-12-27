@@ -200,7 +200,7 @@ class _Client(_Organisation):
     def __init__(self, runner, base_url, end, kit, like=None, signed=True):
         super().__init__(runner, base_url, end)
         self.kit, self.signed, self.wrote, self.answers, self.marks = kit, signed, {}, {}, {}
-        self.lost, self.sent, self.besides, self.first = {}, set(), set(), None
+        self.lost, self.sent, self.besides, self.first, self.email = {}, set(), set(), None, ''
         if like:                                               # says what that one said, in its own name
             self.variables, self.names = dict(like.variables), dict(like.names)
 
@@ -222,6 +222,8 @@ class _Client(_Organisation):
         if response.status < 300:
             if self.first is None and _is_signup(step):
                 self.first = body
+            if isinstance(body, dict) and body.get('email') and (_is_signup(step) or step.get('kind') == 'auth'):
+                self.email = body['email']                     # who is signed in now
             if not _is_read(step) and not str(step.get('path')).startswith('/auth/'):
                 self.sent |= {v if isinstance(v, str) and len(v) >= 3 or type(v) in (int, float) and abs(v) >= 100 else (k, v)
                               for _, k, v in _leaves(body) if v not in (None, '')}
@@ -324,7 +326,7 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         out = {}
         for s in steps_:
             try:
-                out[id(s)] = who.send(s, path=owner.path_of(s, owner.variables, owner.names))[0]
+                out[id(s)] = who.send(s, owner.body_of(s) if s.get('json') is not None else None, path=owner.path_of(s, owner.variables, owner.names))[0]
             except (RuntimeError, OSError):
                 pass
         return out
@@ -372,8 +374,9 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
                 answer = look([s], who).get(id(s))
                 if answer is None or answer.status >= 300:
                     continue
-                path, text = owner.path_of(s, owner.variables, owner.names), _shown(answer)
-                if seen := {m for some in other.marks.values() for m in some if m in text} | {i for i in kit.of_others(who.first['email'], text) if i not in path}:
+                text, asked = _shown(answer), json.dumps(who.said, ensure_ascii=False)       # an answer may repeat what was asked
+                seen = {m for m in (other.tag, *(m for some in other.marks.values() for m in some)) if m in text} | kit.of_others(who.email, text)
+                if seen := {v for v in seen if v not in asked}:
                     add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
                         'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *who.answers[id(s)])
                     return True
