@@ -9,13 +9,20 @@ call is made. Skipped, reported, without PostgreSQL (M4D2_DATABASE_URL).
 Mutations: tests/negative_controls/nightly_spec_approval.json."""
 from __future__ import annotations
 
+import io
 import os
+import re
+import socket
 import unittest
 import uuid
+from datetime import date
 from pathlib import Path
 from unittest import mock
+from urllib import error as urlerror
+from urllib.parse import urlsplit
 
-from omni_prod import nightly_smoke
+from omni_prod import nightly_free, nightly_smoke
+from omni_prod import nightly_selftest as N
 from omni_prod import postdeploy_checks as pd
 from omni_prod.intake import approval_flow as AF
 
@@ -78,7 +85,7 @@ def setUpModule():
               mock.patch.object(IA, '_async_build_mode', lambda: True)):
         p.start()
         CLEANUPS.append(p.stop)
-    DB.update(pool=pool, client=TestClient(IA.app))
+    DB.update(pool=pool, client=TestClient(IA.app), app=IA)
 
 
 class PG(unittest.TestCase):
@@ -162,6 +169,97 @@ class TheSmokeCheckNamesWhyTheModelDidNotAnswer(PG):
         ok, reason = self.check(OMNI_REDIS_URL='redis://127.0.0.1:1/0')
         self.assertFalse(ok)
         self.assertIn('(model_unavailable, סוג: queue_unavailable)', reason)
+
+
+class TheScheduledWalkOnTheRealApp(unittest.TestCase):
+    """The scheduled (free) run, unmocked above the socket: the real walk, the real HTTP client with its gate, the real
+    environment the container leaves and the real routes, for every kind, with the deployment's paid switches ON before it
+    starts and the owner's flags as write-env.sh sets them. No connection outside this machine, and no row that costs."""
+    PAID_TABLES = ('build_jobs', 'credit_reservations', 'intake_reservations', 'intake_outbox', 'provider_usage_events',
+                   'media_provider_submissions')
+    # a deployment with everything paid switched on; the keys are not credentials
+    DEPLOYED = {'OMNI_ENV': 'staging', 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1',
+                'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_INTAKE_MODEL_BUDGET_USD': '1',
+                'OMNI_INTAKE_DAILY_BUDGET_USD': '5', 'OMNI_EXTERNAL_BUDGET_USD': '2', 'ANTHROPIC_API_KEY': 'test-only-a',
+                'GEMINI_API_KEY': 'test-only-g', 'VENICE_API_KEY': 'test-only-v', 'REPLICATE_API_TOKEN': 'test-only-r',
+                'UNSPLASH_ACCESS_KEY': 'test-only-u'}
+
+    def rows(self) -> dict:
+        with DB['pool'].connection() as conn:
+            return {t: conn.execute(f'SELECT count(*) FROM {t}').fetchone()[0] for t in self.PAID_TABLES}
+
+    def owner(self):
+        from omni_prod.identity_lifecycle import IdentityAccount
+        from omni_prod.pricing import OWNER_ACCOUNT_ID
+        identity = DB['app']._v28.accounts.identity
+        if not identity._repo.account_by_id(OWNER_ACCOUNT_ID):
+            identity._repo.create_account(IdentityAccount(
+                id=OWNER_ACCOUNT_ID, email=f'owner-{uuid.uuid4().hex[:8]}@example.com', password_hash='x', salt_b64='x',
+                created_at='2026-12-01T00:00:00+00:00', status='ACTIVE'))
+        return identity
+
+    def test_every_kind_reaches_an_approved_plan_with_no_paid_call(self):
+        written = dict(re.findall(r'\b(OMNI_[A-Z_]+)=(owner|on)\b', (ROOT / 'infra/worker-host/write-env.sh').read_text(encoding='utf-8')))
+        self.assertLessEqual({'OMNI_GAME_FREE_ART', 'OMNI_SITE_ART', 'OMNI_STAGE_ROUTING'}, set(written))
+        flags = {**written, 'OMNI_INTAKE_AGENT': '1', 'OMNI_INTAKE_LEAD': 'owner', 'OMNI_INTAKE_CONVERSATION': 'owner'}
+        sent, outside, built, created = [], [], [], []
+        connect, lookup = socket.socket.connect, socket.getaddrinfo
+
+        def local_only(sock, address):
+            if isinstance(address, tuple) and address[0] not in ('127.0.0.1', '::1', 'localhost'):
+                outside.append(address)
+                raise AssertionError(f'a connection outside this machine: {address}')
+            return connect(sock, address)
+
+        def local_names(host, *a, **kw):
+            if host not in (None, '127.0.0.1', '::1', 'localhost'):
+                outside.append(host)
+                raise AssertionError(f'a name outside this machine: {host}')
+            return lookup(host, *a, **kw)
+
+        def start_build(*args):                                   # the scheduled run must never get here
+            built.append(args)
+            raise AssertionError('the free walk asked for a build')
+
+        def urlopen(request, timeout=None):                       # the socket of the local API, and nothing else
+            url = urlsplit(request.full_url)
+            sent.append((request.get_method(), url.path))
+            r = DB['client'].request(request.get_method(), url.path + ('?' + url.query if url.query else ''),
+                                     content=request.data, headers=dict(request.header_items()))
+            if r.status_code >= 400:
+                raise urlerror.HTTPError(request.full_url, r.status_code, '', {}, io.BytesIO(r.content))
+            answer = io.BytesIO(r.content)
+            answer.status = r.status_code
+            return answer
+
+        identity = self.owner()
+        before = self.rows()
+        with mock.patch.dict(os.environ, {**self.DEPLOYED, **flags}), \
+                mock.patch.object(socket.socket, 'connect', local_only), mock.patch.object(socket, 'getaddrinfo', local_names), \
+                mock.patch.object(pd, 'REQUEST_GATE', None), mock.patch.object(pd.urlrequest, 'urlopen', urlopen):
+            for name in [n for n in os.environ if n.lower().endswith('_proxy')]:
+                del os.environ[name]                               # a proxy on this machine would hide where a call goes
+            N._free_process(pd)                                    # what platform-check does before the API starts
+            self.assertIs(pd.REQUEST_GATE, nightly_free.gate)
+            for kind, brief in N.load_briefs().items():
+                said = []
+                payload = N.run_platform_build(
+                    kind, brief, day=date(2026, 12, 27), base_url='https://app.example', identity=identity, api=pd.api,
+                    discover=lambda t, p, r, a: pd.run_discovery(t, p, r, known=a), approve_spec=pd.approve_spec,
+                    plan_approve=pd.plan_and_approve, start_build=start_build, reservation=built.append,
+                    clock=lambda: 0.0, sleep=lambda s: None, free=True, say=said.append)
+                with self.subTest(kind=kind):
+                    self.assertEqual((payload['status'], payload.get('step'), payload.get('message')),
+                                     (N.PLANNED, None, ''))
+                    self.assertEqual(said, [nightly_free.created_line(payload['project_id'])])
+                created.append(payload['project_id'])
+            removed = []
+            token = N.owner_token(identity)
+            self.assertEqual(nightly_free.remove_projects(created, token, pd.api, removed.append), 0, removed)
+        self.assertEqual(removed, [nightly_free.REMOVED + p for p in created])
+        self.assertEqual((outside, built), ([], []))
+        self.assertEqual([s for s in sent if s[0] == 'POST' and s[1].endswith('/builds')], [])
+        self.assertEqual(self.rows(), before)
 
 
 if __name__ == '__main__':

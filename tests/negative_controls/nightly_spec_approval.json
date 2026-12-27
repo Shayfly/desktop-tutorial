@@ -86,6 +86,8 @@
     "test_no_worker_answers",
     "test_the_queue_is_down"
    ]
-  }
+  },
+  {"id": "NC5", "what": "on the real app, the scheduled walk goes on to start a build", "envs": ["pg"], "mutations": [{"file": "omni_prod/nightly_selftest.py", "old": "        if free:\n            out.update(status=PLANNED", "new": "        if False:\n            out.update(status=PLANNED"}], "targets": ["tests/test_nightly_spec_approval_pg.py"], "expect_failed": ["test_every_kind_reaches_an_approved_plan_with_no_paid_call"]},
+  {"id": "NC6", "what": "on the real app, the free gate does not let the spec approval through: no kind reaches a plan", "envs": ["pg"], "mutations": [{"file": "omni_prod/nightly_free.py", "old": "('POST', _PROJECT + r'/spec-approval'), ", "new": ""}], "targets": ["tests/test_nightly_spec_approval_pg.py"], "expect_failed": ["test_every_kind_reaches_an_approved_plan_with_no_paid_call"]}
  ]
 }
