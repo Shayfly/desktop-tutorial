@@ -24,8 +24,8 @@ HTTPServer(("0.0.0.0", int(os.environ["PORT"])), H).serve_forever()
 MANIFEST = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'}
 
 
-def smoke(manifest=MANIFEST):
-    repository, argv = staged_script({'app.py': APP, '.omni/project.json': json.dumps(manifest)}, 'preview_smoke', _SMOKE)
+def smoke(manifest=MANIFEST, name='the app of this test'):
+    repository, argv = staged_script({'app.py': APP.replace('the app of this test', name), '.omni/project.json': json.dumps(manifest)}, 'preview_smoke', _SMOKE)
     request = SimpleNamespace(data=json.dumps({'repository': repository, 'argv': list(argv)}).encode())
     with local_urlopen(request) as response:
         return json.loads(response.read())
@@ -45,8 +45,10 @@ class EveryRunHasItsOwnPort(unittest.TestCase):
 
     def test_runs_side_by_side_do_not_meet(self):
         with ThreadPoolExecutor(3) as pool:
-            results = list(pool.map(lambda _: smoke(), range(3)))
+            results = list(pool.map(lambda n: smoke(name=f'the app of run {n}'), range(3)))
         self.assertEqual([r['returncode'] for r in results], [0, 0, 0], results)
+        for n, result in enumerate(results):         # a run whose port is taken is answered by its neighbour's app, and passes
+            self.assertIn(f'the app of run {n}', result['stdout'])
 
     def test_a_missing_or_impossible_port_is_left_alone(self):
         self.assertNotEqual(smoke({k: v for k, v in MANIFEST.items() if k != 'port'})['returncode'], 0)
