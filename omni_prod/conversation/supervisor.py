@@ -2395,7 +2395,9 @@ class ConversationSupervisor:
             brief, DeterministicInterpreter().interpret('', brief))
         new_brief = res.brief
         mine = [c for c in res.conflicts if (c['field'], c['current'], c['proposed']) == ('personal_data', 'yes', 'no')]
-        if mine and agent.enabled() and message and not answers and keep_none is None and not self._closed(project_id):
+        said_now = mine and message and any(p.field == 'personal_data' and p.value == 'no' and intake_agent._quoted_in(p.evidence, message)
+                                            for p in interp.proposals)          # never a restatement of old words
+        if said_now and agent.enabled() and not answers and keep_none is None and not self._closed(project_id):
             # the model read the same request in words our own rule does not know: the same question about the change
             keep_none = 'ask'
             res.conflicts = [c for c in res.conflicts if c not in mine]

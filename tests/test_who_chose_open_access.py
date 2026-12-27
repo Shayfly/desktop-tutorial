@@ -345,6 +345,21 @@ class TheContractDoesNotDemandWhatWasWithdrawn(unittest.TestCase):
             self.assertNotIn('static_content_site', made['defaults_applied'], request)
             self.assertNotIn('no record API', text, request)
 
+    def test_changing_or_deleting_what_is_not_kept_is_not_demanded(self):
+        from omni_prod.web_saas_acceptance import acceptance_scope
+        for request in ('a dentist site, customers sign up and can cancel', 'אתר למספרה, הלקוחות נרשמים ויכולים לבטל', 'a gym site, customers register and can update their details',
+                        'אתר למספרה, רשימת לקוחות נשמרת, אפשר למחוק לקוח'):
+            made, _text, kinds, _main = self.contract(request, 'no')
+            self.assertEqual(made['data_requirements'], [], request)
+            self.assertFalse({'data_create', 'data_update', 'data_delete'} & set(kinds), (request, kinds))
+            self.assertFalse('data_delete' in acceptance_scope(made)[1] and 'data_update' in acceptance_scope(made)[1], request)      # what was asked is run
+
+    def test_saved_contact_details_are_peoples_and_a_managed_project_is_not(self):
+        for request in ('אתר לקוסמטיקאית, הלקוחות נרשמים. הפרטים נשמרים', 'אתר לקוסמטיקאית, רשימת לקוחות. טופס עם שם ומייל שנשמר'):
+            self.assertEqual(self.contract(request, 'no')[0]['data_requirements'], [], request)
+        for request in ('a site to manage customers and projects, a list of customers', 'אתר מתכונים, כל מתכון נשמר עם שם, רשימת לקוחות'):
+            self.assertEqual(self.contract(request, 'no')[0]['data_requirements'], ['records'], request)
+
     def test_what_else_is_stored_is_still_demanded(self):
         for request, left in (('אפליקציה לניהול מלאי וגם רשימת לקוחות עם טלפון', ['inventory']), ('אפליקציה לניהול משימות, ורשימת לקוחות', ['records']),
                               ('a pizza site with orders from customers, customers register', ['orders']), ('אתר לניהול לקוחות ומשימות, רשימת לקוחות', ['records']),

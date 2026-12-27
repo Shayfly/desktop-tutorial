@@ -230,7 +230,9 @@
     "test_a_first_answer_of_no_withdraws_it_too",
     "test_a_site_the_customer_called_reading_only_is_not_asked_again",
     "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded",
     "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
     "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
     "test_the_customer_who_said_that_the_site_stores_is_believed",
     "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
@@ -255,7 +257,9 @@
     "test_a_first_answer_of_no_withdraws_it_too",
     "test_a_site_the_customer_called_reading_only_is_not_asked_again",
     "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded",
     "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
     "test_the_customer_who_said_that_the_site_stores_is_believed",
     "test_what_else_is_stored_is_still_demanded"
    ]
@@ -536,6 +540,8 @@
    "expect_failed": [
     "test_a_site_the_customer_called_reading_only_is_not_asked_again",
     "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded",
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
     "test_the_customer_who_said_that_the_site_stores_is_believed",
     "test_what_else_is_stored_is_still_demanded"
    ]
@@ -572,6 +578,7 @@
     "tests/test_who_chose_open_access.py"
    ],
    "expect_failed": [
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
     "test_what_else_is_stored_is_still_demanded"
    ]
   },
@@ -659,6 +666,57 @@
    ],
    "expect_failed": [
     "test_a_site_the_customer_called_reading_only_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "WC36",
+   "what": "deleting what is not kept is still demanded",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "k not in ('data_create', 'data_update', 'data_delete'))",
+     "new": "k != 'data_create')"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded"
+   ]
+  },
+  {
+   "id": "WC37",
+   "what": "\"manage customers and projects\" is read as people only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "leads?)\\b(?!",
+     "new": "leads?)(?!"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not"
+   ]
+  },
+  {
+   "id": "WC38",
+   "what": "a saved mail address counts as something else",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "|טלפון|מייל|אימייל)",
+     "new": "|טלפון)"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not"
    ]
   }
  ]

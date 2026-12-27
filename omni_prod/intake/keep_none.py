@@ -168,9 +168,11 @@ PEOPLE_DATA = ('customers', 'leads')
 _ABOUT_PEOPLE = frozenset(('הרשמה', 'נרשמים', 'להירשם', 'הירשמו', 'השארת פרטים', 'להשאיר פרטים', 'השאירו פרטים', 'ניהול לקוחות', 'CRM', 'sign up',
                            'signup', 'sign-up', 'register', 'registration'))
 _JUST_KEPT = frozenset(('טופס שנשמר', 'נשמרת', 'נשמרים', 'נשמר', 'saved form', 'stores submissions'))      # people's only beside a word for people
-_PEOPLE = re.compile(r"(?<![\w\u0590-\u05ff])ה?ו?(?:לקוחות|לקוח|נרשמים|פונים|מבקרים|פרטים אישיים|טלפון)(?![\w\u0590-\u05ff])|\b(?:customers?|clients?|visitors?|leads?|personal details)\b", re.I)
-_MANAGE_PEOPLE = re.compile(r"(?:ניהול|לנהל|manage|management of)\s+(?:את\s+)?(?:ה|the\s+|a\s+)?(?:לקוחות|לידים|customers?|clients?|leads?)(?!\s+(?:ו[\u0590-\u05ff]|and\b))"
-                            r"|\b(?:customers?|clients?|leads?)\s+management\b", re.I)
+_PEOPLE = re.compile(r"(?<![\w\u0590-\u05ff])ו?ה?(?:לקוחות|לקוח|נרשמים|פונים|מבקרים|פרטים אישיים|טלפון|מייל|אימייל)(?![\w\u0590-\u05ff])"
+                     r"|(?<![\w\u0590-\u05ff])ו?הפרטים(?![\w\u0590-\u05ff])(?!\s+של)|\b(?:customers?|clients?|visitors?|leads?|personal details)\b", re.I)
+_MANAGE_PEOPLE = re.compile(r"(?:ניהול|לנהל|manage|management of)\s+(?:את\s+)?(?:ה|the\s+|a\s+)?(?:לקוחות|לידים|customers?|clients?|leads?)\b(?!\s+(?:ו[\u0590-\u05ff]|and\b))"
+                            r"|\b(?:customers?|clients?|leads?)\s+management\b"
+                            r"|(?:מחיקה|למחוק|מוחקים|עריכה|לערוך|delete|edit)\s+(?:של\s+|את\s+)?(?:ה|the\s+|an?\s+)?(?:לקוחות|לקוח|customers?|clients?)\b", re.I)
 
 
 def withdrawn_in(prompt: str) -> bool:
