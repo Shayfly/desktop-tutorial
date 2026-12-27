@@ -125,14 +125,40 @@ class ReturnFailed(RuntimeError):
 # A tag as HTML writes one: a name, then only attributes. `<[^>]*>` also matched from any `<` of code to the next `>`
 # (`i<n;i++){...};x=()=>`) and removed the visible texts in between, so a text the reviewer truly read in a picture was
 # refused as SEEN_NOT_ON_PAGE and the review failed with `schema`.
-_TAG = re.compile(r'<!--.*?-->|<!doctype[^<>]*>|</?[A-Za-z][\w:-]*(?:\s+[^\s"\'=<>`/]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?>',
+# comments are taken out by _without_comments: a pattern for them is quadratic on an unclosed '<!--'
+_TAG = re.compile(r'<!doctype[^<>]*>|</?[A-Za-z][\w:-]*(?:\s+[^\s"\'=<>`/]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?>',
                   re.I | re.S)
 _ESCAPED = re.compile(r'\\u([0-9a-cA-CefEF][0-9a-fA-F]{3})')          # not the surrogates (d800-dfff)
 
 
+def _without_comments(text: str) -> str:
+    """The text with every closed <!-- --> blanked, in one pass; an unclosed one stays as it is written."""
+    out, at = [], 0
+    while True:
+        start = text.find('<!--', at)
+        end = text.find('-->', start + 4) if start >= 0 else -1
+        if end < 0:
+            return ''.join(out) + text[at:]
+        out += [text[at:start], ' ']
+        at = end + 3
+
+
+def _without_angles(text: str) -> str:
+    """The text with everything from a '<' to the next '>' blanked (what this module read as a tag before 2026-12-27), in
+    one pass."""
+    out, at = [], 0
+    while True:
+        start = text.find('<', at)
+        end = text.find('>', start + 1) if start >= 0 else -1
+        if end < 0:
+            return ''.join(out) + text[at:]
+        out += [text[at:start], ' ']
+        at = end + 1
+
+
 def norm(text) -> str:
     """Text as compared: entities decoded, tags and marks removed, case folded, every run of non-letters one space."""
-    text = html.unescape(_TAG.sub(' ', str(text or '')))
+    text = html.unescape(_TAG.sub(' ', _without_comments(str(text or ''))))
     text = ''.join(ch for ch in unicodedata.normalize('NFKC', text) if unicodedata.category(ch) != 'Mn')
     return ' '.join(re.sub(r'[\W_]+', ' ', text.casefold()).split())
 
@@ -147,6 +173,8 @@ def product_text(repository: dict) -> str:
         piece = content[:SOURCE_CHARS - total]
         total += len(piece)
         parts.append(norm(_ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), piece)))     # Hebrew a script keeps as \uXXXX
+        # a quote is on the page under EITHER reading: a tag a script builds in pieces is not a tag to the strict one
+        parts.append(norm(_without_angles(piece)))
     return ' ' + ' '.join(parts) + ' '
 
 
