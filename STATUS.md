@@ -1,3 +1,8 @@
+# 2026-12-27 - Moving backgrounds from Google beside the Venice trial, one 3 USD video cap (Claude Code; branch `claude/google-backgrounds` on top of #1048; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION: with `OMNI_MEDIA_PROVIDER_VIDEO=venice_video` the characters stay with Venice and the stage loops are asked of Google, in the same durable journal, so one 3 USD cap holds for both (checked and written in one locked step before a request). Buying order: the hero's trial motions and the walk/run of the first other character, then the first stage's loop, then the rest, then the further loops. A failure or missing key of one provider costs only its own clips; the build goes on. `google_video` and off: request bodies and journal keys identical to the base (two cases compared).
+- VERIFIED LOCALLY with fakes (changed files' tests, not the full suite): `tests/test_google_backgrounds.py` 24/24; 16 existing game and video suites 670 passed; spec `google_backgrounds` 16/16. NOT VERIFIED: any live Google or Venice call; either price; that a live Google loop closes (the 3% check refuses one that does not, and it is still paid); the production Postgres journal (the lock is the existing `begin_admitted`, tested here on the memory journal).
+
 # 2026-12-27 - Venice video up to 3 USD a build, and saved character drawings (Claude Code; branch `claude/character-library` on top of #1027; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION: the Venice trial buys up to 3 USD (20 clips at 0.15) for every character, the hero first, and says what it did not buy; a drawn character is kept in the owner's object store and reused by a later build of the same character.
