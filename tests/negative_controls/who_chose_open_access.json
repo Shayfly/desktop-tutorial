@@ -229,9 +229,12 @@
    "expect_failed": [
     "test_a_first_answer_of_no_withdraws_it_too",
     "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_only_peoples_details_were_kept_so_nothing_is_demanded",
     "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_customer_who_said_that_the_site_stores_is_believed",
     "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
-    "test_the_question_is_asked_and_yes_changes_it"
+    "test_the_question_is_asked_and_yes_changes_it",
+    "test_what_else_is_stored_is_still_demanded"
    ]
   },
   {
@@ -249,7 +252,10 @@
    ],
    "expect_failed": [
     "test_a_first_answer_of_no_withdraws_it_too",
-    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them"
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_only_peoples_details_were_kept_so_nothing_is_demanded",
+    "test_the_customer_who_said_that_the_site_stores_is_believed",
+    "test_what_else_is_stored_is_still_demanded"
    ]
   },
   {
@@ -510,6 +516,111 @@
    ],
    "expect_failed": [
     "test_what_else_the_message_says"
+   ]
+  },
+  {
+   "id": "WC28",
+   "what": "the contract demands the saving that the customer took back",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "asked_to_store = KN.withdrawn_in(prompt), bool(strong)",
+     "new": "asked_to_store = False, bool(strong)"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_peoples_details_were_kept_so_nothing_is_demanded",
+    "test_the_customer_who_said_that_the_site_stores_is_believed",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC29",
+   "what": "\"support the customers business workflow\" stays in the acceptance",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            floor_spec = KN.without_people_workflow(floor_spec)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC30",
+   "what": "what else the product stores is no longer demanded",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "if c not in _ABOUT_PEOPLE and not (people and c in _JUST_KEPT)]",
+     "new": "if False]"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC31",
+   "what": "a sign-in for saved visitor details is demanded when none are saved",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            operator_login_required = False  ",
+     "new": "            pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_peoples_details_were_kept_so_nothing_is_demanded"
+   ]
+  },
+  {
+   "id": "WC32",
+   "what": "the approved acceptance still says that the main action persists",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "    if ends and not content_only:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_peoples_details_were_kept_so_nothing_is_demanded",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC33",
+   "what": "the words of the customer imitate the approved block",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "in flat[blocks[-1].end():]",
+     "new": "in flat"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_the_approved_block_withdraws"
    ]
   }
  ]

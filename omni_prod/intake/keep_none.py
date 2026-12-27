@@ -5,6 +5,7 @@ asked "will details be kept?", and a customer who had just written "do not keep"
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 
 ASSET = 'personal_data_withdrawn'
 
@@ -155,6 +156,64 @@ WITHDRAWN = ('Withdrawn by the customer: they decided that no details of people 
              'repeats it, has such details kept, the keeping is withdrawn: do not build it. A form or a button that keeps nothing, and the '
              "business's own contact details, stay.")
 # the request asks to KEEP people's details (a business's own phone, or an order sent to WhatsApp, is not that)
-_KEEPS = re.compile(r"(?<![\w\u0590-\u05ff])(?:רשימת|מאגר|לשמור|שמירת)\s+(?:\S+\s+){0,3}?ה?(?:לקוחות|נרשמים|פונים|משתמשים|מבקרים)(?![\w\u0590-\u05ff])"
+_KEEPS = re.compile(r"(?<![\w\u0590-\u05ff])ו?(?:רשימת|מאגר|לשמור|שמירת)\s+(?:\S+\s+){0,3}?ה?(?:לקוחות|נרשמים|פונים|משתמשים|מבקרים)(?![\w\u0590-\u05ff])"
+                    r"|(?<![\w\u0590-\u05ff])ה?(?:לקוחות|מבקרים)\s+(?:\S+\s+)?(?:נרשמים|להירשם|משאירים פרטים)(?![\w\u0590-\u05ff])"
+                    r"|\b(?:customers?|clients?|visitors?)\s+(?:can\s+)?(?:sign up|register|leave their details)\b"
                     r"|\b(?:saved?|keeps?|list of)\b[^.\n]{0,40}\b(?:customers?|clients?|visitors?)\b"
                     r"|(?:قائمة|حفظ|تخزين)\s+(?:\S+\s+){0,3}?(?:ال)?(?:زبائن|عملاء|زوار)", re.I)
+
+
+# ---- the build contract of a request whose keeping of people's details was withdrawn: it may not demand what the customer took back
+PEOPLE_DATA = ('customers', 'leads')
+_ABOUT_PEOPLE = frozenset(('הרשמה', 'נרשמים', 'להירשם', 'הירשמו', 'השארת פרטים', 'להשאיר פרטים', 'השאירו פרטים', 'ניהול לקוחות', 'CRM', 'sign up',
+                           'signup', 'sign-up', 'register', 'registration'))
+_JUST_KEPT = frozenset(('טופס שנשמר', 'נשמרת', 'נשמרים', 'נשמר', 'saved form', 'stores submissions'))      # people's only beside a word for people
+_PEOPLE = re.compile(r"(?<![\w\u0590-\u05ff])ה?ו?(?:לקוחות|לקוח|נרשמים|פונים|מבקרים|פרטים|שם|טלפון)(?![\w\u0590-\u05ff])|\b(?:customers?|clients?|visitors?|leads?|details)\b", re.I)
+_MANAGE_PEOPLE = re.compile(r"(?:ניהול|לנהל|manage|management of)\s+(?:את\s+)?(?:ה|the\s+|a\s+)?(?:לקוחות|לידים|customers?|clients?|leads?)"
+                            r"|\b(?:customers?|clients?|leads?)\s+management\b", re.I)
+
+
+def withdrawn_in(prompt: str) -> bool:
+    """The approved brief itself (its last generated block, never words the customer typed) says that the keeping was withdrawn."""
+    from ..persistence import _MARKER
+    flat = ' '.join((prompt or '').split())
+    blocks = list(_MARKER.finditer(flat))
+    return bool(blocks) and ' '.join(WITHDRAWN.split()) in flat[blocks[-1].end():]
+
+
+def other_cues(customer_text: str) -> tuple[str, ...]:
+    """The words that say the product stores something OTHER than people's details."""
+    from ..persistence import strong_cues
+    out = []
+    for clause in re.split(r'[.,;\n]+', customer_text or ''):
+        people = bool(_PEOPLE.search(clause))
+        out += [c for c in strong_cues(_MANAGE_PEOPLE.sub(' ', clause)) if c not in _ABOUT_PEOPLE and not (people and c in _JUST_KEPT)]
+    return tuple(dict.fromkeys(out))
+
+
+def without_people(resolved, asked_to_store: bool):
+    """What is stored once people's details are not. Something else is stored: only that is demanded. Nothing else, and the request's only storing words
+    were about people: nothing is stored, by the customer's own decision. A request with no storing word at all is read exactly as before."""
+    from .. import persistence as P
+    left = tuple(x for x in resolved.data_requirements if x not in PEOPLE_DATA)
+    if resolved.persistence == P.RECORDS:
+        return replace(resolved, data_requirements=left or ('records',))
+    if resolved.persistence == P.NONE and asked_to_store:
+        return replace(resolved, source=P.CUSTOMER, data_requirements=())
+    return replace(resolved, data_requirements=left)
+
+
+def without_people_workflow(spec):
+    """The floor of the product without "support the customers business workflow"."""
+    gone = {f'module-{x}' for x in PEOPLE_DATA}
+    return replace(spec, requirements=tuple(r for r in spec.requirements if r.id not in gone),
+                   acceptance=tuple(a for a in spec.acceptance if a.requirement_id not in gone))
+
+
+def main_action_result(brief) -> str | None:
+    """How the main action ends in the approved acceptance, when the keeping was withdrawn; None: as always."""
+    if withdrawn_line(brief) is None:
+        return None
+    if brief.values().get('content_only') == 'no' or other_cues(brief.prompt):
+        return 'then it succeeds and persists, and no details of people are kept'
+    return 'then it succeeds, and no details of people are kept'

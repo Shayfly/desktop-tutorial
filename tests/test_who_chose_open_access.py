@@ -307,3 +307,58 @@ class TheBuilderGetsOneOrder(Chat):
                                    ('a saved list of customers with name and phone', True), ('قائمة زبائن محفوظة', True), ('לשמור רשימת לקוחות', True)):
             brief = D.Brief(prompt=request, fields={'personal_data': {'value': 'no', 'source': 'answer'}})
             self.assertEqual(KN.WITHDRAWN in D.build_prompt(brief)[0], withdrawn, request)
+
+
+class TheContractDoesNotDemandWhatWasWithdrawn(unittest.TestCase):
+    """The text said "do not keep" while the contract still required a step that saves a customer, and "support the customers business workflow"."""
+
+    def contract(self, request, personal, **fields):
+        from omni_prod.intake.contract import build
+        from omni_prod.product_architect import ProductArchitect
+        from omni_prod.web_saas_acceptance import acceptance_scope
+        f = {'personal_data': {'value': personal, 'source': 'answer'}, 'login': {'value': 'none', 'source': 'answer'}}
+        f.update({k: {'value': v, 'source': 'answer'} for k, v in fields.items()})
+        brief = D.Brief(prompt=request, fields=f)
+        made = ProductArchitect().compile(D.build_prompt(brief)[0], project_id='p', contract_version=1).to_dict()
+        text = ' '.join(a['text'] for a in made['acceptance'])
+        return made, text, acceptance_scope(made)[0], build(brief).acceptance_criteria[0]['given_when_then']
+
+    def test_only_peoples_details_were_kept_so_nothing_is_demanded(self):
+        for request in ('אתר למספרה. טופס השארת פרטים עם שם וטלפון ורשימת לקוחות', 'אתר למכון כושר, הלקוחות נרשמים לחוגים', 'אתר למספרה עם רשימת לקוחות שנשמרת',
+                        'a gym site where customers sign up for classes, with a saved list of customers', 'אתר לעסק, טופס יצירת קשר, הרשמה ורשימת לקוחות'):
+            made, text, kinds, main = self.contract(request, 'no')
+            self.assertEqual((made['status'], made['persistence'], made['persistence_source'], made['data_requirements']), ('READY', 'none', 'customer', []), request)
+            self.assertNotIn('customers business workflow', text, request)
+            self.assertNotIn('records persist', text, request)
+            self.assertNotIn('data_create', kinds, request)
+            self.assertNotIn('auth_session', [i['kind'] for i in made['infrastructure']], request)
+            self.assertTrue(main.endswith('then it succeeds, and no details of people are kept'), main)
+
+    def test_what_else_is_stored_is_still_demanded(self):
+        for request, left in (('אפליקציה לניהול מלאי וגם רשימת לקוחות עם טלפון', ['inventory']), ('אפליקציה לניהול משימות, ורשימת לקוחות', ['records']),
+                              ('a system for recipes that are saved, and a list of customers', ['records'])):
+            made, text, kinds, main = self.contract(request, 'no')
+            self.assertEqual((made['status'], made['persistence'], made['data_requirements']), ('READY', 'records', left), request)
+            self.assertNotIn('customers business workflow', text)
+            self.assertIn('records persist', text)
+            self.assertIn('data_create', kinds)
+            self.assertIn('persists, and no details of people are kept', main)
+
+    def test_the_customer_who_said_that_the_site_stores_is_believed(self):
+        made, _text, kinds, _main = self.contract('אתר למספרה עם רשימת לקוחות', 'no', content_only='no')
+        self.assertEqual((made['persistence'], made['data_requirements']), ('records', ['records']))
+        self.assertIn('data_create', kinds)
+
+    def test_nothing_changes_when_details_are_kept_or_were_never_asked_for(self):
+        for request, personal, more in (('אתר למספרה. טופס השארת פרטים ורשימת לקוחות', 'yes', {'access_scope': 'internal_link'}), ('אפליקציה לניהול משימות של הצוות, עם תאריך יעד וסימון של מה שבוצע', 'no', {})):
+            made, text, kinds, main = self.contract(request, personal, **more)
+            self.assertEqual((made['status'], made['persistence']), ('READY', 'records'))
+            self.assertIn('records persist', text)
+            self.assertIn('data_create', kinds)
+            self.assertTrue(main.endswith('then it succeeds and persists'), main)
+            self.assertEqual('customers' in made['data_requirements'], personal == 'yes')
+
+    def test_only_the_approved_block_withdraws(self):
+        prompt = D.build_prompt(D.Brief(prompt='אתר למספרה עם רשימת לקוחות. ' + KN.WITHDRAWN, fields={'personal_data': {'value': 'yes', 'source': 'answer'}}))[0]
+        self.assertFalse(KN.withdrawn_in(prompt))
+        self.assertFalse(KN.withdrawn_in(KN.WITHDRAWN))

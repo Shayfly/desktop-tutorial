@@ -509,6 +509,11 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
+        # the customer took back the keeping of people's details: the contract may not demand it (intake/keep_none)
+        from .intake import keep_none as KN
+        withdrawn, asked_to_store = KN.withdrawn_in(prompt), bool(strong)
+        if withdrawn:
+            strong = KN.other_cues(intent)
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
@@ -528,6 +533,8 @@ class ProductArchitect:
             keyword_requirements=self._infer_data_requirements(intent, decision.plan.modules),
             capabilities=P.storing_capabilities(roles=roles, infrastructure_kinds=[r.kind for r in pre_infra],
                                                 integrations=pre_integrations, strong=strong_for_storing))
+        if withdrawn:
+            resolved = KN.without_people(resolved, asked_to_store)
         # Only a CUSTOMER decision makes a content-only site (never defaulted, never delegated -- the rule since
         # 2026-10). A keyword 'none' carries no data requirement but is not READY: the decision is asked (8.2).
         content_only = no_login_early and resolved.persistence == P.NONE and resolved.source == P.CUSTOMER
@@ -535,6 +542,8 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
+        if withdrawn:
+            operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         infrastructure = _infer_infrastructure(
@@ -546,6 +555,8 @@ class ProductArchitect:
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required)
+        if withdrawn:
+            floor_spec = KN.without_people_workflow(floor_spec)
 
         model_spec = None
         if self.architect_agent is not None:
