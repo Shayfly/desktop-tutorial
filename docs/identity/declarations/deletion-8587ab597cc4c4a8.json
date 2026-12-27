@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/visual_qa.py",
+ "deleted_sha256": "dc9e848124673f7160ba616960b8ac77b9fae702e4a55cbcd450fe7060640835",
+ "reason": "One line rewritten: the enforced set is the host's rules plus the build's extra rules, so it can only grow.",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waiting for the owner"
+}
