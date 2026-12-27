@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/keep_none.py",
+ "deleted_sha256": "a7d2d1bf8ee82b73b4dac9aa5ec760ba4894e07a21c0b1de9f6e33c2a9bd8a57",
+ "reason": "Lines rewritten while bringing #986, #994, #1007, #1005 and #980 into one branch: the merged form of this file",
+ "pr": "claude/bundle-older",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}

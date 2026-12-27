@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "dc8c2f4f85575ed6358a520805e327af3c02d22b851995c354bc513a40bcff00",
+ "reason": "Lines rewritten while bringing #986, #994, #1007, #1005 and #980 into one branch: the merged form of this file",
+ "pr": "claude/bundle-older",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}
