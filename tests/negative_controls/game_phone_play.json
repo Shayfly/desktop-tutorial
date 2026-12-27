@@ -493,7 +493,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "g.safe = small && asp >= 1 ?",
+     "old": "g.safe = small ?",
      "new": "g.safe = false ?"
     }
    ],
@@ -976,8 +976,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "returns = {**size_return_evidence(engine), **returns}",
-     "new": "returns = dict(returns)"
+     "old": "returns = {**size_return_evidence(engine), **picture_returns_evidence(engine), **written_anew_evidence(engine)}",
+     "new": "returns = {**picture_returns_evidence(engine), **written_anew_evidence(engine)}"
     }
    ],
    "targets": [
