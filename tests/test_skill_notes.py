@@ -47,7 +47,7 @@ def untimed(value):
     return [untimed(v) for v in value] if isinstance(value, list) else value
 
 
-def job(*steps, checks='repair', first=None, prompt=None, transform=None, budget='20.00', compact=None):
+def job(*steps, checks='repair', first=None, prompt=None, transform=None):
     """The production job with the tools and, when `checks` says so, the skills' checks, as the worker installs both."""
     Provider.script(*steps, first=first or product(bug=False))
     runner, h = Runner(), BuildHarness()
@@ -55,8 +55,6 @@ def job(*steps, checks='repair', first=None, prompt=None, transform=None, budget
     env.update(SANDBOX, OMNI_RELEASE_POLICY='shadow', OMNI_STAGE_ROUTING='owner', OMNI_CODEGEN_TOOLS='owner')
     if checks is not None:
         env['OMNI_SKILL_CHECKS'] = checks
-    if compact is not None:
-        env['OMNI_CODEGEN_TOOLS_COMPACT'] = compact
     with mock.patch.dict(os.environ, env, clear=True), mock.patch('omni_prod.remote_sandbox.request.urlopen', runner):
         gw = gateway()
         chain = investor_app._verification_executor(gw)
@@ -69,7 +67,7 @@ def job(*steps, checks='repair', first=None, prompt=None, transform=None, budget
         if transform:
             engine.repository_transform = transform
         h.jobs.request = {**h.jobs.request, 'user_id': OWNER_ACCOUNT_ID,
-                          'economics_quote': {'components': {'llm_maximum_usd': budget}}}
+                          'economics_quote': {'components': {'llm_maximum_usd': '20.00'}}}
         if prompt:
             h.jobs.request['prompt'] = prompt
         h.jobs.seconds_since_first_start = lambda build_id: 0.0

@@ -1433,6 +1433,57 @@
    "expect_failed": [
     "test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
    ]
+  },
+  {
+   "id": "CT85",
+   "what": "a run of the compact loop does not tell the writer the skill findings",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "**skill_checks.for_writer(version.get('skills')),\n",
+     "new": "**({} if self.limits.compact else skill_checks.for_writer(version.get('skills'))),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_compact_skills.py::TheCompactLoopCarriesTheFindings::test_the_compact_loop_of_a_3_usd_build_carries_them_too"
+   ],
+   "expect_failed": [
+    "test_the_compact_loop_of_a_3_usd_build_carries_them_too"
+   ]
+  },
+  {
+   "id": "CT86",
+   "what": "the compact loop's first note carries no skill findings",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "skills = skill_checks.for_writer(first.get('skills'))",
+     "new": "skills = {} if self.limits.compact else skill_checks.for_writer(first.get('skills'))"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_compact_skills.py::TheCompactLoopCarriesTheFindings::test_the_compact_loop_of_a_3_usd_build_carries_them_too"
+   ],
+   "expect_failed": [
+    "test_the_compact_loop_of_a_3_usd_build_carries_them_too"
+   ]
+  },
+  {
+   "id": "CT87",
+   "what": "a compact run counts the runs left from the full loop's limit",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "screenshots': sorted(version['shots']), 'is_best_so_far': version is self.best,\n                **skill_checks.for_writer(version.get('skills')),\n                'runs_left': self.limits.runs - self.runs}",
+     "new": "screenshots': sorted(version['shots']), 'is_best_so_far': version is self.best,\n                **skill_checks.for_writer(version.get('skills')),\n                'runs_left': MAX_RUNS - self.runs}"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_compact_skills.py::TheCompactLoopCarriesTheFindings::test_the_compact_loop_of_a_3_usd_build_carries_them_too"
+   ],
+   "expect_failed": [
+    "test_the_compact_loop_of_a_3_usd_build_carries_them_too"
+   ]
   }
  ]
 }
