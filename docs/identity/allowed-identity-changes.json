@@ -1655,6 +1655,22 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-27",
    "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
-  }
+  },
+   {
+    "id": "preview-looks-at-every-file-of-a-page",
+    "from_digest": "95c2ba3282a7af383b08ab5c27dda7f78fac25627a764562e4d968c1fb6bd15b",
+    "to_digest": "96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07",
+    "added": [],
+    "removed": [],
+    "changed": [
+     "omni_prod/preview_smoke.py"
+    ],
+    "data_changed": [],
+    "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) looks at every script and stylesheet a page names instead of the first six. A site of ours names up to 13, the fonts and icons first. A missing picture named in a seventh stylesheet passed, and a page whose controls are made by its seventh file was called a placeholder. The files after the sixth are read within the time and size limits the check already has, their waiting included; if either is spent the evidence says so. The server's output is read while it runs and its end is kept; before, a pipe nobody read stopped a server that wrote much. What the reviewers are given is the text of the first six files, as before.",
+    "author": "claude",
+    "reviewer": "pending",
+    "reviewed_at": "2026-12-27",
+    "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+   }
  ]
 }

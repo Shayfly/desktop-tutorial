@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "7f7efc6c1e84a85597dda4ccf40ef6940b8f4d89f593f2898f424475db008cb4",
+ "reason": "The pinned digest of the pipeline moves with the identity record preview-looks-at-every-file-of-a-page (from 95c2ba32). It is still one exact value.",
+ "pr": "claude/e09-preview-all-files",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
