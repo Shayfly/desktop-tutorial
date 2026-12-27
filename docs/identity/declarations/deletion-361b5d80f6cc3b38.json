@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/fast_suite.json",
+ "deleted_sha256": "31b2615176181e834492315b9bb605f2c6261e9fcb0df016ddc9740df6da9827",
+ "reason": "one number: the control NC3 quotes the line with the new count (992 instead of 891); what it breaks and what must catch it are unchanged",
+ "pr": "bundle-2026-12-26-next",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

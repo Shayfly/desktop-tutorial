@@ -62,7 +62,7 @@ CERTAINTY = ('sure', 'likely')
 
 SYSTEM = (
     'You look at three small pictures of a game that a program built, taken on a phone, and you report what a player would see wrong. The pictures are named in the user '
-    'message: "open" (the game just started, phone upright), "sideways" (the same game after the phone was turned on its side) and "after_taps" (after twelve fast taps on '
+    'message: "open" (the game just started, phone upright: the play is shown turned a quarter on purpose, never a fault), "sideways" (the same game after the phone was turned on its side) and "after_taps" (after twelve fast taps on '
     'the buttons). Check ONLY these five things:\n'
     '1. cut_off_character: a character, a ball or an object is cut off by the edge of the screen or of the play area, or is mostly outside it.\n'
     '2. ui_covers_game: buttons, a score bar, text or a menu cover part of the play area so that the player cannot see what is happening.\n'

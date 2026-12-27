@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/fixtures/site_crew_flag_off_main_c188539b.json",
+ "deleted_sha256": "6deab43338d52f6b9f98a21d980694b9c14e69117ca51c4dd7a960e2a02d5efc",
+ "reason": "PR #1002 (motion.js first menu click): the golden repository of main holds motion.js's digest twice; it follows the edited file. Every other file's digest is unchanged (test_site_crew_route).",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}
