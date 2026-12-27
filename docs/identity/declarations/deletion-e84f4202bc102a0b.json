@@ -5,7 +5,7 @@
  "reason": "Seven functions of the running previews move byte for byte to omni_prod/preview_jobs.py; worker_tasks imports them, so the old names work.",
  "pr": "claude/e05-preview-jobs",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-25",
- "signature_note": "not signed: waits for the owner"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1025)"
 }
