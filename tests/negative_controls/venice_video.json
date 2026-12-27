@@ -47,7 +47,7 @@
    "what": "the others' walks do not come before the rest of their motions",
    "mutations": [{"file": "omni_prod/game_motion.py", "old": "return (1 if motion in ('walk', 'run') else 3, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion)", "new": "return (3, 2, MV.rank(motion)"}],
    "targets": ["tests/test_venice_video.py"],
-   "expect_failed": ["test_everybody_elses_walk_and_run_come_before_their_standing"]
+   "expect_failed": ["test_everybody_elses_walk_and_run_come_before_their_standing", "test_everybodys_walk_and_run_come_before_the_heros_extra_moves"]
   },
   {
    "id": "VV7",
