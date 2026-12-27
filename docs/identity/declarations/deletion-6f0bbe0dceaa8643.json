@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/plan_flag_check.py",
+ "deleted_sha256": "800d989169b4e9da1c32f85fed0f0b0e74a7dbd6864fe86a011503a331629684",
+ "reason": "Combined branch of 2026-12-27, measured on the combined tree. E07 stages 3-6: the check before a deploy knows the value owner and the second switch; it still refuses any other value | 1038: One import line also imports codegen_tools_compact so the deploy check reads the new flag; nothing is removed from the check.",
+ "pr": "bundle-2026-12-27",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and his 'כן' the same evening to merging the combined branch"
+}

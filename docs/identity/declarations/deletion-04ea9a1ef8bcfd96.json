@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "a7a094e54d97e0deee2aa46a3ce087cc9f3c9b6780de2395d642a478e85f3ebd",
+ "reason": "Combined branch of 2026-12-27, measured on the combined tree. claude/bundle-older: Lines rewritten while bringing #986, #994, #1007, #1005 and #980 into one branch: the merged form of this file | claude/photo-consent-screen: the step that runs the hero preview's browser mutations also runs the photo question's | 942: The browser test command is replaced to add the phone-play browser file and the job limit goes from 35 to 40 minutes; no test leaves the command.",
+ "pr": "bundle-2026-12-27",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and his 'כן' the same evening to merging the combined branch"
+}
