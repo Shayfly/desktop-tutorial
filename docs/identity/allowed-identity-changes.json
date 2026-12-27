@@ -1540,6 +1540,81 @@
       "reviewer": "shai",
       "reviewed_at": "2026-12-27",
       "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+    },
+    {
+      "id": "character-library-and-venice-3usd",
+      "kind": "source_only",
+      "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "added": [
+        "omni_prod/game_motion_library.py",
+        "omni_prod/providers/venice_video.py"
+      ],
+      "removed": [],
+      "changed": [
+        "omni_prod/game_free/builder.py",
+        "omni_prod/game_motion.py",
+        "omni_prod/game_studio_art.py",
+        "omni_prod/game_video.py",
+        "omni_prod/intelligence/media_providers.py",
+        "omni_prod/providers/image_provider.py",
+        "omni_prod/providers/venice.py",
+        "omni_prod/worker_tasks.py"
+      ],
+      "data_changed": [
+        "PROVIDER_MATRIX.json"
+      ],
+      "content": {
+        "PROVIDER_MATRIX.json": "84c03fb7de69b56a6639b2ca9b4a16330408a7f42452e382f2c193ddcc1d481d",
+        "omni_prod/game_free/builder.py": "2ad30f11c257ccef88ed195f139a6e128d131357f438f4c1eece9f04a2558c57",
+        "omni_prod/game_motion.py": "ce1158d49592e1f591f000ce1b4865726b0850e2c472be06c643c5d2e68c7a1b",
+        "omni_prod/game_motion_library.py": "dd574d5ee69d37d247f1601ccfd46f41a8dac5d201d3ac0720259e849d132373",
+        "omni_prod/game_studio_art.py": "35abb48bcf65d03559b408a5beaaaffc4243164ed6749102354996c714638bba",
+        "omni_prod/game_video.py": "4f14f34e659ebf98399eba657f9ed6162fef77a30c55a1463257d2ff811678b5",
+        "omni_prod/intelligence/media_providers.py": "f5ddd35c63022976638ab488860a81c0ce6c32e53cdbe7719a6db927b40dac4b",
+        "omni_prod/providers/image_provider.py": "faccc93c0ef1c450c55faca7689c5c9a1ecc0dd1814d7f26b6bccbab145ce439",
+        "omni_prod/providers/venice.py": "be4356eba202913181f217ff9d32a18c7f2265662dd155d5bca9d9e9e1dad477",
+        "omni_prod/providers/venice_video.py": "9fa4c82be9fa4a0386518d1d4d39d95ab55523849d011961720591c561798053",
+        "omni_prod/worker_tasks.py": "3ea87cfb1c7bf614c1e0e6df4b5f5d736dff7cb36531e7de822d10a42c324cd1"
+      },
+      "reason": "The source change of this branch against main (it holds #1027): the Venice video trial up to 3 USD a build over all characters, the library of paid motion clips and the saved character drawings; all off unless the owner's own video flags are on, the flag-off digest is unchanged (the owner 2026-12-27).",
+      "author": "claude-code",
+      "reviewer": "pending",
+      "reviewed_at": "2026-12-27"
+    },
+    {
+      "id": "character-library-and-venice-3usd-after-1027",
+      "kind": "source_only",
+      "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "added": [],
+      "removed": [],
+      "changed": [
+        "omni_prod/game_free/builder.py",
+        "omni_prod/game_motion.py",
+        "omni_prod/game_motion_library.py",
+        "omni_prod/game_studio_art.py",
+        "omni_prod/providers/image_provider.py",
+        "omni_prod/providers/venice_video.py",
+        "omni_prod/worker_tasks.py"
+      ],
+      "data_changed": [
+        "PROVIDER_MATRIX.json"
+      ],
+      "content": {
+        "PROVIDER_MATRIX.json": "84c03fb7de69b56a6639b2ca9b4a16330408a7f42452e382f2c193ddcc1d481d",
+        "omni_prod/game_free/builder.py": "2ad30f11c257ccef88ed195f139a6e128d131357f438f4c1eece9f04a2558c57",
+        "omni_prod/game_motion.py": "ce1158d49592e1f591f000ce1b4865726b0850e2c472be06c643c5d2e68c7a1b",
+        "omni_prod/game_motion_library.py": "dd574d5ee69d37d247f1601ccfd46f41a8dac5d201d3ac0720259e849d132373",
+        "omni_prod/game_studio_art.py": "35abb48bcf65d03559b408a5beaaaffc4243164ed6749102354996c714638bba",
+        "omni_prod/providers/image_provider.py": "faccc93c0ef1c450c55faca7689c5c9a1ecc0dd1814d7f26b6bccbab145ce439",
+        "omni_prod/providers/venice_video.py": "9fa4c82be9fa4a0386518d1d4d39d95ab55523849d011961720591c561798053",
+        "omni_prod/worker_tasks.py": "3ea87cfb1c7bf614c1e0e6df4b5f5d736dff7cb36531e7de822d10a42c324cd1"
+      },
+      "reason": "The same work against #1027 alone (for when #1027 is merged first): Venice video up to 3 USD a build, the hero first then the others, and saved character drawings reused by a later build; owner account only, the flag-off digest is unchanged (the owner 2026-12-27).",
+      "author": "claude-code",
+      "reviewer": "pending",
+      "reviewed_at": "2026-12-27"
     }
  ]
 }
