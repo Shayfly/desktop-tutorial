@@ -1896,6 +1896,91 @@
    "expect_failed": [
     "test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader"
    ]
+  },
+  {
+   "id": "NC166",
+   "what": "the open question about keeping details is not seen by the release reader (\"תשחרר\" beside it releases, and a second question is asked)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        kept_asked = bool((self._pending_confirm(project_id) or {}).get('change'))",
+     "new": "        kept_asked = False"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheReleaseQuestionAndTheKeepDetailsQuestion::test_beside_the_keep_details_question_a_pointing_form_or_a_closed_word_releases_nothing_and_no_second_question_is_asked"
+   ],
+   "expect_failed": [
+    "test_beside_the_keep_details_question_a_pointing_form_or_a_closed_word_releases_nothing_and_no_second_question_is_asked"
+   ]
+  },
+  {
+   "id": "NC167",
+   "what": "beside the open keep-details question a closed word releases again (\"תשחרר\" takes the blocked part)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if kept_asked and not (weighed.release and weighed.named):\n            return self._chat_removal(project_id, account_id, row, message, lang, pointable=False, only=[])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheReleaseQuestionAndTheKeepDetailsQuestion::test_beside_the_keep_details_question_a_pointing_form_or_a_closed_word_releases_nothing_and_no_second_question_is_asked"
+   ],
+   "expect_failed": [
+    "test_beside_the_keep_details_question_a_pointing_form_or_a_closed_word_releases_nothing_and_no_second_question_is_asked"
+   ]
+  },
+  {
+   "id": "NC168",
+   "what": "a release beside the open keep-details question is not said: the part leaves the plan silently",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                released_now = asks_change and bool(_GONE.get()) and bool(removal_said)",
+     "new": "                released_now = False"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheReleaseQuestionAndTheKeepDetailsQuestion::test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer"
+   ],
+   "expect_failed": [
+    "test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer"
+   ]
+  },
+  {
+   "id": "NC169",
+   "what": "a release order beside the keep-details question uses up one of its two asks",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                        confirm['change'] = (self._pending_confirm(project_id) or {}).get('change') or confirm['change']",
+     "new": "                        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheReleaseQuestionAndTheKeepDetailsQuestion::test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer"
+   ],
+   "expect_failed": [
+    "test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer"
+   ]
+  },
+  {
+   "id": "NC170",
+   "what": "a release order after the second ask closes the keep-details question as if it had been answered unclearly",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "state = ('again' if asked < 2 or _GONE.get() else 'left') if asked else None",
+     "new": "state = ('again' if asked < 2 else 'left') if asked else None"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheReleaseQuestionAndTheKeepDetailsQuestion::test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer"
+   ],
+   "expect_failed": [
+    "test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer"
+   ]
   }
  ]
 }

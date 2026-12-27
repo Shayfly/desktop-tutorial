@@ -294,7 +294,9 @@ class WhatTheReviewFound(scheduled.Chat):
         self.assertTrue(self.plan()['can_build'])
 
     def test_a_released_managed_service_is_built_inside_the_product_and_nobody_is_told_it_is_gone(self):
-        self.start(LEADS)
+        # the customer keeps the visitors' details: since #1023 a site that keeps none is not asked for the managed sign-in at all
+        with patch.dict(scheduled.CHAT_ANSWERS, {'personal_data': 'yes', 'access_scope': 'internal_link'}):
+            self.start(LEADS)
         turn = self.say('תשחרר')
         self.assertEqual(sorted(self.dismissed()), ['auth_session', 'database'])
         said = turn.reply.split('\n\n')[0]
@@ -1582,6 +1584,97 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         self.assertNotIn('blocking', ctx)
         self.assertEqual(dismissed, [])
         self.assertNotIn('הסרתי', turn.reply)
+
+
+class TheReleaseQuestionAndTheKeepDetailsQuestion(scheduled.Chat):
+    """Two questions that a "כן" can answer live in the chat since #1023: "להוריד את X ולבנות בלי זה?" (this change) and "לשנות כך שפרטים
+    אישיים לא יישמרו?" (#1023). A yes or a no answers only the question the last reply asked; a release sentence is no answer to the question
+    about keeping details, and the request to keep no details is no answer to the release question. The real chat, the real planner and
+    the app's own admission; the model is the deterministic reader with a model's name (as in tests/test_open_decision_short_line.py)."""
+    REQUEST = 'אתר למספרה "רון" ללקוחות, רשימת לקוחות עם שם וטלפון שנשמרת. שליחת ניוזלטר שבועי במייל ללקוחות.'
+    KEEP_NONE, FORGET = 'לא לשמור פרטים אישיים', 'תשכח מהניוזלטר'
+
+    def setUp(self):
+        import os
+        from omni_prod.conversation.supervisor import ConversationSupervisor
+        from tests.test_open_decision_short_line import Model
+        super().setUp()
+        for p in (patch.dict(os.environ, {'OMNI_INTAKE_AGENT': '1', 'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_CONVERSATION': 'off'}),
+                  patch.object(ConversationSupervisor, '_interpreter', lambda *a, **k: Model())):
+            p.start()
+            self.addCleanup(p.stop)
+        for m in (self.REQUEST, 'כן', 'תחליט אתה', 'הטלפון של המספרה 03-5551234', 'סגנון מודרני ונקי', 'מה חסר?'):
+            self.say(m)
+        self.assertTrue(self.h.repo.latest('prj_1').complete)
+        self.assertEqual((self.kept(), self.dismissed()), ('yes', []))           # details are kept, and sending out blocks the build
+
+    def kept(self):
+        return (self.h.repo.latest('prj_1').brief.fields.get('personal_data') or {}).get('value')
+
+    def stored(self):
+        told = self.store.messages_for('prj_1', limit=50)[-1].get('interpretation') or {}
+        return (told.get('confirm') or {}).get('change'), told.get('release_offer'), told.get('release_asked')
+
+    def keep_question(self):
+        from omni_prod.intake import keep_none as KN
+        return KN.question('ask', 'he')
+
+    def test_a_yes_or_a_no_to_the_keep_details_question_releases_nothing(self):
+        for answer, kept in (('כן', 'no'), ('לא', 'yes')):
+            with self.subTest(answer):
+                self.setUp()
+                self.assertEqual(self.say(self.KEEP_NONE).reply, self.keep_question())
+                self.assertEqual(self.stored(), (1, None, None))
+                self.say(answer)
+                self.assertEqual((self.kept(), self.dismissed()), (kept, []))
+
+    def test_a_yes_or_a_no_to_the_release_question_does_not_touch_the_kept_details(self):
+        for answer, gone in (('כן', ['outbound']), ('לא', [])):
+            with self.subTest(answer):
+                self.setUp()
+                self.assertTrue(self.say(self.FORGET).reply.startswith(CR.ask_note(['outbound'], 'he')))
+                self.assertEqual(self.stored(), (None, ['outbound'], True))
+                self.say(answer)
+                self.assertEqual((self.kept(), self.dismissed()), ('yes', gone))
+
+    def test_beside_the_keep_details_question_a_pointing_form_or_a_closed_word_releases_nothing_and_no_second_question_is_asked(self):
+        for said in ('תשחרר', 'תבנה בלי זה', 'לא צריך', 'תוריד את זה', self.FORGET):
+            with self.subTest(said):
+                self.setUp()
+                self.say(self.KEEP_NONE)
+                turn = self.say(said)
+                self.assertEqual((self.kept(), self.dismissed()), ('yes', []))
+                self.assertTrue(turn.reply.endswith(self.keep_question()), turn.reply)
+                self.assertEqual(turn.reply.count('?'), 1)                       # one question on the screen: the one a yes will answer
+                self.assertEqual(self.stored(), (2, None, None))
+                self.say('כן')                                                   # ... and the yes answers it, and nothing else
+                self.assertEqual((self.kept(), self.dismissed()), ('no', []))
+
+    def test_beside_the_keep_details_question_an_order_that_names_its_part_releases_it_says_so_and_is_not_counted_as_an_answer(self):
+        for asked in (1, 2):
+            with self.subTest(asked):
+                self.setUp()
+                self.say(self.KEEP_NONE)
+                if asked == 2:
+                    self.say('מה זה אומר?')                                     # asked a second time
+                self.assertEqual(self.stored(), (asked, None, None))
+                turn = self.say('תבנה בלי ניוזלטר')
+                self.assertEqual((self.kept(), self.dismissed()), ('yes', ['outbound']))
+                self.assertTrue(turn.reply.startswith('הסרתי מהתוכנית: שליחה החוצה (מייל / הודעות).'), turn.reply)      # by name, never silently
+                self.assertNotIn('הכפתור למטה', turn.reply)                     # no approval button stands beside an open question
+                self.assertTrue(turn.reply.endswith('\n\n' + self.keep_question()), turn.reply)
+                self.assertEqual(self.stored(), (asked, None, None))             # the same ask: the order did not use one up
+                self.say('כן')
+                self.assertEqual((self.kept(), self.dismissed()), ('no', ['outbound']))
+
+    def test_the_request_to_keep_no_details_is_no_answer_to_the_release_question(self):
+        self.say(self.FORGET)
+        turn = self.say(self.KEEP_NONE)
+        self.assertEqual(turn.reply, self.keep_question())
+        self.assertEqual(self.stored(), (1, None, None))                         # the release question is no longer the open one
+        self.assertEqual((self.kept(), self.dismissed()), ('yes', []))
+        self.say('כן')
+        self.assertEqual((self.kept(), self.dismissed()), ('no', []))            # the yes changed what was asked, and released nothing
 
 
 if __name__ == '__main__':

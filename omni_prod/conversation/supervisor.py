@@ -1603,7 +1603,11 @@ class ConversationSupervisor:
                 # (warehouse 122: every value the brief stated is in that one question, with one "yes")
                 from ..intake import conversation_agent as agent
                 turn.reply = agent.confirm_questions(proposal, lang)
-                if asks_change:
+                released_now = asks_change and bool(_GONE.get()) and bool(removal_said)
+                if released_now:        # a part was released beside the open question: said by name above it; the question is asked as it was
+                    from . import chat_removal as CR
+                    turn.reply = CR.without_button(removal_said, lang) + '\n\n' + KN.question('ask', lang)
+                elif asks_change:
                     turn.reply = KN.question(turn.keep_none, lang)
                     if stated_then is not None and KN.stated(turn.brief_row.brief) != stated_then:
                         turn.reply = KN.noted(lang) + '\n\n' + turn.reply       # what else the message said is in the brief
@@ -1628,6 +1632,8 @@ class ConversationSupervisor:
                     confirm['also'] = [{'field': f, 'value': v} for f, v in proposal[1:]]
                 if asks_change:
                     confirm['change'] = 1 if turn.keep_none == 'ask' else 2          # how many times it was asked
+                    if released_now:                         # a release order is no answer to this question: it is not counted as one
+                        confirm['change'] = (self._pending_confirm(project_id) or {}).get('change') or confirm['change']
                     self._keep_none_unsummarised(turn)
                 turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
                                        'confirm': confirm}
@@ -2208,7 +2214,7 @@ class ConversationSupervisor:
         if asked and set(answers) & {'personal_data', 'access_scope'}:
             return row, None                                  # a button of that very decision
         if answers or not message:
-            state = ('again' if asked < 2 else 'left') if asked else None         # something else was sent: the open question is not dropped
+            state = ('again' if asked < 2 or _GONE.get() else 'left') if asked else None         # something else was sent: the open question is not dropped
         else:
             state = KN.read_answer(message, asked) if asked else ('ask' if KN.asks(message) else None)
         if closed and state in ('ask', 'again'):
@@ -3170,8 +3176,11 @@ class ConversationSupervisor:
         said = (message or '').strip()
         offer, asked = self._release_offer(project_id)
         waiting = bool(d.pending_unavailable(row.brief))      # "build without it?" is open: its own reader answers it
+        # "change it so that details are not kept?" is the open question (#1023): a yes, a no, "בלי זה" or "לא צריך" answers IT. Beside it
+        # only an order that names its part releases, and no second question is asked
+        kept_asked = bool((self._pending_confirm(project_id) or {}).get('change'))
         if self.admission is None or waiting or not row.complete or not said or not (offer or CR.led_candidate(said)):
-            return self._chat_removal(project_id, account_id, row, message, lang, pointable=False)
+            return self._chat_removal(project_id, account_id, row, message, lang, pointable=False, only=[] if kept_asked else None)
         try:
             blocked = CD.blocking(self.admission(project_id, row, lang) or {})
         except Exception:
@@ -3181,6 +3190,8 @@ class ConversationSupervisor:
         weighed = CR.weigh(said, may, lang, offer=offer, asked=asked)
         if any(k in CR.NOT_BY_NAME and CR._part(k).search(said) for k in weighed.release):      # the words about sign-in itself go to the sign-in question
             return None
+        if kept_asked and not (weighed.release and weighed.named):
+            return self._chat_removal(project_id, account_id, row, message, lang, pointable=False, only=[])
         if weighed.release and not weighed.named:
             return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)
         # a sentence the reader of whole sentences knows is read by it first: it knows the request's own words ("בלי תזכורות")
