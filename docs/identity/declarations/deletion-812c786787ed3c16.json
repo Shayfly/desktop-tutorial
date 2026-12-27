@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/nightly_selftest.py",
+ "deleted_sha256": "b9b6c8dbc1437cbc7e373258f59de5e6a647415b178021958ca0498c8e9e3cb5",
+ "reason": "replaced: module docstring, run_platform_build (free mode, spec approval, $0 before POST /builds), result and summary lines that must also accept a free pass, and the smoke start-up, removal start-up and failed-build result lines, which now print the step and error class, not the error text (the log is public)",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

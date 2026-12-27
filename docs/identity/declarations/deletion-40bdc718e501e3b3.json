@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
  "deleted_sha256": "f092727c3b8733657b9e7f95eed0e3ef343fb73fa3ab6561766ba2bc3dafbf07",
- "reason": "two art decisions gained the self-test check: its quote prices no site or game art (review of c5dd3bb0)",
+ "reason": "two art decisions gained the check of the self-test's own marker: its quote prices no site or game art (reviews of c5dd3bb0 and aecf0169)",
  "pr": "nightly-free",
  "author": "claude",
  "reviewer": "pending",
