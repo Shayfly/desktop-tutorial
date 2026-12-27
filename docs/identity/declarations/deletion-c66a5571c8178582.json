@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art_room.py",
+ "deleted_sha256": "5332a8940ce488d6ecfab94e5dd2cfe9dca19b849f10e3eabec637120dd5ed36",
+ "reason": "the plan of a hero from a photo now carries the answer that allows clips",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

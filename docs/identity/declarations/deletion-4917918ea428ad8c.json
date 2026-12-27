@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/tenant_isolation_routes.json",
+ "deleted_sha256": "08327450897969cb7da4c1c04764163778a4874f849afd94553d1b29d50464d5",
+ "reason": "the status route now also takes an attachment id, declared as a child identifier",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "69c44ae2ffd54b20cd696a16b492b3ad319fc060ef80777a8499794aa113fd56",
+ "reason": "the step that runs the hero preview's browser mutations also runs the photo question's",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}
