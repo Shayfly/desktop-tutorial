@@ -804,6 +804,7 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
+      # 8 more controls since the second fighter, 44 in all: about 11 minutes, estimated from 9 for 36
       - name: Negative controls (browser, drawn in code)          # 36 controls, about 9 minutes on 4 cores with NC_JOBS 2: 20 is an estimate for this machine
         if: always()
         timeout-minutes: 20

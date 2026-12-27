@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/drawn.py",
+ "deleted_sha256": "4531dbcf4eb39b8484b70f88c813f7a5c2458946dc10a23947895f9437121117",
+ "reason": "Lines of the measurement of what a game draws with code written again, so that a fighter of shapes beside the hero is recorded. Recorded only: nothing is sent back for it and nothing measured before is removed.",
+ "pr": "claude/e09-second-fighter",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
