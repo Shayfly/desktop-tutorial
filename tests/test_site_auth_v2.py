@@ -533,6 +533,8 @@ class SourceIdentity(unittest.TestCase):
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
                                                       'omni_prod/discovery.py',      # the approved prompt's Output type line, one line
+                                                      # 2026-12-26 (E07): feature_flags.owner_or_all, off by default, read once in each
+                                                      'omni_prod/business_kit/__init__.py', 'omni_prod/web_saas_tenant_isolation.py',
                                                       'omni_prod/planning/architect.py',   # 2026-12-24: OMNI_PLAN_DRIVEN, one import line
                                                       'omni_prod/app_design.py'})    # 2026-12-12: OMNI_WEBAPP_QUALITY, read once, in install()
         for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py', 'omni_prod/planning/architect.py'):

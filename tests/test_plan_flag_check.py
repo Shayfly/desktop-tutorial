@@ -61,7 +61,7 @@ class ThePlanFlagCheck(unittest.TestCase):
                 self.assertNotIn(value, line)
 
     def test_the_organisations_flag_is_read_too(self):
-        for value, said in (('off', 'is off'), ('on', 'is on')):
+        for value, said in (('off', 'is off'), ('on', 'is on'), ('owner', "is owner: the owner's account only")):
             code, out, _ = check(f'OMNI_TENANT_ISOLATION_CHECK={value}')
             self.assertEqual(code, 0, out)
             self.assertIn(f'PASS OMNI_TENANT_ISOLATION_CHECK {said}', out)
@@ -69,6 +69,13 @@ class ThePlanFlagCheck(unittest.TestCase):
         [line] = out.splitlines()
         self.assertEqual((code, line.startswith('::error title=organisations flag::')), (1, True), out)
         self.assertNotIn('secretlooking-value', line)
+
+    def test_the_business_kit_flag_is_read_too(self):
+        for value, code in (('off', 0), ('on', 0), ('owner', 0), ('secretlooking-value', 1)):
+            got, out, _ = check(f'OMNI_BUSINESS_KIT={value}')
+            self.assertEqual(got, code, out)
+            self.assertIn('::error title=business kit flag::' if code else f'PASS OMNI_BUSINESS_KIT is {value}', out)
+            self.assertNotIn('secretlooking-value', out)
 
     def test_two_unknown_values_are_both_named(self):
         code, out, _ = check('OMNI_PLAN_DRIVEN=1\nOMNI_CODEGEN_TOOLS=1')

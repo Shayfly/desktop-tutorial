@@ -1615,5 +1615,46 @@
       "reviewer": "pending",
       "reviewed_at": "2026-12-27"
     }
+  ,{
+   "id": "business-kit-source-only",
+   "kind": "source_only",
+   "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+   "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+   "added": [
+    "omni_prod/business_kit/__init__.py",
+    "omni_prod/business_kit/acceptance.py",
+    "omni_prod/business_kit/business_kit.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/behavior_acceptance.py",
+    "omni_prod/codegen_tools.py",
+    "omni_prod/gate_words.py",
+    "omni_prod/investor_app.py",
+    "omni_prod/product_architect.py",
+    "omni_prod/site_content/owners.py",
+    "omni_prod/web_saas_tenant_isolation.py",
+    "omni_prod/worker_tasks.py"
+   ],
+   "data_changed": [],
+   "content": {
+    "omni_prod/behavior_acceptance.py": "9df803ce3502b4feef2630f8a4bd410d9dbf810190ed02d6cddc9fb2c8899486",
+    "omni_prod/business_kit/__init__.py": "1e625303215163ff566930d247acd8288e06107023845d2b5ca42395a03c1b59",
+    "omni_prod/business_kit/acceptance.py": "ed7680f2fc3266735e1a52135610f5c9fefad1c9baee62043eed825c1a143e5f",
+    "omni_prod/business_kit/business_kit.py": "8b60e30670d2c0cde5379af8ca39c86185f17f21bcb866e99140593a1e1c306f",
+    "omni_prod/codegen_tools.py": "9cd6463db927931ee9187717d3c71a1232656b7d27c12cdaf9eb2cd35a7d4b18",
+    "omni_prod/gate_words.py": "b98041c0416a9b18ea53930a03dc69a84a138ab7f8a059f33627e8a2ba8e073d",
+    "omni_prod/investor_app.py": "f15dfeff955cd663741a4c485a62da0ccfea01a4c0c841f8c27b1e32ff98212c",
+    "omni_prod/product_architect.py": "8040bb00cdf8880646a42975349ffbd35305cf2de6381047786e7e9343ee48f7",
+    "omni_prod/site_content/owners.py": "05b7439a1b6fd7c84da3ef74e80a93969a8c7704417deafb27167f3b4a87725b",
+    "omni_prod/web_saas_tenant_isolation.py": "4a8d03b321f1b80a5763b85fb672e3331645bccd47422d9d654641d16462930b",
+    "omni_prod/worker_tasks.py": "f7126570bff93e711703fe13813b15d2d3e988bd9fa2610ec09de659634d673c"
+   },
+   "reason": "OMNI_BUSINESS_KIT and OMNI_TENANT_ISOLATION_CHECK (off by default): a tested kit of users, roles, activity log and files for business products, and its check in the acceptance. With both off the pipeline digest is equal to main.",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-27",
+   "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
+  }
  ]
 }

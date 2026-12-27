@@ -37,6 +37,7 @@
    ],
    "expect_failed": [
     "test_the_organisations_flag_is_read_too",
+    "test_the_business_kit_flag_is_read_too",
     "test_the_code_writers_tools_flag_is_read_too",
     "test_two_unknown_values_are_both_named",
     "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"

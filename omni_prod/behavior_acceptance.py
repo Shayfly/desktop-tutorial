@@ -182,11 +182,19 @@ def _failure_text(report: dict) -> tuple[str, str]:
     return message, detail
 
 
+def bind_account(executor, account_id) -> None:
+    """Tell the behavioural check of this chain whose product it judges: a flag may be on for one account only."""
+    target = find_in_chain(executor, BehaviorAcceptanceExecutor)
+    if target is not None:
+        target.account_id = account_id
+
+
 class BehaviorAcceptanceExecutor:
     def __init__(self, inner, *, enabled: bool = True):
         self._inner = inner
         self._enabled = enabled
         self.scope: dict | None = None          # set from the approved contract by the worker
+        self.account_id: str | None = None      # whose product it is, set beside the scope (bind_account)
         self.last_report: dict | None = None
         self.history: list[dict] = []
 
@@ -228,20 +236,30 @@ class BehaviorAcceptanceExecutor:
                               report.build_log)
         config = {'runner': _RUNNER_SOURCE, 'required_kinds': list(plan.required_kinds), 'scope': self.scope,
                   'acceptance': acceptance, 'personas': [dict(p) for p in plan.personas]}
-        organisations = None
+        organisations, script = None, _SCRIPT
+        from .business_kit import browser_sign_in, declared_roles, held
+        kit = held(repository)
+        if kit:                                        # E07 stage 3: its cookie is `Secure`; sign in as a browser does
+            config['runner'], script = browser_sign_in(config['runner'], script)
         from . import web_saas_tenant_isolation as tenants
-        if tenants.tenant_check_enabled():             # E07 stage 2: a second organisation attacks the first one's record
+        if tenants.tenant_check_enabled(self.account_id):             # E07 stage 2: a second organisation attacks the first one's record
             organisations = 'RUN' if tenants.organisations_required(self.scope) else 'NOT_REQUIRED'
-            if organisations == 'RUN':
-                config['runner'], script = tenants.ship(config['runner'], _SCRIPT)
+        if kit:                                        # whatever the flags say: the kit opens an organisation for every sign-up
+            organisations = 'RUN'
+        if organisations == 'RUN':
+            config['runner'], script = tenants.ship(config['runner'], script)
+        if kit:
+            from .business_kit import acceptance as kit_acceptance
+            config['kit_roles'] = declared_roles(repository)
+            config['runner'], script = kit_acceptance.ship(config['runner'], script)
         # The run gets a copy of the repository plus its configuration file;
         # the product's own repository is not changed.
         staged = dict(repository)
         staged['.omni/_behavior_run.json'] = json.dumps(config, ensure_ascii=False)
         try:
             staged, argv = staged_script(staged, 'behavior_acceptance', _SCRIPT)
-            if organisations == 'RUN':
-                staged, argv = staged_script(staged, 'behavior_acceptance', script)    # the same file, with the attack
+            if script != _SCRIPT:
+                staged, argv = staged_script(staged, 'behavior_acceptance', script)    # the same file, with what was added
             result = run(staged, argv, 'behavior-acceptance')
         except Exception as exc:
             reraise_control(exc)                       # T4: cancel / ledger / budget stop the build
@@ -282,6 +300,10 @@ class BehaviorAcceptanceExecutor:
                 self.last_report = {'status': 'NOT_RUN', 'summary': 'the two-organisation check left no result'}
                 return unverified(BEHAVIOR_FAILURE_ID, 'the approved product separates organisations and the two-organisation '
                                   'check left no result', report.build_log)
+        if kit and parsed.get('status') == 'PASS' and not any(isinstance(c, dict) and c.get('kind') == kit_acceptance.KIT_KIND for c in checks):
+            self.last_report = {'status': 'NOT_RUN', 'summary': 'the check of the business kit left no result'}
+            return unverified(BEHAVIOR_FAILURE_ID, 'the product holds the business kit and the check that it is in use left no result',
+                              report.build_log)
         self.last_report = {k: parsed.get(k) for k in ('status', 'summary', 'checks', 'missing_acceptance_ids',
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
         if organisations:

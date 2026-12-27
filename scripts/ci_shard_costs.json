@@ -94,6 +94,8 @@
   "tests/test_build_stages.py": 0.78,
   "tests/test_build_state_machine.py": 0.01,
   "tests/test_build_timing.py": 0.99,
+  "tests/test_business_kit.py": 30.0,
+  "tests/test_business_kit_edges.py": 420.0,
   "tests/test_c34_hermetic_canary.py": 0.58,
   "tests/test_c34_netns_canary.py": 0.07,
   "tests/test_c6_detector_decides_completeness.py": 0.22,
