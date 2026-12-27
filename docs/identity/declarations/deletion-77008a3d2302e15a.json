@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "c14c8009b1bb417a1cc7c6e8235d9e9be4eacbe4950439cd705c5c10567a406d",
+ "reason": "BASELINE_DIGEST follows the declared identity change contract-does-not-demand-what-was-withdrawn; the old value stays in the comment above it",
+ "pr": "1023",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "prepared by Claude Code for the owner's signature; not signed"
+}
