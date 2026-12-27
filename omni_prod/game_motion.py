@@ -1273,6 +1273,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def absorb(job, outcome, value, clip):
         what, key, kind, extra = job
         absorbed.add(job)
+        if what == 'motion' and not getattr(clip, 'library', None) and (clip is not None or outcome == 'timeout' and not str(value).startswith(('unknown_outcome:', 'stopped:'))):
+            accepted.append(job)
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
         if getattr(clip, 'library', None):
@@ -1310,13 +1312,30 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     pending = set(futures)
     order = {f: i for i, f in enumerate(futures)}
 
+    offered: list = []          # the one round of buy_what_is_owed
+    accepted: list = []          # character clips the provider took in this step: not one from the library, not a refusal, not an unknown outcome
+
+    def money_now():
+        """(clips, USD) the video cap still allows; None when the journal cannot be read: nothing is then bought or re-said on a guess, and nothing is raised over the owner's Stop."""
+        try:
+            return studio.provider.journal.video_left()
+        except Exception as exc:        # noqa: BLE001
+            logging.getLogger('omni.game_motion').error('game video: what the video cap still allows could not be read (%s): no further clip is bought', type(exc).__name__)
+            return None
+
     def buy_what_is_owed():
-        """A background the plan left out because the characters were to take the money: when they did not (refused, nothing charged), it is asked now, under the same cap, clip limit and time."""
-        clips_left, usd_left = studio.provider.journal.video_left()
-        for j in [j for j in left_out if j[0] == 'live' and reasons[j].startswith(VIDEO_CAP)]:
-            if clips_left < 1 or loop_price > usd_left or may_buy():
+        """Money of the cap that the planned clips did not take (refused: nothing was charged) is offered ONCE to the clips left out for the cap, under the same cap, clip limit and time:
+        when at least one character clip was accepted, to the characters' clips in their order and then to the backgrounds; when none was, to the backgrounds alone."""
+        left = money_now()
+        if left is None:
+            return
+        clips_left, usd_left = left
+        owed = [j for j in left_out if reasons[j].startswith(VIDEO_CAP) and (accepted or j[0] == 'live')]
+        for j in sorted(owed, key=lambda j: j[0] == 'live'):          # a stable sort: each kind keeps the plan's order
+            cost = loop_price if j[0] == 'live' else price
+            if clips_left < 1 or cost > usd_left or may_buy():
                 continue
-            clips_left, usd_left = clips_left - 1, usd_left - loop_price
+            clips_left, usd_left = clips_left - 1, usd_left - cost
             left_out.remove(j), reasons.pop(j), jobs.append(j)
             f = pool.submit(one, j)
             futures[f], order[f] = j, len(order)
@@ -1324,7 +1343,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
     def say_what_was_left():
         """The video cap is named only for what it really does not pay: the rows of `not_asked` against the journal as it is now."""
-        clips_left, usd_left = studio.provider.journal.video_left()
+        left = money_now()
+        clips_left, usd_left = left if left is not None else (0, Decimal('0'))          # not read: every reason stays as it was
         for j in left_out:
             cost = loop_price if j[0] == 'live' else price
             if reasons[j].startswith(VIDEO_CAP) and clips_left > 0 and cost <= usd_left:
@@ -1341,7 +1361,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             got, pending = wait(pending, timeout=min(PROGRESS_EVERY_S, max(0.0, until - time.monotonic())), return_when=FIRST_COMPLETED)
             for f in sorted(got, key=order.__getitem__):          # in the order the clips were planned, whatever the order they came back in
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
-            if trial and not pending:
+            if trial and not pending and not offered:
+                offered.append(True)
                 buy_what_is_owed()
             tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
         late = 'the build was stopped' if halted else f'not back within {until - started:.0f} s'

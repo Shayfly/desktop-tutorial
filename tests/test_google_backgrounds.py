@@ -399,3 +399,97 @@ def test_with_clips_from_the_library_the_missing_key_costs_only_the_new_ones():
     said = []
     B._say_videos(SimpleNamespace(art=art, backgrounds_asked=[], lang='en'), lambda level, line: said.append(line))
     assert said and said[0].startswith('no new character video:'), said
+
+
+def refusing(both, *numbers):
+    """Venice refuses (HTTP 422, nothing charged) the video requests with these numbers, counted from 1 in the order they are sent."""
+    real, sent = both.urlopen, []
+
+    def urlopen(req, timeout=None):
+        if req.full_url.endswith('/video/queue'):
+            sent.append(req)
+            if len(sent) in numbers:
+                raise error.HTTPError('u', 422, 'no', Message(), BytesIO(b'{"error": "refused"}'))
+        return real(req, timeout)
+
+    both.urlopen = urlopen
+    return sent
+
+
+def planned_calls(monkeypatch):
+    """(character clips, loops, not asked) of two moving stages at 360p when nothing is refused."""
+    both = Both()
+    sent = refusing(both)
+    _art, _studio, rep = moving_twice(both, monkeypatch)
+    return len(sent), len(both.posts), len(rep['not_asked'])
+
+
+def test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once(monkeypatch):
+    clips, loops, left = planned_calls(monkeypatch)
+    assert loops == 1 and left > 3
+    both = Both()
+    sent = refusing(both, 1, 2, 3, clips + 1, clips + 2, clips + 3)          # also the three asked late are refused: they are not offered a second time
+    art, studio, rep = moving_twice(both, monkeypatch)
+    assert len(sent) == clips + 3 and len(both.posts) == 1 and art.live == {0: 'assets/148ai-live-0.mp4'}
+    assert len(rep['not_asked']) == left - 3 and [x for x in rep['not_asked'] if x.get('stage') == 1]
+    assert Decimal(rep['build_spent_usd']) <= Decimal('3.00') and studio.provider.journal.video_left()[0] >= 0
+
+
+def test_the_clips_asked_late_stay_under_the_clip_limit(monkeypatch):
+    both = Both()
+    sent = refusing(both, 1, 2, 3)
+    art, studio = two_stages(), desk(both, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '360p'})
+    studio.provider.journal.limit_video(17, '3.00')
+    step(art, studio, monkeypatch, backgrounds=['flags move', 'water flows'])
+    clips_left, usd_left = studio.provider.journal.video_left()
+    assert clips_left == 0 and usd_left > Decimal('0.15') and len(sent) == 16 + 3
+    assert not [x for x in art.report['motions_failed'] if x['reason'].startswith('cap:')]
+
+
+def unreadable_after_the_plan(studio):
+    """The journal answers the plan's read of what the cap still allows, and no later one."""
+    real, reads = studio.provider.journal.video_left, []
+
+    def video_left():
+        reads.append(1)
+        if len(reads) > 1:
+            raise OSError('the database is away')
+        return real()
+
+    studio.provider.journal.video_left = video_left
+
+
+def test_a_journal_that_cannot_be_read_after_the_clips_buys_nothing_and_says_so_in_the_log(monkeypatch, caplog):
+    both = Both()
+    both.queue = [(402, {'error': 'no credit'})] * 60
+    art, studio = two_stages(), desk(both, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '360p'})
+    unreadable_after_the_plan(studio)
+    with caplog.at_level('ERROR', logger='omni.game_motion'):
+        rep = step(art, studio, monkeypatch, backgrounds=['flags move', 'water flows'])
+    assert len(both.posts) == 1 and [x for x in rep['not_asked'] if x.get('stage') == 1 and x['reason'].startswith(GM.VIDEO_CAP)]
+    assert any('could not be read' in r.getMessage() for r in caplog.records)
+
+
+def test_an_unreadable_journal_does_not_hide_the_owners_stop(monkeypatch):
+    class Stop(Exception):
+        pass
+
+    both = Both()
+    art, studio = two_stages(), desk(both, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '360p'})
+    unreadable_after_the_plan(studio)
+
+    def stop():
+        if len(both.queued()) > 2:
+            raise Stop()
+
+    with pytest.raises(Stop):
+        step(art, studio, monkeypatch, backgrounds=['flags move', 'water flows'], stop=stop)
+
+
+def test_the_ready_message_names_the_missing_key_when_characters_have_no_motion(monkeypatch):
+    both = Both()
+    art, _studio, _rep = moving_twice(both, monkeypatch, env={'VENICE_API_KEY1': ''})
+    for lang, said in (('he', 'אין סרטוני דמויות: חסר VENICE_API_KEY1.'), ('en', 'no character video: VENICE_API_KEY1 is missing.'), ('ar', 'لا مقاطع فيديو للشخصيات: VENICE_API_KEY1 مفقود.')):
+        assert GL.customer_lines(art, lang=lang, backgrounds=['a', 'b'])[0] == said
+    healthy, _s, _r = moving_twice(Both(), monkeypatch)
+    assert not [x for x in GL.customer_lines(healthy, lang='he', backgrounds=['a', 'b']) if 'VENICE' in x]

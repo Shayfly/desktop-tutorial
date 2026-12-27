@@ -291,7 +291,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "            if trial and not pending:\n                buy_what_is_owed()\n",
+     "old": "            if trial and not pending and not offered:\n                offered.append(True)\n                buy_what_is_owed()\n",
      "new": ""
     }
    ],
@@ -436,6 +436,125 @@
    ],
    "expect_failed": [
     "test_with_clips_from_the_library_the_missing_key_costs_only_the_new_ones"
+   ]
+  },
+  {
+   "id": "GB26",
+   "what": "after a few refusals the freed money buys a second background while character clips stay unasked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            accepted.append(job)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once"
+   ],
+   "expect_failed": [
+    "test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once"
+   ]
+  },
+  {
+   "id": "GB27",
+   "what": "the freed money is offered to the backgrounds before the characters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "key=lambda j: j[0] == 'live'):          # a stable",
+     "new": "key=lambda j: j[0] != 'live'):          # a stable"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once"
+   ],
+   "expect_failed": [
+    "test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once"
+   ]
+  },
+  {
+   "id": "GB28",
+   "what": "the freed money is offered again and again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                offered.append(True)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once"
+   ],
+   "expect_failed": [
+    "test_money_freed_by_a_few_refusals_goes_to_the_characters_before_a_second_background_once"
+   ]
+  },
+  {
+   "id": "GB29",
+   "what": "a journal that cannot be read counts as money available",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            return None\n\n    def buy_what_is_owed",
+     "new": "            return 99, Decimal('99')\n\n    def buy_what_is_owed"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_a_journal_that_cannot_be_read_after_the_clips_buys_nothing_and_says_so_in_the_log"
+   ],
+   "expect_failed": [
+    "test_a_journal_that_cannot_be_read_after_the_clips_buys_nothing_and_says_so_in_the_log"
+   ]
+  },
+  {
+   "id": "GB30",
+   "what": "a journal that cannot be read is raised over the owner's Stop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            return studio.provider.journal.video_left()\n        except Exception as exc:",
+     "new": "            return studio.provider.journal.video_left()\n        except ZeroDivisionError as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_an_unreadable_journal_does_not_hide_the_owners_stop"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_journal_does_not_hide_the_owners_stop"
+   ]
+  },
+  {
+   "id": "GB31",
+   "what": "the clips asked late pass the clip limit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            if clips_left < 1 or cost > usd_left or may_buy():\n",
+     "new": "            if cost > usd_left or may_buy():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_the_clips_asked_late_stay_under_the_clip_limit"
+   ],
+   "expect_failed": [
+    "test_the_clips_asked_late_stay_under_the_clip_limit"
+   ]
+  },
+  {
+   "id": "GB32",
+   "what": "the ready message does not name the missing key",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "    return no_key + looks_broken",
+     "new": "    return looks_broken"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_the_ready_message_names_the_missing_key_when_characters_have_no_motion"
+   ],
+   "expect_failed": [
+    "test_the_ready_message_names_the_missing_key_when_characters_have_no_motion"
    ]
   }
  ]
