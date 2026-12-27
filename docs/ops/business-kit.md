@@ -151,7 +151,8 @@ That was before uploads were kept on the disk until their turn; it was not measu
 - **What the acceptance cannot see:** an answer kept in a variable that holds counts only; an address that is not in the plan and is not the usual one of a record; a text that is
   dropped while the kit writes another text of the product's own (a status), or beside another field of the same record; a number under 100 or a yes/no in a page (in JSON it is found by its name); an answer kept for less time than the check takes between two organisations; a copy of records that
   stays in memory beside the kit and is shown to nobody else; what is sent to another server.
-- **A page that shows one record at random** can fail the two-organisation check now and then: twice in 26 runs of one such product.
+- **A page that shows one record at random** is read up to thirty times by the two-organisation check. One such product passed 60 runs of 60; with six reads it
+  failed 5 of 30.
 - **A path of the database that is made inside a function**, or comes from another file, cannot be read from the code: the product is
   refused and told to write it in the call of `Kit`.
 - **A build of an existing project stops** when its newest version cannot be read from the storage: nothing would show that its records fit.

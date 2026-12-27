@@ -457,11 +457,11 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
 
     def changed():
         """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
-        with nobody writing (a tip of the day) is not a record. A mark of the owner that does not come back in six more reads
+        with nobody writing (a tip of the day) is not a record. A mark of the owner that does not come back in thirty more reads
         is a change in any case, and so is a record of the other organisation that came, with its marker."""
         now, out = look(owner, views), []
         for s in views:
-            for _ in range(6):                                 # a page that picks at random shows it in one of them
+            for _ in range(30):                                # a page that picks at random shows it in one of them
                 if id(s) not in now or not lost(s, now) or 2 in lost(s, now):
                     break
                 missing, seen_again = lost(s, now), look(owner, [s])
@@ -471,10 +471,10 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
             if id(s) in now and lost(s, now):
                 out.append(s)
                 continue
-            for again in range(4):
+            for again in range(13):
                 if id(s) in now and _same(told(s, before[id(s)]), told(s, now[id(s)][1])):
                     break
-                seen_again = look(owner, [s]) if again < 3 else {}
+                seen_again = look(owner, [s]) if again < 12 else {}
                 if id(s) in now and id(s) in seen_again:
                     differs(s, now[id(s)][1], seen_again[id(s)][1])
             else:

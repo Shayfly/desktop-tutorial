@@ -42,7 +42,7 @@ A product with no organisations in its approved text is not attacked; its report
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
 - A name that was sent and is repeated in another form in an answer that was given ("no results for ב-Acme").
 - A page that lists who opened what and when: the reads of this check are added to it.
-- A page that shows one of many records at random, the owner's in fewer than about half of the reads.
+- A page that shows one of many records at random, the owner's in fewer than about one in eight of the reads.
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.
 - A page about a record that is public by design, such as a business's booking page.
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.

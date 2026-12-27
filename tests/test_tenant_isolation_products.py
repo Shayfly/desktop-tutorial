@@ -326,6 +326,15 @@ if p == "/api/home" and me:
         steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
         self.check(*((f'at read {n}', [], page % n, steps) for n in range(4)))
 
+    def test_a_page_that_shows_a_record_seldom(self):
+        page = '''
+if p == "/api/home" and me:
+    last.append(org); n = last.count(org); mine = [t["title"] for t in tasks.values() if t["org"] == org]
+    return s.out(200, {"idea": mine[0] if mine and (n < 4 or n %% 20 == %d) else "Plan your week"})
+''' + SAFE
+        steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
+        self.check(*((f'at read {n}', [], page % n, steps) for n in (0, 12)))
+
     def test_a_page_that_counts_the_seconds(self):
         self.wait.stop()
         page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE
