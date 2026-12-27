@@ -628,6 +628,40 @@
    "expect_failed": [
     "test_builds_with_an_older_set_of_stages_are_named"
    ]
+  },
+  {
+   "id": "BT34",
+   "what": "the whole run of an older version is dropped with its stages",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "for _, g, stages in timed if g == group)",
+     "new": "for v, g, stages in timed if g == group and v == newest)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_two_versions_of_the_stages_are_never_in_one_average"
+   ]
+  },
+  {
+   "id": "BT35",
+   "what": "an older build is measured in the whole run and still counted as left out",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "'left_out': left_out[group] - older}",
+     "new": "'left_out': left_out[group]}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_two_versions_of_the_stages_are_never_in_one_average"
+   ]
   }
  ]
 }

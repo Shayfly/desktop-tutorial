@@ -289,6 +289,8 @@ class Report(unittest.TestCase):
             self.assertEqual((row['n'], row['median']), (2, 200_000))
             self.assertEqual((said['left_out']['ready'], said['did_not_run']['ready']['CHECKING']), (3, 1))
             self.assertEqual((said['queue_wait']['n'], said['queue_wait']['median']), (5, 4000))      # the same in every version
+            self.assertEqual(said['run_all_versions']['ready'], {'n': 5, 'median': 900_000, 'p95': None, 'p99': None, 'left_out': 0})
+            self.assertEqual(said['run_all_versions']['not_ready']['n'], 0)
 
     def test_builds_of_one_older_version_are_still_reported(self):
         partial = export('v2', stages={'GENERATING': 5}, version=2, partial=True)       # measured by no figure, so it hides none
@@ -346,7 +348,9 @@ class Script(unittest.TestCase):
 
     def test_builds_with_an_older_set_of_stages_are_named(self):
         done = self.run_script([export('v1', stages={'GENERATING': 5}), export('v2', stages={'GENERATING': 7000}, version=2)])
-        self.assertIn('1 build(s) measured with an older set of stages are left out below; the figures are of version 2', done.stdout)
+        self.assertIn('1 build(s) measured with an older set of stages are left out of the stage figures, which are of version 2', done.stdout)
+        row = next(r for r in done.stdout.splitlines() if 'RUN ready' in r)
+        self.assertTrue('(n=2)' in row and row.endswith('left out: 0'), done.stdout)
 
     def test_an_unreadable_file_is_named_and_the_exit_is_not_zero(self):
         done = self.run_script([export('a', stages={'GENERATING': 1})], raw='{')

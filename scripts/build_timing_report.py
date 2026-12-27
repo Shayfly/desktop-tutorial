@@ -58,7 +58,10 @@ def line(name: str, row: dict, left_out: int, did_not_run: int | None = None) ->
 
 
 def percent(value) -> str:
-    return 'none' if value is None else f'{value * 100:.0f}%'
+    if value is None:
+        return 'none'
+    shown = round(value * 100, 1)
+    return f'{min(shown, 99.9) if value < 1 else shown:g}%'          # one failure in a thousand is never "100%"
 
 
 def model_lines(report: dict) -> list[str]:
@@ -79,7 +82,7 @@ def model_lines(report: dict) -> list[str]:
         out.append(f"  over {all_of['builds']} build(s), left out: {all_of['left_out']}: {all_of['attempts']} attempts, {percent(all_of['answered_rate'])} answered "
                    f"({all_of['error']} failed, {all_of['unknown']} with no known end), {all_of['not_sent']} never sent; {all_of['fallbacks']} on a fallback route; "
                    f"cache hit in {percent(cache['hit_rate'])} of the {cache['reported']} that reported it; "
-                   f"checks passed {percent(checks['pass_rate'])} of {checks['runs']}")
+                   f"sandbox checks passed {percent(checks['pass_rate'])} of {checks['runs']} (the gates that run after the sandbox are not in it)")
     return out
 
 
@@ -92,7 +95,9 @@ def render(report: dict) -> str:
     if report['queue_wait_not_recorded']:
         out.append(f"  not recorded for {report['queue_wait_not_recorded']} build(s) with a timing")
     if report['older_stages']:
-        out += ['', f"{report['older_stages']} build(s) measured with an older set of stages are left out below; the figures are of version {report['stage_version']}"]
+        out += ['', f"{report['older_stages']} build(s) measured with an older set of stages are left out of the stage figures, which are of version {report['stage_version']}",
+                'The whole run means the same in every version, so it is given here for all of them']
+        out += [line('RUN ' + group, row, row['left_out']) for group, row in report['run_all_versions'].items()]
     for group, title in TITLES.items():
         rows = report['stages'][group]
         out += ['', title]

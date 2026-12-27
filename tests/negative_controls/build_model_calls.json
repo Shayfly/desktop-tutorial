@@ -322,6 +322,40 @@
    "expect_failed": [
     "test_a_call_that_was_never_sent_is_not_an_attempt"
    ]
+  },
+  {
+   "id": "BM20",
+   "what": "one failure among many is printed as 100%",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "min(shown, 99.9) if value < 1 else shown",
+     "new": "shown"
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_one_failure_among_many_is_never_printed_as_100_percent"
+   ]
+  },
+  {
+   "id": "BM21",
+   "what": "the sandbox pass rate is printed as if it were the pass rate of every gate",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": " (the gates that run after the sandbox are not in it)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_model_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_own_evidence_reaches_the_printed_report"
+   ]
   }
  ]
 }

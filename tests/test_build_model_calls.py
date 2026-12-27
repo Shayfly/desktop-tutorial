@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -197,6 +198,12 @@ class Report(unittest.TestCase):
         self.assertIn('CACHE SHARE    median 25% (n=1)', done.stdout)
         self.assertIn('image and video generation is not included', done.stdout)
         self.assertIn('2 attempts, 100% answered', done.stdout)
+        self.assertIn('the gates that run after the sandbox are not in it', done.stdout)
+
+    def test_one_failure_among_many_is_never_printed_as_100_percent(self):
+        space = runpy.run_path(str(SCRIPT))
+        self.assertEqual([space['percent'](v) for v in (None, 0, 0.25, 300 / 301, 9999 / 10000, 1)],
+                         ['none', '0%', '25%', '99.7%', '99.9%', '100%'])
 
 
 if __name__ == '__main__':

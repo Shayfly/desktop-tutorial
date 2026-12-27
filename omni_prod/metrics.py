@@ -81,6 +81,15 @@ def _stages(timing) -> dict | None:
     return {**out, 'RUN': timing['run_ms']}
 
 
+def _runs(timed, left_out, newest) -> dict:
+    """The whole run per group over every version; `left_out` is what remains out once the older versions are counted in."""
+    out = {}
+    for group in left_out:
+        older = sum(g == group and version != newest for version, g, _ in timed)
+        out[group] = {**summarise(stages['RUN'] for _, g, stages in timed if g == group), 'left_out': left_out[group] - older}
+    return out
+
+
 def timing_report(exports) -> dict:
     """Median, P95 and P99 (milliseconds) per stage over exported builds (evidence_export.export). Ready builds and the
     ones that failed or were stopped are apart: a failed build's last stage was cut short. A queued or running build is in
@@ -90,7 +99,8 @@ def timing_report(exports) -> dict:
     `partial` (a recovered or continued run), `invalid` (a timing that is not a measurement, with the build ids)."""
     # The same stage name covers other work in each `version` of the timing (build_control.StageTimer.evidence), so the stage
     # figures are of one version only, `stage_version`: the newest that any build here was measured with. The others are
-    # counted in `older_stages`. The queue wait means the same in every version and is given for all.
+    # counted in `older_stages`. The queue wait and the whole run mean the same in every version: they are given for all
+    # (`queue_wait`, `run_all_versions`).
     builds, duplicates = {}, 0
     for export in exports:
         build_id = export['build']['id']
@@ -144,6 +154,7 @@ def timing_report(exports) -> dict:
             groups[group].setdefault(stage, []).append(ms)
     return {'builds': len(builds), 'duplicates': duplicates, 'status': status, **counts, 'invalid': invalid, 'left_out': left_out,
             'stage_version': newest, 'older_stages': sum(version != newest for version, _, _ in timed),
+            'run_all_versions': _runs(timed, left_out, newest),
             'queue_wait': {**summarise(waits), 'left_out': len(builds) - len(waits)},
             **model_report(builds.values()),
             'stages': {name: {s: summarise(v) for s, v in group.items()} for name, group in groups.items()},
@@ -166,7 +177,9 @@ def model_call_evidence(gateway) -> dict:
     `model_ms` adds up the time inside each call, the ledger write before it included. Calls made side by side each count in full, so it can be longer than the
     build. A continuation is an attempt with its own tokens, but its time is already inside the call it continues. A call
     with no recorded time (one still open when the build ended) is in `untimed`, never 0 ms. The cache figures cover only
-    the attempts whose provider reported cached tokens (`reported`); silence is not a miss."""
+    the attempts whose provider reported cached tokens (`reported`); silence is not a miss. `checks` are the rounds of the
+    sandbox chain only: the gates installed around it (RTL, click flow, runtime load and others) may still fail a round that
+    passed here, so its pass rate is not the build's."""
     try:
         records = getattr(getattr(gateway, 'recorder', None), 'records', None)
         if records is None:
