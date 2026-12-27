@@ -5,7 +5,10 @@
   "omni_prod/game_video.py",
   "omni_prod/game_motion.py",
   "omni_prod/providers/venice_video.py",
-  "omni_prod/providers/image_provider.py"
+  "omni_prod/providers/image_provider.py",
+  "omni_prod/game_free/builder.py",
+  "omni_prod/game_layers.py",
+  "omni_prod/game_lines.py"
  ],
  "controls": [
   {
@@ -19,28 +22,10 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution"
    ],
    "expect_failed": [
-    "test_a_background_is_never_sent_with_the_person_of_a_photo[stage_from_photo]",
-    "test_a_later_round_and_a_continued_build_buy_nothing_twice",
-    "test_a_loop_the_money_cannot_pay_keeps_nothing_from_the_characters",
-    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last",
-    "test_an_unknown_outcome_at_google_stays_in_the_cap_and_is_not_sent_again_also_by_a_continuing_build[answer0]",
-    "test_an_unknown_outcome_at_google_stays_in_the_cap_and_is_not_sent_again_also_by_a_continuing_build[answer1]",
-    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[quota]",
-    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[refused]",
-    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[unknown]",
-    "test_parallel_workers_of_both_providers_cannot_pass_the_cap",
-    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution",
-    "test_the_evidence_names_the_provider_of_every_clip",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]",
-    "test_the_one_cap_is_checked_before_each_request_of_either_provider",
-    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[down]",
-    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[no_key]",
-    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[quota]",
-    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[refused]"
+    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution"
    ]
   },
   {
@@ -54,11 +39,9 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_one_cap_is_checked_before_each_request_of_either_provider"
    ],
    "expect_failed": [
-    "test_parallel_workers_of_both_providers_cannot_pass_the_cap",
-    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution",
     "test_the_one_cap_is_checked_before_each_request_of_either_provider"
    ]
   },
@@ -73,7 +56,7 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_parallel_workers_of_both_providers_cannot_pass_the_cap"
    ],
    "expect_failed": [
     "test_parallel_workers_of_both_providers_cannot_pass_the_cap"
@@ -90,12 +73,10 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all"
    ],
    "expect_failed": [
-    "test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]"
+    "test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all"
    ]
   },
   {
@@ -109,10 +90,9 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all"
    ],
    "expect_failed": [
-    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last",
     "test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all"
    ]
   },
@@ -127,7 +107,7 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last"
    ],
    "expect_failed": [
     "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last"
@@ -144,7 +124,7 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_a_loop_the_money_cannot_pay_keeps_nothing_from_the_characters"
    ],
    "expect_failed": [
     "test_a_loop_the_money_cannot_pay_keeps_nothing_from_the_characters"
@@ -161,7 +141,7 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[quota]"
    ],
    "expect_failed": [
     "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[quota]"
@@ -178,11 +158,10 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]"
    ],
    "expect_failed": [
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]"
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]"
    ]
   },
   {
@@ -196,7 +175,8 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_a_background_is_never_sent_with_the_person_of_a_photo[stage_from_photo]",
+    "tests/test_google_backgrounds.py::test_a_background_is_never_sent_with_the_person_of_a_photo[every_picture_shows_a_person]"
    ],
    "expect_failed": [
     "test_a_background_is_never_sent_with_the_person_of_a_photo[every_picture_shows_a_person]",
@@ -214,10 +194,9 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[no_key]"
    ],
    "expect_failed": [
-    "test_a_venice_key_that_went_missing_leaves_a_paid_clip_open",
     "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[no_key]"
    ]
   },
@@ -232,10 +211,9 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[no_key]"
    ],
    "expect_failed": [
-    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[bad_key]",
     "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[no_key]"
    ]
   },
@@ -250,12 +228,10 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]"
    ],
    "expect_failed": [
-    "test_the_evidence_names_the_provider_of_every_clip",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]"
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]"
    ]
   },
   {
@@ -269,10 +245,9 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[no_key]"
    ],
    "expect_failed": [
-    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[bad_key]",
     "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[no_key]"
    ]
   },
@@ -287,7 +262,7 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_a_later_round_and_a_continued_build_buy_nothing_twice"
    ],
    "expect_failed": [
     "test_a_later_round_and_a_continued_build_buy_nothing_twice"
@@ -304,12 +279,146 @@
     }
    ],
    "targets": [
-    "tests/test_google_backgrounds.py"
+    "tests/test_google_backgrounds.py::test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution"
    ],
    "expect_failed": [
-    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last",
-    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution",
-    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]"
+    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution"
+   ]
+  },
+  {
+   "id": "GB17",
+   "what": "a background left out for the characters is not bought when they took nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            if trial and not pending:\n                buy_what_is_owed()\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_venice_refusing_every_character_leaves_the_money_for_every_background"
+   ],
+   "expect_failed": [
+    "test_venice_refusing_every_character_leaves_the_money_for_every_background"
+   ]
+  },
+  {
+   "id": "GB18",
+   "what": "the video cap is named for clips the money left does pay",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                reasons[j] = NOT_REACHED\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_venice_refusing_every_character_leaves_the_money_for_every_background"
+   ],
+   "expect_failed": [
+    "test_venice_refusing_every_character_leaves_the_money_for_every_background"
+   ]
+  },
+  {
+   "id": "GB19",
+   "what": "without the Venice key the characters still take their money in the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        jobs = [j for j in jobs if j not in keyless]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ],
+   "expect_failed": [
+    "test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ]
+  },
+  {
+   "id": "GB20",
+   "what": "the build summary does not open with the missing key",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        text = f\"{NO_CHARACTER_KEY['en']} {text}\".strip()\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ],
+   "expect_failed": [
+    "test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ]
+  },
+  {
+   "id": "GB21",
+   "what": "the live note does not say the key is missing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        line = f'{NO_CHARACTER_KEY[lang]} {line}'\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ],
+   "expect_failed": [
+    "test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ]
+  },
+  {
+   "id": "GB22",
+   "what": "the missing key is not in the error log",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            logging.getLogger('omni.game_motion').error('game video: no character video: VENICE_API_KEY1 is missing')\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ],
+   "expect_failed": [
+    "test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move"
+   ]
+  },
+  {
+   "id": "GB23",
+   "what": "a background still to come is priced by the characters' studio, which has no price for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "loops * (R.clip_usd(getattr(studio, 'loops', None) or studio, CLIP_SECONDS[1]) or 0)",
+     "new": "loops * (R.clip_usd(studio, CLIP_SECONDS[1]) or 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_the_pictures_money_counts_a_background_still_to_come_at_googles_price"
+   ],
+   "expect_failed": [
+    "test_the_pictures_money_counts_a_background_still_to_come_at_googles_price"
+   ]
+  },
+  {
+   "id": "GB24",
+   "what": "the report does not say Google's price is unverified",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": ", 'price_verified': PRICES[side.resolution].verified",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_venice_refusing_every_character_leaves_the_money_for_every_background"
+   ],
+   "expect_failed": [
+    "test_venice_refusing_every_character_leaves_the_money_for_every_background"
    ]
   }
  ]

@@ -733,6 +733,8 @@ RETRIES = 2
 RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
 RATE_BUDGET_S = 180.0               # the step's own waiting on a rate limit that does not lift (no new clip went through since), over the rounds of one build run; the provider adapter's own waits before it reports a refusal are not in it. Once a refusal finds it used up, no new clip is asked in that round (an estimate)
 NO_CLIPS_AGREED = 'no motion clips of the person in the photo: the answer on the screen does not include clips (photo_consent)'
+NO_VENICE_KEY = 'VENICE_API_KEY1 is missing: nothing was sent to Venice'          # a character clip of a trial without its key (the build-level sentence: game_lines.NO_CHARACTER_KEY)
+NOT_REACHED = 'not asked in this round: the money planned for it was not spent (a later round or a continued build may ask)'          # never the video cap: the cap does not stand in its way
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -917,6 +919,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             rep['motions_failed'].append({'role': role, 'motion': None, 'reason': NO_CLIPS_AGREED, 'asked': False})
         jobs = [j for j in jobs if not person(j[1] if j[0] == 'motion' else 'stage', j[2])]
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
+    from .providers.google_video import PRICES
     side = getattr(studio, 'loops', None) if trial else None          # the provider of the moving backgrounds, when it is not the one of the characters; the same journal
     last_loops: set = set()
     if trial:
@@ -941,7 +944,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
                                  'end_frame': 'not sent: the model is not documented to take one',
-                                 **({'backgrounds': {'provider': side.provider.name, 'model': side.provider.model, 'resolution': side.resolution}} if side is not None else {})}
+                                 **({'backgrounds': {'provider': side.provider.name, 'model': side.provider.model, 'resolution': side.resolution, 'price_verified': PRICES[side.resolution].verified}} if side is not None else {})}
     unread = {e['role'] for e in (rep.get('character_library') or {}).get('errors', []) if e.get('unread')}          # its kept picture could not be read: a new drawing's clips would be a second purchase
     if any(j[0] == 'motion' and j[1] in unread for j in jobs):
         jobs = [j for j in jobs if not (j[0] == 'motion' and j[1] in unread)]
@@ -1019,6 +1022,17 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         except Exception:        # noqa: BLE001
             return False
     size_of = lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1)))          # noqa: E731
+    keyless = []          # a trial without its key: what is not paid is not asked, takes no money of the plan, and is said as what it is (never as a price that was not given)
+    if trial and getattr(studio.provider, 'missing', ''):
+        keyless = [j for j in jobs if j[0] == 'motion' and not paid(j)]
+        jobs = [j for j in jobs if j not in keyless]
+    if keyless:
+        rep['video']['character_key_missing'] = True
+        if not before.get('character_key_missing'):          # once in a build, not once a round
+            logging.getLogger('omni.game_motion').error('game video: no character video: VENICE_API_KEY1 is missing')
+        for j in keyless:
+            rep['motions_failed'][:] = [x for x in rep['motions_failed'] if not (x.get('role') == j[1] and x.get('motion') == j[3])]
+            rep['motions_failed'].append({'role': j[1], 'motion': j[3], 'reason': NO_VENICE_KEY, 'asked': False, OPEN: True})
     if genre == 'fight' and not trial:                         # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
         price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
         jobs, dropped, used = R.plan(jobs, room=room, chars=size_of, money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later, keep=clip_room, paid=paid)
@@ -1068,7 +1082,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if not jobs:
         if rep['video'].get('not_asked_reason'):
             rep['video']['blocked'] = rep['video']['not_asked_reason']
-        else:
+        elif not keyless:
             rep['video']['nothing_to_ask'] = True          # every clip of the plan is already made or refused: a round with nothing left to ask is not a warning to the customer (review of #905, S2)
         return
     if callable(before_asking) and collect_only is None:
@@ -1295,12 +1309,40 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     tick = progress if callable(progress) else (lambda: None)
     pending = set(futures)
     order = {f: i for i, f in enumerate(futures)}
+
+    def buy_what_is_owed():
+        """A background the plan left out because the characters were to take the money: when they did not (refused, nothing charged), it is asked now, under the same cap, clip limit and time."""
+        clips_left, usd_left = studio.provider.journal.video_left()
+        for j in [j for j in left_out if j[0] == 'live' and reasons[j].startswith(VIDEO_CAP)]:
+            if clips_left < 1 or loop_price > usd_left or may_buy():
+                continue
+            clips_left, usd_left = clips_left - 1, usd_left - loop_price
+            left_out.remove(j), reasons.pop(j), jobs.append(j)
+            f = pool.submit(one, j)
+            futures[f], order[f] = j, len(order)
+            pending.add(f)
+
+    def say_what_was_left():
+        """The video cap is named only for what it really does not pay: the rows of `not_asked` against the journal as it is now."""
+        clips_left, usd_left = studio.provider.journal.video_left()
+        for j in left_out:
+            cost = loop_price if j[0] == 'live' else price
+            if reasons[j].startswith(VIDEO_CAP) and clips_left > 0 and cost <= usd_left:
+                reasons[j] = NOT_REACHED
+                clips_left, usd_left = clips_left - 1, usd_left - cost
+        rep['video'].pop('not_asked', None), rep['video'].pop('not_asked_reason', None)
+        if left_out:
+            rep['video']['not_asked'] = [{**({'role': j[1], 'motion': j[3]} if j[0] == 'motion' else {'stage': j[1]}), 'reason': reasons[j]} for j in left_out]
+            rep['video']['not_asked_reason'] = f'{len(left_out)} clip(s) were not asked: {reasons[left_out[0]]}'
+
     try:
         tick()
         while pending and not stopped() and time.monotonic() < until:
             got, pending = wait(pending, timeout=min(PROGRESS_EVERY_S, max(0.0, until - time.monotonic())), return_when=FIRST_COMPLETED)
             for f in sorted(got, key=order.__getitem__):          # in the order the clips were planned, whatever the order they came back in
                 absorb(*f.result())          # each clip that came back is kept in the game at once: a stop or a retry later does not cut it again
+            if trial and not pending:
+                buy_what_is_owed()
             tick()          # the build's progress window (900 s, queueing.OWNER_BUILD_PROGRESS_WINDOW_SECONDS) sees a step that is alive: at least every PROGRESS_EVERY_S, and with every clip that came back and was cut
         late = 'the build was stopped' if halted else f'not back within {until - started:.0f} s'
         if genre == 'fight':                                   # what is still in the queue is taken out of it: nothing was sent for it, and the report of the fighters says so
@@ -1317,6 +1359,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         pool.shutdown(wait=False, cancel_futures=True)
         if not collect:
             art.video_seconds += time.monotonic() - started
+    if trial and rep['video'].get('not_asked'):
+        say_what_was_left()
     rep['live'].sort(key=lambda x: x['stage'])          # by stage, whichever loop came back and was cut first: the same clips write the same report
     rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)

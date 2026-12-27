@@ -135,7 +135,7 @@ def test_the_main_characters_then_one_background_then_the_rest_under_three_dolla
     assert all('end_image_url' not in q for q in both.queued())
     assert art.live == {0: 'assets/148ai-live-0.mp4'} and rep['clips'] == motions + 1
     assert art.report['live'][0]['provider'] == 'google_video' and art.report['live'][0]['clip_id'] == 'int-1'
-    assert rep['trial']['backgrounds'] == {'provider': 'google_video', 'model': 'gemini-omni-1.2-flash', 'resolution': resolution}
+    assert rep['trial']['backgrounds'] == {'provider': 'google_video', 'model': 'gemini-omni-1.2-flash', 'resolution': resolution, 'price_verified': False}
     left = {x.get('stage'): x['reason'] for x in rep['not_asked'] if 'stage' in x}
     assert list(left) == [1] and '3.00 USD for all video' in left[1]
 
@@ -328,3 +328,61 @@ def test_a_second_background_is_bought_after_every_character_clip_also_the_ones_
     art.stages = ['s.png', 's.png']
     rep = step(art, desk(both, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '360p'}), monkeypatch, backgrounds=['flags move', 'water flows'])
     assert 'not_asked' not in rep and len(both.posts) == 2 and roles[-2:] == ['enemy-idle', 'stage-1-loop'], roles
+
+
+def moving_twice(both, monkeypatch, *, env=None):
+    """Two moving stages at Google's 360p, the price at which the plan has money for one loop and leaves the second to the characters' clips."""
+    art = two_stages()
+    env = {**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '360p', **(env or {})}
+    studio = desk(both, env=env)
+    rep = step(art, studio, monkeypatch, backgrounds=['flags move', 'water flows'])
+    return art, studio, rep
+
+
+def cap_named(rep):
+    return [x for x in rep.get('not_asked', []) if x['reason'].startswith(GM.VIDEO_CAP)] + [rep['not_asked_reason'] for _ in [0] if 'video cap' in rep.get('not_asked_reason', '')]
+
+
+def test_venice_refusing_every_character_leaves_the_money_for_every_background(monkeypatch):
+    both = Both()
+    both.queue = [(402, {'error': 'no credit'})] * 60
+    art, _studio, rep = moving_twice(both, monkeypatch)
+    assert art.live == {0: 'assets/148ai-live-0.mp4', 1: 'assets/148ai-live-1.mp4'} and len(both.posts) == 2
+    assert not [x for x in rep.get('not_asked', []) if 'stage' in x] and not cap_named(rep), rep.get('not_asked_reason')
+    assert rep['not_asked'] and all(x['reason'] == GM.NOT_REACHED for x in rep['not_asked'])          # what stays unasked says why, truly
+    assert Decimal(rep['build_spent_usd']) < Decimal('3.00') and rep['trial']['backgrounds']['price_verified'] is False
+
+
+def test_a_missing_venice_key_takes_no_money_of_the_plan_and_both_backgrounds_move(monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    from omni_prod.game_free import builder as B
+    both = Both()
+    keyless = {k: v for k, v in ENV.items() if k != 'VENICE_API_KEY1'}
+    art = two_stages()
+    studio = desk(both, env={**keyless, 'OMNI_GAME_VIDEO_RESOLUTION': '360p'})
+    with caplog.at_level('WARNING', logger='omni.game_motion'):
+        rep = step(art, studio, monkeypatch, backgrounds=['flags move', 'water flows'])
+        rep = step(art, studio, monkeypatch, backgrounds=['flags move', 'water flows'])          # a second round of the same build
+    assert art.live == {0: 'assets/148ai-live-0.mp4', 1: 'assets/148ai-live-1.mp4'} and len(both.posts) == 2 and not both.seen
+    assert 'not_asked' not in rep and 'blocked' not in rep
+    errors = [r.getMessage() for r in caplog.records if r.levelname == 'ERROR']
+    assert errors == ['game video: no character video: VENICE_API_KEY1 is missing'], errors
+    failed = art.report['motions_failed']
+    assert failed and {x['reason'] for x in failed} == {GM.NO_VENICE_KEY} and not any('no_price' in x['reason'] for x in failed)
+    state = SimpleNamespace(art=art, backgrounds_asked=['a', 'b'], code='')
+    assert B._art_warning(state).startswith('no character video: VENICE_API_KEY1 is missing.')
+    for lang, first in (('en', 'no character video: VENICE_API_KEY1 is missing.'), ('he', 'אין סרטוני דמויות'), ('ar', 'لا مقاطع فيديو للشخصيات')):
+        said = []
+        B._say_videos(SimpleNamespace(art=art, backgrounds_asked=['a', 'b'], lang=lang), lambda level, line: said.append(line))
+        assert len(said) == 1 and said[0].startswith(first), said
+
+
+def test_the_pictures_money_counts_a_background_still_to_come_at_googles_price():
+    from omni_prod import game_layers as LY
+    from omni_prod import game_roster as R
+    studio = desk(Both())
+    report = {'live_failed': [{'stage': 0, GM.OPEN: True}]}
+    left = R.money_left(studio, LY.KEPT_PICTURES)
+    loop = R.clip_usd(studio.loops, LY.CLIP_SECONDS[1])
+    assert loop and LY._pictures_affordable(None, studio, report) == int((left - loop) // studio.provider.journal.picture_usd)

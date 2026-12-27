@@ -177,3 +177,21 @@ class TheOneMoneyCapOnPostgres(PG):
         [t.join() for t in threads]
         self.assertEqual((len(won), len(refused)), (1, 1))
         self.assertEqual(str(self.budget(self.pool, 'bld_m3').spent_usd()), '0.60')
+
+    def test_two_providers_of_video_paused_between_the_sum_and_the_insert_cannot_both_pass_the_video_cap(self):
+        won, refused, barrier = [], [], threading.Barrier(2)
+
+        def worker(provider, usd):
+            j = self.budget(_SlowCount(self.pool, 0.6), 'bld_m4', cap='5.00')
+            j.limit_video(20, '0.70')          # the video cap is under the build's cap: it is what refuses
+            barrier.wait()
+            try:
+                j.begin_priced(f'bld_m4:game-video:{provider}', provider=provider, usd=usd)
+                won.append(provider)
+            except SubmissionCapReached:
+                refused.append(provider)
+        threads = [threading.Thread(target=worker, args=a) for a in (('venice_video', '0.15'), ('google_video', '0.61'))]
+        [t.start() for t in threads]
+        [t.join() for t in threads]
+        self.assertEqual((len(won), len(refused)), (1, 1))
+        self.assertIn(str(self.budget(self.pool, 'bld_m4').spent_usd()), ('0.15', '0.61'))

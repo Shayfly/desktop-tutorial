@@ -123,6 +123,11 @@ VIDEO_LIVE = {'he': 'סרטוני תנועה: {received} מתוך {planned} נמ
               'ar': 'مقاطع الحركة: {received} من {planned} في اللعبة. فشل {failed}، ولم يُطلب {not_asked}.'}
 
 
+# the build-level sentence of a Venice trial without its key: first in the live note (its language) and in the build summary (English)
+NO_CHARACTER_KEY = {'he': 'אין סרטוני דמויות: חסר VENICE_API_KEY1.', 'en': 'no character video: VENICE_API_KEY1 is missing.',
+                    'ar': 'لا مقاطع فيديو للشخصيات: VENICE_API_KEY1 مفقود.'}
+
+
 def video_live_line(outcome, lang: str) -> str:
     return VIDEO_LIVE[lang].format(received=outcome['received'], planned=outcome['planned'], failed=len(outcome['failed']), not_asked=len(outcome['not_asked']))
 
