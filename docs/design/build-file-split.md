@@ -1,6 +1,6 @@
 # Splitting the main build file (`omni_prod/worker_tasks.py`)
 
-Track E05, 2026-12-25. A plan only: apart from step 0, nothing here is built. Every step below is one pull request that can be
+Track E05, 2026-12-25. A plan only: apart from steps 0 and 1, nothing here is built. Every step below is one pull request that can be
 merged alone, in any order the "waits for" column allows, and reverted alone.
 
 ## What is there today
@@ -38,7 +38,8 @@ that changes the text of a function breaks them, and a move that keeps the text 
    already waiting during a deploy.
 8. **No open PR touches the moved lines.** Checked on the day, because a move turns every other edit of those lines into a conflict.
 9. **What reads the file by path is told.** A rollback image is accepted by the hash of three files (`VERIFY_FILES` in
-   `infra/worker-host/drain.sh` and `snapshot-rollback.sh`), and moved code is no longer among them. The new module is added one release
+   `infra/worker-host/drain.sh` and `snapshot-rollback.sh`; the frozen `148ai-rebuild-safe-rollback-images.yml` lists the same three, against an old
+   pinned commit), and moved code is no longer among them. The new module is added one release
    later: the container that runs during the first deploy does not have the file, and the check would refuse it. The logger name of moved lines changes with them.
 
 ## The steps
@@ -48,7 +49,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 | Step | What moves | Lines | Controls | Patches | Waits for |
 |---|---|---|---|---|---|
 | 0 | Nothing. The stages get names and times (`build_stages.py`) | - | 12 new | - | #951 |
-| 1 | Preview launch and stop, to `preview_jobs.py` | 266 | 0 | 1 | #977 |
+| 1 | Preview launch and stop, to `preview_jobs.py` | 266 | 0 | 2 | #977 |
 | 2 | Changes to an existing product, to `modification_job.py` | 385 | 37 | 4 | - |
 | 3 | Money: budget binding, metering, settlement, to `build_billing.py` | 504 | 17 | 3 | - |
 | 4 | Readers of evidence, to `build_evidence.py` | 455 | 15 | 1 | #949 |
@@ -56,7 +57,7 @@ Lines and controls are of what moves. "Patches" is the number of test files that
 | 6 | The four failure exits of the build become one function | 123 | 9 | - | 3, 4 |
 | 7 | The build's own stages, one PR each | about 650 | 75 | - | 6, #938, #942 |
 
-Steps 1 to 5 move about 1,870 lines, half of the file, and do not touch `_run_live_build_job`. Step 1 goes first: it has no
+Steps 1 to 5 move about 1,840 lines, half of the file, and do not touch `_run_live_build_job`. Step 1 goes first: it has no
 controls and nothing to do with a build, so it tests the method at the lowest risk. Step 3 is money: moved alone, never with another step.
 
 **Step 6** is the first that changes code. The four `except` branches repeat the same settlement and nearly the same evidence, but not
