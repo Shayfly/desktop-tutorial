@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "0875b37cbf551a3fc50ba85f30f9488931d0ae0b2c721ff78ba5f599b441712a",
+ "reason": "Edited in place. The inline computation of what blocks moved to capability_dismissal.blocking (one rule shared with the plan screen); the chat's write passes what blocks to with_dismissed; the answer is checked against the plan after the write before an approval is promised; the spec line of a removed part says 'released, built inside the product' for a kind with a built-in version. The release is read first in the turn (_words_release), the assistant message stores the part ids of the release question or of the block message (_stored_release), and the one question kept in a reply is this turn's release question when there is one. No gate of credit, plan or approval was changed. After the merge of main b36aeacd: three lines of the question about keeping personal details (#1023) are edited in place, so that a release order beside that open question is said by name above it and is not counted as an answer to it; nothing of #1023 is removed.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}
