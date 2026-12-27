@@ -5,7 +5,7 @@
  "reason": "PR #1002 (motion.js first menu click): NC4 pairs a motion.js mutation with the manifest digest of the mutated file: the digests follow the edited motion.js; the mutation itself is unchanged (15/15).",
  "pr": "1002",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-25",
- "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }
