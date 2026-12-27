@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/test_game_kept_answer.py",
  "deleted_sha256": "e8ac9d3cfc298e4f68df41bd3be2ae5771e584600f7f5df489c318ff2b030d75",
- "reason": "the tests that said an outage, a refused key or a full budget lets the code go after five tries now say that it never does; one test about a newer answer is replaced by its stricter form",
+ "reason": "the test that let an outage cost the code after five tries, and the one that counted a refused key as a stop, now say that neither ever counts; the test of the reason that decides and the one of a newer answer are replaced by stricter forms",
  "pr": "claude/e05-answer-fault-count",
  "author": "claude",
  "reviewer": "pending",
