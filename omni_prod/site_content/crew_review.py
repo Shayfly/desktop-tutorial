@@ -516,6 +516,11 @@ class ReviewStage:
                                   note="the build's time limit leaves no room for a return: the findings stay open")
                     _LOG.warning('SITE_CREW_REVIEW_STOPPED time_budget')
                     break
+                broke = self.no_budget_for_return(core)
+                if broke:
+                    record.update(status='stopped', reason='money_budget', note=broke)
+                    _LOG.warning('SITE_CREW_REVIEW_STOPPED money_budget: %s', broke)
+                    break
                 adopted, candidate, new_report = self._return(core, spec, repo, verdict, result)
                 if not adopted:
                     record['status'] = 'revision_rejected'
@@ -543,6 +548,13 @@ class ReviewStage:
         out = type(result)(**vars(result))
         out.repository, out.report = repo, report
         return out
+
+    def no_budget_for_return(self, core) -> str:
+        """Why the build's budget holds no further return; '' = it does. Asked on the owner's full page builds only."""
+        from . import full_page
+        if getattr(getattr(core, 'site_route', None), 'reason', None) != full_page.REASON:
+            return ''
+        return full_page.no_budget_for_return(self.routed, self.record.get('returns') or [])
 
     def no_room_for_the_chain(self, core) -> str:
         """Why the build has no time left to verify the revision the developer just wrote; '' = verify it. The site crew has no such rule."""

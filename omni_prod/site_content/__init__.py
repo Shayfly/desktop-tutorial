@@ -49,6 +49,12 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              QA's screenshots of it against the art director's brief and may return it to the
                                              developer at most twice; a revision ships only when it passes every gate again
                                              (site_content/crew_review.py). 'owner' also needs crew_code_on() and the brief.
+  OMNI_SITE_FULL_PAGE = off | owner        (default off; any other value raises) -- the owner's account only: where the route
+                                             would take a one-page content site, the developer model writes the whole page
+                                             instead (full_page.py: the platform keeps the server, tests, manifest, legal
+                                             page and gate-FULL_PAGE). Needs OMNI_SITE_CREW_CODE and
+                                             OMNI_SITE_CREW_CODE_REVIEW at 'owner'. The nightly self-test and a multi-page
+                                             site stay on the library.
   OMNI_SITE_CREW_GAME = off | owner        (default off; any other value raises) -- the crew on the 2D game builder (the owner,
                                              2026-12-14, of games: "צוות העיצוב יתחיל לעבוד על זה"): the art director writes
                                              the game's brief first, on the `game` profile, and the game's definition must hold
@@ -213,6 +219,45 @@ def crew_code_on(account_id) -> bool:
     code = crew_code_mode()
     crew = crew_on(account_id)
     return code == 'owner' and crew
+
+
+FULL_PAGE_FLAG = 'OMNI_SITE_FULL_PAGE'
+FULL_PAGE_MODES = ('off', 'owner')
+
+
+def full_page_mode() -> str:
+    """OMNI_SITE_FULL_PAGE: off | owner. Any other value raises; never a silent default."""
+    value = os.environ.get(FULL_PAGE_FLAG, 'off').strip().lower()
+    if value not in FULL_PAGE_MODES:
+        raise ValueError(f'{FULL_PAGE_FLAG} must be one of {FULL_PAGE_MODES}, not {value!r}')
+    return value
+
+
+def full_page_on(account_id) -> bool:
+    """Whether this account's one-page content sites are written whole by the developer: OMNI_SITE_FULL_PAGE is 'owner', the
+    account is the owner's, and the crew and its reviewer are on for the code builder."""
+    if full_page_mode() != 'owner':
+        return False
+    from .. import pricing
+    if not pricing.owner_account(account_id):
+        return False
+    if crew_code_on(account_id) and crew_code_review_mode() == 'owner':
+        return True
+    _LOG.warning('SITE_FULL_PAGE_NOT_USED %s=owner needs %s=owner and %s=owner: the library route builds the site',
+                 FULL_PAGE_FLAG, CREW_CODE_FLAG, CREW_CODE_REVIEW_FLAG)
+    return False
+
+
+def full_page_takes(account_id, palette: str, prompt: str, *, outline: bool) -> bool:
+    """full_page_on, and the site is one page (a multi-page site stays on the library). decide() and the direction sketch
+    ask this one function."""
+    if not full_page_on(account_id):
+        return False
+    if site_pages_mode() != 'on':
+        return True
+    from ..section_library import site_plan as SP
+    from . import facts as Fx
+    return SP.kind_for_request(palette, Fx.customer_text(prompt), outline=outline)[0] == SP.LANDING
 
 
 DESIGN_LANGUAGE_FLAG = 'OMNI_SITE_DESIGN_LANGUAGE'
@@ -510,7 +555,7 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     if pages_on:
         from ..section_library import site_plan as SP
         site_kind, site_why = SP.kind_for_request(d.palette, Fx.customer_text(prompt), outline=d.order is not None)
-    return Route(ROUTE, 'all preconditions hold', prompt=prompt, palette=d.palette, palette_entry=d.entry,
+    route = Route(ROUTE, 'all preconditions hold', prompt=prompt, palette=d.palette, palette_entry=d.entry,
                  direction=d.entry['direction'], voice=d.entry['voice'], contract=d.contract,
                  contract_fp=d.contract['fingerprint'], contract_source=d.contract_source,
                  canon_hash=d.sheet.canon_hash, order=d.order, outline_titles=d.titles,
@@ -518,6 +563,12 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
                  windows=tuple(approved), script=script,
                  font_pair=d.pair['id'], placement=_placement(d.entry, prompt), site_kind=site_kind,
                  site_why=site_why, **d.domain_kw)
+    if full_page_takes(_account(request), d.palette, prompt, outline=d.order is not None):
+        from ..worker_tasks import _review_is_nightly     # the nightly self-test (or an unreadable quote) stays on the library
+        if not _review_is_nightly(request):
+            from .full_page import REASON
+            route.route, route.reason = LEGACY, REASON
+    return route
 
 
 def _placement(entry: dict, prompt: str) -> str:
@@ -547,6 +598,7 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
     language = (crew or crew_code) and design_language_mode() == 'owner'     # ... and a bad OMNI_SITE_DESIGN_LANGUAGE value, for the crew's builds only
     owner_ceiling = page_writer_owner_ceiling(_account(request))     # ... and a bad OMNI_SITE_PAGE_WRITER_CEILING value
+    full_page_mode()                                                  # ... and a bad OMNI_SITE_FULL_PAGE value
     from ..site_motion import site_motion_enabled
     motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
@@ -557,6 +609,9 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
                   route.contract_fp)
+        from . import full_page
+        if route.reason == full_page.REASON:        # before the crew wraps the architect, which wraps this one
+            full_page.install(engine, prompt=prompt, route=route)
         if crew_code:
             # the code builder: the crew is its first stage (crew_stage.py), wrapped around the architect before any
             # install below wraps it
@@ -637,7 +692,16 @@ def resume_crew(engine, spec, *, prompt: str | None = None) -> bool:
         from .crew_game import resume as resume_game
         return resume_game(engine, spec, prompt=prompt)
     from .crew_stage import resume
-    return resume(engine, spec, prompt=prompt)
+    restored = resume(engine, spec, prompt=prompt)
+    from . import full_page
+    core = getattr(engine, 'core', engine)
+    if any(r.id == full_page.REQUIREMENT for r in getattr(spec, 'requirements', None) or ()):
+        if 'full_page' not in vars(core):
+            from .render import SiteRenderDefect
+            raise SiteRenderDefect('the stored spec is a full page build, but this run does not install one '
+                                   '(OMNI_SITE_FULL_PAGE or the crew flags changed): its platform files cannot be kept')
+        full_page.pin(core, spec)
+    return restored
 
 
 def review_crew(engine, result, *, resumed_stage: str | None = None):
@@ -687,6 +751,9 @@ def report(engine) -> dict | None:
         crew = crew_game_report(core)          # None unless the crew was installed on this game build
         if crew is not None:
             out['crew'] = crew
+        state = vars(core).get('full_page') if hasattr(core, '__dict__') else None
+        if state is not None:
+            out['full_page'] = state.record
     if route.route == ROUTE:
         from .render import RENDERER_VERSION
         # 2026-11-30: a logo or icon word no longer sends the build to legacy, so the customer's own word is recorded

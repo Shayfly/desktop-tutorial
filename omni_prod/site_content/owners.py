@@ -42,6 +42,9 @@ OWNER = {
     'DESIGN-BRIEF': 'platform',
     'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
     'DESIGN-BRIEF-GAME': 'platform',               # the game builder's own (crew_game.REQUIREMENT)
+    # the owner's full page builds (full_page.py): the developer's page and the rules it is told
+    'FULL-PAGE-RULES': 'platform',
+    'gate-FULL_PAGE': 'content',
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)

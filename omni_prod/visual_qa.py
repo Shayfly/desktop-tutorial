@@ -1151,6 +1151,7 @@ class VisualQAExecutor:
         self._enabled = enabled
         self.screenshot_sink = None
         self.design_critic = None          # design_review.DesignCritic, installed per build (2026-11-09)
+        self.extra_enforce = frozenset()   # rules one build blocks on besides the host's (site_content/full_page.py)
         self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
@@ -1215,7 +1216,7 @@ class VisualQAExecutor:
             self.last_visual = {'status': 'NOT_RUN', 'reason': 'no sandbox runner'}
             return unverified(VISUAL_FAILURE_ID, 'no sandbox runner', report.build_log)        # T4: never a pass
         viewports, status, shots = {}, 'PASS', {}
-        enforce = enforced_rules()
+        enforce = enforced_rules() | self.extra_enforce
         for name in VIEWPORTS:
             try:
                 staged, argv = staged_script(repository, 'visual_qa', SCRIPT, name)

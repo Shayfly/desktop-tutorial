@@ -153,6 +153,8 @@ def ready(brief, *, account_id: str | None, has_version: bool, has_open_build: b
         return Ready(False, 'no_subject')
     if d.reason:
         return Ready(False, d.reason)           # names itself: no_design_contract: ..., phone_not_one, outline_..., ...
+    if SC.full_page_takes(account_id, d.palette, prompt, outline=d.order is not None):
+        return Ready(False, 'full_page_route')  # the developer designs that page: the library's sketch would not be it
     return Ready(True, None, direction_of(brief))
 
 

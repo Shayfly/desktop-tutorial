@@ -2935,6 +2935,10 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             ) from exc
 
         classifier, repairer, evolver, executor, gateway = components_factory()
+        # the owner's full page (site_content/full_page.py): a change is judged by the same gate as the build
+        from .site_content.full_page import guard_modification
+        executor = guard_modification(executor, repository=repository, followup=request['followup'],
+                                      account_id=request['user_id'])
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
         # Requirements-aware behavioural acceptance for the change too.
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
