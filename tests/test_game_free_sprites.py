@@ -607,6 +607,7 @@ def _worker_journal(monkeypatch, *, approved):
                mock.patch('omni_prod.remote_sandbox.remote_executor_from_env', return_value=object()),
                mock.patch('omni_prod.providers.image_provider.build_image_provider', build),
                mock.patch('omni_prod.game_studio_art.photos_from_request', lambda *a, **k: [(PHOTO[0], 'image/png', 'a boy', 'person')]),
+               mock.patch('omni_prod.photo_consent.choice_of', return_value='video'),
                mock.patch('omni_prod.game_hero_preview.is_rejected', return_value=False),
                mock.patch('omni_prod.game_hero_preview.approved_hero', return_value=(sprite_png(), 'image/png') if approved else None),
                mock.patch('omni_prod.game_free.builder.free_game_engine', lambda gateway, **kw: mock.Mock())]

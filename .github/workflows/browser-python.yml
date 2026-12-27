@@ -1046,7 +1046,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_hero_preview game_free_world_art
+        run: python scripts/run_negative_controls.py game_hero_preview game_free_world_art photo_consent
 
   # Deleting projects (the owner, 2026-12-26): the flow on a phone-size touch page over the real app and a real PostgreSQL
   # (tests/test_project_delete_browser.py), with its screen's controls. A job of its own: it needs a database and a browser.

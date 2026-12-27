@@ -104,6 +104,8 @@ class ArtPlan:
     video: object = None                 # game_video.Studio for game_video.make_clip; None unless OMNI_GAME_VIDEO=owner and the build is the owner's
     look: str | None = None              # the look the customer asked for (game_look.LOOKS), for every picture of the game; None: STYLE, as always
     look_note: str | None = None         # what the report says about the look (two looks asked, an approved hero drawn in another one)
+    video_consent: str | None = None     # the recorded consent, only when the answer on the screen includes motion clips (photo_consent): without it no clip is asked of anything drawn from the photo
+    photos_allowed: tuple | None = None  # the customer's pictures the game may carry, when one or more were left out of it (photo_consent.for_build); None: none was
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
 
 
@@ -136,11 +138,13 @@ def art_enabled(account_id, env=None) -> bool:
     return owner_account(account_id)
 
 
-def consent_text(account_id) -> str:
-    """What is recorded as the consent for a photo: the owner's own account, for this one purpose. Written here so the text has one source."""
+def consent_text(account_id, *, video: bool = False) -> str:
+    """What is recorded as the consent for a photo, after the question was answered on the screen (photo_consent): the owner's own account, for this one game. Written here so the text has one source.
+    `video`: the answer includes motion clips."""
+    from .photo_consent import VERSION
     # The provider connector keeps only the first 300 characters of this text beside each request that shows a person (providers/google_image.py: reference_consent[:300]), so the sentence
-    # about the reference and the pose series comes FIRST; the rest follows. tests/test_game_free_poses.py reads the real record.
-    return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero. The cartoon (not the photo) may be sent to the image provider as the reference '
+    # about the answer, the reference and the pose series comes FIRST; the rest follows. tests/test_game_free_poses.py reads the real record.
+    return (f'the owner (account {account_id}) agreed on screen ({VERSION}: {"drawing and video clips" if video else "drawing only, no clips"}), this game only. The cartoon (not the photo) may be sent to the image provider as the reference '
             f'of the game\'s other pictures, including the pose series, up to {MAX_IMAGES} pictures per game. The photo itself is sent to make the cartoon hero: once in the preview (whether or not '
             f'you approve the cartoon afterwards; retrying the same preview does not send it again unless the provider refused or rate-limited that attempt), and once more in every build that '
             f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects')
@@ -1149,12 +1153,14 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             if not _take_slot(art, provider, build_id, f'sprite-{role}'):
                 return 'cap', over_cap, note, None
             ref, person = reference_for(kind)
+            note['person'] = person
             look, about, subject, cartoon_only = art.look, english, s['look'], False
             if person and of_a_photo(look)[0] != look:          # the reference is the cartoon of a real person and the game is in a look that consent does not cover
                 if kind == 'pose':
                     look = of_a_photo(look)[0]                  # the same person: the same cartoon
                 else:
                     ref, person = None, False                   # another subject: in the game's look, without the person's picture
+                    note['person'] = False
             if person:                                          # what still carries that person's cartoon brings no realistic word with it, from the game's description or from the model's
                 cartoon_only, (about, subject) = for_a_person(art.look, english, s['look'])
             try:
@@ -1200,7 +1206,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         path = SPRITE_PATH.format(role=role)
         art.files[path], art.sprites[role] = (data, mime), path
         rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
-                              **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
+                              **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {}), **({'from_photo': True} if note.get('person') else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
 
     heard = [time.monotonic()]
@@ -1315,6 +1321,11 @@ def public_report(report: dict) -> dict:
     if photo.get('sent_by_earlier_attempt'):
         out['photo']['sent_by_earlier_attempt'] = True
     return out
+
+
+def drawn_from_photo(art) -> set:
+    """The roles whose picture shows the person of the customer's photo: the cartoon itself ('hero') and every picture that was drawn with it as its example."""
+    return ({'hero'} if getattr(art, 'hero', None) else set()) | {i['role'] for i in (getattr(art, 'report', None) or {}).get('images', []) if i.get('from_photo')}
 
 
 def strip_bindings(prompt: str) -> str:

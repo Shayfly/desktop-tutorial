@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_hero_preview_browser.py",
+ "deleted_sha256": "cc0b3f8f7b181c77b4f88ff196f81957fdab6bd53852f77f5d4b10e858100b36",
+ "reason": "the tests answer the question about the photo first; 'nothing stored' now leaves out the stored answer itself",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

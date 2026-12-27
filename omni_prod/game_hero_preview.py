@@ -11,6 +11,7 @@ import hashlib
 import json
 
 from . import game_studio_art as GA
+from . import photo_consent as PC
 from .game_look import LOOKS, of_a_photo
 from .game_studio_art import ArtError
 
@@ -63,6 +64,16 @@ def other_look_note(store, *, project_id: str, photo_sha: str, look: str | None)
     return f'the hero of this picture was already drawn in the look {drawn or "usual"} and is kept; the request now asks for the look {look or "usual"}'
 
 
+def _agreed(store, project_id: str, photo_sha: str) -> str:
+    """The answer that lets this photo be drawn ('video' or 'draw'). No answer: ConsentNeeded. A refusal: ArtError."""
+    choice = PC.choice_of(store, project_id=project_id, photo_sha=photo_sha)
+    if choice is None:
+        raise PC.ConsentNeeded('the question about this photo was not answered: it was not sent')
+    if choice == PC.NONE:
+        raise ArtError('the owner chose no character from this photo: it was not sent')
+    return choice
+
+
 def preview(provider, *, store, translate, account_id, project_id: str, build_id: str, description: str, photo: tuple, role: str = 'other', look: str | None = None,
             look_note: str | None = None) -> dict:
     """The hero alone, from `photo` = (bytes, mime). Returns {hero_png, hero_sha256, photo_sha256, quote_usd, reused, report, note}.
@@ -72,13 +83,14 @@ def preview(provider, *, store, translate, account_id, project_id: str, build_id
     photo_sha = _digest(photo[0])
     if _get(store, rejected_key(project_id, photo_sha)) is not None:
         raise ArtError('the owner rejected the hero preview of this picture: it is not made again (and not paid for again)')
+    choice = _agreed(store, project_id, photo_sha)
     note = None if role == 'person' else "the only picture was taken as the person (its role is 'other', not a product or a place); reject it if it is not"
     look, photo_note = of_a_photo(look)
     note = '; '.join(n for n in (note, look_note, photo_note, other_look_note(store, project_id=project_id, photo_sha=photo_sha, look=look)) if n) or None
     kept, _look = _kept(store, project_id, photo_sha)
     if kept is not None:
         return {'hero_png': kept, 'hero_sha256': _digest(kept), 'photo_sha256': photo_sha, 'quote_usd': '0', 'reused': True, 'report': None, 'note': note}
-    out = GA.generate(provider, build_id=build_id, description=description, translate=translate, photo=photo, consent=GA.consent_text(account_id), patient=False, stages=0, look=look)          # inside a web request: no long wait, no second ask
+    out = GA.generate(provider, build_id=build_id, description=description, translate=translate, photo=photo, consent=GA.consent_text(account_id, video=choice == PC.VIDEO), patient=False, stages=0, look=look)          # inside a web request: no long wait, no second ask
     if not out.hero:
         reasons = '; '.join(f"{f['role']}: {f['reason']}" for f in out.report.get('failed', [])) or (out.report.get('photo') or {}).get('reason') or 'no hero was returned'
         raise ArtError(f'no hero preview was made: {reasons}')
@@ -94,6 +106,7 @@ def approve(store, *, project_id: str, photo_sha: str, hero_sha: str) -> dict:
     """The owner approves THIS picture (by digest). Refused when the kept picture is not the one he saw."""
     if _get(store, rejected_key(project_id, photo_sha)) is not None:
         raise ArtError('the owner rejected the hero preview of this picture: make no hero from it')
+    _agreed(store, project_id, photo_sha)
     kept, _look = _kept(store, project_id, photo_sha)
     if kept is None:
         raise ArtError('there is no kept hero preview for this picture: make the preview first')
