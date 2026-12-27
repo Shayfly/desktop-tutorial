@@ -33,6 +33,7 @@ from .. import game_motion as GM
 from .. import game_motion_catalog as CAT
 from .. import game_moves as MV
 from .. import game_roster as R
+from ..outside_fault import outside
 from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
 from .assemble import ROSTER_BLOCK, build_page, core
 from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
@@ -415,7 +416,7 @@ def _ensure_art(state: 'FreeState'):
         from ..verification_verdict import reraise_control
         reraise_control(exc)                  # the owner's stop and the build's time limit end the build as what they are
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
-        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
+        state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'outside': outside(exc), 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
 
 
 def _name_the_game(state: 'FreeState') -> None:
@@ -458,7 +459,7 @@ def _ensure_sprites(state: 'FreeState'):
             if x['role'] not in state.art.decided:
                 state.art.decided.add(x['role'])
                 GA._role(state.art, x['role'], x['kind'], reason=f'{type(exc).__name__}: {str(exc)[:200]}')
-                state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
+                state.art.report.setdefault('failed', []).append({'role': x['role'], 'kind': x['kind'], 'asked': True, 'outside': outside(exc), 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
 
 
 def _photo_chars(state: 'FreeState') -> int:
@@ -779,8 +780,8 @@ class FreeGenerator:
     def continue_with(self, written: dict) -> bool:
         return kept_answer.continue_with(self, written)
 
-    def build_failed(self, exc: Exception) -> None:
-        kept_answer.count_error(self, exc)
+    def build_failed(self, exc: Exception | None = None, stop_reason: str | None = None) -> None:
+        kept_answer.count_end(self, exc, stop_reason)
 
     def generate(self, spec: ProductSpec) -> tuple:
         _check_flags(self.state)
@@ -791,7 +792,7 @@ class FreeGenerator:
         kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
         _ensure_sprites(self.state)
-        kept_answer.count_failures(self, spec)
+        kept_answer.count_failures(self)
         _progress_of(self.gateway)()
         _stop_on_art_failure(self.state)
         _ensure_videos(self.state, _progress_of(self.gateway), **_video_limits(self.gateway))

@@ -739,7 +739,8 @@ def _aborted_review_evidence(engine) -> dict:
     rounds = [{'round': review['round'], 'skill_execution': review['skill_execution']}
               for review in reviews if review.get('skill_execution')]
     from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
-    returns = picture_returns_evidence(engine)
+    from .game_free.kept_answer import evidence as written_anew_evidence
+    returns = {**picture_returns_evidence(engine), **written_anew_evidence(engine)}
     if returns:
         return {**returns, **({'product_review_skill_execution': rounds} if rounds else {})}
     return {'product_review_skill_execution': rounds} if rounds else {}
@@ -1568,6 +1569,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                             'already handled -- nothing done', build_id)
         return None
     from .build_control import StageTimer
+    from .metrics import model_call_evidence
     stage_timer = StageTimer(jobs, build_id)            # E13: time per stage and the queue wait, evidence only
     beat = getattr(jobs, 'checkpoint', None)
     if callable(beat):  # crash recovery: the heartbeat starts at the claim
@@ -1619,6 +1621,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
                 'stage_timing': stage_timer.evidence(partial=bool(recovery_evidence)),
+                'model_calls': model_call_evidence(gateway),       # E13: model time, attempts, cache; never raises
                 'codegen_tools': build_checkpoint.codegen_tools_of(claim),
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
@@ -2311,6 +2314,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     rescue = build_rescue_evidence(engine)
     if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
         evidence['build_rescue'] = rescue
+    from .game_free.kept_answer import evidence as written_anew_evidence
+    evidence.update(written_anew_evidence(engine))            # a game whose code broke every try: the customer is told that the next one writes it anew
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED
