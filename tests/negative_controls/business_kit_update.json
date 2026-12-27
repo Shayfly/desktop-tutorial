@@ -121,12 +121,12 @@
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "_beside(self._before) if self._before and not held else ''",
+     "old": "_beside(self._before) if self._before and not held(self._before) else ''",
      "new": "''"
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if not ok and before and FILE in before and",
+     "old": "    if not ok and held(before) and",
      "new": "    if False and"
     },
     {
@@ -163,7 +163,7 @@
    "mutations": [
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if held and (was is None or was['path'] is None):",
+     "old": "    if kept and (was is None or was['path'] is None):",
      "new": "    if False:"
     },
     {
@@ -173,7 +173,7 @@
     },
     {
      "file": "omni_prod/business_kit/__init__.py",
-     "old": "    if now and before and not held and not (now",
+     "old": "    if now and before and not kept and not (now",
      "new": "    if False and not (now"
     },
     {

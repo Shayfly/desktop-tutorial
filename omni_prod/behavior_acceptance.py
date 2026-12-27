@@ -237,8 +237,8 @@ class BehaviorAcceptanceExecutor:
         config = {'runner': _RUNNER_SOURCE, 'required_kinds': list(plan.required_kinds), 'scope': self.scope,
                   'acceptance': acceptance, 'personas': [dict(p) for p in plan.personas]}
         organisations, script = None, _SCRIPT
-        from .business_kit import FILE as KIT_FILE, browser_sign_in, declared_roles
-        kit = KIT_FILE in repository
+        from .business_kit import browser_sign_in, declared_roles, held
+        kit = held(repository)
         if kit:                                        # E07 stage 3: its cookie is `Secure`; sign in as a browser does
             config['runner'], script = browser_sign_in(config['runner'], script)
         from . import web_saas_tenant_isolation as tenants

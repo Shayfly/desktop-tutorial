@@ -25,6 +25,7 @@ from pathlib import Path
 FLAG = 'OMNI_BUSINESS_KIT'
 FILE = 'business_kit.py'
 SOURCE = Path(__file__).with_name(FILE).read_text(encoding='utf-8')
+TITLE = 'Users, organisations, permissions and organisation-only records for this product.'       # how every version of the file begins
 REQUIREMENT = 'BUSINESS-KIT'
 FILES = 'uploaded files in the folder of the generated app'
 ACCEPTANCE_PREFIX = 'business-kit:'
@@ -54,6 +55,12 @@ RULE = (
     '/auth/files/<id>; DELETE files/<id> only before it is in a record. A picture is shown with <img src="/auth/files/<id>">. '
     f'Taken: pdf, png, jpg, gif, webp, docx, xlsx, pptx, txt, csv. A password has 8 characters or more. At most 5 sign-ups and 5 logins a minute from one address. '
     'Record ids are strings; times are seconds since 1970. In web_saas_acceptance each persona signs up first, then logs in.')
+
+
+def held(repository) -> bool:
+    """Is the kit in this product? A file of the product's own may have the same name."""
+    text = (repository or {}).get(FILE)
+    return isinstance(text, str) and TITLE in text[:200]
 
 
 def enabled(account_id=None) -> bool:
@@ -302,7 +309,7 @@ def _older(versions) -> list[dict]:
         except Exception as exc:
             _LOG.warning('BUSINESS_KIT_OLD_VERSION_UNREADABLE: %s', type(exc).__name__)
             continue
-        if FILE in repository and (declared := _declared(repository)):
+        if held(repository) and (declared := _declared(repository)):
             out.append(declared)
     return out
 
@@ -427,11 +434,11 @@ def check(repository: dict, source: str = SOURCE, before: dict | None = None, ol
             'the path of the database cannot be told from this file: a later version is compared with it, so it may not come from '
             'another file, a parameter, a function of the product, a name that is set inside a function or one that is given two values') +
             '. Write Kit(os.path.join(os.environ["DATA_DIR"], "app.db"), ...)'})
-    held = bool(before) and FILE in before
-    if now and before and not held and not (now['path'] or '').endswith('/' + NEW_DATABASE):
+    kept = held(before)
+    if now and before and not kept and not (now['path'] or '').endswith('/' + NEW_DATABASE):
         found.append({'code': 'KIT_OLD_DATABASE', 'why': _beside(before)})
-    was = _declared(before) if held else None
-    if held and (was is None or was['path'] is None):
+    was = _declared(before) if kept else None
+    if kept and (was is None or was['path'] is None):
         found.append({'code': 'KIT_BEFORE_UNREADABLE', 'why': 'the tables of the version before cannot be read, so nothing shows that its '
                       'records are kept'})
     if now and was and now['path'] and was['path']:
@@ -527,9 +534,8 @@ class BusinessKitArchitect:
         data = spec.to_dict()
         if any(r['id'] == REQUIREMENT for r in data['requirements']):
             return spec
-        held = bool(self._before) and FILE in self._before
-        was = _declared(self._before) if held else None
-        kept = (_beside(self._before) if self._before and not held else '') if was is None else (
+        was = _declared(self._before) if held(self._before) else None
+        kept = (_beside(self._before) if self._before and not held(self._before) else '') if was is None else (
             '\nThis project already holds records and members. Keep every one of these fields with its type, the roles '
             f"{', '.join(was['roles'])} and the database at {_as_code(was['path'])}: {json.dumps(was['tables'], ensure_ascii=False)}")
         left, wider = _left_by(self._older, was) if was else ({}, {})
@@ -564,14 +570,14 @@ def install(engine, *, contract, account_id=None, is_game: bool = False, history
     ok, why = (False, 'game') if is_game else applies(contract)
     versions = list(history())[::-1][:MOST_VERSIONS] if history is not None and not is_game else []
     before = dict(versions[0].repository()) if versions else None
-    if not ok and before and FILE in before and why not in ('content_only_site', 'no sign-in was approved'):
+    if not ok and held(before) and why not in ('content_only_site', 'no sign-in was approved'):
         ok, why = True, 'the project already keeps its users and records in the kit'
     core.business_kit_decision = {'applies': ok, 'why': why}
     _LOG.info('BUSINESS_KIT applies=%s reason=%s', ok, why)
     if not ok:
         return 'not_applicable'
     # The version of now may be an old one that was restored. What a later one with the kit wrote is in the folder all the same.
-    before = next((r for r in (dict(v.repository()) for v in versions) if FILE in r), before)
+    before = next((r for r in (dict(v.repository()) for v in versions) if held(r)), before)
     older = _older(versions[1:])
     holders = [h for h in (core, engine) if getattr(h, 'architect', None) is not None]
     if not holders:                                        # the generator would never hear of the kit it must use
@@ -587,7 +593,7 @@ def install(engine, *, contract, account_id=None, is_game: bool = False, history
 def guard_change(executor, repository: dict, history=None):
     """A later change of a product that holds the kit is checked like its build, whatever the flag says now, and must fit the
     records that are already in it (stage 6). Any other product: the same executor. `history()` as in `install`."""
-    if not isinstance(repository.get(FILE), str):
+    if not held(repository):
         return executor
     older = _older(list(history())[::-1][:MOST_VERSIONS]) if history is not None else []
     return BusinessKitExecutor(executor, repository[FILE], dict(repository), older)

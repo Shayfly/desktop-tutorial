@@ -14,7 +14,8 @@ customer like the rest of the product. It holds sign-up, sign-in, sessions, invi
 action, and a record store in which every query names the organisation. The generator is given its manual.
 
 ## How it is known that a product really uses it
-Three lines, each for what the one before cannot see. All three run in every product that holds the kit, whatever the flags say by then.
+Three lines, each for what the one before cannot see. All three run in every product that holds the kit, whatever the flags say by then. The kit is known
+by how the file begins, not by its name: a file `business_kit.py` of the product's own is left alone.
 
 1. **The code is read** before it runs: every Python file that the server imports, whatever its folder. A product that changes the kit,
    never calls `kit.handle` or `kit.store`, uses a database module or reaches inside the kit fails its round with the reason.

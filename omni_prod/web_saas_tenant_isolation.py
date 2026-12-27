@@ -467,17 +467,21 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
                 missing, seen_again = lost(s, now), look(owner, [s])
                 if id(s) in seen_again:                        # what came back is a page that shows one record at a time
                     rotating[id(s)] |= missing - lost(s, seen_again)
-                    differs(s, now[id(s)][1], seen_again[id(s)][1])
-            if id(s) in now and lost(s, now):
+            if id(s) not in now or lost(s, now):
                 out.append(s)
                 continue
-            for again in range(13):
-                if id(s) in now and _same(told(s, before[id(s)]), told(s, now[id(s)][1])):
-                    break
-                seen_again = look(owner, [s]) if again < 12 else {}
-                if id(s) in now and id(s) in seen_again:
-                    differs(s, now[id(s)][1], seen_again[id(s)][1])
-            else:
+            was, again = before[id(s)], [now[id(s)][1]]
+
+            def alike(a, b):
+                return _same(told(s, a), told(s, b))
+            while not alike(was, again[-1]) and len(again) <= 30:          # a record that was changed does not come back by itself
+                again += [content for _, content in look(owner, [s]).values()] or [{}]
+            if alike(was, again[-1]):
+                continue
+            if max(sum(alike(a, b) for b in again) for a in again) <= 15:          # more: it stays what it is, and that is new
+                for content in again[1:4]:                     # not more: each value called unstable can hide a change
+                    differs(s, again[0], content)
+            if not alike(was, again[0]):
                 out.append(s)
         return out
 

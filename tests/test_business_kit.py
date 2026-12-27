@@ -32,7 +32,7 @@ from omni_prod.business_kit.business_kit import Kit, Refused, Store
 from omni_prod.product_spec import ProductSpec
 from tests.test_behavior_acceptance_in_build import repository
 from tests.test_sandbox_callers_real_policy import Inner, StubRunner
-from tests.test_tenant_isolation_check import free_port
+from tests.test_tenant_isolation_check import free_port, product as product_without_the_kit
 from tests.kit_inside import Inside, as_the_kit, database, store_of
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -224,10 +224,22 @@ def branches(headers):
     def test_a_later_change_keeps_the_kit_the_product_was_built_with(self):
         inner = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), ''))
         self.assertIs(B.guard_change(inner, {'app.py': APP}), inner)
-        old = {'app.py': APP, B.FILE: '# an older kit\n'}
+        old = {'app.py': APP, B.FILE: f'"""{B.TITLE} An older kit."""\n'}
         guard = B.guard_change(inner, old)
         self.assertTrue(guard.execute(repository=old, spec=SPEC).passed)
         self.assertFalse(guard.execute(repository={**old, B.FILE: ''}, spec=SPEC).passed)
+
+    def test_a_file_of_the_products_own_with_that_name_is_not_the_kit(self):
+        inner, own = SimpleNamespace(execute=lambda **_: ExecutionReport(True, (), '')), {'app.py': 'import business_kit\n', B.FILE: 'PRICES = {}\n'}
+        self.assertTrue(B.held({B.FILE: B.SOURCE}))
+        self.assertFalse(B.held(own))
+        self.assertIs(B.guard_change(inner, own), inner)
+        plain = {**product_without_the_kit(), B.FILE: 'PRICES = {}\n'}
+        with flags(OMNI_BUSINESS_KIT='off', OMNI_TENANT_ISOLATION_CHECK='off'):
+            e, acceptance = engine()
+            result = e.executor.execute(repository=plain, spec=SPEC)
+        self.assertTrue(result.passed, result.failures)
+        self.assertEqual([], [c['step_id'] for c in acceptance.last_report['checks'] if c['kind'] in ('tenant_isolation', 'business_kit')])
 
     def test_the_worker_installs_it_guards_changes_and_keeps_the_evidence(self):
         from tests.worker_build_source import worker_build_source

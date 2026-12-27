@@ -10,7 +10,7 @@
 | `omni_prod/verification_verdict.py` | `0dbe68cebd37f09e2103af9c0a7767e5691b931f6182890877cfc89f7efd8cc4` | — |
 | `omni_prod/browser_probe.py` | `6f023ff3533715b0ed85649a13e3ec10a7cf73ced1043f8295278e51e8a84200` | — |
 | `omni_prod/visual_qa.py` | `c1b16ac8ebe847be056a40c91f4b2385dd720c7cdada3548253783b0ad410c8e` | — |
-| `omni_prod/behavior_acceptance.py` | `70a2b8f250b96189c3cb9e072838f4797c25fc850ede677200f6c80ef6df9309` | — |
+| `omni_prod/behavior_acceptance.py` | `9df803ce3502b4feef2630f8a4bd410d9dbf810190ed02d6cddc9fb2c8899486` | — |
 | `omni_prod/preview_smoke.py` | `b639febbb7668b0d20c3bf16669bea24a1ae074f5c4c4e5c4b510de6e0dcb7be` | — |
 | `omni_prod/verification_group.py` | `6a14a8eb49035abac27400f284073ea38e890005516ad262c854da11a2fd39b6` | — |
 | `tools/redteam_verification_boundaries.py` | `b7bf43a075963c3d626b1817f23fc3ad9a34d0f7195bc1b123e3ecfe3e45fbf1` | — |

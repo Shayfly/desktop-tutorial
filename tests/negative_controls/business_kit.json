@@ -776,6 +776,23 @@
    "expect_failed": [
     "test_a_product_that_leaves_the_kit_aside_fails_with_the_reason"
    ]
+  },
+  {
+   "id": "NC25",
+   "what": "a file of the product's own with the name of the kit is taken for it",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": " and TITLE in text[:200]",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit.py::TheBuild::test_a_file_of_the_products_own_with_that_name_is_not_the_kit"
+   ],
+   "expect_failed": [
+    "test_a_file_of_the_products_own_with_that_name_is_not_the_kit"
+   ]
   }
  ]
 }

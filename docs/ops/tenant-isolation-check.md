@@ -37,19 +37,21 @@ A product with no organisations in its approved text is not attacked; its report
   own in memory), when only that list shows the record.
 - An unusual address that the plan never names. The plan is written by the model.
 - Whether organisations were asked for is read from words in the approved text; an unusual wording is missed.
+- A change of another organisation in a field with no mark of its own, on a page where a line comes and goes at random and moves what is under it. In
+  runs of such a page (a tip in one of eight reads) this was found in 178 of 240; before the page was read again until it settles, in 28 of 80.
 
 **Limits: these fail although nothing leaks.**
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
 - A name that was sent and is repeated in another form in an answer that was given ("no results for ב-Acme").
 - A page that lists who opened what and when: the reads of this check are added to it.
-- A page that shows one of many records at random, the owner's in fewer than about one in eight of the reads.
+- A page that shows one of many records at random, the owner's in far fewer than one in eight of the reads. At one in eight none of 80 runs failed.
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.
 - A page about a record that is public by design, such as a business's booking page.
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.
 - A product that limits sign-ins by the address of the socket and not by `X-Forwarded-For`: this check adds two sign-ups and two sign-ins.
 
 **Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner, and up to
-nine more of a page that differs. It stops
+sixty more of a page that differs. It stops
 at 90 seconds, sign-ups included, or 150 seconds after the sandbox run it is part of began (that run has 180), and says so;
 the results of the plan are kept.
 
