@@ -29,6 +29,13 @@ TOOL = 'a simple internal tool for my team to track equipment loans, in English,
 
 # one database and one platform for the file: investor_app binds some services to its pool when it is first imported
 DB: dict = {}
+CLEANUPS: list = []
+
+
+def tearDownModule():
+    # its own list: what must be undone is undone when this file ends, under unittest and under pytest alike
+    while CLEANUPS:
+        CLEANUPS.pop()()
 
 
 def setUpModule():
@@ -47,28 +54,30 @@ def setUpModule():
     def drop():
         admin.execute(f'DROP DATABASE IF EXISTS {dbname} WITH (FORCE)')
         admin.close()
-    unittest.addModuleCleanup(drop)
+    CLEANUPS.append(drop)
     url = DATABASE_URL.rsplit('/', 1)[0] + '/' + dbname
     with psycopg.connect(url) as conn:
         apply_migrations(conn, discover_migrations(ROOT / 'infra' / 'postgres'))
+    # imported before the environment is changed, so that a first import here never leaves the app bound to the database
+    # this file drops at its end
+    from fastapi.testclient import TestClient
+    from omni_prod import investor_app as IA
     env = mock.patch.dict(os.environ, {'OMNI_CREATOR_PERSISTENCE': 'postgres', 'OMNI_DATABASE_URL': url,
                                        'OMNI_REDIS_URL': REDIS_URL})
     env.start()
-    unittest.addModuleCleanup(env.stop)
-    from fastapi.testclient import TestClient
-    from omni_prod import investor_app as IA
+    CLEANUPS.append(env.stop)
     before = IA._v28_pool
     platform = IA._build_v28_platform()                          # sets IA._v28_pool to this database
     pool = IA._v28_pool
     IA._v28_pool = before
-    unittest.addModuleCleanup(pool.close)
+    CLEANUPS.append(pool.close)
     from omni_prod.creator_profiles import PostgresProfileRepository, ProfileService
     for p in (mock.patch.object(IA, '_v28', platform), mock.patch.object(IA, '_v28_pool', pool),
               mock.patch.object(IA, '_profiles', ProfileService(PostgresProfileRepository(pool))),
               mock.patch.object(IA, '_require_durable_backend', lambda purpose: None),     # no object storage here
               mock.patch.object(IA, '_async_build_mode', lambda: True)):
         p.start()
-        unittest.addModuleCleanup(p.stop)
+        CLEANUPS.append(p.stop)
     DB.update(pool=pool, client=TestClient(IA.app))
 
 
