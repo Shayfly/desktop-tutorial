@@ -90,6 +90,8 @@ def video_outcome(art, backgrounds=()) -> dict | None:
     planned += [('stage', n, n in art.live) for n, what in enumerate(backgrounds or ()) if what and n < len(art.stages)]
     why = {(x.get('role', 'stage'), x.get('motion', x.get('stage'))): (str(x.get('reason')), x.get('asked', True)) for x in (*art.report.get('motions_failed', ()), *art.report.get('live_failed', ()))}
     left = {(x.get('role', 'stage'), x.get('motion', x.get('stage'))): str(x.get('reason') or video.get('not_asked_reason')) for x in video.get('not_asked') or ()}
+    unbought = video.get('backgrounds_not_asked') or {}          # no provider of a moving background: its reason, not 'no reason was recorded'
+    left |= {('stage', n): str(unbought.get('reason')) for n in unbought.get('stages') or ()}
     failed, not_asked = [], []
     for role, what, there in planned:
         if there:

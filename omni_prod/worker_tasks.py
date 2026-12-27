@@ -2488,7 +2488,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                   characters=Characters(store, account_id=request['user_id']) if with_video and store is not None and request.get('user_id') else None,          # the gate of the motion library
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
-            media_timing.watch(gateway, provider, art_plan.video)          # E13: time only
+            media_timing.watch(gateway, provider, art_plan.video, getattr(art_plan.video, 'loops', None))          # E13: time only
         return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)

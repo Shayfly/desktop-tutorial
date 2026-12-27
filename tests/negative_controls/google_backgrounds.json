@@ -1,0 +1,316 @@
+{
+ "pr": "google-backgrounds",
+ "sha256": [
+  "tests/test_google_backgrounds.py",
+  "omni_prod/game_video.py",
+  "omni_prod/game_motion.py",
+  "omni_prod/providers/venice_video.py",
+  "omni_prod/providers/image_provider.py"
+ ],
+ "controls": [
+  {
+   "id": "GB1",
+   "what": "the moving backgrounds get no provider of their own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "            loops = Studio(google, build_id,",
+     "new": "            loops = None and Studio(google, build_id,"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_background_is_never_sent_with_the_person_of_a_photo[stage_from_photo]",
+    "test_a_later_round_and_a_continued_build_buy_nothing_twice",
+    "test_a_loop_the_money_cannot_pay_keeps_nothing_from_the_characters",
+    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last",
+    "test_an_unknown_outcome_at_google_stays_in_the_cap_and_is_not_sent_again_also_by_a_continuing_build[answer0]",
+    "test_an_unknown_outcome_at_google_stays_in_the_cap_and_is_not_sent_again_also_by_a_continuing_build[answer1]",
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[quota]",
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[refused]",
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[unknown]",
+    "test_parallel_workers_of_both_providers_cannot_pass_the_cap",
+    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution",
+    "test_the_evidence_names_the_provider_of_every_clip",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]",
+    "test_the_one_cap_is_checked_before_each_request_of_either_provider",
+    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[down]",
+    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[no_key]",
+    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[quota]",
+    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[refused]"
+   ]
+  },
+  {
+   "id": "GB2",
+   "what": "Google's loops are counted outside the 3 USD video cap",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "            google = GoogleVideoProvider(env, journal=journal, artifact_store",
+     "new": "            google = GoogleVideoProvider(env, journal=journal.__class__(journal.inner, build_prefix=journal.prefix, picture_prefix=journal.picture_prefix, picture_cap=journal.cap, picture_usd=journal.picture_usd, video_prefix=journal.video_prefix, cap_usd=journal.cap_usd), artifact_store"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_parallel_workers_of_both_providers_cannot_pass_the_cap",
+    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution",
+    "test_the_one_cap_is_checked_before_each_request_of_either_provider"
+   ]
+  },
+  {
+   "id": "GB3",
+   "what": "the cap is read and the row written in two steps: two workers pass it together",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "            return f'{idempotency_key}{self.MARK}{usd}'\n        return self.inner.begin_admitted(self.prefix, admit, provider=provider)",
+     "new": "            return f'{idempotency_key}{self.MARK}{usd}'\n        keys = self.inner.keys_with_prefix(self.prefix)\n        __import__('time').sleep(0.2)\n        return self.inner.begin(admit(keys), provider=provider)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_parallel_workers_of_both_providers_cannot_pass_the_cap"
+   ]
+  },
+  {
+   "id": "GB4",
+   "what": "every background comes after every character: the characters take the money",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    return head + first + [j for j in jobs if j not in head] + others, set(others)",
+     "new": "    return head + [j for j in jobs if j not in head] + first + others, set(others)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]"
+   ]
+  },
+  {
+   "id": "GB5",
+   "what": "every background is bought right after the main characters: the backgrounds take the money",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    return head + first + [j for j in jobs if j not in head] + others, set(others)",
+     "new": "    return head + first + others + [j for j in jobs if j not in head], set(others)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last",
+    "test_the_first_loop_waits_for_the_two_main_characters_and_the_others_for_all"
+   ]
+  },
+  {
+   "id": "GB6",
+   "what": "the further backgrounds are bought before the clips of characters that are bought last",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    later = lambda j: j in last_loops or j[0]",
+     "new": "    later = lambda j: j[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last"
+   ]
+  },
+  {
+   "id": "GB7",
+   "what": "a background is planned at the price of a character's clip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            cost = price if j[0] == 'motion' else loop_price",
+     "new": "            cost = price"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_loop_the_money_cannot_pay_keeps_nothing_from_the_characters"
+   ]
+  },
+  {
+   "id": "GB8",
+   "what": "Google's rate limit also stops the characters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                if exc.code == 'rate_limited' and on is studio and attempt",
+     "new": "                if exc.code == 'rate_limited' and attempt"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[quota]"
+   ]
+  },
+  {
+   "id": "GB9",
+   "what": "the loop is asked without its end frame",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if trial and on is studio:",
+     "new": "        if trial:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]"
+   ]
+  },
+  {
+   "id": "GB10",
+   "what": "a background with the person of a photo is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            of_photo = {j for j in loops if person('stage', 'stage') or f'stage-{j[1] + 1}' in GA.drawn_from_photo(art)}",
+     "new": "            of_photo = set()"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_background_is_never_sent_with_the_person_of_a_photo[every_picture_shows_a_person]",
+    "test_a_background_is_never_sent_with_the_person_of_a_photo[stage_from_photo]"
+   ]
+  },
+  {
+   "id": "GB11",
+   "what": "a missing Venice key stops the build again",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice_video.py",
+     "old": "        except VeniceKeyMissing as exc:",
+     "new": "        except KeyError as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_venice_key_that_went_missing_leaves_a_paid_clip_open",
+    "test_venices_failure_keeps_the_moving_background_and_gives_no_character_to_google[no_key]"
+   ]
+  },
+  {
+   "id": "GB12",
+   "what": "a missing or unusable Google key stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "        except ValueError as exc:          # no usable GEMINI_API_KEY",
+     "new": "        except KeyError as exc:          # no usable GEMINI_API_KEY"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[bad_key]",
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[no_key]"
+   ]
+  },
+  {
+   "id": "GB13",
+   "what": "the evidence does not name the provider of a clip",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        facts = {'provider': made_by, 'quoted_usd'",
+     "new": "        facts = {'quoted_usd'"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_the_evidence_names_the_provider_of_every_clip",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[720p-0.61]"
+   ]
+  },
+  {
+   "id": "GB14",
+   "what": "why no background was bought is not in the outcome",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "    left |= {('stage', n): str(unbought.get('reason')) for n in unbought.get('stages') or ()}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[bad_key]",
+    "test_googles_failure_keeps_the_still_background_and_every_character_clip_and_says_so[no_key]"
+   ]
+  },
+  {
+   "id": "GB15",
+   "what": "a loop paid at Google is taken for another provider's and never received",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "_role_name('stage', key, 'loop'), studio_of(job))",
+     "new": "_role_name('stage', key, 'loop'))"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_later_round_and_a_continued_build_buy_nothing_twice"
+   ]
+  },
+  {
+   "id": "GB16",
+   "what": "the backgrounds ignore the Google resolution of the deployment",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "resolution=asked if asked in PRICES else DEFAULT_RESOLUTION, sleep=sleep)",
+     "new": "resolution=DEFAULT_RESOLUTION, sleep=sleep)"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py"
+   ],
+   "expect_failed": [
+    "test_a_second_background_is_bought_after_every_character_clip_also_the_ones_bought_last",
+    "test_the_backgrounds_get_googles_provider_on_the_same_journal_at_googles_own_resolution",
+    "test_the_main_characters_then_one_background_then_the_rest_under_three_dollars[360p-0.2356]"
+   ]
+  }
+ ]
+}

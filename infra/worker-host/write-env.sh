@@ -187,11 +187,12 @@ grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
 # The owner 2026-12-27 ("Venice ON with cap $3 per build for ALL video"): every clip of a game is asked of Venice (providers/venice_video.py: minimax-h3-max-turbo, 480p, 5 s)
 # in place of Google's video above; who gets video is still OMNI_GAME_VIDEO=owner. PAID: at most 3 USD and 20 clips a build (venice_video.TRIAL_MAX_USD, counted in the
-# durable journal before every request). No moving stage background (the model takes no end frame). It needs the VENICE_API_KEY1 secret. A value from WORKER_ENV or a
+# durable journal before every request). The moving stage backgrounds are asked of Google (their loop needs an end frame the Venice model does not take; the owner 2026-12-27),
+# in the same journal and under the same 3 USD: without GEMINI_API_KEY the backgrounds stay still. Venice needs the VENICE_API_KEY1 secret. A value from WORKER_ENV or a
 # secret wins; OMNI_MEDIA_PROVIDER_VIDEO=google_video in WORKER_ENV_OVERRIDES and a redeploy goes back to Google.
 grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=venice_video" >> .env
 if grep -qx 'OMNI_MEDIA_PROVIDER_VIDEO=venice_video' .env && grep -qx 'OMNI_GAME_VIDEO=owner' .env && ! grep -q '^VENICE_API_KEY1=.' .env; then
-  echo "::warning title=video-provider::OMNI_MEDIA_PROVIDER_VIDEO is venice_video but VENICE_API_KEY1 is not set: the owner's game build FAILS where its video is opened. Add the GitHub secret VENICE_API_KEY1 and redeploy, or set OMNI_MEDIA_PROVIDER_VIDEO=google_video in WORKER_ENV_OVERRIDES."
+  echo "::warning title=video-provider::OMNI_MEDIA_PROVIDER_VIDEO is venice_video but VENICE_API_KEY1 is not set: the owner's games are built with NO character clips (the moving backgrounds of Google are still asked). Add the GitHub secret VENICE_API_KEY1 and redeploy, or set OMNI_MEDIA_PROVIDER_VIDEO=google_video in WORKER_ENV_OVERRIDES."
 fi
 # The owner 2026-12-24: the game's clips are asked in 360p (about a third of the 720p price, an estimate; a clip is carried at 384 px at most). A value from
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO_RESOLUTION=720p in WORKER_ENV_OVERRIDES and a redeploy goes back.
