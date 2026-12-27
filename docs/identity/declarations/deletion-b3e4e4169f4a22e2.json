@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/preview_jobs.json",
  "deleted_sha256": "31a1ff7c98a5c281d40037ea1fa9cc8debf002b5d78698a2dfe048024491b45d",
- "reason": "two lines are written again because entries follow them now: the evidence list gains two test files and the controls gain PJ4 and PJ5; no control is dropped",
+ "reason": "one line is written again because it gets a comma: two test files follow it in the evidence list; the controls gain PJ4 and PJ5 and none is dropped",
  "pr": "claude/preview-verify-files",
  "author": "claude",
  "reviewer": "pending",
