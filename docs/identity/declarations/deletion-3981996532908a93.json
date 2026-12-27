@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/build-file-split.md",
+ "deleted_sha256": "b03a8bfb467653ed538fa5080e9d2f6cb93421ac6daff83725cb2dd1da46921b",
+ "reason": "rule 9 says that the hash list has four files and names preview_jobs.py; the rule itself stays",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

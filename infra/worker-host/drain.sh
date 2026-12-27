@@ -28,7 +28,7 @@ refuse() {
 # source-equivalent rollback image already exists (.github/workflows/148ai-rebuild-safe-rollback-images.yml).
 # Accept that existing omni-rollback/<svc>:prev ONLY if it carries a revision label AND the shipped code files
 # hash identically in the running container and in that image. Otherwise refuse exactly as before.
-VERIFY_FILES=(omni_prod/worker_tasks.py omni_prod/model_gateway.py omni_prod/preview_router.py)
+VERIFY_FILES=(omni_prod/worker_tasks.py omni_prod/preview_jobs.py omni_prod/model_gateway.py omni_prod/preview_router.py)
 HASH_PY='import hashlib,sys;from pathlib import Path;print(" ".join(hashlib.sha256(Path("/app",p).read_bytes()).hexdigest() for p in sys.argv[1:]))'
 verified_existing_rollback() {  # $1 service, $2 container id. stdout: revision on success, reason on failure.
   local s=$1 cid=$2 ref="omni-rollback/$1:prev" rev run_h img_h

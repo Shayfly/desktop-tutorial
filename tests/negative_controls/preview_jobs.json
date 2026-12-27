@@ -1,7 +1,9 @@
 {
  "pr": "preview-jobs",
  "sha256": [
-  "tests/test_preview_jobs.py"
+  "tests/test_preview_jobs.py",
+  "tests/test_worker_deploy_recovery.py",
+  "tests/test_deploy_rollback_snapshot.py"
  ],
  "controls": [
   {
@@ -53,6 +55,46 @@
    ],
    "expect_failed": [
     "test_no_module_of_the_split_reads_a_name_it_does_not_have"
+   ]
+  },
+  {
+   "id": "PJ4",
+   "what": "the drain accepts a rollback image whose preview_jobs.py differs",
+   "mutations": [
+    {
+     "file": "infra/worker-host/drain.sh",
+     "old": "omni_prod/worker_tasks.py omni_prod/preview_jobs.py omni_prod/model_gateway.py",
+     "new": "omni_prod/worker_tasks.py omni_prod/model_gateway.py"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_jobs.py",
+    "tests/test_worker_deploy_recovery.py::VerifiedExistingRollbackTests"
+   ],
+   "expect_failed": [
+    "test_a_rollback_image_is_checked_for_every_module_of_the_split",
+    "test_the_container_and_the_image_are_both_hashed_over_every_file"
+   ]
+  },
+  {
+   "id": "PJ5",
+   "what": "the snapshot accepts a rebuilt image whose preview_jobs.py differs",
+   "mutations": [
+    {
+     "file": "infra/worker-host/snapshot-rollback.sh",
+     "old": "omni_prod/worker_tasks.py omni_prod/preview_jobs.py omni_prod/model_gateway.py",
+     "new": "omni_prod/worker_tasks.py omni_prod/model_gateway.py"
+    }
+   ],
+   "targets": [
+    "tests/test_preview_jobs.py",
+    "tests/test_deploy_rollback_snapshot.py::SnapshotLadderTests"
+   ],
+   "expect_failed": [
+    "test_a_rollback_image_is_checked_for_every_module_of_the_split",
+    "test_the_running_code_and_the_rebuilt_image_are_both_hashed_over_every_file",
+    "test_rung_3_with_mismatching_hashes_is_not_accepted_and_fails_loudly",
+    "test_idempotent_already_snapshotted_or_same_code_kept_without_rebuild"
    ]
   }
  ]

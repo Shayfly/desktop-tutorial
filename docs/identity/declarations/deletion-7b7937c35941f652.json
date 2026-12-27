@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_worker_deploy_recovery.py",
+ "deleted_sha256": "0250a29821b37da30a74b030dd45a36bf99e3416bfcd6946370ca5b9dd4b358e",
+ "reason": "two lines of a docstring name preview_jobs.py too; no check is dropped",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}
