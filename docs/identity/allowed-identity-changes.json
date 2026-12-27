@@ -1528,9 +1528,9 @@
    ],
    "reason": "After a customer says yes to \"do not keep personal details\", the build contract still required a step that saves a record and support for a \"customers\" workflow. Now, only when the approved text carries the withdrawn line, customers and leads leave the contract, and when nothing else is recognised as stored the acceptance no longer requires a step that creates, changes or deletes a record (web_saas_acceptance.acceptance_scope); a plan that has such a step is still run and must pass. Every other build is scoped as before. The other files of the list are the question itself in the chat (pull request #1023).",
    "author": "claude",
-   "reviewer": "pending",
+   "reviewer": "shai",
    "reviewed_at": "2026-12-27",
-   "signature_note": "prepared by Claude Code for the owner's signature; not signed"
+   "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
   }
  ]
 }
