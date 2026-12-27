@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "5669c7c09734a0d26a08e9ff7439e993ebfb94f62e82fea8cb3c2fc6edf56756",
+ "reason": "One build_page call and one import are replaced so that a change keeps the phone play its game was built with.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}

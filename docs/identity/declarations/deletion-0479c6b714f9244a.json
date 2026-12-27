@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/roster.js",
+ "deleted_sha256": "e660a7726effeb8ab98b78a614b71eeb43710833084f3da6d80862c2abe7b26d",
+ "reason": "The choosing screen's layout lines are replaced so that it stands between the corner controls and its card height is never negative.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}

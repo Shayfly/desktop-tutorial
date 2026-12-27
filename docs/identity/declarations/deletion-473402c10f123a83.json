@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "a88a79c095112777e4627af37dd4307cb87d478fbc5a83b6057ab6e53dd9ff14",
+ "reason": "The build_page signature and docstring are replaced so that they take the phone-play value; nothing is removed.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}

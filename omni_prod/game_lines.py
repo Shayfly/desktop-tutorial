@@ -16,6 +16,7 @@ LINES = {
            'no_videos': 'הדמויות והרקעים במשחק הם תמונות בלי תנועה.',
            'no_video': 'במשחק הזה לא נוצרה תנועה מווידאו לדמויות ולרקעים.',
            'slides': 'יש במשחק דמות בלי הליכה וריצה: כשהיא זזה היא תיראה כאילו היא מחליקה.', 'dead_button': 'יש במשחק כפתור פעולה שלחיצה עליו לא תראה שום תנועה.',
+           'hero_too_small': 'כשהטלפון מוחזק לרוחב, הדמות הראשית קטנה מהמומלץ.', 'hero_too_big': 'כשהטלפון מוחזק לרוחב, הדמות הראשית גדולה מהמומלץ.',
            'one_motion': 'תנועה אחת של דמות חסרה במשחק.', 'motions': '{n} תנועות של דמויות חסרות במשחק.',
            'one_still': 'רקע אחד נשאר תמונה בלי תנועה.', 'stills': '{n} רקעים נשארו תמונות בלי תנועה.'},
     'en': {'most': 'You asked for {asked} fighters. One game has room for {most} at most, so this game has {have} fighters.',
@@ -25,6 +26,7 @@ LINES = {
            'no_videos': 'The characters and the backgrounds of the game are pictures without movement.',
            'no_video': 'No video movement was made for the characters and the backgrounds of this game.',
            'slides': 'A character of the game has no walking and no running: when it moves it will look like it slides.', 'dead_button': 'The game has an action button that shows no movement when pressed.',
+           'hero_too_small': 'On a phone held sideways the main character is smaller than recommended.', 'hero_too_big': 'On a phone held sideways the main character is larger than recommended.',
            'one_motion': 'One movement of a character is missing from the game.', 'motions': '{n} movements of characters are missing from the game.',
            'one_still': 'One background stayed a picture without movement.', 'stills': '{n} backgrounds stayed pictures without movement.'},
     'ar': {'most': 'طلبتم {asked} مقاتلًا. تتسع اللعبة الواحدة لـ {most} على الأكثر، ولذلك عدد المقاتلين في اللعبة {have}.',
@@ -34,6 +36,7 @@ LINES = {
            'no_videos': 'الشخصيات والخلفيات في اللعبة صور بلا حركة.',
            'no_video': 'لم تُصنع في هذه اللعبة حركة فيديو للشخصيات ولا للخلفيات.',
            'slides': 'في اللعبة شخصية بلا حركة مشي ولا جري: عندما تتحرك ستبدو كأنها تنزلق.', 'dead_button': 'في اللعبة زر حركة لا تظهر أي حركة عند الضغط عليه.',
+           'hero_too_small': 'عند إمساك الهاتف بالعرض تكون الشخصية الرئيسية أصغر من الموصى به.', 'hero_too_big': 'عند إمساك الهاتف بالعرض تكون الشخصية الرئيسية أكبر من الموصى به.',
            'one_motion': 'حركة واحدة لإحدى الشخصيات ناقصة في اللعبة.', 'motions': 'عدد حركات الشخصيات الناقصة في اللعبة: {n}.',
            'one_still': 'خلفية واحدة بقيت صورة بلا حركة.', 'stills': 'عدد الخلفيات التي بقيت صورًا بلا حركة: {n}.'},
 }
@@ -160,3 +163,14 @@ DRAWN = {'he': {'world': 'חלק מהעולם במשחק (רקע, זירה או 
 
 def drawn_lines(kinds, lang: str) -> list:
     return [DRAWN[lang][k] for k in ('world', 'character') if k in kinds]
+
+
+def size_warnings(measures) -> list:
+    """[(kind, the probe's words)] of the hero's size on a phone held sideways, from the measures of the version (game_free/builder._size_warnings writes them)."""
+    rows = [m for m in measures.values() if isinstance(m, dict)] if isinstance(measures, dict) else []
+    return [(kind, line) for m in rows for line in m.get('layout_warnings') or [] for kind in ('hero_too_small', 'hero_too_big') if str(line).startswith(kind + ':')]
+
+
+def size_lines(measures, *, lang: str) -> list:
+    """The line of a game delivered with a hero outside the recommended size (phone play: the owner's account only); [] otherwise."""
+    return list(dict.fromkeys(LINES[lang][kind] for kind, _ in size_warnings(measures)))

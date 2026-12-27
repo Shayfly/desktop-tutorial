@@ -793,6 +793,7 @@ NOT_A_FINDING = {
     'REPAIR_PLAN_WEAKENED': 'a note that a repair plan dropped a requirement',
     'GAME-PICTURE': 'what the picture reviewer saw in a game that passed every check, sent to its repairer (game_free/picture_returns.py): never a failed check',
     'GAME-DRAWN': 'a world or a character a game with pictures still draws with code, sent to its repairer after every check passed (game_free/drawn_return.py): never a failed check',
+    'GAME-SIZE': 'the size of the hero on a phone, in a game that passed every check, sent to its repairer (game_free/size_return.py): never a failed check',
     'TOOLS_SECURITY_SCAN': 'told to the code writer inside its own loop (codegen_tools); the job reports its scan itself',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')

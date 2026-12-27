@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "2b78c05d87e04024e86a6b01c13d967e06975c05eaafe63f1ea7905145279569",
+ "reason": "Three imports and three build_page calls are rewritten so that a phone-play value is passed in; no behaviour of main is removed.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}

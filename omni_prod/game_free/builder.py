@@ -35,14 +35,14 @@ from .. import game_motion_catalog as CAT
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..outside_fault import outside
-from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
-from .assemble import ROSTER_BLOCK, build_page, core
+from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, size_lines, unanimated, video_live_line, video_outcome
+from .assemble import PHONE_MARK, ROSTER_BLOCK, build_page, core
 from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from . import kept_answer
 from .flag import depth_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
-from .prompt import FIX, KEEP, SYSTEM
+from .prompt import FIX, KEEP, PHONE_PLAY, SYSTEM
 
 BUILDER_FREE_GAME_V1 = 'free_game_v1'
 # The stage's layer in the verification group is the behaviour layer, as the four-kind game stage's is. Registered here and not in
@@ -100,6 +100,7 @@ class FreeState(GameState):
         super().__init__(build_id=build_id)
         self.picture_build_id = picture_build_id or build_id      # whose id the pictures are kept and counted under (build_checkpoint.picture_build)
         self.owner = bool(owner)
+        self.phone = None          # False on a change or a continuation of a version built without phone play (edit.py, reassemble): the flag of today does not put it there
         self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
         self.rejections = 0                            # refused answers in a row
         self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
@@ -115,6 +116,7 @@ class FreeState(GameState):
         self.backgrounds = []                # what moves in each stage's background, from the model's latest accepted answer (OMNI_GAME_VIDEO=owner only): [str or None per stage]
         self.progress = self.time_left = None          # set from the gateway before the sprite step (_watched)
         self.sprites = []                    # the sprites the model's latest accepted answer names ([{'role', 'kind', 'look'}], game_studio_art.parse_sprites)
+        self.size_notes: list = []           # what the last play measured of the hero's size on a phone held sideways (FreeProbeExecutor._size_warnings)
         self.picture_return = False          # True only while a finding of the picture reviewer is being repaired (picture_returns.py): the repair may not name a new picture
         self.edit = False                    # True on the road of a change after the build (edit.py): the probe then blocks a role drawn with no picture and no kind
         self.fight_choice = None             # a request for a fighting game: what the accepted answer of the model settled (game_roster.choice); None before it, and in every other build
@@ -276,11 +278,19 @@ def _encodable(value):
     return json.loads(json.dumps(value, ensure_ascii=False).encode('utf-8', 'replace').decode('utf-8'))
 
 
+def _phone_play(state) -> bool:
+    """OMNI_GAME_PHONE_PLAY for this build's account (flag.py). An unknown value raises; free_game_engine and the change engine read it first, before anything is paid for."""
+    from .flag import phone_play_enabled
+    return phone_play_enabled(bool(getattr(state, 'owner', False))) and getattr(state, 'phone', None) is not False
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
     and the engine's repair round calls this again; GameCodeRejected after REJECTED_ROUNDS refused answers in a row."""
     limit, tokens = limits_for(state.owner)
+    if _phone_play(state):
+        user = dict(user, phone_play=PHONE_PLAY)
     state.model_calls += 1
     data = _fitted(gateway.complete_json(system=_system(state), user=json.dumps(user, ensure_ascii=False), max_tokens=tokens), state)
     try:
@@ -598,7 +608,7 @@ def _files(state: FreeState) -> dict[str, str]:
             art['ui'] = dict(state.art.ui)
         if state.art.report.get('layers'):
             art['layers'] = GL.page_layers(state.art.report['layers'], state.art.files)
-    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0])), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
+    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0], phone=_phone_play(state))), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
                                     **({'backgrounds': state.backgrounds} if state.backgrounds else {}),          # what moves in each stage: a build that continues asks for the loops still missing
@@ -849,7 +859,8 @@ class FreeRepairer:
             if not code or repository.get(PAGE_FILE) == unchecked_page(code):
                 return repository
             notes = json.loads(repository[NOTES_FILE])
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0])
+            self.state.phone = PHONE_MARK in (repository.get(PAGE_FILE) or '')          # as a change does (edit.py): the flag of today does not add phone play to a game built without it
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0], phone=_phone_play(self.state))
             notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))
             repository = {**repository, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
@@ -870,6 +881,8 @@ class FreeRepairer:
             # the checker's own words first, whichever stage of the chain failed (the production chain's threshold fails on the files test before the stage that
             # says why, and its failure is the same every round): the size, the handle, the line (review of #793, S-1)
             findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
+        if not self.state.picture_return:         # the round is for something else: the size goes with it
+            findings += [{'id': 'GAME-SIZE', 'message': n[:700]} for n in self.state.size_notes]
         dropped_before = list(self.state.dropped)
         got = _model(self.gateway, self.state, _user(self.state, {
             'customer_request': _req(self.state, self.state.request), 'current_code': self.state.code, 'title': self.state.title, 'lang': self.state.lang,
@@ -938,7 +951,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=_phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
             assets += tuple(GL.asset_paths(art))
         except (KeyError, ValueError, TypeError) as exc:
@@ -950,6 +963,8 @@ class FreeProbeExecutor(GameProbeExecutor):
             page = page_in_repo
         elif core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
+        elif (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):          # never in the daily replay: recorded_kit plays the stored page, whatever the flag says today
+            return failed('index.html was assembled with the other value of OMNI_GAME_PHONE_PLAY: it is not the page that game.js assembles now')
         elif art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
         probe = self._probe
@@ -1004,6 +1019,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             self.last_behavior = dict(self.last_behavior, art_roles=[{k: r.get(k) for k in ('role', 'kind', 'source', 'reason', 'quoted_usd')} for r in rows],
                                       art_fallbacks=GA.fallbacks({'roles': rows}))
         lines = customer_lines(art, lang=self.state.lang, code=self.state.code, video_off=self.state.video_off_by_version, backgrounds=self.state.backgrounds_asked) if art is not None or getattr(getattr(self, 'state', None), 'video_off_by_version', False) else []
+        lines = lines + size_lines((getattr(self, 'last_probe', None) or {}).get('measures'), lang=getattr(getattr(self, 'state', None), 'lang', 'he'))
         outcome = video_outcome(art, self.state.backgrounds_asked) if art is not None else None
         if self.last_behavior and outcome:
             self.last_behavior = dict(self.last_behavior, video_outcome=outcome)          # asked, received, failed and not asked, each with its reason: the build's evidence
@@ -1111,6 +1127,22 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..secret_redaction import redact
             pt['review'] = {'status': 'NOT_RUN', 'reason': redact(f'{type(exc).__name__}: {str(exc)[:200]}'), 'information_only': True}
 
+    def _size_warnings(self, result: dict) -> dict:
+        """The hero's size sideways (probe.SIZE_KINDS, phone play only) is a warning in the measures and never refuses a version: the floor and the ceiling are estimates. A build whose loop goes
+        on for another reason tells the developer in the same round (FreeRepairer); a game that passed gets one return for it (size_return.py)."""
+        sizes = [f for f in result.get('findings') or [] if f['kind'] in P.SIZE_KINDS]
+        if getattr(self, 'state', None) is not None:
+            self.state.size_notes = [f"{f['kind']} ({f['where']}): {f['message']}" for f in sizes]
+        if not sizes:
+            return result
+        measures = dict(result.get('measures') or {})
+        for f in sizes:
+            row = dict(measures.get(f['where']) or {})
+            row['layout_warnings'] = [*(row.get('layout_warnings') or []), f"{f['kind']}: {f['message']}"]
+            measures[f['where']] = row
+        rest = [f for f in result['findings'] if f['kind'] not in P.SIZE_KINDS]
+        return dict(result, ok=not rest, findings=rest, measures=measures)
+
     def _report(self, result: dict) -> ExecutionReport:
         if self.picture_returns is not None:
             self.last_playtest_shots = None               # a play that gave no pictures never leaves the pictures of an earlier version
@@ -1121,6 +1153,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             extra = extra + P.unknown_art_roles(result)
         if extra:
             result = dict(result, ok=False, findings=[*result['findings'], *extra])
+        result = self._size_warnings(result)
         self.last_probe = {'status': 'passed' if result['ok'] else 'failed', 'findings': result['findings'], 'measures': result.get('measures')}
         if result['ok']:
             return ExecutionReport(True, (), _evidence('free_probe', result['measures']), 1)
@@ -1194,7 +1227,8 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     RAISES: that is the road on which stages were silently skipped (bld_9f402362)."""
     from ..attempt_ledger import TaskTaggedGateway
     from ..intelligence.task_policy import GAME_PLAYTEST_TASK
-    from .flag import repo_chars
+    from .flag import phone_play_enabled, repo_chars
+    phone_play = phone_play_enabled(owner)             # an unknown value raises here, before anything is paid for
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
@@ -1220,6 +1254,9 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
         if drawn_return_enabled(owner):                 # an unknown value raises here, before anything is paid for
             from .drawn_return import install as install_drawn_return
             install_drawn_return(engine, gateway=gateway, stage=executor)
+    if phone_play:
+        from .size_return import install as install_size_return
+        install_size_return(engine, gateway=gateway, stage=executor)
     if executor.review_gateway is not None:
         from .flag import playtest_returns_enabled, playtest_returns_mode
         if playtest_returns_enabled(owner):             # an unknown value raises here, before anything is paid for

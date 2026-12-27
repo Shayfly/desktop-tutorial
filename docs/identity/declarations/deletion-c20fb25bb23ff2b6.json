@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "34313eab9ed0bc88f104552edc5309b965688d979dde98aed69df259c197af55",
+ "reason": "The browser test command is replaced to add the phone-play browser file and the job limit goes from 35 to 40 minutes; no test leaves the command.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}

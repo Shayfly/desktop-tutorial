@@ -417,6 +417,7 @@ class PictureReturns(CR.ReviewStage):
         state = self.stage.state
         chain, game = CR._chain_state(core.executor), dict(vars(state))
         taken, labels = False, getattr(core, 'log_labels', None)
+        returns_before, mark = len(self.record['returns']), self._ledger_mark()
         try:
             state.picture_return = True
             if isinstance(labels, dict):
@@ -426,6 +427,10 @@ class PictureReturns(CR.ReviewStage):
             except CR.ReturnFailed as exc:
                 if isinstance(exc.__cause__, NewPictureRefused):
                     self.record['not_handled'] = [dict(f, why=str(exc.__cause__)[:300]) for f in agreed]
+                raise
+            except BaseException:          # a stop goes through _return before it writes the spend: it is written here (every other way out, _return writes it)
+                for paid in self.record['returns'][returns_before:]:
+                    paid.setdefault('spent', self._ledger_since(mark))
                 raise
             entry = self.record['returns'][-1]
             entry['findings'] = agreed
