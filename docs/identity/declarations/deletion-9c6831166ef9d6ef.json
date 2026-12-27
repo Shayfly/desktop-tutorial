@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/ops/tenant-isolation-check.md",
+ "deleted_sha256": "56309cccc1a05ab448339b356a01c774f0fce7974bfd24200cdff68ab6a6f44a",
+ "reason": "two lines on the values of the switch are replaced: it has the value owner too",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED: waits for the owner"
+}

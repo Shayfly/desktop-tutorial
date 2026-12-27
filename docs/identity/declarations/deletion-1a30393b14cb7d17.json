@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/tenant_isolation_check.json",
+ "deleted_sha256": "c90b9c39b4fd36353f9dd07d525d61cd8a45c78ed07de38ff189199733bbcf4a",
+ "reason": "the anchors of the controls follow the changed lines, and one control is added",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED: waits for the owner"
+}
