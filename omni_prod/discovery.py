@@ -1638,6 +1638,10 @@ def requirements_text(brief: Brief) -> str:
                        ('references', 'Visual references (inspiration only)')):
         if v.get(fld):
             lines.append(f'{label}: {_label(BY_ID[fld], v[fld], "en")}')
+    from .intake.keep_none import withdrawn_line
+    withdrawn = withdrawn_line(brief)          # right under the lines that repeat the request: the later decision wins
+    if withdrawn:
+        lines.append(withdrawn)
     if family == 'game':
         from .game_look_choice import line as _look_line
         look = _look_line(brief)                       # the look of the pictures the customer saw in the summary; none stored: no line, as before

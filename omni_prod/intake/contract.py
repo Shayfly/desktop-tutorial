@@ -240,6 +240,10 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
            'given_when_then': ('Given the site is open, when a visitor views it, then the approved content, prices and links '
                                'are shown and nothing is stored' if content_only else
                                'Given the product is open, when the user performs the main action, then it succeeds and persists')}]
+    from .keep_none import main_action_result
+    ends = main_action_result(brief)
+    if ends and not content_only:
+        ac[0]['given_when_then'] = 'Given the product is open, when the user performs the main action, ' + ends
     n = 2
     for r in reqs[1:]:
         ac.append({'id': f'AC{n}', 'covers': r.id, 'given_when_then': f'Verified: {r.text[:200]}'})
