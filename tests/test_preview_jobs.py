@@ -1,6 +1,7 @@
 """E05 step 1: the preview jobs live in preview_jobs.py and answer under their old names too."""
 import builtins
 import pathlib
+import re
 import symtable
 import unittest
 from unittest import mock
@@ -9,6 +10,7 @@ from omni_prod import preview_jobs, worker_tasks
 from omni_prod.agent_os.meta import required_layers
 
 PACKAGE = pathlib.Path(worker_tasks.__file__).parent
+HOST = PACKAGE.parent / 'infra' / 'worker-host'
 
 
 def undefined_names(path) -> set[str]:
@@ -30,6 +32,15 @@ class TheSplit(unittest.TestCase):
         build. Every step of docs/design/build-file-split.md adds its new module here."""
         for name in ('worker_tasks.py', 'preview_jobs.py'):
             self.assertEqual(undefined_names(PACKAGE / name), set(), name)
+
+    def test_a_rollback_image_is_checked_for_every_module_of_the_split(self):
+        """A module left out here could differ in the rollback image and still be accepted. Add a new module one release after it ships:
+        the container that runs during its first deploy does not have the file."""
+        for script in ('drain.sh', 'snapshot-rollback.sh'):
+            listed, = re.findall(r'^VERIFY_FILES=\((.*)\)$', (HOST / script).read_text(encoding='utf-8'), re.M)
+            self.assertLessEqual({'omni_prod/worker_tasks.py', 'omni_prod/preview_jobs.py'}, set(listed.split()), script)
+            for path in listed.split():
+                self.assertTrue((PACKAGE.parent / path).is_file(), path)
 
 
 class PreviewJobs(unittest.TestCase):

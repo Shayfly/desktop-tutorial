@@ -37,9 +37,9 @@ that changes the text of a function breaks them, and a move that keeps the text 
 7. **The queue's names stay.** Jobs are enqueued by the text `omni_prod.worker_tasks.<function>`; that path must keep working, also for jobs
    already waiting during a deploy.
 8. **No open PR touches the moved lines.** Checked on the day, because a move turns every other edit of those lines into a conflict.
-9. **What reads the file by path is told.** A rollback image is accepted by the hash of three files (`VERIFY_FILES` in
-   `infra/worker-host/drain.sh` and `snapshot-rollback.sh`; the frozen `148ai-rebuild-safe-rollback-images.yml` lists the same three, against an old
-   pinned commit), and moved code is no longer among them. The new module is added one release
+9. **What reads the file by path is told.** A rollback image is accepted by the hash of four files, `preview_jobs.py` among them (`VERIFY_FILES` in
+   `infra/worker-host/drain.sh` and `snapshot-rollback.sh`; the frozen `148ai-rebuild-safe-rollback-images.yml` lists three, without `preview_jobs.py`, against an old
+   pinned commit). The new module is added one release
    later: the container that runs during the first deploy does not have the file, and the check would refuse it. The logger name of moved lines changes with them.
 
 ## The steps

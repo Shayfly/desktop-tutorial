@@ -111,7 +111,7 @@ This is for a deploy that fails partway. It is not a rollback of a release that 
 
 - **Snapshot before the build.** Lines 116-121 run `infra/worker-host/snapshot-rollback.sh`, which tags every running
   consumer as `omni-rollback/<svc>:prev` before `docker compose build` (script lines 2-13: tag, commit, or rebuild
-  from the running container's revision, accepted only when three code hashes match). `drain.sh` (lines 29-62)
+  from the running container's revision, accepted only when the code hashes of `VERIFY_FILES` match). `drain.sh` (lines 29-62)
   records the same images when it stops the consumers.
 - **Restore on failure.** Steps `drain` (line 213), `migrate` (219), `start` (233) and `listen` (259) are watched by
   the step at lines 276-281. On `failure()` of any of them, it runs `infra/worker-host/recover.sh`. That script
