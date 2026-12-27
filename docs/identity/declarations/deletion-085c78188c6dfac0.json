@@ -5,7 +5,7 @@
  "reason": "one outdated entry leaves the cost table: validate_shards.json was timed (117 s, 6 controls) when its controls ran the full discovery; its 17 controls now take 26 s locally, and an unlisted spec is estimated until the next refresh",
  "pr": "928",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-25",
- "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }
