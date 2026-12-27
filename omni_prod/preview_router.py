@@ -118,6 +118,23 @@ def make_handler(routes: RouteTable, suffix: str, upstream_host: str = '127.0.0.
             print(f'{self.command} {self.headers.get("Host", "-")} {self.path.split("?", 1)[0]} -> {args[1] if len(args) > 1 else ""}',
                   flush=True)
 
+        # A body the router did not read stays on the connection, and the next request would be parsed out of it. Every
+        # answer given without reading it (404, 401, 413, the link redirect) therefore closes the connection.
+        _unread_body = False
+
+        def parse_request(self):
+            self._unread_body = False
+            parsed = super().parse_request()
+            if parsed:
+                self._unread_body = (self.headers.get('Transfer-Encoding') is not None
+                                     or self.headers.get('Content-Length', '0').strip() not in ('', '0'))
+            return parsed
+
+        def end_headers(self):
+            if self._unread_body:
+                self.send_header('Connection', 'close')
+            super().end_headers()
+
         def _plain(self, status: int, text: str):
             body = text.encode()
             self.send_response(status)
@@ -172,6 +189,8 @@ def make_handler(routes: RouteTable, suffix: str, upstream_host: str = '127.0.0.
             if length > _MAX_BODY:
                 return self._plain(413, 'request body too large')
             body = self.rfile.read(length) if length else None
+            if self.headers.get('Transfer-Encoding') is None:
+                self._unread_body = False          # a chunked body is not read here: that connection closes too
             headers = {k: v for k, v in self.headers.items()
                        if k.lower() not in _HOP_BY_HOP and k.lower() not in (HEADER.lower(), 'cookie')}
             cookie = _strip_cookie(self.headers.get('Cookie'))

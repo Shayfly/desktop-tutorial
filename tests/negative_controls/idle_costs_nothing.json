@@ -1,0 +1,324 @@
+{
+ "pr": "idle-costs-nothing",
+ "sha256": [
+  "tests/test_idle_costs_nothing.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "an idle loop sweeps the database every tick again",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "            return now - float(raw) < ACTIVE_WINDOW_SECONDS",
+     "new": "            return True"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_an_enqueue_brings_the_normal_interval_back_for_the_active_window",
+    "test_an_idle_day_sweeps_once_per_idle_period_not_every_tick",
+    "test_the_intake_loop_does_not_touch_the_database_when_idle",
+    "test_the_janitor_loop_does_not_touch_the_database_when_idle",
+    "test_what_is_unknown_sweeps"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "an enqueue no longer marks the activity: a new job's recovery waits for the idle sweep",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    idle_gate.mark_url(redis_url)\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds",
+    "test_every_enqueue_marks_the_activity"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unreadable activity key reads as idle",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "; sweeping', flush=True)\n            return True",
+     "new": "; sweeping', flush=True)\n            return False"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_what_is_unknown_sweeps"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the intake loop ignores the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "            if not gate.due():",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_intake_loop_does_not_touch_the_database_when_idle"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the janitor ignores the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        if not gate.due():",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_janitor_loop_does_not_touch_the_database_when_idle"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a tests-only preview is built again",
+   "mutations": [
+    {
+     "file": "scripts/vercel_ignore_build.mjs",
+     "old": ", /^tests\\//,",
+     "new": ","
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_what_the_deployed_function_leaves_out_needs_no_preview"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a failed enqueue waits on a hung Redis a second time",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    job = q.enqueue(\n        func_path,\n        *args,\n        job_timeout=timeout,\n        job_id=job_id,\n        result_ttl=86400,\n        failure_ttl=604800,\n    )\n    # Only after a success: a second round of timeouts on a hung Redis would be spent inside the customer's request.\n    # A build or change whose enqueue failed is marked by its status poll (idle_gate.note_waiting).\n    idle_gate.mark_url(redis_url)\n    return job\n",
+     "new": "    try:\n        return q.enqueue(func_path, *args, job_timeout=timeout, job_id=job_id, result_ttl=86400, failure_ttl=604800)\n    finally:\n        idle_gate.mark_url(redis_url)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_enqueue_does_not_wait_on_redis_a_second_time"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the worker no longer marks its jobs",
+   "mutations": [
+    {
+     "file": "omni_prod/worker.py",
+     "old": "    worker = MarkingWorker(queues,",
+     "new": "    worker = Worker(queues,"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_marks_a_job_when_it_takes_it_and_when_it_ends"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a missing activity key reads as idle",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "            if raw is None:",
+     "new": "            if raw is None and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_activity_key_counts_as_activity"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a status poll marks nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "    mark(conn, clock=clock)\n\n\n_noted",
+     "new": "    pass\n\n\n_noted"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_hung_redis_holds_a_mark_for_seconds_not_tens",
+    "test_a_status_poll_marks_a_waiting_job_at_most_once_a_minute",
+    "test_a_status_poll_never_fails_on_a_redis_that_is_down",
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds",
+    "test_every_enqueue_marks_the_activity"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the build status poll no longer notes a waiting job",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if details.status == 'queued':\n            idle_gate.note_waiting(",
+     "new": "        if details.status == 'QUEUED':\n            idle_gate.note_waiting("
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_build_status_poll_notes_a_job_that_still_waits"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the modification status poll no longer notes a waiting job",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if d.status == 'QUEUED':\n        idle_gate.note_waiting(",
+     "new": "    if d.status == 'queued':\n        idle_gate.note_waiting("
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_modification_status_poll_notes_a_job_that_still_waits"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "an idle period long enough to strand a lost job is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "    if int(raw) > MAX_IDLE_SECONDS:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_the_setting_is_read_strictly"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a janitor pass that did something lets the gate go idle",
+   "mutations": [
+    {
+     "file": "omni_prod/maintenance.py",
+     "old": "        gate.ran(busy=busy)\n",
+     "new": "        gate.ran(busy=False)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_janitor_pass_that_failed_runs_again_on_the_next_tick"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a failed intake pass lets the gate go idle",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/reservation_worker.py",
+     "old": "                gate.ran(busy=True)\n",
+     "new": "                gate.ran(busy=False)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_intake_pass_runs_again_on_the_next_tick"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the mark inside a request retries on a hung Redis",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "socket_timeout=1.0, socket_connect_timeout=1.0, retry=Retry(NoBackoff(), 0),",
+     "new": "socket_timeout=5.0, socket_connect_timeout=5.0, retry=Retry(NoBackoff(), 3),"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_hung_redis_holds_a_mark_for_seconds_not_tens",
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "enqueue marks over the queue connection again: 20 s on a hung Redis",
+   "mutations": [
+    {
+     "file": "omni_prod/queueing.py",
+     "old": "    idle_gate.mark_url(redis_url)\n",
+     "new": "    idle_gate.mark(q.connection)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_an_enqueue_on_a_redis_that_then_hangs_is_held_for_seconds"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a tick and idle period that together strand a lost job are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/idle_gate.py",
+     "old": "        if idle > tick_seconds and idle + tick_seconds + 600 > RESEND_WINDOW_SECONDS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_idle_costs_nothing.py"
+   ],
+   "expect_failed": [
+    "test_a_tick_that_with_the_idle_period_passes_the_re_send_window_is_refused"
+   ]
+  }
+ ]
+}

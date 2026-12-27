@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from omni_prod import skill_effect as E
 from omni_prod.product_review import ProductReviewExecutor
-from omni_prod.skills_runtime import WEB_SKILLS, applied_skills
+from omni_prod.skills_runtime import WEB_SKILLS, applied_skills, registered_skills, static_findings
 from omni_prod.worker_tasks import _skills_evidence
 from tests.test_skills_runtime_and_review import BAD, CLEAN, _Inner, _Reviewer, _spec
 
@@ -44,7 +44,7 @@ class ProductionShape(unittest.TestCase):
         ev = _skills_evidence([])
         self.assertEqual(ev['skills_applied'], [])
         self.assertEqual({s['status'] for s in ev['skills_not_executed']}, {E.NOT_RUN})
-        self.assertEqual(len(ev['skills_not_executed']), len(applied_skills()))
+        self.assertEqual(len(ev['skills_not_executed']), len(registered_skills()))
 
 
 class Effect(unittest.TestCase):
@@ -68,8 +68,98 @@ class Effect(unittest.TestCase):
         llm = {'skill': self.K, 'file': 'a.html', 'source': 'llm'}
         self.assertEqual(self.eff(_round(self.DONE, [llm]), _round(self.DONE)), E.CHECKS_RAN_CLEAN)
 
+    def test_a_check_that_did_not_run_again_clears_nothing(self):
+        found = _round(self.DONE, [_f(self.K, 'a.html:3')])
+        self.assertEqual(self.eff(found, _round({self.K: 'NO_STATIC_CHECKS'})), E.FINDING_OPEN)
+
+    def test_another_check_of_the_same_skill_clears_nothing(self):
+        def round_(first, findings=()):
+            return {'findings': list(findings), 'skill_execution': [{'key': self.K, 'status': 'STATIC_CHECKS_COMPLETED', 'checks': [
+                {'probe': 'one', 'status': first}, {'probe': 'two', 'status': 'NO_FINDINGS'}]}]}
+        found = round_('FINDINGS', [{**_f(self.K, 'a.html:3'), 'probe': 'one'}])
+        self.assertEqual(self.eff(found, round_('NOT_RUN')), E.FINDING_OPEN)
+        self.assertEqual(self.eff(found, round_('NO_FINDINGS')), E.FINDING_CLEARED)
+        for silent in ('NOT_JUDGED', 'REPORTED_BY_GATE'):
+            self.assertEqual(self.eff(found, round_(silent)), E.FINDING_OPEN, silent)
+
     def test_guidance_only_never_counts(self):
         self.assertEqual(self.eff(_round({self.K: 'NO_STATIC_CHECKS'})), E.GUIDANCE_ONLY)
+
+
+class NoPageToJudge(unittest.TestCase):
+    PAGE_ONLY = {'skill.visual_design', 'skill.accessibility', 'skill.copy_quality'}
+
+    def test_a_page_check_with_no_page_did_not_run(self):
+        for context in ({}, {'rendered_pages': {'/': '{"ok": true}'}}):
+            evidence = []
+            static_findings({'api.py': 'print(1)\n'}, context, evidence=evidence)
+            ran = {a['key'] for a in applied_skills(evidence)}
+            self.assertEqual(ran & self.PAGE_ONLY, set(), context)
+            self.assertIn('skill.security_basics', ran)
+            statuses = {c['status'] for r in evidence if r['key'] in self.PAGE_ONLY for c in r['checks']}
+            self.assertEqual(statuses, {'NOT_JUDGED'})
+
+    def test_a_fragment_does_not_clear_an_unstyled_page(self):
+        """The reviewer's case on #949: round 1 an unstyled page, round 2 only a template fragment the check skips."""
+        def review(repo):
+            evidence = []
+            found = static_findings(repo, {}, evidence=evidence)
+            return {'skill_execution': evidence, 'findings': [f.to_dict() for f in found]}
+        bad = review({'index.html': '<html><body><p>hi</p></body></html>'})
+        fragment = review({'templates/row.html': '<div>row</div>'})
+        self.assertEqual(E.skill_effects([bad, fragment], [{'key': 'skill.visual_design'}])['skill.visual_design'], E.FINDING_OPEN)
+        judged = {c['probe']: c['status'] for r in fragment['skill_execution'] for c in r['checks']}
+        for probe in ('_styled_page', '_rtl_for_hebrew', '_time_ranges_isolated'):
+            self.assertEqual(judged[probe], 'NOT_JUDGED', probe)
+        self.assertEqual(judged['_images_without_alt'], 'NO_FINDINGS', 'a check that reads fragments did look')
+
+    def test_a_page_that_was_looked_at_is_applied(self):
+        evidence = []
+        static_findings({'index.html': '<html><body><p>ok</p></body></html>'}, {}, evidence=evidence)
+        self.assertLessEqual(self.PAGE_ONLY, {a['key'] for a in applied_skills(evidence)})
+
+
+class Applied(unittest.TestCase):
+    def test_the_production_round_applied_seven_of_twenty(self):
+        self.assertEqual(len(applied_skills(_round(PRODUCTION_STATUS)['skill_execution'])), 7)
+        self.assertEqual(applied_skills([]), [])
+
+
+class Connected(unittest.TestCase):
+    """What stored builds must show before a registry may say CONNECTED. Rows as scripts/skill_effect_aggregate.py gives them."""
+    K = 'skill.form_validation'
+
+    def rows(self, **statuses):
+        return [('web', self.K, status, n) for status, n in statuses.items()]
+
+    def test_three_builds_and_one_cleared_finding(self):
+        self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=1, CHECKS_RAN_CLEAN=2)), {self.K})
+        self.assertEqual(E.connected_skills([('web', self.K, E.FINDING_CLEARED, 1), ('game', self.K, E.FINDING_OPEN, 2)]), {self.K})
+
+    def test_too_few_builds(self):
+        self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=2)), set())
+        self.assertEqual(E.connected_skills(self.rows(FINDING_CLEARED=2, NOT_RUN=50, GUIDANCE_ONLY=50)), set())
+
+    def test_production_on_2026_12_24_connects_no_skill(self):
+        # counts of scripts/skill_effect_aggregate.py over 30 days (21 builds), read once with the owner's approval of
+        # 2026-12-24, as the coordinator relayed them: no build cleared a finding, so three builds that ran are not enough
+        rows = [('not_applicable', k, E.NOT_RUN, 13) for k in PRODUCTION_STATUS]
+        rows += [('not_recorded', k, E.NOT_RUN, 5) for k in PRODUCTION_STATUS]
+        for key, status in PRODUCTION_STATUS.items():
+            if status == 'NO_STATIC_CHECKS':
+                rows += [('not_recorded', key, E.GUIDANCE_ONLY, 2), ('content_site', key, E.GUIDANCE_ONLY, 1)]
+                continue
+            rows.append(('content_site', key, E.CHECKS_RAN_CLEAN, 1))
+            if key in ('skill.copy_quality', 'skill.data_integrity', 'skill.security_basics', 'skill.text_locale'):
+                rows += [('not_recorded', key, E.CHECKS_RAN_CLEAN, 1), ('not_recorded', key, E.FINDING_OPEN, 1)]
+            else:
+                rows.append(('not_recorded', key, E.CHECKS_RAN_CLEAN, 2))
+        self.assertEqual(E.connected_skills(rows), set())
+        self.assertEqual(E.connected_skills(rows + [('web', 'skill.text_locale', E.FINDING_CLEARED, 1)]), {'skill.text_locale'})
+
+    def test_ran_without_an_effect(self):
+        self.assertEqual(E.connected_skills(self.rows(CHECKS_RAN_CLEAN=90, FINDING_OPEN=90)), set())
+        self.assertEqual(E.connected_skills([]), set())
 
 
 class RealReview(unittest.TestCase):
@@ -119,6 +209,7 @@ class ProductionCallSite(unittest.TestCase):
         self.assertLess(len(evidence['skills_applied']), len(WEB_SKILLS))
         self.assertEqual({s['key'] for s in evidence['skills_not_executed']}, {s.key for s in WEB_SKILLS} - executed)
         self.assertEqual(set(evidence['skills_effect']), {s.key for s in WEB_SKILLS})
+        self.assertEqual({s['key'] for s in evidence['product_review'][0]['skills']}, executed)   # what the build stores
 
 
 class Branches(unittest.TestCase):

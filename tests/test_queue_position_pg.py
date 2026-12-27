@@ -12,6 +12,7 @@ import os
 import pathlib
 import unittest
 import uuid
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 
@@ -24,6 +25,7 @@ def keep_the_workers_globals():
 DATABASE_URL = os.getenv('M4D2_DATABASE_URL', '').strip()
 RUNNING = ('bld_5b2e8f58bee941ed82af9525c6324c11', '2026-11-09T05:52:27.083Z')
 WAITING = ('bld_d87842fb27cf47968207f6149a562088', '2026-11-09T05:53:18.451Z')
+NOW = datetime(2026, 11, 9, 6, 0, tzinfo=timezone.utc)          # minutes after the build asked
 
 
 class QueuePosition(unittest.TestCase):
@@ -77,32 +79,46 @@ class QueuePosition(unittest.TestCase):
             conn.commit()
 
     def test_the_build_of_2026_11_09_had_one_job_ahead(self):
-        self.build(RUNNING[0], RUNNING[1], 'RUNNING', project='prj_other')
-        self.build(WAITING[0], WAITING[1], 'QUEUED')
-        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a'), 1)
+        self.build(RUNNING[0], RUNNING[1], 'running', project='prj_other')
+        self.build(WAITING[0], WAITING[1], 'queued')
+        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a', now=NOW), 1)
         from tests.evidence_notice import notice
         notice('queue position', f'{WAITING[0][:12]} created while {RUNNING[0][:12]} ran: 1 job ahead')
 
     def test_next_in_line_is_zero_and_a_later_job_does_not_count(self):
-        self.build(WAITING[0], WAITING[1], 'QUEUED')
-        self.build('bld_later', '2026-11-09T05:59:00Z', 'QUEUED', project='prj_other')
-        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a'), 0)
+        self.build(WAITING[0], WAITING[1], 'queued')
+        self.build('bld_later', '2026-11-09T05:59:00Z', 'queued', project='prj_other')
+        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a', now=NOW), 0)
 
     def test_modifications_ahead_count_and_finished_jobs_do_not(self):
-        self.build(WAITING[0], WAITING[1], 'QUEUED')
+        self.build(WAITING[0], WAITING[1], 'queued')
         self.modification('2026-11-09T05:50:00Z', 'RUNNING')
         self.modification('2026-11-09T05:51:00Z', 'QUEUED')
         self.modification('2026-11-09T05:51:30Z', 'READY_FOR_REVIEW')          # waits for the customer, not the worker
-        self.build('bld_done', '2026-11-09T05:40:00Z', 'READY', project='prj_other')
-        self.build('bld_failed', '2026-11-09T05:41:00Z', 'FAILED', project='prj_other')
-        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a'), 2)
+        self.build('bld_done', '2026-11-09T05:40:00Z', 'ready', project='prj_other')
+        self.build('bld_failed', '2026-11-09T05:41:00Z', 'failed', project='prj_other')
+        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a', now=NOW), 2)
+
+    def test_an_abandoned_job_is_not_ahead_of_anyone(self):
+        self.build(WAITING[0], WAITING[1], 'queued')
+        # within 6 h of the build but more than 6 h before now: the window is counted from now
+        self.build('bld_stranded', '2026-11-08T23:56:00Z', 'queued', project='prj_other')
+        self.modification('2026-11-08T23:56:00Z', 'QUEUED')
+        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a', now=NOW), 0)
+        self.build('bld_five_hours', '2026-11-09T01:00:00Z', 'queued', project='prj_other')
+        self.assertEqual(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a', now=NOW), 1)
+
+    def test_an_abandoned_build_has_no_position(self):
+        self.build(WAITING[0], WAITING[1], 'queued')
+        later = NOW + timedelta(hours=7)
+        self.assertIsNone(self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_a', now=later))
 
     def test_a_running_build_has_no_position(self):
-        self.build(RUNNING[0], RUNNING[1], 'RUNNING')
-        self.assertIsNone(self.jobs.queue_ahead(RUNNING[0], internal_project_id='prj_a'))
+        self.build(RUNNING[0], RUNNING[1], 'running')
+        self.assertIsNone(self.jobs.queue_ahead(RUNNING[0], internal_project_id='prj_a', now=NOW))
 
     def test_another_projects_build_is_not_readable(self):
-        self.build(WAITING[0], WAITING[1], 'QUEUED')
+        self.build(WAITING[0], WAITING[1], 'queued')
         with self.assertRaises(KeyError):
             self.jobs.queue_ahead(WAITING[0], internal_project_id='prj_intruder')
 

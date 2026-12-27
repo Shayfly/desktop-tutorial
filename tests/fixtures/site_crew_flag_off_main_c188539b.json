@@ -11,7 +11,7 @@
   "public/assets/gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
   "public/assets/menu.css": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
   "public/assets/menu.js": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
-  "public/assets/motion.js": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
+  "public/assets/motion.js": "eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab",
   "public/index.html": "00a5153e09a873e0c0f93633197265cde0b75e2b6b4a821c75d137fb47cb448f",
   "public/legal.html": "2b2c731f495b78dbf8d9057eca33120bb9b5c729de98e08a4b5f8facd0e282e2",
   "tests/test_site.py": "1886bae7bfcc6d57e8caede73cac95cfcc8698b9bab2e5cc5d7c0d2363a21997"
@@ -27,7 +27,7 @@
   "public/assets/gsap.min.js": "3d1bea374ab1b703cc5c4105358eec63c4465efdc573931dc116e34a0a190c1b",
   "public/assets/menu.css": "c4487e80379c177026895929ba881f53f16051491fba91e84d8c88aff6312821",
   "public/assets/menu.js": "efb1c366b17f30c2ea4b9adbd8ad19e4eea03cb440a8d848dc3aa4a1d61aa37c",
-  "public/assets/motion.js": "c8e016149af9b1725c7f135ab4b86603a9063ef867522a1eee7ee713aa546433",
+  "public/assets/motion.js": "eaac3eb748ef669b5e2d01954a2703554fe349ff2a188cda7b242bdebe0e8eab",
   "public/index.html": "119d81f80c61b5d0d858c4fdb5b0d870a697a9f15ee8677d40a0b1f88875639d",
   "public/legal.html": "2b2c731f495b78dbf8d9057eca33120bb9b5c729de98e08a4b5f8facd0e282e2",
   "tests/test_site.py": "1886bae7bfcc6d57e8caede73cac95cfcc8698b9bab2e5cc5d7c0d2363a21997"

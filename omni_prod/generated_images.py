@@ -484,10 +484,11 @@ def collect(*, plan, evidence: dict | None, store, prompt: str) -> list[Generate
         # characters): the page carries a web-sized rendition; `sha256` stays the digest of the verified artifact.
         # Image weight (2026-11-26): always a conversion, sized for its place -- an icon for the header, any other
         # picture for the hero, the largest place; the asset plan (a4) may give it a smaller one (fit_page).
-        from .web_rendition import record, rendition
+        from .web_rendition import MIN_SHORT_SIDE, record, rendition
         source = (data, mime)
         light = rendition(data, mime, place='icon' if _kind(purposes.get(rid, 'image')) == 'icon' else 'hero',
-                          label=f'generated {index}')
+                          label=f'generated {index}',
+                          min_short=0 if _kind(purposes.get(rid, 'image')) == 'icon' else MIN_SHORT_SIDE)
         data, mime, width, height = light['data'], light['mime'], light['width'], light['height']
         _LOG.info('GENERATED_IMAGE index=%s changed=%s bytes=%s original_bytes=%s size=%sx%s step=%s', index,
                   light['changed'], len(data), light['original_bytes'], width, height, light['step'])

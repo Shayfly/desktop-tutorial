@@ -14,8 +14,8 @@
    "mutations": [
     {
      "file": "omni_prod/job_repository.py",
-     "old": "\"AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
-     "new": "\"AND created_at < %s AND id <> %s) + 0 * (SELECT count(*) FROM modification_requests \""
+     "old": "\"AND created_at < %s AND (status = 'running' OR created_at > %s) AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
+     "new": "\"AND created_at < %s AND (status = 'running' OR created_at > %s) AND id <> %s) + 0 * (SELECT count(*) FROM modification_requests \""
     }
    ],
    "targets": [
@@ -34,8 +34,8 @@
    "mutations": [
     {
      "file": "omni_prod/job_repository.py",
-     "old": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('QUEUED', 'RUNNING') \"",
-     "new": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE TRUE OR status IN ('QUEUED', 'RUNNING') \""
+     "old": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('queued', 'running') \"",
+     "new": "cur.execute(\"SELECT (SELECT count(*) FROM build_jobs WHERE TRUE OR status IN ('queued', 'running') \""
     }
    ],
    "targets": [
@@ -54,8 +54,8 @@
    "mutations": [
     {
      "file": "omni_prod/job_repository.py",
-     "old": "\"AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
-     "new": "\"AND created_at < %s + interval '1 day' AND id <> %s) + (SELECT count(*) FROM modification_requests \""
+     "old": "\"AND created_at < %s AND (status = 'running' OR created_at > %s) AND id <> %s) + (SELECT count(*) FROM modification_requests \"",
+     "new": "\"AND created_at < %s + interval '1 day' AND (status = 'running' OR created_at > %s) AND id <> %s) + (SELECT count(*) FROM modification_requests \""
     }
    ],
    "targets": [
@@ -100,6 +100,111 @@
    ],
    "expect_failed": [
     "test_no_count_is_the_plain_line_never_a_guess"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the queue position compares the stored status in uppercase again: no build is ever queued",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "                if row[0] != BuildStatus.QUEUED.value:",
+     "new": "                if row[0] != 'QUEUED':"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_modifications_ahead_count_and_finished_jobs_do_not",
+    "test_next_in_line_is_zero_and_a_later_job_does_not_count",
+    "test_the_build_of_2026_11_09_had_one_job_ahead"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "builds ahead are not counted",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "status IN ('queued', 'running') \"",
+     "new": "status IN ('QUEUED', 'RUNNING') \""
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_build_of_2026_11_09_had_one_job_ahead"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "an abandoned queued build counts as ahead for ever",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "(status = 'running' OR created_at > %s) AND id <> %s)",
+     "new": "(status = 'running' OR %s IS NOT NULL) AND id <> %s)"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_abandoned_job_is_not_ahead_of_anyone"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "an abandoned build is told it is next",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "                if row[1] <= cutoff:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_abandoned_build_has_no_position"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the window is six minutes: waiting jobs are dropped from the count",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "ABANDONED_AFTER = timedelta(hours=6)",
+     "new": "ABANDONED_AFTER = timedelta(minutes=6)"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_an_abandoned_job_is_not_ahead_of_anyone",
+    "test_modifications_ahead_count_and_finished_jobs_do_not",
+    "test_next_in_line_is_zero_and_a_later_job_does_not_count",
+    "test_the_build_of_2026_11_09_had_one_job_ahead"
    ]
   }
  ]

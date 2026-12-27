@@ -21,11 +21,11 @@ Studio.game({
   draw(g, c) {},              // draw the world with the 2D context c, in world units, camera applied. Never change the game here.
   drawUI(g, c) {},            // optional: draw over the world in screen units (no camera, no shake)
   onEnd(g, won) {},           // optional
-  relayout(g, prev) {}        // optional: the screen turned in a play; move what you stored to the new g.W x g.H
+  relayout(g, prev) {}        // optional: the world changed its width in a play; move what you stored to the new g.W x g.H
 });
 
-THE SCREEN. The canvas always fills the whole screen, on a computer and on a phone held either way. The world is g.W x g.H units and CHANGES with the screen:
-landscape is ~600 units tall and 800-1500 wide, portrait is 450 wide and 700-1500 tall. Lay everything out from g.W and g.H (and again each frame; never
+THE SCREEN. Every game is built and drawn for LANDSCAPE only. The canvas fills the whole screen; on a phone held upright the kit shows the play already turned a quarter, so the world stays wide.
+The world is g.W x g.H units, ~600 units tall and 800-1500 wide on every phone and tablet. Lay everything out from g.W and g.H (and again each frame; never
 store a fixed 960x540). Keep what matters below g.safe.top and above g.H - g.safe.bottom: the top band is the HUD with the pause and sound buttons, the bottom one the on-screen controls on a phone.
 Spawn, move and remove everything the player must see, catch or dodge between those two lines (an asteroid that falls is gone at g.H - g.safe.bottom, never drawn under the stick or a button).
 HUD (score, lives, time, best) is drawn for you, on its own layer at the top, over everything you draw: put nothing of yours in that band.
@@ -34,12 +34,13 @@ Never draw those words on the canvas yourself, they land on the score and on the
 Two more things belong to the HUD, not to the play field: g.goal(0..1, 'label') is how far the player is to the goal (the station, the finish line, the boss), drawn as a bar WITH its label;
 g.meter('action2', 0..1) is a charge, a cooldown or a turbo tank: a ring on that button on a phone, a labelled bar in the HUD on a computer. Never draw a bar, a meter or a button's name of your own on the play field.
 g.scale = screen pixels per unit. Text smaller than 14 screen pixels is unreadable: g.gfx.text sizes are in units.
-A PHONE THAT TURNS. A play that is running keeps the world it began in (the kit draws it whole, centred, smaller) and stops with a notice; the player chooses to carry on or to fit the screen, which begins the play again from init. So lay everything out from g.W and g.H in init.
-Optional: relayout(g, prev) in the definition, called once when the screen changes shape in a play (prev = {W, H} of the old layout), moves what you stored to the new g.W x g.H, in proportion to the playing area; a game that defines it is not stopped.
+A SCREEN THAT CHANGES SHAPE. A phone held upright shows the game already turned, so turning the phone changes nothing. A play that is running keeps the world it began in (the kit draws it whole and centred);
+nothing stops it and nothing is asked of the player. So lay everything out from g.W and g.H in init.
+Optional: relayout(g, prev) in the definition, called once when the world changes its width in a play (prev = {W, H} of the old layout), moves what you stored to the new g.W x g.H, in proportion to the playing area.
 Size a character as a share of the playing area, never as a fixed number: g.ofPlay(0.18) is 18% of g.play's height (of the screen between the HUD and the controls when g.play is not set yet).
 THE PLAYING AREA. Declare where the game is played: g.play = {x, y, w, h} in world units (the pitch, the arena, the board, the track), set in init and again in update, always computed from g.W and g.H.
 The browser measures it: it must cover at least 45% of the screen's area between g.safe.top and g.H - g.safe.bottom, and at least 30% of the whole screen, inside the canvas, on a computer, on a phone upright and on a phone sideways; a square board that spans the whole width (or the whole height) of the screen
-may cover less. Lay a pitch out TALL on a phone held upright (a wide strip across a tall screen leaves it empty): a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
+may cover less. Lay the pitch out wide: a narrow strip leaves the screen empty, and a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
 Size it from g.W and g.H (for example the whole width, from just under the HUD to g.H - g.safe.bottom).
 THE THINGS THE PLAYER MOVES. Declare them: g.track(obj) in init, for the player, the ball or the aim point (an object with numeric x and y; g.track(obj, ['x', 'y', 'power']) names other numeric fields).
 The browser then touches the on-screen stick and the buttons with a real finger and requires a declared object to move (the stick, and at least one direction button, by a few units), or for an action button the picture to change.
@@ -49,7 +50,7 @@ INPUT (the same object every step): input.x, input.y (-1..1, keys or stick), inp
 input.pointer = {x, y, down, justDown, justUp, dx, dy} in world units, input.swipe = {dx, dy, dir} on the step a swipe ended.
 Keys: arrows/WASD move, space/enter/Z = action, X/shift = action2. A game MUST be playable on a phone: give controls.buttons/move or controls.pointer.
 
-THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.state, g.status ('playing' | 'paused' | 'won' | 'lost'), g.time (seconds of play), g.steps, g.score, g.lives, g.best, g.isTouch, g.rtl,
+THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.ground (= g.H - g.safe.bottom: in a side view drawn by your code, the ground line under the feet; stand the hero on it and fill the ground below it down to g.H. With a generated stage picture the floor is in the picture: stand on g.groundY and paint no ground), g.state, g.status ('playing' | 'paused' | 'won' | 'lost'), g.time (seconds of play), g.steps, g.score, g.lives, g.best, g.isTouch, g.rtl,
   g.rand() 0..1 (the game's seeded random), g.randInt(a,b), g.pick(array), g.clamp(v,a,b), g.lerp(a,b,t), g.ease.out/in/inOut/outBack/outElastic/outBounce/linear,
   g.addScore(n, x, y) (adds and floats "+n"), g.hurt() (lose a life, shake, flash, sound; lose at 0), g.win(), g.lose(), g.stat('label', value) (a line on the end screen: set it as often as you like),
   LOOKS (never change the rules; they have their own random stream): g.burst(x, y, {n, color or [colors], speed, life, size, gravity, angle, spread, shape:'circle'|'square', glow}),
@@ -88,8 +89,9 @@ PHYSICS THAT FEELS RIGHT (do not rewrite these, use them):
 CHARACTERS THAT MOVE AND FIGHT (do not write this yourself): every character that walks, runs, strikes, kicks, is hit or falls is a Studio.actor, the player, the opponent and each team-mate. It moves him, picks the
   motion that fits what he really does, holds a strike until it lands and answers a press at once. Where a note about the pictures or the motions tells you to call g.poseRole, g.drawSprite or g.motionInfo for a character,
   or to time its strikes, the actor does exactly that: call the actor instead.
-  (s is g.state, s.p the player, s.r the opponent) in init: s.p = Studio.actor(g, 'hero', {x, y, walk: 190, run: 330, left: 40, right: g.W - 40}); g.track(s.p);  options: x, y (the feet; required), face (1|-1), walk and run (units a second; without run he only walks),
-     accel, friction, left, right, top, bottom (where he may stand; change them later in s.p.limits: who is outside them stays there until he walks in), windup, follow, moving (below), jump 620 (its speed) and gravity 1700.
+  (s is g.state, s.p the player, s.r the opponent) in init: s.tall = g.ofPlay(0.3); s.p = Studio.actor(g, 'hero', {x, y, tall: s.tall, walk: 190, run: 330, left: 40, right: g.W - 40}); g.track(s.p);  options: x, y (the feet; required), tall (the height you draw him at: needed by whoever strikes AND by whoever can be hit), face (1|-1), walk and run (units a second; without run he only walks),
+     accel, friction, left, right, top, bottom (where he may stand; change them later in s.p.limits: who is outside them stays there until he walks in), windup, follow, moving (below), jump (its speed; with tall he jumps nearly his own height, over a low strike) and gravity 1700,
+     above: true (the game is seen from above: a pitch, a street from the air; every actor of that game gets it).
      Several players drawn from one sprite: draw them in the same order in every frame (do not sort them by y).
   in update, in this order: s.p.lookAt(s.r.x) (a fight: the two always face each other; without it he looks where he walks); s.p.go(input.x) or s.p.go(input.x, input.y, running) (y: a pitch or a street seen from above);
      if (input.pressed('action')) s.p.act('punch');  act takes 'punch' | 'kick' | 'throw' | 'attack' | 'special' or a move of the role (a ball game: give every player the option sport: true, so that
@@ -98,11 +100,19 @@ CHARACTERS THAT MOVE AND FIGHT (do not write this yourself): every character tha
      s.p.hold('block') in every step the button is held ('crouch' and 'win' too): only a role that has a motion of that name is seen doing it, any other one stands.  A jump: if (input.pressed('up') || input.y < -0.6) s.p.jump();  with controls.move 'stick' or 'dpad' ('lr' has no up on a phone: use a button);  the actor takes him up and down, and s.p.lift is his height above the ground now;
      x, y (his place on the ground), vx and vy are the actor's: never write them in a jump.
      var ev = s.p.update(dt);  ONCE a step, for every actor. ev.contact is 'punch' (the word) on the one step the fist or the foot arrives, else null: the blow, the kicked ball, the sound, g.hitstop and g.shake happen THEN, never at the press:
-        if (ev.contact && Math.abs(s.r.x - s.p.x) < reach && s.r.state !== 'block') { if (s.r.hurt({dir: s.p.face, push: 300})) { health, sound, g.hitstop(70), g.burst } }      a kicked ball: if (ev.contact === 'kick' && near) { ball.vx = ... }
-     hurt({dir: 1|-1 the way it pushes, push, stun: 0.45, down: true (he falls and gets up), out: true (a knockout: he does not get up)}) stops his own strike; it returns false while he is on the ground: then nothing hit him.
+        var hit = ev.contact && s.p.hits(s.r);  null: it did not reach him. {x, y, blocked}: x, y is where the fist meets the body: the sparks and the sound go THERE.
+        if (hit && hit.blocked) { a guard sound, a small g.burst at hit.x, hit.y } else if (hit && s.r.hurt({dir: s.p.face, push: 300})) { health, sound, g.hitstop(70), g.burst(hit.x, hit.y) }
+        hits also takes a box {x, y, w, h} or a ball {x, y, r}: if (ev.contact === 'kick' && s.p.hits(ball)) { ball.vx = s.p.face * 600; ball.vy = -200; }  options {reach, low, high} in units change what the strike covers (a sword is longer than a fist).
+        With above: true a strike reaches by the distance on the ground, whichever way he runs, and s.p.dir {x, y} is that way (do not call lookAt there: it turns him to the side): ball.vx = s.p.dir.x * 600; ball.vy = s.p.dir.y * 600;  (low and high mean nothing there).
+     hurt({dir: 1|-1 the way it pushes, push, stun: 0.45, down: true (he falls and gets up), out: true (a knockout: he does not get up)}) stops his own strike (but not an opponent's answer, below); it returns false while he is on the ground: then nothing hit him.
      A role with no "fall" motion (an ordinary enemy) is seen taking the blow and not falling: after out: true remove him from the game about half a second later, with a g.burst.
-  in draw: s.p.draw(c, height, {}, function (c) { A.character(c, s.p.x, s.p.y - s.p.lift, {pose: {walk: 'run', run: 'run', jump: 'jump', strike: 'kick', hurt: 'hurt', down: 'fall'}[s.p.state] || 'idle', face: s.p.face, t: g.time}) });  the function draws him in a game that has no generated pictures, and is
-     required there; when this request says that the art is generated, leave it out: s.p.draw(c, height).  read: s.p.x, y, face, state ('idle' | 'walk' | 'run' | 'strike' | 'hurt' | 'down' | 'up' | 'jump' | the held word), busy, down. s.p.place(x, y, face) starts him again (a new round).
+  in draw: s.p.draw(c, s.tall, {}, function (c) { A.character(c, s.p.x, s.p.y - s.p.lift, {pose: {walk: 'run', run: 'run', jump: 'jump', strike: 'kick', hurt: 'hurt', down: 'fall'}[s.p.state] || 'idle', face: s.p.face, t: g.time}) });  the function draws him in a game that has no generated pictures, and is
+     required there; when this request says that the art is generated, leave it out: s.p.draw(c, s.tall).  read: s.p.x, y, face, state ('idle' | 'walk' | 'run' | 'strike' | 'hurt' | 'down' | 'up' | 'jump' | the held word), busy, down. s.p.place(x, y, face) starts him again (a new round).
+  THE OPPONENTS (do not write their behaviour yourself): in init: s.gang = Studio.foes(g, {turns: 1});  options: turns (1 or 2: how many strike at the same time, one from each side of the player), windup 0.45 (seconds the player has to see a strike coming), rest 0.7 (seconds between
+     two turns), back 0.55 (seconds of stepping back after a strike), hold 1.1 (how far off they wait, in heights), guard 0.25 (the chance to guard against each strike of the player, for a role that has a "block" motion), words ['punch', 'kick'], answer 3 (after so many blows since his last strike
+     he strikes back at once and a blow does not stop that strike, only down or out does; 0: never). An easier level: a longer windup and rest.
+     in update, with s.foes the array of the opponents still in the fight (one in a duel, several in a street fight), each an actor with tall: s.gang.step(dt, s.foes, s.p); then for each foe f: ev = f.update(dt); if (ev.contact) { hit = f.hits(s.p); ... as for the player }.
+     They come near, wait out of reach, strike one after the other and step back. For a game seen from the side. The player cannot walk through an opponent who stands, only jump over him; opponents pass through one another.
   A character the game moves by itself (a body of Studio.platformer): set s.p.x and s.p.y before s.p.update(dt) and s.p.air = !body.onGround, and do not call go or jump; he walks and runs by the ground he covered.
 THE CUSTOMER'S OWN PICTURES: g.photo(i) is an Image of a picture the customer gave (a child, a pet, a logo), or null while it loads or when there is none. When the request came with pictures, they are the point of the game:
   put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.
@@ -145,5 +155,46 @@ SYSTEM = (
     '{"title": "the game\'s title (1-60 characters)", "lang": "he" | "ar" | "en", "design_notes": "3-5 sentences: the idea, the verb, what is special, how it gets harder", "code": "the whole JavaScript file as one string"}. '
     'No markdown, no text outside the JSON. The code string holds the whole game and calls Studio.game once.' + API + BAR)
 
+# ---- a game whose pictures Google draws (the owner: nothing the player sees is drawn by code). SYSTEM is for a game without them and stays as it is; this is SYSTEM with the parts that teach
+# drawing in code replaced. How the pictures are drawn is said once, in the input (builder._sprite_note, `world_rule`; a change: edit._existing_art). A part that is not found exactly once raises at
+# import, so a later edit of SYSTEM cannot quietly bring the old words back (tests/test_game_free_prompt_art.py).
+def _part(first: str, last: str) -> str:
+    """The part of SYSTEM from `first` up to, and without, `last`."""
+    for mark in (first, last):
+        if SYSTEM.count(mark) != 1:
+            raise ValueError(f'the prompt of a game with pictures: {mark!r} is in SYSTEM {SYSTEM.count(mark)} times, need 1')
+    if SYSTEM.index(last) <= SYSTEM.index(first):
+        raise ValueError(f'the prompt of a game with pictures: {last!r} comes before {first!r}')
+    return SYSTEM[SYSTEM.index(first):SYSTEM.index(last)]
+
+
+def _with_pictures() -> str:
+    text = SYSTEM
+    for old, new in (
+            (_part('Use c (the 2D context) directly for everything else:', 'PHYSICS THAT FEELS RIGHT'),
+             'Use c (the 2D context) for save/restore, transforms and globalAlpha around the pictures.\n\n\n'
+             'THE PICTURES. Every person, animal, object, background and piece of ground the player sees in this game is a picture made for it, never a drawing of yours. The input says which pictures there '
+             'are and the call that draws each. What has no picture is left out of the game.\n'
+             'The health, energy or rounds of each player are words in the HUD: g.hud.line(\'p1\', \'Dan 80\'), one line for each player with all of it, written again when it changes. An aim line and a mark around what is chosen may be lines of yours.\n'),
+            (_part(', {}, function (c) { A.character(c, s.p.x', '  read: s.p.x, y, face, state'), ').'),          # an actor is his pictures
+            ("put the child's face on the hero (A.character head), the pet as a sprite (c.drawImage), and never leave one unused.",
+             'draw each with c.drawImage where the request asks for it, and never leave one unused.'),
+            (_part('Pictures are drawn with code: paths', 'Then a browser plays your game'),
+             'The pictures are already drawn: your code places and moves them.\n'),
+            ('A game that uses the art library and the physics is judged', 'The game is judged'),
+            (_part(' - LOOK: a designed world', ' - SOUND: a g.sound.play'),
+             ' - LOOK: the pictures are the look. Fill the screen with the background of the stage, stand the characters on its floor at a size that reads on a phone, keep everything alive in motion, and put\n'
+             '   no ground, sky, building, plant or character painted by code in it. Text and effects (g.burst, g.floatText, g.flash) use a few chosen colours that suit them.\n')):
+        if text.count(old) != 1:
+            raise ValueError(f'the prompt of a game with pictures: a part of SYSTEM to replace is there {text.count(old)} times, need 1: {old[:60]!r}')
+        text = text.replace(old, new)
+    return text
+
+
+SYSTEM_PICTURES = _with_pictures()
+
 FIX = ('The game below was played by a checker and refused or failed as listed. Return the whole corrected game in the same JSON shape. Keep what works and the idea; fix every finding; '
        'do not simplify the game to pass, and do not remove features to make a finding disappear.')
+
+# a game that was written before this round (a change of it, a build that continues) may draw some of its world or its people in code
+KEEP = (' What current_code already draws with code stays exactly as it is, unless the change or a finding is about it: do not take it out. Only what you add follows THE PICTURES.')
