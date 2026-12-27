@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/acceptance_w_parts.json",
+ "deleted_sha256": "f808db3a82e9b8ba906726c75261778b0139c2be0e499b69b6d04e0e97a433f9",
+ "reason": "Combined branch of 2026-12-27, measured on the combined tree. WP5 also reddens the test of the even halves now, on the combined branch's test files: one name added to its expected failures",
+ "pr": "bundle-2026-12-27",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and his 'כן' the same evening to merging the combined branch"
+}
