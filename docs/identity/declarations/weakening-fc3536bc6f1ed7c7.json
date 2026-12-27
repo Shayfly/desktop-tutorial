@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/conftest.py",
+ "line_sha256": "4bae2f04a219f304623c57e6b3230e181f329945a25e2cfe0de6f2024c4a64dd",
+ "count": 1,
+ "reason": "The 'yield' of a fixture that gives every test run its own directory for the video cutting lock, so parallel runs on one machine do not hold each other up. It skips, loosens and hides no test.",
+ "pr": "e14-cut-lock",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner decides (CLAUDE.md section 8)"
+}
