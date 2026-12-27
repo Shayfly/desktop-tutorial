@@ -36,7 +36,8 @@ SITE_MOTION_MODES = ('off', 'owner')
 
 # the repeated items of a section, by the library's own markup (section_library: services cards and rows, process steps, price groups)
 ITEM_SELECTOR = '.cards>.card,.svc-list>li,.steps>li,.price-group'
-STAGGER_MARKERS = ('class="cards"', 'class="svc-list"', 'class="steps', 'class="price-group"')
+# the owner's folded menu (2026-12-25, section_library.pricelist with menu_accordion) has groups of its own class: they stagger too
+STAGGER_MARKERS = ('class="cards"', 'class="svc-list"', 'class="steps', 'class="price-group"', 'class="price-group price-group--cards"', 'class="price-group price-group--fold"')
 
 COUNT_MAX = 9_999_999
 _COUNTABLE = re.compile(r'^([1-9]\d{0,2}(?:,\d{3})+|[1-9]\d*)([%+]?)$')
