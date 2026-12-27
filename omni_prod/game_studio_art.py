@@ -1119,9 +1119,11 @@ def reread_characters(art: ArtResult, characters) -> None:
     rest of the build and its continuations. Nothing kept: the new drawing is kept. The same picture, or another one that IS kept: the kept one is the
     character (nothing was bought for the new drawing, its motions were held)."""
     from .game_motion_library import Untrusted
+    if characters is None:          # no library for this build: nothing was read, so there is nothing to ask again
+        return
     for e in (art.report.get('character_library') or {}).get('errors', []):
         role, path = e['role'], art.sprites.get(e['role'])
-        if characters is None or not e.get('unread') or path is None or art.motions.get(role):
+        if not e.get('unread') or path is None or art.motions.get(role):
             continue
         hit, exc = _read_saved(characters, e['key'])
         if exc is not None and not isinstance(exc, Untrusted):
