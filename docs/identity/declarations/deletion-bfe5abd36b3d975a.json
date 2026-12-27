@@ -5,7 +5,7 @@
  "reason": "claude/e09-game-frames: One line written again: the frames of the score and of the health bars are checked by their own rule, like Google's videos. Without frames the page is checked as before. || landscape-only: Landscape only (owner 2026-12-24). The fit-to-screen button CSS goes with the button; the turned button-row rule is rewritten so a small screen stacks buttons only beside a d-pad.",
  "pr": "claude/e09-game-frames + landscape-only",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }

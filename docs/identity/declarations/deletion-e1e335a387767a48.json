@@ -5,7 +5,7 @@
  "reason": "claude/e09-prompt-art-on: Two findings written again: a game with Google's pictures is not sent to a person drawn in code. || landscape-only: Landscape only (owner 2026-12-24). Touches and boxes are read in page coordinates on a turned page; the pass no longer looks for and taps the removed fit-to-screen button.",
  "pr": "claude/e09-prompt-art-on + landscape-only",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }

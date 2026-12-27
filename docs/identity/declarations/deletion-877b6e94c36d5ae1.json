@@ -5,7 +5,7 @@
  "reason": "bundle-2026-12-26-next: Two changes in one bundle, each reviewed on its own pull request. claude/e09-prompt-art-on: The calls of the writer take the prompt of the build (with pictures: no drawing in code), and three notes of the input lose the words that taught drawing in code. Without pictures every prompt is byte for byte as it was. || claude/e09-game-frames: Lines written again with the files of the drawn frames added: what a continued build reads back and what the check of the build is given. Without frames both lists are what they were. || claude/verify-replay (#1013): The probe step's two hand-edit checks become elif branches after the replay-only branch (recorded kit); a build runs them unchanged. || landscape-only: One clause of the ground rule replaced: the buttons no longer cover feet on a stage drawn with backdrop.",
  "pr": "bundle-2026-12-26-next + landscape-only",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }

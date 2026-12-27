@@ -164,10 +164,10 @@ bdi, .hours-seg { white-space: nowrap; }
 .price-group--fold { border-block-end: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent); }
 .price-group--fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-16); min-height: 3rem; padding-block: var(--space-8); }
 .price-group--fold > summary::-webkit-details-marker { display: none; }
-.price-group--fold > summary h3 { margin: 0; }
-/* physical borders: a chevron that points down when closed and up when open, in either direction of the page */
-.price-group--fold > summary::after { content: ""; margin-inline-start: auto; flex: none; width: .65rem; height: .65rem; border-right: 2px solid currentColor;
-  border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--motion-fast) var(--motion-ease); }
+.price-group--fold > summary h3 { margin: 0; margin-inline-end: auto; }
+/* a chevron that points down when closed and up when open. It is its own small left-to-right box, so its inline-end is the same side in either direction of the page; the title's auto margin pushes it to the end of the row */
+.price-group--fold > summary::after { content: ""; direction: ltr; flex: none; width: .65rem; height: .65rem; border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--motion-fast) var(--motion-ease); }
 .price-group--fold[open] > summary::after { transform: rotate(-135deg); }
 .price-group--fold > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .price-group--fold > .items { padding-block-end: var(--space-16); }

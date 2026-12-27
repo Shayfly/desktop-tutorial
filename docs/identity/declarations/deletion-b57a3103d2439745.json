@@ -5,7 +5,7 @@
  "reason": "The one joined results notice, cut at 3800 characters, is replaced by one whole notice per result row; nothing is checked differently.",
  "pr": "verify-replay-one-row-per-notice",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "not signed: awaiting the owner"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }
