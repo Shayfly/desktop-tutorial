@@ -1534,11 +1534,11 @@
     "omni_prod/business_kit/business_kit.py": "8b60e30670d2c0cde5379af8ca39c86185f17f21bcb866e99140593a1e1c306f",
     "omni_prod/codegen_tools.py": "9cd6463db927931ee9187717d3c71a1232656b7d27c12cdaf9eb2cd35a7d4b18",
     "omni_prod/gate_words.py": "b98041c0416a9b18ea53930a03dc69a84a138ab7f8a059f33627e8a2ba8e073d",
-    "omni_prod/investor_app.py": "aef7007c172ea84f6141282c71438877ef7b69dbf54bc19bd6074ef4eec9f301",
+    "omni_prod/investor_app.py": "8b47d5686d5db42af8f2a6680f221ebc864347ac2add13f1b56130c5099b51da",
     "omni_prod/product_architect.py": "8040bb00cdf8880646a42975349ffbd35305cf2de6381047786e7e9343ee48f7",
     "omni_prod/site_content/owners.py": "05b7439a1b6fd7c84da3ef74e80a93969a8c7704417deafb27167f3b4a87725b",
     "omni_prod/web_saas_tenant_isolation.py": "4a8d03b321f1b80a5763b85fb672e3331645bccd47422d9d654641d16462930b",
-    "omni_prod/worker_tasks.py": "316f76cb002bbfcbb505bcab7402f62ed51fd7fc0c79e9539dcc73f6af988a75"
+    "omni_prod/worker_tasks.py": "9ec15b3bf5225200d193af031ea799fa704b3b5ca2f02966c426af4805572335"
    },
    "reason": "OMNI_BUSINESS_KIT and OMNI_TENANT_ISOLATION_CHECK (off by default): a tested kit of users, roles, activity log and files for business products, and its check in the acceptance. With both off the pipeline digest is equal to main.",
    "author": "claude",
