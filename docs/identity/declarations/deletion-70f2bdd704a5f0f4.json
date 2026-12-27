@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "b7d4ffe9f75ba753eeb418e70695fef14e3a1ba5f802da39fb74e17aa303360f",
+ "reason": "the recorded hash of behavior_acceptance.py follows the privacy report added to it; the probe was run again, its output is byte-identical (sha256 07a67642...)",
+ "pr": "not opened yet",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "prepared by Claude Code; not signed: waits for the owner"
+}
