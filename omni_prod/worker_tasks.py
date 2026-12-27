@@ -2425,8 +2425,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
             wins = game_look_choice.last_line_of_request(request.get('prompt') or '')          # words of another look that stayed in the request do not decide
             art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins), max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS, policy_goes_up=True), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
-                                  video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
-                                  characters=Characters(store) if with_video and store is not None else None,          # the gate of the motion library
+                                  video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store, account_id=request.get('user_id')) if with_video else None,
+                                  characters=Characters(store, account_id=request['user_id']) if with_video and store is not None and request.get('user_id') else None,          # the gate of the motion library
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
         return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,

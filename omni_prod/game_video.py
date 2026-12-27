@@ -117,13 +117,13 @@ def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_befo
                               pictures_before=pictures_before, music_prefix=music_prefix(build_id))
 
 
-def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sleep=time.sleep) -> Studio:
+def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sleep=time.sleep, account_id: str | None = None) -> Studio:
     """The provider the deployment chose for video (OMNI_MEDIA_PROVIDER_VIDEO, intelligence/media_providers.resolve), or a loud error."""
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_video import GoogleVideoProvider
     from .providers.venice_video import NAME as VENICE, RESOLUTION as venice_resolution, VeniceVideoProvider
     from .game_motion_library import Library, match_mode
-    library = None if artifact_store is None else Library(artifact_store, match=match_mode(env))
+    library = None if artifact_store is None or not account_id else Library(artifact_store, account_id=account_id, match=match_mode(env))          # a studio of no account keeps no library
     if str(env.get('OMNI_MEDIA_PROVIDER_VIDEO', '')).strip() == VENICE:          # the trial (providers/venice_video.py); any other name: below, as ever
         asked = str(env.get('OMNI_GAME_VIDEO_RESOLUTION') or '').strip().lower()
         if asked and asked not in PRICES and asked != venice_resolution:          # the trial asks its own size; a value nothing knows still raises

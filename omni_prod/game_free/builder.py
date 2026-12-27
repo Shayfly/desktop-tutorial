@@ -505,6 +505,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'moves': [], **((getattr(state, 'characters', None) or {}).get('hero') or {}), 'human': True}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
+    GA.reread_characters(state.art, getattr(plan, 'characters', None))
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), motion_set=CAT.set_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,

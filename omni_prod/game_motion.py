@@ -27,6 +27,7 @@ from . import game_motion_catalog as CAT
 from . import game_moves as MV
 from . import game_roster as R
 from .game_video import Clip, VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
+from .storage import ArtifactIntegrityError
 
 
 class VideoError(RuntimeError):
@@ -903,6 +904,12 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['character_unread'] = {'roles': sorted(unread), 'reason': 'the character library could not be read: no motion is bought again for a character that may be kept'}
     library = getattr(studio, 'library', None)          # clips paid for by any earlier build (game_motion_library)
     found: dict = {}
+    drawn_rows = {r['role']: r for r in rep.get('roles', [])}
+
+    def from_photo(role) -> bool:
+        """The photo's cartoon, or a picture drawn around it: nothing of it is kept or looked up. In a game with a photo a picture that is not marked
+        as drawn without it (a version made before the mark) counts as drawn from it."""
+        return bool(art.hero) and (art.sprites.get(role) in (None, art.hero) or drawn_rows.get(role, {}).get('from_photo') is not False)
 
     def look_of(role) -> str:
         return str(looks.get(role) or '')
@@ -934,7 +941,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
     def in_library(j):
         """The library's clip for a motion job, or None; read once. A clip this build's own journal holds is received the usual way."""
-        if library is None or j[0] != 'motion' or (R.is_paid(studio, _role_name(j[1], j[3])) and not elsewhere(_role_name(j[1], j[3]))):
+        if library is None or j[0] != 'motion' or from_photo(j[1]) or (R.is_paid(studio, _role_name(j[1], j[3])) and not elsewhere(_role_name(j[1], j[3]))):
             return None
         if (j[1], j[3]) not in found:
             asked = (sources[j[1]], j[1], look_of(j[1]), j[3])
@@ -1096,7 +1103,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         try:
             held = in_library(job)
         except Exception as exc:        # noqa: BLE001 -- what may already be paid for is never bought again
-            return job, 'skipped', f'the motion library could not be read ({type(exc).__name__}: {str(exc)[:200]}): nothing was bought', None
+            from .game_motion_library import Untrusted
+            logging.getLogger('omni.game_motion').error('game video: the motion library could not be read: %s', exc)
+            return job, 'skipped', f'the motion library could not be read ({str(exc) if isinstance(exc, Untrusted) else type(exc).__name__}): nothing was bought', None
         if held is not None:
             entry, data = held
             held = Clip(role=_role_name(key, extra), data=data, seconds=entry['seconds'], width=entry['width'], height=entry['height'], audio=entry['audio'], quoted_usd=Decimal('0'),
@@ -1140,7 +1149,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
-                if library is not None and held is None:          # kept once it passed the cut: a refused clip would be refused again for ever
+                if library is not None and held is None and not from_photo(role):          # kept once it passed the cut: a refused clip would be refused again for ever
                     try:
                         library.keep(sources[role], role, look_of(role), motion, studio.resolution, words_of(role, kind, motion), clip.data,
                                      {'provider': getattr(studio.provider, 'name', 'unknown'), 'paid_usd': str(clip.quoted_usd), 'request_id': clip.request_id,
@@ -1148,7 +1157,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     except Exception as exc:        # noqa: BLE001 -- the paid clip is in the game whatever happens here; the loss is on the report
                         logging.getLogger('omni.game_motion').error('game video: %s %s was not kept in the motion library: %s', role, motion, exc)
                         with lock:
-                            rep['video'].setdefault('library_errors', []).append({'role': role, 'motion': motion, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
+                            rep['video'].setdefault('library_errors', []).append({'role': role, 'motion': motion, 'reason': type(exc).__name__})          # never a storage's message: the report is served with the game
                 return job, 'ok', made, clip
             n = key
             still = _as_png(art.files[art.stages[n]][0])          # the art step keeps a stage as WebP; its real type must be named, and Google's video is only known to take PNG and JPEG
@@ -1164,6 +1173,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     capped[what] = f'{exc.code}: {exc.reason}'
             return job, {'cap': 'cap', 'held': 'skipped', 'rate_limited': 'skipped', 'spend_disabled': 'skipped', 'no_price': 'skipped', 'unknown_outcome': 'timeout', 'timeout': 'timeout', 'stopped': 'timeout', 'unusable': 'timeout'}.get(exc.code, 'failed'), f'{exc.code}: {exc.reason}'[:300], clip
         except Exception as exc:                    # noqa: BLE001 -- recorded with its reason: nothing is drawn in its place
+            if isinstance(exc, ArtifactIntegrityError) or type(exc).__module__.startswith(('botocore', 'boto3')):          # a storage's message names the bucket and the account
+                logging.getLogger('omni.game_motion').error('game video: %s', exc)
+                return job, 'failed', type(exc).__name__, clip
             return job, 'failed', f'{type(exc).__name__}: {str(exc)[:300]}', clip      # a clip that was paid for and refused still counts its price
 
     again = set()                            # (role, motion) of the refused strikes asked a second time (AFTER_REFUSAL = 'again')

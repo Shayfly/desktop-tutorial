@@ -35,7 +35,7 @@ def build(store, build_id, *, env=ENV, picture=None, look='a fighter'):
     if picture is not None:
         art.files['h.png'] = (picture, 'image/png')
     journal = GV.budget_journal(Durable(), build_id=build_id, env=env, picture_cap=40)
-    studio = GV.open_studio(build_id, env=env, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None)
+    studio = GV.open_studio(build_id, env=env, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID)
     GM.draw_videos(studio, art, looks={'hero': look}, shows_person=False, chars_limit=50_000_000)
     return v, art
 
@@ -94,7 +94,7 @@ def test_a_library_that_cannot_be_read_buys_nothing():
 
 
 def test_the_size_is_part_of_the_match_and_the_provider_is_not():
-    library = Library(MemoryArtifactStore())
+    library = Library(MemoryArtifactStore(), account_id=OWNER_ACCOUNT_ID)
     library.keep(b'pic', 'hero', 'x', 'walk', '360p', 'walks', OK, {'provider': 'google_video', 'paid_usd': str(Decimal('0.12'))})
     assert library.find(b'pic', 'hero', 'x', 'walk', '360p', 'walks')[1] == OK
     assert library.find(b'pic', 'hero', 'x', 'walk', '480p', 'walks') is None and library.find(b'pic', 'hero', 'x', 'run', '360p', 'walks') is None
@@ -109,7 +109,7 @@ def test_a_move_asked_with_other_words_is_bought_not_taken():
         art.sprites, art.report['characters'] = {'hero': 'h.png'}, {'hero': {'human': True, 'moves': [{'name': 'move-x', 'what': what}]}}
         art.report['characters']['hero']['moves'][0]['name'] = 'x'
         studio = GV.open_studio(build_id, env=google, journal=GV.budget_journal(Durable(), build_id=build_id, env=google, picture_cap=40), artifact_store=store,
-                                urlopen=v.urlopen, sleep=lambda s: None)
+                                urlopen=v.urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID)
         monkey_asked.clear()
         GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000)
         return set(monkey_asked)
@@ -144,7 +144,7 @@ def test_a_clip_paid_at_another_provider_is_not_polled_here():
         v, art = Venice(), Art()
         art.sprites = {'hero': 'h.png'}
         journal = GV.budget_journal(inner, build_id='b1', env=google, picture_cap=40)
-        studio = GV.open_studio('b1', env={**google, 'OMNI_ZERO_COST_MODE': '1'}, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None)
+        studio = GV.open_studio('b1', env={**google, 'OMNI_ZERO_COST_MODE': '1'}, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID)
         GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000)
         assert not [s for s in v.seen if 'interactions' in s[1]]
         failed = {x['motion']: x['reason'] for x in art.report['motions_failed']}
@@ -162,7 +162,7 @@ def test_each_build_adds_the_motions_that_are_still_missing():
     for build_id in ('b1', 'b2'):
         v, art = Venice(), crowd()
         journal = GV.budget_journal(Durable(), build_id=build_id, env=ENV, picture_cap=40)
-        studio = GV.open_studio(build_id, env=ENV, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None)
+        studio = GV.open_studio(build_id, env=ENV, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID)
         GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000, parallel=1)
         bought.append(len(v.queued()))
     assert bought == [20, 8] and len(art.report['video']['library_hits']) == 20 and 'not_asked' not in art.report['video']

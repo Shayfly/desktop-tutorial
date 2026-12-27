@@ -1,8 +1,10 @@
 """The motion clips that were paid for, kept so nothing is bought twice (the owner 2026-12-27: "תבנה ספריית תנועות שנשמרות, שלא נשלם פעמיים").
 
-It lives in the object store the build already uses (R2 in production), under the OWNER's own account prefix: it is his alone,
-and only a build with video on (game_video.video_enabled: the owner's account) opens it. A clip is kept, with the character picture
-it was made from, once it was cut into a motion that passed the checks; a refused clip is not kept. A clip of either provider counts.
+It lives in the object store the build already uses (R2 in production), under the prefix of the BUILD's own account, and only a build with
+video on (game_video.video_enabled: today the owner's account) opens it. A clip is kept, with the character picture it was made from, once
+it was cut into a motion that passed the checks; a refused clip is not kept. Nothing made from a photo is kept or looked up
+(game_motion.draw_videos). There is no public library of platform characters: that is not built.
+A clip is reused only at the same size, and the two providers ask different sizes, so a change of video provider buys again.
 
 A clip is found by the EXACT bytes of the character picture, the motion, the words that motion was asked with and the size (the resolution asked). OMNI_GAME_MOTION_LIBRARY_MATCH=name
 also takes a clip of a character of the same role and the same description when the picture differs: the owner has not confirmed that
@@ -16,6 +18,7 @@ import os
 import unicodedata
 
 from .media_store import _absent
+from .storage import ArtifactIntegrityError
 from .artifact_keys import media_key_prefix
 
 MATCH_ENV = 'OMNI_GAME_MOTION_LIBRARY_MATCH'
@@ -30,10 +33,9 @@ def match_mode(env=None) -> str:
 
 
 class Library:
-    def __init__(self, store, *, match: str = 'picture') -> None:
-        from .pricing import OWNER_ACCOUNT_ID
+    def __init__(self, store, *, account_id: str, match: str = 'picture') -> None:
         self.store, self.match = store, match
-        self.root = media_key_prefix(OWNER_ACCOUNT_ID) + 'motion-library/v1/'
+        self.root = media_key_prefix(account_id) + 'motion-library/v1/'          # raises on an unsafe account id
 
     def _get(self, name):
         try:
@@ -65,7 +67,7 @@ class Library:
             entry = json.loads(raw)
             data = self._get(f'clips/{entry["sha256"]}.mp4')
             if data is None or hashlib.sha256(data).hexdigest() != entry['sha256']:
-                raise RuntimeError(f'the motion library names a clip that is missing or damaged ({entry["sha256"][:12]})')
+                raise Untrusted(f'the motion library names a clip that is missing or damaged ({entry["sha256"][:12]})')
             return {**entry, 'matched_by': how}, data
         return None
 
@@ -84,13 +86,13 @@ class Untrusted(RuntimeError):
 
 class Characters(Library):
     """The drawn characters, kept so a later build of the same character is not drawn and paid again, and so the clips bought for it still match (the
-    picture bytes are the same). The owner 2026-12-27: "שמירת ציור הדמות, תעשה". Same store, same owner-only prefix and gate as the motion library.
+    picture bytes are the same). The owner 2026-12-27: "שמירת ציור הדמות, תעשה". Same store, same account prefix and gate as the motion library.
 
     The SAME character: the same kind, the same name and description (case and spacing aside), the same art style, and, when a picture was sent with
     the request (the hero's drawing as a reference), the same bytes of it. Anything else differs and is drawn anew. A picture that is missing or damaged is not taken: it is drawn again and said. A drawing made from a photo is never kept (the consent does not cover it)."""
 
-    def __init__(self, store) -> None:
-        super().__init__(store)
+    def __init__(self, store, *, account_id: str) -> None:
+        super().__init__(store, account_id=account_id)
         self.root = self.root.replace('motion-library/', 'character-library/')
 
     @staticmethod
@@ -105,7 +107,10 @@ class Characters(Library):
         """(the number of entries kept under `key`, the newest one's bytes or None)."""
         newest = None
         for n in range(self.GENERATIONS):
-            raw = self._get(f'entries/{key}-{n}.json')
+            try:
+                raw = self._get(f'entries/{key}-{n}.json')
+            except ArtifactIntegrityError:
+                raw = b''          # it is there and damaged (the real store checks its sha256): saved() says Untrusted, and a new one follows it
             if raw is None:
                 return n, newest
             newest = raw
@@ -121,7 +126,10 @@ class Characters(Library):
             sha, mime, name = entry['sha256'], entry['mime'], entry['picture']
         except (ValueError, KeyError, TypeError) as exc:
             raise Untrusted(f'the saved character entry is damaged ({type(exc).__name__})') from None
-        data = self._get(name)
+        try:
+            data = self._get(name)
+        except ArtifactIntegrityError:
+            raise Untrusted(f'the saved character picture is damaged ({str(sha)[:12]})') from None
         if data is None or hashlib.sha256(data).hexdigest() != sha:
             raise Untrusted(f'the saved character picture is {"missing" if data is None else "damaged"} ({str(sha)[:12]})')
         return {**entry, 'mime': mime}, data

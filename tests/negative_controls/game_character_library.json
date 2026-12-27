@@ -5,7 +5,8 @@
   "omni_prod/game_motion_library.py",
   "omni_prod/game_studio_art.py",
   "omni_prod/worker_tasks.py",
-  "omni_prod/game_free/builder.py"
+  "omni_prod/game_free/builder.py",
+  "omni_prod/game_motion.py"
  ],
  "controls": [
   {
@@ -22,14 +23,19 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
+    "test_a_cast_drawn_around_another_hero_drawing_is_drawn_anew",
+    "test_a_library_that_answers_later_gives_the_character_its_motions[False]",
+    "test_a_library_that_answers_later_gives_the_character_its_motions[True]",
     "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[damaged]",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[entry]",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[missing]",
+    "test_an_object_the_real_store_finds_damaged_is_drawn_again_once_and_replaced[/entries/]",
+    "test_an_object_the_real_store_finds_damaged_is_drawn_again_once_and_replaced[/pictures/]",
+    "test_one_failed_read_is_asked_again",
     "test_the_art_file_of_the_game_says_which_were_reused_and_which_drawn",
     "test_the_next_build_of_the_same_character_is_not_drawn_and_carries_the_same_bytes",
-    "test_the_saved_motions_match_the_saved_character_so_the_next_build_pays_for_neither",
-    "test_a_cast_drawn_around_another_hero_drawing_is_drawn_anew"
+    "test_the_saved_motions_match_the_saved_character_so_the_next_build_pays_for_neither"
    ]
   },
   {
@@ -131,9 +137,11 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
-    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[missing]",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[damaged]",
-    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[entry]"
+    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[entry]",
+    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[missing]",
+    "test_an_object_the_real_store_finds_damaged_is_drawn_again_once_and_replaced[/entries/]",
+    "test_an_object_the_real_store_finds_damaged_is_drawn_again_once_and_replaced[/pictures/]"
    ]
   },
   {
@@ -142,8 +150,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "characters=Characters(store) if with_video and store is not None else None",
-     "new": "characters=Characters(store) if store is not None else None"
+     "old": "characters=Characters(store, account_id=request['user_id']) if with_video and store is not None and request.get('user_id') else None",
+     "new": "characters=Characters(store, account_id=request['user_id']) if store is not None and request.get('user_id') else None"
     }
    ],
    "targets": [
@@ -184,6 +192,8 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
+    "test_a_library_that_answers_later_gives_the_character_its_motions[False]",
+    "test_a_library_that_answers_later_gives_the_character_its_motions[True]",
     "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again"
    ]
   },
@@ -201,7 +211,261 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
+    "test_a_library_that_answers_later_gives_the_character_its_motions[False]",
+    "test_a_library_that_answers_later_gives_the_character_its_motions[True]",
     "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again"
+   ]
+  },
+  {
+   "id": "CH12",
+   "what": "a clip made from a photo is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "if library is not None and held is None and not from_photo(role):",
+     "new": "if library is not None and held is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-venice_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-venice_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[without it-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[without it-venice_video]"
+   ]
+  },
+  {
+   "id": "CH13",
+   "what": "the library is looked up for a picture made from a photo",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "j[0] != 'motion' or from_photo(j[1]) or (",
+     "new": "j[0] != 'motion' or ("
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-venice_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-venice_video]"
+   ]
+  },
+  {
+   "id": "CH14",
+   "what": "a picture of a photo game with no mark is taken as drawn without it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "get('from_photo') is not False)",
+     "new": "get('from_photo') is True)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-venice_video]"
+   ]
+  },
+  {
+   "id": "CH15",
+   "what": "a sprite drawn around the photo is not marked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "rep['roles'][-1]['from_photo'] = ref is not None and ref[0] == art.files[art.hero][0]",
+     "new": "rep['roles'][-1]['from_photo'] = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-venice_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-google_video]",
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-venice_video]"
+   ]
+  },
+  {
+   "id": "CH16",
+   "what": "an object the real store finds damaged stops the reading",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "        try:\n            data = self._get(name)\n        except ArtifactIntegrityError:",
+     "new": "        try:\n            data = self._get(name)\n        except KeyError:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_an_object_the_real_store_finds_damaged_is_drawn_again_once_and_replaced[/pictures/]"
+   ]
+  },
+  {
+   "id": "CH17",
+   "what": "a damaged entry of the real store stops the reading",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "            except ArtifactIntegrityError:\n                raw = b''",
+     "new": "            except KeyError:\n                raw = b''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_an_object_the_real_store_finds_damaged_is_drawn_again_once_and_replaced[/entries/]"
+   ]
+  },
+  {
+   "id": "CH18",
+   "what": "one failed read is not asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "for wait_s in (*LIBRARY_RETRY_S, None):",
+     "new": "for wait_s in (None,):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_library_that_answers_later_gives_the_character_its_motions[False]",
+    "test_a_library_that_answers_later_gives_the_character_its_motions[True]",
+    "test_one_failed_read_is_asked_again"
+   ]
+  },
+  {
+   "id": "CH19",
+   "what": "a library that answers later does not give the character back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "elif hit[0]['sha256'] != hashlib.sha256(data).hexdigest():",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_library_that_answers_later_gives_the_character_its_motions[True]"
+   ]
+  },
+  {
+   "id": "CH20",
+   "what": "the video step does not read the library again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "GA.reread_characters(state.art, getattr(plan, 'characters', None))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_video_step_reads_the_library_again_before_it_asks"
+   ]
+  },
+  {
+   "id": "CH21",
+   "what": "the library of another account is the constant owner one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "self.root = media_key_prefix(account_id) + 'motion-library/v1/'",
+     "new": "self.root = media_key_prefix('usr_GCWlMxENgr9vpwph') + 'motion-library/v1/'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_each_account_has_its_own_library"
+   ]
+  },
+  {
+   "id": "CH22",
+   "what": "the consent does not name the video provider",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "external video generation provider",
+     "new": "provider"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_consent_names_video_generation_by_an_external_provider"
+   ]
+  },
+  {
+   "id": "CH23",
+   "what": "the message of a failed keep reaches the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "'reason': type(exc).__name__})          # never",
+     "new": "'reason': str(exc)})          # never"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_no_storage_message_reaches_the_files_of_the_game[library keep]"
+   ]
+  },
+  {
+   "id": "CH24",
+   "what": "the message of a failed library read reaches the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "({str(exc) if isinstance(exc, Untrusted) else type(exc).__name__}): nothing",
+     "new": "({exc}): nothing"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_no_storage_message_reaches_the_files_of_the_game[library read]"
+   ]
+  },
+  {
+   "id": "CH25",
+   "what": "the message of a storage error of the video step reaches the report",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "return job, 'failed', type(exc).__name__, clip",
+     "new": "return job, 'failed', str(exc), clip"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_no_storage_message_reaches_the_files_of_the_game[provider]"
    ]
   }
  ]

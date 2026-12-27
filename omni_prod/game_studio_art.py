@@ -144,7 +144,8 @@ def consent_text(account_id) -> str:
     return (f'the owner (account {account_id}) asked for this game and its own photo to be made into the hero. The cartoon (not the photo) may be sent to the image provider as the reference '
             f'of the game\'s other pictures, including the pose series, up to {MAX_IMAGES} pictures per game. The photo itself is sent to make the cartoon hero: once in the preview (whether or not '
             f'you approve the cartoon afterwards; retrying the same preview does not send it again unless the provider refused or rate-limited that attempt), and once more in every build that '
-            f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects')
+            f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects. When video is on, the cartoon and pictures '
+            f'drawn from it may also be sent to an external video generation provider, which makes video clips that animate the game\'s characters')
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
@@ -1073,18 +1074,69 @@ def fallbacks(report: dict) -> list[dict]:
     return [{'role': r['role'], 'kind': r.get('kind'), 'reason': r.get('reason')} for r in (report or {}).get('roles', []) if r.get('source') == 'fallback']
 
 
+LIBRARY_RETRY_S = (0.2, 1.0)          # a storage that did not answer is asked again this often before the character is called unread
+
+
+def _read_saved(characters, key: str):
+    """(the kept entry and bytes or None, the error or None). An entry that cannot be trusted is not asked again."""
+    from .game_motion_library import Untrusted
+    for wait_s in (*LIBRARY_RETRY_S, None):
+        try:
+            return characters.saved(key), None
+        except Untrusted as exc:
+            return None, exc
+        except Exception as exc:        # noqa: BLE001 -- returned to the caller, which says it
+            if wait_s is None:
+                return None, exc
+            time.sleep(wait_s)
+
+
+def _said(exc) -> str:
+    """What the report (and so .omni/*.json, served with the game) says of a library error: our own words or the error's type, never a storage's message."""
+    from .game_motion_library import Untrusted
+    return str(exc) if isinstance(exc, Untrusted) else type(exc).__name__
+
+
 def _saved_character(characters, art: ArtResult, role: str, key: str):
     """(entry, bytes) of the kept picture of this character, else None. One that is missing or damaged, or a library that cannot be read, is said on
     the report and the character is drawn."""
     from .game_motion_library import Untrusted
-    try:
-        return characters.saved(key)
-    except Exception as exc:        # noqa: BLE001 -- said, and the character is drawn: a picture is never taken on trust
+    hit, exc = _read_saved(characters, key)
+    if exc is not None:
         unread = not isinstance(exc, Untrusted)          # the storage did not answer: what is kept may be good, so it is not replaced and no clip is bought again
-        _library_note(art, 'errors', {'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}: the character is drawn again' + (', not kept, and its motions are not bought' if unread else ''),
-                                      **({'unread': True} if unread else {})})
+        _library_note(art, 'errors', {'role': role, 'reason': f'{_said(exc)}: the character is drawn again' + (', not kept, and its motions are not bought until the library is read' if unread else ''),
+                                      **({'unread': True, 'key': key} if unread else {})})
         logging.getLogger(__name__).warning('GAME_CHARACTER_LIBRARY %s: %s', role, exc)
-        return None
+    return hit
+
+
+def reread_characters(art: ArtResult, characters) -> None:
+    """Before the videos of every round: a character whose kept picture could not be read is asked again, so one failed read does not hold its motions for the
+    rest of the build and its continuations. Nothing kept: the new drawing is kept. The same picture, or another one that IS kept: the kept one is the
+    character (nothing was bought for the new drawing, its motions were held)."""
+    from .game_motion_library import Untrusted
+    for e in (art.report.get('character_library') or {}).get('errors', []):
+        role, path = e['role'], art.sprites.get(e['role'])
+        if characters is None or not e.get('unread') or path is None or art.motions.get(role):
+            continue
+        hit, exc = _read_saved(characters, e['key'])
+        if exc is not None and not isinstance(exc, Untrusted):
+            continue
+        data, mime = art.files[path]
+        e.pop('unread')
+        e['reason'] = 'the character library was read in a later round'
+        if hit is None:
+            row = next((r for r in art.report.get('roles', []) if r['role'] == role), {})
+            try:
+                characters.save(e['key'], data, {'role': role, 'kind': row.get('kind'), 'mime': mime, 'style': art.look}, again=exc is not None)
+            except Exception as failed:        # noqa: BLE001 -- the picture is in the game whatever happens here
+                _library_note(art, 'errors', {'role': role, 'reason': f'{_said(failed)}: the character was not kept'})
+                logging.getLogger(__name__).error('GAME_CHARACTER_LIBRARY %s was not kept: %s', role, failed)
+        elif hit[0]['sha256'] != hashlib.sha256(data).hexdigest():
+            art.files[path] = (hit[1], hit[0]['mime'])
+            drawn = art.report['character_library']['drawn']
+            drawn[:] = [r for r in drawn if r != role]
+            _library_note(art, 'reused', {'role': role, 'sha256': hit[0]['sha256']})
 
 
 def _keep_character(characters, art: ArtResult, role: str, key: str, data: bytes, facts: dict) -> None:
@@ -1096,7 +1148,7 @@ def _keep_character(characters, art: ArtResult, role: str, key: str, data: bytes
     try:
         characters.save(key, data, facts, again=again)
     except Exception as exc:        # noqa: BLE001 -- the picture is in the game whatever happens here; the loss is on the report
-        _library_note(art, 'errors', {'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}: the character was not kept'})
+        _library_note(art, 'errors', {'role': role, 'reason': f'{_said(exc)}: the character was not kept'})
         logging.getLogger(__name__).error('GAME_CHARACTER_LIBRARY %s was not kept: %s', role, exc)
 
 
@@ -1230,6 +1282,8 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             art.files[path], art.sprites[role] = (data, entry['mime']), path
             rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': entry['sha256'], 'source': 'library'})
             _role(art, role, kind, source=entry.get('provider') or _source(provider), path=path, note=SAVED_NOTE)
+            if art.hero:
+                rep['roles'][-1]['from_photo'] = False          # the library keeps nothing drawn from a photo
             _library_note(art, 'reused', {'role': role, 'kind': kind, 'sha256': entry['sha256']})
             return
         if outcome in ('cap', 'failed'):
@@ -1244,6 +1298,8 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+        if art.hero:          # a game with a photo: was this picture drawn around the cartoon of the person? What was is kept in no library (game_motion.draw_videos)
+            rep['roles'][-1]['from_photo'] = ref is not None and ref[0] == art.files[art.hero][0]
         if role in keys:
             _keep_character(characters, art, role, keys[role], data, {'role': role, 'kind': kind, 'mime': mime, 'description': str(s['look'])[:2000], 'style': art.look, 'provider': _source(provider)})
 

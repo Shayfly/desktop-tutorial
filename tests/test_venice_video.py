@@ -66,7 +66,7 @@ class Venice:
 
 def desk(venice, *, inner=None, store=None, env=ENV):
     journal = GV.budget_journal(inner if inner is not None else Durable(), build_id='b1', env=env, picture_cap=40)
-    return GV.open_studio('b1', env=env, journal=journal, artifact_store=store if store is not None else MemoryArtifactStore(), urlopen=venice.urlopen, sleep=lambda s: None)
+    return GV.open_studio('b1', env=env, journal=journal, artifact_store=store if store is not None else MemoryArtifactStore(), urlopen=venice.urlopen, sleep=lambda s: None, account_id='usr_GCWlMxENgr9vpwph')
 
 
 def clip(studio, role='walk', **kw):
