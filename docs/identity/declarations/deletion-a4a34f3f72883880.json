@@ -5,7 +5,7 @@
  "reason": "the line of 7,000 names becomes 14,000 with the same limit of 3 seconds: the scan without its length bound takes about four times as long, so control NC26 is caught on a faster runner too; no check is dropped",
  "pr": "claude/e05-leak-scan-timing",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waits for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
