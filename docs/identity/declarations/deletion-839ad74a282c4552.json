@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_art.py",
+ "deleted_sha256": "b05ac0bdf1d144f3334214dcf7bba785ba78f5ca771a0105d6decbce633ac7fc",
+ "reason": "tests of the owner's photo now answer the question first; no assertion is dropped, and a refused photo is now asserted out of the game",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

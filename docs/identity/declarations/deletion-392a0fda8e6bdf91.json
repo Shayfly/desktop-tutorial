@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_hero_preview.py",
+ "deleted_sha256": "863ee6633bd51f0cfaf08feb3372412f6843a1a015ee81c74059db7d3dcd9b3a",
+ "reason": "the photo of a person is used only as far as the owner's answer on the screen goes (option A of #971)",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

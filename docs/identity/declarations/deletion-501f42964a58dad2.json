@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_poses.json",
+ "deleted_sha256": "74f90715d0a0c9e11ed8a5b7809df887863d7dd24506f47cd1e140f33a65b689",
+ "reason": "mutation specs follow the text they change: the same breakage, at its new place",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

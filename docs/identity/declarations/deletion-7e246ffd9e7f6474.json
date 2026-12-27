@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "803ee0bf9b45924513bfc37d21310b163ceb693a38add91224ad6fe7de59d889",
+ "reason": "the photo of a person is used only as far as the owner's answer on the screen goes (option A of #971)",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_hero_translation_worker.py",
+ "deleted_sha256": "b4889ae3d6b22f157d12ce175663e71a8cc0cf88b43cfa73657d4ef261ec1d9f",
+ "reason": "the tests answer the question about the photo first; 'nothing stored' now leaves out the stored answer itself",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}
