@@ -5,7 +5,7 @@
  "reason": "The text that named four tests-shard jobs now says every tests-shard job; no logic changes.",
  "pr": "1036",
  "author": "Claude Code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "unsigned: waiting for the owner"
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 11 records of PR #1036 in his name (\"shai\") and merge when all its checks are green"
 }
