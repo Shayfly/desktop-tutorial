@@ -141,6 +141,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_two_versions_of_the_stages_are_never_in_one_average",
     "test_a_small_sample_gets_no_p95_and_no_p99",
     "test_every_figure_has_its_sample_size",
     "test_ready_and_failed_builds_are_apart",
@@ -272,6 +273,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_with_an_older_set_of_stages_are_named",
     "test_every_figure_has_its_sample_size"
    ]
   },
@@ -574,6 +576,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_with_an_older_set_of_stages_are_named",
     "test_two_versions_of_the_stages_are_never_in_one_average"
    ]
   },
@@ -643,6 +646,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_with_an_older_set_of_stages_are_named",
     "test_two_versions_of_the_stages_are_never_in_one_average"
    ]
   },
@@ -660,6 +664,7 @@
     "tests/test_build_timing.py"
    ],
    "expect_failed": [
+    "test_builds_with_an_older_set_of_stages_are_named",
     "test_two_versions_of_the_stages_are_never_in_one_average"
    ]
   }
