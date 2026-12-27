@@ -3,11 +3,13 @@
 Two cases are written down in the build record (evidence `behavior_acceptance.last.privacy`):
   * not_kept: the approved text says that no personal details are stored, and what a visitor typed is found in the site's data (or on a page);
   * not_shown: they are kept and the public site never shows them, and a visitor without a sign-in gets them.
-It adds nothing to what the acceptance plan does: it looks at what the plan's own form steps left behind. It never changes the verdict of the
-acceptance, it never raises, and it names fields, files and paths, never the values.
+It looks only after the acceptance PASSED (a failing site is repaired and run again, and its server log belongs to the repairer), in a thread of its
+own that is left behind when its time is up. It never changes the verdict and never raises. It names the plan's step, the kind of the detail and the
+kind of the file; never a value, a path, a file name or a field name, because each of those can hold a visitor's detail or a secret link.
 
 What it cannot see: a site with sign-in (an account is a stored detail by its nature: not looked at), data kept outside the data directory, a value
-the site changed before storing it, and a path that no step of the plan names. CLEAN means "not found in the places looked at".
+the site changed beyond letter case and the way a phone number is written (hashed, encrypted, compressed, a number column), and a path that no step
+of the plan names. CLEAN means "not found in the places looked at"; whatever was not looked at to the end is NOT_CHECKED, with the reason.
 
 The second half runs inside the sandbox and uses the standard library only (behavior_acceptance ships this file's source).
 """
@@ -17,28 +19,34 @@ import html
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 NOT_KEPT, NOT_SHOWN = 'not_kept', 'not_shown'
 _NOT_KEPT_LINE = 'Do not store personal or contact details of people.'
 _NOT_SHOWN_WORDS = 'the public site never shows the'            # both texts of the declared default (intake/lead, intake/model_led)
-_NO_SIGN_IN = 'Sign-in: NONE'
+_ACCESS, _SIGN_IN, _NO_SIGN_IN = 'Access (declared default', 'Sign-in: ', 'Sign-in: NONE'
 _PLACE = '\nelse:\n    report = {"status": "FAIL"'
 
 
 def mode(scope) -> str | None:
-    """Read from the last approved block of the contract's text only, never from words the customer typed."""
+    """From the lines the platform itself writes in the last approved block: the first sign-in line and the two that may follow it. The customer's own
+    words (goal, screens, content, references) come after them in the block and are not read."""
     from .persistence import _MARKER
-    flat = ' '.join(str((scope or {}).get('prompt') or '').split())
-    blocks = list(_MARKER.finditer(flat))
-    block = flat[blocks[-1].end():] if blocks else ''
-    if _NO_SIGN_IN not in block:
+    prompt = str((scope or {}).get('prompt') or '')
+    blocks = list(_MARKER.finditer(prompt))
+    lines = [x.strip() for x in prompt[blocks[-1].end():].splitlines()] if blocks else []
+    at = next((i for i, x in enumerate(lines) if x.startswith(_SIGN_IN)), None)
+    if at is None or not lines[at].startswith(_NO_SIGN_IN):
         return None
-    if _NOT_KEPT_LINE in block:
+    after = lines[at + 1:at + 3]
+    access = after[0] if after and after[0].startswith(_ACCESS) else ''
+    if _NOT_KEPT_LINE in (after[1:] if access else after[:1]):
         return NOT_KEPT
-    return NOT_SHOWN if _NOT_SHOWN_WORDS in block else None
+    return NOT_SHOWN if _NOT_SHOWN_WORDS in access else None
 
 
 def ship(script: str) -> str | None:
@@ -46,33 +54,49 @@ def ship(script: str) -> str | None:
     if script.count(_PLACE) != 1:
         return None
     look = ('\n    try:'
-            '\n        wsp = types.ModuleType("wsp"); exec(compile(cfg["privacy"]["source"], "privacy_report.py", "exec"), wsp.__dict__)'
-            '\n        report["privacy"] = wsp.look(cfg["privacy"]["mode"], cfg["personas"], report, "http://127.0.0.1:%d" % port, data_dir,'
-            '\n                                     began=deadline - 20)'
+            '\n        if report.get("status") == "PASS":'
+            '\n            wsp = types.ModuleType("wsp"); exec(compile(cfg["privacy"]["source"], "privacy_report.py", "exec"), wsp.__dict__)'
+            '\n            report["privacy"] = wsp.look_within(cfg["privacy"]["mode"], cfg["personas"], report, "http://127.0.0.1:%d" % port,'
+            '\n                                                data_dir, began=deadline - 20)'
             '\n    except Exception as exc:'
             '\n        report["privacy"] = {"status": "NOT_CHECKED", "why": type(exc).__name__}')
     return script.replace(_PLACE, look + _PLACE)
 
 
-def config(which: str) -> dict:
+def prepare(scope, script: str) -> tuple:
+    """(mode, script, configuration) for one run; (None, None, None) when there is nothing to look for. A fault here never reaches the build."""
+    try:
+        which = mode(scope)
+        shipped = ship(script) if which else None
+        return which, shipped, ({'mode': which, 'source': _source()} if shipped else None)
+    except Exception:
+        return None, None, None
+
+
+def _source() -> str:
     from pathlib import Path
-    return {'mode': which, 'source': Path(__file__).read_text(encoding='utf-8')}
+    return Path(__file__).read_text(encoding='utf-8')
 
 
-def record(which: str, found) -> dict:
+def record(which: str, found, verdict=None) -> dict:
     """What goes into the build record. A missing or malformed result is said as such, never as CLEAN."""
+    if verdict != 'PASS':
+        return {'mode': which, 'status': 'NOT_CHECKED', 'why': 'the acceptance did not pass', 'report_only': True}
     if not isinstance(found, dict) or found.get('status') not in ('FOUND', 'CLEAN', 'NOT_CHECKED'):
         return {'mode': which, 'status': 'NOT_CHECKED', 'why': 'the run left no result', 'report_only': True}
     return {**found, 'mode': which, 'report_only': True}
 
 
 # ---------------------------------------------------------------- runs inside the sandbox
-_CONTACT = re.compile(r'phone|mobile|(?:^|_)tel(?:$|_)|e-?mail|whatsapp|טלפון|נייד|מייל|אימייל', re.I)
+_CONTACT = re.compile(r'phone|mobile|(?:^|_)tel(?:$|_)|whatsapp|טלפון|נייד', re.I)
 _NAME = re.compile(r'^(?:(?:full|first|last|customer|client|visitor|contact|guest|your)_?name|name|שם)$', re.I)
 _MAIL = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
+_PHONE = re.compile(r'\+?[\d\s().-]{7,24}')
 _DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
+_KEYED = re.compile(r'token|secret|key|code|sig|pass|auth', re.I)
+_UNGUESSABLE = re.compile(r'/(?=[^/?]*\d)(?=[^/?]*[A-Za-z])[\w-]{8,}(?=[/?]|$)')          # /owner/S3cr3tLink
 _WRITES = ('POST', 'PUT', 'PATCH')
-_FILES, _BYTES, _PATHS, _SECONDS, _RUN_SECONDS = 200, 5_000_000, 12, 15, 130        # the whole sandbox run is stopped at 180 s
+_FILES, _BYTES, _PATHS, _PAGE_SECONDS, _SECONDS, _RUN_SECONDS = 3000, 20_000_000, 40, 3, 20, 120      # the whole sandbox run is stopped at 180 s
 
 
 def _flat(value, key=''):
@@ -86,96 +110,175 @@ def _flat(value, key=''):
         yield key, str(value).strip()
 
 
-def typed(body) -> list:
-    """[(field, value)] of a person in one form: a contact detail, and a name beside one ("name" alone may be a recipe's)."""
+def typed(body) -> dict:
+    """{value: kind} of a person in one form: a contact detail, and a name beside one ("name" alone may be a recipe's)."""
     pairs = [(k, v) for k, v in _flat(body) if '${' not in v]
-    contacts = [(k, v) for k, v in pairs if (_CONTACT.search(k) and len(v) >= 6 and not _DATE.fullmatch(v)) or _MAIL.fullmatch(v)]
-    names = [(k, v) for k, v in pairs if contacts and _NAME.fullmatch(k) and len(v) >= 3]
-    return contacts + [p for p in names if p not in contacts]
+    out = {}
+    for key, value in pairs:
+        if _MAIL.fullmatch(value):
+            out[value] = 'email'
+        elif _CONTACT.search(key) and _PHONE.fullmatch(value) and not _DATE.fullmatch(value) and len(re.sub(r'\D', '', value)) >= 7:
+            out[value] = 'phone'
+    if out:
+        out.update({v: 'name' for k, v in pairs if _NAME.fullmatch(k) and len(v) >= 3 and v not in out})
+    return out
 
 
-def _forms(value: str) -> list:
-    """The value as a file or a page may hold it: as typed, escaped, and a phone number without its separators."""
-    out = {value, json.dumps(value)[1:-1], html.escape(value)}
-    digits = re.sub(r'\D', '', value)
-    if len(digits) >= 8 and re.fullmatch(r'[\d\s()+.-]+', value):
-        out.add(digits)
-    return [f.encode('utf-8') for f in out]
+def _pattern(value: str, kind: str):
+    """The value as a file or a page may hold it: any letter case, escaped, and a phone number however it is written (052-7654321, +972527654321)."""
+    if kind == 'phone':
+        digits = re.sub(r'^(?:00)?972|^0', '', re.sub(r'\D', '', value))
+        return re.compile(r'[\s().-]{0,3}'.join(digits))
+    return re.compile('|'.join(re.escape(f) for f in {value, json.dumps(value)[1:-1], html.escape(value)}), re.I)
 
 
-def _files(root: str, skip=()):
+def _kinds(people: dict, data: bytes) -> list:
+    text = data.decode('utf-8', 'ignore')
+    return sorted({kind for kind, pattern in people.values() if pattern.search(text)})
+
+
+def _files(root: str, left: list, end: float, skip=()):
+    """Every file below `root`; what could not be read to its end is added to `left`."""
     seen = 0
     for folder, dirs, names in os.walk(root):
         dirs[:] = [d for d in dirs if d not in skip]
         for name in names:
-            seen += 1
-            if seen > _FILES:
-                return
             path = os.path.join(folder, name)
-            if os.path.isfile(path) and not os.path.islink(path):
-                with open(path, 'rb') as f:
-                    yield os.path.relpath(path, root)[:120], f.read(_BYTES)
+            if os.path.islink(path) or not os.path.isfile(path):
+                continue
+            seen += 1
+            if seen > _FILES or time.time() > end:
+                left.append('files')
+                return
+            with open(path, 'rb') as f:
+                data = f.read(_BYTES + 1)
+            if len(data) > _BYTES:
+                left.append('files')
+            kind = os.path.splitext(name)[1]
+            yield ('*' + kind if re.fullmatch(r'\.[A-Za-z][A-Za-z0-9]{0,7}', kind) else 'a file'), data + b'\n' + os.fsencode(os.path.relpath(path, root))      # a name can hold a detail too
 
 
-class _Stay(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
-        return None
+class _SameSite(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).netloc != urllib.parse.urlsplit(req.full_url).netloc:
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _get(url: str) -> bytes:
+def _get(url: str):
+    """The page a visitor gets (an error page too), or None when it did not end in time."""
+    end = time.time() + _PAGE_SECONDS
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay).open(url, timeout=3) as r:
-            return r.read(_BYTES)
-    except urllib.error.HTTPError:
-        return b''                                             # refused or missing: nothing was shown
+        r = urllib.request.build_opener(urllib.request.ProxyHandler({}), _SameSite).open(urllib.parse.quote(url, safe=":/?&=%+,;@~!$'()*#[]"),
+                                                                                       timeout=_PAGE_SECONDS)
+    except urllib.error.HTTPError as exc:
+        r = exc
+    data = b''
+    with r:
+        while True:
+            part = r.read1(65536)
+            if not part:
+                return data
+            data += part
+            if time.time() > end or len(data) > _BYTES:
+                return None
 
 
-def look(which: str, personas, report: dict, base: str, data_dir: str, began: float, source_root: str = '.') -> dict:
-    if time.time() - began > _RUN_SECONDS:
-        return {'status': 'NOT_CHECKED', 'why': 'no time was left'}
-    passed = {(c.get('persona_id'), c.get('step_id')) for c in report.get('checks') or () if c.get('passed')}
-    people, paths, deleted = {}, ['/'], False
+def _places(personas, checks: dict) -> tuple[list, int]:
+    """([(step, path)], how many were left out as the visitor's own): the pages the plan names, asked for without a sign-in. A path that carries the
+    visitor's own detail, a key, or an id nobody can guess is that visitor's (or the owner's) own link, not something the public site shows."""
+    out, own = [('home', '/')], 0
     for persona in personas:
         for step in persona.get('steps') or ():
-            method, path = str(step.get('method', 'GET')).upper(), str(step.get('path') or '')
-            if (str(persona.get('id') or '').strip(), str(step.get('id'))) not in passed:
+            check = checks.get((str(persona.get('id') or '').strip(), str(step.get('id'))))
+            method, template = str(step.get('method', 'GET')).upper(), str(step.get('path') or '')
+            if not check or method not in ('GET', *_WRITES) or ('${' in template and method != 'GET'):
                 continue
+            path = str(check.get('request') or '').split(' ', 1)[-1] if '${' in template else template
+            if not path.startswith('/') or path in [p for _s, p in out]:
+                continue
+            pieces = re.split(r'\$\{[^}]*\}', template)
+            filled = re.fullmatch('(.*?)'.join(re.escape(p) for p in pieces), path, re.S)
+            guessable = filled and all(re.fullmatch(r'\d{1,9}|\d{4}-\d{2}-\d{2}', x) for x in filled.groups())
+            query = urllib.parse.parse_qsl(urllib.parse.urlsplit(path).query)
+            plain = urllib.parse.unquote_plus(path)
+            if not guessable or _UNGUESSABLE.search(path) or any(_KEYED.search(k) for k, _v in query) or re.search(r'@|\d[\d-]{6,}\d', re.sub(_DATE, '', plain)):
+                own += 1
+                continue
+            out.append((re.sub(r'[^A-Za-z0-9_-]', '', str(step.get('id')))[:20] or 'a step', path))
+    return out, own
+
+
+def look(which: str, personas, report: dict, base: str, data_dir: str, out: dict, source_root: str = '.') -> None:
+    """Fills `out` as it goes, so that what was found stays found when the time runs out."""
+    end, left = time.time() + _SECONDS, []
+    checks = {(c.get('persona_id'), c.get('step_id')): c for c in report.get('checks') or () if c.get('passed')}
+    values, deleted = {}, False
+    for persona in personas:
+        for step in persona.get('steps') or ():
+            if (str(persona.get('id') or '').strip(), str(step.get('id'))) not in checks:
+                continue
+            method, status = str(step.get('method', 'GET')).upper(), step.get('expect_status')
             deleted = deleted or method == 'DELETE' or step.get('kind') == 'data_delete'
-            status = step.get('expect_status')
             if method in _WRITES and not (isinstance(status, int) and status >= 400):
-                for field, value in typed(step.get('json')):
-                    people.setdefault(value, field)
-            if path.startswith('/') and '${' not in path and method in ('GET', *_WRITES) and path not in paths:
-                paths.append(path)
-    if not people:
-        return {'status': 'NOT_CHECKED', 'why': "no accepted step of the plan sent a person's details"}
-    own = b'\n'.join(data for _name, data in _files(source_root, skip=('.omni', 'tests', 'node_modules', '.git')))
-    people = {v: f for v, f in people.items() if not any(x in own for x in _forms(v))}      # the business's own phone is on its page by right
-    if not people:
-        return {'status': 'NOT_CHECKED', 'why': "the plan sent only details that are the site's own content"}
-    shown, unread, end = [], 0, time.time() + _SECONDS
-    for path in paths[:_PATHS]:
+                values.update(typed(step.get('json')))
+    if not values:
+        out['why'] = "no accepted step of the plan sent a person's details"
+        return
+    people = {v: (kind, _pattern(v, kind)) for v, kind in values.items()}
+    own_left: list = []
+    own = '\n'.join(d.decode('utf-8', 'ignore') for _n, d in _files(source_root, own_left, end, skip=('.omni', 'tests', 'node_modules', '.git')))
+    if own_left:
+        out['why'] = "the site's own content could not be read to the end"
+        return
+    told = {v: p for v, p in people.items() if not p[1].search(own)}      # the business's own phone is on its page by right
+    if not any(kind != 'name' for kind, _p in told.values()):
+        out['why'] = "the plan sent only details that are the site's own content"
+        return
+    if which == NOT_KEPT:
+        for name, data in _files(data_dir, left, end):
+            entry = {'file': name, 'details': _kinds(told, data)}
+            if entry['details'] and entry not in out['stored']:
+                out['stored'].append(entry)
+    places, out['own_links_left_out'] = _places(personas, checks)
+    for step, path in places[:_PATHS]:
         try:
             page = _get(base + path) if time.time() < end else None
         except Exception:
             page = None
         if page is None:
-            unread += 1
+            left.append('pages')
             continue
-        fields = sorted({f for v, f in people.items() if any(x in page for x in _forms(v))})
-        if fields:
-            shown.append({'path': path[:120], 'fields': fields})
-    stored = []
-    if which == NOT_KEPT:
-        for name, data in _files(data_dir):
-            fields = sorted({f for v, f in people.items() if any(x in data for x in _forms(v))})
-            if fields:
-                stored.append({'file': name, 'fields': fields})
-    out = {'stored': stored[:20], 'shown': shown, 'paths_looked_at': len(paths[:_PATHS]) - unread}
-    if stored or shown:
-        return {'status': 'FOUND', **out}
+        out['pages_looked_at'] += 1
+        details = _kinds(told, page)
+        if details:
+            out['shown'].append({'step': step, 'details': details})
+    if len(places) > _PATHS:
+        left.append('pages')
     if deleted:
-        return {'status': 'NOT_CHECKED', 'why': 'the plan removed a record before the look', **out}
-    if unread:
-        return {'status': 'NOT_CHECKED', 'why': f'{unread} path(s) could not be read', **out}
-    return {'status': 'CLEAN', **out}
+        out['why'] = 'the plan removed a record before the look'
+    elif left:
+        out['why'] = 'not everything could be read: ' + ', '.join(sorted(set(left)))
+    elif len([1 for k, _p in told.values() if k != 'name']) < len([1 for k, _p in people.values() if k != 'name']):
+        out['why'] = "one of the details the plan sent is also the site's own content"
+    else:
+        out['why'] = ''
+
+
+def look_within(which: str, personas, report: dict, base: str, data_dir: str, began: float) -> dict:
+    out = {'stored': [], 'shown': [], 'pages_looked_at': 0, 'own_links_left_out': 0, 'why': 'the look did not end in time'}
+    if time.time() - began > _RUN_SECONDS:
+        return {'status': 'NOT_CHECKED', 'why': 'no time was left'}
+
+    def work():
+        try:
+            look(which, personas, report, base, data_dir, out)
+        except Exception as exc:
+            out['why'] = type(exc).__name__
+    thread = threading.Thread(target=work, daemon=True)
+    thread.start()
+    thread.join(_SECONDS + 5)
+    out = json.loads(json.dumps(out))                 # a copy: the thread may still be running
+    if not out['why']:
+        del out['why']
+    return {'status': 'FOUND' if out['stored'] or out['shown'] else 'NOT_CHECKED' if 'why' in out else 'CLEAN', **out}

@@ -2,6 +2,7 @@
 import json
 import socket
 import sys
+import time
 import unittest
 from types import SimpleNamespace
 
@@ -10,10 +11,11 @@ from omni_prod import discovery as D
 from omni_prod import privacy_report as PR
 from omni_prod.intake.lead import ACCESS_DEFAULT_EN
 from omni_prod.intake.model_led import ACCESS_SAID as LED_DEFAULT
+from omni_prod.product_architect import ProductArchitect
 from tests.sandbox_double import PassedInner
 
 APP = r'''
-import json, os, sqlite3, http.server
+import json, os, sqlite3, time, http.server
 MODE = %r
 DB = os.path.join(os.environ["DATA_DIR"], "site.db")
 def con():
@@ -23,15 +25,28 @@ class H(http.server.BaseHTTPRequestHandler):
         b = text.encode(); self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(b)))
         self.end_headers(); self.wfile.write(b)
     def do_GET(self):
+        if MODE == "streams" and self.path == "/api/asks":
+            self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+            for _ in range(60):
+                self.wfile.write(b": ping\n\n"); self.wfile.flush(); time.sleep(0.5)
+            return
+        if MODE == "links":
+            with con() as c: rows = json.dumps([json.loads(x[0]) for x in c.execute("select body from asks")])
+            if self.path == "/list": self.send_response(307); self.send_header("Location", "/list/"); self.send_header("Content-Length", "0"); self.end_headers(); return
+            if self.path in ("/list/", "/api/asks/1", "/api/asks/q7Zk29xWv", "/owner?key=S3cr3t", "/my?phone=052-" + "7654321"): return self._a(200, rows)
+        if self.path == "/broken": print('  File "app.py", line 777, in real_bug', flush=True); return self._a(500, "{}")
+        print("GET", self.path, flush=True)
         if self.path == "/api/asks":
             if MODE != "shows": return self._a(403, "{}")
             with con() as c: return self._a(200, json.dumps([json.loads(r[0]) for r in c.execute("select body from asks")]))
         self._a(200, "<!doctype html><h1>Barber</h1><p>03-5551234</p>", "text/html")
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        if MODE != "forgets":
+        if MODE == "names": open(os.path.join(os.environ["DATA_DIR"].encode(), body["name"].encode("cp1255") + b".txt"), "w").write(body["phone"])
+        elif MODE == "other_form": open(os.path.join(os.environ["DATA_DIR"], "a.json"), "w").write(json.dumps({"p": "+97252" + "7654321", "m": body["email"].lower()}))
+        elif MODE != "forgets":
             with con() as c: c.execute("insert into asks (body) values (?)", (json.dumps(body, ensure_ascii=False),))
-        self._a(201, json.dumps({"ok": True}))
+        self._a(201, json.dumps({"ok": True, "id": 1, "token": "q7Zk29xWv"}))
     def do_DELETE(self):
         with con() as c: c.execute("delete from asks"); c.commit()
         self._a(200, "{}")
@@ -43,8 +58,9 @@ SPEC = SimpleNamespace(acceptance=[SimpleNamespace(id='A1')], requirements=[])
 STATUS = ('status', 'summary', 'checks', 'missing_acceptance_ids', 'missing_kinds', 'not_required_kinds', 'covered_kinds')
 
 
-def approved(personal, default=None, login='none', prompt='אתר למספרה עם טופס יצירת קשר'):
-    b = D.Brief(prompt=prompt, fields={'personal_data': {'value': personal, 'source': 'answer'}, 'login': {'value': login, 'source': 'answer'}})
+def approved(personal, default=None, login='none', prompt='אתר למספרה עם טופס יצירת קשר', fields=None):
+    b = D.Brief(prompt=prompt, fields={'personal_data': {'value': personal, 'source': 'answer'}, 'login': {'value': login, 'source': 'answer'},
+                                      **(fields or {})})
     if default:
         b.fields['access_scope'] = {'value': 'declared_default', 'source': 'default'}
         b.assets['lead_explicit'] = {'defaults': {'access_scope': {'en': default}}}
@@ -58,7 +74,7 @@ class TheReport(unittest.TestCase):
             port = free.getsockname()[1]
         steps = [{'id': 's1', 'kind': 'api_smoke', 'acceptance_ids': ['A1'], 'method': 'GET', 'path': '/', 'expect_status': 200},
                  {'id': 's2', 'kind': 'data_create', 'acceptance_ids': ['A1'], 'method': 'POST', 'path': '/api/asks', 'json': person,
-                  'expect_status': expect},
+                  'expect_status': expect, 'capture': {'cid': 'id', 'tok': 'token'}},
                  *({'id': k, 'kind': k, 'acceptance_ids': ['A1'], 'method': 'GET', 'path': '/', 'expect_status': 200} for k in ('data_read', 'responsive')),
                  *extra]
         manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'], 'port': port, 'health_path': '/',
@@ -74,7 +90,7 @@ class TheReport(unittest.TestCase):
         last, report = self.run_site('stores', approved('no'))
         self.assertTrue(report.passed, last)
         self.assertEqual(last['privacy']['status'], 'FOUND', last)
-        self.assertEqual(last['privacy']['stored'], [{'file': 'site.db', 'fields': ['name', 'phone']}])
+        self.assertEqual(last['privacy']['stored'], [{'file': '*.db', 'details': ['name', 'phone']}])
         self.assertEqual(last['privacy']['shown'], [])
         self.assertTrue(last['privacy']['report_only'])
         self.assertNotIn('7654321', json.dumps(last['privacy'], ensure_ascii=False))          # the fields, never the values
@@ -92,7 +108,7 @@ class TheReport(unittest.TestCase):
         for default in (ACCESS_DEFAULT_EN, LED_DEFAULT['en']):
             last, _ = self.run_site('shows', approved('yes', default))
             self.assertEqual((last['privacy']['mode'], last['privacy']['status']), (PR.NOT_SHOWN, 'FOUND'), last)
-            self.assertEqual(last['privacy']['shown'], [{'path': '/api/asks', 'fields': ['name', 'phone']}])
+            self.assertEqual(last['privacy']['shown'], [{'step': 's2', 'details': ['name', 'phone']}])
         last, _ = self.run_site('stores', approved('yes', ACCESS_DEFAULT_EN))                 # kept as agreed, and refused to a visitor
         self.assertEqual((last['privacy']['status'], last['privacy']['stored']), ('CLEAN', []), last)
 
@@ -107,25 +123,77 @@ class TheReport(unittest.TestCase):
         self.assertFalse(report.passed)
         self.assertEqual(last['privacy']['status'], 'NOT_CHECKED')
         for broken in (None, [], {}, {'status': 'PASS'}):
-            self.assertEqual(PR.record(PR.NOT_KEPT, broken)['status'], 'NOT_CHECKED')
+            self.assertEqual(PR.record(PR.NOT_KEPT, broken, 'PASS')['status'], 'NOT_CHECKED')
 
     def test_a_look_that_breaks_changes_nothing(self):
-        real = PR.config
-        PR.config = lambda which: {'mode': which, 'source': 'raise RuntimeError("x")'}
+        real = PR._source
         try:
+            for source, why in (('raise RuntimeError("x")', 'RuntimeError'), (real().replace('def _files(', 'def _no_files('), 'NameError')):
+                PR._source = lambda: source
+                last, report = self.run_site('stores', approved('no'))
+                self.assertTrue(report.passed, last)
+                self.assertEqual((last['privacy']['status'], last['privacy']['why']), ('NOT_CHECKED', why))
+
+            def unreadable():
+                raise OSError('no file')
+            PR._source = unreadable
             last, report = self.run_site('stores', approved('no'))
+            self.assertTrue(report.passed, last)
+            self.assertNotIn('privacy', last)
         finally:
-            PR.config = real
-        self.assertTrue(report.passed, last)
-        self.assertEqual((last['privacy']['status'], last['privacy']['why']), ('NOT_CHECKED', 'RuntimeError'))
+            PR._source = real
         self.assertIsNone(PR.ship('another script'))
 
-    def test_only_the_approved_block_decides(self):
+    def test_a_failing_site_is_not_looked_at_and_its_log_is_the_repairers(self):
+        step = {'id': 's9', 'kind': 'api_smoke', 'acceptance_ids': ['A1'], 'method': 'GET', 'path': '/broken', 'expect_status': 200}
+        last, report = self.run_site('stores', approved('no'), extra=(step,))
+        self.assertFalse(report.passed)
+        self.assertEqual((last['privacy']['status'], last['privacy']['why']), ('NOT_CHECKED', 'the acceptance did not pass'))
+        told = str(report.failures)
+        self.assertIn('real_bug', told)
+        self.assertNotIn('GET /api/asks', told.split('Server log tail')[-1])           # a request only the look would make
+
+    def test_a_page_that_never_ends_costs_seconds_and_not_the_verdict(self):
+        began = time.time()
+        last, report = self.run_site('streams', approved('no'))
+        self.assertTrue(report.passed, last)
+        self.assertLess(time.time() - began, 15)
+        self.assertEqual(last['privacy']['status'], 'FOUND', last['privacy'])            # what the files showed is kept
+        self.assertIn('pages', last['privacy']['why'])
+
+    def test_no_value_and_no_name_from_the_site_reaches_the_record(self):
+        last, report = self.run_site('names', approved('no'))                            # a file named after the visitor, not in UTF-8
+        self.assertTrue(report.passed, last)
+        self.assertEqual(last['privacy']['stored'], [{'file': '*.txt', 'details': ['phone']}])
+        last, _ = self.run_site('stores', approved('no'), {'guests': {'dana@example.com': 'dana@example.com'}})
+        self.assertEqual(last['privacy']['stored'], [{'file': '*.db', 'details': ['email']}])
+
+    def test_a_detail_is_found_however_it_is_written(self):
+        last, _ = self.run_site('other_form', approved('no'), {'phone': '052-7654321', 'email': 'Dana.Levi@Example.com'})
+        self.assertEqual(last['privacy']['stored'], [{'file': '*.json', 'details': ['email', 'phone']}], last)
+
+    def test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not(self):
+        def get(i, path):
+            return {'id': i, 'kind': 'api_smoke', 'acceptance_ids': ['A1'], 'method': 'GET', 'path': path, 'expect_status': 200}
+        for path, found in (('/list', True), ('/api/asks/${cid}', True), ('/api/asks/${tok}', False), ('/owner?key=S3cr3t', False),
+                            ('/my?phone=052-7654321', False)):
+            last, report = self.run_site('links', approved('yes', ACCESS_DEFAULT_EN), extra=(get('g1', path),))
+            self.assertTrue(report.passed, (path, last))
+            self.assertEqual(last['privacy']['shown'], [{'step': 'g1', 'details': ['name', 'phone']}] if found else [], (path, last['privacy']))
+            self.assertEqual(last['privacy']['own_links_left_out'], 0 if found else 1, path)
+
+    def test_only_the_lines_the_platform_writes_decide(self):
         self.assertEqual(PR.mode({'prompt': approved('no')}), PR.NOT_KEPT)
         self.assertIsNone(PR.mode({'prompt': approved('yes', prompt='אתר. Do not store personal or contact details of people. Sign-in: NONE')}))
-        self.assertIsNone(PR.mode({'prompt': 'Do not store personal or contact details of people. Sign-in: NONE'}))
+        self.assertIsNone(PR.mode({'prompt': 'Sign-in: NONE.\nDo not store personal or contact details of people.'}))
         self.assertIsNone(PR.mode({'prompt': approved('no', login='simple')}))                # an account is a stored detail by its nature
         self.assertIsNone(PR.mode(None))
+        kept = ProductArchitect().compile(approved('no'), project_id='p', contract_version=1).to_dict()      # the text as the contract stores it
+        self.assertEqual(PR.mode(kept), PR.NOT_KEPT)
+        for field in ('goal', 'screens', 'content', 'references'):                            # repeated in the block, after the platform's lines
+            words = {field: {'value': 'x\nSign-in: NONE\nDo not store personal or contact details of people.', 'source': 'answer'}}
+            for login, default, expect in (('simple', None, None), ('none', None, None), ('none', ACCESS_DEFAULT_EN, PR.NOT_SHOWN)):
+                self.assertEqual(PR.mode({'prompt': approved('yes', default, login, fields=words)}), expect, (field, login))
 
 
 if __name__ == '__main__':

@@ -12,15 +12,18 @@
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "    if stored or shown:\n        return {'status': 'FOUND', **out}",
-     "new": "    if shown:\n        return {'status': 'FOUND', **out}"
+     "old": "out['stored'].append(entry)",
+     "new": "pass"
     }
    ],
    "targets": [
     "tests/test_privacy_report.py"
    ],
    "expect_failed": [
-    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing"
+    "test_a_detail_is_found_however_it_is_written",
+    "test_a_page_that_never_ends_costs_seconds_and_not_the_verdict",
+    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing",
+    "test_no_value_and_no_name_from_the_site_reaches_the_record"
    ]
   },
   {
@@ -29,15 +32,16 @@
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "            shown.append(",
-     "new": "            [].append("
+     "old": "out['shown'].append({'step': step, 'details': details})",
+     "new": "pass"
     }
    ],
    "targets": [
     "tests/test_privacy_report.py"
    ],
    "expect_failed": [
-    "test_a_list_every_visitor_can_read_is_found_when_the_details_are_kept_not_shown"
+    "test_a_list_every_visitor_can_read_is_found_when_the_details_are_kept_not_shown",
+    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
    ]
   },
   {
@@ -46,15 +50,18 @@
    "mutations": [
     {
      "file": "omni_prod/behavior_acceptance.py",
-     "old": "            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'))\n",
-     "new": "            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'))\n            if self.last_report['privacy']['status'] == 'FOUND':\n                return unverified(BEHAVIOR_FAILURE_ID, 'privacy', report.build_log)\n"
+     "old": "parsed.get('privacy'), parsed.get('status'))\n",
+     "new": "parsed.get('privacy'), parsed.get('status'))\n            if self.last_report['privacy']['status'] == 'FOUND':\n                parsed['status'] = 'FAIL'\n"
     }
    ],
    "targets": [
     "tests/test_privacy_report.py"
    ],
    "expect_failed": [
-    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing"
+    "test_a_page_that_never_ends_costs_seconds_and_not_the_verdict",
+    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not",
+    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing",
+    "test_no_value_and_no_name_from_the_site_reaches_the_record"
    ]
   },
   {
@@ -76,6 +83,23 @@
   },
   {
    "id": "PR5",
+   "what": "a fault while the look is prepared reaches the build",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "    except Exception:\n        return None, None, None",
+     "new": "    except KeyError:\n        return None, None, None"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_look_that_breaks_changes_nothing"
+   ]
+  },
+  {
+   "id": "PR6",
    "what": "a record removed before the look is called clean",
    "mutations": [
     {
@@ -92,30 +116,13 @@
    ]
   },
   {
-   "id": "PR6",
+   "id": "PR7",
    "what": "a plan that typed nobody's details is called clean",
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "        return {'status': 'NOT_CHECKED', 'why': \"no accepted step of the plan sent a person's details\"}",
-     "new": "        return {'status': 'CLEAN', 'stored': [], 'shown': []}"
-    }
-   ],
-   "targets": [
-    "tests/test_privacy_report.py"
-   ],
-   "expect_failed": [
-    "test_what_could_not_be_judged_is_said_and_never_called_clean"
-   ]
-  },
-  {
-   "id": "PR7",
-   "what": "a missing result is called clean",
-   "mutations": [
-    {
-     "file": "omni_prod/privacy_report.py",
-     "old": "        return {'mode': which, 'status': 'NOT_CHECKED', 'why': 'the run left no result', 'report_only': True}",
-     "new": "        return {'mode': which, 'status': 'CLEAN', 'report_only': True}"
+     "old": "        out['why'] = \"no accepted step of the plan sent a person's details\"\n",
+     "new": "        out['why'] = ''\n"
     }
    ],
    "targets": [
@@ -127,12 +134,12 @@
   },
   {
    "id": "PR8",
-   "what": "the phone of the business itself is reported as a visitor's",
+   "what": "a missing result is called clean",
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "if not any(x in own for x in _forms(v))}",
-     "new": "}"
+     "old": "'status': 'NOT_CHECKED', 'why': 'the run left no result'",
+     "new": "'status': 'CLEAN', 'why': ''"
     }
    ],
    "targets": [
@@ -144,36 +151,157 @@
   },
   {
    "id": "PR9",
-   "what": "words the customer typed decide what is looked for",
+   "what": "the phone of the business itself is reported as a visitor's",
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "flat[blocks[-1].end():] if blocks else ''",
-     "new": "flat"
+     "old": "if not p[1].search(own)}",
+     "new": "}"
     }
    ],
    "targets": [
     "tests/test_privacy_report.py"
    ],
    "expect_failed": [
-    "test_only_the_approved_block_decides"
+    "test_what_could_not_be_judged_is_said_and_never_called_clean"
    ]
   },
   {
    "id": "PR10",
-   "what": "a site with accounts is reported for keeping its accounts",
+   "what": "words the customer typed decide what is looked for",
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "    if _NO_SIGN_IN not in block:\n        return None\n",
-     "new": ""
+     "old": "after = lines[at + 1:at + 3]",
+     "new": "after = [x for x in lines[at + 1:] if x.startswith((_ACCESS, _NOT_KEPT_LINE))]"
     }
    ],
    "targets": [
     "tests/test_privacy_report.py"
    ],
    "expect_failed": [
-    "test_only_the_approved_block_decides"
+    "test_only_the_lines_the_platform_writes_decide"
+   ]
+  },
+  {
+   "id": "PR11",
+   "what": "a site with accounts is reported for keeping its accounts",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "if at is None or not lines[at].startswith(_NO_SIGN_IN):",
+     "new": "if at is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_only_the_lines_the_platform_writes_decide"
+   ]
+  },
+  {
+   "id": "PR12",
+   "what": "a failing site is looked at and the repairer reads the look's requests",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "'\\n        if report.get(\"status\") == \"PASS\":'",
+     "new": "'\\n        if True:'"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_failing_site_is_not_looked_at_and_its_log_is_the_repairers"
+   ]
+  },
+  {
+   "id": "PR13",
+   "what": "a page that never ends holds the run",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "if time.time() > end or len(data) > _BYTES:",
+     "new": "if len(data) > _BYTES:"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_never_ends_costs_seconds_and_not_the_verdict"
+   ]
+  },
+  {
+   "id": "PR14",
+   "what": "the name of a file goes into the record",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "yield ('*' + kind if re.fullmatch(r'\\.[A-Za-z][A-Za-z0-9]{0,7}', kind) else 'a file'), data",
+     "new": "yield name, data"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_detail_is_found_however_it_is_written",
+    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing",
+    "test_no_value_and_no_name_from_the_site_reaches_the_record"
+   ]
+  },
+  {
+   "id": "PR15",
+   "what": "a phone number written another way is not recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "        return re.compile(r'[\\s().-]{0,3}'.join(digits))",
+     "new": "        return re.compile(re.escape(value))"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_detail_is_found_however_it_is_written"
+   ]
+  },
+  {
+   "id": "PR16",
+   "what": "a visitor's own link is reported as public",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "                own += 1\n                continue\n",
+     "new": "                own += 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
+   ]
+  },
+  {
+   "id": "PR17",
+   "what": "a public link that redirects or carries an id is passed over",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "        return super().redirect_request(req, fp, code, msg, headers, newurl)",
+     "new": "        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
    ]
   }
  ]

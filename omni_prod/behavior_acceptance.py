@@ -236,10 +236,9 @@ class BehaviorAcceptanceExecutor:
                 config['runner'], script = tenants.ship(config['runner'], _SCRIPT)
         # what the customer decided about people's details, against what the site does: written down, it stops nothing (privacy_report)
         from . import privacy_report
-        look = privacy_report.mode(self.scope)
-        looking = privacy_report.ship(script if organisations == 'RUN' else _SCRIPT) if look else None
+        look, looking, looks_for = privacy_report.prepare(self.scope, script if organisations == 'RUN' else _SCRIPT)
         if looking:
-            config['privacy'] = privacy_report.config(look)
+            config['privacy'] = looks_for
         # The run gets a copy of the repository plus its configuration file;
         # the product's own repository is not changed.
         staged = dict(repository)
@@ -295,7 +294,7 @@ class BehaviorAcceptanceExecutor:
         if organisations:
             self.last_report['organisations'] = organisations
         if look:
-            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'))
+            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'), parsed.get('status'))
         self.history.append({'status': parsed.get('status'), 'summary': parsed.get('summary')})
         if parsed.get('status') == 'PASS':
             return report
