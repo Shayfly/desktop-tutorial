@@ -7322,3 +7322,11 @@ Fourth release of 2026-12-22 (Claude Code, the owner's order of the same day "א
 - **Red:** main 26543ca4 (run 52048160764): shard 3 took 19.5 of 20 minutes; the same shard was cancelled on runs 52069755864 and 52069783832.
 - **Change:** five shards; `scripts/ci_shard_costs.json` rebuilt from run 52048160764. The plan is 712 s a shard (not measured on a five-shard run). Limit unchanged.
 - **Local evidence:** controls ci-test-shards 20/20, ci-shard-costs 24/24, ci-test-coverage 6/6, acceptance-w-parts 12/12. Full suite left to CI. Deletion declarations unsigned.
+
+# 2026-12-27 - game depth layers: the near layer stays clear of three more things (Claude Code; branch `claude/bundle-depthfix`, from the bundle that holds #1047; no PR of its own)
+
+- **What the layers are:** a stage may carry a middle and a near picture (#1047, `omni_prod/game_layers.py`, `studio.js`), for the owner's account only, behind `OMNI_GAME_DEPTH` (code default off).
+- **Red (review, measured in Chromium before the fix):** `putImageData` low on the screen was fully hidden; an opaque full-screen fill after the backdrop was taken for a wash and painted over (0.80 of it seen); a shadow with an offset was fully hidden.
+- **Change:** `putImageData` is watched (its dirty rectangle); a full-screen fill is passed over only when see-through (`tint()`) or drawn before the backdrop; a canvas shadow's offset and blur are counted. Control GLY1 named its line again (it occurred twice).
+- **Green, local:** `tests/test_game_layers.py`, `tests/test_game_layers_browser.py`, `tests/test_negative_controls_apply.py` 62 passed; controls `game_layers` 21/21 (no browser) and 24/24 (browser).
+- **Not verified:** CI, the full suite, a real phone, a real drawing, production.
