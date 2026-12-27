@@ -1569,19 +1569,19 @@
       ],
       "content": {
         "PROVIDER_MATRIX.json": "84c03fb7de69b56a6639b2ca9b4a16330408a7f42452e382f2c193ddcc1d481d",
-        "omni_prod/game_free/builder.py": "da304a5fcfd3cad86a992378bb9ebfac64d6c50f6493afb9af392e97e3ef4b89",
+        "omni_prod/game_free/builder.py": "57c637319550aa03cbe4a32afe8550c9f0a7233d3dbcb7a89fe10f7b51fd989c",
         "omni_prod/game_motion.py": "c6286c465044aafb156d7dfe945126d297c2a16975c53c215b94e4b0da957346",
         "omni_prod/game_motion_catalog.py": "aeef8ea3c5c1e75be7d1f247d2fa7a53d15f98bf9ee461505807a00eebbc56ff",
         "omni_prod/game_motion_library.py": "237d1680c4920f8b0425dbaa0e0177d2237522ebad4d8be5f603d105587ab7d5",
         "omni_prod/game_moves.py": "3a30cc7b5f4f5e105565f33317afc889497cfd988c846d368edecae4d9df5962",
-        "omni_prod/game_studio_art.py": "ea135ef361f83db2459b4d75aa57643dec922ecec78cc8243cd9066bfa4aec04",
+        "omni_prod/game_studio_art.py": "43a7efe874c6098554418c2155d17d5bca56d4e12435a7c882ba46ad0b84d3f0",
         "omni_prod/game_video.py": "cabc3d1d077b0694e1d9b2538a37cc6d2bb38df098322179146c9db8a1327226",
         "omni_prod/intelligence/media_providers.py": "f5ddd35c63022976638ab488860a81c0ce6c32e53cdbe7719a6db927b40dac4b",
-        "omni_prod/providers/google_image.py": "351bc6633bae89521c024f13675191950aa86705d601cd300f57e16dcf5bd41e",
+        "omni_prod/providers/google_image.py": "82170a4f85c35345ea4c114aae0f485da9c6cb72b93e320257cbe63167ee446a",
         "omni_prod/providers/image_provider.py": "faccc93c0ef1c450c55faca7689c5c9a1ecc0dd1814d7f26b6bccbab145ce439",
         "omni_prod/providers/venice.py": "be4356eba202913181f217ff9d32a18c7f2265662dd155d5bca9d9e9e1dad477",
         "omni_prod/providers/venice_video.py": "9fa4c82be9fa4a0386518d1d4d39d95ab55523849d011961720591c561798053",
-        "omni_prod/worker_tasks.py": "b0a8a02431e3fca5748108bd49d95a36c83389af336a17f3c9c1eeb1c19db6d4"
+        "omni_prod/worker_tasks.py": "20f3beb584b356b01a03115c9eaa2f7b904fcc83173e5cfe65e4012f7d240331"
       },
       "reason": "This branch against main (it holds #1027). Off the flag-off path, so the digest is unchanged. At deploy, on the default Google video route too, two libraries start working for every build with video on (today the owner's account): paid motion clips that passed the cut are kept with the character picture, description, motion words, provider and price; drawn character pictures are kept with description, style and kind; a later build takes them instead of paying. Neither library keeps or looks up anything made from a photo; the build's own paid clips stay in its provider storage. A picture drawn with the photo is sent to the video provider as showing a person, only with the consent. The photo consent text now names video generation by an external provider. Only with OMNI_MEDIA_PROVIDER_VIDEO=venice_video: the Venice trial up to 3 USD a build over all characters and the motion catalogue by kind of game (the owner 2026-12-27).",
       "author": "claude-code",
