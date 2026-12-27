@@ -1,8 +1,8 @@
 {
  "kind": "deletion",
- "path": ".github/workflows/v24-ci.yml",
- "deleted_sha256": "a7c56104b958fbe4dd561e19c77aff48b66b9558b21c94342f878695a7a39c49",
- "reason": "Combined branch of 2026-12-27, measured on the combined tree. the control shards go from forty-eight to fifty-one: the combined tree plans 293.60 s at 48, over the 284 s cap, and 276.34 s at 51; no control is removed",
+ "path": "tests/negative_controls/acceptance_w_parts.json",
+ "deleted_sha256": "f808db3a82e9b8ba906726c75261778b0139c2be0e499b69b6d04e0e97a433f9",
+ "reason": "Combined branch of 2026-12-27, measured on the combined tree. WP5 also reddens the test of the even halves now, on the combined branch's test files: one name added to its expected failures",
  "pr": "bundle-2026-12-27",
  "author": "claude",
  "reviewer": "shai",

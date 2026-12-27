@@ -6,13 +6,22 @@ import functools
 
 from types import SimpleNamespace
 
+import pytest
+
 from omni_prod import game_lines as L
 from omni_prod import game_motion as GM
 from omni_prod import game_moves as MV
+from omni_prod import video_cut_lock
 from omni_prod.game_free import builder as B
 from tests.test_game_moves import _quick
 from tests.test_game_free import MINIMAL
 from tests.test_game_motion import FakeVideo, art_of, use
+
+
+@pytest.fixture(autouse=True)
+def _nobody_waits_for_the_cutting_lock(monkeypatch):
+    """The pause between two cuts (0.05 s) is for another build that waits. These tests cut thousands of made-up clips alone: 294 s of CI for two of them. The lock stays real."""
+    monkeypatch.setattr(video_cut_lock, 'GIVE_WAY_S', 0.0)
 
 
 def draw(monkeypatch, art, fake=None, **kw):

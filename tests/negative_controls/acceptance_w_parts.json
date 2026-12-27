@@ -149,7 +149,8 @@
     "tests/test_acceptance_w_parts.py::test_in_ci_a_missing_server_package_fails_the_second_part_and_elsewhere_it_skips"
    ],
    "expect_failed": [
-    "test_a_module_in_which_w_runs_nothing_has_no_weight"
+    "test_a_module_in_which_w_runs_nothing_has_no_weight",
+    "test_the_halves_weigh_the_same_by_the_measured_seconds"
    ]
   },
   {

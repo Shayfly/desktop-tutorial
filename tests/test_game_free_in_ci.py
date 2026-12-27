@@ -33,6 +33,8 @@ OLD_CONTROL_RUNS += ['game_free_motion']
 # phone play (OMNI_GAME_PHONE_PLAY, 2026-12-23): its browser file and its browser controls
 OLD_TEST_FILES += ['tests/test_game_phone_play_browser.py']
 OLD_CONTROL_RUNS += ['game_phone_play']
+# the HUD in the empty bar above the world (#1005, 2026-12-27)
+OLD_TEST_FILES += ['tests/test_game_free_hud_above_browser.py']
 SPEC = ROOT / 'tests' / 'negative_controls' / 'game_free.json'
 
 
@@ -146,7 +148,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertEqual((step['env']['NC_ENV'], step['env']['NC_SCOPE'], step['if']), ('browser', 'declared', 'always()'))
         self.assertEqual(step['run'].strip(), 'python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses')
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_hud.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if c.get('envs') == ['browser']], [f'NCH{i}' for i in range(1, 29) if i != 24] + ['NCH30', 'NCH31', 'NCH32', 'NCH33', 'NCH34', 'NCH35', 'NCH36', 'NCH37', 'NCH38', 'NCH39', 'NCH40', 'NCH41'])      # NCH24 removed in the third review: MIN_USABLE changed no verdict
+        self.assertEqual([c['id'] for c in spec['controls'] if c.get('envs') == ['browser']], [f'NCH{i}' for i in range(1, 29) if i != 24] + ['NCH30', 'NCH31', 'NCH32', 'NCH33', 'NCH34', 'NCH35', 'NCH36', 'NCH37', 'NCH38', 'NCH39', 'NCH40', 'NCH41', 'NCH50', 'NCH51', 'NCH52'])      # NCH24 removed in the third review: MIN_USABLE changed no verdict
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))

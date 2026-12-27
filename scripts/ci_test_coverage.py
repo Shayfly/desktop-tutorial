@@ -29,8 +29,8 @@ ROOT = Path(__file__).resolve().parents[1]
 PG_JOB = ROOT / '.github' / 'workflows' / 'intake-budget-pg.yml'
 GENERAL_JOB = ROOT / '.github' / 'workflows' / 'v24-ci.yml'
 NOT_YET = ROOT / 'tests' / 'pg_not_yet_run.txt'
-GENERAL_RUN = 'python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml'
-SHARDS = [1, 2, 3, 4, 5]   # the value of jobs.tests-shard.strategy.matrix.shard, parsed from the YAML (a comment is not a matrix)
+GENERAL_RUN = 'python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/6 --junitxml=pytest-report.xml'
+SHARDS = [1, 2, 3, 4, 5, 6]   # the value of jobs.tests-shard.strategy.matrix.shard, parsed from the YAML (a comment is not a matrix)
 
 
 def shard_matrix(workflow_text: str):
@@ -218,7 +218,7 @@ def problems(root: Path = ROOT) -> list[str]:
     if GENERAL_RUN not in general:
         out.append(f'v24-ci no longer runs "{GENERAL_RUN}" (all tests, no paths): the general coverage is unknown')
     if shard_matrix(general) != SHARDS:
-        out.append(f'v24-ci tests-shard no longer has the matrix shard: {SHARDS} (every shard of the --ci-shard=I/5 run): '
+        out.append(f'v24-ci tests-shard no longer has the matrix shard: {SHARDS} (every shard of the --ci-shard=I/6 run): '
                    f'a shard that does not run leaves its test files unrun')
     listed = pg_listed((root / '.github' / 'workflows' / 'intake-budget-pg.yml').read_text(encoding='utf-8'))
     nyr_file = root / 'tests' / 'pg_not_yet_run.txt'

@@ -147,8 +147,12 @@ def test_a_clip_that_could_not_be_cut_in_time_is_open_not_lost_and_a_later_round
     art = art_of(('pilot', 'hero'), stages=0)
     use(monkeypatch, FakeVideo())
     monkeypatch.setattr(GM, 'PROGRESS_EVERY_S', 0.2)
-    GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3, budget_s=1.5)
+    real = L.cutting          # the real lock, waited for less than the video step has: the clip itself says that it waited in vain. With one limit for both, whichever ended first reported it
+    with monkeypatch.context() as short:
+        short.setattr(L, 'cutting', lambda *, until, stopped: real(until=time.monotonic() + 0.3, stopped=stopped))
+        GM.draw_videos('studio', art, looks={}, backgrounds=[], parallel=3, budget_s=60)
     failed = art.report['motions_failed']
+    assert all('stays in the build journal' in f['reason'] for f in failed), failed
     assert not art.motions and len(failed) == len(GM.MOTIONS['hero']) and all(f[GM.OPEN] for f in failed), failed
     assert art.report['video']['quoted_usd'] == '0' and not art.video_done
     holder.kill()

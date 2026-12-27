@@ -65,14 +65,14 @@ class TheCheckCatches(unittest.TestCase):
 
     def test_a_shard_that_does_not_run_leaves_files_unrun(self):
         wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
-        wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4, 5]}', 'matrix: {shard: [1, 2, 3, 4]}'))
+        wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4, 5, 6]}', 'matrix: {shard: [1, 2, 3, 4]}'))
         self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
 
     def test_a_commented_matrix_above_a_real_one_with_a_shard_less_does_not_count(self):
         # A comment that spells the right matrix must not satisfy the check while the real value lost a shard.
         wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
-        text = wf.read_text().replace('matrix: {shard: [1, 2, 3, 4, 5]}\n    steps:', '# matrix: {shard: [1, 2, 3, 4, 5]}\n      matrix: {shard: [1, 2, 3, 4]}\n    steps:', 1)
-        self.assertIn('# matrix: {shard: [1, 2, 3, 4, 5]}', text)
+        text = wf.read_text().replace('matrix: {shard: [1, 2, 3, 4, 5, 6]}\n    steps:', '# matrix: {shard: [1, 2, 3, 4, 5, 6]}\n      matrix: {shard: [1, 2, 3, 4]}\n    steps:', 1)
+        self.assertIn('# matrix: {shard: [1, 2, 3, 4, 5, 6]}', text)
         wf.write_text(text)
         self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
 
@@ -81,7 +81,7 @@ class TheCheckCatches(unittest.TestCase):
         for extra in ('exclude: [{shard: 4}]', 'include: [{shard: 6}]'):
             with self.subTest(extra=extra):
                 wf = self.root / '.github' / 'workflows' / 'v24-ci.yml'
-                wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4, 5]}', 'matrix: {shard: [1, 2, 3, 4, 5], %s}' % extra, 1))
+                wf.write_text(wf.read_text().replace('matrix: {shard: [1, 2, 3, 4, 5, 6]}', 'matrix: {shard: [1, 2, 3, 4, 5, 6], %s}' % extra, 1))
                 self.assertIn('tests-shard no longer has the matrix', ' '.join(C.problems(self.root)))
 
 
