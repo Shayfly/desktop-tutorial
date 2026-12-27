@@ -336,6 +336,7 @@ async function main() {
     check('visual_qa audit moment: every number is read as its final text', audPack.text.join('|') === '1,500|3|98%|2008', audPack.text);
     // Chromium sometimes reports no entry for a picture that arrives just after the first paint (2026-12-27: 10 of 520 loads on a loaded machine, with
     // the pack and without it; it failed the job of #1026). Only a load whose largest paint is not the hero picture is made again, three loads at most.
+    // The price: a fault of the pack that hides the picture in only some of the loads can pass here; one load could not tell it from the lost entry.
     const heroIsLargest = (l) => !!l && l.el === 'IMG.hero-img';
     const largest = async (url, first) => { const loads = [first]; while (!heroIsLargest(loads[loads.length - 1]) && loads.length < 3) loads.push((await runAudit(url, false)).lcp); return loads; };
     const sameHero = (x, y) => { const l = x[x.length - 1], m = y[y.length - 1]; return heroIsLargest(l) && heroIsLargest(m) && l.size === m.size; };
