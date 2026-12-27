@@ -165,6 +165,29 @@ class TheLengthOfACraftedFile(unittest.TestCase):
         short = self.box(b'trun', struct.pack('>II', 0x300, 3) + struct.pack('>IIII', 1500, 7, 2500, 7))
         self.assertIsNone(L.seconds(self.fragments([short, run]), 'audio/mp4'))     # three claimed, two inside
 
+    @staticmethod
+    def element(kind, body):
+        return kind + (0x4000 | len(body)).to_bytes(2, 'big') + body
+
+    def webm(self, scale=(1_000_000).to_bytes(3, 'big'), cluster=(3000).to_bytes(2, 'big')):
+        return (self.element(b'\x1a\x45\xdf\xa3', b'') + b'\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff'
+                + self.element(b'\x15\x49\xa9\x66', self.element(b'\x2a\xd7\xb1', scale))
+                + self.element(b'\x1f\x43\xb6\x75', self.element(b'\xe7', cluster) + self.element(b'\xa3', b'\x81\x00\x00\x80')))
+
+    def test_a_time_scale_too_long_for_a_number_is_none(self):
+        self.assertEqual(L.seconds(self.webm(), 'audio/webm'), 3)
+        self.assertEqual(L.seconds(self.webm(scale=(1_000_000).to_bytes(8, 'big')), 'audio/webm'), 3)   # 8 bytes is a number
+        self.assertIsNone(L.seconds(self.webm(scale=b'\xff' * 200), 'audio/webm'))
+
+    def test_a_cluster_time_too_long_for_a_number_is_none(self):
+        self.assertIsNone(L.seconds(self.webm(cluster=b'\xff' * 200), 'audio/webm'))
+
+    def test_the_request_says_unread_instead_of_failing_on_such_a_file(self):
+        for data in (self.webm(scale=b'\xff' * 200), self.webm(cluster=b'\xff' * 200)):
+            with mock.patch.object(V._LOG, 'warning') as said, self.assertRaises(V.VoiceFailed) as got:
+                V.transcribe(None, None, None, account_id='a', project_id='p', data=data, lang='he')
+            self.assertEqual((got.exception.code, said.call_args.args[0].split()[0]), ('not_connected', 'VOICE_LENGTH_UNREAD'))
+
 
 class TheRoute(unittest.TestCase):
     def setUp(self):

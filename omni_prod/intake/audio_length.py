@@ -61,6 +61,8 @@ def _webm(data: bytes) -> float:
         if unknown:
             raise ValueError('an element without a length')
         body = data[at:at + size]
+        if kind in (0x2AD7B1, 0xE7) and size > 8:      # an EBML whole number has 8 bytes at most; a longer one overflows the sum
+            raise ValueError('a whole number too long')
         if kind == 0x2AD7B1:
             scale = int.from_bytes(body, 'big')
         elif kind == 0x4489:
