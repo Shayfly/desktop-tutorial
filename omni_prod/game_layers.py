@@ -133,7 +133,7 @@ def _pictures_affordable(provider, studio, report: dict) -> int | None:
         return None
     motions, loops = _clips_to_come(report)
     if studio is not None:
-        money -= motions * (R.clip_usd(studio, CLIP_SECONDS[0]) or 0) + loops * (R.clip_usd(studio, CLIP_SECONDS[1]) or 0)
+        money -= motions * (R.clip_usd(studio, CLIP_SECONDS[0]) or 0) + loops * (R.clip_usd(getattr(studio, 'loops', None) or studio, CLIP_SECONDS[1]) or 0)
     return max(0, int(money // payer.provider.journal.picture_usd))
 
 

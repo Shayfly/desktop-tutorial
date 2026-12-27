@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_layers.py",
+ "deleted_sha256": "76c34fefe641d943321098b5219bc1bae368505401580b670d9a6cfcf0be71be",
+ "reason": "The one money line of _pictures_affordable is rewritten to price a moving background still to come with the studio of the backgrounds, not the characters' studio that has no price for it.",
+ "pr": "claude/google-backgrounds (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+}

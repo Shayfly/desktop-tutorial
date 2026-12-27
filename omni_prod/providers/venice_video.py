@@ -7,7 +7,8 @@ one Venice client (providers/venice.py, VENICE_API_KEY1).
 
 Read in Venice's documentation (docs.venice.ai, 2026-12-27), NOT verified by any live call: POST /video/quote, /video/queue,
 /video/retrieve; 480P; 5s; `image_url` as a data URL; no aspect_ratio (the clip takes the picture's shape). No end frame is
-sent: the model is not documented to take one.
+sent: the model is not documented to take one. So a game's moving backgrounds are not asked here: game_video.open_studio gives them to
+Google, in the same journal and under the same cap (the owner 2026-12-27).
 """
 from __future__ import annotations
 
@@ -20,7 +21,7 @@ from decimal import Decimal, InvalidOperation
 from ..provider_contracts import (CapabilityArtifact, ProviderArtifactPayload, ProviderCapability, ProviderExecutionResult,
                                   ProviderQuote, ProviderTaskState)
 from .google_video import CAPABILITY, GET_FLOOR, MAX_PROMPT_BYTES, POST_FLOOR, GoogleVideoProvider, GoogleVideoRefused, NotSent, VideoPrice
-from .venice import VeniceBudget, VeniceClient
+from .venice import VeniceBudget, VeniceClient, VeniceKeyMissing
 
 NAME = 'venice_video'
 MODEL = 'minimax-h3-max-turbo-image-to-video'
@@ -51,7 +52,10 @@ class VeniceVideoProvider(GoogleVideoProvider):
 
     def __init__(self, env, *, journal, artifact_store, urlopen=None, sleep=None):
         self.env = dict(env)
-        self.client = VeniceClient(env, budget=VeniceBudget(Decimal('0'), Decimal('0')))      # no chat through this one
+        try:
+            self.client, self.missing = VeniceClient(env, budget=VeniceBudget(Decimal('0'), Decimal('0'))), ''      # no chat through this one
+        except VeniceKeyMissing as exc:          # the characters are not asked, each with this reason; the build and its moving backgrounds go on
+            self.client, self.missing = None, str(exc)
         self.model = MODEL
         self.journal = journal
         self.store = artifact_store
@@ -89,6 +93,8 @@ class VeniceVideoProvider(GoogleVideoProvider):
                 'consent': str(c.get('consent'))[:300] if c.get('shows_person') else None}
 
     def _call(self, method, url, body, timeout, *, auth=True, floor=GET_FLOOR):
+        if self.client is None:
+            raise GoogleVideoRefused(f'{self.missing}: nothing was sent to Venice', definite=True)
         deadline, clock, _tick, _may_buy = self._step_now()
         if deadline is not None:                                     # what is left of the step, never under the floor (as GoogleVideoProvider)
             timeout = min(timeout, max(floor, deadline - clock()))

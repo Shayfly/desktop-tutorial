@@ -2,6 +2,7 @@
 
 The road: game_free/builder.FreeProbeExecutor puts the lines on the build's behaviour row (customer_lines), the build's status carries them, and assets/app.js (gameLines) writes them under
 "ready". A game with nothing missing has no line. No technical word and no reason of a machine: those are in .omni/art.json and in the build's evidence.
+One exception (the second review of the Google backgrounds, 2026-12-27): a missing VENICE_API_KEY1 that left characters without motion is named.
 Tests: tests/test_game_roster.py. Mutations: tests/negative_controls/game_roster.json."""
 from __future__ import annotations
 
@@ -90,6 +91,8 @@ def video_outcome(art, backgrounds=()) -> dict | None:
     planned += [('stage', n, n in art.live) for n, what in enumerate(backgrounds or ()) if what and n < len(art.stages)]
     why = {(x.get('role', 'stage'), x.get('motion', x.get('stage'))): (str(x.get('reason')), x.get('asked', True)) for x in (*art.report.get('motions_failed', ()), *art.report.get('live_failed', ()))}
     left = {(x.get('role', 'stage'), x.get('motion', x.get('stage'))): str(x.get('reason') or video.get('not_asked_reason')) for x in video.get('not_asked') or ()}
+    unbought = video.get('backgrounds_not_asked') or {}          # no provider of a moving background: its reason, not 'no reason was recorded'
+    left |= {('stage', n): str(unbought.get('reason')) for n in unbought.get('stages') or ()}
     failed, not_asked = [], []
     for role, what, there in planned:
         if there:
@@ -119,6 +122,18 @@ def outcome_sentence(outcome) -> str:
 VIDEO_LIVE = {'he': 'סרטוני תנועה: {received} מתוך {planned} נמצאים במשחק. {failed} נכשלו, {not_asked} לא התבקשו.',
               'en': 'Motion videos: {received} of {planned} are in the game. {failed} failed, {not_asked} were not asked.',
               'ar': 'مقاطع الحركة: {received} من {planned} في اللعبة. فشل {failed}، ولم يُطلب {not_asked}.'}
+
+
+# the build-level sentence of a Venice trial without its key: first in the live note (its language) and in the build summary (English)
+NO_CHARACTER_KEY = {'he': 'אין סרטוני דמויות: חסר VENICE_API_KEY1.', 'en': 'no character video: VENICE_API_KEY1 is missing.',
+                    'ar': 'لا مقاطع فيديو للشخصيات: VENICE_API_KEY1 مفقود.'}
+# the same, when clips paid before (the motion library) are in the game all the same: only new ones are missing
+NO_NEW_CHARACTER_KEY = {'he': 'אין סרטוני דמויות חדשים: חסר VENICE_API_KEY1.', 'en': 'no new character video: VENICE_API_KEY1 is missing.',
+                        'ar': 'لا مقاطع فيديو جديدة للشخصيات: VENICE_API_KEY1 مفقود.'}
+
+
+def no_key_line(art, lang: str) -> str:
+    return (NO_NEW_CHARACTER_KEY if any(art.motions.values()) else NO_CHARACTER_KEY)[lang]
 
 
 def video_live_line(outcome, lang: str) -> str:
@@ -151,7 +166,8 @@ def customer_lines(art, *, lang: str, backgrounds=(), code: str = '', video_off:
     if art is None:          # a continued game with no generated art: all there is to say is that nothing in it moves by video
         return [LINES[lang]['no_video']] if video_off else []
     still = [LINES[lang]['no_video']] if video_off or (unanimated(art) and not art.live and not videos(art, lang, backgrounds)) else []
-    return looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds) + still
+    no_key = [no_key_line(art, lang)] if (art.report.get('video') or {}).get('character_key_missing') and videos(art, lang, backgrounds) else []
+    return no_key + looks_broken(art, lang, code) + (fighters(art, lang) if art.roster else choosing(art, lang)) + videos(art, lang, backgrounds) + still
 
 
 # a game of Google's pictures that was delivered with a part of it still drawn by its code (game_free/drawn_return.py)

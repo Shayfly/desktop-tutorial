@@ -2489,6 +2489,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
             media_timing.watch(gateway, provider, art_plan.video)          # E13: time only
+            media_timing.watch(gateway, getattr(art_plan.video, 'loops', None))          # E13: the moving backgrounds' own provider, when there is one
         return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)

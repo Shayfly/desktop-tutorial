@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "7e22694e14c0150156043a1006f8d7767195995ba70f059459ee0902bff7f0b7",
+ "reason": "The import of game_lines and the live-log line of the video step are rewritten so that a missing Venice key is said first, in the build's language.",
+ "pr": "claude/google-backgrounds (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+}

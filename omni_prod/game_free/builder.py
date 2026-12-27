@@ -35,7 +35,7 @@ from .. import game_motion_catalog as CAT
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..outside_fault import outside
-from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, size_lines, unanimated, video_live_line, video_outcome
+from ..game_lines import VIDEO_LIVE, customer_lines, no_key_line, no_kind, outcome_sentence, size_lines, unanimated, video_live_line, video_outcome
 from .assemble import PHONE_MARK, ROSTER_BLOCK, build_page, core
 from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
@@ -503,7 +503,10 @@ def _say_videos(state: 'FreeState', note) -> None:
     outcome = video_outcome(state.art, getattr(state, 'backgrounds_asked', ()))
     if not outcome or not callable(note):
         return
-    line = video_live_line(outcome, state.lang if state.lang in VIDEO_LIVE else 'en')
+    lang = state.lang if state.lang in VIDEO_LIVE else 'en'
+    line = video_live_line(outcome, lang)
+    if (state.art.report.get('video') or {}).get('character_key_missing'):
+        line = f'{no_key_line(state.art, lang)} {line}'
     if line != getattr(state, 'video_said', None):
         state.video_said = line
         note('info', line)
@@ -933,6 +936,8 @@ def _art_warning(state) -> str:
         notes.append(NO_VIDEO_VERSION)
     if notes:           # the customer reads this line in the build summary: a video step that was refused or cut short is said there, not only in a log
         text = (text + ' ' if text else '') + 'VIDEO WARNING: ' + '; '.join(notes) + '.'
+    if video.get('character_key_missing'):          # the one thing to do about this build comes first
+        text = f"{no_key_line(art, 'en')} {text}".strip()
     return text
 
 
