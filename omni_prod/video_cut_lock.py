@@ -9,6 +9,9 @@ that root made. OMNI_VIDEO_CUT_LOCK_DIR names it; the worker host mounts one vol
 (infra/worker-host/docker-compose.yml), because a container's own directory is seen by that container alone. Unset (a developer's
 machine, CI): a directory under the system's temporary one.
 
+A lock that cannot be used means a game without video, so the deploy asks first (python -m omni_prod.video_cut_lock,
+.github/workflows/deploy-worker.yml), in the new image and before the workers are drained.
+
 What it does not cover: a cut's ffmpeg that outlives its killed parent no longer holds the lock, and nobody
 stops it: it ends with the file it was reading. The memory that was measured is the decoded frames of the process itself."""
 from __future__ import annotations
@@ -17,6 +20,7 @@ from contextlib import contextmanager
 import errno
 import fcntl
 import os
+import sys
 import tempfile
 import time
 
@@ -84,3 +88,30 @@ def cutting(*, until: float, stopped=lambda: False):
         if held:
             _released = time.monotonic()
         os.close(fd)                 # the last descriptor of this opening: the kernel gives the lock up
+
+
+def _mounted(path: str) -> bool:
+    """A volume is mounted at `path`. The kernel's own list, because os.path.ismount compares devices: a volume on the same filesystem as the container's root is not a mount for it."""
+    at = os.path.realpath(path)
+    with open('/proc/self/mountinfo', encoding='utf-8') as rows:
+        return any(row.split()[4] == at for row in rows)
+
+
+def main() -> int:
+    """The deploy check: the directory is a mount and the lock on it works for this user. That every service that builds mounts the SAME volume is the compose file's part (tests/test_video_cut_lock.py)."""
+    path = (os.environ.get(ENV) or '').strip()
+    try:
+        if not path:
+            raise CutLockError(f'{ENV} is not set: every container would lock a directory of its own')
+        ready()
+        if not _mounted(path):
+            raise CutLockError(f'{path} ({ENV}) is not a mounted volume: every container would lock a directory of its own')
+    except CutLockError as exc:
+        print(f'::error title=video cut lock::{exc}. Games would be built without video or cut together; the old workers keep serving')
+        return 1
+    print(f'::notice title=video cut lock::PASS the lock at {path} works for user {os.getuid()}')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
