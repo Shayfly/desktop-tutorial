@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from .game_studio_art import ArtError
 
-VERSION = 'v2'          # of the words below: change it with them, and everybody is asked again (v1: the sentence the system wrote by itself, with no screen)
+VERSION = 'v3'          # of the words below: change it with them, and everybody is asked again (v1: the sentence the system wrote by itself, with no screen; v2: named Google alone, never deployed)
 VIDEO, DRAW, NONE = 'video', 'draw', 'none'
 CHOICES = (VIDEO, DRAW, NONE)
 STRICTEST_FIRST = (NONE, DRAW, VIDEO)
@@ -27,21 +27,21 @@ MAX_ANSWERS = 200       # one photo in one game: past it a new answer is refused
 QUESTION = {
     'he': {'title': 'לפני שמשתמשים בתמונה',
            'lines': ['התמונה תישלח ל-Google כדי לצייר ממנה דמות למשחק הזה. אם הציור לא אושר לפני הבנייה, התמונה נשלחת שוב בזמן הבנייה.',
-                     'הדמות המצוירת, לא התמונה, תישלח ל-Google שוב כדי לצייר לה תנוחות וציורים נוספים של המשחק. אם בוחרים גם סרטונים, היא תישלח גם כדי ליצור לה סרטוני תנועה.',
+                     'הדמות המצוירת, לא התמונה, תישלח ל-Google שוב כדי לצייר לה תנוחות וציורים נוספים של המשחק. אם בוחרים גם סרטונים, היא תישלח גם ל-Venice או ל-Google כדי ליצור לה סרטוני תנועה.',
                      'גם צילומי מסך של המשחק, עם הדמות, נשלחים ל-Google כדי לבדוק אותו.',
                      'אם בוחרים "בלי דמות מהתמונה", התמונה וכל מה שצויר ממנה לא ייכנסו למשחק.'],
            'box': 'אני האדם שבתמונה, או שהוא הרשה לי להשתמש בה כך. אם זה ילד: אני ההורה או האפוטרופוס שלו, או שקיבלתי רשות מהם.',
            'choices': {VIDEO: 'ציור וסרטונים', DRAW: 'רק ציור', NONE: 'בלי דמות מהתמונה'}},
     'en': {'title': 'Before the photo is used',
            'lines': ['The photo will be sent to Google to draw a character for this game from it. If the drawing is not approved before the build, the photo is sent again during the build.',
-                     'The drawn character, not the photo, will be sent to Google again to draw its poses and more pictures of the game. If you also choose clips, it is also sent to make its motion clips.',
+                     'The drawn character, not the photo, will be sent to Google again to draw its poses and more pictures of the game. If you also choose clips, it is also sent to Venice or to Google to make its motion clips.',
                      'Screenshots of the game, with the character in them, are also sent to Google to check it.',
                      'If you choose "No character from this photo", the photo and everything drawn from it stay out of the game.'],
            'box': 'I am the person in the photo, or they allowed me to use it this way. If it is a child: I am their parent or guardian, or I have their permission.',
            'choices': {VIDEO: 'Drawing and clips', DRAW: 'Drawing only', NONE: 'No character from this photo'}},
     'ar': {'title': 'قبل استخدام الصورة',
            'lines': ['ستُرسل الصورة إلى Google لرسم شخصية منها لهذه اللعبة. إذا لم يُعتمد الرسم قبل البناء، تُرسل الصورة مرة أخرى أثناء البناء.',
-                     'الشخصية المرسومة، وليست الصورة، ستُرسل إلى Google مرة أخرى لرسم وضعياتها ورسومات أخرى للعبة. إذا اخترتم المقاطع أيضًا، فستُرسل كذلك لإنشاء مقاطع حركة لها.',
+                     'الشخصية المرسومة، وليست الصورة، ستُرسل إلى Google مرة أخرى لرسم وضعياتها ورسومات أخرى للعبة. إذا اخترتم المقاطع أيضًا، فستُرسل كذلك إلى Venice أو إلى Google لإنشاء مقاطع حركة لها.',
                      'تُرسل أيضًا لقطات شاشة من اللعبة، وفيها الشخصية، إلى Google لفحص اللعبة.',
                      'إذا اخترتم "بدون شخصية من هذه الصورة"، فلن تدخل الصورة ولا أي شيء رُسم منها إلى اللعبة.'],
            'box': 'أنا الشخص الذي في الصورة، أو أنه سمح لي باستخدامها بهذه الطريقة. إذا كان طفلًا: أنا والده أو الوصي عليه، أو حصلت على إذن منهما.',

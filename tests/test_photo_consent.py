@@ -23,7 +23,7 @@ from test_game_free_art import GAME, OWNER, PHOTO, Transport, answered, binding,
 PROJECT = 'prj_x'
 SHA = hashlib.sha256(PHOTO[0]).hexdigest()
 OTHER = png('blue', (90, 70))
-WORDS = '0dd4c899eb10bd0a4c539e31bb5b10b5dff0765732b17e6512e91bf5aaf31096'
+WORDS = '336924f896e2e0ef22ff6b344f14697b4e4b5ef87cd351ce24a295b3c3a2adea'
 ON = {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}
 
 
@@ -40,13 +40,13 @@ def test_the_words_name_google_the_clips_the_screenshots_and_the_refusal_in_thre
     for lang, clip, shots in (('he', 'סרטוני תנועה', 'צילומי מסך'), ('en', 'motion clips', 'Screenshots'), ('ar', 'مقاطع حركة', 'لقطات شاشة')):
         q = PC.QUESTION[lang]
         said = ' '.join(q['lines'])
-        assert said.count('Google') >= 3 and clip in said and shots in said and q['choices'][PC.NONE] in said, lang
+        assert said.count('Google') >= 3 and 'Venice' in said and clip in said and shots in said and q['choices'][PC.NONE] in said, lang
         assert set(q['choices']) == set(PC.CHOICES) and q['box'] and q['title'] and PC.NEEDED[lang]
 
 
 def test_the_words_and_their_version_change_together():
     """New words with the old version would take an old yes for a yes to them. When this fails: raise photo_consent.VERSION and put the new digest here."""
-    assert (PC.VERSION, hashlib.sha256(json.dumps(PC.QUESTION, ensure_ascii=False, sort_keys=True).encode()).hexdigest()) == ('v2', WORDS)
+    assert (PC.VERSION, hashlib.sha256(json.dumps(PC.QUESTION, ensure_ascii=False, sort_keys=True).encode()).hexdigest()) == ('v3', WORDS)
 
 
 def test_an_answer_is_kept_with_the_words_the_photo_and_the_time_and_only_for_this_photo_in_this_game():
@@ -54,7 +54,7 @@ def test_an_answer_is_kept_with_the_words_the_photo_and_the_time_and_only_for_th
     assert choice(store) is None
     say(store, 'video')
     kept = json.loads(store.get_bytes(PC.answer_key(PROJECT, SHA, 1, 'video')))
-    assert kept['choice'] == 'video' and kept['confirmed'] is True and kept['version'] == 'v2' and kept['photo_sha256'] == SHA and kept['at'] and kept['words_sha256'] == PC._words_sha('he')
+    assert kept['choice'] == 'video' and kept['confirmed'] is True and kept['version'] == 'v3' and kept['photo_sha256'] == SHA and kept['at'] and kept['words_sha256'] == PC._words_sha('he')
     assert choice(store) == 'video' and choice(store, project='prj_y') is None and choice(store, sha='0' * 64) is None
 
 
@@ -93,7 +93,7 @@ def test_the_older_refusal_of_the_preview_card_is_a_refusal_and_no_yes_goes_over
 
 
 def test_an_answer_that_cannot_be_read_raises_and_is_not_taken_for_a_yes_or_for_no_answer():
-    for raw in (b'{"choice": "maybe"}', b'[]', b'not json', json.dumps({'choice': 'none', 'photo_sha256': SHA}).encode(), json.dumps({'choice': 'video', 'confirmed': True, 'version': 'v2', 'photo_sha256': 'f' * 64}).encode()):
+    for raw in (b'{"choice": "maybe"}', b'[]', b'not json', json.dumps({'choice': 'none', 'photo_sha256': SHA}).encode(), json.dumps({'choice': 'video', 'confirmed': True, 'version': 'v3', 'photo_sha256': 'f' * 64}).encode()):
         store = MemoryArtifactStore()
         store.put_bytes(PC.answer_key(PROJECT, SHA, 1, 'video'), raw)
         with pytest.raises(GA.ArtError, match='not readable'):
@@ -153,8 +153,8 @@ def test_a_hero_kept_from_before_the_question_is_neither_shown_nor_approved_with
 
 
 def test_the_record_beside_a_request_says_which_answer_was_given():
-    assert 'agreed on screen (v2: drawing and video clips), this game only' in GA.consent_text(OWNER, video=True)[:300]
-    assert 'agreed on screen (v2: drawing only, no clips), this game only' in GA.consent_text(OWNER)[:300]
+    assert 'agreed on screen (v3: drawing and video clips), this game only' in GA.consent_text(OWNER, video=True)[:300]
+    assert 'agreed on screen (v3: drawing only, no clips), this game only' in GA.consent_text(OWNER)[:300]
 
 
 # ---- the worker: what a build may use ------------------------------------------------------------------------------------------------
@@ -229,7 +229,7 @@ def art_of_a_photo():
     raw = io.BytesIO()
     im.save(raw, format='PNG')
     out.files['assets/148ai-sprite-bat.png'], out.sprites['bat'] = (raw.getvalue(), 'image/png'), 'assets/148ai-sprite-bat.png'
-    out.report.setdefault('roles', []).append({'role': 'bat', 'kind': 'enemy'})
+    out.report.setdefault('roles', []).append({'role': 'bat', 'kind': 'enemy', 'from_photo': False})          # draw_sprites marks every picture
     hero = Image.new('RGB', (150, 200), (0, 255, 0))
     hero.paste((200, 60, 60), (50, 20, 100, 190))
     raw = io.BytesIO()
@@ -254,6 +254,14 @@ def test_without_a_yes_to_clips_the_hero_of_the_photo_has_none_and_the_others_st
     assert row == [{'role': 'hero', 'motion': None, 'reason': GM.NO_CLIPS_AGREED, 'asked': False}]
     outcome = GM.video_outcome(art) if hasattr(GM, 'video_outcome') else __import__('omni_prod.game_lines', fromlist=['x']).video_outcome(art)
     assert {x['reason'] for x in outcome['not_asked'] if x['clip'].startswith('hero ')} == {GM.NO_CLIPS_AGREED[:200]} and not [x for x in outcome['failed'] if x['clip'].startswith('hero ')]
+
+
+def test_a_picture_without_the_mark_counts_as_drawn_from_the_photo_and_has_no_clip_without_a_yes(clips):
+    """What decides who shows the person is one rule: asked without a consent, Venice and Google both refuse the request out loud."""
+    art = art_of_a_photo()
+    del art.report['roles'][-1]['from_photo']
+    videos(art, None)
+    assert clips == [] and {x['role'] for x in art.report['motions_failed']} == {'hero', 'bat'}
 
 
 def test_with_a_yes_the_clips_of_the_hero_are_asked_with_that_consent(clips):
@@ -358,7 +366,7 @@ def client(monkeypatch, account=OWNER, flag='owner'):
 
 
 def body(**kw):
-    return {'attachment_id': ATT, 'choice': 'video', 'confirmed': True, 'version': 'v2', 'lang': 'he', **kw}
+    return {'attachment_id': ATT, 'choice': 'video', 'confirmed': True, 'version': 'v3', 'lang': 'he', **kw}
 
 
 def test_the_screen_gets_the_question_answers_it_and_only_then_the_photo_is_sent(monkeypatch):
@@ -370,7 +378,7 @@ def test_the_screen_gets_the_question_answers_it_and_only_then_the_photo_is_sent
     for bad in (body(confirmed=False), body(version='v1')):
         assert c.post(URL + '/consent', json=bad).status_code == 409
     assert c.post(URL + '/consent', json=body(choice='maybe')).status_code == 422 and store.objects == {}
-    assert c.post(URL + '/consent', json=body(choice='draw')).json() == {'choice': 'draw', 'version': 'v2', 'build': None}
+    assert c.post(URL + '/consent', json=body(choice='draw')).json() == {'choice': 'draw', 'version': 'v3', 'build': None}
     assert c.get(URL, params={'attachment_id': ATT}).json()['choice'] == 'draw'
     assert c.post(URL, json={'attachment_id': ATT, 'description': 'a game'}).status_code == 200 and len(t.bodies) == 1
 

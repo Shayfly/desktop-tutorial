@@ -108,9 +108,10 @@ def key_layer(data: bytes, layer: str) -> tuple[bytes, float]:
 
 
 def _clips_to_come(report: dict) -> tuple[int, int]:
-    """(motions, moving backgrounds) a later round may still ask for: the ones that failed and are OPEN (game_motion), and the ones never asked because there was no room or no money for them."""
+    """(motions, moving backgrounds) a later round may still ask for: the ones that failed and are OPEN (game_motion), and the ones never asked because there was no room for them.
+    A clip the video cap of the build does not pay for is not one of them: the cap is of the whole build, so no later round buys it."""
     from . import game_motion as GM
-    left = (report.get('video') or {}).get('not_asked') or []
+    left = [x for x in (report.get('video') or {}).get('not_asked') or [] if not str(x.get('reason') or '').startswith(GM.VIDEO_CAP)]
     motions = {(x.get('role'), x.get('motion')) for x in report.get('motions_failed', []) if x.get(GM.OPEN)} | {(x['role'], x.get('motion')) for x in left if 'role' in x}
     loops = {x.get('stage') for x in report.get('live_failed', []) if x.get(GM.OPEN)} | {x['stage'] for x in left if 'stage' in x}
     return len(motions), len(loops)

@@ -453,6 +453,23 @@
    "expect_failed": [
     "test_an_answer_that_allows_less_stops_the_build_that_runs_with_the_photo"
    ]
+  },
+  {
+   "id": "PC26",
+   "what": "the question does not say that the clips may be made by Venice",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "sent to Venice or to Google to make",
+     "new": "sent to make"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_words_name_google_the_clips_the_screenshots_and_the_refusal_in_three_languages"
+   ],
+   "expect_failed": [
+    "test_the_words_name_google_the_clips_the_screenshots_and_the_refusal_in_three_languages"
+   ]
   }
  ]
 }

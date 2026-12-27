@@ -123,6 +123,7 @@ class TheBuild(unittest.TestCase):
             raise RuntimeError('far enough')
         jobs, workspace = mock.MagicMock(), mock.MagicMock(pool=None)
         jobs.get_request.return_value = {'project_id': 'p', 'source_version_id': 'v', 'user_id': 'usr_change', 'followup': 'x'}
+        workspace.get.return_value.repository.return_value = {'index.html': '<h1>x</h1>'}      # a real version is a dict of files: the change's guards read it
         with mock.patch.object(B, 'guard_change', stop), self.assertRaisesRegex(RuntimeError, 'far enough'):
             worker_tasks._run_modification_job('m', jobs=jobs, workspace=workspace, spec_repo=mock.MagicMock(), subscriptions=mock.MagicMock(),
                                               components_factory=lambda: (None, None, None, acceptance, SimpleNamespace()),

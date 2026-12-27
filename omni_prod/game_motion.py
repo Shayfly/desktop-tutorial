@@ -887,6 +887,17 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     jobs = [j for j in jobs if j not in rest] + live + rest
     fighters = R.GENRES[genre]['kinds'] if genre in R.GENRES else ()          # a fighter's standing is the first round of the fight, whoever plays them
     later = lambda j: j[0] == 'motion' and j[2] not in fighters and not MV.is_person(rep, j[1]) and ((j[2], j[3]) in LATER or (j[2] not in MOTIONS and MV.is_alive(rep, j[1])))          # noqa: E731
+    drawn_rows = {r['role']: r for r in rep.get('roles', [])}
+
+    def from_photo(role) -> bool:
+        """The photo's cartoon, or a picture drawn around it: nothing of it is kept or looked up. In a game with a photo a picture that is not marked
+        as drawn without it (a version made before the mark) counts as drawn from it."""
+        mark = drawn_rows.get(role, {}).get('from_photo')
+        return mark is True or bool(art.hero) and (art.sprites.get(role) in (None, art.hero) or mark is not False)
+
+    said_person = person
+    person = lambda role, kind: said_person(role, kind) or (kind != 'stage' and from_photo(role))          # noqa: E731 -- the flag and the words: a cast drawn around the person shows the person
+
     if not (consent or '').strip():          # nobody agreed to clips of the person in the photo: none is asked, and none that was paid for is collected
         for role in sorted({j[1] for j in jobs if j[0] == 'motion' and person(j[1], j[2])}):
             rep['motions_failed'][:] = [x for x in rep['motions_failed'] if not (x.get('role') == role and x.get('motion') is None)]
@@ -910,16 +921,6 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['character_unread'] = {'roles': sorted(unread), 'reason': 'the character library could not be read: no motion is bought again for a character that may be kept'}
     library = getattr(studio, 'library', None)          # clips paid for by any earlier build (game_motion_library)
     found: dict = {}
-    drawn_rows = {r['role']: r for r in rep.get('roles', [])}
-
-    def from_photo(role) -> bool:
-        """The photo's cartoon, or a picture drawn around it: nothing of it is kept or looked up. In a game with a photo a picture that is not marked
-        as drawn without it (a version made before the mark) counts as drawn from it."""
-        mark = drawn_rows.get(role, {}).get('from_photo')
-        return mark is True or bool(art.hero) and (art.sprites.get(role) in (None, art.hero) or mark is not False)
-
-    said_person = person
-    person = lambda role, kind: said_person(role, kind) or (kind != 'stage' and from_photo(role))          # noqa: E731 -- the flag and the words: a cast drawn around the person shows the person
 
     def look_of(role) -> str:
         return str(looks.get(role) or '')
@@ -1016,7 +1017,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 can -= 1
             else:
                 left_out.append(j)
-                reasons[j] = f'the video cap of the build ({studio.provider.trial_limits[1]} USD, {studio.provider.trial_limits[0]} clips of {price} USD)'
+                reasons[j] = f'{VIDEO_CAP} ({studio.provider.trial_limits[1]} USD, {studio.provider.trial_limits[0]} clips of {price} USD)'
         jobs = buy
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if genre == 'fight':
@@ -1287,6 +1288,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 #   'other-strike' his other strike plays in its place (stand_ins);
 #   'again'        the clip is asked once more, as a new clip that is paid again (0.26 USD).
 AFTER_REFUSAL = 'stand'
+VIDEO_CAP = 'the video cap of the build'          # a clip not asked for this reason never comes in this build (game_layers keeps no room for it)
 AFTER_REFUSALS = ('stand', 'other-strike', 'again')
 
 

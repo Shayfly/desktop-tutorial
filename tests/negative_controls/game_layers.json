@@ -850,6 +850,23 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "GLY46",
+   "what": "a clip that the video cap never pays for keeps its room from the layers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": " if not str(x.get('reason') or '').startswith(GM.VIDEO_CAP)]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_clip_the_video_cap_does_not_pay_for_keeps_no_room_from_the_layers"
+   ],
+   "expect_failed": [
+    "test_a_clip_the_video_cap_does_not_pay_for_keeps_no_room_from_the_layers"
+   ]
   }
  ]
 }

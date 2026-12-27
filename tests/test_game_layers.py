@@ -197,6 +197,15 @@ def test_a_motion_clip_that_may_still_come_keeps_its_room_before_any_layer(where
     assert len(draw(art, limit=room_for(art, 1, clips=3)).reqs) == 2
 
 
+def test_a_clip_the_video_cap_does_not_pay_for_keeps_no_room_from_the_layers():
+    """The cap is of the whole build: with it used up, a fighting game of twelve lost every layer although its files had room."""
+    clips = [{'role': f'r{i}', 'motion': 'walk', 'reason': f'{GM.VIDEO_CAP} (3 USD, 20 clips of 0.02 USD)'} for i in range(60)]
+    art = art_of(video={'not_asked': clips})
+    assert len(draw(art, limit=room_for(art, 2)).reqs) == 4
+    art = art_of(video={'not_asked': [{**x, 'reason': 'no room left in the files of the game'} for x in clips]})
+    assert draw(art, limit=room_for(art, 2)).reqs == {}
+
+
 def test_the_layers_never_pass_the_cap_of_pictures_and_leave_some_for_a_repair():
     art = art_of()
     art.local = {f'sprite-r{i}' for i in range(GA.MAX_IMAGES - GL.KEPT_PICTURES - 5)}
