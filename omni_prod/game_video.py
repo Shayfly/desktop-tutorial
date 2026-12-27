@@ -59,6 +59,7 @@ class Clip:
     sha256: str
     reused: bool                # True: paid for by an earlier request of this build, nothing was sent now
     problems: tuple[str, ...]   # asked against measured
+    library: dict | None = None     # taken from the motion library (game_motion_library): where it came from; nothing was asked or paid
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ class Studio:
     resolution: str = DEFAULT_RESOLUTION        # of every clip that does not ask for another (video_resolution)
     sleep: object = time.sleep
     clock: object = time.monotonic
+    library: object = None          # game_motion_library.Library, or None: no clip is kept or looked for
 
 
 def video_mode(env=None) -> str:
@@ -120,12 +122,14 @@ def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sl
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_video import GoogleVideoProvider
     from .providers.venice_video import NAME as VENICE, VeniceVideoProvider
+    from .game_motion_library import Library, match_mode
+    library = None if artifact_store is None else Library(artifact_store, match=match_mode(env))
     if str(env.get('OMNI_MEDIA_PROVIDER_VIDEO', '')).strip() == VENICE:          # the trial (providers/venice_video.py); any other name: below, as ever
         venice = VeniceVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)
         journal.limit_video(*venice.trial_limits)
-        return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep)
+        return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep, library=library)
     registry = media_registry([GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)])
-    return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep)
+    return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep, library=library)
 
 
 def _picture(value, label):

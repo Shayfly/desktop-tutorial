@@ -25,7 +25,7 @@ from decimal import Decimal
 
 from . import game_moves as MV
 from . import game_roster as R
-from .game_video import VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
+from .game_video import Clip, VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
 
 
 class VideoError(RuntimeError):
@@ -824,6 +824,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
+    if before.get('library_hits'):
+        rep['video']['library_hits'] = list(before['library_hits'])
+    if before.get('library_errors'):
+        rep['video']['library_errors'] = list(before['library_errors'])
     try:
         exe = _ffmpeg()
         rep['video']['ffmpeg'] = {'path': exe, 'version': _ffmpeg_version(exe)}
@@ -864,7 +868,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
                                  'end_frame': 'not sent: the model is not documented to take one'}
     if collect_only is not None:
-        jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
+        jobs = [j for j in jobs if known(j) or _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
     if chars_limit is None:
         from .game_free.flag import repo_chars
         chars_limit = repo_chars(False)
@@ -872,9 +876,29 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
     reasons = {}
     clip_room = lambda kept: (-(-CLIP_MAX_BYTES * 4 // 3) + 120) * sum(j[0] == 'motion' and not later(j) for j in kept) if clips else 0          # noqa: E731
+    library = getattr(studio, 'library', None)          # clips paid for by any earlier build (game_motion_library)
+    found: dict = {}
+
+    def look_of(role) -> str:
+        return str(looks.get(role) or '')
+
+    def in_library(j):
+        """The library's clip for a motion job, or None; read once. A clip this build's own journal holds is received the usual way."""
+        if library is None or j[0] != 'motion' or R.is_paid(studio, _role_name(j[1], j[3])):
+            return None
+        if (j[1], j[3]) not in found:
+            found[j[1], j[3]] = library.find(sources[j[1]], j[1], look_of(j[1]), j[3], studio.resolution)
+        return found[j[1], j[3]]
+
+    def known(j) -> bool:
+        try:
+            return in_library(j) is not None
+        except Exception:        # noqa: BLE001 -- said again, loudly, by the job itself: it buys nothing
+            return False
+
     def paid(j):          # the journal of this build holds it: an earlier attempt bought it. Not known: not paid
         try:
-            return R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))
+            return known(j) or R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))
         except Exception:        # noqa: BLE001
             return False
     size_of = lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1)))          # noqa: E731
@@ -986,15 +1010,24 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def one(job):
         what, key, kind, extra = job
         clip = None
+        try:
+            held = in_library(job)
+        except Exception as exc:        # noqa: BLE001 -- what may already be paid for is never bought again
+            return job, 'skipped', f'the motion library could not be read ({type(exc).__name__}: {str(exc)[:200]}): nothing was bought', None
+        if held is not None:
+            entry, data = held
+            held = Clip(role=_role_name(key, extra), data=data, seconds=entry['seconds'], width=entry['width'], height=entry['height'], audio=entry['audio'], quoted_usd=Decimal('0'),
+                        price_verified=True, price_source='motion library', request_id=entry['request_id'], sha256=entry['sha256'], reused=True, problems=(),
+                        library={k: entry[k] for k in ('matched_by', 'provider', 'paid_usd', 'sha256', 'character_sha256')})
         broke = capped['motion'] or (capped['live'] if what == 'live' else None)
-        if broke:
+        if broke and held is None:
             try:
                 paid = R.is_paid(studio, _role_name(key, extra) if what == 'motion' else _role_name('stage', key, 'loop'))
             except Exception as exc:        # noqa: BLE001 -- not known to be paid: not asked, and it stays open
                 return job, 'skipped', f'{broke}; the journal could not be read ({type(exc).__name__})', None
             if not paid:
                 return job, 'skipped', broke, None
-        if limited:
+        if limited and held is None:
             try:
                 bought = _has_paid(studio, _role_name(key, extra) if what == 'motion' else _role_name('stage', key, 'loop'))
             except Exception:        # noqa: BLE001 -- not known to be paid: not asked, and it stays open
@@ -1013,11 +1046,20 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     mine = mine or MV.DESCRIBE.get(motion)          # "run" and the two strikes, for a character nobody declared a person
                 if mine:
                     _c, (mine,) = _for_a_person(art.look, p, mine)
-                clip = ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None or ((first, 'image/png') if motion == 'get-up' else None), references=(),
+                clip = held or ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None or ((first, 'image/png') if motion == 'get-up' else None), references=(),
                            description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only), what=mine), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
+                if library is not None and held is None:          # kept once it passed the cut: a refused clip would be refused again for ever
+                    try:
+                        library.keep(sources[role], role, look_of(role), motion, studio.resolution, clip.data,
+                                     {'provider': getattr(studio.provider, 'name', 'unknown'), 'paid_usd': str(clip.quoted_usd), 'request_id': clip.request_id,
+                                      'seconds': clip.seconds, 'width': clip.width, 'height': clip.height, 'audio': clip.audio})
+                    except Exception as exc:        # noqa: BLE001 -- the paid clip is in the game whatever happens here; the loss is on the report
+                        logging.getLogger('omni.game_motion').error('game video: %s %s was not kept in the motion library: %s', role, motion, exc)
+                        with lock:
+                            rep['video'].setdefault('library_errors', []).append({'role': role, 'motion': motion, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'})
                 return job, 'ok', made, clip
             n = key
             still = _as_png(art.files[art.stages[n]][0])          # the art step keeps a stage as WebP; its real type must be named, and Google's video is only known to take PNG and JPEG
@@ -1066,6 +1108,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         absorbed.add(job)
         label = {'role': key, 'motion': extra} if what == 'motion' else {'stage': key}
         bucket_fail = rep['motions_failed'] if what == 'motion' else rep['live_failed']
+        if getattr(clip, 'library', None):
+            rep['video'].setdefault('library_hits', []).append({**label, **clip.library})
         if clip is not None:
             spent['total'] += Decimal(str(clip.quoted_usd))          # a job comes back with its clip once (art.video_done): one that is `reused` was bought by a round that timed out and counted nothing
             rep['video']['clips'] += 1
