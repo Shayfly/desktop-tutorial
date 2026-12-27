@@ -234,6 +234,12 @@ class BehaviorAcceptanceExecutor:
             organisations = 'RUN' if tenants.organisations_required(self.scope) else 'NOT_REQUIRED'
             if organisations == 'RUN':
                 config['runner'], script = tenants.ship(config['runner'], _SCRIPT)
+        # what the customer decided about people's details, against what the site does: written down, it stops nothing (privacy_report)
+        from . import privacy_report
+        look = privacy_report.mode(self.scope)
+        looking = privacy_report.ship(script if organisations == 'RUN' else _SCRIPT) if look else None
+        if looking:
+            config['privacy'] = privacy_report.config(look)
         # The run gets a copy of the repository plus its configuration file;
         # the product's own repository is not changed.
         staged = dict(repository)
@@ -242,6 +248,8 @@ class BehaviorAcceptanceExecutor:
             staged, argv = staged_script(staged, 'behavior_acceptance', _SCRIPT)
             if organisations == 'RUN':
                 staged, argv = staged_script(staged, 'behavior_acceptance', script)    # the same file, with the attack
+            if looking:
+                staged, argv = staged_script(staged, 'behavior_acceptance', looking)
             result = run(staged, argv, 'behavior-acceptance')
         except Exception as exc:
             reraise_control(exc)                       # T4: cancel / ledger / budget stop the build
@@ -286,6 +294,8 @@ class BehaviorAcceptanceExecutor:
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
         if organisations:
             self.last_report['organisations'] = organisations
+        if look:
+            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'))
         self.history.append({'status': parsed.get('status'), 'summary': parsed.get('summary')})
         if parsed.get('status') == 'PASS':
             return report

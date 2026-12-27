@@ -1,0 +1,180 @@
+{
+ "pr": "privacy-report",
+ "sha256": [
+  "tests/test_privacy_report.py",
+  "omni_prod/privacy_report.py",
+  "omni_prod/behavior_acceptance.py"
+ ],
+ "controls": [
+  {
+   "id": "PR1",
+   "what": "details found in the data of the site are not written down",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "    if stored or shown:\n        return {'status': 'FOUND', **out}",
+     "new": "    if shown:\n        return {'status': 'FOUND', **out}"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing"
+   ]
+  },
+  {
+   "id": "PR2",
+   "what": "a list every visitor can read is not written down",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "            shown.append(",
+     "new": "            [].append("
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_list_every_visitor_can_read_is_found_when_the_details_are_kept_not_shown"
+   ]
+  },
+  {
+   "id": "PR3",
+   "what": "the look changes the verdict of the acceptance",
+   "mutations": [
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'))\n",
+     "new": "            self.last_report['privacy'] = privacy_report.record(look, parsed.get('privacy'))\n            if self.last_report['privacy']['status'] == 'FOUND':\n                return unverified(BEHAVIOR_FAILURE_ID, 'privacy', report.build_log)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing"
+   ]
+  },
+  {
+   "id": "PR4",
+   "what": "a look that breaks takes the verdict of the acceptance with it",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "report[\"privacy\"] = {\"status\": \"NOT_CHECKED\", \"why\": type(exc).__name__}')",
+     "new": "report = {\"status\": \"FAIL\", \"summary\": \"x\", \"checks\": []}')"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_a_look_that_breaks_changes_nothing"
+   ]
+  },
+  {
+   "id": "PR5",
+   "what": "a record removed before the look is called clean",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "    if deleted:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_what_could_not_be_judged_is_said_and_never_called_clean"
+   ]
+  },
+  {
+   "id": "PR6",
+   "what": "a plan that typed nobody's details is called clean",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "        return {'status': 'NOT_CHECKED', 'why': \"no accepted step of the plan sent a person's details\"}",
+     "new": "        return {'status': 'CLEAN', 'stored': [], 'shown': []}"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_what_could_not_be_judged_is_said_and_never_called_clean"
+   ]
+  },
+  {
+   "id": "PR7",
+   "what": "a missing result is called clean",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "        return {'mode': which, 'status': 'NOT_CHECKED', 'why': 'the run left no result', 'report_only': True}",
+     "new": "        return {'mode': which, 'status': 'CLEAN', 'report_only': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_what_could_not_be_judged_is_said_and_never_called_clean"
+   ]
+  },
+  {
+   "id": "PR8",
+   "what": "the phone of the business itself is reported as a visitor's",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "if not any(x in own for x in _forms(v))}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_what_could_not_be_judged_is_said_and_never_called_clean"
+   ]
+  },
+  {
+   "id": "PR9",
+   "what": "words the customer typed decide what is looked for",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "flat[blocks[-1].end():] if blocks else ''",
+     "new": "flat"
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_only_the_approved_block_decides"
+   ]
+  },
+  {
+   "id": "PR10",
+   "what": "a site with accounts is reported for keeping its accounts",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "    if _NO_SIGN_IN not in block:\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py"
+   ],
+   "expect_failed": [
+    "test_only_the_approved_block_decides"
+   ]
+  }
+ ]
+}
