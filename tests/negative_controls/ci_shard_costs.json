@@ -205,8 +205,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "--ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml",
-     "new": "--ci-shard=${{ matrix.shard }}/5 --ci-shard-costs=/dev/null --junitxml=pytest-report.xml"
+     "old": "--ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml",
+     "new": "--ci-shard=${{ matrix.shard }}/4 --ci-shard-costs=/dev/null --junitxml=pytest-report.xml"
     }
    ],
    "targets": [
@@ -376,8 +376,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml\n",
-     "new": "      - run: echo \"PYTEST_ADDOPTS=--ci-shard-costs=/dev/null\" >> \"$GITHUB_ENV\"\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml\n"
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n",
+     "new": "      - run: echo \"PYTEST_ADDOPTS=--ci-shard-costs=/dev/null\" >> \"$GITHUB_ENV\"\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n"
     }
    ],
    "targets": [
@@ -393,8 +393,8 @@
    "mutations": [
     {
      "file": ".github/workflows/v24-ci.yml",
-     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml\n",
-     "new": "      - run: echo plugins\n        env:\n          PYTEST_PLUGINS: scripts.other\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml\n"
+     "old": "      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n",
+     "new": "      - run: echo plugins\n        env:\n          PYTEST_PLUGINS: scripts.other\n      - run: python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml\n"
     }
    ],
    "targets": [
