@@ -163,6 +163,69 @@ class TheDepthLayers(unittest.TestCase):
                 p.page.evaluate("(s) => { window.__code = new Function('g', 'c', s); window.__studio.start(); }", f"c.fillStyle = '#ff0000'; c.fillRect({box});")
                 p.at(0)
                 self.assertGreater(p.count(PLAYER)['share'], {'a panel': 0.92 * 0.92, 'a ground': 0.2}[name] * 0.97, name)
+            p.page.evaluate("() => { window.__code = function (g, c) { c.fillStyle = 'rgba(255,0,0,0.5)'; c.fillRect(g.cam.x + g.W * 0.04, g.H * 0.04, g.W * 0.92, g.H * 0.92); }; window.__studio.start(); }")
+            p.at(0)
+            self.assertGreaterEqual(p.count(NEAR)['top'] or 1, 0.96 - 0.01)          # see-through, and still a panel: it does not reach the edges
+
+    def covered(self, p, ways):          # each way draws red at the feet: low on the screen it is as much red as higher up
+        h = p.world_h()
+        for name, code in ways.items():
+            p.page.evaluate("(s) => { window.__code = new Function('g', 'c', 'y', s); window.__studio.start(); }", code)
+            p.at(100, feet=h * 0.5, steps=2)
+            whole = p.count(PLAYER)['share']
+            self.assertGreater(whole, 0.001, name)
+            p.page.evaluate('() => window.__studio.start()')
+            p.at(100, feet=h * 0.97, steps=2)
+            self.assertGreater(p.count(PLAYER)['share'], whole * 0.9, name)
+
+    def test_pixels_put_low_on_the_screen_are_not_covered(self):
+        red = ("var m = c.getTransform(), d = c.createImageData(120, %d); for (var i = 0; i < d.data.length; i += 4) { d.data[i] = 255; d.data[i + 3] = 255; } "
+               "var px = m.a * (g.cam.x + 300) + m.e, py = m.d * y + m.f - 60; ")
+        with Page() as p:
+            self.covered(p, {'pixels': red % 60 + 'c.putImageData(d, px, py);',
+                             'a dirty rectangle': red % 300 + 'c.putImageData(d, px, py - 240, 0, 240, 120, 60);',
+                             'a dirty rectangle given backwards': red % 300 + 'c.putImageData(d, px, py - 240, 120, 300, -120, -60);'})
+            p.page.evaluate("(s) => { window.__code = new Function('g', 'c', 'y', s); window.__studio.start(); }", red % 540 + 'c.putImageData(d, px, 0, 0, 0, 120, 100);')
+            p.at(0)
+            self.assertGreater(p.count(NEAR)['share'], 0.05)          # only what was put counts, not the whole of the data
+
+    def test_an_opaque_panel_over_the_whole_screen_after_the_backdrop_is_not_painted_over(self):
+        full = 'g.cam.x, 0, g.W, g.H'
+        ways = {'a rectangle': f"c.fillStyle = '#ff0000'; c.fillRect({full});",
+                'a path': f"c.fillStyle = '#ff0000'; c.beginPath(); c.rect({full}); c.fill();",
+                'a gradient': f"var q = c.createLinearGradient(0, 0, 0, g.H); q.addColorStop(0, '#ff0000'); q.addColorStop(1, '#ff0000'); c.fillStyle = q; c.fillRect({full});"}
+        with Page() as p:
+            for name, code in ways.items():
+                p.page.evaluate("(s) => { window.__code = new Function('g', 'c', 'y', s); window.__studio.start(); }", code)
+                p.at(0)
+                self.assertGreater(p.count(PLAYER)['share'], 0.98, name)
+
+    def test_a_clear_before_the_backdrop_and_a_dark_vignette_do_not_take_the_layer_away(self):
+        backdrop = 'Studio.art.backdrop(c, g, g.stage(0));'
+        for name, new in (('a clear before the backdrop', "c.fillStyle = '#000000'; c.fillRect(g.cam.x, 0, g.W, g.H); " + backdrop),
+                          ('a dark vignette', backdrop + ' Studio.art.vignette(c, g, 0.9);')):
+            with mock.patch(__name__ + '.GAME', GAME.replace(backdrop, new)), Page() as p:
+                p.at(0, feet=p.world_h() * 0.5)
+                self.assertIsNotNone(p.count(NEAR)['top'], name)
+                self.assertTrue(p.page.evaluate('() => window.__studio.stats().depth.last.shown'), name)
+
+    def test_the_shadow_of_a_drawing_is_not_covered(self):
+        cast = "var m = c.getTransform(); c.shadowColor = '#ff0000'; c.fillStyle = '#ffffff'; "
+        ways = {'a shadow cast down': cast + "c.shadowOffsetY = m.d * (y - g.H * 0.2); c.fillRect(g.cam.x + 300, g.H * 0.2 - 60, 120, 60); c.shadowColor = 'transparent';",
+                'a thing above the screen': cast + "c.shadowOffsetY = m.d * (y + 200); c.fillRect(g.cam.x + 300, -260, 120, 60); c.shadowColor = 'transparent';",
+                'a thing beside the screen': cast + "c.shadowOffsetX = m.a * 2000; c.fillRect(g.cam.x - 1700, y - 60, 120, 60); c.shadowColor = 'transparent';",
+                'a path': cast + "c.shadowOffsetY = m.d * (y - g.H * 0.2); c.beginPath(); c.rect(g.cam.x + 300, g.H * 0.2 - 60, 120, 60); c.fill(); c.shadowColor = 'transparent';"}
+        with Page() as p:
+            self.covered(p, ways)
+            h = p.world_h()
+            p.page.evaluate("(s) => { window.__code = new Function('g', 'c', 'y', s); window.__studio.start(); }",
+                            "c.shadowColor = '#000000'; c.shadowBlur = 30 * c.getTransform().d; c.fillStyle = '#ff0000'; c.fillRect(g.cam.x + 300, g.H * 0.84 - 40, 120, 40); c.shadowColor = 'transparent';")
+            p.at(0)
+            self.assertGreaterEqual(p.count(NEAR)['top'], 0.84 + 30 / h - 0.01)          # the blur reaches under the thing
+            p.page.evaluate("(s) => { window.__code = new Function('g', 'c', 'y', s); window.__studio.start(); }",
+                            "c.shadowOffsetY = 500; c.fillStyle = '#ff0000'; c.fillRect(g.cam.x + 300, g.H * 0.4, 120, 40);")
+            p.at(0)
+            self.assertGreater(p.count(NEAR)['share'], 0.05)          # a shadow with no colour is not a shadow
 
     def test_the_layer_never_rises_over_the_walkway(self):
         tall = {**ART, 'layers': [{'mid': ART['layers'][0]['mid'], 'near': {**ART['layers'][0]['near'], 'h': 0.3}}]}
