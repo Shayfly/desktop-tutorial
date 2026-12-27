@@ -193,3 +193,16 @@ def test_the_video_step_asks_one_character_his_five_motions_and_no_stage_loop(ge
     assert rep['trial']['character'] == 'hero' and rep['trial']['max_usd'] == '1.00' and rep['seconds_character'] == 5
     assert rep['quoted_usd'] == '0.75' and rep['clips'] == 5 and rep['build_spent_usd'] == '0.75'
     assert {x['role'] for x in art.report['motions_failed']} == {'hero'} and not art.report['live_failed']
+
+
+def test_the_step_deadline_bounds_the_socket_and_an_unknown_resolution_raises():
+    v, seen = Venice(), []
+    real = v.urlopen
+    v.urlopen = lambda req, timeout=None: (seen.append((req.full_url.rsplit('/', 1)[1], timeout)), real(req, timeout))[1]
+    studio = desk(v)
+    clip(studio, wait_seconds=70)
+    assert dict(seen)['quote'] == 60 and dict(seen)['queue'] == 120 and 60 <= dict(seen)['retrieve'] <= 70
+    for good in ('360p', '480p'):
+        desk(v, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': good})
+    with pytest.raises(ValueError, match='OMNI_GAME_VIDEO_RESOLUTION'):
+        desk(v, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '999p'})

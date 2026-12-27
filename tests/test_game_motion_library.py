@@ -1,6 +1,7 @@
 """The library of paid motion clips (the owner 2026-12-27): a clip bought by one build is taken, not bought, by the next.
 The real video step, journal, provider and client; the HTTP exchange is faked. Only the cutting of the clip is replaced (the
 fixture is no figure on green)."""
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -94,6 +95,61 @@ def test_a_library_that_cannot_be_read_buys_nothing():
 
 def test_the_size_is_part_of_the_match_and_the_provider_is_not():
     library = Library(MemoryArtifactStore())
-    library.keep(b'pic', 'hero', 'x', 'walk', '360p', OK, {'provider': 'google_video', 'paid_usd': str(Decimal('0.12'))})
-    assert library.find(b'pic', 'hero', 'x', 'walk', '360p')[1] == OK
-    assert library.find(b'pic', 'hero', 'x', 'walk', '480p') is None and library.find(b'pic', 'hero', 'x', 'run', '360p') is None
+    library.keep(b'pic', 'hero', 'x', 'walk', '360p', 'walks', OK, {'provider': 'google_video', 'paid_usd': str(Decimal('0.12'))})
+    assert library.find(b'pic', 'hero', 'x', 'walk', '360p', 'walks')[1] == OK
+    assert library.find(b'pic', 'hero', 'x', 'walk', '480p', 'walks') is None and library.find(b'pic', 'hero', 'x', 'run', '360p', 'walks') is None
+    assert library.find(b'pic', 'hero', 'x', 'walk', '360p', 'crawls') is None
+
+
+def test_a_move_asked_with_other_words_is_bought_not_taken():
+    store = MemoryArtifactStore()
+
+    def move(build_id, what):
+        v, art = Venice(), Art()
+        art.sprites, art.report['characters'] = {'hero': 'h.png'}, {'hero': {'human': True, 'moves': [{'name': 'move-x', 'what': what}]}}
+        art.report['characters']['hero']['moves'][0]['name'] = 'x'
+        studio = GV.open_studio(build_id, env=google, journal=GV.budget_journal(Durable(), build_id=build_id, env=google, picture_cap=40), artifact_store=store,
+                                urlopen=v.urlopen, sleep=lambda s: None)
+        monkey_asked.clear()
+        GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000)
+        return set(monkey_asked)
+    google = {**ENV, 'GEMINI_API_KEY': 'k', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}
+    from omni_prod.providers.google_video import probe_mp4
+    facts = probe_mp4(OK)
+    monkey_asked: list = []
+
+    def make_clip(studio, *, role, **kw):
+        monkey_asked.append(role)
+        return GV.Clip(role=role, data=OK, seconds=facts['seconds'], width=facts['width'], height=facts['height'], audio=facts['audio'], quoted_usd=Decimal('0.1'),
+                       price_verified=False, price_source='', request_id=role, sha256='', reused=False, problems=())
+    real, GM.make_clip = GM.make_clip, make_clip
+    try:
+        assert 'hero-move-x' in move('b1', 'spins on one foot with arms out')
+        assert move('b2', 'spins on one foot with arms out') == set()
+        assert move('b3', 'throws a fishing line far ahead') == {'hero-move-x'}
+    finally:
+        GM.make_clip = real
+
+
+def test_a_clip_paid_at_another_provider_is_not_polled_here():
+    google = {**ENV, 'GEMINI_API_KEY': 'k', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}
+    for kept in (True, False):
+        store, inner = MemoryArtifactStore(), Durable()
+        if kept:
+            build(store, 'b0')
+        for role in ('hero-walk', 'hero-idle'):          # this build paid Venice for two roles and was cut off
+            journal = GV.budget_journal(inner, build_id='b1', env=ENV, picture_cap=40)
+            journal.begin_priced(f'b1:game-video:{role}', provider='venice_video', usd='0.15')
+            journal.record_task(f'b1:game-video:{role}', 'q-' + role)
+        v, art = Venice(), Art()
+        art.sprites = {'hero': 'h.png'}
+        journal = GV.budget_journal(inner, build_id='b1', env=google, picture_cap=40)
+        studio = GV.open_studio('b1', env={**google, 'OMNI_ZERO_COST_MODE': '1'}, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None)
+        studio = replace(studio, resolution='480p')
+        GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000)
+        assert not [s for s in v.seen if 'interactions' in s[1]]
+        failed = {x['motion']: x['reason'] for x in art.report['motions_failed']}
+        if kept:
+            assert {'walk', 'idle'} <= set(art.motions['hero'])
+        else:
+            assert 'paid at venice_video' in failed['walk'] and ('hero', 'walk') not in art.video_done

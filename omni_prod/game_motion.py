@@ -668,8 +668,13 @@ ALIVE_DESCRIBE = {
 }
 
 
+def motion_words(motion: str, genre: str, what: str | None = None) -> str:
+    """What the character is asked to do in this motion."""
+    return what or (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+
+
 def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '', what: str | None = None) -> str:
-    what = what or (R.GENRES[genre]['describe'] if genre in R.GENRES else SPORT_STRIKES if genre == 'sport' else STRIKES).get(motion) or DESCRIBE.get(motion) or motion
+    what = motion_words(motion, genre, what)
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
             f'and drawing style. {STEADY} The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
@@ -867,6 +872,45 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
                                  'end_frame': 'not sent: the model is not documented to take one'}
+    library = getattr(studio, 'library', None)          # clips paid for by any earlier build (game_motion_library)
+    found: dict = {}
+
+    def look_of(role) -> str:
+        return str(looks.get(role) or '')
+
+    def own_words(role, kind, motion) -> str | None:
+        """The words of this motion that are this character's (its move, a person's base motion), or None: the genre's."""
+        mine = MV.describe(rep, role, motion, genre) or (ALIVE_DESCRIBE.get(motion) if MV.is_alive(rep, role) and kind not in MOTIONS else None)
+        if trial:
+            mine = mine or MV.DESCRIBE.get(motion)          # "run" and the two strikes, for a character nobody declared a person
+        return mine
+
+    def words_of(role, kind, motion) -> str:
+        return motion_words(motion, genre, own_words(role, kind, motion))
+
+    def elsewhere(role_name) -> str | None:
+        """The provider that paid for this role of the build when it is not the one of now, else None: its id means nothing here."""
+        journal = getattr(getattr(studio, 'provider', None), 'journal', None)
+        if journal is None:
+            return None
+        from .game_video import video_prefix
+        row = journal.find(video_prefix(studio.build_id) + role_name)
+        return None if row is None or row.provider == studio.provider.name else row.provider
+
+    def in_library(j):
+        """The library's clip for a motion job, or None; read once. A clip this build's own journal holds is received the usual way."""
+        if library is None or j[0] != 'motion' or (R.is_paid(studio, _role_name(j[1], j[3])) and not elsewhere(_role_name(j[1], j[3]))):
+            return None
+        if (j[1], j[3]) not in found:
+            found[j[1], j[3]] = library.find(sources[j[1]], j[1], look_of(j[1]), j[3], studio.resolution, words_of(j[1], j[2], j[3]))
+        return found[j[1], j[3]]
+
+    def known(j) -> bool:
+        try:
+            return in_library(j) is not None
+        except Exception:        # noqa: BLE001 -- said again, loudly, by the job itself: it buys nothing
+            return False
+
     if collect_only is not None:
         jobs = [j for j in jobs if known(j) or _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]
     if chars_limit is None:
@@ -876,26 +920,6 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
     reasons = {}
     clip_room = lambda kept: (-(-CLIP_MAX_BYTES * 4 // 3) + 120) * sum(j[0] == 'motion' and not later(j) for j in kept) if clips else 0          # noqa: E731
-    library = getattr(studio, 'library', None)          # clips paid for by any earlier build (game_motion_library)
-    found: dict = {}
-
-    def look_of(role) -> str:
-        return str(looks.get(role) or '')
-
-    def in_library(j):
-        """The library's clip for a motion job, or None; read once. A clip this build's own journal holds is received the usual way."""
-        if library is None or j[0] != 'motion' or R.is_paid(studio, _role_name(j[1], j[3])):
-            return None
-        if (j[1], j[3]) not in found:
-            found[j[1], j[3]] = library.find(sources[j[1]], j[1], look_of(j[1]), j[3], studio.resolution)
-        return found[j[1], j[3]]
-
-    def known(j) -> bool:
-        try:
-            return in_library(j) is not None
-        except Exception:        # noqa: BLE001 -- said again, loudly, by the job itself: it buys nothing
-            return False
-
     def paid(j):          # the journal of this build holds it: an earlier attempt bought it. Not known: not paid
         try:
             return known(j) or R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))
@@ -1019,6 +1043,14 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             held = Clip(role=_role_name(key, extra), data=data, seconds=entry['seconds'], width=entry['width'], height=entry['height'], audio=entry['audio'], quoted_usd=Decimal('0'),
                         price_verified=True, price_source='motion library', request_id=entry['request_id'], sha256=entry['sha256'], reused=True, problems=(),
                         library={k: entry[k] for k in ('matched_by', 'provider', 'paid_usd', 'sha256', 'character_sha256')})
+        if held is None:
+            try:
+                other = elsewhere(_role_name(key, extra) if what == 'motion' else _role_name('stage', key, 'loop'))
+            except Exception as exc:        # noqa: BLE001 -- not known whose it is: nothing is asked
+                return job, 'skipped', f'the build journal could not be read ({type(exc).__name__}): nothing was asked', None
+            if other:
+                return job, 'skipped', (f'paid at {other} and not in the motion library: it is not asked of {studio.provider.name} and not bought again; '
+                                        f'OMNI_MEDIA_PROVIDER_VIDEO={other} receives it'), None
         broke = capped['motion'] or (capped['live'] if what == 'live' else None)
         if broke and held is None:
             try:
@@ -1041,9 +1073,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 p = person(role, kind)
                 cartoon_only, (about, described) = _for_a_person(art.look, p, english, looks.get(role) or role)
                 looping = motion in LOOPING
-                mine = MV.describe(rep, role, motion, genre) or (ALIVE_DESCRIBE.get(motion) if MV.is_alive(rep, role) and kind not in MOTIONS else None)
-                if trial:
-                    mine = mine or MV.DESCRIBE.get(motion)          # "run" and the two strikes, for a character nobody declared a person
+                mine = own_words(role, kind, motion)
                 if mine:
                     _c, (mine,) = _for_a_person(art.look, p, mine)
                 clip = held or ask(role=_role_name(role, motion, *(('again',) if (role, motion) in again else ())), first_frame=(first, 'image/png'), last_frame=(first, 'image/png') if looping else None or ((first, 'image/png') if motion == 'get-up' else None), references=(),
@@ -1053,7 +1083,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                     made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
                 if library is not None and held is None:          # kept once it passed the cut: a refused clip would be refused again for ever
                     try:
-                        library.keep(sources[role], role, look_of(role), motion, studio.resolution, clip.data,
+                        library.keep(sources[role], role, look_of(role), motion, studio.resolution, words_of(role, kind, motion), clip.data,
                                      {'provider': getattr(studio.provider, 'name', 'unknown'), 'paid_usd': str(clip.quoted_usd), 'request_id': clip.request_id,
                                       'seconds': clip.seconds, 'width': clip.width, 'height': clip.height, 'audio': clip.audio})
                     except Exception as exc:        # noqa: BLE001 -- the paid clip is in the game whatever happens here; the loss is on the report

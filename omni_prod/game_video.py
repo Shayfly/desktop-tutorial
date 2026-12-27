@@ -121,10 +121,13 @@ def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sl
     """The provider the deployment chose for video (OMNI_MEDIA_PROVIDER_VIDEO, intelligence/media_providers.resolve), or a loud error."""
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_video import GoogleVideoProvider
-    from .providers.venice_video import NAME as VENICE, VeniceVideoProvider
+    from .providers.venice_video import NAME as VENICE, RESOLUTION as venice_resolution, VeniceVideoProvider
     from .game_motion_library import Library, match_mode
     library = None if artifact_store is None else Library(artifact_store, match=match_mode(env))
     if str(env.get('OMNI_MEDIA_PROVIDER_VIDEO', '')).strip() == VENICE:          # the trial (providers/venice_video.py); any other name: below, as ever
+        asked = str(env.get('OMNI_GAME_VIDEO_RESOLUTION') or '').strip().lower()
+        if asked and asked not in PRICES and asked != venice_resolution:          # the trial asks its own size; a value nothing knows still raises
+            raise ValueError(f'OMNI_GAME_VIDEO_RESOLUTION must be one of {[*PRICES, venice_resolution]}, not {asked!r}')
         venice = VeniceVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)
         journal.limit_video(*venice.trial_limits)
         return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep, library=library)
@@ -197,7 +200,7 @@ def _collect_only(studio: Studio, handle):
     if state.status == 'SUCCEEDED':
         return
     if state.terminal:
-        raise VideoError('failed', f'Google ended the clip as {state.error_code}: {state.error_message}')
+        raise VideoError('failed', f'{getattr(studio.provider, "vendor", "Google")} ended the clip as {state.error_code}: {state.error_message}')
     raise VideoError('timeout', 'the clip is not ready yet; it is paid and in the build journal')
 
 

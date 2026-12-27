@@ -19,7 +19,7 @@ from decimal import Decimal, InvalidOperation
 
 from ..provider_contracts import (CapabilityArtifact, ProviderArtifactPayload, ProviderCapability, ProviderExecutionResult,
                                   ProviderQuote, ProviderTaskState)
-from .google_video import CAPABILITY, MAX_PROMPT_BYTES, GoogleVideoProvider, GoogleVideoRefused, NotSent, VideoPrice
+from .google_video import CAPABILITY, GET_FLOOR, MAX_PROMPT_BYTES, POST_FLOOR, GoogleVideoProvider, GoogleVideoRefused, NotSent, VideoPrice
 from .venice import VeniceBudget, VeniceClient
 
 NAME = 'venice_video'
@@ -86,7 +86,10 @@ class VeniceVideoProvider(GoogleVideoProvider):
                 'digest': hashlib.sha256(json.dumps([self.model, prompt, first[2], SECONDS, RESOLUTION]).encode()).hexdigest(),
                 'consent': str(c.get('consent'))[:300] if c.get('shows_person') else None}
 
-    def _call(self, method, url, body, timeout, *, auth=True):
+    def _call(self, method, url, body, timeout, *, auth=True, floor=GET_FLOOR):
+        deadline, clock, _tick, _may_buy = self._step_now()
+        if deadline is not None:                                     # what is left of the step, never under the floor (as GoogleVideoProvider)
+            timeout = min(timeout, max(floor, deadline - clock()))
         return self.client.media(method, url, body, timeout=timeout, urlopen=self.urlopen, auth=auth)
 
     def _words(self, data) -> str:
@@ -117,7 +120,7 @@ class VeniceVideoProvider(GoogleVideoProvider):
         body = {'model': self.model, 'prompt': plan['prompt'], 'duration': f'{SECONDS}s', 'resolution': API_RESOLUTION,
                 'image_url': f'data:{mime};base64,{data64}'}
         try:
-            status, data = self._call('POST', '/video/queue', body, QUEUE_TIMEOUT)          # ONCE: never sent again here
+            status, data = self._call('POST', '/video/queue', body, QUEUE_TIMEOUT, floor=POST_FLOOR)          # ONCE: never sent again here
         except OSError as exc:
             raise GoogleVideoRefused(f'the Venice queue request did not complete ({type(exc).__name__}): it may have been paid for and is not sent again',
                                      definite=False) from None
