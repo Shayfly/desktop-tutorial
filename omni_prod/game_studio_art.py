@@ -591,6 +591,7 @@ class ArtResult:
     decided: set = field(default_factory=set)        # every sprite role already decided in this build (drawn or fallen back): never asked again
     roster: bool = False                             # a fighting game with a roster (game_roster): its fighters are of kind 'hero' beside the cartoon of the customer's photo
     look: str | None = None                          # the look of every picture of this game (game_look), None: STYLE
+    ui: dict = field(default_factory=dict)           # part -> {path, w, h, window, r}: the frames of the score and of a health bar (game_parts); empty while there is no shared set
     english: str = ''                                # the game's description in English, translated once
     extra: int = 0                                   # pictures of this game made outside the journal (the hero approved in the preview): they count too
     char_room: int | None = None                     # the characters of the game's files that may hold art (builder._picture_room); None: not counted (the preview's one picture)

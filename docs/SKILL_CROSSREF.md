@@ -209,3 +209,458 @@ Linked through an Agent OS `implementation_location` only where the link moves n
 | `omni_prod.skill_units.secrets_db_url.probe:probe` | — | the nearest Agent OS skill, secret_detection, is REAL_SERVER_VERIFIED: one more implementation file makes its live evidence stale and it would drop to UNIT_TESTED |
 | `omni_prod.skill_units.secrets_private_key.probe:probe` | — | the nearest Agent OS skill, secret_detection, is REAL_SERVER_VERIFIED: one more implementation file makes its live evidence stale and it would drop to UNIT_TESTED |
 | `omni_prod.skill_units.share_meta.probe:probe` | — | the nearest Agent OS skill, opengraph_generation, has no code: the link would move it NOT_IMPLEMENTED -> IMPLEMENTED (step 9) |
+
+## Skill map (427 Agent OS skills)
+
+What each skill is, whether it doubles another, whether it has code, and what to do where its primary agent lacks the permission. Every cell is derived by `skill_map` in `agent_os/audit.py`.
+
+**Recommendation to the owner: grant nothing in bulk and remove nothing now.** A permission is read by the agent runtime and the planner; granting one adds no code and starts no check. Take the rows one at a time.
+
+321 skills are not granted to their primary agent: 289 are granted to no agent and 32 only to another one. 155 skills name code; 264 are NOT_IMPLEMENTED.
+
+| Recommendation | Skills | Meaning |
+|---|---|---|
+| grant | 59 | has code and no agent may use it: grant to the named agent (its primary agent) |
+| grant when built | 227 | no code, or blocked: nothing to grant yet; the named agent is where it belongs |
+| move | 32 | another agent holds the permission: make that agent the primary agent |
+| remove | 3 | no code, and a skill with nearly the same name has code: confirm it is the same work, then drop it |
+
+| Kind | Skills | Read from code or the catalog | Guessed from the name or the contract |
+|---|---|---|---|
+| knowledge | 1 | 0 | 1 |
+| instructions | 130 | 15 | 115 |
+| tool | 164 | 33 | 131 |
+| check | 112 | 23 | 89 |
+| process | 20 | 1 | 19 |
+
+"Same code" means the two skills name exactly the same implementation; one implementation may serve several skills, so it is a question, not a verdict. "Close name" compares the words of the names only.
+
+| Skill | Kind (read from) | Status | Same code | Close name | Primary agent | Granted to | Recommendation |
+|---|---|---|---|---|---|---|---|
+| `intent_classification` | tool (catalog) | IMPLEMENTED | `stack_selection` | — | `discovery_agent` | `discovery_agent`, `intake_agent` | — |
+| `requirement_extraction` | tool (catalog) | IMPLEMENTED | — | — | `discovery_agent` | `requirements_agent`, `intake_agent` | move: `requirements_agent` (also granted to intake_agent) |
+| `ambiguity_detection` | process (catalog) | IMPLEMENTED | `smart_question_generation` | — | `discovery_agent` | `discovery_agent`, `intake_agent` | — |
+| `smart_question_generation` | tool (catalog) | IMPLEMENTED | `ambiguity_detection` | — | `discovery_agent` | `discovery_agent` | — |
+| `safe_default_selection` | tool (catalog) | IMPLEMENTED | — | — | `discovery_agent` | `discovery_agent`, `intake_agent` | — |
+| `confidence_scoring` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `persona_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `target_user_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `product_goal_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `functional_requirement_generation` | tool (catalog) | IMPLEMENTED | — | — | `discovery_agent` | `requirements_agent` | move: `requirements_agent` |
+| `nonfunctional_requirement_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `acceptance_criteria_generation` | tool (catalog) | IMPLEMENTED | — | — | `discovery_agent` | `requirements_agent` | move: `requirements_agent` |
+| `acceptance_contract_generation` | tool (contract) | UNIT_TESTED | — | — | `discovery_agent` | — | grant: `discovery_agent` |
+| `scope_detection` | tool (catalog) | UNIT_TESTED | — | — | `discovery_agent` | `requirements_agent` | move: `requirements_agent` |
+| `feature_prioritization` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `risk_identification` | tool (contract) | NOT_IMPLEMENTED | — | — | `discovery_agent` | — | grant when built: `discovery_agent` |
+| `constraint_extraction` | tool (contract) | IMPLEMENTED | — | — | `discovery_agent` | — | grant: `discovery_agent` |
+| `dependency_analysis` | tool (catalog) | IMPLEMENTED | — | — | `discovery_agent` | — | grant: `discovery_agent` |
+| `build_plan_generation` | tool (contract) | IMPLEMENTED | — | — | `product_planner` | `executive_orchestrator`, `product_planner` | — |
+| `milestone_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `product_planner` | — | grant when built: `product_planner` |
+| `task_decomposition` | tool (contract) | UNIT_TESTED | `task_dependency_generation`, `agent_budget_assignment` | — | `product_planner` | `executive_orchestrator` | move: `executive_orchestrator` (it is also the verifier: name another verifier first) |
+| `task_dependency_generation` | tool (contract) | UNIT_TESTED | `task_decomposition`, `agent_budget_assignment` | — | `product_planner` | — | grant: `product_planner` |
+| `critical_path_detection` | check (name) | NOT_IMPLEMENTED | — | — | `product_planner` | — | grant when built: `product_planner` |
+| `effort_estimation` | tool (contract) | NOT_IMPLEMENTED | — | — | `product_planner` | — | grant when built: `product_planner` |
+| `cost_estimation` | tool (catalog) | IMPLEMENTED | `build_quote` | — | `product_planner` | `product_planner` | — |
+| `capability_closure` | tool (contract) | UNIT_TESTED | — | — | `product_planner` | `product_planner` | — |
+| `agent_assignment` | tool (contract) | UNIT_TESTED | `agent_trace` | — | `product_planner` | `executive_orchestrator` | move: `executive_orchestrator` (it is also the verifier: name another verifier first) |
+| `parallelization_planning` | tool (contract) | NOT_IMPLEMENTED | — | — | `product_planner` | — | grant when built: `product_planner` |
+| `risk_adjusted_planning` | tool (contract) | NOT_IMPLEMENTED | — | — | `product_planner` | — | grant when built: `product_planner` |
+| `stack_selection` | tool (catalog) | IMPLEMENTED | `intent_classification` | — | `architecture_agent` | `chief_architect`, `architecture_agent` | — |
+| `frontend_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `backend_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `database_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `auth_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `integration_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `storage_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `queue_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `cache_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `deployment_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `multi_tenant_architecture` | tool (contract) | IMPLEMENTED | `data_isolation` | — | `architecture_agent` | — | grant: `architecture_agent` |
+| `api_contract_design` | tool (catalog) | IMPLEMENTED | — | — | `architecture_agent` | `chief_architect`, `architecture_agent` | — |
+| `data_model_design` | tool (catalog) | IMPLEMENTED | — | — | `architecture_agent` | `chief_architect`, `architecture_agent` | — |
+| `event_model_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `scalability_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `failure_mode_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `architecture_agent` | — | grant when built: `architecture_agent` |
+| `information_architecture` | instructions (contract) | NOT_IMPLEMENTED | — | — | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `user_flow_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `wireframe_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `responsive_layout` | instructions (code) | IMPLEMENTED | — | — | `ux_ui_design_agent` | `ux_ui_design_agent` | — |
+| `design_system_generation` | instructions (code) | IMPLEMENTED | — | — | `ux_ui_design_agent` | `ux_ui_design_agent` | — |
+| `design_token_generation` | instructions (code) | IMPLEMENTED | — | — | `ux_ui_design_agent` | — | grant: `ux_ui_design_agent` |
+| `component_selection` | instructions (contract) | NOT_IMPLEMENTED | — | `component_generation` | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `form_design` | instructions (code) | IMPLEMENTED | `client_validation`, `request_validation` | `form_generation` | `ux_ui_design_agent` | `ux_ui_design_agent` | — |
+| `navigation_design` | instructions (contract) | NOT_IMPLEMENTED | — | `navigation_implementation` | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `empty_state_design` | instructions (code) | IMPLEMENTED | `error_state_design`, `loading_state_design` | — | `ux_ui_design_agent` | `ux_ui_design_agent` | — |
+| `error_state_design` | instructions (code) | IMPLEMENTED | `empty_state_design`, `loading_state_design` | `error_ui` | `ux_ui_design_agent` | `ux_ui_design_agent` | — |
+| `loading_state_design` | instructions (code) | IMPLEMENTED | `empty_state_design`, `error_state_design` | `loading_ui` | `ux_ui_design_agent` | — | grant: `ux_ui_design_agent` |
+| `mobile_layout` | instructions (contract) | NOT_IMPLEMENTED | — | — | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `dashboard_design` | instructions (contract) | NOT_IMPLEMENTED | — | `dashboard_generation` | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `accessibility_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `ux_ui_design_agent` | — | grant when built: `ux_ui_design_agent` |
+| `rtl_design` | instructions (code) | IMPLEMENTED | — | `rtl_implementation` | `ux_ui_design_agent` | `ux_ui_design_agent` | — |
+| `page_generation` | tool (catalog) | IMPLEMENTED | `form_generation`, `api_binding`, `table_generation`, `api_endpoint_generation`, `business_logic_generation`, `schema_generation`, `file_create` | — | `frontend_agent` | `frontend_agent` | — |
+| `component_generation` | instructions (contract) | NOT_IMPLEMENTED | — | `component_selection` | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `form_generation` | tool (catalog) | IMPLEMENTED | `page_generation`, `api_binding`, `table_generation`, `api_endpoint_generation`, `business_logic_generation`, `schema_generation`, `file_create` | `form_design` | `frontend_agent` | `frontend_agent` | — |
+| `client_validation` | instructions (code) | IMPLEMENTED | `form_design`, `request_validation` | — | `frontend_agent` | `frontend_agent` | — |
+| `state_management` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `api_binding` | tool (catalog) | IMPLEMENTED | `page_generation`, `form_generation`, `table_generation`, `api_endpoint_generation`, `business_logic_generation`, `schema_generation`, `file_create` | — | `frontend_agent` | `frontend_agent` | — |
+| `auth_ui` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `responsive_implementation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `rtl_implementation` | instructions (code) | IMPLEMENTED | `hebrew_localization`, `rtl_layout`, `locale_date` | `rtl_design` | `frontend_agent` | — | grant: `frontend_agent` |
+| `loading_ui` | instructions (contract) | NOT_IMPLEMENTED | — | `loading_state_design` | `frontend_agent` | — | remove (no code, and close in name to loading_state_design, which has code) |
+| `error_ui` | instructions (contract) | NOT_IMPLEMENTED | — | `error_state_design` | `frontend_agent` | — | remove (no code, and close in name to error_state_design, which has code) |
+| `navigation_implementation` | instructions (contract) | NOT_IMPLEMENTED | — | `navigation_design` | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `table_generation` | tool (catalog) | IMPLEMENTED | `page_generation`, `form_generation`, `api_binding`, `api_endpoint_generation`, `business_logic_generation`, `schema_generation`, `file_create` | — | `frontend_agent` | — | grant: `frontend_agent` |
+| `dashboard_generation` | instructions (contract) | NOT_IMPLEMENTED | — | `dashboard_design` | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `file_upload_ui` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `frontend_error_boundary` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `browser_storage` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `frontend_test_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `frontend_agent` | — | grant when built: `frontend_agent` |
+| `api_endpoint_generation` | tool (catalog) | IMPLEMENTED | `page_generation`, `form_generation`, `api_binding`, `table_generation`, `business_logic_generation`, `schema_generation`, `file_create` | — | `backend_agent` | `backend_agent` | — |
+| `request_validation` | instructions (code) | IMPLEMENTED | `form_design`, `client_validation` | — | `backend_agent` | `backend_agent` | — |
+| `business_logic_generation` | tool (catalog) | IMPLEMENTED | `page_generation`, `form_generation`, `api_binding`, `table_generation`, `api_endpoint_generation`, `schema_generation`, `file_create` | — | `backend_agent` | `backend_agent` | — |
+| `service_layer_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `repository_layer_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `authorization_enforcement` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `background_job_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `webhook_receiver` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `webhook_sender` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `rate_limit_enforcement` | instructions (contract) | NOT_IMPLEMENTED | — | `rate_limit_handling` | `backend_agent` | — | grant when built: `backend_agent` |
+| `server_error_handling` | tool (catalog) | IMPLEMENTED | — | — | `backend_agent` | — | grant: `backend_agent` |
+| `idempotency` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `transaction_handling` | instructions (contract) | NOT_IMPLEMENTED | — | `transaction_design` | `backend_agent` | — | grant when built: `backend_agent` |
+| `pagination` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `filtering` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `search_backend` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `file_upload_backend` | instructions (contract) | NOT_IMPLEMENTED | — | — | `backend_agent` | — | grant when built: `backend_agent` |
+| `schema_generation` | tool (catalog) | IMPLEMENTED | `page_generation`, `form_generation`, `api_binding`, `table_generation`, `api_endpoint_generation`, `business_logic_generation`, `file_create` | — | `database_agent` | `database_agent` | — |
+| `migration_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `migration_validation` | check (name) | IMPLEMENTED | — | — | `database_agent` | `migration_agent` | move: `migration_agent` |
+| `index_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `query_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `query_optimization` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `transaction_design` | instructions (contract) | NOT_IMPLEMENTED | — | `transaction_handling` | `database_agent` | — | grant when built: `database_agent` |
+| `data_integrity_validation` | instructions (code) | IMPLEMENTED | — | — | `database_agent` | `database_agent` | — |
+| `foreign_key_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `seed_data_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `persistence_verification` | check (catalog) | REAL_SERVER_VERIFIED | `persistence_test`, `restart_test` | — | `database_agent` | `database_agent` | — |
+| `data_isolation` | tool (contract) | IMPLEMENTED | `multi_tenant_architecture` | — | `database_agent` | `database_agent` | — |
+| `scratch_database_generation` | check (catalog) | IMPLEMENTED | — | — | `database_agent` | — | grant: `database_agent` |
+| `data_upgrade` | instructions (contract) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `data_rollback` | process (name) | NOT_IMPLEMENTED | — | — | `database_agent` | — | grant when built: `database_agent` |
+| `backup_generation` | tool (contract) | REAL_SERVER_VERIFIED | `artifact_backup`, `project_backup` | — | `database_agent` | — | grant: `database_agent` |
+| `restore_validation` | check (name) | REAL_SERVER_VERIFIED | `backup_validation`, `restore_project`, `restore_verification` | — | `database_agent` | — | grant: `database_agent` |
+| `signup` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | `identity_auth_agent` | — |
+| `login` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | `identity_auth_agent` | — |
+| `logout` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `session_management` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | `identity_auth_agent` | — |
+| `google_oauth` | tool (contract) | BLOCKED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` (blocked: OAuth client registration (founder account) not provided) |
+| `apple_oauth` | tool (contract) | BLOCKED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` (blocked: Apple developer account not provided) |
+| `email_verification` | check (name) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `password_reset` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `role_management` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `permission_management` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `account_deletion` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `account_export` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `mfa_readiness` | tool (contract) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `auth_security_validation` | check (name) | NOT_IMPLEMENTED | — | — | `identity_auth_agent` | — | grant when built: `identity_auth_agent` |
+| `api_connector_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | `integration_agent` | — |
+| `oauth_connector` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | `integration_agent` | — |
+| `api_key_connector` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `webhook_connector` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `integration_health_check` | check (name) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `credential_validation` | check (name) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `rate_limit_handling` | tool (contract) | NOT_IMPLEMENTED | — | `rate_limit_enforcement` | `integration_agent` | — | grant when built: `integration_agent` |
+| `integration_retry` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `integration_timeout` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `provider_fallback` | tool (contract) | NOT_IMPLEMENTED | — | `provider_fallback_selection` | `integration_agent` | — | remove (no code, and close in name to provider_fallback_selection, which has code) |
+| `payload_mapping` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `external_error_normalization` | tool (contract) | NOT_IMPLEMENTED | — | — | `integration_agent` | — | grant when built: `integration_agent` |
+| `file_create` | tool (catalog) | IMPLEMENTED | `page_generation`, `form_generation`, `api_binding`, `table_generation`, `api_endpoint_generation`, `business_logic_generation`, `schema_generation` | — | `coding_agent` | `coding_agent` | — |
+| `file_modify` | tool (catalog) | IMPLEMENTED | `repair_execution` | — | `coding_agent` | `coding_agent`, `product_evolution_agent` | — |
+| `safe_refactor` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `dependency_add` | check (catalog) | IMPLEMENTED | — | — | `coding_agent` | `coding_agent` | — |
+| `dependency_remove` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `import_fix` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `type_fix` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `lint_fix` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `config_update` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `environment_config` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `code_cleanup` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `dead_code_detection` | check (name) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `duplicate_code_detection` | check (name) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `repository_diff_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `coding_agent` | — | grant when built: `coding_agent` |
+| `repository_patch_application` | tool (contract) | REAL_SERVER_VERIFIED | — | — | `coding_agent` | `coding_agent` | — |
+| `unit_test_generation` | tool (catalog) | IMPLEMENTED | — | — | `qa_agent` | — | grant: `qa_agent` |
+| `unit_test_execution` | check (catalog) | UNIT_TESTED | — | — | `qa_agent` | `qa_agent` | — |
+| `contract_test` | check (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `integration_test_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `integration_test_execution` | process (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `e2e_test_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `e2e_execution` | process (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `regression_test` | check (name) | UNIT_TESTED | — | — | `qa_agent` | `platform_capability_auditor`, `regression_guardian`, `system_test_orchestrator` | move: `platform_capability_auditor` (also granted to regression_guardian, system_test_orchestrator) |
+| `negative_test` | check (catalog) | IMPLEMENTED | `requirement_traceability_test` | — | `qa_agent` | `qa_agent` | — |
+| `edge_case_test` | check (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `api_test` | check (catalog) | IMPLEMENTED | `failure_trace` | — | `qa_agent` | `behavioral_acceptance_agent` | move: `behavioral_acceptance_agent` |
+| `auth_test` | check (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `permission_test` | check (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `persistence_test` | check (catalog) | REAL_SERVER_VERIFIED | `persistence_verification`, `restart_test` | — | `qa_agent` | `qa_agent` | — |
+| `migration_test` | check (name) | IMPLEMENTED | — | — | `qa_agent` | `migration_agent` | move: `migration_agent` |
+| `rollback_test` | check (name) | NOT_IMPLEMENTED | — | — | `qa_agent` | — | grant when built: `qa_agent` |
+| `cost_test` | check (name) | UNIT_TESTED | `actual_cost_calculation` | — | `qa_agent` | — | grant: `qa_agent` |
+| `provider_failure_test` | check (name) | UNIT_TESTED | — | — | `qa_agent` | `failure_injection_agent` | move: `failure_injection_agent` |
+| `restart_test` | check (catalog) | REAL_SERVER_VERIFIED | `persistence_verification`, `persistence_test` | — | `qa_agent` | — | grant: `qa_agent` |
+| `resume_test` | check (name) | UNIT_TESTED | — | — | `qa_agent` | `golden_path_verifier` | move: `golden_path_verifier` |
+| `cancellation_test` | check (name) | IMPLEMENTED | — | — | `qa_agent` | `golden_path_verifier` | move: `golden_path_verifier` |
+| `behavioral_acceptance_test` | check (catalog) | IMPLEMENTED | — | — | `qa_agent` | `behavioral_acceptance_agent` | move: `behavioral_acceptance_agent` |
+| `requirement_traceability_test` | check (catalog) | IMPLEMENTED | `negative_test` | — | `qa_agent` | `behavioral_acceptance_agent`, `system_test_orchestrator` | move: `system_test_orchestrator` (also granted to behavioral_acceptance_agent) |
+| `browser_launch` | check (catalog) | IMPLEMENTED | `click_test`, `form_test`, `javascript_error_detection`, `network_error_detection`, `browser_acceptance_test` | — | `browser_rehearsal_agent` | `browser_rehearsal_agent` | — |
+| `page_load_test` | check (catalog) | UNIT_TESTED | — | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `click_test` | check (catalog) | IMPLEMENTED | `browser_launch`, `form_test`, `javascript_error_detection`, `network_error_detection`, `browser_acceptance_test` | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `form_test` | check (catalog) | IMPLEMENTED | `browser_launch`, `click_test`, `javascript_error_detection`, `network_error_detection`, `browser_acceptance_test` | — | `browser_rehearsal_agent` | `browser_rehearsal_agent` | — |
+| `navigation_test` | check (name) | NOT_IMPLEMENTED | — | — | `browser_rehearsal_agent` | — | grant when built: `browser_rehearsal_agent` |
+| `mobile_view_test` | check (name) | INTEGRATION_TESTED | `desktop_view_test`, `responsive_test`, `touch_target_test` | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `desktop_view_test` | check (name) | INTEGRATION_TESTED | `mobile_view_test`, `responsive_test`, `touch_target_test` | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `responsive_test` | check (name) | INTEGRATION_TESTED | `mobile_view_test`, `desktop_view_test`, `touch_target_test` | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `javascript_error_detection` | check (catalog) | IMPLEMENTED | `browser_launch`, `click_test`, `form_test`, `network_error_detection`, `browser_acceptance_test` | — | `browser_rehearsal_agent` | `browser_rehearsal_agent` | — |
+| `network_error_detection` | check (catalog) | IMPLEMENTED | `browser_launch`, `click_test`, `form_test`, `javascript_error_detection`, `browser_acceptance_test` | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `browser_persistence_test` | check (name) | NOT_IMPLEMENTED | — | — | `browser_rehearsal_agent` | — | grant when built: `browser_rehearsal_agent` |
+| `reload_test` | check (name) | NOT_IMPLEMENTED | — | — | `browser_rehearsal_agent` | — | grant when built: `browser_rehearsal_agent` |
+| `browser_acceptance_test` | check (catalog) | IMPLEMENTED | `browser_launch`, `click_test`, `form_test`, `javascript_error_detection`, `network_error_detection` | — | `browser_rehearsal_agent` | — | grant: `browser_rehearsal_agent` |
+| `failure_classification` | tool (contract) | IMPLEMENTED | — | — | `repair_agent` | `repair_agent` | — |
+| `root_cause_analysis` | instructions (contract) | NOT_IMPLEMENTED | — | — | `repair_agent` | — | grant when built: `repair_agent` |
+| `repair_plan_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `repair_agent` | — | grant when built: `repair_agent` |
+| `minimal_patch_generation` | tool (catalog) | UNIT_TESTED | — | — | `repair_agent` | `repair_agent` | — |
+| `repair_execution` | tool (catalog) | UNIT_TESTED | `file_modify` | — | `repair_agent` | `repair_agent` | — |
+| `repair_verification` | check (catalog) | IMPLEMENTED | — | — | `repair_agent` | — | grant: `repair_agent` |
+| `regression_after_repair` | instructions (contract) | NOT_IMPLEMENTED | — | — | `repair_agent` | — | grant when built: `repair_agent` |
+| `retry_decision` | tool (contract) | UNIT_TESTED | — | — | `repair_agent` | — | grant: `repair_agent` |
+| `escalation_decision` | instructions (contract) | NOT_IMPLEMENTED | — | — | `repair_agent` | — | grant when built: `repair_agent` |
+| `secret_detection` | check (catalog) | REAL_SERVER_VERIFIED | — | — | `security_agent` | `security_agent` | — |
+| `secret_exposure_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `dependency_vulnerability_scan` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `xss_check` | check (name) | IMPLEMENTED | — | — | `security_agent` | `code_review_agent` | move: `code_review_agent` |
+| `csrf_check` | check (name) | UNIT_TESTED | — | — | `security_agent` | — | grant: `security_agent` |
+| `sql_injection_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `ssrf_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `auth_bypass_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `permission_escalation_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `insecure_storage_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `unsafe_endpoint_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `security_header_check` | check (name) | NOT_IMPLEMENTED | — | — | `security_agent` | — | grant when built: `security_agent` |
+| `preview_access_check` | check (name) | IMPLEMENTED | — | — | `security_agent` | `security_agent` | — |
+| `security_release_gate` | check (name) | UNIT_TESTED | `release_gate` | — | `security_agent` | `security_agent`, `quality_gate_agent` | — |
+| `commercial_provider_validation` | check (name) | UNIT_TESTED | `commercial_use_policy_check`, `commercial_permission_check` | — | `compliance_ip_agent` | `compliance_ip_agent` | — |
+| `model_license_validation` | check (name) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `commercial_output_validation` | check (name) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `embedded_saas_validation` | check (name) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `copyright_risk_detection` | check (name) | IMPLEMENTED | — | — | `compliance_ip_agent` | `compliance_ip_agent` | — |
+| `license_requirement_detection` | check (name) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `user_consent_logging` | tool (contract) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `ip_warning_generation` | tool (contract) | IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant: `compliance_ip_agent` |
+| `commercial_use_policy_check` | check (name) | UNIT_TESTED | `commercial_provider_validation`, `commercial_permission_check` | — | `compliance_ip_agent` | — | grant: `compliance_ip_agent` |
+| `provider_terms_check` | check (name) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `content_takedown_support` | tool (contract) | NOT_IMPLEMENTED | — | — | `compliance_ip_agent` | — | grant when built: `compliance_ip_agent` |
+| `capability_provider_match` | tool (contract) | IMPLEMENTED | `provider_cost_compare`, `provider_quality_compare`, `provider_selection`, `provider_fallback_selection`, `provider_retry`, `model_selection` | — | `provider_router_agent` | — | grant: `provider_router_agent` |
+| `provider_health_check` | check (catalog) | REAL_SERVER_VERIFIED | — | — | `provider_router_agent` | — | grant: `provider_router_agent` |
+| `provider_cost_compare` | tool (contract) | IMPLEMENTED | `capability_provider_match`, `provider_quality_compare`, `provider_selection`, `provider_fallback_selection`, `provider_retry`, `model_selection` | — | `provider_router_agent` | `provider_router_agent` | — |
+| `provider_quality_compare` | tool (contract) | IMPLEMENTED | `capability_provider_match`, `provider_cost_compare`, `provider_selection`, `provider_fallback_selection`, `provider_retry`, `model_selection` | — | `provider_router_agent` | — | grant: `provider_router_agent` |
+| `provider_latency_compare` | tool (contract) | NOT_IMPLEMENTED | — | — | `provider_router_agent` | — | grant when built: `provider_router_agent` |
+| `commercial_permission_check` | check (name) | UNIT_TESTED | `commercial_provider_validation`, `commercial_use_policy_check` | — | `provider_router_agent` | — | grant: `provider_router_agent` |
+| `privacy_policy_check` | check (name) | NOT_IMPLEMENTED | — | — | `provider_router_agent` | — | grant when built: `provider_router_agent` |
+| `provider_selection` | tool (contract) | IMPLEMENTED | `capability_provider_match`, `provider_cost_compare`, `provider_quality_compare`, `provider_fallback_selection`, `provider_retry`, `model_selection` | — | `provider_router_agent` | `provider_router_agent` | — |
+| `provider_fallback_selection` | tool (contract) | UNIT_TESTED | `capability_provider_match`, `provider_cost_compare`, `provider_quality_compare`, `provider_selection`, `provider_retry`, `model_selection` | `provider_fallback` | `provider_router_agent` | `provider_router_agent` | — |
+| `provider_retry` | tool (contract) | UNIT_TESTED | `capability_provider_match`, `provider_cost_compare`, `provider_quality_compare`, `provider_selection`, `provider_fallback_selection`, `model_selection` | — | `provider_router_agent` | — | grant: `provider_router_agent` |
+| `model_selection` | tool (contract) | IMPLEMENTED | `capability_provider_match`, `provider_cost_compare`, `provider_quality_compare`, `provider_selection`, `provider_fallback_selection`, `provider_retry` | — | `provider_router_agent` | `provider_router_agent` | — |
+| `build_quote` | tool (catalog) | IMPLEMENTED | `cost_estimation` | — | `cost_economics_agent` | `cost_economics_agent` | — |
+| `credit_reservation` | tool (catalog) | IMPLEMENTED | `unused_reservation_release` | — | `cost_economics_agent` | `cost_economics_agent` | — |
+| `agent_budget_assignment` | tool (contract) | UNIT_TESTED | `task_decomposition`, `task_dependency_generation` | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `provider_budget_assignment` | tool (contract) | NOT_IMPLEMENTED | — | — | `cost_economics_agent` | — | grant when built: `cost_economics_agent` |
+| `usage_metering` | tool (contract) | IMPLEMENTED | — | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `provider_price_lookup` | tool (contract) | IMPLEMENTED | — | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `actual_cost_calculation` | tool (contract) | UNIT_TESTED | `cost_test` | — | `cost_economics_agent` | `cost_economics_agent` | — |
+| `credit_settlement` | process (name) | UNIT_TESTED | — | — | `cost_economics_agent` | `cost_economics_agent` | — |
+| `unused_reservation_release` | tool (catalog) | IMPLEMENTED | `credit_reservation` | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `margin_calculation` | tool (contract) | UNIT_TESTED | — | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `cost_anomaly_detection` | check (name) | NOT_IMPLEMENTED | — | — | `cost_economics_agent` | — | grant when built: `cost_economics_agent` |
+| `budget_guard` | check (name) | IMPLEMENTED | — | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `budget_escalation` | tool (contract) | NOT_IMPLEMENTED | — | — | `cost_economics_agent` | — | grant when built: `cost_economics_agent` |
+| `reconciliation` | tool (contract) | UNIT_TESTED | — | — | `cost_economics_agent` | — | grant: `cost_economics_agent` |
+| `worker_health_check` | check (name) | IMPLEMENTED | `database_health_check` | — | `infrastructure_agent` | `infrastructure_agent` | — |
+| `queue_health_check` | check (name) | IMPLEMENTED | `storage_health_check` | — | `infrastructure_agent` | `infrastructure_agent` | — |
+| `storage_health_check` | check (name) | IMPLEMENTED | `queue_health_check` | — | `infrastructure_agent` | — | grant: `infrastructure_agent` |
+| `database_health_check` | check (name) | IMPLEMENTED | `worker_health_check` | — | `infrastructure_agent` | — | grant: `infrastructure_agent` |
+| `environment_validation` | check (name) | IMPLEMENTED | — | — | `infrastructure_agent` | — | grant: `infrastructure_agent` |
+| `runtime_validation` | check (name) | NOT_IMPLEMENTED | — | — | `infrastructure_agent` | — | grant when built: `infrastructure_agent` |
+| `resource_allocation` | tool (contract) | NOT_IMPLEMENTED | — | — | `infrastructure_agent` | — | grant when built: `infrastructure_agent` |
+| `queue_job_submit` | tool (contract) | IMPLEMENTED | — | — | `infrastructure_agent` | — | grant: `infrastructure_agent` |
+| `job_resume` | process (name) | UNIT_TESTED | — | — | `infrastructure_agent` | `sre_reliability_agent` | move: `sre_reliability_agent` (it is also the verifier: name another verifier first) |
+| `job_cancel` | tool (catalog) | IMPLEMENTED | — | — | `infrastructure_agent` | `executive_orchestrator` | move: `executive_orchestrator` |
+| `job_timeout` | process (name) | UNIT_TESTED | — | — | `infrastructure_agent` | — | grant: `infrastructure_agent` |
+| `stale_job_recovery` | process (name) | IMPLEMENTED | — | — | `infrastructure_agent` | `infrastructure_agent`, `sre_reliability_agent` | — |
+| `preview_prepare` | check (catalog) | IMPLEMENTED | `preview_deploy` | — | `deployment_agent` | — | grant: `deployment_agent` |
+| `preview_deploy` | check (catalog) | IMPLEMENTED | `preview_prepare` | — | `deployment_agent` | `deployment_agent` | — |
+| `preview_health_check` | check (name) | IMPLEMENTED | — | — | `deployment_agent` | `deployment_agent` | — |
+| `preview_access_protect` | tool (contract) | IMPLEMENTED | — | — | `deployment_agent` | `deployment_agent` | — |
+| `preview_token_issue` | tool (contract) | IMPLEMENTED | — | — | `deployment_agent` | — | grant: `deployment_agent` |
+| `preview_token_revoke` | tool (contract) | IMPLEMENTED | — | — | `deployment_agent` | — | grant: `deployment_agent` |
+| `production_prepare` | tool (contract) | NOT_IMPLEMENTED | — | — | `deployment_agent` | — | grant when built: `deployment_agent` |
+| `production_deploy` | process (name) | NOT_IMPLEMENTED | — | — | `deployment_agent` | — | grant when built: `deployment_agent` |
+| `deployment_status_check` | check (name) | NOT_IMPLEMENTED | — | — | `deployment_agent` | — | grant when built: `deployment_agent` |
+| `environment_binding` | tool (contract) | NOT_IMPLEMENTED | — | — | `deployment_agent` | — | grant when built: `deployment_agent` |
+| `deployment_rollback` | process (name) | IMPLEMENTED | — | — | `deployment_agent` | — | grant: `deployment_agent` |
+| `deployment_verification` | check (name) | IMPLEMENTED | — | — | `deployment_agent` | `golden_path_verifier` | move: `golden_path_verifier` |
+| `version_create` | tool (contract) | REAL_SERVER_VERIFIED | `artifact_commit` | — | `release_agent` | `release_agent` | — |
+| `artifact_commit` | tool (catalog) | REAL_SERVER_VERIFIED | `version_create` | — | `release_agent` | `release_agent` | — |
+| `release_evidence_generation` | tool (contract) | IMPLEMENTED | — | — | `release_agent` | — | grant: `release_agent` |
+| `release_candidate_validation` | check (name) | NOT_IMPLEMENTED | — | — | `release_agent` | — | grant when built: `release_agent` |
+| `release_gate` | check (name) | IMPLEMENTED | `security_release_gate` | — | `release_agent` | `release_agent`, `quality_gate_agent` | — |
+| `release_publish` | process (name) | NOT_IMPLEMENTED | — | — | `release_agent` | — | grant when built: `release_agent` |
+| `rollback_point_create` | tool (contract) | UNIT_TESTED | — | — | `release_agent` | — | grant: `release_agent` |
+| `release_rollback` | process (name) | NOT_IMPLEMENTED | — | — | `release_agent` | — | grant when built: `release_agent` |
+| `execution_trace` | tool (catalog) | IMPLEMENTED | `structured_logging` | — | `observability_agent` | `observability_agent`, `diagnostic_agent` | — |
+| `agent_trace` | tool (contract) | UNIT_TESTED | `agent_assignment` | — | `observability_agent` | `observability_agent` | — |
+| `skill_trace` | tool (contract) | NOT_IMPLEMENTED | — | — | `observability_agent` | — | grant when built: `observability_agent` |
+| `provider_trace` | tool (contract) | IMPLEMENTED | — | — | `observability_agent` | `observability_agent` | — |
+| `cost_trace` | tool (contract) | IMPLEMENTED | — | — | `observability_agent` | `observability_agent` | — |
+| `failure_trace` | check (catalog) | IMPLEMENTED | `api_test` | — | `observability_agent` | `diagnostic_agent` | move: `diagnostic_agent` |
+| `latency_measurement` | tool (contract) | NOT_IMPLEMENTED | — | — | `observability_agent` | — | grant when built: `observability_agent` |
+| `health_metric` | tool (contract) | NOT_IMPLEMENTED | — | — | `observability_agent` | — | grant when built: `observability_agent` |
+| `structured_logging` | tool (catalog) | IMPLEMENTED | `execution_trace` | — | `observability_agent` | — | grant: `observability_agent` |
+| `incident_creation` | tool (contract) | NOT_IMPLEMENTED | — | — | `observability_agent` | `support_agent` | move: `support_agent` |
+| `database_backup` | tool (contract) | REAL_SERVER_VERIFIED | — | — | `backup_recovery_agent` | `backup_recovery_agent` | — |
+| `artifact_backup` | tool (contract) | REAL_SERVER_VERIFIED | `backup_generation`, `project_backup` | — | `backup_recovery_agent` | — | grant: `backup_recovery_agent` |
+| `project_backup` | tool (contract) | REAL_SERVER_VERIFIED | `backup_generation`, `artifact_backup` | — | `backup_recovery_agent` | `backup_recovery_agent` | — |
+| `backup_validation` | check (name) | REAL_SERVER_VERIFIED | `restore_validation`, `restore_project`, `restore_verification` | — | `backup_recovery_agent` | — | grant: `backup_recovery_agent` |
+| `restore_database` | process (name) | REAL_SERVER_VERIFIED | `disaster_recovery_test` | — | `backup_recovery_agent` | — | grant: `backup_recovery_agent` |
+| `restore_project` | process (name) | REAL_SERVER_VERIFIED | `restore_validation`, `backup_validation`, `restore_verification` | — | `backup_recovery_agent` | — | grant: `backup_recovery_agent` |
+| `restore_artifact` | process (name) | REAL_SERVER_VERIFIED | — | — | `backup_recovery_agent` | — | grant: `backup_recovery_agent` |
+| `restore_verification` | check (name) | REAL_SERVER_VERIFIED | `restore_validation`, `backup_validation`, `restore_project` | — | `backup_recovery_agent` | `backup_recovery_agent` | — |
+| `disaster_recovery_test` | check (name) | REAL_SERVER_VERIFIED | `restore_database` | — | `backup_recovery_agent` | — | grant: `backup_recovery_agent` |
+| `frontend_performance_test` | check (name) | NOT_IMPLEMENTED | — | — | `performance_agent` | `performance_agent` | — |
+| `backend_performance_test` | check (name) | NOT_IMPLEMENTED | — | — | `performance_agent` | — | grant when built: `performance_agent` |
+| `database_performance_test` | check (name) | NOT_IMPLEMENTED | — | — | `performance_agent` | — | grant when built: `performance_agent` |
+| `bundle_analysis` | tool (contract) | NOT_IMPLEMENTED | — | — | `performance_agent` | — | grant when built: `performance_agent` |
+| `slow_query_detection` | check (name) | NOT_IMPLEMENTED | — | — | `performance_agent` | — | grant when built: `performance_agent` |
+| `latency_analysis` | tool (contract) | NOT_IMPLEMENTED | — | — | `performance_agent` | `performance_agent` | — |
+| `memory_analysis` | tool (contract) | NOT_IMPLEMENTED | — | — | `performance_agent` | — | grant when built: `performance_agent` |
+| `concurrency_test` | check (name) | NOT_IMPLEMENTED | — | — | `performance_agent` | — | grant when built: `performance_agent` |
+| `load_test` | check (name) | NOT_IMPLEMENTED | — | — | `performance_agent` | `performance_agent` | — |
+| `keyboard_navigation_test` | check (name) | NOT_IMPLEMENTED | — | — | `accessibility_agent` | — | grant when built: `accessibility_agent` |
+| `semantic_html_test` | check (name) | NOT_IMPLEMENTED | — | — | `accessibility_agent` | — | grant when built: `accessibility_agent` |
+| `label_test` | check (name) | INTEGRATION_TESTED | — | — | `accessibility_agent` | `accessibility_agent` | — |
+| `contrast_test` | check (name) | INTEGRATION_TESTED | — | — | `accessibility_agent` | `accessibility_agent` | — |
+| `touch_target_test` | check (name) | INTEGRATION_TESTED | `mobile_view_test`, `desktop_view_test`, `responsive_test` | — | `accessibility_agent` | — | grant: `accessibility_agent` |
+| `screen_reader_structure_test` | check (name) | NOT_IMPLEMENTED | — | — | `accessibility_agent` | — | grant when built: `accessibility_agent` |
+| `focus_order_test` | check (name) | NOT_IMPLEMENTED | — | — | `accessibility_agent` | — | grant when built: `accessibility_agent` |
+| `translation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `localization_rtl_agent` | — | grant when built: `localization_rtl_agent` |
+| `hebrew_localization` | instructions (code) | IMPLEMENTED | `rtl_implementation`, `rtl_layout`, `locale_date` | — | `localization_rtl_agent` | `localization_rtl_agent` | — |
+| `rtl_layout` | instructions (code) | IMPLEMENTED | `rtl_implementation`, `hebrew_localization`, `locale_date` | — | `localization_rtl_agent` | `localization_rtl_agent` | — |
+| `ltr_layout` | instructions (contract) | NOT_IMPLEMENTED | — | — | `localization_rtl_agent` | — | grant when built: `localization_rtl_agent` |
+| `locale_date` | instructions (code) | IMPLEMENTED | `rtl_implementation`, `hebrew_localization`, `rtl_layout` | — | `localization_rtl_agent` | `localization_rtl_agent` | — |
+| `locale_currency` | instructions (contract) | NOT_IMPLEMENTED | — | — | `localization_rtl_agent` | — | grant when built: `localization_rtl_agent` |
+| `locale_number` | instructions (contract) | NOT_IMPLEMENTED | — | — | `localization_rtl_agent` | — | grant when built: `localization_rtl_agent` |
+| `translation_validation` | check (name) | NOT_IMPLEMENTED | — | — | `localization_rtl_agent` | — | grant when built: `localization_rtl_agent` |
+| `missing_translation_detection` | check (name) | NOT_IMPLEMENTED | — | — | `localization_rtl_agent` | — | grant when built: `localization_rtl_agent` |
+| `metadata_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | `seo_web_quality_agent` | — |
+| `title_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | — | grant when built: `seo_web_quality_agent` |
+| `description_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | — | grant when built: `seo_web_quality_agent` |
+| `canonical_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | — | grant when built: `seo_web_quality_agent` |
+| `sitemap_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | `seo_web_quality_agent` | — |
+| `robots_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | — | grant when built: `seo_web_quality_agent` |
+| `opengraph_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | — | grant when built: `seo_web_quality_agent` |
+| `structured_data_generation` | instructions (contract) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | — | grant when built: `seo_web_quality_agent` |
+| `seo_validation` | check (name) | NOT_IMPLEMENTED | — | — | `seo_web_quality_agent` | `seo_web_quality_agent` | — |
+| `event_schema_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | `analytics_agent` | — |
+| `event_tracking` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | `analytics_agent` | — |
+| `funnel_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | — | grant when built: `analytics_agent` |
+| `usage_metric` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | `analytics_agent` | — |
+| `conversion_metric` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | — | grant when built: `analytics_agent` |
+| `error_metric` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | — | grant when built: `analytics_agent` |
+| `feature_usage_metric` | tool (contract) | NOT_IMPLEMENTED | — | — | `analytics_agent` | — | grant when built: `analytics_agent` |
+| `text_to_image` | tool (catalog) | BLOCKED | — | — | `image_agent` | `image_agent` | — |
+| `image_to_image` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `image_edit` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `background_remove` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `image_upscale` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `image_variation` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `character_consistency` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `brand_consistency` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | `media_orchestrator` | move: `media_orchestrator` |
+| `thumbnail_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `image_agent` | — | grant when built: `image_agent` |
+| `image_quality_check` | check (name) | UNIT_TESTED | — | — | `image_agent` | `image_agent` | — |
+| `video_brief` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | `media_orchestrator` | move: `media_orchestrator` |
+| `script_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `storyboard_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `shot_list_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `text_to_video` | tool (contract) | BLOCKED | — | — | `video_agent` | `video_agent` | — |
+| `image_to_video` | tool (contract) | BLOCKED | — | — | `video_agent` | — | grant when built: `video_agent` (blocked: no commercial video provider contracted) |
+| `video_to_video` | tool (contract) | BLOCKED | — | — | `video_agent` | — | grant when built: `video_agent` (blocked: no commercial video provider contracted) |
+| `scene_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `scene_continuity` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `lip_sync` | tool (contract) | BLOCKED | — | — | `video_agent` | — | grant when built: `video_agent` (blocked: no commercial video provider contracted) |
+| `caption_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `video_composition` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | — | grant when built: `video_agent` |
+| `video_render` | tool (contract) | NOT_IMPLEMENTED | — | — | `video_agent` | `video_agent` | — |
+| `video_quality_check` | check (name) | NOT_IMPLEMENTED | — | — | `video_agent` | `video_agent` | — |
+| `text_to_speech` | tool (contract) | NOT_IMPLEMENTED | — | — | `voice_speech_agent` | `voice_speech_agent` | — |
+| `speech_to_text` | tool (contract) | NOT_IMPLEMENTED | — | — | `voice_speech_agent` | `voice_speech_agent` | — |
+| `voice_selection` | tool (contract) | NOT_IMPLEMENTED | — | — | `voice_speech_agent` | — | grant when built: `voice_speech_agent` |
+| `voice_clone_where_licensed` | tool (contract) | BLOCKED | — | — | `voice_speech_agent` | — | grant when built: `voice_speech_agent` (blocked: no licensed voice provider contracted) |
+| `voice_localization` | tool (contract) | NOT_IMPLEMENTED | — | — | `voice_speech_agent` | — | grant when built: `voice_speech_agent` |
+| `speech_quality_check` | check (name) | NOT_IMPLEMENTED | — | — | `voice_speech_agent` | `voice_speech_agent` | — |
+| `music_generation` | tool (contract) | BLOCKED | — | — | `audio_music_agent` | `audio_music_agent` | — |
+| `sound_effect_generation` | tool (contract) | NOT_IMPLEMENTED | — | — | `audio_music_agent` | `audio_music_agent` | — |
+| `audio_mix` | tool (contract) | NOT_IMPLEMENTED | — | — | `audio_music_agent` | — | grant when built: `audio_music_agent` |
+| `audio_normalization` | tool (contract) | NOT_IMPLEMENTED | — | — | `audio_music_agent` | — | grant when built: `audio_music_agent` |
+| `music_license_check` | check (name) | NOT_IMPLEMENTED | — | — | `audio_music_agent` | `audio_music_agent` | — |
+| `trigger_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `automation_agent` | `automation_agent` | — |
+| `schedule_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `automation_agent` | `automation_agent` | — |
+| `webhook_trigger` | tool (contract) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `action_definition` | tool (contract) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `workflow_branch` | process (name) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `workflow_condition` | process (name) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `workflow_retry` | process (name) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `workflow_state` | process (name) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `workflow_audit` | process (name) | NOT_IMPLEMENTED | — | — | `automation_agent` | — | grant when built: `automation_agent` |
+| `workflow_test` | check (name) | NOT_IMPLEMENTED | — | — | `automation_agent` | `automation_agent` | — |
+| `game_concept` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_designer_2d_agent` | move: `game_designer_2d_agent` |
+| `game_loop_design` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_designer_2d_agent` | move: `game_designer_2d_agent` |
+| `genre_rules` | knowledge (name) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_designer_2d_agent` | move: `game_designer_2d_agent` |
+| `player_movement` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_engineering_2d_agent` | — |
+| `player_input` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `collision` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_engineering_2d_agent` | — |
+| `physics_2d` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `enemy_ai_2d` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `npc_2d` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `health_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `damage_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `score_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_engineering_2d_agent` | — |
+| `inventory` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `item_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `upgrade_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `shop_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `quest_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `dialogue_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `level_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `level_designer_2d_agent` | move: `level_designer_2d_agent` |
+| `checkpoint_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `save_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `load_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `progression_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `level_designer_2d_agent` | move: `level_designer_2d_agent` |
+| `difficulty_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `level_designer_2d_agent` | move: `level_designer_2d_agent` |
+| `boss_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `spawn_system` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `camera_2d` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `animation_2d` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `sprite_management` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `tileset_management` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `audio_game` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `hud` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `pause_menu` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `game_over` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `restart` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_engineering_2d_agent` | — |
+| `leaderboard` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `touch_controls` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `keyboard_controls` | instructions (contract) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | — | grant when built: `game_engineering_2d_agent` |
+| `gameplay_test` | check (name) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_qa_2d_agent` | move: `game_qa_2d_agent` (it is also the verifier: name another verifier first) |
+| `level_completion_test` | check (name) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_qa_2d_agent` | move: `game_qa_2d_agent` (it is also the verifier: name another verifier first) |
+| `save_load_test` | check (name) | NOT_IMPLEMENTED | — | — | `game_engineering_2d_agent` | `game_qa_2d_agent` | move: `game_qa_2d_agent` (it is also the verifier: name another verifier first) |

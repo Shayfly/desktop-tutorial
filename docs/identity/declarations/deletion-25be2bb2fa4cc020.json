@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art_items.py",
+ "deleted_sha256": "aa3f1d78e83a63e8c572b3f9e7f39ef333e9ddad20b9d2e0b9e61d662555dbc6",
+ "reason": "PR #999 (restaurant on the owner's account, FLOW drawer): run()'s signature line and its hook call line gain dishes_first (None: the call main makes); every test of main is unchanged, five tests are added.",
+ "pr": "999",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

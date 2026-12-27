@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_pair_range_live.py",
+ "deleted_sha256": "af65dfe2dea9b1b4a188fbe13c5909695cd9255801dea6bd949435e6e4e2df47",
+ "reason": "the waits for a busy outside server go from 17 s to 97 s inside a shared budget of 110 s, and one request may take 20 s instead of 30; the old lines and the end of their explanation are rewritten",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}
