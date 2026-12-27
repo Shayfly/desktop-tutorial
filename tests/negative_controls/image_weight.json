@@ -109,6 +109,7 @@
     "tests/test_web_rendition.py"
    ],
    "expect_failed": [
+    "test_a_generated_picture_the_plan_puts_in_the_gallery_is_made_for_the_gallery",
     "test_the_lowest_bytes_that_pass_are_chosen_and_the_smaller_format_wins",
     "test_the_similarity_passes_the_threshold_and_is_measured_again"
    ]

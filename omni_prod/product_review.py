@@ -255,7 +255,7 @@ class ProductReviewExecutor:
                              'alongside': others_failed, 'canon_hash': getattr(self.canon, 'hash', None),
                              'canon_facts': len(getattr(self.canon, 'facts', []) or []),
                              'judged': 'served page' if self._served() else 'repository files',
-                             'blocking': len(blocking), 'findings': findings, 'skills': applied_skills(),
+                             'blocking': len(blocking), 'findings': findings, 'skills': applied_skills(skill_execution),
                              'skill_execution': skill_execution})
         if self.escalate:
             from .build_control import GateEscalation

@@ -29,7 +29,17 @@ SERVER_APP = ('import http.server, os, re\n\n\nclass _Part:\n'
               '    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map,\n'
               "                      '.webp': 'image/webp', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}\n\n"
               '    def log_message(self, *a):\n        pass\n\n'
+              '    def list_directory(self, path):\n'
+              "        self.send_error(404)\n        return None\n\n"
+              '    def _private(self):\n'
+              "        # The platform's records live beside the game (the request text, model costs, rights and build notes): the owner gets them in the\n"
+              "        # downloaded zip, the game's address does not. Judged on the file the address resolves to, so no spelling of the address matters.\n"
+              "        rel = os.path.relpath(self.translate_path(self.path), os.getcwd()).replace(os.sep, '/')\n"
+              "        top = rel.split('/')[0]\n"
+              "        return (top in ('docs', 'rights') or (top.startswith('.') and top != '.')\n"
+              "                or rel in ('assets/148ai-asset-manifest.json', 'assets/omni-asset-manifest.json', 'assets/README.md'))\n\n"
               '    def send_head(self):\n'
+              "        if self._private():\n            self.send_error(404)\n            return None\n"
               "        # A phone asks a video for a byte range (iOS Safari plays nothing else): 206 with Content-Range, 416 for a range outside the file. No Range, a Range that is not one\n"
               "        # single bytes range, a directory: exactly what http.server does without this method.\n"
               "        m = re.fullmatch(r'bytes=(\\d*)-(\\d*)', (self.headers.get('Range') or '').strip())\n"

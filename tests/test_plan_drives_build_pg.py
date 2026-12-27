@@ -729,7 +729,8 @@ class TheReleasePolicyIsEnforced(Live):
         from omni_prod.preview_smoke import PreviewReadyExecutor
         from omni_prod.visual_qa import VisualQAExecutor
         from omni_prod.intake import contract as C
-        from tests.test_behavior_acceptance_in_build import LocalSandbox, NO_LOGIN_SCOPE, repository
+        from tests.sandbox_double import PassedInner
+        from tests.test_behavior_acceptance_in_build import NO_LOGIN_SCOPE, repository
         criteria = C.build(complete_brief(self.CONTRACT)).acceptance_criteria
         self.assertEqual({'N1', 'N2'} & {a['covers'] for a in criteria}, {'N1', 'N2'})
         recording, real = attempt_ledger.RecordingExecutor, H.answer
@@ -742,7 +743,7 @@ class TheReleasePolicyIsEnforced(Live):
                 return report
 
         def chain(checks, recorder):
-            checks._run = LocalSandbox()._run
+            checks._run = PassedInner()._run
             behaviour = BehaviorAcceptanceExecutor(PreviewReadyExecutor(ConsistencyGateExecutor(recording(checks, recorder))))
             behaviour.scope = NO_LOGIN_SCOPE
             return Browser(behaviour)
@@ -814,7 +815,7 @@ class TheReleasePolicyIsEnforced(Live):
 
 class TheTeamOfTheProduct(Live):
     """The production chain (investor_app._verification_executor: the real group and its real checks) on the worker's path. What
-    stands in is the sandbox: its answers are written here. The
+    stands in is the sandbox's runner: its answers are written here, and every request passes the real policy. The
     first version fails its behaviour check. The model is the scripted one, so this is a mocked build and not a product."""
 
     seen = runs_at_once = None      # who counts the runs that are open together, and how many the sandbox says it can run
@@ -824,6 +825,7 @@ class TheTeamOfTheProduct(Live):
         from omni_prod.intake import contract as C
         from omni_prod.planning.architect import ChiefArchitect
         from tests import test_verification_group as V
+        from tests.sandbox_double import RealPolicySandbox
         from tests.test_behavior_acceptance_in_build import repository
         seen, runs_at_once = self.seen, self.runs_at_once
         contract = C.build(complete_brief())
@@ -838,23 +840,22 @@ class TheTeamOfTheProduct(Live):
         said = {'behavior-acceptance': 'BEHAVIOR-ACCEPTANCE ' + json.dumps(passed), 'browser-probe': V.BROWSER_OK, 'preview-smoke': '',
                 'rtl-verify': 'OMNI_RTL ' + json.dumps(wrong_dir)}
 
-        class Sandbox:
+        def runner(request):
+            if seen is not None:
+                seen.inside(request['build_id'], 0.15)
+            if request['build_id'] == 'behavior-acceptance' and 'VERSION = 3' in request['repository']['app.py']:
+                return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
+            shot = '\nOMNI_VISUAL_SHOT aGk=' if request['build_id'].startswith('visual') else ''
+            return {'returncode': 0, 'stdout': said.get(request['build_id'], V.VISUAL_OK) + shot, 'stderr': ''}
+
+        class Sandbox(RealPolicySandbox):                    # the real request policy; only the runner's answers are written here
             def __init__(self, config, **_):
-                pass
+                super().__init__(runner)
+                if runs_at_once is not None:
+                    self.parallel_runs = runs_at_once
 
             def execute(self, *, repository, spec):
                 return held['checks'].execute(repository=repository, spec=spec)
-
-            def _run(self, repository, argv, build_id, profile='default'):
-                if seen is not None:
-                    seen.inside(build_id, 0.15)
-                if build_id == 'behavior-acceptance' and 'VERSION = 3' in repository['app.py']:
-                    return {'returncode': 0, 'stdout': V.BEHAVIOUR_FAIL, 'stderr': ''}
-                shot = '\nOMNI_VISUAL_SHOT aGk=' if build_id.startswith('visual') else ''
-                return {'returncode': 0, 'stdout': said.get(build_id, V.VISUAL_OK) + shot, 'stderr': ''}
-
-        if runs_at_once is not None:
-            Sandbox.parallel_runs = runs_at_once
 
         def gateway(url):
             held['gateway'] = real_gateway(url)

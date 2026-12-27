@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_rtl_verify_in_ci.py",
+ "deleted_sha256": "ac7704c0f8d435b0a8f0d9b6f94c6013143f6ace09db2f05cfa30ab8265c65f2",
+ "reason": "the old pins of the inline retry loop; the same facts (bounded, retried, loud, lock wait inside one attempt) are now checked on the script by behaviour, for all 27 steps",
+ "pr": "chromium-install",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #991)"
+}

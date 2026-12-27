@@ -374,7 +374,7 @@ class TotalDeadline(Hooked):
         import yaml
         wf = yaml.safe_load((pathlib.Path(__file__).resolve().parents[1] / '.github/workflows/neon-preview-branches.yml').read_text())
         steps = {s['name']: s for s in wf['jobs']['hygiene']['steps'] if 'name' in s}
-        wanted = ['prune (dispatch) / report and alert (daily)', 'no preview branch may hold customer data (warehouse 110)']
+        wanted = ['prune (dispatch and daily) and alert', 'no preview branch may hold customer data (warehouse 110)']
         for name in wanted:
             cond = steps[name]['if']
             # The exact text, not a substring: a widening to pull_request_target (fork PRs with the secret) or the

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_art_browser.py",
+ "deleted_sha256": "b83fce0d0d161960cc24ed0342604bdc5ba78b22b27e68b740a81b91eaf79f62",
+ "reason": "One line of a test rewritten: the game that must be warned now draws its floor over the picture, because the fill it had lay under a picture where nobody sees it. What the test asserts is unchanged.",
+ "pr": "claude/e09-world-code-measure",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

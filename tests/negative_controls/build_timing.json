@@ -1,0 +1,561 @@
+{
+ "pr": "build-timing",
+ "sha256": [
+  "tests/test_build_timing.py",
+  "tests/test_queue_position_pg.py",
+  "tests/test_customer_economics_views.py"
+ ],
+ "controls": [
+  {
+   "id": "BT1",
+   "what": "phase changes are not timed",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        timer.mark(phase)\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_build_its_owner_stopped_has_its_timing",
+    "test_a_build_that_raised_keeps_the_time_until_it_stopped",
+    "test_a_build_with_infrastructure_and_assets_has_all_five_phases",
+    "test_a_queue_wait_that_does_not_answer_does_not_hold_the_build",
+    "test_a_ready_build_has_every_stage_and_its_queue_wait",
+    "test_the_workers_own_evidence_reaches_the_report"
+   ]
+  },
+  {
+   "id": "BT2",
+   "what": "the timing never reaches the terminal evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                'stage_timing': stage_timer.evidence(partial=bool(recovery_evidence)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_build_its_owner_stopped_has_its_timing",
+    "test_a_build_that_raised_keeps_the_time_until_it_stopped",
+    "test_a_build_with_infrastructure_and_assets_has_all_five_phases",
+    "test_a_queue_wait_that_cannot_be_read_changes_nothing_else",
+    "test_a_queue_wait_that_does_not_answer_does_not_hold_the_build",
+    "test_a_ready_build_has_every_stage_and_its_queue_wait",
+    "test_a_recovered_build_that_fails_in_preflight_is_partial",
+    "test_the_first_heartbeat_does_not_wait_for_the_queue_wait_read",
+    "test_the_worker_marks_a_recovered_run_partial",
+    "test_the_workers_own_evidence_reaches_the_report"
+   ]
+  },
+  {
+   "id": "BT3",
+   "what": "a recovered run is reported as a whole build",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "partial=bool(recovery_evidence)",
+     "new": "partial=False"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_marks_a_recovered_run_partial"
+   ]
+  },
+  {
+   "id": "BT4",
+   "what": "a queue wait that could not be read is recorded as 0",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        return None, f'not read: {type(exc).__name__} from the database'",
+     "new": "        return 0, None  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_queue_wait_that_cannot_be_read_changes_nothing_else"
+   ]
+  },
+  {
+   "id": "BT5",
+   "what": "durations are rounded one by one, so the stages do not add up",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "offsets = [round((at - start) * 1000) for _, at in self._marks] + [round((self._clock() - start) * 1000)]",
+     "new": "offsets = [int((at - start) * 1000) for _, at in self._marks] + [round((self._clock() - start) * 1000) + 1]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_build_its_owner_stopped_has_its_timing",
+    "test_a_build_that_raised_keeps_the_time_until_it_stopped",
+    "test_a_build_with_infrastructure_and_assets_has_all_five_phases",
+    "test_a_queue_wait_that_cannot_be_read_changes_nothing_else",
+    "test_a_ready_build_has_every_stage_and_its_queue_wait",
+    "test_the_stages_add_up_to_the_run"
+   ]
+  },
+  {
+   "id": "BT6",
+   "what": "a broken clock raises into the build",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "            self._error = type(exc).__name__\n",
+     "new": "            raise\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_broken_clock_is_named_in_the_evidence"
+   ]
+  },
+  {
+   "id": "BT7",
+   "what": "P95 is given for any sample",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "    if len(values) < minimum:\n",
+     "new": "    if not values:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_small_sample_gets_no_p95_and_no_p99",
+    "test_every_figure_has_its_sample_size",
+    "test_ready_and_failed_builds_are_apart",
+    "test_the_workers_own_evidence_reaches_the_report"
+   ]
+  },
+  {
+   "id": "BT8",
+   "what": "P95 takes the slowest build",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "return sorted(values)[-(-q * len(values) // 100) - 1]",
+     "new": "return sorted(values)[-1]"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_small_sample_gets_no_p95_and_no_p99",
+    "test_every_figure_has_its_sample_size",
+    "test_nearest_rank_on_known_values"
+   ]
+  },
+  {
+   "id": "BT9",
+   "what": "failed builds are mixed with ready ones",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "'failed': 'not_ready', 'cancelled': 'not_ready'}",
+     "new": "'failed': 'ready', 'cancelled': 'ready'}"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_queued_or_running_build_is_not_a_failed_one",
+    "test_builds_left_out_are_counted_in_their_own_group",
+    "test_ready_and_failed_builds_are_apart"
+   ]
+  },
+  {
+   "id": "BT10",
+   "what": "a recovered run enters the percentiles",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "        if timing.get('partial') is not False:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_builds_left_out_are_counted_in_their_own_group",
+    "test_every_line_says_how_many_builds_it_leaves_out",
+    "test_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "BT11",
+   "what": "a negative or missing duration is taken as a measurement",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "math.isfinite(value) and value >= 0\n\n\ndef _stages",
+     "new": "True\n\n\ndef _stages"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "BT12",
+   "what": "a build exported twice counts twice",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "        builds[build_id] = export\n",
+     "new": "        builds[f'{build_id}-{len(builds)}'] = export\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_build_exported_twice_counts_once_and_its_timing_wins",
+    "test_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "BT13",
+   "what": "the exporter leaves the timing out",
+   "mutations": [
+    {
+     "file": "omni_prod/evidence_export.py",
+     "old": "_clean(ev.get('stage_timing')) or 'NOT_RECORDED'",
+     "new": "'NOT_RECORDED'"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_own_evidence_reaches_the_report"
+   ]
+  },
+  {
+   "id": "BT14",
+   "what": "the sample size is not printed",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "({n})'.ljust(34)",
+     "new": "'.ljust(34)"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_every_figure_has_its_sample_size"
+   ]
+  },
+  {
+   "id": "BT15",
+   "what": "an unreadable file is dropped with exit 0",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "    return 1 if bad else 0\n",
+     "new": "    return 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_an_unreadable_file_is_named_and_the_exit_is_not_zero"
+   ]
+  },
+  {
+   "id": "BT16",
+   "what": "the wait is read from the finish, not from the first start",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "(started_at - created_at)",
+     "new": "(now() - now())"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_finished_build_stores_its_queue_wait_and_its_stages",
+    "test_the_first_wait_survives_a_recovery"
+   ]
+  },
+  {
+   "id": "BT17",
+   "what": "a queue-wait read with no answer holds the build",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "        reader.join(QUEUE_WAIT_READ_SECONDS)\n",
+     "new": "        reader.join()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_queue_wait_that_does_not_answer_does_not_hold_the_build"
+   ]
+  },
+  {
+   "id": "BT18",
+   "what": "recovered runs are left out without being counted beside n",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "            counts['partial'] += 1\n            left_out[group] += 1\n",
+     "new": "            counts['partial'] += 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_builds_left_out_are_counted_in_their_own_group",
+    "test_every_line_says_how_many_builds_it_leaves_out",
+    "test_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "BT19",
+   "what": "the wait is read to now, not to the first start",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "(started_at - created_at)",
+     "new": "(now() - created_at)"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_first_wait_survives_a_recovery"
+   ]
+  },
+  {
+   "id": "BT20",
+   "what": "a requeued build loses its first start",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "started_at = COALESCE(started_at, NOW()),",
+     "new": "started_at = NOW(),"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_first_wait_survives_a_recovery"
+   ]
+  },
+  {
+   "id": "BT21",
+   "what": "a stage does not count the builds that never ran it",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "measured[name] - len(v)",
+     "new": "0"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_says_how_many_builds_never_ran_it",
+    "test_the_printed_line_names_the_builds_that_never_ran_the_stage"
+   ]
+  },
+  {
+   "id": "BT22",
+   "what": "the printed line drops the builds that never ran the stage",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "f'did not run it: {did_not_run}  '",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_every_figure_has_its_sample_size",
+    "test_the_printed_line_names_the_builds_that_never_ran_the_stage"
+   ]
+  },
+  {
+   "id": "BT23",
+   "what": "a queued or running build counts as failed",
+   "mutations": [
+    {
+     "file": "omni_prod/metrics.py",
+     "old": "{'ready': 'ready', 'failed': 'not_ready', 'cancelled': 'not_ready'}.get(state)",
+     "new": "('ready' if state == 'ready' else 'not_ready')"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_queued_or_running_build_is_not_a_failed_one",
+    "test_the_printed_line_names_the_builds_that_never_ran_the_stage"
+   ]
+  },
+  {
+   "id": "BT24",
+   "what": "the queue-wait read runs before the first heartbeat",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    stage_timer.read_build()                            # after the heartbeat: the read can take seconds\n",
+     "new": ""
+    },
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    beat = getattr(jobs, 'checkpoint', None)\n    if callable(beat):  # crash recovery",
+     "new": "    stage_timer.read_build()\n    beat = getattr(jobs, 'checkpoint', None)\n    if callable(beat):  # crash recovery"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_the_first_heartbeat_does_not_wait_for_the_queue_wait_read"
+   ]
+  },
+  {
+   "id": "BT25",
+   "what": "an earlier run found in the database does not mark the run partial",
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": " or self._continued is True",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py"
+   ],
+   "expect_failed": [
+    "test_a_recovered_build_that_fails_in_preflight_is_partial"
+   ]
+  },
+  {
+   "id": "BT26",
+   "what": "a recovered build that fails in preflight is whole",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "'recovery_attempts > 0 '",
+     "new": "'false '"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_recovered_build_that_fails_in_preflight_is_stored_partial",
+    "test_the_first_wait_survives_a_recovery"
+   ]
+  },
+  {
+   "id": "BT27",
+   "what": "a continued build that fails in preflight is whole",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/build_control.py",
+     "old": "\"OR COALESCE(jsonb_typeof(evidence_json->'resume_from') = 'object', false) \"",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_queue_position_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_that_fails_in_preflight_is_stored_partial"
+   ]
+  },
+  {
+   "id": "BT28",
+   "what": "a test build leaves the worker's quarantine lookup on its fake pool",
+   "mutations": [
+    {
+     "file": "tests/test_build_timing.py",
+     "old": "    return mock.patch.object(product_review, '_QUARANTINE_HISTORY', None)\n",
+     "new": "    return contextlib.nullcontext()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_timing.py",
+    "tests/test_gate_mutations_20261110.py"
+   ],
+   "expect_failed": [
+    "test_critical_quarantine_is_flagged_and_waste_is_measured",
+    "test_third_identical_static_finding_is_quarantined"
+   ]
+  },
+  {
+   "id": "BT29",
+   "what": "the customer's build view returns the stage timing",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_views.py",
+     "old": "    'stage_timing',      # E13",
+     "new": "    # E13"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_economics_views.py"
+   ],
+   "expect_failed": [
+    "test_build_status_endpoint_does_not_return_stage_timing"
+   ]
+  }
+ ]
+}
