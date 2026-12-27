@@ -430,8 +430,8 @@ def test_the_build_route_stops_for_the_question_with_the_text_the_screen_really_
 class Builds:
     """The build jobs of one project: the active one, and what was asked to stop."""
 
-    def __init__(self, status='running', prompt='a game ' + binding(sha=SHA), broken=False):
-        self.status, self.prompt, self.broken, self.stopped, self.released = status, prompt, broken, [], []
+    def __init__(self, status='running', prompt='a game ' + binding(sha=SHA), broken=False, family='game'):
+        self.status, self.prompt, self.broken, self.family, self.stopped, self.released = status, prompt, broken, family, [], []
 
     def latest_for_project(self, key):
         if self.broken:
@@ -439,7 +439,7 @@ class Builds:
         return {'build_id': 'bld_1', 'status': self.status}
 
     def get_request(self, build_id):
-        return {'prompt': self.prompt}
+        return {'prompt': self.prompt, 'build_contract': {'output_family': self.family}}
 
     def request_cancel(self, build_id, key, *, requested_by):
         self.stopped.append((build_id, key, requested_by))
@@ -449,6 +449,7 @@ class Builds:
 def answer_during(monkeypatch, builds, *choices, reject=False):
     from omni_prod import investor_app as IA
     c, store, _t = client(monkeypatch)
+    monkeypatch.setenv('OMNI_GAME_FREE', 'owner')
     monkeypatch.setattr(IA, 'PostgresBuildRepository', lambda pool: builds)
     monkeypatch.setattr(IA, '_owner', lambda project_id, request: (SimpleNamespace(id=OWNER), 'key_1'))
     IA._v28.subscriptions = SimpleNamespace(release=lambda *, build_id: builds.released.append(build_id))
@@ -463,13 +464,26 @@ def test_an_answer_that_allows_less_stops_the_build_that_runs_with_the_photo(mon
         for choices in (('video', 'none'), ('video', 'draw'), ('draw', 'none')):
             b = Builds(status)
             assert answer_during(monkeypatch, b, *choices)[0] == [None, said] and b.stopped == [('bld_1', 'key_1', OWNER)] and b.released == (['bld_1'] if status == 'queued' else [])
+    b = Builds()          # a picture nobody was asked about is carried; a refusal of it stops the build too
+    assert answer_during(monkeypatch, b, 'none')[0] == ['cancel_requested'] and len(b.stopped) == 1
     b = Builds()
     assert answer_during(monkeypatch, b, 'video', reject=True)[0] == [None, 'cancel_requested']          # the older button of the preview card too
 
 
 def test_a_build_is_not_stopped_for_an_answer_that_allows_as_much_or_for_another_photo_or_when_none_runs(monkeypatch):
-    for b, choices in ((Builds(), ('draw', 'video')), (Builds(), ('none', 'none')), (Builds(), ('none',)), (Builds(prompt='a game'), ('video', 'none')), (Builds('ready'), ('video', 'none'))):
+    for b, choices in ((Builds(), ('draw', 'video')), (Builds(prompt='a game'), ('video', 'none')), (Builds(family=''), ('video', 'draw', 'none')), (Builds('ready'), ('video', 'none'))):
         assert answer_during(monkeypatch, b, *choices)[0] == [None] * len(choices) and b.stopped == []
+
+
+def test_the_same_refusal_again_does_not_stop_a_build_that_started_after_it(monkeypatch):
+    b = Builds()
+    assert answer_during(monkeypatch, b, 'none', 'none')[0] == ['cancel_requested', None] and len(b.stopped) == 1
+
+
+def test_a_stopped_build_whose_credits_were_not_released_is_still_said_to_be_stopped(monkeypatch, caplog):
+    b = Builds('queued')
+    b.released = SimpleNamespace(append=lambda x: 1 / 0)
+    assert answer_during(monkeypatch, b, 'video', 'none')[0] == [None, 'cancelled'] and 'PHOTO_CONSENT_RESERVATION_NOT_RELEASED build=bld_1' in caplog.text
 
 
 def test_a_build_that_could_not_be_stopped_is_said_and_the_answer_is_kept(monkeypatch):

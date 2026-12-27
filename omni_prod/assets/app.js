@@ -2238,7 +2238,7 @@ async function startBuild() {
   // One click = one request; the server also returns the existing build for
   // an already-approved plan instead of starting a second one.
   buildStarting = true;
-  S.buildAdmissionError=''; S.photoWaiting = null;
+  S.buildAdmissionError=''; S.photoWaiting = null; for (const st of Object.values(heroState)) st.stopped = null;      // what was said about the build before is not about this one
   // Show approval progress immediately, without inventing a build ID or task.
   $('progressPanel').hidden = false;
   resetBuildPanel(); renderLog();
@@ -3488,7 +3488,7 @@ function photoQuestion(id, st, done) {
   const buttons = ['video', 'draw', 'none'].map(c => h('button', { type: 'button', class: c === 'video' ? 'primary' : 'secondary', 'data-choice': c, disabled: c !== 'none' && !box.checked, onclick: () => answer(c) }, q.choices[c]));
   box.addEventListener('change', () => { st.ticked = box.checked; for (const b of buttons.slice(0, 2)) b.disabled = !box.checked; });
   return h('div', { class: 'photoQuestion' }, h('strong', {}, q.title), ...q.lines.map(x => h('p', {}, x)),
-    S.build && !isTerminal(S.build.status) && st.choice ? h('p', { class: 'hint' }, t('consentWillStop')) : null,
+    S.build && !isTerminal(S.build.status) ? h('p', { class: 'hint' }, t('consentWillStop')) : null,
     h('label', { class: 'consentLabel' }, box, h('span', {}, q.box)),
     st.error ? h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error) : null, h('div', { class: 'actions' }, buttons));
 }

@@ -273,6 +273,8 @@ class TheHeroCard(unittest.TestCase):
             page.get_by_text('A build is running now.').wait_for()
             page.locator('.heroCard [data-choice=none]').click()
             page.locator('.heroCard [role=alert]', has_text=line).wait_for()
+            page.evaluate("() => { S.build = null; S.plan = { can_build: true, build_contract_id: 'c' }; startBuild().catch(() => {}); renderChat(); }")
+            self.assertEqual(page.locator('.heroCard [role=alert]').count(), 0)          # the next build is another one
             page.close()
 
     def test_a_question_that_could_not_be_read_is_silent_for_everybody_and_said_with_a_retry_to_the_owner(self):

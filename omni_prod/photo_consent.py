@@ -145,7 +145,10 @@ def record(store, *, project_id: str, photo_sha: str, account_id: str, choice: s
 
 
 def narrower(before: str | None, now: str) -> bool:
-    """Does the new answer allow less than the one that held? A build that started with the older one is then stopped (investor_app)."""
+    """Does the new answer allow less than what held? A build that started before it is then stopped (investor_app). A refusal after no answer counts too: a picture that was not the chosen person
+    is carried without an answer, and a build may have started on a yes to older words."""
+    if now == NONE:
+        return before != NONE
     return before in CHOICES and STRICTEST_FIRST.index(now) < STRICTEST_FIRST.index(before)
 
 

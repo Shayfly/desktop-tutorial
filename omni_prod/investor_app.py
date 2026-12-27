@@ -4827,25 +4827,36 @@ def _stop_build_with_photo(key: str, account_id: str, photo_sha: str) -> str | N
     try:
         jobs = PostgresBuildRepository(_v28_pool)
         active = jobs.latest_for_project(key)
-        if not active or active.get('status') not in ('queued', 'running') or photo_sha not in str(jobs.get_request(active['build_id']).get('prompt') or ''):
+        if not active or active.get('status') not in ('queued', 'running'):
             return None
+        asked = jobs.get_request(active['build_id'])
+        if photo_sha not in str(asked.get('prompt') or '') or not _draws_photos((asked.get('build_contract') or {}).get('output_family'), account_id):
+            return None                                 # another photo, or not a game: a website draws no character and makes no clips
         outcome = jobs.request_cancel(active['build_id'], key, requested_by=str(account_id))
-        if outcome == 'cancelled':
-            _v28.subscriptions.release(build_id=active['build_id'])
-        return outcome if outcome in ('cancelled', 'cancel_requested') else None
     except Exception:  # noqa: BLE001 -- the answer is already kept; what failed is said on the screen
         logging.getLogger(__name__).exception('PHOTO_CONSENT_BUILD_NOT_STOPPED')
         return 'not_stopped'
+    if outcome == 'cancelled':
+        try:
+            _v28.subscriptions.release(build_id=active['build_id'])
+        except Exception:  # noqa: BLE001 -- the build IS stopped; its reservation is still held, and the log says so
+            logging.getLogger(__name__).exception('PHOTO_CONSENT_RESERVATION_NOT_RELEASED build=%s', active['build_id'])
+    return outcome if outcome in ('cancelled', 'cancel_requested') else None
+
+
+def _draws_photos(output_family, account_id: str) -> bool:
+    """Is this a free-form game with generated pictures: the only product that draws a character from a photo?"""
+    from . import game_studio_art as GA
+    from .game_free.flag import free_enabled
+    return output_family == 'game' and free_enabled(account_id) and GA.art_enabled(account_id)
 
 
 def _require_photo_answer(prompt: str, *, project_id: str, account_id: str, build_contract) -> None:
     """`prompt` is the build contract's: the lines that bind the pictures are there, and not in the text the screen sends.
     A free-form game of the owner with a photo that would become the hero is not started before the question about that photo was answered (photo_consent). The worker checks again and, with no
     answer, uses nothing of the photo; this only keeps the owner from paying for a game without the character they meant to have."""
-    from . import game_studio_art as GA
     from . import photo_consent as PC
-    from .game_free.flag import free_enabled
-    if getattr(build_contract, 'output_family', '') != 'game' or not free_enabled(account_id) or not GA.art_enabled(account_id):
+    if not _draws_photos(getattr(build_contract, 'output_family', ''), account_id):
         return
     try:
         waiting = PC.waiting_photo(prompt, store=getattr(_v28.engine.workspace, 'storage', None), project_id=project_id)
