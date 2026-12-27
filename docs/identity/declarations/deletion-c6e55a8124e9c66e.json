@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skill_checks.py",
+ "deleted_sha256": "246344f551d68962a7e72a06015b45ac46ba1e713ee2efef99efb946b78ba414",
+ "reason": "Three findings quoted the product's markup or text and cut it to 120 or 80 characters before any redaction, so a key cut in half was no longer recognised. Each line is replaced by the same message with secret_redaction.redact applied before the cut.",
+ "pr": "#1040",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "UNSIGNED: waiting for the owner; nobody has reviewed this removal"
+}
