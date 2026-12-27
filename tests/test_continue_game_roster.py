@@ -44,6 +44,8 @@ class Fight(Game):
 @pytest.fixture
 def game(google, monkeypatch):  # noqa: F811
     worst_cut(monkeypatch, strip=png('WEBP'), loop_mp4=OK)
+    # these tests count purchases by role, and the fake draws two fighters with the same bytes, which the motion library rightly takes as one (tests/test_game_motion_library.py)
+    monkeypatch.setattr('omni_prod.game_motion_library.Library.find', lambda self, *a: None)
     return Fight(google)
 
 

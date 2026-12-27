@@ -891,7 +891,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def elsewhere(role_name) -> str | None:
         """The provider that paid for this role of the build when it is not the one of now, else None: its id means nothing here."""
         journal = getattr(getattr(studio, 'provider', None), 'journal', None)
-        if journal is None:
+        if not callable(getattr(journal, 'find', None)) or not getattr(studio.provider, 'name', None):          # a studio that keeps no rows
             return None
         from .game_video import video_prefix
         row = journal.find(video_prefix(studio.build_id) + role_name)
