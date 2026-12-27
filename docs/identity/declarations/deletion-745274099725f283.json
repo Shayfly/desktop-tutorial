@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/google_video.json",
+ "deleted_sha256": "9939726a7b5c2c9ba4af6cee5a1003be0733ca4fef609e877a2185fc6aed516a",
+ "reason": "GV39 mutates the video provider line, which now writes venice_video; the control removes the same line as before.",
+ "pr": "bundle-flags",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}

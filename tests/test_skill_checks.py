@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -74,11 +75,16 @@ class TheFlag(unittest.TestCase):
                 with self.subTest(account=account, value=value), self.assertRaises(ValueError):
                     self.mode(value, account)
 
-    def test_nothing_in_the_deployment_turns_it_on(self):
+    def test_only_the_worker_host_default_turns_it_on_and_only_to_report(self):
+        """The owner 2026-12-27 ("תפעיל את הכל"): one line of write-env.sh writes `report`; nothing else in the deployment names the flag, and nothing writes `repair`."""
+        host = ROOT / 'infra' / 'worker-host' / 'write-env.sh'
         for folder in ('.github', 'infra', 'scripts', 'deploy'):
             for path in (ROOT / folder).rglob('*'):
-                if path.is_file() and path.suffix in ('.sh', '.yml', '.yaml', '.env', '.json', '.toml', ''):
+                if path != host and path.is_file() and path.suffix in ('.sh', '.yml', '.yaml', '.env', '.json', '.toml', ''):
                     self.assertNotIn('OMNI_SKILL_CHECKS', path.read_text(encoding='utf-8', errors='replace'), path)
+        code = [line for line in host.read_text(encoding='utf-8').splitlines() if 'OMNI_SKILL_CHECKS' in line and not line.startswith('#')]
+        self.assertEqual(len(code), 1, code)
+        self.assertEqual(re.findall(r'OMNI_SKILL_CHECKS=(\w+)', code[0]), ['report'])
 
 
 class TheDeclaration(unittest.TestCase):

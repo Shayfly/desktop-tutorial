@@ -93,9 +93,14 @@ class TheFlag(Case):
                 self.assertIsNone(self.ev)
                 self.assertEqual((self.measured, self.model.repair_calls), ([], []))
 
-    def test_the_worker_host_does_not_turn_it_on(self):
-        with open('infra/worker-host/write-env.sh', encoding='utf-8') as f:
-            self.assertNotIn('OMNI_GAME_DRAWN_RETURN', f.read())
+    def test_the_worker_host_turns_it_on_for_the_owner_only(self):
+        """The owner 2026-12-27 ("תפעיל את הכל"): the real write-env.sh on a copy writes `owner`, and that value installs it for no other account."""
+        from tests.test_write_env_dedicated_secrets import run, values
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_GAME_DRAWN_RETURN'), ['owner'])
+        env = {'OMNI_GAME_DRAWN_RETURN': 'owner'}
+        self.assertEqual((F.drawn_return_enabled(True, env), F.drawn_return_enabled(False, env)), (True, False))
 
 
 class OneRepair(Case):

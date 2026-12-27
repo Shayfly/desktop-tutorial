@@ -702,7 +702,7 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo \"OMNI_MEDIA_PROVIDER_VIDEO=google_video\" >> .env\n",
+     "old": "grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo \"OMNI_MEDIA_PROVIDER_VIDEO=venice_video\" >> .env\n",
      "new": ""
     }
    ],
