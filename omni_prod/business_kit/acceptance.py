@@ -14,7 +14,7 @@ from ..web_saas_tenant_isolation import (AcceptanceCheckResult, _CannotCheck, _i
                                          _Organisation, _plans, _STARTED, check_organisations, json, re, replace, time)
 
 KIT_KIND = 'business_kit'
-_KIT_SECONDS, _KIT_RUN_SECONDS = 40, 165                       # of this check; of the whole run, which is stopped at 180
+_KIT_SECONDS, _KIT_RUN_SECONDS = 70, 165                       # of this check; of the whole run, which is stopped at 180
 _LARGEST = 20_000_000
 _LOG_FILE = re.compile(r'\.log(?:\.\d+)?$')                    # a log of requests is no place of records
 _START = '''
@@ -280,11 +280,17 @@ def check_kit(folders, restart, roles, runner, report, base_url, personas):
                    + 'the records are not kept by business_kit: ' + ', '.join(c.step_id for c in failed))
 
 
+_NOT_AGAIN = 'the product was stopped and did not answer again on its own data within 20 seconds: its log tells why'
+
+
 def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
     last = max((i for i, s in enumerate(steps) if s.get('kind') == 'data_create'), default=0)
     removes = [i for i, s in enumerate(steps) if _method(s) == 'DELETE' or s.get('kind') == 'data_delete']
     kept = [s for i, s in enumerate(steps) if i not in removes and (i <= last or _is_read(s))]
     freed = {id(s) for s in steps[removes[0]:]} if removes else set()
+    if not restart():                                          # what the run of the plan left in a variable would hide what comes now
+        add(f'{tag}starts_again', _NOT_AGAIN)
+        return
     owner, before = _Client(runner, base_url, end, kit), kit.others()
     records = owner.replay(kept, freed)
     creates = [s for s in kept if s.get('kind') == 'data_create' and _method(s) in ('POST', 'PUT', 'PATCH')
@@ -334,7 +340,7 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
             for i, a in look([s for s in reads if id(s) in was]).items():
                 showed[i], new[i] = {v for v in showed[i] if _shows(a, v)}, {m for m in new[i] if not _shows(a, m)}
         if not restart():
-            add(f'{tag}starts_again', 'the product was stopped and did not answer again on its own data within 20 seconds: its log tells why')
+            add(f'{tag}starts_again', _NOT_AGAIN)
             return None
         for _ in range(5):
             asked = [s for s in reads if showed.get(id(s)) or new.get(id(s))]
@@ -356,12 +362,25 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
     def path_of(s):
         return owner.path_of(s, owner.variables, owner.names).split('?')[0].rstrip('/')
 
+    stranger = _Client(runner, base_url, end, kit)             # another organisation, with the same records of its own
+    stranger.replay(kept, freed)
+
+    def given_to_others():
+        """The owner opens each address, and the other organisation right after it: does either see what the other one saved?"""
+        for s in reads:
+            for who, other in ((owner, stranger), (stranger, owner)):
+                answer = look([s], who).get(id(s))
+                if answer is None or answer.status >= 300:
+                    continue
+                path, text = owner.path_of(s, owner.variables, owner.names), _shown(answer)
+                if seen := {m for some in other.marks.values() for m in some if m in text} | {i for i in kit.of_others(who.first['email'], text) if i not in path}:
+                    add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
+                        'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *who.answers[id(s)])
+                    return True
+        return False
+    if given_to_others():
+        return
     seen_first = look(reads)
-    for s in (s for s in reads if id(s) in seen_first and seen_first[id(s)].status < 300):
-        if seen := kit.of_others(owner.first['email'], seen_first[id(s)].text()):
-            add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
-                'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *owner.answers[id(s)])
-            return
     for s in creates:
         its = next((r for r in reads if id(r) in seen_first and path_of(r) == path_of(s)), None)
         old = {*owner.marks.get(id(s), ()), _record_id(said[id(s)][1])} - {None}
@@ -393,6 +412,9 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
             now = look(reads)
             why = why if any(not _same(_content(was_shown[i]), _content(now[i])) for i in now if i in was_shown) else ''
         add(f'{tag}changed_{s["id"]}', why, 'the change is in the kit', response, sent)
+
+    if changes and given_to_others():                          # a change may be what empties the answer that is kept
+        return
 
     # ---- stopped and started, it shows what it showed
     was = stopped_and_started()

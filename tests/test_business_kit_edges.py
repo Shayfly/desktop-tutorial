@@ -133,7 +133,7 @@ class TheRunningProduct(unittest.TestCase):
 
     def test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found(self):
         kept = 'if self.path == "/api/tasks":\n                key = {0}\n                if key not in KEPT: KEPT[key] = {1}\n                return self.out(200, KEPT[key])'
-        for key, rows, step in (('self.path', 'store.list("tasks")', 'others_list'), ('self.path', '[r["title"] for r in store.list("tasks")]', 'was_kept_list'),
+        for key, rows, step in (('self.path', 'store.list("tasks")', 'others_list'), ('self.path', '[r["title"] for r in store.list("tasks")]', 'others_list'),
                                 ('store.user["org_id"]', 'store.list("tasks")', 'new_in_list')):
             self.fails(step, 'kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), (LIST, kept.format(key, rows))))
 
@@ -145,8 +145,8 @@ class TheRunningProduct(unittest.TestCase):
         stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
         rows = 'store.list("tasks")'
         for what, answer, step in (('[{"id": t["id"]} for t in store.list("tasks")]', 'self.out(200, KEPT["all"])', 'others_stats'),
-                                   ('{"open": 1, "latest": "Latest: " + store.list("tasks")[0]["title"]}', 'self.out(200, KEPT["all"])', 'was_kept_stats'),
-                                   (rows, page, 'was_kept_stats')):
+                                   ('{"open": 1, "latest": "Latest: " + store.list("tasks")[0]["title"]}', 'self.out(200, KEPT["all"])', 'others_stats'),
+                                   (rows, page, 'others_stats')):
             with plan(stats, before='one'):
                 self.fails(step, 'answer was kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), html, (kept[0], kept[1].replace('= {}\n', '= ' + what + '\n').replace('return {}', 'return ' + answer))))
 
@@ -166,6 +166,25 @@ class TheRunningProduct(unittest.TestCase):
             with plan({**early, 'id': 'early', 'path': path}, before='create'):
                 result, _, _ = judge(changed(html, (LIST, put.format('pass', what) + '\n            ' + LIST)))
             self.assertTrue(result.passed, (path, result.failures))
+
+    def test_nor_when_only_some_of_what_is_written_empties_it(self):
+        put = 'if one and self.command == "PUT": return self.out(200, store.update("tasks", one.group(1), body))'
+        delete = 'if one and self.command == "DELETE": return self.out(200, store.delete("tasks", one.group(1)))'
+        begin = ('class H(', 'KEPT = {}\nclass H(')
+        stats = '\n            if self.path == "/api/stats":\n                if {}: KEPT.update(n=store.count("tasks"), all=[t["title"] for t in store.list("tasks"){}])\n                return self.out(200, KEPT["all"])'
+        kept = (LIST, LIST + stats.format('"all" not in KEPT', ''))
+        clear = [(p, p.replace('return self.out(200, ', 'row = ')[:-1] + '; KEPT.clear(); return self.out(200, row)') for p in (put, delete)]
+        early, late = ({'id': name, 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200} for name in ('early', 'late'))
+        hours = {'update': {'json': {'hours': 7}}}
+        for name, steps, app in (
+                ('a change', plan(late, before='delete', **hours), changed(begin, kept, clear[0])),
+                ('a change, and it was opened before', plan(early, before='create', **hours), changed(begin, kept, *clear)),
+                ('the number of records', plan(late, before='delete', **hours), changed(begin, (LIST, LIST + stats.format('KEPT.get("n") != store.count("tasks")', '')))),
+                ('nothing, and what is done is not in it', plan(late, before='update', update={'json': {'hours': 8}}), changed(
+                    begin, (LIST, LIST + stats.format('"all" not in KEPT', ' if t["hours"] < 8')),
+                    (CREATE, 'if self.path == "/api/tasks" and self.command == "POST" and store.count("tasks"): return self.out(409, {"error": "one only"})\n            ' + CREATE)))):
+            with self.subTest(name), steps:
+                self.fails('others_' + ('early' if 'before' in name else 'late'), 'another organisation saved', app)
 
     def test_a_text_of_the_plan_that_is_the_products_own_is_no_other_organisation(self):
         stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
@@ -231,7 +250,7 @@ class TheRunningProduct(unittest.TestCase):
 
     def test_what_is_saved_when_the_product_ends_or_kept_by_a_child_of_it_is_found(self):
         lines = (('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format(
-            '\n                if self.command == "GET": return self.out(200, NOTES.get(n[1], []))\n                NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
+            '\n                if self.command == "GET": store.get("tasks", n[1]); return self.out(200, NOTES.get(n[1], []))\n                NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
         at_exit = changed(*lines).replace('NOTES = {}', 'import atexit, signal, sys\nPLACE = os.path.join(os.environ["DATA_DIR"], "notes.json")\n'
                                           'NOTES = json.load(open(PLACE)) if os.path.exists(PLACE) else {}\natexit.register(lambda: json.dump(NOTES, open(PLACE, "w")))\n'
                                           'signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))')
@@ -282,7 +301,7 @@ class TheRunningProduct(unittest.TestCase):
         self.assertNotIn('kept_team', checks)
 
     def test_a_text_that_only_a_variable_holds_is_found_when_the_kit_did_write(self):
-        notes = changed(('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format('\n                if self.command == "GET": return self.out(200, NOTES.get(n[1], []))\n                NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
+        notes = changed(('class H(', 'NOTES = {}\nclass H('), (CREATE, CREATE + NOTE.format('\n                if self.command == "GET": store.get("tasks", n[1]); return self.out(200, NOTES.get(n[1], []))\n                NOTES.setdefault(n[1], []).append(body); store.update("tasks", n[1], {"hours": 3})')))
         with plan(NOTE_STEP):
             self.fails('after_a_restart_list_of_note', 'He called back', notes)
 

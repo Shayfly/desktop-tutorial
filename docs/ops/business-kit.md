@@ -29,18 +29,19 @@ Three lines, each for what the one before cannot see. All three run in every pro
    - no other file in `DATA_DIR` changes (but `*.log` and `*.log.1`), and none there, beside the code, in the home folder or with the
      temporary files holds what was created. A log may tell of a user; it may not hold the text of a record. A counter of visits or a
      cache in a file of its own fails;
-   - no answer holds an id of another organisation's record, and no address shows a record of its own only after the product
-     is started again: an answer kept in a variable for everyone who asks, also one that was kept when there was nothing yet. An answer
+   - a second organisation saves the same records and opens each address right after the first one, and again after the changes:
+     neither sees a text or an id that the other one saved. No address shows a record of its own only after the product
+     is started again: an answer kept in a variable, also one that was kept when there was nothing yet. An answer
      kept for each organisation apart is refused too when it shows old records. A record that is added after a list was read is in that list;
    - each change and each removal of the plan leaves a line in the kit's log;
-   - the product is stopped with no time to save, with every process it started, and started on the same data: each address shows what it showed. A list that only a variable holds,
+   - the product is started anew before this check, so that nothing older hides a fault. Later it is stopped with no time to save, with every process it started, and started on the same data: each address shows what it showed. A list that only a variable holds,
      such as the lines of an order, is found here;
    - a visitor who is not signed in adds nothing;
    - a user of each role is refused the records and the additions that `roles` does not give. A record that the role may read is no
      fault when it holds the id of one that the role may not. A new record that changes another one goes by the right to change;
    - an answer that is a page is judged by what was done, as a refusal may be a page too.
 
-   No model call; it stops at 40 seconds, or 165 after the run began.
+   No model call; it stops at 70 seconds, or 165 after the run began.
    A plan with no record of the product to create fails: there is nothing to prove it on.
 
 A right product should pass, whatever its style: pages made by the server, a kit under another name or given as a parameter, a copy of
