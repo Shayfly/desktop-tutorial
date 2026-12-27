@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/persistence.py",
+ "deleted_sha256": "0f850d7a828d9850eb81762eb822f391a983a7c5ea1a4cbb80aa46eff47059ca",
+ "reason": "Lines rewritten so that what must be kept, a details form and orders paid elsewhere are storing cues",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "UNSIGNED: waiting for the owner's signature"
+}

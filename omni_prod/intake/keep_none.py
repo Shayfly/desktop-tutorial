@@ -166,8 +166,9 @@ _KEEPS = re.compile(r"(?<![\w\u0590-\u05ff])ו?(?:רשימת|מאגר|לשמור
 # ---- the build contract of a request whose keeping of people's details was withdrawn: it may not demand what the customer took back
 PEOPLE_DATA = ('customers', 'leads')
 _ABOUT_PEOPLE = frozenset(('הרשמה', 'נרשמים', 'להירשם', 'הירשמו', 'השארת פרטים', 'להשאיר פרטים', 'השאירו פרטים', 'ניהול לקוחות', 'CRM', 'sign up',
-                           'signup', 'sign-up', 'register', 'registration'))
-_JUST_KEPT = frozenset(('טופס שנשמר', 'נשמרת', 'נשמרים', 'נשמר', 'saved form', 'stores submissions'))      # people's only beside a word for people
+                           'signup', 'sign-up', 'register', 'registration',
+                           'טופס פרטים'))      # persistence.strong_cues: a form that takes a phone or a mail (intent_terms.lead_form)
+_JUST_KEPT = frozenset(('טופס שנשמר', 'נשמרת', 'נשמרים', 'נשמר', 'יישמר', 'saved form', 'stores submissions'))      # people's only beside a word for people
 _PEOPLE = re.compile(r"(?<![\w\u0590-\u05ff])ו?ה?(?:לקוחות|לקוח|נרשמים|פונים|מבקרים|פרטים אישיים|טלפון|מייל|אימייל)(?![\w\u0590-\u05ff])"
                      r"|(?<![\w\u0590-\u05ff])ו?הפרטים(?![\w\u0590-\u05ff])(?!\s+של)|\b(?:customers?|clients?|visitors?|leads?|personal details)\b", re.I)
 _MANAGE_PEOPLE = re.compile(r"(?:ניהול|לנהל|manage|management of)\s+(?:את\s+)?(?:ה|the\s+|a\s+)?(?:לקוחות|לידים|customers?|clients?|leads?)\b(?!\s+(?:ו[\u0590-\u05ff]|and\b))"

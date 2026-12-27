@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from .a4 import ITEM_PURPOSE
 from .capabilities import CapabilityPlan, CapabilityRequirement
 from .capability_registry import CapabilityRegistry
-from .intent_terms import ai_agent_intent, has_hebrew_word, has_term
+from .intent_terms import ai_agent_intent, has_exact_word, has_hebrew_word, has_term
 from .media_pipeline import AssetKind, is_default_hero
 
 
@@ -767,7 +767,7 @@ class CapabilityPlanner:
         # target.game.2d and told "a 2D game cannot be built" (the review of #840); it is planned exactly as any other game.
         if "saas" in low:
             add("target.saas", "SaaS product target")
-        if self._has_any(low, "backend", "api", "rest api", "graphql", "שרת", "ממשק api"):
+        if self._has_any(low, "backend", "api", "rest api", "graphql", "ממשק api") or has_exact_word(low, "server"):
             add("target.backend", "backend/API target")
         if self._has_any(low, "database", "postgres", "mysql", "sqlite", "db", "מסד נתונים"):
             add("target.database", "database target")
@@ -818,7 +818,7 @@ class CapabilityPlanner:
         if self._has_any(low, "analytics", "telemetry", "product analytics"):
             add("integration.analytics", "analytics integration")
 
-        if self._has_any(low, "publish", "deploy", "go live", "production url", "פרסם", "העלה לאוויר"):
+        if self._has_any(low, "publish", "deploy", "go live", "production url", "העלה לאוויר") or has_exact_word(low, "publish"):
             add("software.deploy.web", "requested production web deployment")
             add("publish.web", "requested public web publishing")
 
