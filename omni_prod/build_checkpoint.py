@@ -15,6 +15,7 @@ keeps it (CarryEvidence), so the build's record shows which checkpoint it reache
 The bytes go to the build's object storage (the store the round snapshots already use), each object named by its own
 content and checked by sha256 when it is read back:
   build-checkpoints/<build>/spec-<sha16>.json            the architect's spec (canonical JSON)
+  build-checkpoints/<build>/written-<sha16>.json         a game's accepted answer, before its pictures (game_free/kept_answer.py)
   build-checkpoints/<build>/repo-e<epoch>-<sha16>.zip     the verified repository of the round
   build-checkpoints/<build>/state-<round>-<sha16>.json    the repair loop's state and the verification history
 
@@ -24,6 +25,7 @@ The record (version 1):
                    (and always for a game, which no plan drives)
   round            repair rounds covered (0 = round 0); None for 'spec'
   spec             {key, sha256 of the bytes, fingerprint of the spec}
+  written          {key, sha256} on a 'spec' record of a game with generated art, else absent
   snapshot, state  {key, sha256, ...} for 'round' and 'finished'
   contract_fingerprint, prompt_sha256   what the build was approved with and built from; a resume checks both
   paid_calls       the provider calls of the build that completed so far, as the attempt ledger records them
@@ -571,6 +573,12 @@ class CheckpointWriter:
             record['image_match'] = json.loads(dumps_evidence(verdicts))
             record['image_questions'] = [dict(q) for q in getattr(getattr(self.engine, 'core', self.engine),
                                                                   'image_questions', None) or ()]
+        if stage == 'spec' and payload.get('written') is not None:      # a game's accepted answer, before its pictures
+            data = json.dumps(payload['written'], sort_keys=True).encode('utf-8')          # byte for byte: this is the game's code, not evidence
+            digest = sha256_hex(data)
+            key = f'{KEY_PREFIX}/{self.build_id}/written-{digest[:16]}.json'
+            self._put(key, data)
+            record['written'] = {'key': key, 'sha256': digest}
         if stage == 'code':
             record.update(snapshot=self._snapshot_ref(payload['repository']), draft=bool(payload.get('draft')))
         elif stage != 'spec':
@@ -651,6 +659,7 @@ class Loaded:
                 'spec_sha256': r['spec']['sha256'], 'spec_fingerprint': r['spec']['fingerprint'],
                 'written_at': r.get('written_at'), 'written_by_worker': r.get('worker'), 'written_in_epoch': r.get('epoch'),
                 'source_commit': r.get('source_commit'), 'resumed_on_commit': source_commit(),
+                **({'written_unusable': r['written_unusable']} if r.get('written_unusable') else {}),
                 'paid_calls_at_checkpoint': (r.get('paid_calls') or {}).get('count'), **extra}
 
 
@@ -706,6 +715,16 @@ def load(record: dict, *, store, unzip, contract_fingerprint, build_id: str, pro
         raise CheckpointUnusable(f'the stored spec does not parse: {exc}') from exc
     if spec_fingerprint(spec) != spec_ref['fingerprint']:
         raise CheckpointUnusable('the stored spec is not the spec the checkpoint fingerprinted')
+    if record['stage'] == 'spec' and isinstance(record.get('written'), dict):
+        ref = record['written']
+        try:                                    # the plan was read and checked: a game's answer that cannot be is said, and the build goes on from the plan alone
+            if not str(ref.get('key')).startswith(prefix) or any(p in ('', '.', '..') for p in str(ref.get('key')).split('/')):
+                raise CheckpointUnusable(f"the checkpoint names written {ref.get('key')!r}, which is not under {prefix}")
+            written = json.loads(_read(store, ref['key'], ref['sha256'], 'written answer').decode('utf-8'))
+        except (CheckpointUnusable, ValueError, KeyError) as exc:
+            _LOG.error('GAME_ANSWER_UNREADABLE %s: the game is written again from the plan', exc)
+            return Loaded(ResumePoint('spec', spec), {**record, 'written_unusable': type(exc).__name__}, {}, [])
+        return Loaded(ResumePoint('spec', spec, written=written), record, {}, [])
     if record['stage'] == 'spec':
         return Loaded(ResumePoint('spec', spec), record, {}, [])
 

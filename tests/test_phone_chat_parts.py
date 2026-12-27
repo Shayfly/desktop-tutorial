@@ -46,6 +46,32 @@ class TheCheckRunsInPartsAndLosesNothing(unittest.TestCase):
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn('0 of 4 parts failed; ran 0/', done.stdout)
 
+    def without_a_page(self, *changes: tuple[str, str]) -> subprocess.CompletedProcess:
+        """The real parent and the real shares; only the work on the page is replaced (every check holds, every fault is caught)."""
+        text = CHECK
+        for old, new in (('const page = await open(browser, real, phone);', 'const page = nowhere;'),
+                         ('const page = await open(browser, served(f), true);', 'const page = nowhere;'),
+                         ('const problem = await check(page, phone);', 'const problem = null;'),
+                         ('const problem = await CHECKS[f.check](page, true);', "const problem = 'caught';"),
+                         ('  const failures = [];\n', '  const failures = [];\n  const nowhere = { context: () => ({ close: async () => {} }) };\n'),
+                         *changes):
+            self.assertEqual(text.count(old), 1, old)
+            text = text.replace(old, new)
+        return self.run_script(text, 'module.exports = { chromium: { launch: async () => ({ close: async () => {} }) } };\n')
+
+    def test_when_every_part_does_its_own_share_the_check_passes(self):
+        done = self.without_a_page()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('in 4 parts', done.stdout)
+
+    def test_work_done_twice_does_not_hide_work_not_done(self):
+        """The last part is given the share of the one before it: the totals are right, and a quarter of the work never ran."""
+        done = self.without_a_page(('PHONE_CHAT_PART: String(part),', 'PHONE_CHAT_PART: String(part === 3 ? 2 : part),'))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn('every check and fault must run exactly once', done.stdout)
+        self.assertIn(' ran 0 times', done.stdout)
+        self.assertIn(' ran 2 times', done.stdout)
+
     def test_one_part_alone_is_refused(self):
         done = self.run_script(CHECK, 'module.exports = { chromium: {} };\n', PHONE_CHAT_PART='1')
         self.assertNotEqual(done.returncode, 0)

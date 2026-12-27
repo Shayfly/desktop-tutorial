@@ -12,7 +12,9 @@ Status:
   DEFINED          catalog only
   NOT_IMPLEMENTED  (skills) no code serves it -- said explicitly
   IMPLEMENTED      code exists, nothing verified it
-  CONNECTED/TESTED code + configuration observed / unit tests only
+  CONNECTED/TESTED roles: code + configuration observed / unit tests only
+                   runtime prompt skills: CONNECTED only from stored builds (skill_effect.connected_skills), never from
+                   the code or a prompt; fresh live evidence alone does not make one VERIFIED either (law 4)
   VERIFIED         fresh live evidence; always printed with its scope
   STALE            was verified, the code changed since; needs re-verification
   BLOCKED          a named dependency is missing
@@ -40,6 +42,7 @@ from typing import Mapping
 
 from .agent_catalog import CATALOG, AgentRole
 from .runtime_bindings import BY_ROLE, Binding, Evidence
+from .skill_effect import CONNECTED_MIN_BUILDS, connected_skills
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCK_PATH = ROOT / 'omni_prod' / 'registry_evidence_lock.json'
@@ -298,20 +301,28 @@ def catalog_skill_rows(lock: Mapping[str, str] | None = None) -> list[list[str]]
     return rows
 
 
-def skill_rows(lock: Mapping[str, str] | None = None) -> list[list[str]]:
+def skill_rows(lock: Mapping[str, str] | None = None, builds=()) -> list[list[str]]:
     """Runtime prompt skills (omni_prod.skills_runtime): INSTRUCTION, plus
-    VALIDATOR when they carry static checks."""
+    VALIDATOR when they carry static checks. `builds`: the rows of
+    scripts/skill_effect_aggregate.py; with none, no skill is CONNECTED."""
     from .runtime_bindings import SKILL_BY_KEY
     from .skills_runtime import WEB_SKILLS
     lock = load_lock() if lock is None else lock
+    connected = connected_skills(builds)
     rows = []
     for skill in WEB_SKILLS:
         b = SKILL_BY_KEY.get(skill.key)
         evidence = b.evidence if b else ()
         scope = '; '.join(a for e in evidence if e.kind == 'live' for a in e.asserts) or 'web'
         vstatus, vtext = _verification(evidence, ('omni_prod/skills_runtime.py',), lock, scope)
+        if skill.key in connected:
+            status = VERIFIED if vstatus == VERIFIED else CONNECTED
+        else:                       # nothing shows that it ran and changed a result, whatever a run id claims
+            status = STALE if vstatus == STALE else IMPLEMENTED
+            if vstatus == VERIFIED:     # the cell must not say more than the status beside it
+                vtext = 'run evidence only, no stored build proves it: ' + vtext.removeprefix('VERIFIED for: ')
         rows.append([f'{skill.key}@{skill.version}', 'INSTRUCTION' + (' + VALIDATOR' if skill.static_checks else ''),
-                     vstatus or CONNECTED, 'injected into: ' + ', '.join(skill.roles), vtext,
+                     status, 'injected into: ' + ', '.join(skill.roles), vtext,
                      '; '.join(e.ref + (f' — {e.note}' if e.note else '') for e in evidence) or 'tests/test_skills_runtime_and_review.py',
                      '; '.join(b.gaps) if b and b.gaps else '—'])
     return rows
@@ -350,6 +361,11 @@ def markdown(rows: list[Row], findings: list[str]) -> str:
             '|---|---|---|---|---|---|---|---|']
     out += ['| ' + ' | '.join(_cell(c) for c in r) + ' |' for r in srows] + ['']
     out += ['## Runtime prompt skills (web)', '',
+            'CONNECTED needs stored builds that show the skill ran and changed the result: its checks completed in '
+            f'{CONNECTED_MIN_BUILDS} builds or more and at least one finding was cleared '
+            '(docs/design/agents-skills-single-source.md, section 4.2). With fewer builds the row stays IMPLEMENTED, or '
+            'STALE where an older run id exists, whatever those builds cleared. This document is generated without a record '
+            'of builds, so no skill here is CONNECTED: not proven, not broken.', '',
             '| Skill | Kind | Status | Wiring | Verification | Evidence | Remaining gap |',
             '|---|---|---|---|---|---|---|']
     out += ['| ' + ' | '.join(_cell(c) for c in r) + ' |' for r in skill_rows(lock)] + ['']

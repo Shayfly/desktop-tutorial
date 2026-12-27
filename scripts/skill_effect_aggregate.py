@@ -5,6 +5,9 @@ FINDING_OPEN (omni_prod/skill_effect.py), and since #818 `evidence_json.skill_lo
 unknown | not_recorded for an older build). This counts builds per (kind, skill, status). It reads no prompt, no project
 and no account: the SELECT names `evidence_json` paths and `finished_at` only, and the result is counts.
 
+Counted: delivered builds (release_ready) only, without our own checks (the nightly self-test, and builds paid by the
+internal QA budget). THE OWNER'S OWN BUILDS ARE COUNTED, so the numbers are not "customers only".
+
 THE OWNER'S WORDS ARE REQUIRED. A read in production needs his explicit approval for each read (CLAUDE.md section 5; the
 orchestrator, 2026-12-20). The script refuses to connect without `--owner-approved "<his words and the date>"`; the text is
 printed with the result so the approval travels with the numbers. It is not run by CI or by any agent on its own.
@@ -29,6 +32,9 @@ FROM build_jobs AS b
 CROSS JOIN LATERAL jsonb_each_text(COALESCE(b.evidence_json -> 'skills_effect', '{}'::jsonb)) AS s(key, value)
 WHERE b.finished_at IS NOT NULL
   AND b.finished_at > now() - make_interval(days => %s)
+  AND b.evidence_json ->> 'release_ready' = 'true'
+  AND COALESCE(b.evidence_json -> 'economics_quote' -> 'components' ->> 'nightly_selftest', 'false') <> 'true'
+  AND COALESCE(b.evidence_json -> 'economics_quote' -> 'funding' ->> 'funding_source', '') <> 'internal_qa'
 GROUP BY 1, 2, 3
 ORDER BY 1, 2, 3
 """.strip()

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/static.py",
+ "deleted_sha256": "0d49dbfdb29b16f7b72c5bdebac257e13398b3011619fdabcc2d1e8770043541",
+ "reason": "the corner list and the shadow limit also accept what this contract's own design language wrote; for a contract without one both are what they were",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

@@ -64,12 +64,13 @@ PRICE_FILENAME = 'price.txt'
 PLANNER_SOURCE = 'capability_repository.requirements: image requirements of this build, any status but PLANNED/QUOTED/BLOCKED/SKIPPED/NOT_CONFIGURED; cost = actual, else maximum, else the picture cap'
 # Spend caps on the provider's own quote, checked BEFORE each request (fail closed: an unpriced quote is refused). The owner, 2026-12-21: up to 3 USD a
 # build and up to 0.35 USD a picture, his account only (this whole module is). They replace 0.50 / 0.125 (0.16 before the story role). Nothing here
-# assumes N x picture cap <= build cap any more (30 x 0.35 = 10.5): the build cap is a RUNNING TOTAL, `build_cap_allows`, checked before every
+# assumes N x picture cap <= build cap any more (MAX_SITE_IMAGES 40 x 0.35 = 14): the build cap is a RUNNING TOTAL, `build_cap_allows`, checked before every
 # request that would be paid (what earlier attempts may have paid, at the picture cap, plus what this attempt quoted, plus this quote), so a role whose
 # request would cross it is refused before any request: the hero's refusal stops the build, another role's refusal is recorded as a fallback and the
 # build goes on. A quote over the picture cap is refused, never trimmed. The worker's configured price is 0.0336 a picture
-# (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh): this module asks at most ROLES (4) pictures, so 4 x 0.0336 = 0.1344 USD a build at most
-# (the worst case of this module; the 30 pictures and 3 USD are ceilings no real path reaches today); the tests use 0.12.
+# (OMNI_GOOGLE_IMAGE_MAXIMUM_USD, infra/worker-host/write-env.sh): this module asks at most MAX_SITE_IMAGES (40) pictures, the four first-pass ROLES and
+# the item pictures, so 40 x 0.0336 = 1.344 USD a build at most at that price (corrected 2026-12-25: it said 4 pictures and 0.1344 USD, from before the item
+# pass). The 3 USD build cap binds only at a higher price (3 / 40 = 0.075 USD a picture); the tests use 0.12.
 MAX_IMAGE_USD, MAX_BUILD_USD = Decimal('0.35'), Decimal('3.00')
 
 
@@ -87,6 +88,7 @@ STEP_BUDGET_SECONDS = 180.0
 # under way (the provider's 60 s timeout).
 ITEM_BUDGET_CAP_SECONDS = 300.0
 ITEM_WORKERS = 4                   # item pictures asked at the same time (the first pass stays one after the other); every cap is one lock inside ask()
+SITE_ART_MIN_SIMILARITY = 0.95     # at the 300,000 bound the 780 floor holds and quality gives way, to here (2026-12-24)
 MAX_IMAGE_BYTES = 300_000          # game_kit.schema.ART_MAX_BYTES: the bound check_image holds every picture to
 OG_SIZE = (1200, 630)
 ICON_SIZES = (16, 32, 48)
@@ -504,14 +506,44 @@ def _collected(provider, handle, role: str) -> tuple[bytes, str]:
     return bytes(p.data), p.mime_type
 
 
+_LAST = threading.local()          # what checked() last said about a picture under its targets, per thread
+
+
+def _checked_noted(note: dict, data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
+    """checked(), with the picture's final size, similarity and bytes written on its row of the build's report (`below_target`
+    repeats them when it is under 780 or under similarity 0.98)."""
+    _LAST.below = _LAST.picture = None
+    out = checked(data, mime, role=role, place=place)
+    note['picture'] = _LAST.picture
+    if _LAST.below:
+        note['below_target'] = _LAST.below
+    return out
+
+
 def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
     """The picture as the page carries it: re-encoded without metadata within MAX_IMAGE_BYTES (web_rendition), then game_kit.art.check_image."""
-    from .game_kit.art import check_image
-    from .web_rendition import RenditionError, rendition
+    from .game_kit.art import MAX_SIDE as MAX_ART_SIDE, check_image
+    from .web_rendition import MIN_SHORT_SIDE, RenditionError, rendition
     if mime not in ('image/png', 'image/jpeg', 'image/webp'):
         raise SiteArtError(f'{role}: a picture of type {mime!r} cannot be carried')
     try:
-        r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}')
+        floor = 0 if place == 'icon' else MIN_SHORT_SIDE
+        r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=floor,
+                      min_similarity=SITE_ART_MIN_SIMILARITY)
+        if floor and (r['over_budget'] or max(r['width'], r['height']) > MAX_ART_SIDE):
+            # check_image's bounds stand: the floor comes down only as far as they force it, and it is said
+            w, h = r['original_size']
+            top = min(floor, MAX_ART_SIDE * min(w, h) // max(w, h))
+            for lower in (top, top * 9 // 10, top * 3 // 4, top * 5 // 8, 0):
+                if lower == floor:          # tried above: the same conversion would give the same answer
+                    continue
+                r = rendition(data, mime, place=place, max_bytes=MAX_IMAGE_BYTES, label=f'site-art-{role}', min_short=lower,
+                              min_similarity=SITE_ART_MIN_SIMILARITY)
+                if not r['over_budget']:
+                    break
+            if min(r['width'], r['height']) < min(floor, w, h):
+                _LOG.warning('SITE_ART_UNDER_MIN_SHORT role=%s size=%sx%s: the %s px floor does not fit the picture bounds',
+                             role, r['width'], r['height'], floor)
     except (RenditionError, ValueError, OSError) as exc:
         raise SiteArtError(f'{role} is not an image that can be used: {type(exc).__name__}') from exc
     if r.get('over_budget'):
@@ -519,6 +551,12 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
     why = check_image('background', r['data'], r['mime'])
     if why:
         raise SiteArtError(f'{role} failed check_image: {why}')
+    _LAST.picture = {'size': [r['width'], r['height']], 'similarity': r['similarity'], 'bytes': r['bytes']}
+    under = floor and min(r['width'], r['height']) < min(floor, *r['original_size'])
+    if floor and (under or r['similarity'] < r['threshold']):     # named in the build's report
+        _LOG.warning('SITE_ART_BELOW_TARGET role=%s size=%sx%s similarity=%s bytes=%s', role, r['width'], r['height'],
+                     r['similarity'], r['bytes'])
+        _LAST.below = dict(_LAST.picture)
     return r['data'], r['mime'], r['width'], r['height']
 
 
@@ -553,6 +591,63 @@ def share_image(scene: bytes, mark=None, panel: str = '#ffffff') -> bytes:
     out = io.BytesIO()
     canvas.save(out, 'JPEG', quality=85, optimize=True, progressive=True)
     return out.getvalue()
+
+
+HEADER_SYMBOL_SIDE = 256                 # the header shows it at 40 px (library.css .brand-logo): 256 px is sharp on a 3x phone screen
+HEADER_SYMBOL_INK = (0.03, 0.85)         # the share of the symbol that is not its white ground: under it the tile is blank, over it a block
+HEADER_SYMBOL_GROUND = (205, 245)        # a pixel whose darkest channel is above 245 is the white ground (transparent), below 205 the mark (opaque)
+HEADER_SYMBOL_CONTRAST = 3.0             # the mark against a white page (WCAG's figure for a graphic); every library palette's page is light
+HEADER_SYMBOL_HALO = 2                   # px of white around the mark: invisible on a light header, an outline that keeps it legible on a dark one
+HEADER_SYMBOL_PURPOSE = 'brand logo icon'    # generated_images._kind: 'icon' (a4 places it in the header, next to the business name)
+
+
+def _luminance(rgb) -> float:
+    def ch(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb[:3]
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def header_symbol(symbol: bytes) -> tuple[bytes | None, str | None]:
+    """(png, None): the paid symbol as the header's logo beside the name (2026-12-25, the restaurant audit: it reached only the favicons). The
+    name stays real text beside it; nothing is written into the picture. Its white ground becomes transparent, so the header shows the page's own
+    background behind the mark (a white tile on a cream page looked pasted on: the orchestrator's review of the screenshots, 2026-12-25), and a
+    thin white halo keeps the mark legible on a dark header. (None, reason): it fails a check (unreadable, too little or too much ink, a mark
+    too pale for a light page), and the header shows the name alone, as before."""
+    from PIL import Image, ImageChops, ImageFilter, ImageStat
+    try:
+        im = _open(symbol).convert('RGBA')
+    except Exception as exc:  # noqa: BLE001 -- unreadable: the name alone
+        return None, f'the symbol could not be read: {type(exc).__name__}'
+    if im.width != im.height:                        # a square picture, the mark never stretched: the shorter side is padded with white
+        square = Image.new('RGBA', (max(im.size),) * 2, (255, 255, 255, 255))
+        square.paste(im, ((square.width - im.width) // 2, (square.height - im.height) // 2))
+        im = square
+    side = min(im.width, HEADER_SYMBOL_SIDE)
+    im = im.resize((side, side), Image.LANCZOS)
+    grey = im.convert('L')
+    ink = sum(grey.histogram()[:235]) / (side * side)
+    if not HEADER_SYMBOL_INK[0] <= ink <= HEADER_SYMBOL_INK[1]:
+        return None, f'the symbol is {round(ink * 100)}% ink, outside {round(HEADER_SYMBOL_INK[0] * 100)}-{round(HEADER_SYMBOL_INK[1] * 100)}%: not a readable mark'
+    r, g, b, _a = im.split()
+    darkest = ImageChops.darker(ImageChops.darker(r, g), b)            # the white ground is white in every channel
+    lo, hi = HEADER_SYMBOL_GROUND
+    alpha = darkest.point(lambda v: 255 if v <= lo else 0 if v >= hi else round(255 * (hi - v) / (hi - lo)))
+    solid = alpha.point(lambda v: 255 if v == 255 else 0)               # the opaque pixels of the mark: its own colours
+    mean = _luminance(ImageStat.Stat(im.convert('RGB'), mask=solid).mean) if solid.histogram()[255] else 1.0
+    contrast = 1.05 / (mean + 0.05)
+    if contrast < HEADER_SYMBOL_CONTRAST:
+        return None, f'the mark is {contrast:.1f}:1 against a white page, under {HEADER_SYMBOL_CONTRAST}:1: too pale for a light header'
+    halo = alpha.filter(ImageFilter.MaxFilter(2 * HEADER_SYMBOL_HALO + 1))
+    out_im = Image.new('RGBA', (side, side), (255, 255, 255, 0))
+    out_im.putalpha(halo)                                              # white, only around the mark
+    mark = im.copy()
+    mark.putalpha(alpha)
+    out_im = Image.alpha_composite(out_im, mark)
+    out = io.BytesIO()
+    out_im.save(out, 'PNG', optimize=True)
+    return out.getvalue(), None
 
 
 def icons_from_symbol(symbol: bytes) -> dict:
@@ -744,7 +839,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
     'report': {...}}. Every failure is in report['failed'] and report['fallbacks'] with its reason; nothing replaces a missing picture."""
     rep = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'fallbacks': [],
            'skipped': list(needs.skipped), 'cap': {'images': MAX_SITE_IMAGES, 'image_usd': str(MAX_IMAGE_USD), 'build_usd': str(MAX_BUILD_USD)}}
-    out = {'hero': None, 'story': None, 'files': {}, 'report': rep, 'second': None}
+    out = {'hero': None, 'story': None, 'symbol': None, 'files': {}, 'report': rep, 'second': None}
     spend = {'quoted': Decimal('0'), 'calls': 0, 'earlier': Decimal('0')}
     wanted = [r for r in ROLES if getattr(needs, r)]
     started = clock()
@@ -824,7 +919,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
                 continue
         try:
             data, mime = ask_retrying(provider, build_id=build_id, role=role, purpose=purpose, prompt=make(english), ratio=ratio, spend=spend, note=note)
-            data, mime, w, h = checked(data, mime, role=role, place=place)
+            data, mime, w, h = _checked_noted(note, data, mime, role=role, place=place)
             if role == 'hero':
                 out['hero'] = (data, mime, w, h)
             elif role == 'story':
@@ -832,6 +927,7 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
             elif role == 'symbol':
                 symbol_png = _png_of(data)
                 out['files'].update({p: (b, 'image/png') for p, b in icons_from_symbol(symbol_png).items()})
+                out['symbol'] = symbol_png                   # also the header's logo beside the name (header_symbol; 2026-12-25)
             else:
                 mark = needs.lockup if needs.lockup is not None else (_open(symbol_png) if symbol_png else None)
                 out['files'][OG_PATH] = (share_image(data, mark, needs.panel), 'image/jpeg')
@@ -867,16 +963,43 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
 NO_BUILD_ID = 'the build has no id to key its pictures by, so nothing was asked (the worker sets site_art_build_id before the gates)'
 
 
-def no_build_id(engine, request: dict, prompt: str) -> None:
+def no_build_id(engine, request: dict, prompt: str, env=None) -> None:
     """The owner's flag is on but the worker gave no build id: no picture can be keyed (idempotency key = build + role), so nothing is
-    asked. Said in the build's evidence, one fallback per role with the reason, instead of a silent skip (review of #843, 2026-12-21)."""
+    asked. Said in the build's evidence, one fallback per role with the reason, instead of a silent skip (review of #843, 2026-12-21).
+    It decides itself whether it applies (review of #856, 2026-12-25): any account but the owner's, or the flag off, writes nothing (as on
+    main); a flag it cannot read is said in the report, not raised, because a build with no id went on before this guard existed. A role
+    the site does not need (needs_for: the customer asked for no pictures, the page already has one) is listed as skipped, not as a fallback."""
+    from .pricing import owner_account
+    if not owner_account(request.get('user_id')):
+        return
     core = getattr(engine, 'core', engine)
+    try:
+        if site_art_mode(env) == 'off':
+            return
+    except ValueError as exc:                     # the build with an id raises on this (site_art_enabled); the build with none never read the flag
+        core.site_art = {'skipped': [{'role': r, 'reason': f'no build id, and the flag is unreadable: {exc}'} for r in ROLES]}
+        _LOG.warning('SITE_ART_FALLBACK build=None %s', exc)
+        return
     from .game_kit.builder import is_game_build
     if is_game_build(request) or not is_site(request.get('prompt') or prompt):     # as install(): a game or an app has no site pictures to fall back from
         core.site_art = {'skipped': [{'role': r, 'reason': 'not a website or landing page'} for r in ROLES]}
         return
-    core.site_art = {'skipped': [], 'failed': [], 'images': [],
-                     'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in ROLES]}
+    try:
+        needs = needs_for(core, prompt=prompt)
+        wanted = [r for r in ROLES if getattr(needs, r, False)]
+        skipped = list(needs.skipped)
+    except Exception as exc:  # noqa: BLE001 -- what the site lacks could not be read: every role is said, as install() does
+        wanted, skipped = list(ROLES), []
+        needs, unread = None, f'what the site lacks could not be read: {type(exc).__name__}: {str(exc)[:200]}'
+        _LOG.warning('SITE_ART_FALLBACK build=None needs unreadable: %s: %s', type(exc).__name__, str(exc)[:200])
+    else:
+        unread = None
+    if needs is not None and not needs.items:                   # as install(): the second pass of a site with no pictures is said too (review of #993)
+        skipped.append({'role': 'items', 'reason': 'the customer asked for no pictures'})
+    core.site_art = {'skipped': skipped, 'failed': [], 'images': [],
+                     'fallbacks': [{'role': r, 'kept': FALLBACK[r], 'reason': NO_BUILD_ID} for r in wanted]}
+    if unread:                                                   # the reason in the report, as install() gives it, not only in the log (review of #993)
+        core.site_art['needs'] = unread
     _LOG.warning('SITE_ART_FALLBACK build=None %s', NO_BUILD_ID)
 
 
@@ -1018,23 +1141,38 @@ def item_prompt(business: str, item: str, exclusions: tuple = ()) -> str:
             + never + ' ' + NEGATIVE)
 
 
-def item_list(doc: dict) -> list:
-    """[(kind, place, title)] of the second pass, in the order of priority when there are more items than pictures (the owner, 2026-12-22): the services
-    in the customer's order (up to MAX_SERVICE_PICTURES), then the dishes of the price list in the customer's order, then the process steps (the first
-    STEP_ROLES). A service and a dish are one kind ('service': one pool of roles, a title that appears in both is one picture). A title is the item's
-    real title (not a template); an item with none is left out."""
+# The palette categories whose price list is a menu of dishes (vertical_palettes): there a dish's picture comes before a service's (2026-12-25, the
+# orchestrator relaying the owner: dishes first only for a food business, read from the route's palette category, never from a model call).
+FOOD_CATEGORIES = ('restaurants', 'cafes', 'bakeries', 'delis', 'butcher', 'catering')
+
+
+def menu_folds(palette_category) -> bool:
+    """The owner's menu folds by group only for a food business (the orchestrator, 2026-12-25: the owner's words were about a restaurant's menu;
+    a salon's or a lawyer's price list stays open). The small line that repeats a title is left out for every owner business all the same."""
+    return palette_category in FOOD_CATEGORIES
+
+
+def item_list(doc: dict, *, dishes_first: bool = False) -> list:
+    """[(kind, place, title)] of the second pass, in the order of priority when there are more items than pictures (the owner, 2026-12-22): the
+    services in the customer's order (up to MAX_SERVICE_PICTURES), then the dishes of the price list in the customer's order, then the process steps
+    (the first STEP_ROLES). With `dishes_first` (a food business: FOOD_CATEGORIES, 2026-12-25) the dishes come before the services, in the SAME pool
+    and the same caps. A service and a dish are one kind ('service': one pool of roles, a title that appears in both is one picture). A title is the
+    item's real title (not a template); an item with none is left out."""
     sec = (doc or {}).get('sections') or {}
 
     def title(item, field):
         return (item.get(field) or '').strip() if isinstance(item, dict) else ''
-    out = []
+    services, dishes = [], []
     for n, item in enumerate(((sec.get('services') or {}).get('items') or ())[:MAX_SERVICE_PICTURES]):
         if title(item, 'title'):
-            out.append(('service', f'service{n + 1}', title(item, 'title')))
+            services.append(('service', f'service{n + 1}', title(item, 'title')))
     for gi, group in enumerate((sec.get('pricelist') or {}).get('groups') or ()):
         for ii, item in enumerate((group.get('items') if isinstance(group, dict) else None) or ()):
             if title(item, 'name'):
-                out.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))
+                dishes.append(('service', f'dish{gi + 1}_{ii + 1}', title(item, 'name')))
+    out = []
+    for part in ((dishes, services) if dishes_first is True else (services, dishes)):
+        out.extend(part)
     for n, item in enumerate(((sec.get('process') or {}).get('steps') or ())[:len(STEP_ROLES)]):
         if title(item, 'title'):
             out.append(('step', f'step{n + 1}', title(item, 'title')))
@@ -1110,7 +1248,7 @@ class ItemArt:
     A picture belongs to its TITLE, not to its place: before a role is paid its title digest is kept (write-once), and every later run places a
     picture only on the item whose title has that digest (wherever the model put it), with the alt of the current title; a title that matches no
     picture takes a role that is free, or has none. Nothing a former run put in the sheet stays: each run places again. At most one role per
-    item place is ever paid (7 item pictures a build). The prompt is made from the cleaned title (no control characters, at most MAX_ITEM_TITLE
+    item place is ever paid (at most MAX_SITE_IMAGES - len(ROLES) item pictures a build; it said 7 until 2026-12-25). The prompt is made from the cleaned title (no control characters, at most MAX_ITEM_TITLE
     characters, no price reference). Called by the site content engine (core.site_item_art) with the document and the fact sheet, before the copy
     is judged and rendered; a copy the check then rejects is written again and the pass is run again on the new titles. A repair round (the content
     repairer) writes new text and renders again without a new request: it calls replace(), which places again by title and asks for nothing. It puts each picture in
@@ -1128,7 +1266,11 @@ class ItemArt:
         self.made: dict = {}                      # title digest -> the picture made for that title in this process (placed again, by its title, when the document is written again)
         self.local_titles: dict = {}              # role -> title digest, kept when there is no store
 
-    def __call__(self, doc: dict, sheet) -> None:
+    dishes_first = False          # a food business (FOOD_CATEGORIES): the content engine says so on each call; a repair round keeps the last word
+
+    def __call__(self, doc: dict, sheet, *, dishes_first: bool | None = None) -> None:
+        if dishes_first is not None:
+            self.dishes_first = dishes_first is True
         self._guarded(doc, sheet, ask=True)
 
     def _guarded(self, doc: dict, sheet, ask: bool) -> None:
@@ -1173,7 +1315,7 @@ class ItemArt:
         for place in [k for k in list(sheet.images) if PLACE_RX.fullmatch(k)]:
             sheet.images.pop(place, None)               # nothing a run before this one put in the sheet stays: a picture is placed again, by its title, or not at all
         groups: dict = {}                               # title digest -> ONE picture: its kind, every place that shows it (a service and a dish of one name share it), what each place shows
-        for kind, place, raw in item_list(doc):
+        for kind, place, raw in item_list(doc, dishes_first=self.dishes_first):
             shown, prompt_title = item_titles(raw, sheet)
             if prompt_title:
                 g = groups.setdefault(title_digest(place, raw), {'kind': kind, 'places': [], 'shown': {}, 'title': prompt_title})
@@ -1274,7 +1416,7 @@ class ItemArt:
                                           prompt=item_prompt(st['english'], job['english'], exclusions=item_exclusions(self.exclusions, job['g']['title'], job['english'])),
                                           ratio='4:3', spend=spend,
                                           note=job['note'])
-                got = ('ok', checked(data, mime, role=role, place='story'))
+                got = ('ok', _checked_noted(job['note'], data, mime, role=role, place='story'))
                 with SPEND_LOCK:
                     st['unknown_in_a_row'] = 0              # a picture that came back: the failures in a row start again
                 asked_seconds.append(round(self.clock() - began, 1))
@@ -1373,6 +1515,19 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         core.repository_transform = SiteArtTransform(getattr(core, 'repository_transform', None), made['files'],
                                                      kit_og=getattr(core, 'logo_kit_files', None) is not None)
         made['report']['files'] = sorted(made['files'])
+    if made.get('symbol') is not None:              # the header's logo beside the name (2026-12-25): only when no kit, upload or plan icon (needs_for); bound before the hero and the story
+        logo, why = header_symbol(made['symbol'])
+        if logo is None:
+            made['report']['header_logo'] = {'used': False, 'reason': why}
+        else:
+            from .generated_images import GeneratedImage, add_generated
+            index = 1 + max((getattr(i, 'index', 0) for i in getattr(core, 'generated_images', None) or ()), default=0)
+            side = _open(logo).width                       # square: header_symbol makes it so
+            mark = GeneratedImage(index=index, requirement_id='site-art-header-logo', purpose=HEADER_SYMBOL_PURPOSE, mime='image/png',
+                                  width=side, height=side, sha256=hashlib.sha256(logo).hexdigest(),
+                                  alt='', data=logo)            # decorative: the business name is the text beside it
+            prompt = add_generated(engine, [mark], prompt)
+            made['report']['header_logo'] = {'used': True, 'marker': mark.marker, 'file': mark.uri}
     if made['hero'] is not None:
         from .generated_images import GeneratedImage, add_generated, alt_text
         data, mime, w, h = made['hero']
