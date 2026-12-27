@@ -168,8 +168,8 @@ PEOPLE_DATA = ('customers', 'leads')
 _ABOUT_PEOPLE = frozenset(('הרשמה', 'נרשמים', 'להירשם', 'הירשמו', 'השארת פרטים', 'להשאיר פרטים', 'השאירו פרטים', 'ניהול לקוחות', 'CRM', 'sign up',
                            'signup', 'sign-up', 'register', 'registration'))
 _JUST_KEPT = frozenset(('טופס שנשמר', 'נשמרת', 'נשמרים', 'נשמר', 'saved form', 'stores submissions'))      # people's only beside a word for people
-_PEOPLE = re.compile(r"(?<![\w\u0590-\u05ff])ה?ו?(?:לקוחות|לקוח|נרשמים|פונים|מבקרים|פרטים|שם|טלפון)(?![\w\u0590-\u05ff])|\b(?:customers?|clients?|visitors?|leads?|details)\b", re.I)
-_MANAGE_PEOPLE = re.compile(r"(?:ניהול|לנהל|manage|management of)\s+(?:את\s+)?(?:ה|the\s+|a\s+)?(?:לקוחות|לידים|customers?|clients?|leads?)"
+_PEOPLE = re.compile(r"(?<![\w\u0590-\u05ff])ה?ו?(?:לקוחות|לקוח|נרשמים|פונים|מבקרים|פרטים אישיים|טלפון)(?![\w\u0590-\u05ff])|\b(?:customers?|clients?|visitors?|leads?|personal details)\b", re.I)
+_MANAGE_PEOPLE = re.compile(r"(?:ניהול|לנהל|manage|management of)\s+(?:את\s+)?(?:ה|the\s+|a\s+)?(?:לקוחות|לידים|customers?|clients?|leads?)(?!\s+(?:ו[\u0590-\u05ff]|and\b))"
                             r"|\b(?:customers?|clients?|leads?)\s+management\b", re.I)
 
 
@@ -191,29 +191,30 @@ def other_cues(customer_text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(out))
 
 
-def without_people(resolved, asked_to_store: bool):
-    """What is stored once people's details are not. Something else is stored: only that is demanded. Nothing else, and the request's only storing words
-    were about people: nothing is stored, by the customer's own decision. A request with no storing word at all is read exactly as before."""
-    from .. import persistence as P
-    left = tuple(x for x in resolved.data_requirements if x not in PEOPLE_DATA)
-    if resolved.persistence == P.RECORDS:
-        return replace(resolved, data_requirements=left or ('records',))
-    if resolved.persistence == P.NONE and asked_to_store:
-        return replace(resolved, source=P.CUSTOMER, data_requirements=())
-    return replace(resolved, data_requirements=left)
+def data_left(data, customer_text: str, stores: bool) -> tuple[tuple[str, ...], bool]:
+    """(what is still demanded, is it known that anything else is stored). The request may store something we do not recognise ("a blog with comments"),
+    so nothing here ever says that the product stores nothing: that is the customer's own decision (persistence). Not known: storing is only not demanded."""
+    left = tuple(x for x in data if x not in (*PEOPLE_DATA, 'records'))
+    known = bool(left) or stores or bool(other_cues(customer_text))
+    return (left or (('records',) if known else ())), known
 
 
-def without_people_workflow(spec):
-    """The floor of the product without "support the customers business workflow"."""
+def floor_without_people(spec, known: bool):
+    """The floor of the product without "support the customers business workflow"; the storage line no longer asks for records of people."""
     gone = {f'module-{x}' for x in PEOPLE_DATA}
-    return replace(spec, requirements=tuple(r for r in spec.requirements if r.id not in gone),
-                   acceptance=tuple(a for a in spec.acceptance if a.requirement_id not in gone))
+
+    def say(id_, text):
+        if id_ != 'platform-data':
+            return text
+        return text + ('; no details of people are stored' if known else '. This holds only for what the product stores apart from details of people, if '
+                       'anything: no details of people are stored, and a product that stores nothing else needs no record')
+    return replace(spec, requirements=tuple(replace(r, text=say(r.id, r.text)) for r in spec.requirements if r.id not in gone),
+                   acceptance=tuple(replace(a, text=say(a.requirement_id, a.text)) for a in spec.acceptance if a.requirement_id not in gone))
+
+
+NOT_KEPT_DEFAULT = 'no_details_of_people_kept'            # read by web_saas_acceptance.acceptance_scope: a step that saves a record is not demanded
 
 
 def main_action_result(brief) -> str | None:
     """How the main action ends in the approved acceptance, when the keeping was withdrawn; None: as always."""
-    if withdrawn_line(brief) is None:
-        return None
-    if brief.values().get('content_only') == 'no' or other_cues(brief.prompt):
-        return 'then it succeeds and persists, and no details of people are kept'
-    return 'then it succeeds, and no details of people are kept'
+    return None if withdrawn_line(brief) is None else 'then it succeeds; what the product stores persists, and no details of people are kept'

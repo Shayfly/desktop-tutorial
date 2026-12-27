@@ -323,26 +323,44 @@ class TheContractDoesNotDemandWhatWasWithdrawn(unittest.TestCase):
         text = ' '.join(a['text'] for a in made['acceptance'])
         return made, text, acceptance_scope(made)[0], build(brief).acceptance_criteria[0]['given_when_then']
 
-    def test_only_peoples_details_were_kept_so_nothing_is_demanded(self):
+    def test_a_step_that_saves_a_customer_is_not_demanded(self):
+        from omni_prod.web_saas_acceptance import acceptance_scope
         for request in ('אתר למספרה. טופס השארת פרטים עם שם וטלפון ורשימת לקוחות', 'אתר למכון כושר, הלקוחות נרשמים לחוגים', 'אתר למספרה עם רשימת לקוחות שנשמרת',
-                        'a gym site where customers sign up for classes, with a saved list of customers', 'אתר לעסק, טופס יצירת קשר, הרשמה ורשימת לקוחות'):
+                        'a gym site where customers sign up for classes, with a saved list of customers', 'אתר לעסק, טופס יצירת קשר, הרשמה ורשימת לקוחות',
+                        'אתר לעסק עם טופס השארת פרטים שנשלח למייל שלי, רשימת לקוחות'):
             made, text, kinds, main = self.contract(request, 'no')
-            self.assertEqual((made['status'], made['persistence'], made['persistence_source'], made['data_requirements']), ('READY', 'none', 'customer', []), request)
+            self.assertEqual((made['status'], made['data_requirements']), ('READY', []), request)
             self.assertNotIn('customers business workflow', text, request)
-            self.assertNotIn('records persist', text, request)
+            self.assertIn('needs no record', text, request)
             self.assertNotIn('data_create', kinds, request)
+            self.assertNotIn('data_create', acceptance_scope(made)[1], request)        # a plan that saves something is still run, never skipped
             self.assertNotIn('auth_session', [i['kind'] for i in made['infrastructure']], request)
-            self.assertTrue(main.endswith('then it succeeds, and no details of people are kept'), main)
+            self.assertIn('no details of people are kept', main)
+
+    def test_the_contract_never_says_by_itself_that_the_product_stores_nothing(self):
+        for request in ('a pizza site with orders from customers, customers register', 'a blog with comments, visitors register', 'בלוג עם תגובות של גולשים, הלקוחות נרשמים',
+                        'אתר עם סקר שבו מבקרים מצביעים והתוצאה נשמרת, רשימת לקוחות', 'אתר מתכונים, כל מתכון נשמר עם שם, רשימת לקוחות'):
+            made, text, _kinds, _main = self.contract(request, 'no')
+            self.assertEqual((made['status'], made['persistence']), ('READY', 'records'), request)
+            self.assertNotIn('static_content_site', made['defaults_applied'], request)
+            self.assertNotIn('no record API', text, request)
 
     def test_what_else_is_stored_is_still_demanded(self):
         for request, left in (('אפליקציה לניהול מלאי וגם רשימת לקוחות עם טלפון', ['inventory']), ('אפליקציה לניהול משימות, ורשימת לקוחות', ['records']),
+                              ('a pizza site with orders from customers, customers register', ['orders']), ('אתר לניהול לקוחות ומשימות, רשימת לקוחות', ['records']),
                               ('a system for recipes that are saved, and a list of customers', ['records'])):
             made, text, kinds, main = self.contract(request, 'no')
             self.assertEqual((made['status'], made['persistence'], made['data_requirements']), ('READY', 'records', left), request)
             self.assertNotIn('customers business workflow', text)
             self.assertIn('records persist', text)
+            self.assertNotIn('needs no record', text)
             self.assertIn('data_create', kinds)
             self.assertIn('persists, and no details of people are kept', main)
+
+    def test_a_site_the_customer_called_reading_only_is_not_asked_again(self):
+        made, _text, kinds, _main = self.contract('אתר למספרה עם מחירון, גלריה ושעות פתיחה, ורשימת לקוחות נשמרת', 'no', content_only='yes')
+        self.assertEqual((made['status'], made['persistence']), ('READY', 'none'))
+        self.assertNotIn('data_create', kinds)
 
     def test_the_customer_who_said_that_the_site_stores_is_believed(self):
         made, _text, kinds, _main = self.contract('אתר למספרה עם רשימת לקוחות', 'no', content_only='no')
