@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/ci_shard_costs.json",
+ "deleted_sha256": "0c12c4876ed32b655ed7c3a2a89072e1478d8b1fdc6629e8ed8295ad9366045f",
+ "reason": "The control text follows the workflow from four shards to five; every control still runs and still fails on its mutation.",
+ "pr": "1036",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "unsigned: waiting for the owner"
+}

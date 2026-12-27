@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs_refresh.py",
+ "deleted_sha256": "5d960b90df0aaa114e8311a65b7e69c9390c33e74b6a155b1b30f66bb3615d3b",
+ "reason": "The text that named four tests-shard jobs now says every tests-shard job; no logic changes.",
+ "pr": "1036",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "unsigned: waiting for the owner"
+}
