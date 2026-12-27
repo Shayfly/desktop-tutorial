@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/plan_flag_check.py",
+ "deleted_sha256": "783d57e77e77463955f25865b6c1add9d73d2e1c16b41973c1306c73bc861b6e",
+ "reason": "One import line also imports codegen_tools_compact so the deploy check reads the new flag; nothing is removed from the check.",
+ "pr": "1038",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

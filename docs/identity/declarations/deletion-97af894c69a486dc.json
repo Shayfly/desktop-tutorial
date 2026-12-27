@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_codegen_tools.py",
+ "deleted_sha256": "09eda799b95505f51fc77f1dbf211684c6ec25174325ec87efb51cf4190df2e8",
+ "reason": "Imports gain pathlib and codegen_tools_compact, the worker helper gains the compact flag and the budget as parameters with the old values as defaults, and an inner import of pathlib moves to the top. No assertion is removed.",
+ "pr": "1038",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
