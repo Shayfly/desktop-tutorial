@@ -46,6 +46,7 @@ A product with no organisations in its approved text is not attacked; its report
 - A name that was sent and is repeated in another form in an answer that was given ("no results for ב-Acme").
 - A page that lists who opened what and when: the reads of this check are added to it.
 - A page that shows one of many records at random, the owner's in far fewer than one in eight of the reads. At one in eight none of 80 runs failed.
+  A line that is shown in 3 to 6 of a hundred reads fails a right product in about 4 of a hundred runs, as before this rule (a review measured it).
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.
 - A page about a record that is public by design, such as a business's booking page.
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.

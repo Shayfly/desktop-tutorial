@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "scripts/nc_spec_costs.json",
  "deleted_sha256": "a806ad7b8248c864329b185cbdcf9f3129691e6a407c1a4fc199ebc9216fb1bc",
- "reason": "the counts and the seconds of the kit and of the check of two organisations are the measured ones",
+ "reason": "only the count of the controls of the check of two organisations changes, 24 to 28; its seconds stay 38, and the rows of the kit are added",
  "pr": "E07 stages 3-6",
  "author": "claude",
  "reviewer": "pending",
