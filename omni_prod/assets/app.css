@@ -1083,3 +1083,25 @@ main:focus{outline:none}
 .photoQuestion p{margin:0}
 .photoQuestion .consentLabel{display:flex;align-items:flex-start;gap:.6rem;min-height:44px;cursor:pointer}
 .photoQuestion .consentBox{flex:none;width:22px;height:22px;margin:.1rem 0 0}
+
+/* Deleting projects (2026-12-26): every target is at least 44px, logical properties keep right-to-left correct. */
+.workspaceDialog .sbList li:has(>.rowDelete){display:flex;gap:4px;align-items:stretch}
+.sbList li:has(>.rowDelete)>button{flex:1;min-width:0}
+.workspaceDialog input.rowDelete{width:auto;min-width:44px;flex:none;cursor:pointer;color:var(--bad);border-color:transparent;background:transparent}
+.pickBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+label.pickRow{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;cursor:pointer}
+label.pickRow[hidden],.pickBar button[hidden]{display:none}
+.workspaceDialog label.pickRow input[type=checkbox]{width:24px;height:24px;min-height:24px;flex:none;padding:0}
+.pickText{display:grid;justify-items:start;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+/* the projects dialog is dark in both themes: the light theme's red and grey do not read on it */
+.pickBar,.workspaceDialog .sbList{--bad:#ffa19b;--slate:var(--v-rail-meta)}
+label.pickRow>span{color:inherit;font-size:1rem;margin:0}
+.pickBar button,#deleteDialog button,.deleteNotice button{min-height:44px;min-width:44px}
+#deleteDialog{max-height:calc(100dvh - 24px);overflow:auto}
+#deleteDialog li{overflow-wrap:anywhere}
+/* above the phone's open menu (.sidebar, 80): a deletion from the project menu leaves it open, with "Undo" under it */
+.deleteNotice{position:fixed;z-index:90;inset-block-start:max(8px,env(safe-area-inset-top));inset-inline:8px;max-width:34rem;max-height:45dvh;overflow:auto;margin-inline:auto;
+  padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 8px 24px rgb(0 0 0/.25);overflow-wrap:anywhere}
+.workspaceDialog>.deleteNotice{position:sticky;inset-inline:0;box-shadow:none;margin-block-start:8px;background:var(--v-rail-input);color:var(--v-rail-fg)}
+.deleteNotice[hidden]{display:none}
+.deleteNotice p{margin:0 0 8px}

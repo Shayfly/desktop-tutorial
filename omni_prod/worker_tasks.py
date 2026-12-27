@@ -1535,6 +1535,13 @@ def _fail_build_not_found(jobs, platform, build_id: str, exc: Exception) -> bool
     return marked
 
 
+def _project_deleted(jobs, job_id: str) -> bool:
+    """Before a claim: a queued job of a deleted project is cancelled by its repository and is not run. A repository
+    double without this check (the tests of the worker's stages) has no projects to ask about."""
+    check = getattr(jobs, 'cancel_if_project_deleted', None)
+    return callable(check) and check(job_id) == 'cancelled'
+
+
 def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_factory,
                         quality_fn, security_fn, min_quality: int = 80, preflight=None,
                         capability_stage=None, infrastructure_stage=None,
@@ -1551,6 +1558,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # worker cannot find fails LOUDLY: logged, marked FAILED where its job row exists, and the job raises.
         _fail_build_not_found(jobs, platform, build_id, exc)
         raise BuildNotFound(f'build {build_id} not found in this worker\'s database: {exc}') from exc
+    if _project_deleted(jobs, build_id):
+        platform.subscriptions.release(build_id=build_id)
+        return None
     if not jobs.transition(build_id=build_id, expected=BuildStatus.QUEUED, target=BuildStatus.RUNNING):
         # Duplicate delivery / already handled: an idempotent no-op that must NOT fail a build another delivery is
         # running -- but never silent.
@@ -2887,6 +2897,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     try:
         request = jobs.get_request(modification_id)
     except KeyError:
+        return None
+    if _project_deleted(jobs, modification_id):
+        subscriptions.release(build_id=modification_id)
         return None
     if not jobs.transition_running(modification_id):
         return None  # duplicate delivery / already handled: idempotent no-op
