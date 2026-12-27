@@ -481,6 +481,13 @@ class GoogleImageProvider:
             return None
         return ProviderTaskHandle(self.name, task, 'stored', idempotency_key)
 
+    def drawn_without_person(self, handle) -> bool:
+        """True only when the stored request behind `handle` shows that no picture of a real person was sent with it (the manifest names the reference
+        and the consent of every request that sent one). Nothing stored, nothing shown: False."""
+        self._check_handle(handle)
+        manifest = self._get('provider-results/google-image/' + handle.provider_task_id + '/manifest.json')
+        return bool(manifest) and not ({'reference_sha256', 'reference_consent'} & set(manifest))
+
     def _check_handle(self, handle):
         expected = hashlib.sha256((self.name + '\0' + handle.idempotency_key).encode()).hexdigest()
         if handle.provider != self.name or handle.provider_task_id != expected:

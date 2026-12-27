@@ -120,11 +120,13 @@ def test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion
 def test_no_drawing_made_from_a_photo_is_kept():
     """The photo's consent covers drawing the person for this game, not keeping the drawing: neither the hero of the photo nor a cast drawn around it."""
     store = MemoryArtifactStore()
-    for build_id in ('b1', 'b2'):          # the same photo again: drawn again
+    store = Spy()
+    for build_id in ('b1', 'b2'):          # the same photo again: drawn again, and nothing is looked up
         t = Transport()
         art = GA.generate(provider(t, store=store), build_id=build_id, description='a space courier game', translate=lambda s: s, photo=PHOTO, consent=CONSENT)
         GA.draw_sprites(provider(t, store=store), art, build_id=build_id, sprites=CAST[1:2], reference='player', consent=CONSENT, characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
         assert art.hero and len(t.calls) == 2 + GA.STAGES and not saved(store) and 'character_library' not in art.report, build_id
+        assert not [k for k in store.read if 'character-library' in k], build_id
 
 
 def test_a_cast_drawn_around_another_hero_drawing_is_drawn_anew():
@@ -369,3 +371,106 @@ def test_no_storage_message_reaches_the_files_of_the_game(where, monkeypatch):
     state = state_of(art)
     text_ = json.dumps(B.art_file(state)) + json.dumps(GA.public_report(art.report))
     assert ('OSError' in text_ or 'ClientError' in text_) and 'cloudflarestorage' not in text_ and OWNER_ACCOUNT_ID not in text_
+
+
+def photo_game():
+    art = GA.ArtResult(english='a space courier game')
+    art.hero, art.report['roles'] = 'assets/148ai-hero-1.png', []
+    art.files[art.hero] = (cartoon(), 'image/png')
+    return art
+
+
+def videos(store, art, monkeypatch, consent):
+    asked, real = {}, GM.make_clip
+
+    def spy(studio, **kw):
+        asked.setdefault(kw['role'].split('-')[0], []).append((kw['shows_person'], kw['consent']))
+        return real(studio, **kw)
+    monkeypatch.setattr(GM, 'make_clip', spy)
+    journal = GV.budget_journal(Durable(), build_id='b1', env=VIDEO_ENV, picture_cap=40)
+    studio = GV.open_studio('b1', env=VIDEO_ENV, journal=journal, artifact_store=store, urlopen=Venice().urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID)
+    GM.draw_videos(studio, art, looks={'drone': 'a small red drone'}, shows_person=lambda r, k: k == 'hero', consent=consent, chars_limit=50_000_000)
+    monkeypatch.setattr(GM, 'make_clip', real)
+    return asked
+
+
+@pytest.mark.parametrize('record', ['shows the person', 'no record to read'])
+def test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library(record, monkeypatch):
+    store, journal, t = MemoryArtifactStore(), Durable(), Transport()
+    prov = provider(t, store=store, journal=journal)
+    GA.draw_sprites(prov, photo_game(), build_id='b1', sprites=CAST[1:2], reference='player' if record == 'shows the person' else 'off', consent=CONSENT,
+                    characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
+    for name in [k for k in store.objects if 'library' in k]:
+        del store.objects[name]
+    if record == 'no record to read':
+        monkeypatch.delattr(type(prov), 'drawn_without_person')
+    art = GA.ArtResult(english='a space courier game')          # the same build again, the hero was rejected: no photo now
+    GA.draw_sprites(prov, art, build_id='b1', sprites=CAST[1:2], reference='player', characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
+    assert len(t.calls) == 1 and art.sprites['drone'] and art.report['roles'][-1]['from_photo'] is True
+    assert not [k for k in store.objects if '-library/' in k]
+    asked = videos(store, art, monkeypatch, None)
+    assert asked['drone'] and all(p and c is None for p, c in asked['drone'])          # it shows the person and nobody consented today:
+    assert not art.motions.get('drone') and not [k for k in store.objects if '-library/' in k]          # nothing is sent
+
+
+def test_a_picture_read_back_whose_request_sent_no_person_is_kept():
+    store, journal, t = MemoryArtifactStore(), Durable(), Transport()
+    prov = provider(t, store=store, journal=journal)
+    GA.draw_sprites(prov, GA.ArtResult(english='a space courier game'), build_id='b1', sprites=CAST[1:2], reference='off')
+    art = GA.ArtResult(english='a space courier game')
+    GA.draw_sprites(prov, art, build_id='b1', sprites=CAST[1:2], reference='off', characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
+    assert len(t.calls) == 1 and 'from_photo' not in art.report['roles'][-1]
+    # a picture already asked by this build is received, not looked up
+    art = GA.ArtResult(english='a space courier game', report={'roles': []})
+    GA.draw_sprites(provider(Transport(), store=store), art, build_id='b9', sprites=CAST[1:2], reference='off', characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
+    assert book(art)[1] == ['drone'] or book(art)[0] == ['drone']
+
+
+def test_a_hero_sprite_that_may_show_the_person_is_no_reference():
+    store, t = MemoryArtifactStore(), Transport()
+    art = GA.ArtResult(english='a space courier game', report={'roles': [{'role': 'pilot', 'kind': 'hero', 'source': 'google', 'from_photo': True}]})
+    art.files['p.png'], art.sprites['pilot'] = (opaque('orange', (80, 80)), 'image/png'), 'p.png'
+    art.decided.add('pilot')
+    GA.draw_sprites(provider(t, store=store), art, build_id='b1', sprites=CAST[1:2], reference='player')
+    assert len(t.calls) == 1 and len(t.calls[0]['body']['contents'][0]['parts']) == 1
+
+
+@pytest.mark.parametrize('reference', ['player', 'off'])
+def test_the_video_request_says_who_shows_the_person_with_the_video_consent_first(reference, monkeypatch):
+    store, t = MemoryArtifactStore(), Transport()
+    art = photo_game()
+    GA.draw_sprites(provider(t, store=store), art, build_id='b1', sprites=CAST[1:2], reference=reference, consent=CONSENT)
+    art.stages = []
+    asked = videos(store, art, monkeypatch, CONSENT)
+    of_photo = reference == 'player'
+    assert {p for p, _ in asked['drone']} == {of_photo} and {p for p, _ in asked['hero']} == {True}
+    said = asked['hero'][0][1]
+    assert said.startswith(GM.VIDEO_CONSENT) and said.endswith(CONSENT) and OWNER_ACCOUNT_ID in said[:300] and 'external video generation provider' in said[:300]
+    kept = [json.loads(v)['consent'] for k, v in store.objects.items() if 'venice-video' in k and '/request-' in k]
+    assert any(c and c.startswith(GM.VIDEO_CONSENT) for c in kept)
+
+
+def test_a_moving_background_is_not_taken_for_a_picture_of_the_person(monkeypatch):
+    store = MemoryArtifactStore()
+    art = photo_game()
+    art.files['s.png'], art.stages = (opaque('navy', (320, 180)), 'image/png'), ['s.png']
+    asked = []
+
+    def spy(studio, **kw):
+        asked.append((kw['role'], kw['shows_person']))
+        raise GV.VideoError('failed', 'not needed')
+    monkeypatch.setattr(GM, 'make_clip', spy)
+    env = {**VIDEO_ENV, 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video', 'GEMINI_API_KEY': 'k'}
+    studio = GV.open_studio('b1', env=env, journal=GV.budget_journal(Durable(), build_id='b1', env=env, picture_cap=40), artifact_store=store, account_id=OWNER_ACCOUNT_ID)
+    GM.draw_videos(studio, art, looks={}, shows_person=lambda r, k: k == 'hero', consent=CONSENT, backgrounds=['clouds'], chars_limit=50_000_000)
+    assert [p for r, p in asked if r.startswith('stage')] == [False]
+
+
+def test_a_library_read_later_does_not_keep_a_picture_that_may_show_the_person(monkeypatch):
+    monkeypatch.setattr(GA, 'LIBRARY_RETRY_S', (0, 0))
+    store = Flaky()
+    store.failures = 3
+    _, art = draw(store, 'b1', CAST[:1])
+    art.report['roles'][-1]['from_photo'] = True
+    GA.reread_characters(art, Characters(store, account_id=OWNER_ACCOUNT_ID))
+    assert not saved(store)

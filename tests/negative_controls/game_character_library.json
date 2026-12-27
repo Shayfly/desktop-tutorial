@@ -6,7 +6,8 @@
   "omni_prod/game_studio_art.py",
   "omni_prod/worker_tasks.py",
   "omni_prod/game_free/builder.py",
-  "omni_prod/game_motion.py"
+  "omni_prod/game_motion.py",
+  "omni_prod/providers/google_image.py"
  ],
  "controls": [
   {
@@ -74,7 +75,7 @@
   },
   {
    "id": "CH4",
-   "what": "a cast drawn around a photo is kept",
+   "what": "a cast drawn around a photo is looked up and kept",
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
@@ -192,6 +193,7 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
+    "test_a_library_read_later_does_not_keep_a_picture_that_may_show_the_person",
     "test_a_library_that_answers_later_gives_the_character_its_motions[False]",
     "test_a_library_that_answers_later_gives_the_character_its_motions[True]",
     "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again"
@@ -264,8 +266,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "get('from_photo') is not False)",
-     "new": "get('from_photo') is True)"
+     "old": "mark is not False)",
+     "new": "mark is True)"
     }
    ],
    "targets": [
@@ -282,8 +284,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_studio_art.py",
-     "old": "rep['roles'][-1]['from_photo'] = ref is not None and ref[0] == art.files[art.hero][0]",
-     "new": "rep['roles'][-1]['from_photo'] = False"
+     "old": "else ref is not None and bool(art.hero) and ref[0] == art.files[art.hero][0]",
+     "new": "else False"
     }
    ],
    "targets": [
@@ -293,7 +295,8 @@
     "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-google_video]",
     "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[around the photo-venice_video]",
     "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-google_video]",
-    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-venice_video]"
+    "test_nothing_made_from_a_photo_is_kept_or_looked_up_by_the_motion_library[before the mark-venice_video]",
+    "test_the_video_request_says_who_shows_the_person_with_the_video_consent_first[player]"
    ]
   },
   {
@@ -466,6 +469,200 @@
    ],
    "expect_failed": [
     "test_no_storage_message_reaches_the_files_of_the_game[provider]"
+   ]
+  },
+  {
+   "id": "CH26",
+   "what": "a picture read back is judged by the reference of today",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "of_photo = not note.get('without_person') if note.get('stored') else ref",
+     "new": "of_photo = ref"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[no record to read]",
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[shows the person]"
+   ]
+  },
+  {
+   "id": "CH27",
+   "what": "the mark of a picture is lost in a round with no photo",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if art.hero or of_photo:",
+     "new": "if art.hero:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[no record to read]",
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[shows the person]"
+   ]
+  },
+  {
+   "id": "CH28",
+   "what": "a marked picture is kept by the motion library when the round has no hero",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "return mark is True or bool(art.hero) and",
+     "new": "return bool(art.hero) and"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[no record to read]",
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[shows the person]"
+   ]
+  },
+  {
+   "id": "CH29",
+   "what": "a picture that may show the person is kept as a character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "if role in keys and not of_photo:",
+     "new": "if role in keys:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[no record to read]",
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[shows the person]"
+   ]
+  },
+  {
+   "id": "CH30",
+   "what": "a read-back picture with no record to read is taken as drawn without a person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "bool(callable(without) and without(handle))",
+     "new": "bool(without is None or without(handle))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[no record to read]"
+   ]
+  },
+  {
+   "id": "CH31",
+   "what": "the record of a request that sent a person is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "return bool(manifest) and not ({'reference_sha256', 'reference_consent'} & set(manifest))",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[shows the person]"
+   ]
+  },
+  {
+   "id": "CH32",
+   "what": "a hero sprite that may show the person is used as a reference",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "heroes = [h for h in heroes if not any(r['role'] == h and r.get('from_photo') for r in rep['roles'])]",
+     "new": "heroes = list(heroes)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_sprite_that_may_show_the_person_is_no_reference"
+   ]
+  },
+  {
+   "id": "CH33",
+   "what": "a cast drawn around the photo is sent as showing no person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "said_person(role, kind) or (kind != 'stage' and from_photo(role))",
+     "new": "said_person(role, kind)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[no record to read]",
+    "test_a_picture_read_back_after_the_photo_was_rejected_is_in_no_library[shows the person]",
+    "test_the_video_request_says_who_shows_the_person_with_the_video_consent_first[player]"
+   ]
+  },
+  {
+   "id": "CH34",
+   "what": "a moving background is taken for a picture of the person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "(kind != 'stage' and from_photo(role))",
+     "new": "from_photo(role)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_moving_background_is_not_taken_for_a_picture_of_the_person"
+   ]
+  },
+  {
+   "id": "CH35",
+   "what": "the video sentence of the consent does not come first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "consent = f'{VIDEO_CONSENT} {consent}'",
+     "new": "consent = f'{consent} {VIDEO_CONSENT}'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_video_request_says_who_shows_the_person_with_the_video_consent_first[off]",
+    "test_the_video_request_says_who_shows_the_person_with_the_video_consent_first[player]"
+   ]
+  },
+  {
+   "id": "CH36",
+   "what": "a library read later keeps a picture that may show the person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            if row.get('from_photo'):\n                continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_library_read_later_does_not_keep_a_picture_that_may_show_the_person"
    ]
   }
  ]

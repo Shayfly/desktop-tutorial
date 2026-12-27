@@ -743,6 +743,8 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
         # the review of #842 (S2): an earlier attempt of this build already paid for this role. Its picture is used as it is, whatever request
         # made it (a new translation or look would make submit refuse the key): nothing is sent, nothing is quoted again, the report says so
         note['stored'] = True
+        without = getattr(provider, 'drawn_without_person', None)          # the request that made it may not be the one of now: what it sent is read from its own record
+        note['without_person'] = bool(callable(without) and without(handle))
         return _collect(provider, handle, role)
     constraints = {'prompt': prompt, 'aspect_ratio': ratio}
     if transparent:
@@ -1125,8 +1127,10 @@ def reread_characters(art: ArtResult, characters) -> None:
         data, mime = art.files[path]
         e.pop('unread')
         e['reason'] = 'the character library was read in a later round'
+        row = next((r for r in art.report.get('roles', []) if r['role'] == role), {})
         if hit is None:
-            row = next((r for r in art.report.get('roles', []) if r['role'] == role), {})
+            if row.get('from_photo'):
+                continue
             try:
                 characters.save(e['key'], data, {'role': role, 'kind': row.get('kind'), 'mime': mime, 'style': art.look}, again=exc is not None)
             except Exception as failed:        # noqa: BLE001 -- the picture is in the game whatever happens here
@@ -1134,6 +1138,8 @@ def reread_characters(art: ArtResult, characters) -> None:
                 logging.getLogger(__name__).error('GAME_CHARACTER_LIBRARY %s was not kept: %s', role, failed)
         elif hit[0]['sha256'] != hashlib.sha256(data).hexdigest():
             art.files[path] = (hit[1], hit[0]['mime'])
+            if 'from_photo' in row:
+                row['from_photo'] = False
             drawn = art.report['character_library']['drawn']
             drawn[:] = [r for r in drawn if r != role]
             _library_note(art, 'reused', {'role': role, 'sha256': hit[0]['sha256']})
@@ -1222,6 +1228,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         if kind == 'hero' or (mode != 'player' and kind != 'pose'):      # a pose is always asked with the hero as reference, whatever the mode says
             return None, False
         heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
+        heroes = [h for h in heroes if not any(r['role'] == h and r.get('from_photo') for r in rep['roles'])]          # a hero sprite that was read back and may show the person is no reference
         if heroes:
             return art.files[art.sprites[heroes[0]]], False
         return (art.files[art.hero], True) if art.hero else (None, False)
@@ -1298,9 +1305,12 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
-        if art.hero:          # a game with a photo: was this picture drawn around the cartoon of the person? What was is kept in no library (game_motion.draw_videos)
-            rep['roles'][-1]['from_photo'] = ref is not None and ref[0] == art.files[art.hero][0]
-        if role in keys:
+        # Was this picture drawn around the cartoon of a real person? What was is kept in no library (game_motion.draw_videos). A picture read back from
+        # storage answers by its own request's record, never by today's reference; unknown counts as drawn with the person.
+        of_photo = not note.get('without_person') if note.get('stored') else ref is not None and bool(art.hero) and ref[0] == art.files[art.hero][0]
+        if art.hero or of_photo:          # the mark stays with the picture also when this round has no photo (the hero was rejected between two attempts)
+            rep['roles'][-1]['from_photo'] = of_photo
+        if role in keys and not of_photo:
             _keep_character(characters, art, role, keys[role], data, {'role': role, 'kind': kind, 'mime': mime, 'description': str(s['look'])[:2000], 'style': art.look, 'provider': _source(provider)})
 
     keys: dict = {}          # role -> the key its picture is kept under (the library on, and a character)
