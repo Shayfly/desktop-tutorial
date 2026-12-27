@@ -231,6 +231,13 @@ def test_the_money_buys_the_hero_first_then_walks_and_says_what_it_did_not_buy(m
     assert len(v.queued()) == 20 and not [s for s in v.seen[before:] if s[1] == API + '/video/quote'] and len(rep['not_asked']) == 8
 
 
+def test_everybody_elses_walk_and_run_come_before_their_standing():
+    job = lambda role, kind, motion: ('motion', role, kind, motion)          # noqa: E731
+    jobs = [job('friend', 'npc', m) for m in ('idle', 'walk', 'run', 'hit')] + [job('hero', 'hero', 'idle')]
+    got = GM._trial_order(jobs, 'hero', {'hero': 'hero'}, VV.TRIAL_MOTIONS, set())
+    assert [(j[1], j[3]) for j in got] == [('hero', m) for m in VV.TRIAL_MOTIONS] + [('friend', m) for m in ('walk', 'run', 'idle', 'hit')]
+
+
 def test_the_step_deadline_bounds_the_socket_and_an_unknown_resolution_raises():
     v, seen = Venice(), []
     real = v.urlopen
