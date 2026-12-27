@@ -30,6 +30,7 @@ from ..provider_contracts import (ProviderArtifactPayload, ProviderCapability,
 from ..model_discovery import DIRECT_IMAGE_MODELS
 from .image_provider import ProviderRateLimited
 from ..model_policy import ModelPolicyViolation, SPEND_DISABLED, external_spend_enabled
+from ..media_timing import timed
 
 MODELS = frozenset(DIRECT_IMAGE_MODELS)
 MAX_BODY_BYTES = 32 * 1024 * 1024
@@ -326,6 +327,7 @@ class GoogleImageProvider:
                 raise PermissionError('a reference image that shows a person is sent to Google only with a recorded consent (constraints.reference_consent)')
         return ref['data'], mime, hashlib.sha256(data).hexdigest()
 
+    @timed                  # E13: the time of one picture, a rate-limit wait included
     def _generate(self, prompt, ratio, *, transparent=False, reference=None):
         if not external_spend_enabled(self.env):
             raise ModelPolicyViolation(SPEND_DISABLED)

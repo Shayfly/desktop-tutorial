@@ -86,6 +86,22 @@ def model_lines(report: dict) -> list[str]:
     return out
 
 
+def media_lines(media: dict) -> list[str]:
+    names = {'image': 'Pictures', 'video': 'Clips', 'music': 'Music'}
+    out = ['', f"Pictures, clips and music, over {media['builds']} build(s), left out: {media['left_out']} (not recorded, invalid, recovered or continued)"]
+    if media['with_untimed_provider']:
+        out.append(f"  {media['with_untimed_provider']} of these build(s) also had a provider whose calls are not timed (such as Replicate); its calls are not in any figure here")
+    for kind, row in media['kinds'].items():
+        out += ['', f"{names.get(kind, kind)}: {row['calls']} calls, {row['ok']} received ({row['reused']} asked for before in the same build), {row['refused']} refused, "
+                    f"{row['failed']} failed, {row['not_ready']} not ready in time, {row['unknown'] + row['open']} with no known end; {row['not_sent']} never sent"]
+        for name, key in (('ONE CALL', 'call_ms'), ('IN ONE BUILD', 'busy_ms_of_a_build')):
+            out.append(f'  {name:<15}' + ''.join(f"{label} {'not enough' if row[key][k] is None else cell(row[key][k])} (n={row[key]['n']})".ljust(34)
+                                                 for label, k in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) + f"left out: {row[key]['left_out']}")
+    if media['kinds']:
+        out += ['', 'ONE CALL is a new call that ended well, its waiting included. IN ONE BUILD is the time in which at least one such call was running']
+    return out
+
+
 def render(report: dict) -> str:
     status = ', '.join(f'{k} {v}' for k, v in sorted(report['status'].items())) or 'none'
     out = [f"Builds: {report['builds']} ({status}); repeated exports left out: {report['duplicates']}",
@@ -104,6 +120,7 @@ def render(report: dict) -> str:
         out += [line(s, rows[s], report['left_out'][group], report['did_not_run'][group][s]) for s in sorted(rows, key=lambda s: (ORDER.index(s) if s in ORDER else len(ORDER) - 1.5, s))] \
             or [f"  not enough builds (n=0) left out: {report['left_out'][group]}"]
     out += model_lines(report)
+    out += media_lines(report['media']) if 'media' in report else []
     return '\n'.join(out)
 
 

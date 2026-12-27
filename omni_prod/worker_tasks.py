@@ -49,6 +49,7 @@ import socket
 import time
 from decimal import Decimal
 
+from . import media_timing
 from .models import BuildStatus
 from .build_contract import BuildContract, BuildContractStatus
 from .capability_worker import CapabilityStageBlocked
@@ -1622,6 +1623,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
                 'stage_timing': stage_timer.evidence(partial=bool(recovery_evidence)),
                 'model_calls': model_call_evidence(gateway),       # E13: model time, attempts, cache; never raises
+                'media_calls': media_timing.evidence(gateway),     # E13: picture, clip and music time; never raises
                 'codegen_tools': build_checkpoint.codegen_tools_of(claim),
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
@@ -1667,6 +1669,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             synthetic_person_media=bool(brain.rights.required_disclosures),
         )
         engine, gateway = components_factory()
+        media_timing.watch(gateway, capability_stage)          # E13: time only
         # The content-document route (omni_prod/site_content; OMNI_SITE_LIBRARY, off by default): decided on every
         # build, logged and kept for the evidence; on the route it replaces the architect, generator and repairer --
         # before any install below wraps the architect.
@@ -2432,6 +2435,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                   video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
+            media_timing.watch(gateway, provider, art_plan.video)          # E13: time only
         return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)
@@ -2454,6 +2458,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                                 'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
             raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
+        media_timing.watch(gateway, provider)          # E13: time only
         source = ProviderImageSource(provider, build_id=pictures, reuse_stored=pictures != build_id)
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
@@ -2680,6 +2685,7 @@ class BuildGates:
             from .image_prompt import gateway_translator as _site_translator
             from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider, continued_journal
             from . import investor_app as _site_app
+            _site_provider = media_timing.watched(gateway, _site_provider)          # E13: time only
             build_prompt = site_art.install(
                 engine, request=request, prompt=build_prompt, build_id=_site_build, translate=_site_translator(gateway),
                 provider_factory=lambda: _site_provider(os.environ, journal=continued_journal(
