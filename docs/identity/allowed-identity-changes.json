@@ -1504,6 +1504,42 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-27",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system (better games and websites, the request text kept out of the public folder). Also on his instruction of 2026-12-27 in chat, \"כן, תחתום ותעלה לאתר\", to sign the bundle's 90 approvals. The record's file lists were completed after that answer for the same code (same to_digest): they had covered only the games part."
-  }
+  },
+    {
+      "id": "venice-video-trial-and-motion-library",
+      "kind": "source_only",
+      "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "added": [
+        "omni_prod/game_motion_library.py",
+        "omni_prod/providers/venice_video.py"
+      ],
+      "removed": [],
+      "changed": [
+        "omni_prod/game_motion.py",
+        "omni_prod/game_video.py",
+        "omni_prod/intelligence/media_providers.py",
+        "omni_prod/providers/image_provider.py",
+        "omni_prod/providers/venice.py"
+      ],
+      "data_changed": [
+        "PROVIDER_MATRIX.json"
+      ],
+      "content": {
+        "PROVIDER_MATRIX.json": "d96dabdf03b580dd4e15e6efe790609008587f664b3d509a80f254c06a125bd4",
+        "omni_prod/game_motion.py": "04079a4ff8be0a6bfbf3841d8b7e6a75a391af9d410ea7091493197b245aa996",
+        "omni_prod/game_motion_library.py": "3ce5f2b91e3fe4b742102acd3d5b8099d2440ab3a17de8a10e7cda31374a6fdf",
+        "omni_prod/game_video.py": "4f14f34e659ebf98399eba657f9ed6162fef77a30c55a1463257d2ff811678b5",
+        "omni_prod/intelligence/media_providers.py": "dda4e18226f86e5b304eef5d6ce0bbccc050de9c769ad7fd75afc8d0d369b2fe",
+        "omni_prod/providers/image_provider.py": "71142abe7dd4633a8e54e4aa6dd35e5a28d9f1d8c6eb2c8359c15b626c433021",
+        "omni_prod/providers/venice.py": "be4356eba202913181f217ff9d32a18c7f2265662dd155d5bca9d9e9e1dad477",
+        "omni_prod/providers/venice_video.py": "e7cb5e4cbbb2fa08ca0f7e9e4bbc3c29257a17fe6689d9b120bfe94f66cdcfd6"
+      },
+      "reason": "A MiniMax video trial through Venice for one character of a game (off unless OMNI_MEDIA_PROVIDER_VIDEO=venice_video, owner account only), and a library of paid motion clips so the same clip is not bought twice (the owner 2026-12-27).",
+      "author": "claude-code",
+      "reviewer": "pending",
+      "reviewed_at": "2026-12-27",
+      "signature_note": "pending: not signed; the owner or a reviewer decides"
+    }
  ]
 }
