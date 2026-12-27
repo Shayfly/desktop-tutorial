@@ -5,7 +5,7 @@
  "reason": "One line replaced: the DELETE route keeps the deletion's answer in a variable, releases the reservations of the jobs the deletion cancelled, cleans up the stopped previews, then returns the same answer.",
  "pr": "claude/delete-projects",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "pending: not signed"
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
 }
