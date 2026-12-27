@@ -544,14 +544,21 @@ class TheResultLinesInAPublicLog(unittest.TestCase):
 
 
 class TheWorkflowItself(unittest.TestCase):
-    def run_job(self, event):
+    def run_job(self, event, *, no_ledger_fetch=False):
         """The job's own run steps under bash, as Actions runs them: a later step runs after a failure only if it says
-        `if: always()`."""
+        `if: always()`. `no_ledger_fetch`: a pressed plan reads today's artifacts from GitHub; here that read answers
+        "nothing spent today", and everything else of the module runs as it is."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             (tmp / 'bin').mkdir()
             (tmp / 'bin' / 'docker').write_text(DOCKER)
             (tmp / 'bin' / 'docker').chmod(0o755)
+            if no_ledger_fetch:
+                (tmp / 'bin' / 'python3').write_text(
+                    f'#!/bin/bash\n[ "$2" = omni_prod.nightly_selftest ] || exec {sys.executable} "$@"\nshift 2\n'
+                    f'exec {sys.executable} -c "import sys; from omni_prod import nightly_selftest as N; '
+                    'N.fetch_records = lambda *a, **k: []; sys.exit(N.main(sys.argv[1:]))" "$@"\n')
+                (tmp / 'bin' / 'python3').chmod(0o755)
             (tmp / 'compose').mkdir()
             (tmp / 'compose' / '.env').write_text('')
             (tmp / 'selftest-src').symlink_to(ROOT)
@@ -581,6 +588,19 @@ class TheWorkflowItself(unittest.TestCase):
         self.assertEqual((result['mode'], result['ok'], result['charged_usd']), ('free', False, '0'))
         self.assertEqual(result['cleanup']['removed'], ['prj_kind2', 'prj_kind4', 'prj_smoke'])
         self.assertEqual(result['cleanup']['kept'], {'prj_kind3': 'queued'})          # the step's filter passes the line on
+
+    def test_only_a_manual_dispatch_runs_the_paid_subcommands(self):
+        codes, log, _ = self.run_job('workflow_dispatch', no_ledger_fetch=True)
+        # one paid build, which left no payload and is charged the whole $2 cap, so the $3 day has no room for a second
+        self.assertEqual([line.split()[0] for line in log], ['smoke', 'platform-build', 'remove-projects'], codes)
+
+    def test_no_job_that_can_spend_runs_on_the_schedule(self):
+        workflow = yaml.safe_load((ROOT / '.github/workflows/golden-rehearsal.yml').read_text(encoding='utf-8'))
+        conditions = {name: job['if'] for name, job in workflow['jobs'].items()}
+        self.assertEqual(sorted(conditions), ['nightly-selftest', 'publish-taxonomy', 'rehearsal'])
+        for name in ('publish-taxonomy', 'rehearsal'):
+            self.assertIn("github.event_name == 'workflow_dispatch' && inputs.nightly_selftest == ''", conditions[name])
+            self.assertNotIn('schedule', conditions[name])
 
     def test_an_event_it_does_not_know_starts_nothing(self):
         codes, log, _ = self.run_job('push')
