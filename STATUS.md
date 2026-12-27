@@ -1,3 +1,9 @@
+# 2026-12-27 - The skills' checks reach the code writer (Claude Code; branch `claude/skill-notes-writer`, base main c72f3472; owner's V10 plan track 1; a new task to upgrade the results the customer sees, own session)
+
+- WHAT: with `OMNI_SKILL_CHECKS` report or repair (owner's account, off by default) every `run` of the writer's tools, the platform's first one included, carries the findings of ui_states, error_resilience and request_fidelity (file, line, fix; at most 10, 300 characters each, redacted). `codegen_tools.skill_findings` in the build evidence records per skill what was found, what the DELIVERED version no longer has, and what stayed. A skill nothing judged is GUIDANCE_ONLY.
+- VERIFIED LOCALLY (changed files' tests, not the full suite): `tests/test_skill_notes.py` 15/15 (worker job, production chain with review); spec `skill_notes` 13/13, `skill_checks` 30/30, `codegen_tools` 69/69. Flag unset and off give the same hash of prompts, spend and evidence as main c72f3472 on one scripted build.
+- NOT VERIFIED: a real model (no paid call), whether a writer acts on the findings, production, CI. No check is calibrated to repair (`repairs: False`). The flag is not set in write-env.sh.
+
 # 2026-12-26 - Deleting projects in the workspace (Claude Code; branch `claude/delete-projects`, base 7f03ffd6; the owner's request of 2026-12-26; a new task to upgrade what the customer sees)
 
 - WHAT: in "all projects" a delete button per row and a select mode (select all that are shown, delete N); a delete button in the project menu; a confirmation that starts on "keep"; "Undo" after deleting; he/en/ar.
