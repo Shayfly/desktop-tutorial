@@ -49,18 +49,33 @@ class EndToEnd(unittest.TestCase):
         base = {'PATH': self.os.environ['PATH'], 'HOME': str(self.tmp), 'LC_ALL': 'C.UTF-8'}
         return self.sh.run(['bash', '-c', text], cwd=cwd, env={**base, **env}, capture_output=True, text=True)
 
-    def run_sequence(self, edit=None, exec_file=''):
+    def fresh_rt(self):
         type(self).n += 1
         rt = self.tmp / f'rt{self.n}'
         (rt / 'dl').mkdir(parents=True)
+        return rt
+
+    def pack(self, rt, tree, exec_file=''):
+        self.rt = rt
+        self.packed = self.bash(self.step('agent', 'Pack'), tree, {'RUNNER_TEMP': str(rt), 'EXEC_FILE': exec_file})
+        self.assertEqual(self.packed.returncode, 0, self.packed.stderr)
+
+    def pack_only(self, exec_file):
+        """The agent job's real Pack step on the unedited tree, for the tests that read only what leaves that job. It writes
+        nothing in the tree, so it runs in the base itself (checked below); each of these 13 runs copied the whole tree
+        twice and unpacked it once more for a publish job nobody looked at (2026-12-25: over half of this file's time,
+        paid again by every negative control that targets it)."""
+        self.pack(self.fresh_rt(), self.base, exec_file)
+        left = self.sh.run(['git', 'status', '--porcelain', '--untracked-files=all'], cwd=self.base, capture_output=True, text=True)
+        self.assertEqual((left.returncode, left.stdout), (0, ''), 'Pack changed the tree it packs')
+
+    def run_sequence(self, edit=None):
+        rt = self.fresh_rt()
         agent, publish = self.tmp / f'agent{self.n}', self.tmp / f'publish{self.n}'
         self.shutil.copytree(self.base, agent)
         if edit:
             edit(agent)
-        self.rt = rt
-        packed = self.bash(self.step('agent', 'Pack'), agent, {'RUNNER_TEMP': str(rt), 'EXEC_FILE': exec_file})
-        self.packed = packed
-        self.assertEqual(packed.returncode, 0, packed.stderr)
+        self.pack(rt, agent)
         self.shutil.copy2(rt / 'out' / 'result.tar', rt / 'dl' / 'result.tar')
         self.shutil.copy2(rt / 'out' / 'dropped.txt', rt / 'dl' / 'dropped.txt')
         self.shutil.copy2(self.ROOT / 'scripts' / 'auto_repair.py', rt / 'auto_repair.py')
@@ -111,7 +126,7 @@ class EndToEnd(unittest.TestCase):
         execution = self.tmp / 'execution-in.json'
         execution.write_text(json.dumps([{'type': 'assistant', 'message': 'TRANSCRIPT-SECRET'},
                                          {'type': 'result', 'total_cost_usd': 0.5, 'result': 'TRANSCRIPT-SECRET'}]))
-        self.run_sequence(exec_file=str(execution))
+        self.pack_only(str(execution))
         out = (self.rt / 'out' / 'execution.json').read_text()
         self.assertEqual(json.loads(out), {'type': 'result', 'total_cost_usd': 0.5})
         self.assertNotIn('TRANSCRIPT-SECRET', out)
@@ -124,7 +139,7 @@ class EndToEnd(unittest.TestCase):
         execution.write_text(json.dumps([{'type': 'system'},
                                          {'type': 'result', 'is_error': True, 'total_cost_usd': 0, 'modelUsage': {},
                                           'result': 'API Error: 404 model: claude-x'}]))
-        self.run_sequence(exec_file=str(execution))
+        self.pack_only(str(execution))
         out = json.loads((self.rt / 'out' / 'execution.json').read_text())
         self.assertEqual(out['error'], 'API Error: 404 model: claude-x')
 
@@ -132,7 +147,7 @@ class EndToEnd(unittest.TestCase):
         self.n_exec = getattr(self, 'n_exec', 0) + 1
         execution = self.tmp / f'execution-{self.n_exec}.json'
         execution.write_text(json.dumps([result]))
-        self.run_sequence(exec_file=str(execution))
+        self.pack_only(str(execution))
         return (self.rt / 'out' / 'execution.json').read_text()
 
     def test_the_text_stays_when_a_model_ran(self):

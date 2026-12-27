@@ -168,6 +168,64 @@
     "test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[28]",
     "test_a_vp8x_header_cut_inside_its_canvas_size_gives_no_size[29]"
    ]
+  },
+  {
+   "id": "W10",
+   "what": "the VP8L length guard admits a 4-byte body: a lossless file cut at 24 bytes reads its size from 3 bytes (struct.error)",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "if chunk == b\"VP8L\" and len(body) >= 5 and body[0] == 0x2F:",
+     "new": "if chunk == b\"VP8L\" and len(body) >= 4 and body[0] == 0x2F:"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_a_vp8l_header_cut_inside_its_size_gives_no_size[21]",
+    "tests/test_webp_size.py::test_a_vp8l_header_cut_inside_its_size_gives_no_size[22]",
+    "tests/test_webp_size.py::test_a_vp8l_header_cut_inside_its_size_gives_no_size[23]",
+    "tests/test_webp_size.py::test_a_vp8l_header_cut_inside_its_size_gives_no_size[24]"
+   ],
+   "expect_failed": [
+    "test_a_vp8l_header_cut_inside_its_size_gives_no_size[24]"
+   ]
+  },
+  {
+   "id": "W11",
+   "what": "the upload check passes a WebP the provider reader cannot size: a broken header is not refused as unreadable",
+   "mutations": [
+    {
+     "file": "omni_prod/attachments.py",
+     "old": "            if w is None:\n                raise ValueError('unreadable WebP header",
+     "new": "            if False:  # NEGATIVE CONTROL\n                raise ValueError('unreadable WebP header"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_a_broken_webp_upload_is_unreadable_not_a_made_up_size[vp8l_signature]",
+    "tests/test_webp_size.py::test_a_broken_webp_upload_is_unreadable_not_a_made_up_size[vp8_start_code]",
+    "tests/test_webp_size.py::test_a_broken_webp_upload_is_unreadable_not_a_made_up_size[vp8x_cut]"
+   ],
+   "expect_failed": [
+    "test_a_broken_webp_upload_is_unreadable_not_a_made_up_size[vp8l_signature]",
+    "test_a_broken_webp_upload_is_unreadable_not_a_made_up_size[vp8_start_code]",
+    "test_a_broken_webp_upload_is_unreadable_not_a_made_up_size[vp8x_cut]"
+   ]
+  },
+  {
+   "id": "W12",
+   "what": "the smoke script stops reading a WebP's size (every Google WebP would read as having none)",
+   "mutations": [
+    {
+     "file": "scripts/google_image_smoke.py",
+     "old": "    return _webp_size(data)\n",
+     "new": "    return None, None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_webp_size.py::test_the_smoke_script_reads_a_webp_with_the_provider_reader"
+   ],
+   "expect_failed": [
+    "test_the_smoke_script_reads_a_webp_with_the_provider_reader"
+   ]
   }
  ]
 }

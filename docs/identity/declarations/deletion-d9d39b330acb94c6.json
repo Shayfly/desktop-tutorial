@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/weakening_declared.json",
+ "deleted_sha256": "cefb32cd828e11ecc51bfdf997a55b16b6ac5beb82a386298f91c5df744a52ca",
+ "reason": "NC86 and NC87 name the law-5 step by the comment line above its if, because the light job now has a second step with the same if; both mutations are unchanged in effect",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #982)"
+}

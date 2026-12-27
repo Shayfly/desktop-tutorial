@@ -51,6 +51,9 @@ def output_rollout(kind: str, account_id=None) -> bool:
 
 
 # ---- the approved plan drives the build ------------------------------------------------------------------------------
+# OMNI_PLAN_DRIVEN is read in TWO places, each from its own environment: the API (Vercel) when a plan is made (the team of the
+# product, planning/architect.py) and the worker when it builds (whether the plan drives). Set it in both; on a driven build whose
+# plan has no team the evidence says so (plan_execution.team). The rollback is the flag off, not a revert: see team.py's pull request.
 # OMNI_PLAN_DRIVEN = off | owner, default off. `owner` is the owner's account only (pricing.owner_account). Any other value
 # raises, the old '1' included: it made every account's build obey the plan, and a value that changes scope is never guessed.
 def plan_driven(account_id=None) -> bool:

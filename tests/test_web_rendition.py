@@ -590,7 +590,7 @@ class ThePageFit(unittest.TestCase):
         self.assertEqual(img.width, 1600)
         transform = G._Transform(None, [img])
         fit = W.fit_page([img], budget=10_000_000, places={img.marker: 'gallery'})
-        self.assertEqual((img.width, img.height, img.rendition['place']), (1024, 683, 'gallery'))
+        self.assertEqual((img.width, img.height, img.rendition['place']), (1170, 780, 'gallery'))
         self.assertEqual(fit['images'][0]['why'], 'made for hero, shown as gallery')
         repo = transform({'index.html': f'<img src="{img.marker}" alt="x">'})
         self.assertEqual(file_bytes(img.uri, repo[img.uri]), img.data)

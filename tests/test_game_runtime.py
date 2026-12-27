@@ -17,8 +17,11 @@ from omni_prod import game_runtime as GR
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.sandbox_request_policy import validate_command, validate_snapshot
 from omni_prod.skill_units import gate as G
+from tests.test_gate_regression_free_port import free_port
 
-PORT = 18474
+# 2026-12-25 (#929, job 158677955299): the fixed port 18474 let two controls at once (NC_JOBS=2) load each other's page: a frozen
+# game read GAME_ERROR and a blank one GAME_OFFSCREEN. Every process takes a port the OS says is free (#378).
+PORT = free_port()
 CHROMIUM = os.environ.get('OMNI_CHROMIUM') or os.environ.get('CHROMIUM_PATH') or '/opt/pw-browsers/chromium'
 try:
     import playwright  # noqa: F401

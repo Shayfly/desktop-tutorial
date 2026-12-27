@@ -1,7 +1,10 @@
 {
  "pr": "skill-effect-law4",
  "sha256": [
-  "tests/test_skill_effect.py"
+  "tests/test_skill_effect.py",
+  "tests/test_skill_effect_aggregate.py",
+  "tests/test_registry_audit.py",
+  "tests/test_skills_runtime_and_review.py"
  ],
  "controls": [
   {
@@ -19,6 +22,7 @@
    ],
    "expect_failed": [
     "test_real_build_applied_only_seven_of_twenty",
+    "test_too_few_builds",
     "test_two_real_rounds_bad_then_clean",
     "test_worker_evidence_lists_only_executed_skills"
    ]
@@ -29,15 +33,18 @@
    "mutations": [
     {
      "file": "omni_prod/skill_effect.py",
-     "old": "        elif per_round[-1]:\n            out[key] = FINDING_OPEN",
-     "new": "        elif False:\n            out[key] = FINDING_OPEN"
+     "old": "        elif per_round[-1] or not found_by <= _judged(ran[-1][0]):",
+     "new": "        elif False:"
     }
    ],
    "targets": [
     "tests/test_skill_effect.py"
    ],
    "expect_failed": [
-    "test_still_open_in_last_round"
+    "test_a_check_that_did_not_run_again_clears_nothing",
+    "test_another_check_of_the_same_skill_clears_nothing",
+    "test_still_open_in_last_round",
+    "test_a_fragment_does_not_clear_an_unstyled_page"
    ]
   },
   {
@@ -100,15 +107,273 @@
    "mutations": [
     {
      "file": "omni_prod/skill_effect.py",
-     "old": "if not any(rec.get('status') == 'STATIC_CHECKS_COMPLETED' for rec in records):",
-     "new": "if not all(rec.get('status') == 'STATIC_CHECKS_COMPLETED' for rec in records):"
+     "old": "        if not ran:\n",
+     "new": "        if len(ran) < len(records):\n"
     }
    ],
    "targets": [
     "tests/test_skill_effect.py"
    ],
    "expect_failed": [
-    "test_a_skill_is_executed_if_any_round_completed_its_checks"
+    "test_a_check_that_did_not_run_again_clears_nothing",
+    "test_a_skill_is_executed_if_any_round_completed_its_checks",
+    "test_a_fragment_does_not_clear_an_unstyled_page"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "A review round lists every registered skill as applied again.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "'skills': applied_skills(skill_execution),",
+     "new": "'skills': applied_skills([{**r, 'status': 'STATIC_CHECKS_COMPLETED'} for r in skill_execution]),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py",
+    "tests/test_skills_runtime_and_review.py"
+   ],
+   "expect_failed": [
+    "test_blocking_findings_go_to_repair_then_become_advisory",
+    "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "applied_skills stops looking at whether the checks completed.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "for r in execution if completed(r)]",
+     "new": "for r in execution]"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py",
+    "tests/test_skills_runtime_and_review.py"
+   ],
+   "expect_failed": [
+    "test_a_page_check_with_no_page_did_not_run",
+    "test_blocking_findings_go_to_repair_then_become_advisory",
+    "test_the_production_round_applied_seven_of_twenty",
+    "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "A finding is called cleared when the check that found it did not run again.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "        elif per_round[-1] or not found_by <= _judged(ran[-1][0]):",
+     "new": "        elif per_round[-1]:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_another_check_of_the_same_skill_clears_nothing"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "The registry calls a runtime skill CONNECTED by default again.",
+   "mutations": [
+    {
+     "file": "omni_prod/registry_audit.py",
+     "old": "status = STALE if vstatus == STALE else IMPLEMENTED",
+     "new": "status = vstatus or CONNECTED"
+    }
+   ],
+   "targets": [
+    "tests/test_registry_audit.py"
+   ],
+   "expect_failed": [
+    "test_committed_status_document_is_current",
+    "test_connected_exactly_where_real_rounds_cleared_a_finding",
+    "test_fresh_live_evidence_alone_is_not_verified",
+    "test_no_stored_build_means_no_connected_skill"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "A skill whose checks ran and changed nothing is CONNECTED.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "            if status == FINDING_CLEARED:",
+     "new": "            if status in EXECUTED:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py",
+    "tests/test_registry_audit.py"
+   ],
+   "expect_failed": [
+    "test_connected_exactly_where_real_rounds_cleared_a_finding",
+    "test_production_on_2026_12_24_connects_no_skill",
+    "test_ran_without_an_effect"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "One build is enough for CONNECTED.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "CONNECTED_MIN_BUILDS = 3",
+     "new": "CONNECTED_MIN_BUILDS = 1"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py",
+    "tests/test_registry_audit.py"
+   ],
+   "expect_failed": [
+    "test_committed_status_document_is_current",
+    "test_connected_exactly_where_real_rounds_cleared_a_finding",
+    "test_too_few_builds"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "Builds in which the skill did not run count toward CONNECTED.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "        if status in EXECUTED and count > 0:",
+     "new": "        if count > 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_too_few_builds"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "The worker loses the registered list, so the stored evidence names no skill at all.",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        from .skills_runtime import registered_skills\n        return registered_skills()",
+     "new": "        from .skills_runtime import applied_skills\n        return applied_skills()"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_no_review_round_means_nothing_applied",
+    "test_two_real_rounds_bad_then_clean",
+    "test_worker_evidence_lists_only_executed_skills"
+   ]
+  },
+  {
+   "id": "NC-nopage",
+   "what": "A page check with no page is recorded as run and clean.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "looked = bool(found) or check not in _PAGE_CHECKS or _has_page(check, repository, context)",
+     "new": "looked = True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_page_check_with_no_page_did_not_run",
+    "test_a_fragment_does_not_clear_an_unstyled_page"
+   ]
+  },
+  {
+   "id": "NC-silent",
+   "what": "A check that did not judge clears a finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_effect.py",
+     "old": "if c.get('status') in ('FINDINGS', 'NO_FINDINGS')}",
+     "new": "if c.get('status') in ('FINDINGS', 'NO_FINDINGS', 'NOT_JUDGED', 'REPORTED_BY_GATE')}"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_another_check_of_the_same_skill_clears_nothing"
+   ]
+  },
+  {
+   "id": "NC-notready",
+   "what": "Builds that delivered nothing are counted.",
+   "mutations": [
+    {
+     "file": "scripts/skill_effect_aggregate.py",
+     "old": "  AND b.evidence_json ->> 'release_ready' = 'true'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect_aggregate.py"
+   ],
+   "expect_failed": [
+    "test_only_delivered_customer_builds_are_counted"
+   ]
+  },
+  {
+   "id": "NC-cell",
+   "what": "A row held at IMPLEMENTED still prints VERIFIED in its verification cell.",
+   "mutations": [
+    {
+     "file": "omni_prod/registry_audit.py",
+     "old": "            if vstatus == VERIFIED:     # the cell must not say more than the status beside it",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_registry_audit.py"
+   ],
+   "expect_failed": [
+    "test_fresh_live_evidence_alone_is_not_verified"
+   ]
+  },
+  {
+   "id": "NC-fragment",
+   "what": "A template fragment counts as a page the design check looked at.",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(check not in _DOCUMENT_CHECKS\n",
+     "new": "(True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect.py"
+   ],
+   "expect_failed": [
+    "test_a_fragment_does_not_clear_an_unstyled_page"
+   ]
+  },
+  {
+   "id": "NC-qa",
+   "what": "Builds paid by the internal QA budget are counted.",
+   "mutations": [
+    {
+     "file": "scripts/skill_effect_aggregate.py",
+     "old": "  AND COALESCE(b.evidence_json -> 'economics_quote' -> 'funding' ->> 'funding_source', '') <> 'internal_qa'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_effect_aggregate.py"
+   ],
+   "expect_failed": [
+    "test_only_delivered_customer_builds_are_counted"
    ]
   }
  ]

@@ -1,0 +1,46 @@
+name: google-game-parts
+# One button, one paid picture (0.0336 USD at the configured price; the code refuses a quote above 0.05): the sheet of interface parts of
+# the free games, drawn by Google: the frame of the score, the frame of a health bar and two buttons (omni_prod/game_parts.py). Manual only,
+# main only. The sheet as it came and the parts cut from it are the artifact google-game-parts, 90 days. The run changes nothing in the
+# repository: the files become the shared set of the games (omni_prod/game_free/ui/) only through a pull request.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: google-image-smoke
+  cancel-in-progress: false
+jobs:
+  parts:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: The libraries that cut the sheet, before anything is paid
+        run: python -m pip install --quiet Pillow==12.3.0 numpy==2.5.3
+      - name: One sheet through the real provider
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OMNI_GOOGLE_IMAGE_MODEL: gemini-nano-banana-2.1
+          OMNI_GOOGLE_IMAGE_MAXIMUM_USD: '0.0336'
+          OMNI_GOOGLE_IMAGE_PRICE_SOURCE: https://ai.google.dev/gemini-api/docs/pricing
+          OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL: gemini-nano-banana-3
+          OMNI_GOOGLE_IMAGE_TRANSPARENT_MAXIMUM_USD: '0.0336'
+          GOOGLE_IMAGE_SMOKE_CALLS: game_parts
+          GOOGLE_IMAGE_SMOKE_PARTS_DIR: google-game-parts
+        run: python scripts/google_image_smoke.py
+      - name: The sheet as it came, and the parts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: google-game-parts
+          path: google-game-parts/
+          if-no-files-found: error
+          retention-days: 90

@@ -412,7 +412,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "(the floor decides: on a small phone held sideways the feet can be inside the button area, never above the floor)",
+     "old": "(the floor decides, never above the floor; where the buttons reach higher than the floor, Studio.art.backdrop raises the picture and g.groundY with it, so draw the stage with backdrop)",
      "new": "so the feet stay above g.H - g.safe.bottom"
     }
    ],
