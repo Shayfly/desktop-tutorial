@@ -1,0 +1,447 @@
+{
+ "pr": "skill-notes",
+ "sha256": [
+  "tests/test_skill_notes.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The checks run for the writer with the flag off.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if review is None or not review.skill_checks:\n        return None",
+     "new": "    if review is None:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_review_with_the_mode_off_checks_nothing",
+    "test_prompts_spend_and_evidence_are_those_of_a_build_without_the_checks"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A run's result carries no finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "                **skill_checks.for_writer(version.get('skills')),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_run_the_writer_asks_for_carries_them_and_what_stayed_is_recorded"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "The platform's first run tells the writer nothing.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            **skills,\n            'acceptance_id': 'FIRST_RUN',",
+     "new": "            'acceptance_id': 'FIRST_RUN',"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_the_builds_own_redactor_is_applied_to_what_the_writer_reads",
+    "test_the_platforms_run_carries_file_line_and_fix_and_the_writers_fix_is_recorded_as_cleared"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "Checks that break end the run.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        _LOG.exception('SKILL_CHECKS_FOR_WRITER_FAILED')",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_an_error_of_a_version_that_was_not_delivered_is_not_said",
+    "test_checks_that_break_are_said_and_lose_no_run"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "The pages the run served are not judged.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "        if isinstance(pages, dict):\n            ctx['rendered_pages'] = pages\n        return ctx\n\n    def _spend",
+     "new": "        return ctx\n\n    def _spend"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_the_delivered_run_did_not_judge_is_not_cleared",
+    "test_a_request_checks_judge_the_pages_the_run_served",
+    "test_the_job_judges_the_served_page_and_never_tells_request_fidelity"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "Report mode tells the writer.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if not checked or checked['mode'] != 'repair':",
+     "new": "    if not checked:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_prompts_spend_and_evidence_are_those_of_a_build_without_the_checks",
+    "test_report_tells_the_writer_nothing"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "request_fidelity is told to the writer.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "NOT_FOR_THE_WRITER = frozenset({'skill.request_fidelity'})",
+     "new": "NOT_FOR_THE_WRITER = frozenset()"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_request_fidelity_is_recorded_and_never_told",
+    "test_the_job_judges_the_served_page_and_never_tells_request_fidelity"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "A finding the delivered run did not look at is cleared.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if record.get('status') not in _JUDGED or file not in record.get('judged', ()):",
+     "new": "        if record.get('status') not in _JUDGED:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_no_longer_parses_is_not_judged",
+    "test_a_page_that_the_delivered_run_did_not_judge_is_not_cleared",
+    "test_the_job_judges_the_served_page_and_never_tells_request_fidelity"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "A page check is said to read every file.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if SKILL_CHECK_PROBES[probe]['reads_source'] is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_the_delivered_run_did_not_judge_is_not_cleared",
+    "test_the_job_judges_the_served_page_and_never_tells_request_fidelity"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "A file that does not parse counts as judged.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if not path.endswith('.py'):\n            return True",
+     "new": "        if True:\n            return True"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_no_longer_parses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "What a run did not look at is forgotten by the writer.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        out['carried'] = [f for f in earlier['findings'] + earlier['carried']",
+     "new": "        out['carried'] = [f for f in []"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_no_longer_parses_is_not_judged"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "The pages the run served are not handed to the checks.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "getattr(preview, 'last_pages', None))",
+     "new": "None)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_page_that_the_delivered_run_did_not_judge_is_not_cleared",
+    "test_the_job_judges_the_served_page_and_never_tells_request_fidelity"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "The build's own redactor is not applied.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "getattr(getattr(self.core, 'repository_transform', None), 'redact_text', None) or (lambda t: t),",
+     "new": "(lambda t: t),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_the_builds_own_redactor_is_applied_to_what_the_writer_reads"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "A quote is cut before the secret is redacted.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "{redact_secrets(m.group(0))[:120]}',\n                                _NO_SIGN_IN_FIX",
+     "new": "{m.group(0)[:120]}',\n                                _NO_SIGN_IN_FIX"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_the_real_redaction_runs_before_the_quote_is_cut"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "Versions after the delivered one are counted.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    until = checked[:next(i for i, v in enumerate(checked) if v is delivered) + 1]",
+     "new": "    until = checked"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_of_a_later_version_that_was_not_delivered_is_not_counted"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "The effect is judged on the last version run, not the delivered one.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "skill_checks.writer_evidence(list(self.versions.values()), self.best),",
+     "new": "skill_checks.writer_evidence(list(self.versions.values()), list(self.versions.values())[-1] if self.versions else None),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_in_a_version_that_is_not_delivered_is_no_effect"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "What a middle version broke and undid is counted as an effect.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "_gone([f for f in first['findings'] if f['skill'] == skill.key], now, records)",
+     "new": "_gone([f for v in until for f in v['skills']['findings'] if f['skill'] == skill.key], now, records)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_the_writer_made_and_undid_is_no_effect",
+    "test_findings_are_matched_by_file_and_not_by_order"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "Findings are matched by count and order, not by file.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    for probe, file in sorted({(f['probe'], f['file']) for f in first}):",
+     "new": "    for probe, file in sorted({(f['probe'], f['file']) for f in first})[:1]:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_findings_are_matched_by_file_and_not_by_order"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "A finding that only moved inside its file is a second finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    return finding['probe'], finding['file'], re.sub(r':\\d+', '', finding['problem'])",
+     "new": "    return finding['probe'], finding['file'], finding['problem']"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_that_only_moved_is_not_cleared",
+    "test_one_of_two_fixed_is_cleared_and_the_other_stays"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "A cut list clears what may still be there.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        if record['findings'] > sum(f['probe'] == probe for f in final):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_that_fell_off_a_cut_list_is_not_cleared"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "A skill nothing judged is recorded clean.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "CHECKS_RAN_CLEAN if any(r['status'] in _JUDGED for r in records.values()) else GUIDANCE_ONLY)",
+     "new": "CHECKS_RAN_CLEAN)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_skill_that_could_not_be_judged_is_not_recorded_as_passed",
+    "test_checks_that_break_are_said_and_lose_no_run"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "What is sent to the writer has no bound.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    shown = rows[:MAX_WRITER_FINDINGS]",
+     "new": "    shown = rows"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_what_is_sent_is_bounded_and_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "A cut list of the evidence is not said.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "**({'cut': cut} if cut else {}), ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_what_is_sent_is_bounded_and_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "A finding with no line says to fix a file and line.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": " + (NO_LINE_NOTE if any(r['line'] is None for r in shown) else ''),",
+     "new": ","
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_without_a_line_says_how_to_find_it"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "The error of a version that was not delivered is said.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "**({'error': final['error']} if final.get('error') else {})",
+     "new": "**({'error': e} if (e := next((v['skills'].get('error') for v in checked if v['skills'].get('error')), None)) else {})"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_an_error_of_a_version_that_was_not_delivered_is_not_said"
+   ]
+  }
+ ]
+}
