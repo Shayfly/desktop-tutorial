@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "68e1a4a0ff583b1142d67985017837883b0f86322f4c9ae4e8252e8db8890fc7",
+ "reason": "Lines of the kit's camera, world size, controls, start, pause and frame loop are replaced so that a phone-play page gets the stick, small buttons, nearer view and visible hits.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}

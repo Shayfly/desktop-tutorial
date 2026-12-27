@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "e96cd824e18f37b9c54f88bc56f9786c60b93949bd268832fa2007f87eec29ef",
+ "reason": "The probe's control check gains a ways argument and no longer counts up and down as usable on a sideways-only stick, so the old three lines are replaced.",
+ "pr": "942",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED. Waits for the owner (reviewed_at is the date this record was written, not a review). It was written again on 2026-12-27 after phone play was brought up to main b36aeacd."
+}
