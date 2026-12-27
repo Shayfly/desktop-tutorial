@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_moves.py",
+ "deleted_sha256": "fe04703285abe1273cce4e81b9b93e744db798b15687d5ff7a03b99c9f5370e0",
+ "reason": "parse_characters gains the capped argument, and the states of a character are now limited by the kind of game where the capped route says one; without it the same tuple is returned.",
+ "pr": "claude/character-library (holds #1027)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}

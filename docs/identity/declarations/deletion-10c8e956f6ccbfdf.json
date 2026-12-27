@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "734b87f5f9549cc8bd12cd1fefcc00e66aa4ea5ecaca6b113ad4f14f393e9ab4",
+ "reason": "The video step learns the capped Venice trial and the motion library: the words of a motion come from one function, the room and money filters also let through a clip the library already holds, the fight branch leaves the trial to the trial's own order, the money and time refusals are skipped only for a clip already held, and model_note takes the kind of game on the capped route. Off the capped route the words and the clips asked are unchanged (tests/test_game_motion_route.py).",
+ "pr": "claude/character-library (holds #1027)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}
