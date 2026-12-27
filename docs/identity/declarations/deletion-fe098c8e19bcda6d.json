@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/semantic_capabilities.py",
+ "deleted_sha256": "3565b1854732e3f50793cad304813db0c5370a644f80e2471535b9cc7d817b07",
+ "reason": "Edited in place: the planner honours a customer's removal for every key the record may hold (capability_dismissal.recorded), not only the always-dismissible ones; a key that is not a feature is still not honoured.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

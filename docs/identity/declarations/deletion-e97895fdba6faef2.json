@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_unasked_scheduled_work.py",
+ "deleted_sha256": "0d002f8dcc8ad10f1843085bb78f95d7f3e1a46821b0fd57200ee85bc462bf28",
+ "reason": "Two tests pinned 'sending out is never opened to removal' and 'no other infrastructure row has the button'. Under the owner's rule of 2026-12-24 a kind that blocks has the exit: they now assert that it goes while it blocks, by the name the chat gave it, and that a row that works has no button.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

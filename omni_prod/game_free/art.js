@@ -169,6 +169,7 @@
       if (j % 2 === 0) c.drawImage(img, x, y0, w, h); else { c.save(); c.translate(x + w, 0); c.scale(-1, 1); c.drawImage(img, 0, y0, w, h); c.restore(); } } };
     c.__backdrop = true;
     row();
+    if (g.depthMid) g.depthMid(c, img, { pan: pan, camX: o.camX !== undefined ? o.camX : (g.cam && g.cam.x) || 0, parallax: o.parallax === undefined ? 0.2 : o.parallax, y0: y0, w: w, h: h });      // the depth layers of this stage, when the build made them
     if (lift > 0) { c.beginPath(); c.rect(0, g.H - lift, g.W, lift); c.clip(); c.translate(0, 2 * (y0 + h)); c.scale(1, -1); row(); }
     c.__backdrop = false;
     c.restore(); }

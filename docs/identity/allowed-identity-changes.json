@@ -1612,7 +1612,7 @@
       },
       "reason": "This branch against main (it holds #1027). Off the flag-off path, so the digest is unchanged. At deploy, on the default Google video route too, two libraries start working for every build with video on (today the owner's account): paid motion clips that passed the cut are kept with the character picture, description, motion words, provider and price; drawn character pictures are kept with description, style and kind; a later build takes them instead of paying. Neither library keeps or looks up anything made from a photo; the build's own paid clips stay in its provider storage. A picture drawn with the photo is sent to the video provider as showing a person, only with the consent. The photo consent text now names video generation by an external provider. Only with OMNI_MEDIA_PROVIDER_VIDEO=venice_video: the Venice trial up to 3 USD a build over all characters and the motion catalogue by kind of game (the owner 2026-12-27).",
       "author": "claude-code",
-      "reviewer": "pending",
+      "reviewer": "shai", "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'",
       "reviewed_at": "2026-12-27"
     }
   ,{

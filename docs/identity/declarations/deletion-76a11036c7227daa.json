@@ -5,7 +5,7 @@
  "reason": "The photo consent text's last sentence goes on to name video generation by an external provider. The art functions gain the optional character library argument and pass it to draw_sprites; without a library they draw as before.",
  "pr": "claude/character-library (holds #1027)",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }

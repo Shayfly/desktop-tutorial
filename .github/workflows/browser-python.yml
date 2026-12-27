@@ -751,6 +751,22 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_clips
+      # The depth layers of a stage (OMNI_GAME_DEPTH, tests/test_game_layers_browser.py): a skipped test fails the step.
+      - name: Depth layer tests
+        if: always()
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          python -m pytest -q -rs tests/test_game_layers_browser.py | tee layers.txt
+          if grep -q skipped layers.txt; then echo "::error title=game-layers::a browser test was skipped"; exit 1; fi
+      - name: Negative controls (browser, depth layers)
+        if: always()
+        timeout-minutes: 8
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_layers
 
   # What a game with Google's pictures still draws with code (tests/test_game_free_drawn_browser.py and its browser controls). A job of its own, as game-roster is.
   game-drawn:

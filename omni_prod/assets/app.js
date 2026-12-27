@@ -4365,9 +4365,9 @@ function renderArch() {
       // warehouse 132: a finding's item and reason are the platform's own English; only the owner's account sees them
       h('ul', {}, limits.map(x => h('li', {}, findingLabel(x),
         ownerView() ? h('details', {}, h('summary', {}, t('techDetails')),
-          `${x.item}: ${x.reason}`, x.alternative ? ` — ${x.alternative}` : '') : null)))) : null,
+          `${x.item}: ${x.reason}`, x.alternative ? ` — ${x.alternative}` : '') : null)))) : '',
     h('div', { class: 'layers' }, layers),
-    (S.chat && S.chat.interpreter === 'deterministic' && !ledChat()) ? h('p', { class: 'hint' }, t('interpreterNote')) : null);
+    (S.chat && S.chat.interpreter === 'deterministic' && !ledChat()) ? h('p', { class: 'hint' }, t('interpreterNote')) : '');
 }
 // 2026-11-14 (Michael b2): the plan refusal names the subscription's own reason (b.detail, the closed list of
 // build_readiness.PLAN_REASONS), never a generic line that contradicts it ('does not authorize variable cost').
