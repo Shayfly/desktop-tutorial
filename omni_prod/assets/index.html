@@ -197,8 +197,12 @@
         <button type="button" class="ghost icon expandComposerBtn" id="chatExpand" data-i18n-label="expandWriting" aria-controls="chatInput" aria-pressed="false"><span aria-hidden="true">↗</span></button>
         <button type="button" class="ghost icon micBtn" id="micBtn" data-i18n-label="voiceButton" aria-controls="chatInput" aria-pressed="false" hidden><span aria-hidden="true">🎤</span></button>
         <button type="submit" id="chatSend" data-i18n-label="send"><span aria-hidden="true">↑</span></button>
+        <div class="voiceBar" id="voiceBar" hidden>
+          <p id="voiceStatus" role="status"></p>
+          <span class="voiceClock" id="voiceClock" dir="ltr" aria-hidden="true"></span>
+          <button type="button" class="ghost" id="voiceAct" hidden></button>
+        </div>
       </form>
-      <p class="hint voiceLine" id="voiceStatus" role="status" hidden></p>
       <p class="hint voiceLine" id="voiceNote" data-i18n="voicePrivacy" hidden></p>
       <p class="hint composerHint" data-i18n="planHint">שום בנייה ושום חיוב לא מתחילים לפני שתאשרו סיכום ועלות.</p>
       <p class="hint chatCount" id="chatCount" role="status" hidden></p>
@@ -302,6 +306,29 @@
   <div id="workspaceDialogBody"></div>
 </dialog>
 
+<dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteBody">
+  <h2 id="deleteTitle"></h2>
+  <div id="deleteBody">
+    <ul id="deleteNames"></ul>
+    <p class="hint" id="deleteHidden" hidden></p>
+    <p data-i18n="confirmGone"></p>
+    <p data-i18n="confirmSite"></p>
+    <p data-i18n="confirmUndo"></p>
+  </div>
+  <form method="dialog" class="row">
+    <button type="submit" id="deleteNo" value="keep" data-i18n="keepProjects"></button>
+    <button type="submit" id="deleteYes" class="danger" value="delete" data-i18n="confirmDeleteYes"></button>
+  </form>
+</dialog>
+
+<div id="deleteNotice" class="deleteNotice" hidden>
+  <p id="deleteNoticeText" role="status"></p>
+  <div class="row">
+    <button type="button" id="undoDeleteBtn" data-i18n="undoDelete"></button>
+    <button type="button" id="closeNoticeBtn" class="ghost" data-i18n="close"></button>
+  </div>
+</div>
+
 <dialog id="projectDialog">
   <form method="dialog" id="projectDialogForm">
     <h2 data-i18n="manageProject">ניהול פרויקט</h2>
@@ -309,6 +336,7 @@
     <div class="row">
       <button type="button" id="renameBtn" data-i18n="saveName">שמירת השם</button>
       <button type="button" class="secondary" id="archiveBtn" data-i18n="archive">העברה לארכיון</button>
+      <button type="button" class="danger" id="deleteProjectBtn" data-i18n="deleteRow">מחיקה</button>
     </div>
     <hr>
     <label><span data-i18n="newProject">פרויקט חדש</span><input id="newProjectInput" maxlength="120"></label>

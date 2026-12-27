@@ -1,0 +1,58 @@
+name: venice-sound-sample
+# Sounds and music of one game from Sonilo through Venice, for the owner to hear. A person starts it by hand, on main only, and types the
+# confirmation text; every start is a new spend of at most 1 USD in Venice's own quotes (hard cap in scripts/venice_sound_sample.py). "Re-run" is
+# refused, and so is a second start unless `another_run` holds its own text. The key is a repository secret: no Claude session sees it.
+# The result is the artifact venice-sound-sample: the files, sample.json and index.html (open it to listen).
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'צלילים ומוזיקה לדוגמה, עד 1$. להקליד בדיוק: SPEND UP TO 1 USD'
+        type: string
+        required: true
+      another_run:
+        description: 'רק להרצה נוספת אחרי הראשונה, באישור הבעלים. להקליד בדיוק: PAY AGAIN'
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: venice-sound-sample
+  cancel-in-progress: false
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Every refusal and the prices, before anything is paid
+        env:
+          VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
+          VENICE_SOUND_SAMPLE_CONFIRM: ${{ inputs.confirm }}
+          VENICE_SOUND_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/venice_sound_sample.py --check
+      - name: 'PAID: the sounds and the music of one game'
+        env:
+          VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
+          VENICE_SOUND_SAMPLE_CONFIRM: ${{ inputs.confirm }}
+          VENICE_SOUND_SAMPLE_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VENICE_SOUND_SAMPLE_DIR: venice-sound-sample
+        run: python scripts/venice_sound_sample.py
+      - name: The sounds, for the owner to hear
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: venice-sound-sample
+          path: venice-sound-sample/
+          if-no-files-found: warn
+          retention-days: 30

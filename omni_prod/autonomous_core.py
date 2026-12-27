@@ -604,18 +604,24 @@ class AutonomousProductEngine:
         result = None
         try:
             result = self._build(prompt, resume)
+            if result.status != 'ready':
+                self._tell_generator(stop_reason=result.stop_reason)
             return result
         except Exception as exc:
-            told = getattr(self.generator, 'build_failed', None)          # what the generator kept for the next try may be what breaks it (game_free/kept_answer.py)
-            if callable(told):
-                try:
-                    told(exc)
-                except Exception:                                         # counting must never hide the error that ended the build
-                    import logging
-                    logging.getLogger(__name__).warning('the build\'s error was not counted', exc_info=True)
+            self._tell_generator(exc)
             raise
         finally:
             self._refresh_taxonomy(result)
+
+    def _tell_generator(self, exc: Exception | None = None, stop_reason: str | None = None) -> None:
+        """The build failed. What the generator kept for the next try may be what breaks it (game_free/kept_answer.py)."""
+        told = getattr(self.generator, 'build_failed', None)
+        if callable(told):
+            try:
+                told(exc, stop_reason)
+            except Exception:                                             # counting must never hide how the build ended
+                import logging
+                logging.getLogger(__name__).warning('the failed build was not counted', exc_info=True)
 
     def _refresh_taxonomy(self, result: 'AutonomousResult | None' = None) -> None:
         from .failure_taxonomy import records
