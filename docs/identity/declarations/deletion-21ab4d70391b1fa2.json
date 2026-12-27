@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_lines.py",
+ "deleted_sha256": "8c88c76c86336aad710c79a2f8d5a2bfbc6b249b88d8ead52f9f40c339d24977",
+ "reason": "The return line of customer_lines is rewritten so that the ready message names a missing VENICE_API_KEY1 first when it left characters without motion.",
+ "pr": "claude/google-backgrounds (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+}
