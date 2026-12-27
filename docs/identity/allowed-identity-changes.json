@@ -1537,9 +1537,9 @@
       },
       "reason": "A MiniMax video trial through Venice for one character of a game (off unless OMNI_MEDIA_PROVIDER_VIDEO=venice_video, owner account only), and a library of paid motion clips so the same clip is not bought twice (the owner 2026-12-27).",
       "author": "claude-code",
-      "reviewer": "pending",
+      "reviewer": "shai",
       "reviewed_at": "2026-12-27",
-      "signature_note": "pending: not signed; the owner or a reviewer decides"
+      "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
     }
  ]
 }
