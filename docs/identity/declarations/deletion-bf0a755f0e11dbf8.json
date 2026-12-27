@@ -5,7 +5,7 @@
  "reason": "PR #1007: in #1006's table, only the values of the rows whose palette the near words of #1007 now give (משתלה, סלון כלות, יועצת שינה, מדריכת הנקה, מכבסה, חנות חיות, פיצרייה, גלידרייה, בר יין, פאב) and the comment above the table change; every assertion of #1006 stays as it was (12/12 pass).",
  "pr": "1007",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }

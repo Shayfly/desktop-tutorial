@@ -5,7 +5,7 @@
  "reason": "Control GV39 names the line it breaks; that line now reads 'with _CUT_LOCK, cutting():'. The same breakage, target and expected failure.",
  "pr": "e14-cut-lock",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-25",
- "signature_note": "pending: not signed; the owner decides (CLAUDE.md section 8)"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
