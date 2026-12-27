@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_hud_above_browser.py",
+ "line_sha256": "0066aa496dedf73b9c74f69baf843e761b873b760dcf756ea14420dec3549e75",
+ "count": 1,
+ "reason": "The new browser test file of #1005 carries the same no-browser skip as the other browser test files; its job fails on any skip",
+ "pr": "claude/bundle-older",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}

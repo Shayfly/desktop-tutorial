@@ -198,9 +198,277 @@ def _cut_line(line: str, game: bool) -> str:
     return "".join(parts)
 
 
+# 2026-12-25: two more refusals the detectors read as requests. Each is cut only in its closed form; anything else stays.
+# "לא לשלוח הודעות" -- the negators of intake.contract do not read a bare "לא". The clause must END after what is refused:
+# "לא לשלוח הודעות בלי אישור מנהל" sends messages.
+_SENT_THINGS = r"(?:הודעות|הודעה|מיילים|אימיילים|מייל|אימייל|sms|סמסים|תזכורות|התראות)"
+_NOT_SENDING = re.compile(
+    rf"(?<![א-ת])ו?(?:לא\s+(?:לשלוח|שולחים|תשלחו|ישלחו|נשלח)|אל\s+(?:תשלחו|תשלח))\s+(?:שום\s+|כל\s+)?{_SENT_THINGS}"
+    rf"(?:\s+(?:ללקוחות|למשתמשים|לאף\s+אחד|בכלל|אוטומטיות|אוטומטית|אוטומטיים))*{_END}"
+    rf"|(?<![a-z])(?:do\s+not|don['’]t|never)\s+send(?:\s+(?:any|out))?\s+(?:messages?|e-?mails?|sms|notifications?|reminders?)"
+    rf"(?:\s+(?:to\s+(?:anyone|customers|users)|at\s+all))?{_END}", re.I)
+# "התשלום בביט או במזומן, לא דרך האתר": payment is taken somewhere else. Only this form: "לא באתר" and "not online" are also
+# said about a class or a return ("השיעורים בזום ולא באתר"), and a payment the request asks for is never dropped for them.
+_NOT_THROUGH_THE_SITE = re.compile(
+    r"(?<![א-ת])ו?לא\s+דרך\s+(?:ה)?(?:אתר|אפליקציה|מערכת)(?![א-ת])(?!\s+(?:של|נפרד|אחר|חיצוני))"
+    r"|(?<![a-z])not\s+(?:through|on|via)\s+the\s+(?:site|website|app)(?![a-z])", re.I)
+_STILL_PAYS_THERE = re.compile(r"אשראי|סליקה|אונליין|באתר|באפליקציה|פייפאל|מאובטח|דרך\s+(?:ה)?(?:אתר|אפליקציה)|online|paypal|credit|checkout|\bcard", re.I)
+_PAY_WORDS = re.compile(r"(?<![א-ת])[ובהלמש]{0,3}(?:תשלום|תשלומים|לשלם|משלם|משלמת|משלמים|ישלם|ישלמו)(?![א-ת])"
+                        r"|(?<![a-z])(?:payments?|pay|pays|paying|paid)(?![a-z])", re.I)
+_PAID_OFF_SITE = re.compile(r"מזומן|בביט|העברה\s+בנקאית|בהעברה|פייבוקס|צ['׳]ק|בקופה|במקום|בטלפון|טלפונית|במספרה|"
+                            r"(?<![a-z])(?:cash|bank\s+transfer|in\s+person|by\s+phone)(?![a-z])", re.I)
+
+
+_PAYING = re.compile(r"(?<![א-ת])[ובהלמשכ]{0,3}(?:תשלום|תשלומים|שלם|שלמו|משלם|משלמת|משלמים|לשלם|ישלם|ישלמו|תשלם|תשלמו|כרטיס|כרטיסי|אשראי|סליקה|מנוי|מנויים)"
+                     r"(?![א-ת])|אפל\s+פיי|(?<![a-z])(?:pay|pays|paid|paying|payments?|card|stripe|checkout|subscriptions?)(?![a-z])", re.I)
+# today's way, the old site, or a button or link that takes the money: the refusal is not about what is being built
+_NOT_ABOUT_THE_BUILD = re.compile(r"(?<![א-ת])ו?(?:היום|כיום|כרגע|עד\s+עכשיו|כפתור|קישור|לינק|הישן|הקיים|הנוכחי)(?![א-ת])"
+                                  r"|(?<![a-z])(?:currently|today|button|link|old|existing)(?![a-z])", re.I)
+
+
+# another sentence that buys, donates or names the site keeps the payment, whatever word it uses for paying
+_BUYING = re.compile(r"(?<![א-ת])[ובהלמשכ]{0,3}(?:קונה|קונים|קונות|לקנות|קנייה|קניה|רוכשים|רוכשות|לרכוש|רכישה|רכישות|תרומה|תרומות|לתרום|תורמים|"
+                     r"מקדמה|גובים|גובה|מוכרים|מוכרת|מכירה|נמכר|נמכרים|נמכרת|נמכרות|מהאתר|רוכש|רוכשת|רכישת|עגלה|עגלת|קופה|קניות|סליקה|אונליין|באתר|באפליקציה|פייפאל|paypal)(?![א-ת])"
+                     r"|דרך\s+(?:ה)?(?:אתר|אפליקציה)(?![א-ת])|(?<![a-z])(?:buy|buys|bought|purchase\w*|donat\w*|online|paypal)(?![a-z])", re.I)
+
+
+def _payment_refused(text: str) -> bool:
+    """True when the request takes its money elsewhere and says nothing else about paying."""
+    if not _NOT_THROUGH_THE_SITE.search(text) or _NOT_ABOUT_THE_BUILD.search(text):
+        return False
+    return not any(_PAYING.search(s) or _BUYING.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", text) if not _NOT_THROUGH_THE_SITE.search(s))
+
+
+_ORDERS_TAKEN = re.compile(r"(?<![א-ת])[ובהל]{0,3}(?:הזמנה|הזמנות|הזמנת|מזמינים|להזמין|משלוח|משלוחים)(?![א-ת])"
+                           r"|(?<![a-z])(?:orders?|delivery)(?![a-z])", re.I)
+
+
+def orders_taken(text: str) -> bool:
+    return bool(_ORDERS_TAKEN.search(str(text)))
+
+
+# one lead: "להוסיף ליד", "ליד שמגיע". "ליד הכניסה" is "next to" and stays out
+_ONE_LEAD = re.compile(r"(?<![א-ת])(?:להוסיף|הוספת|נכנס|מנהלת|ניהול|לנהל)\s+ליד(?![א-ת])|(?<![א-ת])ו?ליד(?=\s+(?:ש(?:מגיע|נכנס|נשמר)|נשמר|נכנס|מתקבל)(?![א-ת])|\s*,)")
+
+
+# in a sales system "ליד" is a lead, except before "ה..." ("ליד הכניסה")
+_SALES = re.compile(r"(?<![a-z])crm(?![a-z])|מכירות|(?<![א-ת])ו?[הל]?(?:סוכן|סוכנים|נציג|נציגים)(?![א-ת])", re.I)
+_LEAD_WORD = re.compile(r"(?<![א-ת])(?:(?:ו|כש|וכש)?ה)ליד(?![א-ת])|(?<![א-ת])ו?ליד(?![א-ת])(?!\s+ה(?!וא|יא))")
+
+
+def has_lead(text: str) -> bool:
+    low = str(text)
+    return bool(_ONE_LEAD.search(low) or (_SALES.search(low) and _LEAD_WORD.search(low)))
+
+
+def paid_elsewhere(text: str) -> bool:
+    """Bookings, orders and registrations are still kept when only their payment is taken elsewhere."""
+    low = _own_words(text)
+    return bool(_PAY_WORDS.search(low)) and _payment_refused(low)
+
+
+def _without_refused_payment(sentence: str) -> str:
+    """The payment words go only from the clause that the refusal speaks about."""
+    parts = re.split(r"([,:;…])", sentence)
+    for n in range(0, len(parts), 2):
+        if not _NOT_THROUGH_THE_SITE.search(parts[n]):
+            continue
+        rest = _NOT_THROUGH_THE_SITE.sub(" ", parts[n])
+        target = n
+        if not _PAY_WORDS.search(parts[n]):
+            if rest.strip(" .!?ו") or n < 2:
+                continue                        # the refusal is about something else in its clause
+            target = n - 2
+        said = _NOT_THROUGH_THE_SITE.sub(" ", parts[target])
+        only_paying = not _PAY_WORDS.sub(" ", said).strip(" .!?ו")
+        if not _PAY_WORDS.search(said) or not (_PAID_OFF_SITE.search(said) or only_paying):
+            continue
+        if _STILL_PAYS_THERE.search(_NOT_THROUGH_THE_SITE.sub(" ", sentence)):
+            continue
+        parts[target] = _PAY_WORDS.sub(" ", parts[target])
+        parts[n] = _NOT_THROUGH_THE_SITE.sub(" ", parts[n])
+    return "".join(parts)
+
+
+_NEGATED_BEFORE = re.compile(r"(?<![א-ת])ו?(?:בלי|ללא|אין|לא|אל)(?:\s+(?!אבל|אלא|רק)[^\s.,;!?]+){0,2}\s*$")
+
+
+# A sign-in the customer ASKS for. What they refuse is removed first, list and all ("בלי הרשמה או התחברות"), so a sentence
+# about readers who need none does not hide the writers who do.
+_SIGN_WORD = (r"(?:[ובהל]{0,3}(?:כניסה\s+עם\s+(?:ה)?(?:סיסמ[א-ת]*|שם\s+משתמש)|אזור\s+אישי|מערכת\s+(?:התחברות|משתמשים)|"
+              r"הרשמה|התחברות|התחבר|להתחבר|להירשם|להיכנס|סיסמ[א-ת]*|שם\s+משתמש|חשבון|חשבונות|משתמשים)"
+              r"|log[\s\-]?in|sign[\s\-]?(?:in|up)|registration|passwords?|(?:user\s+)?accounts?)")
+_SIGN_WAIVED = re.compile(
+    r"(?<![א-תa-z])ו?ש?(?:בלי|ללא|אין|לא|without|no|not)\s+"
+    r"(?:(?:צורך|שצריך|צריך|צריכה|צריכים|חובה|חייב|חייבים|נדרש|נדרשת|רוצה|רוצים|שום|אף|להם|נכנסים|נכנס|עם|באמצעות|"
+    r"need|to|a|an|any|required|the|user)\s+)*"
+    rf"{_SIGN_WORD}(?:\s*(?:,\s*)?(?:ו-?|או\s+|or\s+|and\s+)?{_SIGN_WORD})*", re.I)
+# "אף אחד לא נכנס בלי סיסמה" makes the password mandatory: it asks for a sign-in, it waives none.
+_MANDATORY = re.compile(r"(?<![א-ת])(?:אף\s+אחד\s+לא|אי\s+אפשר|אין\s+(?:כניסה|גישה))(?:\s+[^\s.,;!?]+){0,2}?\s+(?:בלי|ללא)\s+(?:סיסמה|סיסמא|התחברות)")
+_SIGN_ASKED = re.compile(
+    r"(?<![א-ת])[ושה]{0,2}(?:נכנס|נכנסת|נכנסים|נכנסות|להיכנס|ייכנסו?|יכנסו?|כניסה|מתחבר|מתחברת|מתחברים|להתחבר|התחברו?)"
+    r"(?:\s+[^\s.,;!?]+){0,2}?\s+(?:עם|באמצעות|דרך)\s+(?:ה)?(?:שם\s+(?:ה)?משתמש|סיסמה|סיסמא|קוד\s+אישי(?=\s+ל(?:מערכת|אתר|אפליקציה|אזור))|התחברות(?!\s+ל)|חשבון)"
+    r"(?!\s+ל(?:בניין|חניה|דלת|שער))"
+    r"|שם\s+משתמש\s*(?:ו-?|,\s*)\s*סיסמ"
+    r"|(?<![א-ת])ו?(?:עם|כולל|מערכת|מסך|דף|נדרשת|הרשמה\s+ו-?)\s*(?:ה)?התחברות(?![א-ת])(?!\s+(?:ל(?!מערכת|אתר|חשבון|אפליקציה)|בין|פנימית|מחדש|ב))"
+    r"|(?<![א-ת])[ובהלש]{0,3}התחברות\s+(?:למערכת|לאתר|לחשבון|לאפליקציה|עם\s+(?:סיסמה|שם\s+משתמש))"
+    r"|(?<![א-ת])[ושה]{0,2}(?:להתחבר\s+(?:ל(?:מערכת|אתר|אפליקציה|חשבון)|לפני|כדי)|(?:צריך|צריכים|חייב|חייבים)\s+להתחבר)"
+    r"|(?<![א-ת])סיסמ(?:ה|א)\s+(?:משלו|משלה|משלהם|משלהן)|משתמשים\s+רשומים|(?<![א-ת])[ובהל]{0,3}אזור\s+אישי"
+    r"|(?<![a-z])(?<!a )(?:log[\s\-]?in|logs\s+in|logging\s+in|sign[\s\-]?in|signs\s+in)(?![a-z])(?!\s+language)|password[\s\-]protected"
+    r"|(?<![a-z])(?:their\s+own|with\s+a)\s+passwords?(?![a-z])|username\s+and\s+password", re.I)
+_NEGATORS = frozenset("בלי ובלי ללא אין ואין לא ולא שלא אל ואל מבלי מיותר להסיר תסירו no not never nobody without remove skip don't dont doesn't doesnt shouldn't shouldnt won't wont can't cannot איך how".split())
+# "... אינה נדרשת": the refusal can follow the words it refuses
+_REFUSED_AFTER = re.compile(r"[^.,;:!?]{0,20}?(?<![א-ת])(?:(?:אינה|אינו|אינם|לא)\s+(?:נדרש|נדרשת|נדרשים|צריך|צריכה|חובה)|אופציונלי[א-ת]*|מיותר[א-ת]*)(?![א-ת])"
+                            r"|[^.,;:!?]{0,20}?(?<![a-z])(?:optional|unnecessary)(?![a-z])"
+                            r"|[^.,;:!?]{0,20}?(?<![a-z])(?:not|isn['’]?t)\s+(?:be\s+)?(?:required|needed|necessary)(?![a-z])", re.I)
+
+
+def _own_words(text: str) -> str:
+    return " ".join(str(text).partition("--- Approved project brief")[0].split())
+
+
+# a brochure site, or a button or link to some other system
+_SOMEONE_ELSES = re.compile(r"תדמית|(?<![א-ת])[ובהל]{0,3}(?:כפתור|קישור|לינק)(?![א-ת])")
+
+
+def asks_sign_in(text: str) -> bool:
+    """A sign-in form that no refusal stands in front of, within its own clause."""
+    said = _SIGN_WAIVED.sub(" . ", _MANDATORY.sub(" . כניסה עם סיסמה . ", _own_words(text)))
+    for match in _SIGN_ASKED.finditer(said):
+        sentence = said[max(said.rfind(c, 0, match.start()) for c in ".!?") + 1:match.start()]
+        if _SOMEONE_ELSES.search(sentence):
+            continue
+        clause = re.split(r"[.,;:!?]|(?<![א-ת])(?:אבל|אלא|רק)(?![א-ת])", said[:match.start()])[-1]
+        if (not _NEGATORS.intersection(clause.lower().replace("’", "'").split())
+                and not _REFUSED_AFTER.match(said, match.end())):
+            return True
+    return False
+
+
+_OWNER_ONLY = re.compile(
+    r"(?<![א-ת])ו?(?:רק\s+)?(?:אני|ה?מנהל(?:ת)?|בעל(?:ת)?\s+העסק)\s+(?:(?:יכול|יכולה|אוכל)\s+)?(?:נכנס|נכנסת|מתחבר|מתחברת|להיכנס|להתחבר)(?![א-ת])"
+    r"|(?<![a-z])(?:I|the\s+owner|the\s+admin)\s+(?:(?:can|will|may|should)\s+)?(?:log|sign)s?\s*-?\s*in(?![a-z])", re.I)
+_CONTACT_PAGE = re.compile(r"טופס|לידים|(?<![a-z])(?:contact\s+form|leads)(?![a-z])", re.I)
+
+
+def only_the_owner_signs_in(text: str) -> bool:
+    """A contact page whose leads only the owner opens: the contract's admin-only management sign-in already covers it, and
+    a general sign-in for "all users" would say less about who may read."""
+    said = _own_words(text)
+    return bool(_OWNER_ONLY.search(said) and _CONTACT_PAGE.search(said))
+
+
+def waives_sign_in(text: str) -> bool:
+    return bool(_SIGN_WAIVED.search(_MANDATORY.sub(" . ", _own_words(text))))
+
+
+_READERS = re.compile(r"(?<![א-ת])[ובהלמש]{0,3}(?:קוראים|קוראות|קהל|גולשים|מבקרים|הורים|אורחים)(?![א-ת])"
+                      r"|(?<![a-z])(?:visitors|readers|public|parents|guests)(?![a-z])", re.I)
+
+
+def readers_need_no_sign_in(text: str) -> bool:
+    """The waiver is said about people who only read or visit. "No sign up" for the staff is not that."""
+    return any(waives_sign_in(s) and _READERS.search(s) and not asks_sign_in(s) for s in re.split(r"(?<=[.!?])\s+", _own_words(text)))
+
+
+# A Hebrew word that stands inside another one ("מפרסם", "מתקשרת", "מנהג"): read as a word, with the letters that can
+# stand in front of THIS word (מ is not one of them for these three).
+_EXACT_HE = {
+    "driver": re.compile(r"(?<![א-ת])(?:[ושהכלב]{0,3}|ו?מה)(?:נהג|נהגים|נהגת|נהגות|נהגי)(?![א-ת])"),
+    "server": re.compile(r"(?<![א-ת])ו?(?:מה|[שהב]{0,2})(?:שרת|שרתים|שרתי)(?![א-ת])"),
+    "publish": re.compile(r"(?<![א-ת])ו?ש?[לתינ]?(?:פרסם|פרסמו|פרסמי)(?![א-ת])"),
+}
+
+
+def has_exact_word(text: str, kind: str) -> bool:
+    return bool(_EXACT_HE[kind].search(" ".join(str(text).split())))
+
+
+# A shop's orders are not appointments.
+_SHOP = re.compile(r"(?<![א-ת])[ובהלמש]{0,3}(?:חנות|חנויות|מוצרים|משלוח|משלוחים|קניות|עגלה|עגלת)(?![א-ת])"
+                   r"|(?<![a-z])(?:shop|store|cart)(?![a-z])", re.I)
+
+
+# a business that is booked keeps its bookings beside the shop
+_BOOKABLE = re.compile(r"(?<![א-ת])[ובהלמש]{0,3}(?:טיפול|טיפולים|קליניקה|קוסמטיק[א-ת]*|מספרה|צימר|צימרים|מלון|חדר|חדרים|שולחן|"
+                       r"שולחנות|שיעור|שיעורים|סטודיו|השכרה|השכרת)(?![א-ת])"
+                       r"|(?<![a-z])(?:salon|hotel|rooms?|tables?|lessons?|rentals?|treatments?)(?![a-z])", re.I)
+
+
+def shop_orders(text: str) -> bool:
+    """True for a shop whose request names nothing that is booked: its "הזמנות" are orders."""
+    from .vocabulary import BOOKING_WORDS, has_any
+    return bool(_SHOP.search(str(text))) and not (_BOOKABLE.search(str(text)) or has_any(str(text), BOOKING_WORDS))
+
+
+_TECHNICIAN = re.compile(r"טכנאי|(?<![a-z])technicians?(?![a-z])", re.I)
+_WORK = re.compile(r"קריאה|קריאות|קריאת|שיבוץ|סטטוס|מעדכן|(?<![a-z])(?:tickets?|work\s+orders?|assign\w*|status)(?![a-z])", re.I)
+
+
+def technician_works(text: str) -> bool:
+    """A technician who works IN the product (calls, statuses), not a technician's own page."""
+    return bool(_TECHNICIAN.search(str(text)) and _WORK.search(str(text)))
+
+
+# A form on which a visitor leaves a phone or an address. The business showing its own is no form.
+_LEFT_DETAILS = r"(?:(?:את\s+)?(?:ה)?(?:פרטים|פרטי\s+קשר|(?:(?:שם|טלפון|נייד|מייל|אימייל)\s*(?:,|ו)\s*){0,3}(?:טלפון|נייד|מייל|אימייל)))(?![א-ת])"
+_FORM_WORDS = r"(?:יצירת|קשר|קצר|פשוט|פנייה|פניה|עם|להשארת|שבו|משאירים|שדה|שדות|שם|מלא)"
+_LEAD_FORM = re.compile(
+    rf"(?<![א-ת])[ובהל]{{0,3}}טופס(?:\s*(?:,|:)?\s*ו?{_FORM_WORDS}){{0,5}}?\s*[,:]?\s*(?<![א-ת])ו?(?:ה)?(?:טלפון|נייד|מייל|אימייל)(?![א-ת])"
+    rf"|(?<![א-ת])[ושה]{{0,2}}(?:משאיר|משאירה|משאירים|ישאיר|ישאירו|תשאירו|להשאיר|השאירו|ממלאים|ימלאו)\s+{_LEFT_DETAILS}")
+
+
+def lead_form(text: str) -> bool:
+    """A visitor's phone or address left on a form. Not one that is refused, and not the details of a booking: a booking
+    product already keeps them with the booking."""
+    from .vocabulary import BOOKING_WORDS, has_any
+    low = " ".join(str(text).split())
+    if has_any(low, BOOKING_WORDS):
+        return False
+    return any(not _NEGATED_BEFORE.search(low[max(0, m.start() - 40):m.start()]) for m in _LEAD_FORM.finditer(low))
+
+
+_MUST_KEEP = re.compile(r"(?<![א-ת])ו?ש?י?יישמרו?(?![א-ת])(?!\s+בסוד)")
+_KEPT_LOOK = re.compile(r"(?:עיצוב|סגנון|צבע|צבעים|אופי|מראה|פורמט|מבנה|סוד|פרטיות|(?<![א-ת])(?:לא|בלי))(?:\s+[^\s.,;!?]+){0,2}\s*$")
+
+
+def must_be_kept(text: str) -> bool:
+    """"ושיישמר": what people write is kept. A design or a colour that stays, and "לא יישמר", are not that."""
+    low = " ".join(str(text).split())
+    return any(not _KEPT_LOOK.search(low[max(0, m.start() - 40):m.start()]) for m in _MUST_KEEP.finditer(low))
+
+
 def without_non_requests(prompt: str) -> str:
     """The request without the exact forms above, line by line. The server's brief block and what follows it stay."""
     head, marker, block = str(prompt).partition("--- Approved project brief")
     # a game request says so outside its "use ..." sentences: those alone never make it one
     game = any(_GAME.search(s) for s in re.split(r"(?<=[.!?;])\s+|\n", head) if not _USE.search(s))
-    return "\n".join(_cut_line(line, game) for line in head.split("\n")) + marker + block
+    refused = _payment_refused(head)
+    # "do not send SMS" beside a requested e-mail: cutting the only sending verb would drop the e-mail with it
+    nothing_else = not _CHANNEL.search(_NOT_SENDING.sub(" ", head))
+    return "\n".join(_cut_refusals(_cut_line(line, game), refused, nothing_else) for line in head.split("\n")) + marker + block
+
+
+_CONDITION = re.compile(r"(?<![א-ת])ו?(?:ב?שבת|ב?חג|ב?לילה|בלילות|אחרי|לפני|אם|למי|מי\s+ש|כש[א-ת]*|כאשר)(?![א-ת])"
+                        r"|(?<![a-z])(?:night|weekends?|after|before|when|if)(?![a-z])", re.I)
+
+
+_CHANNEL = re.compile(r"מייל|sms|סמס|וואטסאפ|ווטסאפ|תזכור|אישור|(?<![a-z])(?:e-?mails?|sms|whatsapp|reminders?|confirmations?)(?![a-z])", re.I)
+
+
+def _cut_not_sending(sentence: str) -> str:
+    def cut(match):
+        before = sentence[:match.start()].strip()
+        opens = not before or re.search(r"(?:[,;:]|(?<![א-ת])(?:אבל|רק)|(?<![a-z])(?:and|but))$", before)
+        return " " if opens and not _CONDITION.search(sentence) else match.group()
+    return _NOT_SENDING.sub(cut, sentence)
+
+
+def _cut_refusals(line: str, payment_refused: bool, sends_nothing_else: bool) -> str:
+    parts = re.split(r"(?<=[.!?;])(\s+)", line)
+    for n in range(0, len(parts), 2):
+        if sends_nothing_else:
+            parts[n] = _cut_not_sending(parts[n])
+        if payment_refused:
+            parts[n] = _without_refused_payment(parts[n])
+    return "".join(parts)

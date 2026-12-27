@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/vertical_palettes.py",
+ "deleted_sha256": "b4ede477b76dd0e750d17efed7895929e2d389a6b0854f1b37d585ed1511caed",
+ "reason": "PR #1007 (near families, after its two reviews): nearest_category's lines 'a near word first, the construct form (#1006) after' are replaced by one rule, the first in the brief decides, a near word or a construct form (at the same place the longer wins: מספרת כלבים stays near vets); construct_category's search moves into _construct_hit, which keeps the place, and construct_category returns its category as before. Nothing is loosened (PN6, PC1, PC8, NC2).",
+ "pr": "1007",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

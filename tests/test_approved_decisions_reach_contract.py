@@ -41,6 +41,7 @@ class DecisionReachesContract(unittest.TestCase):
 
 
 # Pinned on origin/main before the fix: a request with no decisions must not change by one byte.
+# 2026-12-25: the flower shop entry was re-pinned. Its "כפתור להתקשר" no longer plans bookings ("תור" inside "כפתור").
 GOLDEN = {
     # #335 (c), Michael 2026-11-13: this request asks for call and WhatsApp buttons with no phone, so its approved
     # spec now carries "Not given by the customer ... phone -- show no call or WhatsApp button" (was 65d1b847...)
@@ -51,7 +52,7 @@ GOLDEN = {
         # 2026-11-16: the contract keeps the approved text's line breaks instead of one long line (was 7ad9ea46...)
         # 2026-11-17 DECISIONS 7: a florist is not a catalogue category; its colours now come from the nearest one
         # ("פרחים" is listed near furniture_interior) instead of "choose a palette" (was 0ccf837a...)
-        'sha256:819fa719e42022fb786489e57c6252740e7a88bca72e3594f06c38f3064111e0',
+        'sha256:4063488fafe9abd7a5da6bf9def67351b4efc76857730654dd7425e3250dbb63',
     'אני רוצה מערכת לניהול תורים למספרה שלי, בלי התחברות, הלקוחות ישאירו טלפון':
         # 2026-11-16 warehouse 105: no colour stated -> the business category's palette, not blue (was d2b57978...)
         # 2026-11-16: the contract keeps the approved text's line breaks instead of one long line (was 99a3ccd7...)
@@ -74,7 +75,7 @@ GOLDEN = {
 ONE_LINE = {
     'תבנה לי דף לחנות הפרחים שלי, "שושנת העמקים". שיהיה כפתור להתקשר וכפתור וואטסאפ.':
         # 2026-11-17 DECISIONS 7: the same one-line contract with the nearest category's colours (was 7ad9ea46...)
-        'sha256:4a27b98fdbadc42088072c2c95a785108328171db30cbaeac4c96898928db699',
+        'sha256:3c4466cbd02c66c6b5ea181567b8e71b76d0457c183af7c57e053bade46ea4db',
     'אני רוצה מערכת לניהול תורים למספרה שלי, בלי התחברות, הלקוחות ישאירו טלפון':
         'sha256:99a3ccd75d2a90bf4c3f66c34520ab1db558f457ade93e925769060d618f5e06',
     'Build a team task tracker web app: users sign up and log in, create projects, add tasks with due dates':

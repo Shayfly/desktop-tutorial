@@ -660,8 +660,8 @@
    "mutations": [
     {
      "file": "omni_prod/product_architect.py",
-     "old": "        if withdrawn and P.read_decision(clean).persistence == P.NONE:",
-     "new": "        if False:"
+     "old": "        stores_none = withdrawn and P.read_decision(clean).persistence == P.NONE",
+     "new": "        stores_none = False"
     }
    ],
    "targets": [

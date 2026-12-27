@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/who_chose_open_access.json",
+ "deleted_sha256": "ed09eb0402ccb787bb4352a34e10a320fb511e63a5020488c9d9e52ffd751c11",
+ "reason": "Lines rewritten while bringing #986, #994, #1007, #1005 and #980 into one branch: the merged form of this file",
+ "pr": "claude/bundle-older",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}

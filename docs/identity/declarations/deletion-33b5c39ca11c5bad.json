@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/palette_construct_form.json",
+ "deleted_sha256": "87bc7d3e049875d723b7539e61d8d71524fce025e97939a70a198caff9d0699a",
+ "reason": "PR #1007: #1006's controls PC1 (no construct form) and PC8 (the construct form beats a declared near phrase) mutated lines that the precedence rule rewrote; each now mutates the new line with the same meaning and expects the same failures (11/11 PASS).",
+ "pr": "1007",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: left unsigned for the coordinator (the author does not sign; CLAUDE.md section 8)"
+}

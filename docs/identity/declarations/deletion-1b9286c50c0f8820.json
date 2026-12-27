@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "a3e2dd4e314c0667d541445eb48e0b3bd1154d16a48f8fc464e60778430da7d5",
+ "reason": "Four lines rewritten, nothing removed: the comment of _CUT_LOCK gains a sentence, the check before buying also catches an unusable server lock, and the two places that cut a clip take the server-wide lock beside the process's own.",
+ "pr": "e14-cut-lock",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: not signed; the owner decides (CLAUDE.md section 8)"
+}

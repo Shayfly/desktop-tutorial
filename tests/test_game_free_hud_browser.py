@@ -146,6 +146,8 @@ class TheHudIsItsOwnLayer(unittest.TestCase):
         A window without touch: a touch phone held upright now plays turned, 844 px wide (the owner 2026-12-24, landscape only)."""
         code = ship_game().replace('lives: 3,', 'lives: 3, timeLimit: 90,')
         with opened(code, PHONE, touch=False) as page:
+            page.add_style_tag(content='div[aria-hidden="true"]{padding-top:300px !important}')          # the screen's inset takes the bar above the world: the HUD stays on the world
+            page.wait_for_timeout(400)
             st = page.evaluate('() => window.__studio.stats()')
             self.assertGreaterEqual(st['hud']['box']['rows'], 2, st['hud'])
             voy = page.evaluate('() => window.__studio.world().voy')          # a wide world in a tall window: it begins below the top of the screen

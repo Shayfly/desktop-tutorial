@@ -15,9 +15,10 @@ import json
 import re
 from dataclasses import dataclass
 
-from .intent_terms import has_term
+from .intent_terms import has_term, lead_form, must_be_kept, paid_elsewhere
 
 NONE, RECORDS, STALE = 'none', 'records', 'stale'
+_FORM_CUE = 'טופס פרטים'          # read off a form (intent_terms.lead_form): it decides only where the customer did not
 PAGE, APP = 'page', 'app'
 CUSTOMER, KEYWORD = 'customer', 'keyword'
 
@@ -73,7 +74,11 @@ def strong_cues(customer_text: str) -> tuple[str, ...]:
     """The strong cues in what the CUSTOMER wrote. What they exclude is not a cue: "בלי התחברות" is no sign-in."""
     from .intake.contract import strip_negated
     text = strip_negated(customer_text or '') or ''
-    return tuple(t for t in STRONG_TERMS if has_term(text, t))
+    cues = tuple(t for t in STRONG_TERMS if has_term(text, t))
+    # 2026-12-25: "ושיישמר" and a form that takes a phone, which no term above holds
+    cues += ('יישמר',) if must_be_kept(text) else ()
+    cues += ('תשלום מחוץ לאתר',) if paid_elsewhere(customer_text or '') else ()      # before the refusal is stripped
+    return cues + ((_FORM_CUE,) if lead_form(text) else ())
 
 
 def read_decision(full_prompt: str, *, legacy_content_only: bool = False) -> Decision:
@@ -118,6 +123,9 @@ def resolve(decision: Decision, *, strong: tuple[str, ...], keyword_requirements
             capabilities: tuple[str, ...]) -> Resolved:
     """THE precedence point (R1). `keyword_requirements` = what the old vocabulary/modules would name."""
     if decision.source == CUSTOMER and decision.persistence == NONE:
+        # a contact form with a phone on it does not take back "nothing is saved": that site built before the cue existed
+        capabilities = tuple(c for c in capabilities if c != f'cue:{_FORM_CUE}')
+        strong = tuple(c for c in strong if c != _FORM_CUE)
         if capabilities:                      # 8.4: the brief now asks for something that stores -> stale
             return Resolved(STALE, CUSTOMER, APP, (), capabilities, strong)
         return Resolved(NONE, CUSTOMER, PAGE, (), (), strong)
