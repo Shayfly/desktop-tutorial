@@ -48,10 +48,10 @@ class Balance(unittest.TestCase):
         costs = ci_shard.load_costs(TABLE)
         sizes = {f: (ROOT / f).stat().st_size for f in real_files()}
         w = seconds(sizes, costs)
-        shard_of = ci_shard.assign(sizes, 4, costs)
+        shard_of = ci_shard.assign(sizes, 5, costs)
         self.assertEqual(set(shard_of), set(sizes))
-        load = [sum(w[f] for f, k in shard_of.items() if k == s) for s in (1, 2, 3, 4)]
-        self.assertLess(max(load), 1.15 * sum(load) / 4, load)
+        load = [sum(w[f] for f, k in shard_of.items() if k == s) for s in (1, 2, 3, 4, 5)]
+        self.assertLess(max(load), 1.15 * sum(load) / 5, load)
 
     def test_by_size_the_same_files_are_far_less_balanced_which_is_what_the_table_fixes(self):
         sizes, costs = ({f: v[i] for f, v in MEASURED.items()} for i in (0, 1))
