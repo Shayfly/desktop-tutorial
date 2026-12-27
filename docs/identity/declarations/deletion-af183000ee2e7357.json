@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shard_cost_table.py",
+ "deleted_sha256": "fb10109f317796a1a6c460baedf363e8a2005a0e3d4f58a7a022ca7fe24f4196",
+ "reason": "Lines changed for the 3 USD video cap, the character library and the motion catalogue (the owner 2026-12-27); no check is removed.",
+ "pr": "character library, Venice 3 USD, motion catalogue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}
