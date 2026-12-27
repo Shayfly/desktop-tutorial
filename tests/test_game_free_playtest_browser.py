@@ -230,7 +230,7 @@ class ThePassThatBreaksIsNotAFailureOfTheGame(unittest.TestCase):
         import tempfile
         import time
         page = assemble.build_page(SAMPLES['ski'], title='ski', lang='en')
-        stuck = ("<script>var upright = false; window.addEventListener('resize', function () { if (innerWidth === 390 && innerHeight === 844) upright = true; "
+        stuck = ("<script>var upright = innerWidth < innerHeight; window.addEventListener('resize', function () { if (innerWidth === 390 && innerHeight === 844) upright = true; "
                  "else if (upright && innerWidth === 844 && innerHeight === 390) { for (;;) {} } });</script></body>")          # the game locks up when the pass turns the phone sideways (only the pass turns a page; one that loads sideways does not lock)
         page = page.replace('</body>', stuck)
         self.assertIn('for (;;)', page)
