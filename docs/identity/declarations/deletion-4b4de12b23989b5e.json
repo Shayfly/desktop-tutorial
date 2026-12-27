@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "scripts/ci_shard_costs.json",
- "deleted_sha256": "ae7a9a5a400ce72a67559c5be172e713d35bc5e445dd0db614424d22afa5c988",
+ "deleted_sha256": "115f80f7e263b5f0cc8ab9bb0ef4753975151b0ef5634dc81bdcbf6db756ff9f",
  "reason": "the table is rebuilt from the four job logs of the green run 51982804615 by scripts/ci_shard_costs_refresh.py; the seconds of the two halves of W are an estimate",
  "pr": "e16-ci-queue",
  "author": "claude",
