@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "d68649c0e327f79a507a210a1bb425d1a6d7d2a3b2ce49f30140803b67d1cb4a",
+ "reason": "Lines rewritten so that a moving background is asked of a second provider under the same journal: the Venice path no longer drops every live job, and each job names the provider that would be asked. No check is removed.",
+ "pr": "claude/google-backgrounds (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+}
