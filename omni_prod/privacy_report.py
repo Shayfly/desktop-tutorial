@@ -28,7 +28,7 @@ import urllib.request
 NOT_KEPT, NOT_SHOWN = 'not_kept', 'not_shown'
 _NOT_KEPT_LINE = 'Do not store personal or contact details of people.'
 _NOT_SHOWN_WORDS = 'the public site never shows the'            # both texts of the declared default (intake/lead, intake/model_led)
-_ACCESS, _SIGN_IN, _NO_SIGN_IN = 'Access (declared default', 'Sign-in: ', 'Sign-in: NONE'
+_ACCESS, _SIGN_IN, _NO_SIGN_IN = 'Access', 'Sign-in: ', 'Sign-in: NONE'
 _PLACE = '\nelse:\n    report = {"status": "FAIL"'
 
 
@@ -64,13 +64,15 @@ def ship(script: str) -> str | None:
 
 
 def prepare(scope, script: str) -> tuple:
-    """(mode, script, configuration) for one run; (None, None, None) when there is nothing to look for. A fault here never reaches the build."""
+    """(mode, script, configuration) for one run; (None, None, None) when there is nothing to look for. A fault here never reaches the build: the mode
+    stays, without a script, and the record says NOT_CHECKED."""
+    which = 'unknown'
     try:
         which = mode(scope)
         shipped = ship(script) if which else None
         return which, shipped, ({'mode': which, 'source': _source()} if shipped else None)
     except Exception:
-        return None, None, None
+        return which, None, None
 
 
 def _source() -> str:
@@ -88,13 +90,14 @@ def record(which: str, found, verdict=None) -> dict:
 
 
 # ---------------------------------------------------------------- runs inside the sandbox
-_CONTACT = re.compile(r'phone|mobile|(?:^|_)tel(?:$|_)|whatsapp|טלפון|נייד', re.I)
+_CONTACT = re.compile(r'phone|mobile|(?:^|_)tel(?:$|_)|whatsapp|contact|cell|טלפון|נייד', re.I)
 _NAME = re.compile(r'^(?:(?:full|first|last|customer|client|visitor|contact|guest|your)_?name|name|שם)$', re.I)
 _MAIL = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
 _PHONE = re.compile(r'\+?[\d\s().-]{7,24}')
 _DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
-_KEYED = re.compile(r'token|secret|key|code|sig|pass|auth', re.I)
-_UNGUESSABLE = re.compile(r'/(?=[^/?]*\d)(?=[^/?]*[A-Za-z])[\w-]{8,}(?=[/?]|$)')          # /owner/S3cr3tLink
+_KEYED = re.compile(r'(?:\w+[_-])?(?:token|secret|key|code|sig|signature|password|auth|apikey)', re.I)       # a whole name: not "keyword", not "postcode"
+_KINDS = ('.json', '.jsonl', '.db', '.sqlite', '.sqlite3', '.csv', '.txt', '.log', '.html', '.xml', '.yaml', '.yml', '.md')
+_UNGUESSABLE = re.compile(r'/(?=[^/?]*\d)(?=[^/?]*[A-Z])(?=[^/?]*[a-z])[\w-]{8,}(?=[/?]|$)')          # /owner/S3cr3tLink
 _WRITES = ('POST', 'PUT', 'PATCH')
 _FILES, _BYTES, _PATHS, _PAGE_SECONDS, _SECONDS, _RUN_SECONDS = 3000, 20_000_000, 40, 3, 20, 120      # the whole sandbox run is stopped at 180 s
 
@@ -112,7 +115,7 @@ def _flat(value, key=''):
 
 def typed(body) -> dict:
     """{value: kind} of a person in one form: a contact detail, and a name beside one ("name" alone may be a recipe's)."""
-    pairs = [(k, v) for k, v in _flat(body) if '${' not in v]
+    pairs = [(k, v) for k, v in _flat(body) if '${' not in v and len(v) <= 200]            # nobody's name or number is longer
     out = {}
     for key, value in pairs:
         if _MAIL.fullmatch(value):
@@ -128,7 +131,7 @@ def _pattern(value: str, kind: str):
     """The value as a file or a page may hold it: any letter case, escaped, and a phone number however it is written (052-7654321, +972527654321)."""
     if kind == 'phone':
         digits = re.sub(r'^(?:00)?972|^0', '', re.sub(r'\D', '', value))
-        return re.compile(r'[\s().-]{0,3}'.join(digits))
+        return re.compile(r'[\s()./\u2010-\u2015-]{0,3}'.join(digits))
     return re.compile('|'.join(re.escape(f) for f in {value, json.dumps(value)[1:-1], html.escape(value)}), re.I)
 
 
@@ -154,8 +157,8 @@ def _files(root: str, left: list, end: float, skip=()):
                 data = f.read(_BYTES + 1)
             if len(data) > _BYTES:
                 left.append('files')
-            kind = os.path.splitext(name)[1]
-            yield ('*' + kind if re.fullmatch(r'\.[A-Za-z][A-Za-z0-9]{0,7}', kind) else 'a file'), data + b'\n' + os.fsencode(os.path.relpath(path, root))      # a name can hold a detail too
+            kind = os.path.splitext(name)[1].lower()
+            yield ('*' + kind if kind in _KINDS else 'a file'), data + b'\n' + os.fsencode(os.path.relpath(path, root))      # a name can hold a detail too
 
 
 class _SameSite(urllib.request.HTTPRedirectHandler):
@@ -184,7 +187,7 @@ def _get(url: str):
                 return None
 
 
-def _places(personas, checks: dict) -> tuple[list, int]:
+def _places(personas, checks: dict, people: dict) -> tuple[list, int]:
     """([(step, path)], how many were left out as the visitor's own): the pages the plan names, asked for without a sign-in. A path that carries the
     visitor's own detail, a key, or an id nobody can guess is that visitor's (or the owner's) own link, not something the public site shows."""
     out, own = [('home', '/')], 0
@@ -202,7 +205,8 @@ def _places(personas, checks: dict) -> tuple[list, int]:
             guessable = filled and all(re.fullmatch(r'\d{1,9}|\d{4}-\d{2}-\d{2}', x) for x in filled.groups())
             query = urllib.parse.parse_qsl(urllib.parse.urlsplit(path).query)
             plain = urllib.parse.unquote_plus(path)
-            if not guessable or _UNGUESSABLE.search(path) or any(_KEYED.search(k) for k, _v in query) or re.search(r'@|\d[\d-]{6,}\d', re.sub(_DATE, '', plain)):
+            if not guessable or _UNGUESSABLE.search(path) or any(_KEYED.fullmatch(k) for k, _v in query) \
+                    or any(pattern.search(plain) for _kind, pattern in people.values()):
                 own += 1
                 continue
             out.append((re.sub(r'[^A-Za-z0-9_-]', '', str(step.get('id')))[:20] or 'a step', path))
@@ -240,7 +244,7 @@ def look(which: str, personas, report: dict, base: str, data_dir: str, out: dict
             entry = {'file': name, 'details': _kinds(told, data)}
             if entry['details'] and entry not in out['stored']:
                 out['stored'].append(entry)
-    places, out['own_links_left_out'] = _places(personas, checks)
+    places, out['own_links_left_out'] = _places(personas, checks, people)
     for step, path in places[:_PATHS]:
         try:
             page = _get(base + path) if time.time() < end else None
@@ -261,6 +265,8 @@ def look(which: str, personas, report: dict, base: str, data_dir: str, out: dict
         out['why'] = 'not everything could be read: ' + ', '.join(sorted(set(left)))
     elif len([1 for k, _p in told.values() if k != 'name']) < len([1 for k, _p in people.values() if k != 'name']):
         out['why'] = "one of the details the plan sent is also the site's own content"
+    elif which == NOT_SHOWN and out['own_links_left_out']:
+        out['why'] = 'a link that looks like one visitor\'s own was not looked at'
     else:
         out['why'] = ''
 

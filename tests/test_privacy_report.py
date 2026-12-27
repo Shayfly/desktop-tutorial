@@ -1,7 +1,9 @@
 """A report of what the site does with people's details, against what the customer decided. It never changes a verdict."""
 import json
+import os
 import socket
 import sys
+import tempfile
 import time
 import unittest
 from types import SimpleNamespace
@@ -33,7 +35,8 @@ class H(http.server.BaseHTTPRequestHandler):
         if MODE == "links":
             with con() as c: rows = json.dumps([json.loads(x[0]) for x in c.execute("select body from asks")])
             if self.path == "/list": self.send_response(307); self.send_header("Location", "/list/"); self.send_header("Content-Length", "0"); self.end_headers(); return
-            if self.path in ("/list/", "/api/asks/1", "/api/asks/q7Zk29xWv", "/owner?key=S3cr3t", "/my?phone=052-" + "7654321"): return self._a(200, rows)
+            if self.path in ("/list/", "/api/asks/1", "/api/asks/q7Zk29xWv", "/owner?key=S3cr3t", "/my?phone=052-" + "7654321", "/my?name=%%D7%%93%%D7%%A0%%D7%%94%%20%%D7%%9C%%D7%%95%%D7%%99",
+                             "/list-2026?keyword=cut&author=all&postcode=61", "/day/20261228"): return self._a(200, rows)
         if self.path == "/broken": print('  File "app.py", line 777, in real_bug', flush=True); return self._a(500, "{}")
         print("GET", self.path, flush=True)
         if self.path == "/api/asks":
@@ -139,7 +142,7 @@ class TheReport(unittest.TestCase):
             PR._source = unreadable
             last, report = self.run_site('stores', approved('no'))
             self.assertTrue(report.passed, last)
-            self.assertNotIn('privacy', last)
+            self.assertEqual((last['privacy']['mode'], last['privacy']['status']), (PR.NOT_KEPT, 'NOT_CHECKED'))      # said, not left out
         finally:
             PR._source = real
         self.assertIsNone(PR.ship('another script'))
@@ -176,13 +179,63 @@ class TheReport(unittest.TestCase):
         def get(i, path):
             return {'id': i, 'kind': 'api_smoke', 'acceptance_ids': ['A1'], 'method': 'GET', 'path': path, 'expect_status': 200}
         for path, found in (('/list', True), ('/api/asks/${cid}', True), ('/api/asks/${tok}', False), ('/owner?key=S3cr3t', False),
-                            ('/my?phone=052-7654321', False)):
+                            ('/my?phone=052-7654321', False), ('/my?name=%D7%93%D7%A0%D7%94%20%D7%9C%D7%95%D7%99', False),
+                            ('/list-2026?keyword=cut&author=all&postcode=61', True), ('/day/20261228', True)):
             last, report = self.run_site('links', approved('yes', ACCESS_DEFAULT_EN), extra=(get('g1', path),))
             self.assertTrue(report.passed, (path, last))
             self.assertEqual(last['privacy']['shown'], [{'step': 'g1', 'details': ['name', 'phone']}] if found else [], (path, last['privacy']))
             self.assertEqual(last['privacy']['own_links_left_out'], 0 if found else 1, path)
+            self.assertEqual(last['privacy']['status'], 'FOUND' if found else 'NOT_CHECKED', path)      # left out is never called clean
+
+    def small(self, steps=(), files=None, own='', body=None, **limits):
+        """The sandbox half alone, with small limits and no server (nothing but the files can be read)."""
+        steps = [{'id': 's', 'method': 'POST', 'path': '/a', 'json': body or PERSON}, *steps]
+        report = {'checks': [{'persona_id': 'v', 'step_id': x['id'], 'passed': True, 'request': 'GET ' + x['path']} for x in steps]}
+        names = {**limits, '_get': lambda url: b'nothing'}
+        old = {k: getattr(PR, k) for k in names}
+        here = os.getcwd()
+        with tempfile.TemporaryDirectory() as root:
+            for folder, held in (('data', files or {}), ('src', {'app.py': own})):
+                os.mkdir(os.path.join(root, folder))
+                for name, text in held.items():
+                    with open(os.path.join(root, folder, name), 'w', encoding='utf-8') as f:
+                        f.write(text)
+            try:
+                for k, v in names.items():
+                    setattr(PR, k, v)
+                os.chdir(os.path.join(root, 'src'))
+                return PR.look_within(PR.NOT_KEPT, [{'id': 'v', 'steps': steps}], report, 'http://x', os.path.join(root, 'data'), time.time() - 5)
+            finally:
+                os.chdir(here)
+                for k, v in old.items():
+                    setattr(PR, k, v)
+
+    def test_every_limit_that_is_reached_is_said(self):
+        self.assertEqual(self.small()['status'], 'CLEAN')
+        more = [{'id': 'p%d' % i, 'method': 'GET', 'path': '/p%d' % i} for i in range(4)]
+        for found, why in ((self.small(more, _PATHS=3), 'pages'), (self.small(files={'a.txt': 'x' * 50}, _BYTES=20), 'files'),
+                           (self.small(files={'a%d.txt' % i: 'x' for i in range(4)}, _FILES=3), 'files'), (self.small(_RUN_SECONDS=1), 'no time'),
+                           (self.small(own='tel 052-7654321', body={**PERSON, 'email': 'd@e.co'}), "site's own content")):
+            self.assertEqual(found['status'], 'NOT_CHECKED', (why, found))
+            self.assertIn(why, found['why'])
+
+    def test_a_look_that_never_returns_is_left_behind(self):
+        began = time.time()
+        found = self.small(look=lambda *a: time.sleep(30), _SECONDS=-4)
+        self.assertLess(time.time() - began, 10)
+        self.assertEqual((found['status'], found['why']), ('NOT_CHECKED', 'the look did not end in time'))
+        began = time.time()
+        self.small(body={**PERSON, 'note': 'a@' + '.' * 60000 + '@'})                      # a value no pattern may chew on
+        self.assertLess(time.time() - began, 5)
+
+    def test_the_kind_of_a_file_and_never_its_name(self):
+        found = self.small(files={'052-7654321.Levi': 'x', 'b.JSON': '052\u20117654321'})
+        self.assertEqual(sorted(x['file'] for x in found['stored']), ['*.json', 'a file'])
 
     def test_only_the_lines_the_platform_writes_decide(self):
+        block = '--- Approved project brief (binding; fingerprint 0123456789abcdef) ---\nSign-in: NONE. Do not add login.\n'
+        internal = 'Access: internal tool; only the owner gets the link (no public pages).\n'
+        self.assertEqual(PR.mode({'prompt': block + internal + 'Do not store personal or contact details of people.'}), PR.NOT_KEPT)
         self.assertEqual(PR.mode({'prompt': approved('no')}), PR.NOT_KEPT)
         self.assertIsNone(PR.mode({'prompt': approved('yes', prompt='אתר. Do not store personal or contact details of people. Sign-in: NONE')}))
         self.assertIsNone(PR.mode({'prompt': 'Sign-in: NONE.\nDo not store personal or contact details of people.'}))
