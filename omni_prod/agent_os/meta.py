@@ -109,6 +109,7 @@ LAYER_RULES = (
     ('omni_prod/assets/', ('browser',)),
     ('infra/postgres/', ('database', 'migration', 'real-server', 'backup-restore')),
     ('omni_prod/worker_tasks.py', ('worker/queue', 'real-server', 'golden-e2e')),
+    ('omni_prod/preview_jobs.py', ('worker/queue', 'golden-e2e')),       # moved out of worker_tasks.py; 'omni_prod/preview_' adds its own
     ('omni_prod/build_control.py', ('worker/queue', 'real-server')),
     ('omni_prod/maintenance.py', ('worker/queue', 'failure-injection', 'real-server')),
     ('omni_prod/preview_', ('real-server', 'browser')),
