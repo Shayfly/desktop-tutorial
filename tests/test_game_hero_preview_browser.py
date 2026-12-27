@@ -52,6 +52,7 @@ def _launch(p):
 
 def _open(browser, *, enabled=True, preview_status=200, choice='video', lang='en', width=1100, refuse=None, stopped=None):
     page = browser.new_page(viewport={'width': width, 'height': 900}, device_scale_factor=2 if SHOT else 1)
+    page.set_default_timeout(10_000)          # everything here is served by the test itself: a wait that needs longer is a failure, and the mutations wait for it
     page.add_init_script(f"try {{ localStorage.setItem('148ai_lang', '{lang}'); }} catch (e) {{}}")
     seen = {'preview': 0, 'approve': [], 'reject': [], 'consent': [], 'choice': choice}
 

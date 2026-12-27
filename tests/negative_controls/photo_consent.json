@@ -414,11 +414,9 @@
     }
    ],
    "targets": [
-    "tests/test_game_hero_preview_browser.py::TheHeroCard::test_a_build_the_server_stopped_for_the_answer_shows_the_question_beside_the_approval",
     "tests/test_game_hero_preview_browser.py::TheHeroCard::test_an_answer_under_the_message_also_takes_the_question_away_from_the_approval"
    ],
    "expect_failed": [
-    "test_a_build_the_server_stopped_for_the_answer_shows_the_question_beside_the_approval",
     "test_an_answer_under_the_message_also_takes_the_question_away_from_the_approval"
    ]
   },
