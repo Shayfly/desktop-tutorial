@@ -897,12 +897,27 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         row = journal.find(video_prefix(studio.build_id) + role_name)
         return None if row is None or row.provider == studio.provider.name else row.provider
 
+    def sizes_of(provider_name) -> tuple:
+        """The sizes a clip of this provider can have been asked at."""
+        from .providers.google_video import PRICES
+        from .providers.venice_video import NAME as VENICE, RESOLUTION
+        return (RESOLUTION,) if provider_name == VENICE else tuple(PRICES)
+
     def in_library(j):
         """The library's clip for a motion job, or None; read once. A clip this build's own journal holds is received the usual way."""
         if library is None or j[0] != 'motion' or (R.is_paid(studio, _role_name(j[1], j[3])) and not elsewhere(_role_name(j[1], j[3]))):
             return None
         if (j[1], j[3]) not in found:
-            found[j[1], j[3]] = library.find(sources[j[1]], j[1], look_of(j[1]), j[3], studio.resolution, words_of(j[1], j[2], j[3]))
+            asked = (sources[j[1]], j[1], look_of(j[1]), j[3])
+            hit = library.find(*asked, studio.resolution, words_of(j[1], j[2], j[3]))
+            other = elsewhere(_role_name(j[1], j[3]))
+            if hit is None and other:          # this build paid for it at another provider, at that provider's size
+                for size in sizes_of(other):
+                    kept = library.find(*asked, size, words_of(j[1], j[2], j[3]))
+                    if kept is not None and kept[0].get('provider') == other:
+                        hit = kept
+                        break
+            found[j[1], j[3]] = hit
         return found[j[1], j[3]]
 
     def known(j) -> bool:

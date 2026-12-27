@@ -120,6 +120,23 @@
    "expect_failed": [
     "test_a_clip_paid_at_another_provider_is_not_polled_here"
    ]
+  },
+  {
+   "id": "ML7",
+   "what": "a clip kept at the size of the provider that was paid is not found after the switch",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            if hit is None and other:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_paid_at_another_provider_is_not_polled_here"
+   ]
   }
  ]
 }

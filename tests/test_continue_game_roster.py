@@ -1,10 +1,14 @@
 """A fighting game with a roster that continues from a saved point (#923 with #933): the number of fighters, who they are, their motions and every picture stay, nothing is paid twice, and the model is
 not asked again whether it is a fighting game. The real builder, video provider and budget journal against the local server of tests/test_google_video.py; no Google call, no money.
 Mutations: tests/negative_controls/game_roster.json (CONTINUE)."""
+import base64
+import hashlib
+import io
 import json
 from dataclasses import replace
 
 import pytest
+from PIL import Image
 
 from omni_prod import game_motion as GM
 from omni_prod import game_roster as R
@@ -14,10 +18,29 @@ from tests import test_continue_collects_paid_videos as TC
 from tests.test_continue_game_video import Game, videos
 from tests.test_game_free_sprites import Gateway
 from tests.test_game_roster import FIGHT_GAME, FIGHT_SPRITES, OK, REQUEST, ROLES, SPRITES, fight_answer, late, lines_of, png, refuse, worst_cut
+from tests.test_game_free_sprites import Transport
 from tests.test_google_video import google  # noqa: F401  -- a fixture
 
 CLIPS = 8 * 7 + 5
 NOT_A_FIGHT = {'roster': False, 'fighters': None, 'quote': REQUEST}
+
+
+class PerRole(Transport):
+    """The fake drawer, giving each asked picture a mark of its own (the same words, the same picture), on the transparent sprites."""
+
+    def __call__(self, req, **kwargs):
+        said = json.load(super().__call__(req, **kwargs))
+        part = said['candidates'][0]['content']['parts'][0]['inlineData']
+        body = self.calls[-1]['body']
+        if body['generationConfig']['imageConfig'].get('background') == 'TRANSPARENT':
+            shade = hashlib.sha256(body['contents'][0]['parts'][0]['text'].encode()).digest()
+            picture = Image.open(io.BytesIO(base64.b64decode(part['data']))).convert('RGBA')
+            x, y = picture.width // 2, picture.height // 2
+            picture.paste((shade[0], shade[1] % 100, shade[2], 255), (x - 4, y - 4, x + 4, y + 4))
+            out = io.BytesIO()
+            picture.save(out, format='PNG')
+            part['data'] = base64.b64encode(out.getvalue()).decode()
+        return io.BytesIO(json.dumps(said).encode())
 
 
 class Fight(Game):
@@ -44,9 +67,9 @@ class Fight(Game):
 @pytest.fixture
 def game(google, monkeypatch):  # noqa: F811
     worst_cut(monkeypatch, strip=png('WEBP'), loop_mp4=OK)
-    # these tests count purchases by role, and the fake draws two fighters with the same bytes, which the motion library rightly takes as one (tests/test_game_motion_library.py)
-    monkeypatch.setattr('omni_prod.game_motion_library.Library.find', lambda self, *a: None)
-    return Fight(google)
+    game = Fight(google)
+    game.pictures = PerRole()          # two roles never share a picture, as real drawn pictures do not: the motion library takes equal bytes as one character
+    return game
 
 
 def on_page(files):

@@ -1,7 +1,6 @@
 """The library of paid motion clips (the owner 2026-12-27): a clip bought by one build is taken, not bought, by the next.
 The real video step, journal, provider and client; the HTTP exchange is faked. Only the cutting of the clip is replaced (the
 fixture is no figure on green)."""
-from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -145,7 +144,6 @@ def test_a_clip_paid_at_another_provider_is_not_polled_here():
         art.sprites = {'hero': 'h.png'}
         journal = GV.budget_journal(inner, build_id='b1', env=google, picture_cap=40)
         studio = GV.open_studio('b1', env={**google, 'OMNI_ZERO_COST_MODE': '1'}, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None)
-        studio = replace(studio, resolution='480p')
         GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000)
         assert not [s for s in v.seen if 'interactions' in s[1]]
         failed = {x['motion']: x['reason'] for x in art.report['motions_failed']}
