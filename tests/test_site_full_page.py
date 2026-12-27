@@ -690,7 +690,6 @@ class TheOwnersBuild(unittest.TestCase):
         self.assertNotIn('developer', [c['role'] for c in Provider.log])
 
 
-@unittest.skipUnless(CHROMIUM, 'chromium is not installed')
 def until(page, expression: str, seconds: float = 15.0):
     """Polled from here: wait_for_function evaluates a string inside the page, which the page's policy forbids."""
     end = time.monotonic() + seconds
@@ -700,6 +699,7 @@ def until(page, expression: str, seconds: float = 15.0):
         page.wait_for_timeout(50)
 
 
+@unittest.skipUnless(CHROMIUM, 'chromium is not installed')
 class TheGoodPageInABrowser(unittest.TestCase):
     """The fixture is a page the gate passes, in a real browser too, and a clicked text of it is found in one place of the
     source (visual editing)."""
