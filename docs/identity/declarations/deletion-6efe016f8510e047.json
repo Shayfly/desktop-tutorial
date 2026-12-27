@@ -5,7 +5,7 @@
  "reason": "telling the generator that a build failed moves to one method, so a build that failed without an error is told too; an error in it still never hides the build's own",
  "pr": "claude/e05-answer-fault-count",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "not signed: waits for the owner"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1026)"
 }

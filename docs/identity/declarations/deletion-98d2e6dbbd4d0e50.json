@@ -5,7 +5,7 @@
  "reason": "the counting of #1014 is rewritten: only a fault of the game counts, once in a build, against the answer that was kept",
  "pr": "claude/e05-answer-fault-count",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waits for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1026)"
 }

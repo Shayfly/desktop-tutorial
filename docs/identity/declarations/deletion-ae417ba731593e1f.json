@@ -5,7 +5,7 @@
  "reason": "the controls follow the rewritten lines: every one of KA1-KA15 stays, KA16-KA27 are new; KA1 and KA2 name five tests of the kept answer in place of all that need it",
  "pr": "claude/e05-answer-fault-count",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waits for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1026)"
 }
