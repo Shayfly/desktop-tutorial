@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/web_saas_tenant_isolation.py",
  "deleted_sha256": "17127136e3cd741c7fa6e27f204bc446e702d8d9f2b730e3925c9f09178489a7",
- "reason": "the reading of the switch moved to one place for both switches. A page that differs after another organisation wrote is read again up to thirty times for a mark that is gone (six before) and up to thirty times for its content (three before): what comes back word for word is no change, and what stays new in most of the reads is one, so a page that picks at random is refused less often and a line that comes and goes hides a change less often than before. A list that grows by the reading of its owner is no change either. A value with invit in its name (an invitation) is sent as the plan wrote it, like a password or a code. Each visitor of the check has an address out of more",
+ "reason": "the reading of the switch moved to one place for both switches. A page that differs after another organisation wrote is read again up to thirty times for a mark that is gone (six before) and up to thirty times for its content (three before): what comes back word for word is no change, and what stays new in most of the reads is one, so a page that picks at random is refused less often and a line that comes and goes hides a change less often than before. A list that grows by the reading of its owner is no change either. A value with invit in its name (an invitation) is sent as the plan wrote it, like a password or a code. Each visitor of the check has an address of its own, picked at random from a larger range than before, so that two of them are unlikely to get the same one",
  "pr": "E07 stages 3-6",
  "author": "claude",
  "reviewer": "pending",
