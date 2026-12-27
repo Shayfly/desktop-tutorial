@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -69,3 +70,13 @@ def test_the_model_that_writes_the_game_is_told_the_moves_of_its_kind_and_the_bu
     assert 'This is a' not in GM.model_note(None)['characters']
     source = Path(B.__file__).read_text(encoding='utf-8')
     assert re.search(r"GM\.model_note\(None if _fight\(state\) is not None else CAT\.set_of\(state\.request or ''\)\)", source) and re.search(r"GM\.draw_videos\(.*motion_set=CAT\.set_of\(state\.request or ''\)", source)
+
+
+@pytest.mark.parametrize('motion_set, trial, kept', [('action', False, None), ('action', True, 'action'), ('platformer', False, 'platformer')])
+def test_a_game_of_no_named_kind_gets_the_wider_set_only_where_the_money_of_the_build_is_capped(motion_set, trial, kept, monkeypatch):
+    art, v = crowd(), Venice()
+    journal = GV.budget_journal(Durable(), build_id='w1', env=ENV, picture_cap=40)
+    studio = GV.open_studio('w1', env=ENV, journal=journal, artifact_store=MemoryArtifactStore(), urlopen=v.urlopen, sleep=lambda s: None) if trial else SimpleNamespace()
+    monkeypatch.setattr(GM, 'make_clip', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('not asked here')))
+    step(v, art, monkeypatch, studio=studio, parallel=1, motion_set=motion_set)
+    assert art.report['video'].get('motion_set') == kept

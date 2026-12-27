@@ -22,7 +22,8 @@
     "tests/test_game_moves.py"
    ],
    "expect_failed": [
-    "test_a_game_of_a_kind_buys_only_that_kinds_motions"
+    "test_a_game_of_a_kind_buys_only_that_kinds_motions",
+    "test_the_venice_step_of_a_platformer_buys_no_kick_for_its_hero"
    ]
   },
   {
@@ -95,6 +96,24 @@
    ],
    "expect_failed": [
     "test_the_model_that_writes_the_game_is_told_the_moves_of_its_kind_and_the_build_passes_the_kind_on"
+   ]
+  },
+  {
+   "id": "MS6",
+   "what": "a game of no named kind buys more on the paid route that is not capped by money",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "(motion_set != 'action' or trial):",
+     "new": "True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_game_of_no_named_kind_gets_the_wider_set_only_where_the_money_of_the_build_is_capped[action-False-None]"
    ]
   }
  ]

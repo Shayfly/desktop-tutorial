@@ -844,7 +844,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         seconds_character = studio.provider.clip_seconds
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
-    if motion_set is not None:
+    if motion_set is not None and (motion_set != 'action' or trial):          # a game of no named kind gets the wider set only where the build's money is capped (the trial)
         rep['video']['motion_set'] = motion_set          # game_motion_catalog: a person of this kind of game gets only its motions (game_moves.wanted)
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
@@ -890,7 +890,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         loops = [j[1] for j in jobs if j[0] == 'live']
         if loops:
             rep['video']['backgrounds_not_asked'] = {'stages': loops, 'reason': 'the Venice trial buys no moving background: the model takes no end frame'}
-        if motion_set is not None and genre not in R.GENRES and who is not None and MV.is_person(rep, who):          # the hero is not bought a motion his kind of game has no use for
+        if motion_set not in (None, 'action') and genre not in R.GENRES and who is not None and MV.is_person(rep, who):          # the hero is not bought a motion his kind of game has no use for
             trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'])
         jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done)
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),

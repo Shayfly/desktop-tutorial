@@ -19,7 +19,7 @@
    "targets": [
     "tests/test_game_motion_library.py"
    ],
-   "expect_failed": [
+   "expect_failed": ["test_each_build_adds_the_motions_that_are_still_missing", 
     "test_the_next_build_of_the_same_picture_buys_nothing_and_says_so",
     "test_another_picture_is_bought_unless_the_name_switch_is_on",
     "test_a_clip_that_was_refused_is_not_kept",
