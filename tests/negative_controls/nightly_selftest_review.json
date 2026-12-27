@@ -240,7 +240,7 @@
         "tests/test_nightly_selftest_review.py"
       ],
       "expect_failed": [
-        "test_a_crash_without_a_payload_keeps_the_traceback_error_and_module_lines_redacted"
+        "test_a_crash_without_a_payload_keeps_the_traceback_error_and_module_lines_redacted", "test_the_cause_is_bounded_to_the_last_lines_and_short_lines"
       ]
     },
     {
