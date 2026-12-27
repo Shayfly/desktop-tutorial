@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "dce44656fb20415140b07834d000a060896128510a893b89aff200bd48f1b922",
+ "reason": "Microphone section only: the message moves from #composerMsg, which the phone keyboard hid, to the line beside the microphone; the wording lines gain new states in three languages; the browser's own recognition stays as the fallback.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he wrote \"כן, תחתום על רשומות המיקרופון\" in answer to the question whether to sign the 5 microphone records of PR #948 in his name (\"shai\") and merge when all checks are green"
+}
