@@ -2458,8 +2458,8 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                                 'storage', None))
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
             raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
-        media_timing.watch(gateway, provider)          # E13: time only
         source = ProviderImageSource(provider, build_id=pictures, reuse_stored=pictures != build_id)
+        media_timing.watch(gateway, provider)          # E13: time only
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
