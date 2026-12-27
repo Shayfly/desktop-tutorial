@@ -5,7 +5,7 @@
  "reason": "One import line also imports codegen_tools_compact so the deploy check reads the new flag; nothing is removed from the check.",
  "pr": "1038",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }

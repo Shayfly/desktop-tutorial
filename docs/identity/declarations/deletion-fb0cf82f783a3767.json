@@ -5,7 +5,7 @@
  "reason": "The assertion that a protected key written by hand is not honoured now uses keys that are never released (software.build, target.web), and adds that a key that must stay while it works is written only while it blocks.",
  "pr": "release-any-block",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-25",
- "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
