@@ -1,3 +1,8 @@
+# 2026-12-27 - Venice video up to 3 USD a build, and saved character drawings (Claude Code; branch `claude/character-library` on top of #1027; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION: the Venice trial buys up to 3 USD (20 clips at 0.15) for every character, the hero first, and says what it did not buy; a drawn character is kept in the owner's object store and reused by a later build of the same character.
+- VERIFIED LOCALLY with fakes: `tests/test_venice_video.py`, `tests/test_game_motion_library.py`, `tests/test_game_character_library.py`. NOT VERIFIED: any live Venice or Google call; that the model words a character the same way in another build (only the same words are the same character).
+- NOT PUSHED; declarations and identity records unsigned (`reviewer: pending`).
 # 2026-12-20 - Intake: the owner's 2D game "שליח הכוכבים" is told only what is true (Claude Code; branch `claude/star-courier-intake-fixes`, base main 97a96ed; a new task to upgrade the results the customer sees, own session)
 
 - FROM: the owner's real chat of 2026-12-20 (screenshots), the brief verbatim in `tests/test_star_courier_intake.py`.
