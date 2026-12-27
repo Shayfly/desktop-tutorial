@@ -1,0 +1,484 @@
+{
+ "pr": "game-foes",
+ "sha256": [
+  "tests/test_game_foes.py"
+ ],
+ "controls": [
+  {
+   "id": "GO1",
+   "what": "all of them strike at once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!rest && busy < C.turns && !target.down)",
+     "new": "if (!target.down)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ],
+   "expect_failed": [
+    "test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ]
+  },
+  {
+   "id": "GO2",
+   "what": "the turn always goes to the first one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "m.waited > next.waited + 1e-9",
+     "new": "false"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ],
+   "expect_failed": [
+    "test_one_at_a_time_strikes_and_each_gets_his_turn"
+   ]
+  },
+  {
+   "id": "GO3",
+   "what": "a strike comes with no warning",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.act(m.word, { windup: C.windup })",
+     "new": "a.act(m.word)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_player_sees_a_strike_coming"
+   ],
+   "expect_failed": [
+    "test_the_player_sees_a_strike_coming"
+   ]
+  },
+  {
+   "id": "GO4",
+   "what": "he stays inside the player after a strike",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (m.mode === 'back') { a.go(-way); return; }",
+     "new": "if (m.mode === 'back') return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_after_a_strike_he_steps_back_out_of_reach"
+   ],
+   "expect_failed": [
+    "test_after_a_strike_he_steps_back_out_of_reach"
+   ]
+  },
+  {
+   "id": "GO5",
+   "what": "those who wait stand inside one another",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(C.hold + SPACE * m.row) * tall",
+     "new": "C.hold * tall"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_waits_stands_apart_and_out_of_reach"
+   ],
+   "expect_failed": [
+    "test_who_waits_stands_apart_and_out_of_reach"
+   ]
+  },
+  {
+   "id": "GO6",
+   "what": "they close in on one who lies on the ground",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!rest && busy < C.turns && !target.down)",
+     "new": "if (!rest && busy < C.turns)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_strikes_or_stands_over_one_who_is_on_the_ground"
+   ],
+   "expect_failed": [
+    "test_nobody_strikes_or_stands_over_one_who_is_on_the_ground"
+   ]
+  },
+  {
+   "id": "GO7",
+   "what": "one who cannot get there keeps the turn for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(m.t >= GIVE_UP || target.down)",
+     "new": "target.down"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_cannot_reach_him_gives_the_turn_up"
+   ],
+   "expect_failed": [
+    "test_who_cannot_reach_him_gives_the_turn_up"
+   ]
+  },
+  {
+   "id": "GO8",
+   "what": "the guard is never raised",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (seen) m.guards = g.rand() < C.guard;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_guard_is_raised_against_a_strike_by_its_chance"
+   ],
+   "expect_failed": [
+    "test_a_guard_is_raised_against_a_strike_by_its_chance"
+   ]
+  },
+  {
+   "id": "GO9",
+   "what": "a fight cannot be played again: its chance is not the play's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "rest = C.rest * (0.75 + 0.5 * g.rand())",
+     "new": "rest = C.rest * (0.75 + 0.5 * Math.random())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_same_seed_is_the_same_fight"
+   ],
+   "expect_failed": [
+    "test_the_same_seed_is_the_same_fight"
+   ]
+  },
+  {
+   "id": "GO10",
+   "what": "one chance to guard for a whole chain of strikes: he stands still for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "seen = threat && target.strikes !== watched; if (threat) watched = target.strikes;",
+     "new": "seen = threat && !watched; watched = threat;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_player_who_never_stops_pressing_does_not_freeze_a_guarding_opponent"
+   ],
+   "expect_failed": [
+    "test_a_player_who_never_stops_pressing_does_not_freeze_a_guarding_opponent"
+   ]
+  },
+  {
+   "id": "GO11",
+   "what": "two strike from inside one another",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "taken.indexOf(sideOf(m)) < 0 && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_two_at_once_come_from_his_two_sides"
+   ],
+   "expect_failed": [
+    "test_two_at_once_come_from_his_two_sides"
+   ]
+  },
+  {
+   "id": "GO12",
+   "what": "a role with no guard stands still instead",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (guard && guard.own) {",
+     "new": "if (threat && m.guards && far < tall && (!guard || guard.own)) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_an_enemy_with_no_guard_motion_shows_none"
+   ],
+   "expect_failed": [
+    "test_an_enemy_with_no_guard_motion_shows_none"
+   ]
+  },
+  {
+   "id": "GO13",
+   "what": "he knows one strike only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "C.words[Math.floor(g.rand() * C.words.length)]",
+     "new": "C.words[0]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_he_uses_every_strike_he_was_given_and_looks_at_the_player"
+   ],
+   "expect_failed": [
+    "test_he_uses_every_strike_he_was_given_and_looks_at_the_player"
+   ]
+  },
+  {
+   "id": "GO14",
+   "what": "he who is hit again and again never strikes back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (C.answer && a.blows - m.blows >= C.answer",
+     "new": "if (false && a.blows - m.blows >= C.answer"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_only_walks_on_and_presses_is_struck_back"
+   ],
+   "expect_failed": [
+    "test_who_only_walks_on_and_presses_is_struck_back"
+   ]
+  },
+  {
+   "id": "GO15",
+   "what": "a blow stops the strike that answers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (act && act.firm && !act.landed && !p.down && !p.out) return true;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_blow_does_not_stop_the_strike_that_answers_and_a_fall_does"
+   ],
+   "expect_failed": [
+    "test_a_blow_does_not_stop_the_strike_that_answers_and_a_fall_does"
+   ]
+  },
+  {
+   "id": "GO16",
+   "what": "the player stands inside his opponent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "list.forEach(function (a) { apart(a, target, APART * dt); });",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ],
+   "expect_failed": [
+    "test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ]
+  },
+  {
+   "id": "GO17",
+   "what": "nobody can jump over an opponent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " || Math.abs(a.lift - target.lift) > room) return;",
+     "new": ") return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ],
+   "expect_failed": [
+    "test_nobody_stands_inside_the_one_he_fights_and_a_jump_goes_over"
+   ]
+  },
+  {
+   "id": "GO18",
+   "what": "he strikes from outside the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " && a.x >= L.left && a.x <= L.right && ",
+     "new": " && "
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_strikes_from_where_he_is_not_seen"
+   ],
+   "expect_failed": [
+    "test_nobody_strikes_from_where_he_is_not_seen"
+   ]
+  },
+  {
+   "id": "GO19",
+   "what": "the answer ignores the sides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": " && on.map(sideOf).indexOf(sideOf(m)) < 0; }",
+     "new": "; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_answer_keeps_the_turns_and_the_sides"
+   ],
+   "expect_failed": [
+    "test_the_answer_keeps_the_turns_and_the_sides"
+   ]
+  },
+  {
+   "id": "GO20",
+   "what": "the answer ignores the turns",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return on.length < C.turns && on.map",
+     "new": "return on.map"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_answer_keeps_the_turns_and_the_sides"
+   ],
+   "expect_failed": [
+    "test_the_answer_keeps_the_turns_and_the_sides"
+   ]
+  },
+  {
+   "id": "GO21",
+   "what": "a knockout does not stop the strike that answers",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "!act.landed && !p.down && !p.out) return true;",
+     "new": "!act.landed && !p.down) return true;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ],
+   "expect_failed": [
+    "test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ]
+  },
+  {
+   "id": "GO22",
+   "what": "a strike that landed still shields him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "act.firm && !act.landed && !p.down",
+     "new": "act.firm && !p.down"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ],
+   "expect_failed": [
+    "test_a_knockout_ends_the_strike_that_answers_and_after_it_landed_a_blow_does_too"
+   ]
+  },
+  {
+   "id": "GO23",
+   "what": "he who is too far to answer stays there",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (!a.busy && m.mode !== 'come') { m.mode = 'come'; m.t = 0; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_nobody_answers_one_who_is_down_and_who_is_too_far_comes_nearer"
+   ],
+   "expect_failed": [
+    "test_nobody_answers_one_who_is_down_and_who_is_too_far_comes_nearer"
+   ]
+  },
+  {
+   "id": "GO24",
+   "what": "he jumps aside in one picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "APART = 900,",
+     "new": "APART = 90000,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_is_pushed_aside_keeps_his_limits_and_is_not_moved_in_one_leap"
+   ],
+   "expect_failed": [
+    "test_who_is_pushed_aside_keeps_his_limits_and_is_not_moved_in_one_leap"
+   ]
+  },
+  {
+   "id": "GO25",
+   "what": "the player walks on the spot against him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (a.wall && goX * a.wall > 0) goX = 0;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_who_walks_against_an_opponent_at_the_wall_stands"
+   ],
+   "expect_failed": [
+    "test_who_walks_against_an_opponent_at_the_wall_stands"
+   ]
+  },
+  {
+   "id": "GO26",
+   "what": "he loses his answer when the player falls",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "!a.down && !target.down && free(m)",
+     "new": "!a.down && free(m)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_answer_waits_for_who_gets_up"
+   ],
+   "expect_failed": [
+    "test_the_answer_waits_for_who_gets_up"
+   ]
+  },
+  {
+   "id": "GO27",
+   "what": "a wall that is gone still stops him",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "goX = 0; a.wall = 0;",
+     "new": "goX = 0;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ],
+   "expect_failed": [
+    "test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ]
+  },
+  {
+   "id": "GO28",
+   "what": "who strikes is pushed aside",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "firm = a.state === 'strike';",
+     "new": "firm = false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_foes.py::TheyFightInTurns::test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ],
+   "expect_failed": [
+    "test_the_wall_is_forgotten_and_who_strikes_holds_his_ground"
+   ]
+  }
+ ]
+}

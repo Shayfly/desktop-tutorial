@@ -24,6 +24,11 @@ GOOGLE_IMAGE_SMOKE_CALLS (the owner 2026-12-14, game art) chooses which ONE-call
                the configured price) go to GOOGLE_IMAGE_SMOKE_SHEET_DIR (default google-image-sheet), which the workflow
                uploads. Alpha is read from the PNG bytes (google_image.transparency), never from the parameter; a sprite
                without it is an ::error line of its own and the run exits 1 after every image is written.
+  game_parts   (the owner 2026-12-25: every part of a game drawn, none in code) ONE sheet with the four interface parts of the
+               free games (omni_prod/game_parts.py: two buttons, the frame of the score, the frame of a health bar), one
+               paid call, refused above MAX_PARTS_USD. The sheet is written to GOOGLE_IMAGE_SMOKE_PARTS_DIR as it came, BEFORE it is
+               cut, so a refused one can be seen; then the four parts and parts.json, the files of omni_prod/game_free/ui/. The
+               run changes nothing in the repository: the files become the shared set only through a pull request.
 Any other value is the named failure BAD_CALLS, before any call.
 
 Bounds, stated:
@@ -60,7 +65,9 @@ DEFAULT_MODEL = 'gemini-nano-banana-2.1'
 DEFAULT_TRANSPARENT_MODEL = 'gemini-nano-banana-3'
 SPRITE_THEME = 'bright friendly 2D platformer, a small fox hero'
 CALLS = {'opaque': ('opaque',), 'transparent': ('transparent',), 'both': ('opaque', 'transparent'),
-         'sample_sheet': ('sample_sheet',)}
+         'sample_sheet': ('sample_sheet',), 'game_parts': ('game_parts',)}
+MAX_PARTS_USD = Decimal('0.05')
+DEFAULT_PARTS_DIR = 'google-game-parts'
 # The sample sheet: ONE style, hard-coded (the game art's prompt adds the role and, for a sprite, the isolation).
 SHEET_ANCHOR = ('Pixar-style 3D cartoon characters, soft studio lighting, rounded friendly shapes, rich materials; '
                 'a cheerful forest adventure with a small fox hero')
@@ -356,6 +363,52 @@ def run_sheet(env, *, urlopen=None, out=print) -> tuple[dict, list]:
     return sheet, problems
 
 
+def run_parts(env, *, urlopen=None) -> dict:
+    """One sheet of interface parts, cut and checked by the game's own cutter; returns the evidence dict or raises SmokeFailure."""
+    try:          # what cuts the sheet is loaded first: a missing library costs nothing
+        import numpy  # noqa: F401
+        import PIL  # noqa: F401
+        from omni_prod import game_parts
+        from omni_prod.game_studio_art import ArtError
+    except ImportError as exc:
+        raise SmokeFailure('NOT_CONFIGURED', 'a library that cuts the sheet is missing (' + str(exc) + '); no call was made') from None
+    cfg = _transparent_config(env)
+    from omni_prod.providers import google_image as gi
+    if gi.price(cfg) is None:
+        raise SmokeFailure('NOT_CONFIGURED', 'a positive OMNI_GOOGLE_IMAGE_MAXIMUM_USD with an https price source is required')
+    folder = pathlib.Path(str(env.get('GOOGLE_IMAGE_SMOKE_PARTS_DIR') or DEFAULT_PARTS_DIR).strip())
+    state = {'calls': 0, 'ok': False, 'outcome': 'none'}
+    provider = gi.GoogleImageProvider(cfg, journal=_Journal(), artifact_store=_Store(), urlopen=_counting(_opener(urlopen), state))
+    requirement = CapabilityRequirement('game-parts', 'media.image.generate', 'the interface parts of the free games', True, quantity=1,
+                                        constraints={'prompt': game_parts.sheet_prompt(), 'aspect_ratio': '1:1'})
+    try:
+        cost = provider.quote(requirement).maximum_cost_usd
+        if cost > MAX_PARTS_USD:
+            raise SmokeFailure('OVER_CAP', 'the sheet is quoted at ' + str(cost) + ' USD, over ' + str(MAX_PARTS_USD) + '; no call was made')
+        result = provider.collect(provider.submit(requirement, idempotency_key='google-image-smoke-game-parts'))
+    except SmokeFailure:
+        raise
+    except Exception as exc:
+        raise _failure(exc) from None
+    if len(result.payloads) != 1:
+        raise SmokeFailure('NOT_AN_IMAGE', 'expected exactly one image payload, got ' + str(len(result.payloads)))
+    data = result.payloads[0].data
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / 'sheet.bin').write_bytes(data)          # as it came, before the cut: a refused sheet is kept, so that it can be seen
+    from omni_prod.providers.image_provider import sniff_image
+    try:
+        mime = sniff_image(data)[0]
+    except ValueError:
+        raise SmokeFailure('NOT_AN_IMAGE', 'the bytes are not a PNG, JPEG or WebP image') from None
+    (folder / 'sheet.bin').rename(folder / ('sheet.' + {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp'}[mime]))
+    try:
+        parts = game_parts.cut_parts(data)
+    except ArtError as exc:
+        raise SmokeFailure('PARTS_REFUSED', str(exc) + ' (the sheet is kept in the artifact; ' + str(cost) + ' USD were spent)') from None
+    game_parts.write_set(folder, parts, {'model': provider.model, 'cost_usd': str(cost), 'cost_basis': 'configured price, not billed'})
+    return {'model': provider.model, 'http_calls': state['calls'], 'parts': {n: str(p['w']) + 'x' + str(p['h']) for n, p in parts.items()}, 'cost_usd': str(cost)}
+
+
 def _line(title_suffix: str, text: str) -> str:
     return '::notice title=' + TITLE + title_suffix + '::' + redact(' '.join(text.split()))
 
@@ -371,10 +424,16 @@ def main(env=None, *, urlopen=None, out=print) -> int:
     try:
         for check in CALLS[which]:
             found[check] = {'opaque': run, 'transparent': run_transparent,
+                            'game_parts': run_parts,
                             'sample_sheet': lambda e, urlopen: run_sheet(e, urlopen=urlopen, out=out)}[check](env, urlopen=urlopen)
     except SmokeFailure as exc:
         out('::error title=' + TITLE + '::' + redact(' '.join((exc.name + ': ' + exc.detail).split())))
         return 1
+    if 'game_parts' in found:
+        ev = found['game_parts']
+        out(_line('-parts', 'model=' + str(ev['model']) + ' http_calls=' + str(ev['http_calls']) + ' '
+                  + ' '.join(n + '=' + size for n, size in ev['parts'].items()) + ' cost_usd=' + ev['cost_usd'] + ' (configured price, not a billed amount)'))
+        return 0
     if 'sample_sheet' in found:
         sheet, problems = found['sample_sheet']
         for row in sheet['images']:

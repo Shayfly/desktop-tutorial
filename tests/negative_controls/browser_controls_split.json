@@ -166,6 +166,99 @@
    "expect_failed": [
     "test_the_cost_table_measured_the_controls_the_specs_have_today"
    ]
+  },
+  {
+   "id": "NC10",
+   "what": "a scope for the whole workflow changes what every control step runs",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "\njobs:\n",
+     "new": "\nenv: {NC_SCOPE: declared}\njobs:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the step runs in a shell that ignores its script",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "      - name: Negative controls (browser)\n        timeout-minutes: 10\n        env:\n          NC_ENV: browser\n          NC_JOBS: \"2\"\n          NC_COSTS: scripts/nc_browser_costs_2vcpu.json\n          NC_SHARD: \"2/2\"\n        run: python scripts/run_negative_controls.py game_kit\n",
+     "new": "      - name: Negative controls (browser)\n        timeout-minutes: 10\n        env:\n          NC_ENV: browser\n          NC_JOBS: \"2\"\n          NC_COSTS: scripts/nc_browser_costs_2vcpu.json\n          NC_SHARD: \"2/2\"\n        run: python scripts/run_negative_controls.py game_kit\n        shell: \"true {0}\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the job game-kit-controls has a default shell that ignores its scripts",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-kit-controls:\n    runs-on: ubuntu-latest\n",
+     "new": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    defaults: {run: {shell: \"true {0}\"}}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the job game-kit-controls checks out main: the controls of the change itself run nowhere",
+   "mutations": [
+    {
+     "file": ".github/workflows/browser-python.yml",
+     "old": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: ${{ github.event.pull_request.head.sha || github.sha }}\n",
+     "new": "  game-kit-controls:\n    runs-on: ubuntu-latest\n    timeout-minutes: 20\n    steps:\n      - uses: actions/checkout@v4\n        with:\n          ref: main\n"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_two_jobs_together_run_every_control_exactly_once",
+    "test_each_half_is_planned_at_no_more_than_half_of_its_step",
+    "test_the_cost_table_measured_the_controls_the_specs_have_today"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the message does not say which line to write",
+   "mutations": [
+    {
+     "file": "tests/test_browser_cost_table.py",
+     "old": "{\", \".join(lines) or \"nothing\"}",
+     "new": "the new numbers"
+    }
+   ],
+   "targets": [
+    "tests/test_browser_cost_table.py"
+   ],
+   "expect_failed": [
+    "test_the_message_says_which_line_to_write"
+   ]
   }
  ]
 }
