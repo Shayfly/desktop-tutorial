@@ -15,6 +15,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
+from omni_prod import nightly_smoke
 from omni_prod import postdeploy_checks as pd
 from omni_prod.intake import approval_flow as AF
 
@@ -127,6 +128,31 @@ class TheSpecIsApprovedBeforeThePlan(PG):
         project = pd.new_project(self.token, 'nightly spec approval 404')
         with self.assertRaisesRegex(RuntimeError, r'^spec read 404$'):
             pd.approve_spec(self.token, project)
+
+
+class TheSmokeCheckNamesWhyTheModelDidNotAnswer(PG):
+    """The real conversation route with the paid route configured and no worker: no provider is ever called."""
+    ENV = {'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_ZERO_COST_MODE': '0',
+           'OMNI_ALLOW_EXTERNAL_FALLBACK': '1', 'OMNI_INTAKE_MODEL_BUDGET_USD': '0.15', 'OMNI_INTAKE_DAILY_BUDGET_USD': '5',
+           'OMNI_INTAKE_WAIT_SECONDS': '1', 'GEMINI_API_KEY': 'test-only-not-a-key'}
+
+    def check(self, **env):
+        project = pd.new_project(self.token, 'smoke')
+        with mock.patch.dict(os.environ, {**self.ENV, **env}):
+            probe = nightly_smoke.Probe(token=self.token, owner_id='', api=pd.api, get_page=None,
+                                        smoke_project=lambda: project, build_workers=None, sandbox_health='',
+                                        launch_preview=None, sql=None, founder_guards=None)
+            return nightly_smoke.check_conversation(probe)
+
+    def test_no_worker_answers(self):
+        ok, reason = self.check()
+        self.assertFalse(ok)
+        self.assertIn('(model_unavailable, סוג: not_in_time)', reason)
+
+    def test_the_queue_is_down(self):
+        ok, reason = self.check(OMNI_REDIS_URL='redis://127.0.0.1:1/0')
+        self.assertFalse(ok)
+        self.assertIn('(model_unavailable, סוג: queue_unavailable)', reason)
 
 
 if __name__ == '__main__':

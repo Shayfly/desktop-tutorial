@@ -65,6 +65,27 @@
    "expect_failed": [
     "test_a_refused_approval_raises_and_asks_for_no_plan"
    ]
+  },
+  {
+   "id": "NC4",
+   "what": "the turn without a model answer no longer records its code",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            turn.interpretation = {**(turn.interpretation or {}), 'model_failure': model_failure_code(interp)}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_no_worker_answers",
+    "test_the_queue_is_down"
+   ]
   }
  ]
 }
