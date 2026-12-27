@@ -120,6 +120,57 @@ _PUBLIC_WORDS = _terms('לקוחות', 'לקוח', 'הציבור', 'ציבור',
 _STAFF_WORDS = _terms('צוות', 'עובדים', 'עובדי', 'אנשי הצוות', 'מלצרים', 'מדריכים', 'staff', 'employees', 'my team',
                       'team members')
 
+# "do not keep personal details" as people write it (2026-12-26): only "לא לשמור פרטים אישיים" was read, in Hebrew; "אל תשמרו", "I don't want
+# to store personal details" and every Arabic wording changed nothing. Read only as a CHANGE of a recorded "yes" (then the conversation asks
+# one question about it, intake/keep_none.py), never as a rule of its own: before anything is recorded free text only proposes, as before. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
+_KEEP_NONE = (
+    r'(?:(?<![\w\u0590-\u05ff])(?:(?:אל|ו?לא|שלא)\s+(?:תשמרו|תשמור|תשמרי|תאספו|תאסוף|נשמור|יישמרו|ישמרו|נשמרים|שומרים|לשמור|לאסוף)'
+    r'|(?:לא|אינני|איננו)\s+(?:רוצה|רוצים|צריך|צריכה|צריכים|מעוניין|מעוניינת|מעוניינים)\s+(?:לשמור|לאסוף|שתשמרו|שתשמור|שנשמור|שיישמרו|שישמרו)'
+    r'|(?:בלי|ללא)(?:\s+(?:לשמור|שמירת|איסוף))?'
+    r'|(?<!אל )(?<!לא )(?:תבטלו|תבטל|לבטל|תפסיקו|להפסיק)\s+(?:את\s+)?(?:לשמור|שמירת|השמירה\s+של))'
+    r'\s+(?:את\s+)?ה?(?:פרטים|נתונים|מידע)\s+(?:ה?(?:אישיים|אישי|מזהים)|של\s+(?:ה?לקוחות|ה?מבקרים|אנשים))(?![\w\u0590-\u05ff])'
+    r"|(?<![\w'])(?<!not )(?<!don't )(?<!never )(?:do\s?n[o']?t|never|stop)\s+(?:want\s+(?:you\s+)?to\s+|need\s+to\s+)?(?:keep|stor|sav|collect|retain)(?:e|ing)?\s+(?:any\s+|the\s+)?"
+    r"(?:(?:customers?|visitors?|users?|people)'?s?'?\s+)?personal\s+(?:details|data|information|info)\b"
+    r'|\b(?:no|without(?:\s+(?:storing|keeping|saving|collecting))?)\s+personal\s+(?:details|data|information|info)\b'
+    r'|(?<![\w])(?:(?:لا|عدم|بدون|بلا|من دون)\s+(?:(?:أريد|نريد)\s+)?(?:(?:تحفظوا|تحفظ|تجمعوا|نحفظ|تخزنوا|تخزن|حفظ|تخزين)\s+)?(?:أي\s+)?(?:ال)?(?:بيانات|معلومات|تفاصيل)\s+(?:ال)?شخصية)\b)')
+# what may still stand after the words without changing them; anything else ("others", "without a password", "needed in the header") is another sentence
+_KEEP_NONE_END = (r"(?:\s+(?:באתר|אצלכם|אצלנו|בכלל|יותר|בבקשה|תודה|של\s+(?:ה?לקוחות|ה?מבקרים|אנשים|אף אחד)|on the site|at all|any ?more|please|"
+                  r"of (?:the )?(?:customers|visitors|people|anyone)|في الموقع|من فضلكم|أبدا)){0,4}(?=\s{0,3}(?:$|[.,،;!\n:(\u2013\u2014]|-\s)|\s*$|\s+ו[\u0590-\u05ff]|\s+(?:and|و))")
+_KEEP_NONE_PART = (r'(?<![\w\u0590-\u05ff])(?:חוץ|מלבד|למעט|אלא|אם|(?:לא|מעולם לא)\s+(?:אמרתי|כתבתי|ביקשתי)|except|unless|if|but only|(?:never|not|didn\'t)\s+(?:said?|say|write|wrote|ask(?:ed)?)|إلا|باستثناء|إذا)(?![\w\u0590-\u05ff])|[?؟]')
+_WINDOW = 400                                  # how far around the words their sentence is read: a long message stays cheap
+
+
+def _plain_quotes(text: str) -> str:
+    return re.sub('[\u2019\u2018]', "'", text or '')
+
+
+def _hide_quotations(text: str) -> str:
+    return re.sub(r'"[^"\n]{0,300}"|«[^«»\n]{0,300}»|“[^“”\n]{0,300}”', lambda m: '_' * len(m.group(0)), text)
+
+
+def keep_none_span(text: str):
+    """(start, end) of the customer's own request to keep no personal details, or None. A quotation, a question, a condition, a remainder ("others",
+    "except the phone") and a sentence that says the opposite ("do not stop keeping") are not that request."""
+    text = _plain_quotes(text)
+    hidden = _hide_quotations(text)
+    for m in re.finditer(f'(?:{_KEEP_NONE}){_KEEP_NONE_END}', hidden, re.I):
+        before = re.split(r'[.!?؟;\n]', hidden[max(0, m.start() - _WINDOW):m.start()])[-1]
+        after = re.match(r'[^.!;?؟\n]*[?؟]?', hidden[m.end():m.end() + _WINDOW]).group(0)
+        sentence = before + m.group(0) + after
+        if not re.search(_KEEP_NONE_PART, sentence, re.I):
+            return m.start(), m.end()
+    return None
+
+
+def mentions_keep_none(text: str) -> bool:
+    """The older, wider reading ("no personal details, except the phone"): enough to ASK about the change, never to read an answer."""
+    hidden = _hide_quotations(_plain_quotes(text))
+    m = re.search(r'(?<![\w\u0590-\u05ff])(?:(?:בלי|ללא|לא לשמור)\s+(?:פרטים אישיים|פרטים מזהים)|no personal (?:data|details))', hidden, re.I)
+    if m is None or re.search(r'[?؟]', hidden[m.end():m.end() + _WINDOW].split('\n')[0]):
+        return False
+    return not re.search(r"(?:לא|never|not|didn't)\s+(?:אמרתי|כתבתי|ביקשתי|said?|say|wrote?|ask(?:ed)?)\s*$", hidden[max(0, m.start() - 40):m.start()], re.I)
+
+
 RULES: tuple[tuple[str, str, str, str], ...] = (
     (r'(בלי|ללא|לא צריך|אין צורך ב|לא צריכים|לא חייב)\s*-?\s*(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)', 'login', 'none', HIGH),
     (r'\b(no|without|don\'?t need( a)?)\s+(login|sign ?in|accounts?|passwords?|users)\b', 'login', 'none', HIGH),

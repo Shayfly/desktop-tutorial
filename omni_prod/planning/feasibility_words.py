@@ -51,6 +51,7 @@ class Entry:
     ar: tuple[str, str, str]
     en: tuple[str, str, str]
     ours: bool = False                 # the cause is on the platform's side, not in the customer's request
+    shown: bool = False                # said on the plan screen itself, not only inside the closed list of limitations
 
 
 class NoWords(LookupError):
@@ -169,6 +170,20 @@ WORDS: dict[str, Entry] = {
          'إذا لم يكن هذا ما أردتموه فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
         ('Personal details will be visible to anyone who has the link', 'you chose this explicitly',
          'If that is not what you wanted, write to me here that sign-in is needed')),
+    'personal data without sign-in, not chosen by the customer': Entry(
+        ('פרטים אישיים יהיו גלויים לכל מי שיש לו את הקישור', 'אנחנו בחרנו בזה, לא אתם',
+         'עדיין אין מסך שבו בעל האתר קורא מה המבקרים מילאו. אם זה לא מתאים לכם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'),
+        ('ستكون البيانات الشخصية ظاهرة لكل من لديه الرابط', 'نحن اخترنا ذلك، وليس أنتم',
+         'لا توجد بعد شاشة يقرأ فيها صاحب الموقع ما ملأه الزوار. إذا لم يكن هذا مناسبا لكم فاكتبوا لي هنا: لا تحفظوا البيانات الشخصية. تسجيل الدخول غير متاح بعد'),
+        ('Personal details will be visible to anyone who has the link', 'we chose this, not you',
+         'There is no screen yet where the site owner reads what visitors filled in. If this does not suit you, write to me here: do not keep personal details. Sign-in is not available yet'), shown=True),
+    'personal data kept and not shown': Entry(                      # "the plan is": the rule is an instruction to the builder, no check holds the site to it
+        ('הפרטים שהמבקרים ימלאו יישמרו, והתוכנית היא לא להציג אותם באתר', 'זו ברירת מחדל שאנחנו קבענו, לא אתם',
+         'עדיין אין מסך שבו בעל האתר קורא מה המבקרים מילאו. אם אתם מעדיפים שלא יישמרו, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות לצפייה ברשימה עדיין לא זמינה'),
+        ('ستحفظ البيانات التي يملؤها الزوار، والخطة هي عدم عرضها في الموقع', 'هذا إعداد افتراضي حددناه نحن، وليس أنتم',
+         'لا توجد بعد شاشة يقرأ فيها صاحب الموقع ما ملأه الزوار. إذا كنتم تفضلون عدم حفظها فاكتبوا لي هنا: لا تحفظوا البيانات الشخصية. تسجيل الدخول لرؤية القائمة غير متاح بعد'),
+        ('What visitors fill in will be kept, and the plan is not to show it on the site', 'this is a default we set, not you',
+         'There is no screen yet where the site owner reads what visitors filled in. If you prefer that it is not kept, write to me here: do not keep personal details. Signing in to see the list is not available yet'), shown=True),
     'registries': Entry(
         ('לא הצלחנו כרגע לבדוק מה אפשר לבנות', 'אנחנו לא מניחים שאפשר כשלא בדקנו', _OURS['he']),
         ('لم ننجح حاليا في فحص ما يمكن بناؤه', 'نحن لا نفترض أن ذلك ممكن عندما لا نفحص', _OURS['ar']),
@@ -269,6 +284,11 @@ def attach(findings, founder: bool = False) -> list[dict]:
         f = _as_finding(f)
         words_of = {lang: {k: v for k, v in say(f, lang).items() if k != 'worded'} for lang in LANGS}
         out.append({**f, 'words': words_of} if founder else {'outcome': f.get('outcome'), 'words': words_of})
+        try:
+            if entry_of(f.get('item'), f.get('outcome')).shown:
+                out[-1]['shown'] = True
+        except NoWords:
+            pass                       # `say` already logged it
     return out
 
 

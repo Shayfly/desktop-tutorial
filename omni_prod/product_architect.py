@@ -509,6 +509,11 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
+        # the customer took back the keeping of people's details: the contract may not demand it (intake/keep_none)
+        from .intake import keep_none as KN
+        withdrawn, known = KN.withdrawn_in(prompt), True
+        if withdrawn and P.read_decision(clean).persistence == P.NONE:
+            strong = KN.other_cues(intent)           # their "stores nothing" is not contradicted by words about people's details
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
@@ -535,6 +540,8 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
+        if withdrawn:
+            operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         infrastructure = _infer_infrastructure(
@@ -546,6 +553,10 @@ class ProductArchitect:
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required)
+        if withdrawn:
+            stores = P.read_decision(clean).persistence == P.RECORDS
+            left, known = KN.data_left(resolved.data_requirements, intent, stores)
+            floor_spec = KN.floor_without_people(floor_spec, known)
 
         model_spec = None
         if self.architect_agent is not None:
@@ -573,6 +584,8 @@ class ProductArchitect:
         data_requirements = resolved.data_requirements
         integrations = integrations_found
         questions = self._material_questions(intent, data_requirements, approved=clean)
+        if withdrawn and resolved.persistence == P.RECORDS:
+            data_requirements = left
         if resolved.source == P.KEYWORD and resolved.persistence == P.NONE:
             # 8.2 backstop: nothing in the request stores data and the customer has not decided. Discovery should have
             # asked; if a contract still gets here it is not READY -- the same two choices, never a silent default.
@@ -600,6 +613,8 @@ class ProductArchitect:
         status = BuildContractStatus.NEEDS_CLARIFICATION if questions else BuildContractStatus.READY
         static_default = ["static_content_site"] if content_only else []
         defaults = tuple(role_defaults + static_default + [profile.key, "vercel_release_target"])
+        if not known:
+            defaults += (KN.NOT_KEPT_DEFAULT,)
         security = tuple(s for s in (
             "tenant_isolation",
             "least_privilege_rbac",

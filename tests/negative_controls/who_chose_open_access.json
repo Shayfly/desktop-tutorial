@@ -1,0 +1,723 @@
+{
+ "pr": "e06-who-chose-open-access",
+ "sha256": [
+  "tests/test_who_chose_open_access.py",
+  "omni_prod/planning/feasibility.py",
+  "omni_prod/planning/feasibility_words.py",
+  "omni_prod/intake/interpreter.py",
+  "omni_prod/conversation/supervisor.py"
+ ],
+ "controls": [
+  {
+   "id": "WC1",
+   "what": "what the platform chose is told as the customer's explicit choice",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility.py",
+     "old": "if 'access_scope=internal_link' in contract.inferred_defaults:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_sentence_says_who_chose_in_every_language",
+    "test_only_what_the_platform_chose_is_said_outside_the_list"
+   ]
+  },
+  {
+   "id": "WC2",
+   "what": "the declared default says that anyone with the link sees the details",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility.py",
+     "old": "elif 'access_scope=declared_default' in contract.inferred_defaults:",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  },
+  {
+   "id": "WC3",
+   "what": "the platform's choice is only inside the closed list",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "                out[-1]['shown'] = True\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_what_the_platform_chose_is_said_outside_the_list",
+    "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  },
+  {
+   "id": "WC4",
+   "what": "the customer's own choice is told as the platform's",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility.py",
+     "old": "if 'access_scope=internal_link' in contract.inferred_defaults:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_sentence_says_who_chose_in_every_language",
+    "test_only_what_the_platform_chose_is_said_outside_the_list",
+    "test_the_declared_default_does_not_say_that_anyone_sees_the_details"
+   ]
+  },
+  {
+   "id": "WC5",
+   "what": "the other wordings of \"do not keep personal details\" are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "r'(?:(?<![\\w\\u0590-\\u05ff])(?:(?:אל|ו?לא|שלא)\\s+",
+     "new": "r'(?:(?<![\\w\\u0590-\\u05ff])(?:(?:ו?לא)\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_in_words",
+    "test_other_wordings_ask_the_same_question"
+   ]
+  },
+  {
+   "id": "WC6",
+   "what": "an unclear answer is dropped in silence",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "return verdict or ('again' if asked < 2 else 'left')",
+     "new": "return verdict or 'no'"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_very_long_message_is_read_in_no_time",
+    "test_an_answer_in_words",
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes",
+    "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask"
+   ]
+  },
+  {
+   "id": "WC7",
+   "what": "the change is stored without its question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "else ('ask' if KN.asks(message) else None)",
+     "new": "else ('yes' if KN.wants_none(message) else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_file_alone_does_not_drop_the_open_question",
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes",
+    "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question",
+    "test_every_wording_that_the_led_reader_knows_is_asked_about_first",
+    "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
+    "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_other_wordings_ask_the_same_question",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask",
+    "test_the_question_is_asked_and_yes_changes_it",
+    "test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not",
+    "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
+   ]
+  },
+  {
+   "id": "WC8",
+   "what": "\"yes\" to the change keeps the details: the answer is read the wrong way round",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if state != 'yes':\n            return row, state\n        brief = d.answer",
+     "new": "        if state != 'no':\n            return row, state\n        brief = d.answer"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question",
+    "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
+    "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
+    "test_the_question_is_asked_and_yes_changes_it",
+    "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
+   ]
+  },
+  {
+   "id": "WC9",
+   "what": "the advice sends the customer to a sign-in that blocks the build",
+   "mutations": [
+    {
+     "file": "omni_prod/planning/feasibility_words.py",
+     "old": "אם זה לא מתאים לכם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'",
+     "new": "אם זה לא מתאים לכם, כתבו לי כאן שאתם צריכים התחברות'"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_words_of_the_advice_then_yes_change_it_in_every_language",
+    "test_no_advice_sends_the_customer_to_a_sign_in_that_blocks_the_build"
+   ]
+  },
+  {
+   "id": "WC10",
+   "what": "a condition, a remainder or a question is read as the whole request",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "if not re.search(_KEEP_NONE_PART, sentence, re.I):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_question_a_condition_and_a_remainder_are_not_a_request",
+    "test_what_else_the_message_says"
+   ]
+  },
+  {
+   "id": "WC12",
+   "what": "the builder gets \"do not store\" and the order to keep a list, with nothing withdrawn",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if withdrawn:\n        lines.append(withdrawn)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_first_answer_of_no_withdraws_it_too",
+    "test_a_site_the_customer_called_reading_only_is_not_asked_again",
+    "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded",
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_customer_who_said_that_the_site_stores_is_believed",
+    "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
+    "test_the_question_is_asked_and_yes_changes_it",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC13",
+   "what": "a first answer of \"no\" withdraws nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "if not (brief.assets.get(ASSET) or collect_quote(text) or _KEEPS.search(text))",
+     "new": "if not (brief.assets.get(ASSET))"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_first_answer_of_no_withdraws_it_too",
+    "test_a_site_the_customer_called_reading_only_is_not_asked_again",
+    "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded",
+    "test_nothing_is_withdrawn_when_details_are_kept_or_the_request_never_asked_for_them",
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
+    "test_the_customer_who_said_that_the_site_stores_is_believed",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC14",
+   "what": "the led conversation reads the asked words as an exclusion before they are answered",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if turn.keep_none or KN.was_asked(messages):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_every_wording_that_the_led_reader_knows_is_asked_about_first",
+    "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read"
+   ]
+  },
+  {
+   "id": "WC15",
+   "what": "the question about the change never reaches the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                proposal = [('personal_data', 'no')]        # one",
+     "new": "                pass        # one"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_file_alone_does_not_drop_the_open_question",
+    "test_an_unclear_answer_is_asked_once_more_and_then_said",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question",
+    "test_every_wording_that_the_led_reader_knows_is_asked_about_first",
+    "test_no_leaves_it_and_the_summary_does_not_say_the_opposite",
+    "test_no_leaves_it_as_it_was_and_says_so_in_every_language",
+    "test_other_wordings_ask_the_same_question",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read",
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask",
+    "test_the_part_that_keeps_details_is_given_as_withdrawn_right_under_the_main_action",
+    "test_the_question_is_asked_and_yes_changes_it",
+    "test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not",
+    "test_the_words_of_the_advice_then_yes_change_it_in_every_language"
+   ]
+  },
+  {
+   "id": "WC16",
+   "what": "the led summary still says the details are collected after the change",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if f not in ('personal_data', 'access_scope')}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_question_is_asked_and_yes_changes_it"
+   ]
+  },
+  {
+   "id": "WC17",
+   "what": "\"no, keep\" is read as \"do not keep\"",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "    plain = ' '.join(_plain_quotes(text).replace('،', ',').split())",
+     "new": "    plain = ' '.join(_plain_quotes(text).replace('،', ',').replace(',', ' ').split())"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_in_words",
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes"
+   ]
+  },
+  {
+   "id": "WC18",
+   "what": "an answer that only contains the request is read as yes",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "if words and keep_none_span(words) == (0, len(words)):",
+     "new": "if words and keep_none_span(words):"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_says_more_or_the_opposite_is_never_read_as_yes"
+   ]
+  },
+  {
+   "id": "WC19",
+   "what": "\"build it\" drops the open question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if waits == 'again':",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_file_alone_does_not_drop_the_open_question",
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_build_it_or_another_question_does_not_drop_the_open_question"
+   ]
+  },
+  {
+   "id": "WC20",
+   "what": "the current message is read twice in the led conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "        rows = rows[:-1]\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_build_it_after_the_question_is_not_a_contradicting_summary",
+    "test_every_wording_that_the_led_reader_knows_is_asked_about_first",
+    "test_the_asking_turn_changes_nothing_and_its_answer_is_read"
+   ]
+  },
+  {
+   "id": "WC21",
+   "what": "another request in the same message is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "for x in (KN.rest(str(c)) if KN.asks(str(c)) else [c])]",
+     "new": "for x in ([] if KN.asks(str(c)) else [c])]"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_another_request_in_the_same_message_is_kept"
+   ]
+  },
+  {
+   "id": "WC22",
+   "what": "the refused words become content of the site",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            message = '\\n'.join(KN.rest(message))          #",
+     "new": "            pass          #"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_rest_of_the_message_is_recorded_and_the_refused_words_are_not"
+   ]
+  },
+  {
+   "id": "WC23",
+   "what": "the free conversation closes the second ask",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if turn.keep_none in ('ask', 'again'):\n            return ",
+     "new": "        if False:\n            return "
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_free_conversation_flag_keeps_the_question_on_the_second_ask"
+   ]
+  },
+  {
+   "id": "WC24",
+   "what": "a file sent alone drops the open question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)\n            self._keep_none_waits(turn, project_id, account_id, row, intent, lang)\n",
+     "new": "                turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_file_alone_does_not_drop_the_open_question"
+   ]
+  },
+  {
+   "id": "WC25",
+   "what": "a wording only the wider reader knows changes the value without the question",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "    return wants_none(text) or mentions_keep_none(text)",
+     "new": "    return wants_none(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_every_wording_that_the_led_reader_knows_is_asked_about_first",
+    "test_what_else_the_message_says"
+   ]
+  },
+  {
+   "id": "WC26",
+   "what": "an answer of 20,000 characters is read character by character",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "    if len(plain) > _ANSWER_MAX:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_very_long_message_is_read_in_no_time"
+   ]
+  },
+  {
+   "id": "WC27",
+   "what": "the page asked for beside \"no personal details\" is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "                pieces.append(x[:said_here.start()])",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_what_else_the_message_says"
+   ]
+  },
+  {
+   "id": "WC28",
+   "what": "the contract demands the saving that the customer took back",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "withdrawn, known = KN.withdrawn_in(prompt), True",
+     "new": "withdrawn, known = False, True"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_site_the_customer_called_reading_only_is_not_asked_again",
+    "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded",
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
+    "test_the_customer_who_said_that_the_site_stores_is_believed",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC29",
+   "what": "\"support the customers business workflow\" stays in the acceptance",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "    gone = {f'module-{x}' for x in PEOPLE_DATA}",
+     "new": "    gone = set()"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC30",
+   "what": "what else the product stores is no longer demanded",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "    known = bool(left) or stores or bool(other_cues(customer_text))",
+     "new": "    known = stores"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC31",
+   "what": "a sign-in for saved visitor details is demanded when none are saved",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            operator_login_required = False  ",
+     "new": "            pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_saves_a_customer_is_not_demanded"
+   ]
+  },
+  {
+   "id": "WC32",
+   "what": "the approved acceptance still says that the main action persists",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/contract.py",
+     "old": "    if ends and not content_only:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_saves_a_customer_is_not_demanded",
+    "test_what_else_is_stored_is_still_demanded"
+   ]
+  },
+  {
+   "id": "WC33",
+   "what": "the words of the customer imitate the approved block",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "in flat[blocks[-1].end():]",
+     "new": "in flat"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_only_the_approved_block_withdraws"
+   ]
+  },
+  {
+   "id": "WC34",
+   "what": "a step that saves something is skipped instead of run",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        waived = tuple(dict.fromkeys(not_required))\n        return",
+     "new": "        waived = tuple(dict.fromkeys((*not_required, 'data_create')))\n        return"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_step_that_saves_a_customer_is_not_demanded"
+   ]
+  },
+  {
+   "id": "WC35",
+   "what": "words about people contradict the customer who said \"reading only\"",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "        if withdrawn and P.read_decision(clean).persistence == P.NONE:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_a_site_the_customer_called_reading_only_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "WC36",
+   "what": "deleting what is not kept is still demanded",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "k not in ('data_create', 'data_update', 'data_delete'))",
+     "new": "k != 'data_create')"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_changing_or_deleting_what_is_not_kept_is_not_demanded"
+   ]
+  },
+  {
+   "id": "WC37",
+   "what": "\"manage customers and projects\" is read as people only",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "leads?)\\b(?!",
+     "new": "leads?)(?!"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not"
+   ]
+  },
+  {
+   "id": "WC38",
+   "what": "a saved mail address counts as something else",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/keep_none.py",
+     "old": "|טלפון|מייל|אימייל)",
+     "new": "|טלפון)"
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_saved_contact_details_are_peoples_and_a_managed_project_is_not"
+   ]
+  }
+ ]
+}

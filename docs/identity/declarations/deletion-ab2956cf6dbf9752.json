@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs.json",
+ "deleted_sha256": "004ebecaa7253543052ba6dd25401ff3e00f260b38baf11ab01b9dd036ca1eb1",
+ "reason": "The measured cost table is replaced by one rebuilt from main run 52048160764 (67 files were unlisted); no test is removed.",
+ "pr": "1036",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 11 records of PR #1036 in his name (\"shai\") and merge when all its checks are green"
+}

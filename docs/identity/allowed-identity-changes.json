@@ -1504,6 +1504,33 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-27",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system (better games and websites, the request text kept out of the public folder). Also on his instruction of 2026-12-27 in chat, \"כן, תחתום ותעלה לאתר\", to sign the bundle's 90 approvals. The record's file lists were completed after that answer for the same code (same to_digest): they had covered only the games part."
+  },
+  {
+   "id": "contract-does-not-demand-what-was-withdrawn",
+   "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+   "to_digest": "95c2ba3282a7af383b08ab5c27dda7f78fac25627a764562e4d968c1fb6bd15b",
+   "added": [
+    "omni_prod/intake/keep_none.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/conversation/supervisor.py",
+    "omni_prod/discovery.py",
+    "omni_prod/intake/contract.py",
+    "omni_prod/intake/interpreter.py",
+    "omni_prod/planning/feasibility.py",
+    "omni_prod/planning/feasibility_words.py",
+    "omni_prod/product_architect.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [
+    "omni_prod/assets/app.js"
+   ],
+   "reason": "After a customer says yes to \"do not keep personal details\", the build contract still required a step that saves a record and support for a \"customers\" workflow. Now, only when the approved text carries the withdrawn line, customers and leads leave the contract, and when nothing else is recognised as stored the acceptance no longer requires a step that creates, changes or deletes a record (web_saas_acceptance.acceptance_scope); a plan that has such a step is still run and must pass. Every other build is scoped as before. The other files of the list are the question itself in the chat (pull request #1023).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-27",
+   "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
   }
  ]
 }
