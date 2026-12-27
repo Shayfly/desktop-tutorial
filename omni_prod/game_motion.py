@@ -725,6 +725,7 @@ RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the sa
 RETRIES = 2
 RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
 RATE_BUDGET_S = 180.0               # the step's own waiting on a rate limit that does not lift (no new clip went through since), over the rounds of one build run; the provider adapter's own waits before it reports a refusal are not in it. Once a refusal finds it used up, no new clip is asked in that round (an estimate)
+NO_CLIPS_AGREED = 'no motion clips of the person in the photo: the answer on the screen does not include clips (photo_consent)'
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -807,7 +808,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     within `budget_s` is REPORTED (art.report['motions_failed'] / ['live_failed']) with its reason and is NEVER replaced by a drawing or by code; what the character does then is the owner's
     decision (one place: `_after_refusal`). What came back in time is kept. The money is the provider's: the cap error stops every later clip. Without a video tool nothing is asked
     (art.report['video']['blocked']): a clip paid for and then unreadable is the worst case. `shows_person`: a callable (role, kind) -> bool for a picture that shows a real person
-    (or was drawn from a photo of one), with `consent`.
+    (or was drawn from a photo of one), with `consent`; without a consent those clips are not asked at all and the report says so.
     TIME: `budget_s` is the video time of the WHOLE build, over all its rounds (art.video_seconds). `time_left`: a callable, the seconds the build can give this step now
     (BuildControl.room_for_optional_work). With less than CLIP_START_S of either, nothing new is bought: the clips already bought that are ready are collected.
     `stop`: BuildControl.checkpoint. It is asked before each new paid request and at every tick; when it raises, nothing more is bought, what came back is kept
@@ -853,6 +854,11 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     jobs = [j for j in jobs if j not in rest] + live + rest
     fighters = R.GENRES[genre]['kinds'] if genre in R.GENRES else ()          # a fighter's standing is the first round of the fight, whoever plays them
     later = lambda j: j[0] == 'motion' and j[2] not in fighters and not MV.is_person(rep, j[1]) and ((j[2], j[3]) in LATER or (j[2] not in MOTIONS and MV.is_alive(rep, j[1])))          # noqa: E731
+    if not (consent or '').strip():          # nobody agreed to clips of the person in the photo: none is asked, and none that was paid for is collected
+        for role in sorted({j[1] for j in jobs if j[0] == 'motion' and person(j[1], j[2])}):
+            rep['motions_failed'][:] = [x for x in rep['motions_failed'] if not (x.get('role') == role and x.get('motion') is None)]
+            rep['motions_failed'].append({'role': role, 'motion': None, 'reason': NO_CLIPS_AGREED, 'asked': False})
+        jobs = [j for j in jobs if not person(j[1] if j[0] == 'motion' else 'stage', j[2])]
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     if collect_only is not None:
         jobs = [j for j in jobs if _paid_and_known(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))]

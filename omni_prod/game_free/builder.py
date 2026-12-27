@@ -496,11 +496,12 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     plan = state.art_plan
     state.backgrounds_asked = list(state.backgrounds)
     declared = {**(getattr(state, 'characters', None) or {}), **({'hero': {'moves': [], **((getattr(state, 'characters', None) or {}).get('hero') or {}), 'human': True}} if getattr(state.art, 'hero', None) else {})}          # g.hero() is drawn from a photo of a person
+    from_photo = GA.drawn_from_photo(state.art)
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), backgrounds=list(getattr(state, 'backgrounds', None) or []),
-                       shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
+                       shows_person=lambda role, kind: role in from_photo or (bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero')), consent=getattr(plan, 'video_consent', None), held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
                        collect_only=collect_only,
                        clips=clips_enabled(state.owner),

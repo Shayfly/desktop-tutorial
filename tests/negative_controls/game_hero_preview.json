@@ -216,9 +216,9 @@
    "what": "the build makes a hero from a picture whose preview the owner rejected",
    "mutations": [
     {
-     "file": "omni_prod/worker_tasks.py",
-     "old": "                if is_rejected(store, project_id=_pid, photo_sha=_sha):",
-     "new": "                if False:"
+     "file": "omni_prod/photo_consent.py",
+     "old": "    if is_rejected(store, project_id=project_id, photo_sha=photo_sha):\n        return NONE\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -331,7 +331,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description",
+     "old": "build_id=f'preview-{project_id}-{sha[:16]}', description",
      "new": "build_id=f'preview-{project_id}', description"
     }
    ],

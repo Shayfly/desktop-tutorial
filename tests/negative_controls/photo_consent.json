@@ -1,0 +1,284 @@
+{
+ "pr": "photo-consent-screen",
+ "sha256": [
+  "tests/test_photo_consent.py"
+ ],
+ "controls": [
+  {
+   "id": "PC1",
+   "what": "a yes to the old words is taken for a yes to clips",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "if last.get('version') == VERSION and last.get('confirmed') is True else None",
+     "new": "if last.get('confirmed') is True else None"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_a_yes_to_older_words_is_no_answer_and_a_refusal_of_older_words_holds"
+   ],
+   "expect_failed": [
+    "test_a_yes_to_older_words_is_no_answer_and_a_refusal_of_older_words_holds"
+   ]
+  },
+  {
+   "id": "PC2",
+   "what": "a yes is recorded although the box about the person was not ticked",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "        if confirmed is not True:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_a_yes_needs_the_box_and_the_words_of_today_and_a_refusal_needs_neither"
+   ],
+   "expect_failed": [
+    "test_a_yes_needs_the_box_and_the_words_of_today_and_a_refusal_needs_neither"
+   ]
+  },
+  {
+   "id": "PC3",
+   "what": "the photo is used by a build when nobody answered",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "        if answer not in (VIDEO, DRAW):",
+     "new": "        if answer == NONE:"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_build_uses_the_photo_only_as_far_as_the_answer_goes"
+   ],
+   "expect_failed": [
+    "test_the_build_uses_the_photo_only_as_far_as_the_answer_goes"
+   ]
+  },
+  {
+   "id": "PC4",
+   "what": "a refused photo stays in the game as a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "[p for p in photos if _sha(p[0]) not in out]",
+     "new": "list(photos)"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_build_uses_the_photo_only_as_far_as_the_answer_goes",
+    "tests/test_photo_consent.py::test_a_refused_picture_is_out_whatever_its_role_and_the_picture_left_does_not_become_the_person"
+   ],
+   "expect_failed": [
+    "test_the_build_uses_the_photo_only_as_far_as_the_answer_goes",
+    "test_a_refused_picture_is_out_whatever_its_role_and_the_picture_left_does_not_become_the_person"
+   ]
+  },
+  {
+   "id": "PC5",
+   "what": "an answer \"drawing only\" lets the clips be asked",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "video_consent=consent if agreed == photo_consent.VIDEO else None",
+     "new": "video_consent=consent"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_build_uses_the_photo_only_as_far_as_the_answer_goes"
+   ],
+   "expect_failed": [
+    "test_the_build_uses_the_photo_only_as_far_as_the_answer_goes"
+   ]
+  },
+  {
+   "id": "PC6",
+   "what": "the clips of the hero are asked with no yes to clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        jobs = [j for j in jobs if not person(j[1] if j[0] == 'motion' else 'stage', j[2])]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_without_a_yes_to_clips_the_hero_of_the_photo_has_none_and_the_others_still_do"
+   ],
+   "expect_failed": [
+    "test_without_a_yes_to_clips_the_hero_of_the_photo_has_none_and_the_others_still_do"
+   ]
+  },
+  {
+   "id": "PC7",
+   "what": "the builder hands the drawing consent to the clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "consent=getattr(plan, 'video_consent', None)",
+     "new": "consent=plan.consent"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_without_a_yes_to_clips_the_hero_of_the_photo_has_none_and_the_others_still_do"
+   ],
+   "expect_failed": [
+    "test_without_a_yes_to_clips_the_hero_of_the_photo_has_none_and_the_others_still_do"
+   ]
+  },
+  {
+   "id": "PC8",
+   "what": "an enemy drawn from the hero is not known to show the person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "role in from_photo or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_a_character_drawn_with_the_hero_as_its_example_has_no_clip_without_a_yes"
+   ],
+   "expect_failed": [
+    "test_a_character_drawn_with_the_hero_as_its_example_has_no_clip_without_a_yes"
+   ]
+  },
+  {
+   "id": "PC9",
+   "what": "the drawing step does not mark what was drawn from the person",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "            note['person'] = person\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_real_drawing_step_marks_what_was_drawn_with_the_person_as_its_example"
+   ],
+   "expect_failed": [
+    "test_the_real_drawing_step_marks_what_was_drawn_with_the_person_as_its_example"
+   ]
+  },
+  {
+   "id": "PC10",
+   "what": "a saved version with the refused character is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "        if art['hero'] and plan.photo is None:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_a_saved_version_with_what_the_owner_has_since_refused_is_not_continued"
+   ],
+   "expect_failed": [
+    "test_a_saved_version_with_what_the_owner_has_since_refused_is_not_continued"
+   ]
+  },
+  {
+   "id": "PC11",
+   "what": "a saved version with clips nobody agreed to is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "        if moving and not plan.video_consent:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_a_saved_version_with_what_the_owner_has_since_refused_is_not_continued"
+   ],
+   "expect_failed": [
+    "test_a_saved_version_with_what_the_owner_has_since_refused_is_not_continued"
+   ]
+  },
+  {
+   "id": "PC12",
+   "what": "the photo is sent for the preview before the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_hero_preview.py",
+     "old": "    if choice is None:\n        raise PC.ConsentNeeded('the question about this photo was not answered: it was not sent')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_preview_sends_nothing_before_an_answer_and_nothing_after_a_refusal",
+    "tests/test_photo_consent.py::test_the_screen_gets_the_question_answers_it_and_only_then_the_photo_is_sent"
+   ],
+   "expect_failed": [
+    "test_the_preview_sends_nothing_before_an_answer_and_nothing_after_a_refusal",
+    "test_the_screen_gets_the_question_answers_it_and_only_then_the_photo_is_sent"
+   ]
+  },
+  {
+   "id": "PC13",
+   "what": "a build starts without the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if waiting is not None:\n        raise _photo_consent_needed(waiting)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_a_build_of_a_game_is_stopped_before_anything_is_reserved_until_the_answer"
+   ],
+   "expect_failed": [
+    "test_a_build_of_a_game_is_stopped_before_anything_is_reserved_until_the_answer"
+   ]
+  },
+  {
+   "id": "PC14",
+   "what": "the worker does not check the saved version",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            check_continued(engine, loaded.resume)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_worker_checks_the_saved_version_before_it_builds"
+   ],
+   "expect_failed": [
+    "test_the_worker_checks_the_saved_version_before_it_builds"
+   ]
+  },
+  {
+   "id": "PC15",
+   "what": "an earlier answer holds instead of the last one",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "            return n - 1, last\n        last = json.loads(raw)",
+     "new": "            return n - 1, last\n        last = last or json.loads(raw)"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_last_answer_holds_and_every_earlier_one_stays_as_the_record"
+   ],
+   "expect_failed": [
+    "test_the_last_answer_holds_and_every_earlier_one_stays_as_the_record"
+   ]
+  },
+  {
+   "id": "PC16",
+   "what": "the words change and the version stays",
+   "mutations": [
+    {
+     "file": "omni_prod/photo_consent.py",
+     "old": "'title': 'Before the photo is used'",
+     "new": "'title': 'Before we start'"
+    }
+   ],
+   "targets": [
+    "tests/test_photo_consent.py::test_the_words_and_their_version_change_together"
+   ],
+   "expect_failed": [
+    "test_the_words_and_their_version_change_together"
+   ]
+  }
+ ]
+}

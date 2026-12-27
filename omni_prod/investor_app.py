@@ -2836,6 +2836,14 @@ class V28HeroApprove(BaseModel):
     hero_sha256: str = Field(pattern='^[a-f0-9]{64}$')
 
 
+class V28PhotoConsent(BaseModel):
+    attachment_id: str = Field(min_length=4, max_length=80)
+    choice: str = Field(pattern='^(video|draw|none)$')
+    confirmed: bool = False
+    version: str = Field(max_length=20)
+    lang: str = Field(pattern='^(he|en|ar)$')
+
+
 class V28HeroReject(BaseModel):
     photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
 
@@ -3905,6 +3913,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 "contract_version": exc.contract.contract_version,
                 "unresolved_questions": [q.to_dict() for q in exc.contract.unresolved_questions],
             }) from exc
+        _require_photo_answer(req.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
         plan = _v28.subscriptions.plan_for(account.id)
         from .pricing import m5_build_terms
         # CEO 2026-10-19: a build is reserved, budgeted and charged by its
@@ -4761,11 +4770,23 @@ def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = Fal
 
 
 @app.get('/api/v28/projects/{project_id}/game-hero-preview')
-def v28_game_hero_status(project_id: str, request: Request) -> dict:
-    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)"""
+def v28_game_hero_status(project_id: str, request: Request, attachment_id: str | None = None) -> dict:
+    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)
+    With an attachment: the question about that photo and the answer that holds today (photo_consent), so a page that is loaded again does not ask what was answered."""
     from . import game_studio_art as GA
     account, _ = _owner(project_id, request)
-    return {'enabled': GA.art_enabled(account.id)}
+    if not GA.art_enabled(account.id):
+        return {'enabled': False}
+    if attachment_id is None:
+        return {'enabled': True}
+    from . import photo_consent as PC
+    account, store = _hero_parts(project_id, request)
+    sha = _hero_photo(project_id, account, attachment_id)[2]
+    try:
+        choice = PC.choice_of(store, project_id=project_id, photo_sha=sha)
+    except Exception as exc:  # noqa: BLE001 -- an answer that cannot be read is said, never taken for "not asked"
+        raise _hero_unavailable(exc, 'answer read') from exc
+    return {'enabled': True, 'question': PC.question(), 'choice': choice}
 
 
 def _hero_parts(project_id: str, request: Request):
@@ -4777,6 +4798,42 @@ def _hero_parts(project_id: str, request: Request):
     if _v28_pool is None or store is None:
         raise HTTPException(503, detail={'error': 'hero_preview_unavailable', 'message': 'the hero preview needs PostgreSQL and durable object storage'})
     return account, store
+
+
+def _hero_photo(project_id: str, account, attachment_id: str) -> tuple:
+    """(row, bytes, digest) of the caller's own picture in this project. A missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)."""
+    import hashlib as _hashlib
+    from .media_store import _absent
+    repo = _attachments()
+    try:
+        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=attachment_id)
+        data = repo.read(row)
+    except Exception as exc:  # noqa: BLE001
+        if _absent(exc):
+            raise HTTPException(404, 'attachment not found') from exc
+        raise _hero_unavailable(exc, 'picture read') from exc
+    return row, data, _hashlib.sha256(data).hexdigest()
+
+
+def _photo_consent_needed(attachment_id: str) -> HTTPException:
+    from . import photo_consent as PC
+    return HTTPException(409, detail={'error': 'photo_consent_needed', 'attachment_id': attachment_id, 'message': PC.NEEDED['en'], 'messages': PC.NEEDED})
+
+
+def _require_photo_answer(prompt: str, *, project_id: str, account_id: str, build_contract) -> None:
+    """A free-form game of the owner with a photo that would become the hero is not started before the question about that photo was answered (photo_consent). The worker checks again and, with no
+    answer, uses nothing of the photo; this only keeps the owner from paying for a game without the character they meant to have."""
+    from . import game_studio_art as GA
+    from . import photo_consent as PC
+    from .game_free.flag import free_enabled
+    if getattr(build_contract, 'output_family', '') != 'game' or not free_enabled(account_id) or not GA.art_enabled(account_id):
+        return
+    try:
+        waiting = PC.waiting_photo(prompt, store=getattr(_v28.engine.workspace, 'storage', None), project_id=project_id)
+    except Exception as exc:  # noqa: BLE001 -- an answer that cannot be read does not start a build
+        raise _hero_unavailable(exc, 'answer read') from exc
+    if waiting is not None:
+        raise _photo_consent_needed(waiting)
 
 
 _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
@@ -4827,21 +4884,13 @@ def _hero_translator(rule: str, max_tokens: int):
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
     import base64 as _b64
-    import hashlib as _hashlib
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
     from .image_prompt import ImagePromptError
+    from .photo_consent import ConsentNeeded
     from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
     account, store = _hero_parts(project_id, request)
-    repo = _attachments()
-    from .media_store import _absent
-    try:
-        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=req.attachment_id)
-        data = repo.read(row)
-    except Exception as exc:  # noqa: BLE001 -- a missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)
-        if _absent(exc):
-            raise HTTPException(404, 'attachment not found') from exc
-        raise _hero_unavailable(exc, 'picture read') from exc
+    row, data, sha = _hero_photo(project_id, account, req.attachment_id)
     provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
     if provider is None:
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
@@ -4850,8 +4899,10 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     wins = _hero_last_line(project_id, req.description)
     try:
         out = HP.preview(GLC.closing(provider, wins), store=store, translate=_hero_translator(GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
-                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
+                         build_id=f'preview-{project_id}-{sha[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
                          look=look, look_note=look_note)
+    except ConsentNeeded as exc:
+        raise _photo_consent_needed(req.attachment_id) from exc
     except (GA.ArtError, ImagePromptError) as exc:
         detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
         if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence
@@ -4860,6 +4911,21 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
         raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/consent')
+def v28_photo_consent(project_id: str, req: V28PhotoConsent, request: Request) -> dict:
+    """The owner's answer to the question about a photo of a person (photo_consent), given on the screen before the photo is sent anywhere to be drawn."""
+    from . import game_studio_art as GA
+    from . import photo_consent as PC
+    account, store = _hero_parts(project_id, request)
+    _row, _data, sha = _hero_photo(project_id, account, req.attachment_id)
+    try:
+        return PC.record(store, project_id=project_id, photo_sha=sha, account_id=account.id, choice=req.choice, confirmed=req.confirmed, version=req.version, lang=req.lang)
+    except GA.ArtError as exc:
+        raise HTTPException(409, detail={'error': 'photo_consent_refused', 'message': str(exc)[:400]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _hero_unavailable(exc, 'answer') from exc
 
 
 @app.post('/api/v28/projects/{project_id}/game-hero-preview/approve')

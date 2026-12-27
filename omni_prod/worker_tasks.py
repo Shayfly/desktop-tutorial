@@ -1893,6 +1893,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         if loaded is not None:
             # loaded and checked before any paid call (above); the prompt is final only now
             build_checkpoint.check_prompt(recorded, build_prompt)
+            from .photo_consent import check_continued
+            check_continued(engine, loaded.resume)          # a saved version with a photo its owner has since refused is not delivered
             not_restored = build_checkpoint.restore_executors(engine, loaded.executors)
             if not new_rounds:
                 round_snapshots[:0] = loaded.round_snapshots      # the source build keeps its own list
@@ -2381,15 +2383,19 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
             # The binding carries the role the customer gave each picture: exactly one marked `person` is the one made into the hero; with none or several, which one
             # shows the person is not known, so none is sent (every picture is carried as g.photo(i), re-encoded) and the report says why.
             photo, note, defaulted = GA.pick_person(photos)
+            # The answer on the screen decides (photo_consent, 2026-12-27): no answer or a refusal, and neither the photo nor anything drawn from it is in the game.
+            from . import photo_consent
+            _pid, _given = str(request.get('public_project_id')), len(photos)
+            photos, photo, agreed, why_not = photo_consent.for_build(photos, photo, store=store, project_id=_pid)
+            if why_not:
+                note, defaulted = why_not, None
             ready = None
-            if photo is not None and store is not None:
-                from .game_hero_preview import approved_hero, is_rejected
+            if photo is not None:
+                from .game_hero_preview import approved_hero
                 import hashlib as _hl
-                _pid, _sha = str(request.get('public_project_id')), _hl.sha256(photo[0]).hexdigest()
-                if is_rejected(store, project_id=_pid, photo_sha=_sha):        # the owner saw the preview and did not want it: no hero is made from this picture
-                    photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
-                else:
-                    ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
+                _sha = _hl.sha256(photo[0]).hexdigest()
+                ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
+            consent = GA.consent_text(request.get('user_id'), video=agreed == photo_consent.VIDEO) if photo else None
             from . import game_look_choice                       # the look the customer approved in the summary (no such line: the look their words ask for), for every picture of this game
             asked = game_look_choice.of_request(request.get('prompt') or '')
             look_notes = [asked.note]
@@ -2413,7 +2419,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             wins = game_look_choice.last_line_of_request(request.get('prompt') or '')          # words of another look that stayed in the request do not decide
             art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins), max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS, policy_goes_up=True), photo=photo,
-                                  consent=GA.consent_text(request.get('user_id')) if photo else None,
+                                  consent=consent, video_consent=consent if agreed == photo_consent.VIDEO else None, photos_allowed=len(photos) if len(photos) < _given else None,
                                   video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)

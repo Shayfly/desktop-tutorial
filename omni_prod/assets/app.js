@@ -852,6 +852,9 @@ Object.assign(T.ar, {
 Object.assign(T.he, { heroTitle:'הדמות שלך, לפני הבנייה', heroAsk:'הצג את הדמות המצוירת', heroWorking:'מצייר את הדמות…', heroCost:'עלות התמונה (מקסימום מצוטט)', heroApprove:'אשר את הדמות',
   heroApproved:'הדמות אושרה. הבנייה תשתמש בה ולא תשלם עליה שוב.', heroReject:'לא מתאים, בלי דמות מהתמונה', heroRejected:'נדחתה. הבנייה לא תיצור דמות מהתמונה הזו.', heroReused:'התמונה כבר נשמרה, בלי עלות נוספת.',
   heroAlt:'הדמות המצוירת שנוצרה מהתמונה', heroFail:'לא נוצרה דמות:' });
+Object.assign(T.he, { consentYours:'התשובה שלכם לגבי התמונה:', consentChange:'שינוי התשובה', consentNone:'התמונה וכל מה שצויר ממנה לא ייכנסו למשחק.', consentThenBuild:'אחרי התשובה, לחצו שוב על אישור הבנייה.' });
+Object.assign(T.en, { consentYours:'Your answer about the photo:', consentChange:'Change the answer', consentNone:'The photo and everything drawn from it stay out of the game.', consentThenBuild:'After you answer, press the build approval again.' });
+Object.assign(T.ar, { consentYours:'إجابتكم بشأن الصورة:', consentChange:'تغيير الإجابة', consentNone:'لن تدخل الصورة ولا أي شيء رُسم منها إلى اللعبة.', consentThenBuild:'بعد الإجابة، اضغطوا مرة أخرى على اعتماد البناء.' });
 Object.assign(T.en, { heroTitle:'Your character, before the build', heroAsk:'Show the cartoon character', heroWorking:'Drawing the character…', heroCost:'Picture cost (quoted maximum)', heroApprove:'Approve the character',
   heroApproved:'Approved. The build uses it and does not pay for it again.', heroReject:'Not right, no character from this photo', heroRejected:'Rejected. The build will make no character from this photo.', heroReused:'Already kept for this photo, no extra cost.',
   heroAlt:'The cartoon character made from the photo', heroFail:'No character was made:' });
@@ -1205,6 +1208,8 @@ function explain(err) {
   if (heroSaid && typeof heroSaid[S.lang] === 'string') return heroSaid[S.lang];
   // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
   // the screen shows its sentence in the screen's language, never the English one.
+  const unanswered = err.status === 409 && err.detail && err.detail.error === 'photo_consent_needed' && err.detail.messages;
+  if (unanswered && typeof unanswered[S.lang] === 'string') return unanswered[S.lang];
   const unavailable = err.status === 503 && err.detail && err.detail.messages;
   if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
@@ -2216,6 +2221,7 @@ function renderPlan() {
       if (S.disc) { beginBriefEdit(); }
       else $('chatInput').focus(); } }, requestEditLabel(p))));
   kids.push(h('p',{id:'planMsg',class:'msg',role:'alert'},S.buildAdmissionError||''));
+  if (S.photoWaiting && S.photoWaiting.project === pid()) { const q = photoWaitingCard(S.photoWaiting.id); if (q) kids.push(q); }
   panel.replaceChildren(...kids);
 }
 
@@ -2274,6 +2280,8 @@ async function startBuild() {
     if (pid() !== buildProjectId) return;
     if(!S.build){
       S.buildAdmissionError=explain(e);
+      S.photoWaiting = e.detail && e.detail.error === 'photo_consent_needed' ? { project: buildProjectId, id: e.detail.attachment_id } : null;
+      if (S.photoWaiting) delete heroState[S.photoWaiting.id];      // what the server says now, not what this page remembers
       if(e.status===409)await requestBriefPlan(false);
       $('progressPanel').hidden = true;
       renderPlan();renderTrack();openTab('plan');
@@ -3448,14 +3456,58 @@ function keyOutGreen(ev) {
     img.dataset.keyed = '1'; img.src = c.toDataURL('image/png');
   } catch (e) { /* the picture stays as it came: the preview is still shown */ }
 }
-function heroCard(a, said) {
-  const st = heroState[a.id] || (heroState[a.id] = { status: 'unknown' });
+function heroStateOf(id) {
+  const st = heroState[id] || (heroState[id] = { status: 'unknown' });
   if (st.status === 'unknown') {
     st.status = 'checking';
-    api(`/api/v28/projects/${pid()}/game-hero-preview`).then(r => { st.status = r && r.enabled ? 'idle' : 'off'; renderChat(); }).catch(() => { st.status = 'off'; });
+    const again = () => { renderChat(); if (S.photoWaiting) renderPlan(); };
+    api(`/api/v28/projects/${pid()}/game-hero-preview?attachment_id=${encodeURIComponent(id)}`).then(r => {
+      st.status = r && r.enabled && r.question ? 'idle' : 'off'; st.question = r && r.question; st.choice = (r && r.choice) || null; again(); })
+      .catch(e => { st.status = e && e.status === 404 ? 'off' : 'unread'; st.error = explain(e); again(); });
   }
+  return st;
+}
+// The question about a photo of a person (omni_prod/photo_consent.py): asked before the photo is sent to be drawn. The words, the box and the three answers are the server's, so what
+// was shown is what is recorded. The box is never ticked in advance, and without it only the refusal can be pressed.
+function photoQuestion(id, st, done) {
+  const q = st.question.text[S.lang] || st.question.text.en, box = h('input', { type: 'checkbox', class: 'consentBox' });
+  box.checked = st.ticked === true;      // the customer's own tick, kept when the conversation is drawn again; it starts empty and is dropped with every answer
+  const answer = async (choice) => {
+    for (const b of buttons) b.disabled = true;
+    try {
+      const r = await api(`/api/v28/projects/${pid()}/game-hero-preview/consent`, { method: 'POST',
+        body: { attachment_id: id, choice, confirmed: box.checked, version: st.question.version, lang: st.question.text[S.lang] ? S.lang : 'en' } });
+      st.choice = r.choice; st.error = null; st.ticked = false; if (!['shown', 'approved'].includes(st.status)) st.status = 'idle';
+    } catch (e) { st.error = explain(e); }
+    done();
+  };
+  const buttons = ['video', 'draw', 'none'].map(c => h('button', { type: 'button', class: c === 'video' ? 'primary' : 'secondary', 'data-choice': c, disabled: c !== 'none' && !box.checked, onclick: () => answer(c) }, q.choices[c]));
+  box.addEventListener('change', () => { st.ticked = box.checked; for (const b of buttons.slice(0, 2)) b.disabled = !box.checked; });
+  return h('div', { class: 'photoQuestion' }, h('strong', {}, q.title), ...q.lines.map(x => h('p', {}, x)),
+    h('label', { class: 'consentLabel' }, box, h('span', {}, q.box)),
+    st.error ? h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error) : null, h('div', { class: 'actions' }, buttons));
+}
+// the same question beside the build's approval, when the server stopped the build for it (the photo may be in a message with several pictures, which has no card)
+function photoWaitingCard(id) {
+  const st = heroStateOf(id);
+  if (st.status === 'off' || (!st.question && !st.error)) return null;
+  if (!st.question) return h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error || '');
+  return h('section', { class: 'heroCard', 'aria-label': (st.question.text[S.lang] || st.question.text.en).title }, photoQuestion(id, st, () => {
+    if (st.choice) { S.photoWaiting = null; S.buildAdmissionError = ''; }
+    renderChat(); renderPlan(); }), h('p', { class: 'hint' }, t('consentThenBuild')));
+}
+function heroCard(a, said) {
+  const st = heroStateOf(a.id);
   if (['unknown', 'checking', 'off'].includes(st.status)) return null;
+  if (!st.question) return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error || ''));
+  if (st.status !== 'rejected' && (!st.choice || st.asking)) return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, photoQuestion(a.id, st, () => { if (!st.error) st.asking = false; renderChat(); }));
   const kids = [h('strong', {}, t('heroTitle'))];
+  if (st.status !== 'rejected') kids.push(h('p', { class: 'hint' }, `${t('consentYours')} ${(st.question.text[S.lang] || st.question.text.en).choices[st.choice]}. `,
+    h('button', { type: 'button', class: 'secondary consentChange', onclick: () => { st.asking = true; st.ticked = false; renderChat(); } }, t('consentChange'))));
+  if (st.choice === 'none' && st.status !== 'rejected') {
+    kids.push(h('p', { role: 'status' }, t('consentNone')));
+    return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, kids);
+  }
   const run = async () => {
     st.status = 'working'; st.error = null; renderChat();
     try { st.data = await api(`/api/v28/projects/${pid()}/game-hero-preview`, { method: 'POST', body: { attachment_id: a.id, description: String(said || '').slice(0, 2000) } }); st.status = 'shown'; }

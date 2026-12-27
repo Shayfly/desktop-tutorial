@@ -1,5 +1,6 @@
 """The owner 2026-12-23: no limit that gets a paid game stuck. Ordinary faults on the real free-game road (the real Google connector, its journal, the caps and the
 builder; only urlopen is a stand-in) are asked again, bounded, or repaired in code, instead of stopping the build."""
+import hashlib
 import inspect
 import io
 import json
@@ -12,6 +13,7 @@ from PIL import Image
 
 from omni_prod import game_studio_art as GA
 from omni_prod import image_prompt as IP
+from omni_prod import photo_consent as PC
 from omni_prod.attempt_ledger import AttemptLedgerUnavailable
 from omni_prod.build_control import BuildCancelled, BuildDeadline
 from omni_prod.game_free import builder as B
@@ -372,5 +374,6 @@ def test_the_hero_preview_waits_no_longer_than_the_connector_and_asks_once():
     p = provider(t, journal=Durable(), store=store)
     p.sleep = slept.append
     with pytest.raises(GA.ArtError, match='no hero preview was made'):
+        PC.record(store, project_id='prj_1', photo_sha=hashlib.sha256(PHOTO[0]).hexdigest(), account_id='usr_1', choice='draw', confirmed=True, version=PC.VERSION, lang='he')
         HP.preview(p, store=store, translate=lambda s: s, account_id='usr_1', project_id='prj_1', build_id='preview-1', description='a game', photo=PHOTO)
     assert len(t.calls) == RATE_LIMIT_ATTEMPTS and not set(slept) & set(GA.RATE_LIMIT_WAITS_S) and sum(slept) < 30

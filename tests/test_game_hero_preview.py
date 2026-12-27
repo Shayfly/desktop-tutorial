@@ -15,15 +15,29 @@ from omni_prod import game_hero_preview as HP
 from omni_prod import game_studio_art as GA
 from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.providers.image_provider import build_image_provider
-from test_game_free_art import CONSENT, ENV, GAME, OWNER, PHOTO, Durable, Transport, binding, png, provider, worker_engine
+from test_game_free_art import CONSENT, ENV, GAME, OWNER, PHOTO, Durable, Transport, answered, binding, png, provider, worker_engine
 
 PROJECT = 'prj_x'
 SHA = hashlib.sha256(PHOTO[0]).hexdigest()
 
 
-def make_preview(transport=None, store=None, role='other', **kw):
+def _answer(store, project, *photos):
+    from omni_prod import photo_consent as PC
+    for data in photos or (PHOTO[0],):
+        if HP._get(store, PC.answer_key(project, hashlib.sha256(data).hexdigest(), 1)) is None:
+            answered(store=store, project=project, photo=data)
+
+
+def _made(store):
+    """What the store holds besides the answers about photos."""
+    return {k for k in store.objects if '/consent-' not in k}
+
+
+def make_preview(transport=None, store=None, role='other', ask=True, **kw):
     t = transport or Transport()
     store = store if store is not None else MemoryArtifactStore()
+    if ask:          # the question about the photo was answered on the screen first (photo_consent)
+        _answer(store, PROJECT)
     out = HP.preview(provider(t), store=store, translate=lambda s: s, account_id=OWNER, project_id=PROJECT, build_id='pv', description='a karate game', photo=PHOTO, role=role, **kw)
     return t, store, out
 
@@ -84,7 +98,7 @@ def test_a_failed_preview_says_so_and_keeps_nothing():
     t, store = Transport(fail_on=(1,)), MemoryArtifactStore()
     with pytest.raises(GA.ArtError, match='no hero preview was made'):
         make_preview(t, store=store)
-    assert store.objects == {}
+    assert _made(store) == set()
 
 
 # ---- the approval is of THAT picture, and the build uses it without paying again -----------------------------------------------------
@@ -99,7 +113,7 @@ def test_the_approval_is_by_digest_and_a_different_picture_is_refused():
 
 def test_approving_without_a_preview_is_refused():
     with pytest.raises(GA.ArtError, match='no kept hero preview'):
-        HP.approve(MemoryArtifactStore(), project_id=PROJECT, photo_sha=SHA, hero_sha='1' * 64)
+        HP.approve(answered(project=PROJECT), project_id=PROJECT, photo_sha=SHA, hero_sha='1' * 64)
 
 
 def test_an_approved_hero_that_changed_afterwards_is_refused_loudly():
@@ -162,15 +176,15 @@ def test_the_worker_makes_no_hero_from_a_picture_whose_preview_the_owner_rejecte
     request = dict(GAME, prompt='a game ' + binding(), public_project_id=PROJECT)
     _, seen = worker_engine(monkeypatch, request, {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}, image_provider=object(), photos=((PHOTO[0], 'image/png', 'my son', 'other'),))
     plan = seen['art_plan']
-    assert plan.photo is None and plan.consent is None and plan.ready_hero is None and 'rejected' in plan.photo_note
-    assert len(seen['photos']) == 1                                  # still carried to the game as g.photo(i)
+    assert plan.photo is None and plan.consent is None and plan.ready_hero is None and 'no character from this photo' in plan.photo_note
+    assert seen['photos'] == ()                                      # the photo of the refused character is not in the game either (2026-12-27)
 
 
 # ---- the routes: owner only, flag off by default, and the card's one request ---------------------------------------------------------
-def _client(monkeypatch, account=OWNER, flag='owner', attachment=True):
+def _client(monkeypatch, account=OWNER, flag='owner', attachment=True, ask=True):
     from fastapi.testclient import TestClient
     from omni_prod import investor_app as IA
-    store = MemoryArtifactStore()
+    store = MemoryArtifactStore() if not ask else answered(project='prj_x')
     monkeypatch.setenv('OMNI_GAME_FREE_ART', flag)
     monkeypatch.setattr(IA, '_owner', lambda project_id, request: (SimpleNamespace(id=account), None))
     monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store))), raising=False)
@@ -194,7 +208,7 @@ def test_the_routes_are_off_for_everyone_but_the_owner_and_when_the_flag_is_off(
         assert client.get(URL).json() == {'enabled': False}
         assert client.post(URL, json=BODY).status_code == 404
         assert client.post(URL + '/approve', json={'photo_sha256': SHA, 'hero_sha256': SHA}).status_code == 404
-        assert t.bodies == [] and store.objects == {}
+        assert t.bodies == [] and _made(store) == set()
 
 
 def test_the_owner_previews_then_approves_and_the_build_would_find_it(monkeypatch):
@@ -220,7 +234,7 @@ def test_the_owner_rejects_through_the_route_and_the_route_is_off_for_others(mon
     late = client.post(URL + '/approve', json={'photo_sha256': got['photo_sha256'], 'hero_sha256': got['hero_sha256']})
     assert late.status_code == 409
     other, store2, _ = _client(monkeypatch, 'usr_someone_else', 'owner')
-    assert other.post(URL + '/reject', json={'photo_sha256': SHA}).status_code == 404 and store2.objects == {}
+    assert other.post(URL + '/reject', json={'photo_sha256': SHA}).status_code == 404 and _made(store2) == set()
 
 
 def test_a_missing_attachment_and_a_failed_provider_are_said_loudly(monkeypatch):
@@ -229,7 +243,7 @@ def test_a_missing_attachment_and_a_failed_provider_are_said_loudly(monkeypatch)
     client, store, t = _client(monkeypatch)
     t.fail_on = {1}
     r = client.post(URL, json=BODY)
-    assert r.status_code == 422 and r.json()['detail']['error'] == 'hero_preview_failed' and store.objects == {}
+    assert r.status_code == 422 and r.json()['detail']['error'] == 'hero_preview_failed' and _made(store) == set()
 
 
 # ---- review of #805 (B-1): a second DIFFERENT photo in the same project is a new request, not a reused idempotency key ---------------
@@ -238,6 +252,7 @@ def _two_photo_client(monkeypatch):
     from omni_prod import investor_app as IA
     store, journal, t = MemoryArtifactStore(), Durable(), Transport()
     photos = {'att_' + '1' * 32: PHOTO[0], 'att_' + '2' * 32: png('blue', (90, 70))}
+    _answer(store, 'prj_x', *photos.values())
     monkeypatch.setenv('OMNI_GAME_FREE_ART', 'owner')
     monkeypatch.setattr(IA, '_owner', lambda project_id, request: (SimpleNamespace(id=OWNER), None))
     monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store))), raising=False)
@@ -322,7 +337,7 @@ def test_a_real_store_failure_is_not_taken_for_absence():
 def test_the_route_on_the_production_store_class_works_the_first_time_and_says_a_store_failure_plainly(monkeypatch):
     client, _store, t = _client(monkeypatch)
     from omni_prod import investor_app as IA
-    prod = s3_store()
+    prod = answered(store=s3_store(), project='prj_x')
     monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=prod))), raising=False)
     first = client.post(URL, json=BODY)
     assert first.status_code == 200 and first.json()['reused'] is False
@@ -349,6 +364,7 @@ def _s3_failing_put():
 def test_a_store_write_failing_after_the_provider_answered_says_it_may_have_been_charged(monkeypatch):
     client, _store, t = _client(monkeypatch)
     from omni_prod import investor_app as IA
+    monkeypatch.setattr('omni_prod.photo_consent.choice_of', lambda *a, **k: 'video')          # answered before the storage broke
     monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=_s3_failing_put()))), raising=False)
     r = client.post(URL, json=BODY)
     assert len(t.bodies) == 1                                       # Google WAS asked and answered
