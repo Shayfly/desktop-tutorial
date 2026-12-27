@@ -891,22 +891,79 @@ Object.assign(T.ar, { chatAnswering:'أكتب الرد...' });
 // speaking instead of typing (the owner, 2026-12-23): the words of the microphone
 Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
   voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
-  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'זיהוי הדיבור לא זמין. באייפון: ודאו ש-Siri או ההכתבה מופעלים, ופתחו את האתר ב-Safari.',
+  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'הדפדפן הזה לא יודע להפוך דיבור לטקסט. באייפון: הקישו על תיבת הכתיבה, ואז על המיקרופון שבמקלדת של האייפון, ודברו.',
   voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
   voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
-  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.' });
+  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.',
+  voicePrivacyServer:'ההקלטה נשלחת אלינו, ל-148AI, ומשם ל-OpenAI, שהופכת אותה לטקסט. אנחנו לא שומרים אותה: היא נמחקת אחרי התמלול. טיוטה שלא נשלחה נשמרת במכשיר הזה.',
+  voiceAsking:'מחכה לאישור להשתמש במיקרופון.',
+  voiceTranscribing:'מתמלל. המילים יופיעו בתיבה.',
+  voiceDone:'המילים בתיבה. בדקו אותן ושלחו.',
+  voiceBound:'הגעתם לאורך המרבי של הקלטה. מתמלל את מה שנאמר.',
+  voiceReady:'התמלול מוכן, והטקסט בתיבה השתנה בינתיים.',
+  voiceAdd:'הוספת המילים',
+  voiceAgain:'ניסיון נוסף',
+  voiceErrSend:'התמלול לא הצליח. ההקלטה עדיין כאן: אפשר לשלוח אותה שוב בלי לדבר שוב.',
+  voiceErrOff:'התמלול לא זמין כרגע. ההקלטה עדיין כאן: אפשר לנסות שוב.',
+  voiceErrCap:'נגמר התקציב לתמלול בפרויקט הזה. אפשר להקליד.',
+  voiceErrDay:'נגמר התקציב היומי. ההקלטה עדיין כאן: אפשר לנסות שוב מאוחר יותר.',
+  voiceCancel:'ביטול',
+  voiceStopped:'התמלול נעצר. ההקלטה עדיין כאן.',
+  voiceErrEarly:'עצרתם לפני שההקלטה התחילה. לחצו על המיקרופון ודברו.',
+  voiceErrWaiting:'יש כאן הקלטה שעוד לא תומללה. אפשר לנסות שוב, או ללחוץ שוב על המיקרופון ולהקליט במקומה.',
+  voiceErrLost:'ההקלטה לא נשמרה. לחצו על המיקרופון ודברו שוב.',
+  voiceErrBig:'ההקלטה גדולה מדי לשליחה. הקליטו קטע קצר יותר.',
+  voiceErrFormat:'אי אפשר לתמלל את סוג ההקלטה של הדפדפן הזה. אפשר להקליד.' });
 Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
   voicePrivacy:'Your browser does the recognition and may send the audio to its maker, for example Apple or Google. We do not keep the audio; an unsent draft is kept on this device.',
-  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'Speech recognition is not available. On iPhone, check that Siri or Dictation is on and open the site in Safari.',
+  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'This browser cannot turn speech into text. On iPhone: tap the text box, then the microphone on the iPhone keyboard, and speak.',
   voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
   voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
-  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.' });
+  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.',
+  voicePrivacyServer:'The recording goes to our server and from there to OpenAI, which turns it into text. We do not keep it: it is deleted after transcription. An unsent draft is kept on this device.',
+  voiceAsking:'Waiting for permission to use the microphone.',
+  voiceTranscribing:'Transcribing. The words will appear in the box.',
+  voiceDone:'The words are in the box. Check them and send.',
+  voiceBound:'You reached the longest recording allowed. Transcribing what you said.',
+  voiceReady:'The words are ready, and the text in the box has changed since.',
+  voiceAdd:'Add the words',
+  voiceAgain:'Try again',
+  voiceErrSend:'Transcription failed. The recording is still here: you can send it again without speaking again.',
+  voiceErrOff:'Transcription is not available right now. The recording is still here: you can try again.',
+  voiceErrCap:'The transcription budget of this project is used up. You can type.',
+  voiceErrDay:'The daily budget is used up. The recording is still here: you can try again later.',
+  voiceCancel:'Cancel',
+  voiceStopped:'Transcription stopped. The recording is still here.',
+  voiceErrEarly:'You stopped before the recording started. Tap the microphone and speak.',
+  voiceErrWaiting:'A recording here is not transcribed yet. Try again, or tap the microphone once more to record in its place.',
+  voiceErrLost:'The recording was not kept. Tap the microphone and speak again.',
+  voiceErrBig:'The recording is too large to send. Record a shorter part.',
+  voiceErrFormat:'This browser records in a format that cannot be transcribed. You can type.' });
 Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
   voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى الشركة المطوِّرة له، مثل Apple أو Google. نحن لا نحتفظ بالصوت؛ وتبقى المسودة غير المرسلة على هذا الجهاز.',
-  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'التعرّف على الكلام غير متاح. في آيفون: تأكدوا من تشغيل Siri أو الإملاء وافتحوا الموقع في Safari.',
+  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'هذا المتصفح لا يستطيع تحويل الكلام إلى نص. في آيفون: اضغطوا على مربع الكتابة، ثم على الميكروفون في لوحة مفاتيح الآيفون، وتحدثوا.',
   voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
   voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
-  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.' });
+  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.',
+  voicePrivacyServer:'يُرسل التسجيل إلى خادمنا ومنه إلى OpenAI التي تحوّله إلى نص. نحن لا نحتفظ به: يُحذف بعد التحويل. وتبقى المسودة غير المرسلة على هذا الجهاز.',
+  voiceAsking:'بانتظار الإذن باستخدام الميكروفون.',
+  voiceTranscribing:'جارٍ تحويل الكلام إلى نص. ستظهر الكلمات في المربع.',
+  voiceDone:'الكلمات في المربع. راجعوها ثم أرسلوا.',
+  voiceBound:'وصلتم إلى أقصى طول للتسجيل. جارٍ تحويل ما قلتموه إلى نص.',
+  voiceReady:'الكلمات جاهزة، وقد تغيّر النص في المربع في هذه الأثناء.',
+  voiceAdd:'إضافة الكلمات',
+  voiceAgain:'محاولة أخرى',
+  voiceErrSend:'فشل تحويل الكلام إلى نص. التسجيل ما زال هنا: يمكنكم إرساله مرة أخرى دون التحدث من جديد.',
+  voiceErrOff:'تحويل الكلام إلى نص غير متاح الآن. التسجيل ما زال هنا: يمكنكم المحاولة مرة أخرى.',
+  voiceErrCap:'انتهت ميزانية تحويل الكلام إلى نص في هذا المشروع. يمكنكم الكتابة.',
+  voiceErrDay:'انتهت الميزانية اليومية. التسجيل ما زال هنا: يمكنكم المحاولة لاحقا.',
+  voiceCancel:'إلغاء',
+  voiceStopped:'توقف تحويل الكلام إلى نص. التسجيل ما زال هنا.',
+  voiceErrEarly:'توقفتم قبل أن يبدأ التسجيل. اضغطوا على الميكروفون وتحدثوا.',
+  voiceErrWaiting:'يوجد هنا تسجيل لم يُحوَّل إلى نص بعد. حاولوا مرة أخرى، أو اضغطوا على الميكروفون ثانية للتسجيل بدلا منه.',
+  voiceErrLost:'لم يُحفظ التسجيل. اضغطوا على الميكروفون وتحدثوا مرة أخرى.',
+  voiceErrBig:'التسجيل أكبر من أن يُرسل. سجّلوا مقطعا أقصر.',
+  voiceErrFormat:'لا يمكن تحويل صيغة التسجيل في هذا المتصفح إلى نص. يمكنكم الكتابة.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
 // two sentences around the findings. The server's own words (omni_prod/planning/feasibility_words.py) are shown when they exist.
 Object.assign(T.he, { findingGeneralWhat:'יש משהו בבקשה שאי אפשר לבנות כרגע', findingGeneralWhy:'לכן הבנייה לא יכולה להתחיל',
@@ -951,6 +1008,14 @@ Object.assign(T.he, {
   workspaceTemplates: 'תבניות', workspaceDomains: 'דומיינים', workspaceSettings: 'הגדרות',
   workspaceStatusFilter: 'מצב הפרויקט', workspaceAllStates: 'כל המצבים',
   workspaceStates: { none: 'עוד לא נבנה', unknown: 'מצב לא זמין', building: 'בבנייה', ready: 'נבנה', failed: 'נכשל', cancelled: 'בוטל' },
+  selectProjects: 'בחירה', selectDone: 'סיום בחירה', selectAllShown: 'לבחור את כל מה שמוצג', deleteSelected: 'מחיקה ({n} נבחרו)',
+  deleteRow: 'מחיקה', deleteNamed: 'מחיקת הפרויקט "{t}"', confirmOne: 'למחוק פרויקט אחד?', confirmMany: 'למחוק {n} פרויקטים?',
+  confirmMore: 'ועוד {n}', confirmHidden: '{n} מהנבחרים לא מוצגים כרגע בגלל החיפוש או הסינון.', confirmGone: 'מה שנמחק יוסר מהרשימה.',
+  confirmSite: 'אם פרסמתם אתר מפרויקט כזה, האתר יפסיק לעבוד. גם קישור תצוגה ששיתפתם ייסגר.', confirmUndo: 'מיד אחרי המחיקה אפשר ללחוץ על "ביטול".', keepProjects: 'לא, להשאיר',
+  confirmDeleteYes: 'כן, למחוק', deletingProjects: 'מוחקים…', deletedOne: 'פרויקט אחד נמחק.', deletedMany: '{n} פרויקטים נמחקו.',
+  notDeleted: 'לא נמחקו: {list}', deleteBusy: 'עוד בבנייה, אפשר למחוק כשתסתיים', undoDelete: 'ביטול', restoring: 'מחזירים…',
+  restoredProjects: 'הוחזרו: {n}. אתר שפורסם צריך לפרסם מחדש.', notRestored: 'לא הוחזרו: {list}',
+  unconfirmed: 'לא הצלחנו לוודא מה קרה ל: {list}. רעננו את הדף ובדקו.',
   workspaceDomainsNote: 'אפשר לפתוח תצוגה פרטית ולהוריד את התוצר. חיבור דומיין ציבורי יופיע כשהאפשרות תהיה זמינה.',
   workspaceTemplateList: [
     ['אתר לעסק', 'אני רוצה אתר לעסק שלי עם תיאור השירותים ודרך נוחה לפנות אליי מהנייד.'],
@@ -968,6 +1033,14 @@ Object.assign(T.en, {
   workspaceTemplates: 'Templates', workspaceDomains: 'Domains', workspaceSettings: 'Settings',
   workspaceStatusFilter: 'Project status', workspaceAllStates: 'All statuses',
   workspaceStates: { none: 'No build yet', unknown: 'Status unavailable', building: 'Building', ready: 'Built', failed: 'Failed', cancelled: 'Cancelled' },
+  selectProjects: 'Select', selectDone: 'Done selecting', selectAllShown: 'Select all that are shown', deleteSelected: 'Delete ({n} selected)',
+  deleteRow: 'Delete', deleteNamed: 'Delete the project "{t}"', confirmOne: 'Delete 1 project?', confirmMany: 'Delete {n} projects?',
+  confirmMore: 'and {n} more', confirmHidden: '{n} of the selected are hidden by the search or the filter right now.', confirmGone: 'What you delete leaves your list.',
+  confirmSite: 'A site you published from it stops working. A preview link you shared is closed too.', confirmUndo: 'Right after deleting you can press "Undo".', keepProjects: 'No, keep them',
+  confirmDeleteYes: 'Yes, delete', deletingProjects: 'Deleting…', deletedOne: '1 project deleted.', deletedMany: '{n} projects deleted.',
+  notDeleted: 'Not deleted: {list}', deleteBusy: 'Still building. You can delete it when it finishes', undoDelete: 'Undo', restoring: 'Bringing back…',
+  restoredProjects: 'Brought back: {n}. A published site has to be published again.', notRestored: 'Not brought back: {list}',
+  unconfirmed: 'We could not check what happened to: {list}. Reload the page to see.',
   workspaceDomainsNote: 'Open a private preview or download your work. Custom domains will appear here when available.',
   workspaceTemplateList: [
     ['Business website', 'I want a website for my business that explains my services and makes it easy to reach me from a phone.'],
@@ -1010,6 +1083,14 @@ Object.assign(T.ar, {
   workspaceStatusFilter: "حالة المشروع",
   workspaceAllStates: "كل الحالات",
   workspaceStates: {"none":"لم يُبنَ بعد","unknown":"الحالة غير متاحة","building":"قيد البناء","ready":"تم البناء","failed":"فشل","cancelled":"أُلغي"},
+  selectProjects: 'تحديد', selectDone: 'إنهاء التحديد', selectAllShown: 'تحديد كل ما هو معروض', deleteSelected: 'حذف ({n} محددة)',
+  deleteRow: 'حذف', deleteNamed: 'حذف المشروع "{t}"', confirmOne: 'حذف مشروع واحد؟', confirmMany: 'حذف {n} من المشاريع؟',
+  confirmMore: 'و{n} أخرى', confirmHidden: '{n} من المحددة غير معروضة الآن بسبب البحث أو التصفية.', confirmGone: 'ما تحذفونه يختفي من القائمة.',
+  confirmSite: 'إذا نشرتم موقعًا من مشروع كهذا فسيتوقف الموقع عن العمل. ويُغلق أيضًا رابط المعاينة الذي شاركتموه.', confirmUndo: 'بعد الحذف مباشرة يمكنكم الضغط على "تراجع".', keepProjects: 'لا، أبقوها',
+  confirmDeleteYes: 'نعم، احذفوا', deletingProjects: 'جارٍ الحذف…', deletedOne: 'حُذف مشروع واحد.', deletedMany: 'حُذفت {n} من المشاريع.',
+  notDeleted: 'لم تُحذف: {list}', deleteBusy: 'ما زال قيد البناء، يمكن حذفه عند انتهائه', undoDelete: 'تراجع', restoring: 'جارٍ الإرجاع…',
+  restoredProjects: 'أُرجعت: {n}. يجب نشر الموقع المنشور من جديد.', notRestored: 'لم تُرجع: {list}',
+  unconfirmed: 'تعذّر التأكد مما حدث لـ: {list}. أعيدوا تحميل الصفحة للتحقق.',
   workspaceDomainsNote: "يمكنكم فتح معاينة خاصة وتنزيل عملكم. سيظهر ربط اسم نطاق عام عندما يصبح هذا الخيار متاحًا.",
   workspaceTemplateList: [["موقع لنشاط تجاري","أريد موقعًا لنشاطي التجاري مع وصف للخدمات وطريقة مريحة للتواصل معي من الهاتف."],["صفحة هبوط","أريد صفحة هبوط تقدّم العرض وتتيح ترك البيانات."],["كتالوج","أريد كتالوجًا واضحًا مع فئات وصور وطريقة للسؤال عن منتج."]],
 });
@@ -1193,6 +1274,10 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
   }
   return data;
 }
+// A second tab on a deleted project (2026-12-26): the server's 410, said in the screen's language.
+T.he.serverSaid.project_gone = 'הפרויקט הזה נמחק.';
+T.en.serverSaid.project_gone = 'This project was deleted.';
+T.ar.serverSaid.project_gone = 'تم حذف هذا المشروع.';
 function explain(err) {
   if (!(err instanceof ApiError)) return String(err && err.message || err);
   const msg = err.message || '';
@@ -1396,9 +1481,11 @@ function signOutLocal() {
   $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
-  voiceDrop(); $('voiceStatus').hidden = $('voiceNote').hidden = true;
+  voiceDrop(); $('voiceNote').hidden = true;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
+  if ($('deleteDialog').open) $('deleteDialog').close();
+  hideDeleteNotice();                                     // another account must not see this one's names or undo
   $('sbSettings').open = false;
   closeSidebarMobile();
   renderProjects();
@@ -1479,6 +1566,7 @@ async function loadStatus() {
 }
 async function enterWorkspace() {
   S.me = await api('/api/v28/me');
+  voiceButton();
   S.signedIn = true;
   await loadStatus();
   loadOwnerAlerts();
@@ -1555,6 +1643,7 @@ async function loadProjectStates(projects) {
   let changed = false;
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
+      if (!S.projects.some(x => x.id === p.id)) continue;       // deleted while it waited in the queue: nothing is asked
       try {
         const d = await api(`/api/v28/projects/${encodeURIComponent(p.id)}/builds/latest`);
         if (d && 'build' in d) { projectBuildStates.set(p.id, d.build ? String(d.build.status || '').toLowerCase() : 'none'); changed = true; }
@@ -1578,8 +1667,9 @@ function orderedProjects(query) {
   return S.projects.filter(p => (p.title || t('untitled')).toLocaleLowerCase().includes(q))
     .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
 }
-function showProjectRows(list, projects) {
+function showProjectRows(list, projects, rowExtra = null) {
   const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.project : null;
+  const focusedDelete = list.contains(document.activeElement) ? document.activeElement.dataset.delete : null;
   list.replaceChildren(...projects.map(p => {
     const status = projectStatus(p);
     const title = p.title || t('untitled');
@@ -1590,10 +1680,11 @@ function showProjectRows(list, projects) {
         if (p.id !== S.projectId) selectProject(p.id);
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
-      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])));
+      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])), rowExtra && rowExtra(p, title));
   }));
   if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
+  if (focusedDelete) Array.from(list.querySelectorAll('[data-delete]')).find(el => el.dataset.delete === focusedDelete)?.focus();
 }
 function renderSidebarProjects() {
   const query = $('sbSearch').value;
@@ -1605,14 +1696,194 @@ function renderSidebarProjects() {
 function renderProjectCatalogue() {
   const status = $('workspaceProjectState').value;
   const projects = orderedProjects($('workspaceProjectSearch').value);
-  showProjectRows($('workspaceProjectList'), projects.filter(p => !status || projectStatus(p) === status));
+  const shown = projects.filter(p => !status || projectStatus(p) === status);
+  if (PICK.on) showPickRows($('workspaceProjectList'), shown);
+  else showProjectRows($('workspaceProjectList'), shown, rowDeleteControl);
+  PICK.shown = shown.map(p => p.id);
+  renderPickBar();
   loadProjectStates(projects);
+}
+
+/* ---------- deleting projects (the owner 2026-12-26) ----------
+   The server does the deleting (DELETE, kept 30 days; POST .../undelete brings one back) and is the only judge of what may
+   be deleted: a project with a build or a change in progress answers 409 and stays. */
+const PICK = { on: false, ids: new Set(), shown: [] };
+const DELETIONS_AT_ONCE = 3;
+let deleting = false, undoable = [];
+const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.split(`{${name}}`).join(value), t(key));
+const nameOf = p => p.title || t('untitled');
+// an input, not a <button>: a row keeps one button, the one that opens the project
+function rowDeleteControl(p, title) {
+  return h('input', { type: 'button', class: 'rowDelete', value: t('deleteRow'), 'data-delete': p.id,
+    'aria-label': fill('deleteNamed', { t: title }), onclick: () => askAndDelete([p]) });
+}
+function showPickRows(list, projects) {
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.pick : null;
+  list.replaceChildren(...projects.map(p => {
+    const status = projectStatus(p);
+    const box = h('input', { type: 'checkbox', 'data-pick': p.id, onchange: e => {
+      if (e.target.checked) PICK.ids.add(p.id); else PICK.ids.delete(p.id);
+      renderPickBar();
+    } });
+    box.checked = PICK.ids.has(p.id);
+    return h('li', {}, h('label', { class: 'pickRow' }, box, h('span', { class: 'pickText' },
+      h('span', { class: 'ttl', dir: 'auto' }, nameOf(p)), h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status]))));
+  }));
+  if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
+  if (focused) Array.from(list.querySelectorAll('[data-pick]')).find(el => el.dataset.pick === focused)?.focus();
+}
+function pickBar() {
+  return h('div', { class: 'pickBar' },
+    h('button', { type: 'button', id: 'pickToggle', class: 'ghost', 'aria-pressed': 'false', onclick: () => {
+      PICK.on = !PICK.on; PICK.ids.clear(); renderProjectCatalogue();
+    } }, t('selectProjects')),
+    h('label', { id: 'pickAllRow', class: 'pickRow', hidden: true }, h('input', { type: 'checkbox', id: 'pickAll', onchange: e => {
+      for (const id of PICK.shown) if (e.target.checked) PICK.ids.add(id); else PICK.ids.delete(id);
+      renderProjectCatalogue();
+    } }), h('span', {}, t('selectAllShown'))),
+    h('button', { type: 'button', id: 'pickDelete', class: 'danger', hidden: true,
+      onclick: () => askAndDelete(S.projects.filter(p => PICK.ids.has(p.id))) }));
+}
+function renderPickBar() {
+  const toggle = $('pickToggle');
+  if (!toggle) return;
+  toggle.textContent = t(PICK.on ? 'selectDone' : 'selectProjects');
+  toggle.setAttribute('aria-pressed', String(PICK.on));
+  $('pickAllRow').hidden = $('pickDelete').hidden = !PICK.on;
+  const chosen = PICK.shown.filter(id => PICK.ids.has(id)).length;
+  $('pickAll').checked = chosen > 0 && chosen === PICK.shown.length;
+  $('pickAll').indeterminate = chosen > 0 && chosen < PICK.shown.length;
+  $('pickAll').disabled = deleting || !PICK.shown.length;
+  $('pickDelete').textContent = fill('deleteSelected', { n: PICK.ids.size });
+  $('pickDelete').disabled = deleting || !PICK.ids.size;
+}
+function confirmDeletion(targets) {
+  const box = $('deleteDialog');
+  $('deleteTitle').textContent = targets.length === 1 ? t('confirmOne') : fill('confirmMany', { n: targets.length });
+  const names = targets.slice(0, 5).map(p => h('li', { dir: 'auto' }, nameOf(p)));
+  if (targets.length > names.length) names.push(h('li', {}, fill('confirmMore', { n: targets.length - names.length })));
+  $('deleteNames').replaceChildren(...names);
+  const hidden = $('workspaceDialog').open && PICK.on ? targets.filter(p => !PICK.shown.includes(p.id)).length : 0;
+  $('deleteHidden').textContent = fill('confirmHidden', { n: hidden });
+  $('deleteHidden').hidden = !hidden;
+  box.returnValue = '';                                   // Escape closes without a value: nothing is deleted
+  box.showModal();
+  $('deleteNo').focus();                                  // the safe choice first
+  return new Promise(resolve => box.addEventListener('close', () => resolve(box.returnValue === 'delete'), { once: true }));
+}
+function showDeleteNotice(text, canUndo) {
+  const notice = $('deleteNotice'), dialog = $('workspaceDialog');
+  if (dialog.open) dialog.insertBefore(notice, $('workspaceDialogBody'));   // outside an open modal it could not be reached
+  else document.body.append(notice);
+  notice.hidden = false;
+  $('deleteNoticeText').textContent = text;
+  $('undoDeleteBtn').hidden = !canUndo;
+  $('undoDeleteBtn').disabled = deleting;
+}
+function hideDeleteNotice() { $('deleteNotice').hidden = true; undoable = []; }
+// At most DELETIONS_AT_ONCE requests at a time; every answer is counted.
+// A request that got no usable answer (the connection dropped, or the server failed) may still have been carried out:
+// the project's state is read again before anything is said about it. '' when it cannot be read either.
+const unanswered = e => e.status === 0 || e.status >= 500;
+async function stateNow(p) {
+  try { return (await api(`/api/v28/projects/${encodeURIComponent(p.id)}/state`)).state || ''; }
+  catch { return ''; }
+}
+// `reached` is the state a carried-out request leaves; `after` runs for every project that is in it.
+async function eachProject(targets, request, reached, after) {
+  const queue = [...targets], done = [], failed = [];
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      try { await request(p); }
+      catch (e) {
+        const now = unanswered(e) ? await stateNow(p) : null;
+        if (now !== reached) {
+          const busy = e.status === 409 && e.detail && e.detail.error === 'project_busy';
+          failed.push({ ...p, unknown: now === '', why: busy ? t('deleteBusy') : explain(e) });
+          continue;
+        }
+      }
+      if (after) await after(p);
+      done.push(p);
+    }
+  };
+  await Promise.all(Array.from({ length: DELETIONS_AT_ONCE }, worker));
+  return { done, failed };
+}
+const failedList = failed => failed.map(p => `${nameOf(p)} (${p.why})`).join(', ');
+// What is known not to have happened, and apart from it what nobody could check.
+function saidFailures(failed, key) {
+  const known = failed.filter(p => !p.unknown), unknown = failed.filter(p => p.unknown);
+  return [known.length ? fill(key, { list: failedList(known) }) : '',
+          unknown.length ? fill('unconfirmed', { list: unknown.map(nameOf).join(', ') }) : ''].filter(Boolean);
+}
+function redrawProjects() {
+  renderProjects();
+  if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
+}
+async function forgetProject(id) {
+  S.projects = S.projects.filter(p => p.id !== id);
+  PICK.ids.delete(id);
+  projectBuildStates.delete(id);
+  if (S.projectId === id) await selectProject('');        // the new-project state: no address hash, no timer, no request for it
+  projectDrafts.delete(id);
+  redrawProjects();
+}
+async function deleteProjects(targets) {
+  deleting = true; undoable = [];
+  renderPickBar();
+  showDeleteNotice(t('deletingProjects'), false);
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' }),
+                                   'DELETED', p => forgetProject(p.id));
+  deleting = false;
+  if (!S.signedIn) return result;
+  undoable = result.done;
+  const said = [];
+  if (result.done.length) said.push(result.done.length === 1 ? t('deletedOne') : fill('deletedMany', { n: result.done.length }));
+  said.push(...saidFailures(result.failed, 'notDeleted'));
+  redrawProjects();                                       // what failed is still listed and still selected
+  showDeleteNotice(said.join(' '), undoable.length > 0);
+  return result;
+}
+async function askAndDelete(targets) {
+  if (deleting || !targets.length) return null;
+  return await confirmDeletion(targets) ? deleteProjects(targets) : null;
+}
+async function undoDeletion() {
+  if (deleting || !undoable.length) return;
+  const targets = undoable;
+  deleting = true; undoable = [];
+  showDeleteNotice(t('restoring'), false);
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}/undelete`, { method: 'POST' }),
+                                   'ACTIVE');
+  try {
+    const d = await api('/api/v28/projects');
+    S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
+  } catch (e) { result.failed.push({ title: t('allProjects'), why: explain(e) }); }
+  deleting = false;
+  if (!S.signedIn) return;
+  undoable = result.failed.filter(p => p.id);             // what did not come back can be asked for again
+  redrawProjects();
+  const said = [fill('restoredProjects', { n: result.done.length })];
+  said.push(...saidFailures(result.failed, 'notRestored'));
+  showDeleteNotice(said.join(' '), undoable.length > 0);
+}
+async function deleteOpenProject() {
+  const project = S.projects.find(p => p.id === S.projectId);
+  if (!project) return;
+  $('projectMsg').textContent = ''; $('projectMsg').className = 'msg';
+  const result = await askAndDelete([project]);
+  if (!result) return;
+  if (result.failed.length) { hideDeleteNotice(); $('projectMsg').textContent = result.failed[0].why; return; }
+  $('projectDialog').close();
+  showDeleteNotice($('deleteNoticeText').textContent, undoable.length > 0);
 }
 function openWorkspaceDialog(view) {
   closeSidebarMobile();
   const body = $('workspaceDialogBody');
   $('workspaceDialogTitle').textContent = t(view);
   if (view === 'allProjects') {
+    PICK.on = false; PICK.ids.clear();
     body.replaceChildren(
       h('input', { id: 'workspaceProjectSearch', type: 'search', 'aria-label': t('searchProjects'),
         placeholder: t('searchProjects'), value: $('sbSearch').value, oninput: renderProjectCatalogue }),
@@ -1623,6 +1894,7 @@ function openWorkspaceDialog(view) {
       h('label', {}, t('workspaceStatusFilter'), h('select', { id: 'workspaceProjectState', onchange: renderProjectCatalogue },
         h('option', { value: '' }, t('workspaceAllStates')),
         Object.entries(t('workspaceStates')).map(([value, label]) => h('option', { value }, label)))),
+      pickBar(),
       h('ul', { id: 'workspaceProjectList', class: 'sbList' }));
     renderProjectCatalogue();
   } else if (view === 'workspaceTemplates') {
@@ -3008,6 +3280,7 @@ function openProjectDialog() {
   const p = S.projects.find(x => x.id === S.projectId);
   $('renameInput').value = p ? p.title : ''; $('newProjectInput').value = ''; $('projectMsg').textContent = '';
   $('archiveBtn').disabled = !p; $('renameBtn').disabled = !p;
+  $('deleteProjectBtn').disabled = !p;
   $('projectDialog').showModal();
 }
 async function dialogAction(fn, okKey) {
@@ -3192,9 +3465,16 @@ async function sendChat(body, shownText, path) {
   }
 }
 async function submitChat(e) {
+  const kept = S.voiceAside = voiceKept();   // a recording that still waits for its words is not lost to a typed message
+  try { await submitText(e); } finally { S.voiceAside = null; voiceBack(kept); }
+}
+async function submitText(e) {
   if (e) e.preventDefault();
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
+  if (voiceKept() && voiceSession.words) { if (!chatBusy) voicePut(voiceSession); return; }   // ready and not yet in the box: put there, to be read before they are sent
+  if (text && voiceBusy() && voiceSession.listening && !voiceSession.rec) voiceDrop();   // the permission is still asked: nothing was said, so the typed text goes
+  if (voiceBusy()) { voiceStop(); return; }   // still recording or transcribing: the words come first, and the person sends them
   if (!text && !images) return;
   voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
   if (!S.projectId) {
@@ -3210,6 +3490,7 @@ async function submitChat(e) {
       if (window.VE) VE.clearPending();
       return;
     }
+    if (S.voiceAside && !S.voiceAside.project) S.voiceAside.project = S.projectId;
     const kept = voiceStored();         // words dictated before the project existed are now its draft
     if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
@@ -4208,7 +4489,7 @@ function isolateComposer(expanded) {
   if (!form) return;
   const backdrop = $('composerBackdrop'), message = $('composerMsg'), anchor = $('composerMsgAnchor');
   if (backdrop) backdrop.hidden = !expanded;
-  const lines = [$('voiceStatus'), $('voiceNote')];
+  const lines = [$('voiceNote')];
   if (expanded) form.append(...lines); else form.after(...lines);
   // the wide writing box covers the line that says an answer is on its way: it goes in with the box, beside the buttons
   if ($('chatAnswering')) { if (expanded) form.append($('chatAnswering')); else $('attachTray').before($('chatAnswering')); }
@@ -4332,17 +4613,22 @@ function voiceKeep() {
 // The person or a suggestion rewrote the box: nothing heard may land on it, and the kept draft is what it says now.
 function voiceReplaced() {
   const kept = voiceStored();
-  voiceDrop();
+  if (!voiceSession || !voiceSession.record) voiceDrop();      // a recording is kept: its words are offered, never put over an edit
   if (kept && kept.project === S.projectId) voiceKeep();
 }
 // is the kept draft of this project the message that is on its way right now?
 function voiceSending(project) {
   return Boolean(S.inFlight && S.inFlight.project === project && S.inFlight.text === voiceDraftFor(project).trim());
 }
-function voiceShow(listening, status) {
+// The one line of the microphone, in every state: what it is doing, or why it did not work and what can be pressed.
+function voiceShow(listening, status, { failed = false, act = null } = {}) {
   $('micBtn').setAttribute('aria-pressed', listening ? 'true' : 'false');
+  $('voiceBar').hidden = !status;
+  $('voiceBar').classList.toggle('failed', failed);
   $('voiceStatus').textContent = status ? t(status) : '';
-  $('voiceStatus').hidden = !status;
+  $('voiceClock').textContent = '';
+  $('voiceAct').hidden = !act;
+  $('voiceAct').textContent = act ? t(act) : '';
 }
 // The button goes back to rest; words still on their way from this session are accepted.
 function voiceEnd(session, status) {
@@ -4350,23 +4636,25 @@ function voiceEnd(session, status) {
   session.listening = false;
   voiceShow(false, status);
 }
-function voiceFail(session, key) {
+function voiceFail(session, key, act) {
   voiceEnd(session);
   session.failed = true;
-  $('composerMsg').textContent = t(key);
+  voiceShow(false, key, { failed: true, act });
 }
 function voiceStop() {
   const s = voiceSession;
   if (!s || !s.listening) return;
+  if (s.record) { voiceRecordStop(s, 'voiceTranscribing'); return; }
   voiceEnd(s);
   try { s.rec.stop(); } catch { /* it had already stopped */ }
 }
 // Nothing more from the current session reaches the box.
 function voiceDrop() {
   const s = voiceSession;
-  if (!s) return;
+  if (!s) { voiceShow(false); return; }   // a line that spoke of words already in the box
   voiceSession = null;
   voiceEnd(s);
+  if (s.record) { voiceRelease(s); return; }
   try { s.rec.abort(); } catch { /* it had already stopped */ }
 }
 function voiceJoin(base, heard) {
@@ -4389,13 +4677,19 @@ function voiceWrite(session, results) {
   const cut = [...text].length > max;
   $('chatInput').value = cut ? [...text].slice(0, max).join('') : text;
   autoGrow(); voiceKeep();
-  if (cut) { voiceStop(); voiceSession = null; $('composerMsg').textContent = t('voiceErrLimit'); }
+  if (cut) { voiceStop(); voiceSession = null; voiceShow(false, 'voiceErrLimit', { failed: true }); }
 }
 function voiceStart() {
+  if (voiceKept()) {                      // words that wait are put in the box first; while a message is on its way nothing is lost
+    if (S.uploading || S.creatingProject || chatBusy) return;
+    if (voiceSession.words) voicePut(voiceSession);
+    else if (!voiceSession.warned) { voiceSession.warned = true; voiceShow(false, 'voiceErrWaiting', { failed: true, act: 'voiceAgain' }); return; }
+  }
   voiceDrop();
-  if (chatBusy || S.creatingProject || S.uploading) { $('composerMsg').textContent = t('voiceErrBusy'); return; }   // no words over a message on its way
-  const Recognition = voiceApi();
+  if (chatBusy || S.creatingProject || S.uploading) { voiceShow(false, 'voiceErrBusy', { failed: true }); return; }   // no words over a message on its way
   $('composerMsg').textContent = '';
+  if (voiceRecords()) { voiceRecord(); return; }
+  const Recognition = voiceApi();
   const session = { base: $('chatInput').value, project: S.projectId, listening: true, failed: false, timer: 0, rec: null };
   voiceSession = session;
   const mine = () => voiceSession === session;
@@ -4403,7 +4697,7 @@ function voiceStart() {
     clearTimeout(session.timer);
     if (session.listening) session.timer = setTimeout(() => {
       if (!mine()) return;
-      voiceFail(session, 'voiceErrNoAnswer'); voiceDrop();
+      voiceDrop(); voiceFail(session, 'voiceErrNoAnswer');
     }, VOICE_IDLE_MS);
   };
   try {
@@ -4425,14 +4719,160 @@ function voiceStart() {
     voiceFail(session, 'voiceErrStart');
     return;
   }
+  voiceNoteOnce('voicePrivacy', VOICE_SEEN);
+}
+function voiceNoteOnce(key, mark) {        // who hears the audio, said once for each of the two routes
   let seen = false;
-  try { seen = localStorage.getItem(VOICE_SEEN) === '1'; localStorage.setItem(VOICE_SEEN, '1'); } catch { /* shown again */ }
+  try { seen = localStorage.getItem(mark) === '1'; localStorage.setItem(mark, '1'); } catch { /* shown again */ }
+  $('voiceNote').dataset.i18n = key; $('voiceNote').textContent = t(key);
   if (!seen) $('voiceNote').hidden = false;
 }
+
+/* The recording route (the owner, 2026-12-24): where the server says that this account's recordings are transcribed (S.me.voice), the
+   page records, sends the audio when the person presses again, and puts the words in the box. The recording stays in this page's memory
+   until its words arrive, so a failure is sent again without speaking again. */
+const VOICE_TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+const VOICE_BITS = 32000, VOICE_BITS_UNKNOWN = 256000;    // asked for; assumed when the browser does not say what it records at
+const VOICE_CODES = { voice_cap: 'voiceErrCap', voice_too_large: 'voiceErrBig', voice_unsupported_type: 'voiceErrFormat',
+  voice_empty: 'voiceErrSilence' };
+const VOICE_SAID = { voice_cap_daily: 'voiceErrDay' };      // the recording stays
+const VOICE_OFF = ['voice_not_connected', 'voice_not_enabled'];
+const VOICE_MIC_ERRORS = { NotAllowedError: 'voiceErrDenied', SecurityError: 'voiceErrDenied', NotFoundError: 'voiceErrNoMic',
+  NotReadableError: 'voiceErrNoMic' };
+const voiceRecords = () => Boolean(S.me && S.me.voice && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const voiceBusy = () => Boolean(voiceSession && voiceSession.record && (voiceSession.listening || voiceSession.sending));
+// The session whose recording, or whose words, still wait here.
+const voiceKept = () => (voiceSession && voiceSession.record && !voiceBusy() && (voiceSession.audio || voiceSession.words) ? voiceSession : null);
+function voiceBack(kept) {                 // after a typed message: the recording is offered again, in its own project
+  if (!kept || voiceSession || !kept.audio || !S.me || kept.project !== S.projectId) return;
+  voiceSession = kept;
+  voiceFail(kept, 'voiceStopped', 'voiceAgain');
+}
+function voiceCancel(session) {            // the person stops waiting; the recording stays and can be sent again
+  session.run += 1; session.sending = false; session.status = '';
+  if (session.upload) session.upload.abort();
+  voiceShow(false, 'voiceStopped', { act: 'voiceAgain' });
+}
+function voiceButton() { $('micBtn').hidden = !voiceApi() && !voiceRecords(); }
+function voiceRelease(session) {           // the microphone closes, and so does an upload nobody waits for
+  clearInterval(session.clock); clearTimeout(session.timer);
+  if (session.upload) session.upload.abort();
+  try { if (session.rec && session.rec.state !== 'inactive') session.rec.stop(); } catch { /* it had already stopped */ }
+  if (session.stream) session.stream.getTracks().forEach(track => track.stop());
+}
+// How long this recorder may run: the server's bound, or less when the browser records at a rate that would pass the size of one request.
+function voiceSeconds(rec, limits) {
+  const bits = rec.audioBitsPerSecond || VOICE_BITS_UNKNOWN;
+  return Math.min(limits.max_seconds, Math.floor(limits.max_bytes * 8 * 0.9 / bits));
+}
+async function voiceRecord() {
+  const session = { record: true, base: $('chatInput').value, project: S.projectId, listening: true, sending: false, run: 0, parts: [] };
+  voiceSession = session;
+  const mine = () => voiceSession === session;
+  voiceShow(true, 'voiceAsking');
+  voiceNoteOnce('voicePrivacyServer', `${VOICE_SEEN}_server`);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    session.stream = stream;
+    if (!mine() || !session.listening) { voiceRelease(session); return; }      // stopped while the permission was open
+    const type = VOICE_TYPES.find(x => MediaRecorder.isTypeSupported(x));
+    const rec = session.rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: VOICE_BITS });
+    rec.ondataavailable = event => { if (event.data && event.data.size) session.parts.push(event.data); };
+    rec.onstop = () => {                                       // by a press, by the bound, or by the phone itself (a call, a locked screen)
+      voiceRelease(session);
+      if (!mine()) return;
+      session.listening = false;
+      session.audio = new Blob(session.parts, { type: rec.mimeType || type || '' });
+      session.parts = [];
+      if (!session.audio.size) { voiceFail(session, 'voiceErrSilence'); return; }
+      voiceSend(session);
+    };
+    rec.start();
+    const from = Date.now(), seconds = voiceSeconds(rec, S.me.voice);
+    voiceShow(true, 'voiceListening');
+    const tick = () => { const n = Math.floor((Date.now() - from) / 1000);
+      $('voiceClock').textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+    tick(); session.clock = setInterval(tick, 1000);
+    session.timer = setTimeout(() => { if (mine() && session.listening) voiceRecordStop(session, 'voiceBound'); }, seconds * 1000);
+  } catch (e) {
+    voiceRelease(session);
+    if (mine()) voiceFail(session, VOICE_MIC_ERRORS[e && e.name] || 'voiceErrStart');
+  }
+}
+function voiceRecordStop(session, status) {
+  session.listening = false;
+  clearInterval(session.clock); clearTimeout(session.timer);
+  if (!session.rec) { voiceDrop(); voiceShow(false, 'voiceErrEarly', { failed: true }); return; }   // the permission was never answered: nothing was recorded
+  session.sending = true; session.status = status;
+  voiceShow(false, status);
+  session.timer = setTimeout(() => {                           // a recorder that never says it stopped
+    if (voiceSession !== session) return;
+    session.sending = false; voiceRelease(session); voiceFail(session, 'voiceErrLost');
+  }, 8000);
+  try { session.rec.stop(); } catch { session.sending = false; voiceFail(session, 'voiceErrStart'); }
+}
+async function voicePost(session) {
+  let late = false;
+  const ctl = session.upload = new AbortController(), timer = setTimeout(() => { late = true; ctl.abort(); }, 125000);
+  try {
+    const res = await fetch(`/api/v28/voice?project_id=${encodeURIComponent(session.project)}&lang=${S.lang}`, { method: 'POST',
+      credentials: 'same-origin', headers: { 'Content-Type': session.audio.type || 'application/octet-stream' }, body: session.audio, signal: ctl.signal });
+    let data = null;
+    try { data = await res.json(); } catch { /* not ours: judged by its status */ }
+    if (res.ok && data && typeof data.text === 'string') return data.text;
+    throw new ApiError(res.ok ? 502 : res.status, data && data.detail);
+  } catch (e) { throw e instanceof ApiError ? e : new ApiError(0, late ? 'timeout' : 'network'); }
+  finally { clearTimeout(timer); if (session.upload === ctl) session.upload = null; }
+}
+async function voiceSend(session) {
+  const run = session.run += 1, mine = () => voiceSession === session && session.run === run;
+  session.sending = true; session.failed = session.warned = false;
+  voiceShow(false, session.status || 'voiceTranscribing', { act: 'voiceCancel' });
+  try {
+    let text;
+    for (let attempt = 0; ; attempt++) {
+      try { text = await voicePost(session); break; }
+      catch (err) {                      // a phone drops an open request in the background; the same recording is not paid for twice
+        if (err.detail === 'timeout') throw err;             // it had its whole time: the person decides
+        if (!mine() || err.status !== 0 || attempt >= 2) throw err;
+        await whenVisible();
+        await new Promise(r => setTimeout(r, 1500));
+        if (!mine()) return;
+      }
+    }
+    if (!mine()) return;
+    session.sending = false; session.audio = null;
+    if (!text) { voiceFail(session, 'voiceErrSilence'); return; }
+    session.words = text;
+    if ($('chatInput').value === session.base && !chatBusy) voicePut(session);
+    else voiceShow(false, 'voiceReady', { act: 'voiceAdd' });
+  } catch (err) {
+    if (!mine()) return;
+    session.sending = false; session.status = '';
+    if (err.status === 401) { signOutLocal(); return; }
+    const code = err.detail && err.detail.error, final = VOICE_CODES[code];
+    if (final) session.audio = null;
+    voiceFail(session, final || VOICE_SAID[code] || (VOICE_OFF.includes(code) ? 'voiceErrOff' : 'voiceErrSend'), final ? null : 'voiceAgain');
+  }
+}
+function voicePut(session) {              // after whatever the box holds now
+  session.base = $('chatInput').value;
+  voiceWrite(session, [[{ transcript: session.words }]]);
+  if (voiceSession !== session) return;   // cut at the longest message: said by voiceWrite
+  voiceSession = null;
+  voiceShow(false, 'voiceDone');
+}
 function wireVoice() {
-  $('micBtn').hidden = !voiceApi();
+  voiceButton();
+  $('voiceAct').addEventListener('click', () => {
+    const s = voiceSession;
+    if (!s || !s.record || s.listening) return;
+    if (s.sending) { voiceCancel(s); return; }
+    if (chatBusy) return;
+    if (s.words) voicePut(s); else if (s.audio) { s.base = $('chatInput').value; voiceSend(s); }
+  });
   $('micBtn').addEventListener('click', () => {
-    if (voiceSession && voiceSession.listening) voiceStop(); else voiceStart();
+    if (voiceSession && voiceSession.listening) voiceStop(); else if (!voiceBusy()) voiceStart();
   });
   $('chatInput').addEventListener('input', () => {
     voiceReplaced();                 // the person's own edit wins
@@ -4579,6 +5019,11 @@ function wire() {
     S.projectId = ''; writeProjectLink('');                 // an archived project hands over to the welcome, not to another project
     await loadProjects({ entering: true });          // the link is cleared, so this enters on the welcome
   }, 'archived'));
+  $('deleteProjectBtn').addEventListener('click', deleteOpenProject);
+  $('undoDeleteBtn').addEventListener('click', undoDeletion);
+  $('closeNoticeBtn').addEventListener('click', hideDeleteNotice);
+  // the notice lives in the page again when the projects dialog closes, so "Undo" stays reachable
+  $('workspaceDialog').addEventListener('close', () => { if (!$('deleteNotice').hidden) document.body.append($('deleteNotice')); });
   $('newProjectBtn').addEventListener('click', () => dialogAction(async () => {
     await createProject($('newProjectInput').value.trim());
   }, 'created'));
