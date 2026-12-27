@@ -5,7 +5,7 @@
  "reason": "the list of code files a rollback image is compared on is written again with omni_prod/preview_jobs.py added; none is taken out",
  "pr": "claude/preview-verify-files",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waits for the owner"
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a deploy also checks that the preview code of the rollback image is the code that runs, so a return to the previous version is safe"
 }

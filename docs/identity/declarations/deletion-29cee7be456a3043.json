@@ -5,7 +5,7 @@
  "reason": "The import of game_lines and the live-log line of the video step are rewritten so that a missing Venice key is said first, in the build's language.",
  "pr": "claude/google-backgrounds (no PR yet)",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and on his 'כן' the same day to building the moving backgrounds through Google right after the release"
 }

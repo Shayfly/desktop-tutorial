@@ -5,7 +5,7 @@
  "reason": "The return line of customer_lines is rewritten so that the ready message names a missing VENICE_API_KEY1 first when it left characters without motion.",
  "pr": "claude/google-backgrounds (no PR yet)",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and on his 'כן' the same day to building the moving backgrounds through Google right after the release"
 }
