@@ -5,7 +5,7 @@
  "reason": "mutation specs follow the text they change: the same breakage, at its new place",
  "pr": "claude/photo-consent-screen",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waits for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
