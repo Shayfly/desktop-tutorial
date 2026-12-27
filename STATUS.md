@@ -1,3 +1,10 @@
+# 2026-12-26 - Deleting projects in the workspace (Claude Code; branch `claude/delete-projects`, base 7f03ffd6; the owner's request of 2026-12-26; a new task to upgrade what the customer sees)
+
+- WHAT: in "all projects" a delete button per row and a select mode (select all that are shown, delete N); a delete button in the project menu; a confirmation that starts on "keep"; "Undo" after deleting; he/en/ar.
+- SERVER: DELETE refuses (409 `project_busy`) while a build or change is running, or queued for under 6 h. One queued longer is cancelled inside the deletion's transaction (the cancel routes' own request) and its reservation released; the worker also refuses to claim a queued job of a deleted project (cancels and releases). Build and change admission hold the project row (410 `project_gone` after a deletion). A deletion closes the project's previews (private, tokens revoked, stopped). Every project route answers a deleted project with 410 in words. New `POST /api/v28/projects/{id}/undelete` inside the 30 days. No schema change. Undo brings the project back; it does not bring back the published site, the previews or a cancelled job.
+- VERIFIED LOCALLY: `tests/test_project_delete_pg.py` 29/29 and `tests/test_project_delete_browser.py` 7/7 (real app, PostgreSQL, Chromium phone page); spec `project_delete` 15 pg and 8 browser controls; `tests/test_tenant_isolation_pg.py` and its registry.
+- NOT VERIFIED: production, an iPhone's Safari, CI. A preview launch already past its project check when the deletion commits can still create a preview (private by default).
+
 # 2026-12-20 - Intake: the owner's 2D game "שליח הכוכבים" is told only what is true (Claude Code; branch `claude/star-courier-intake-fixes`, base main 97a96ed; a new task to upgrade the results the customer sees, own session)
 
 - FROM: the owner's real chat of 2026-12-20 (screenshots), the brief verbatim in `tests/test_star_courier_intake.py`.
