@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_layers.json",
+ "deleted_sha256": "ccdb1d15b4b5bdd825513383683851e4a1413f34745151d266ef1c733b2075f6",
+ "reason": "Control GLY1: its two mutation lines are replaced by ones that name the depth flag's own return, because the old text occurs twice in flag.py and the control did not run. No control removed.",
+ "pr": "claude/bundle-depthfix",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}

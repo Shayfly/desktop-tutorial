@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "d0270393ddf9332c16b703b2b7d684870027bdbda00e0cd8b261d667a28d9d64",
+ "reason": "Depth layers: depthTake is split into depthLand and depthTake so that putImageData, canvas shadows and see-through washes are handled; two comment lines rewritten to say so. No behaviour removed with the flag off.",
+ "pr": "claude/bundle-depthfix",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}
