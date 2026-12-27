@@ -5,7 +5,7 @@
  "reason": "NCH4 no longer expects the never-overdrawn test: no world is narrower than 800 units, the long-HUD test catches the missing wrap.",
  "pr": "landscape-only",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-25",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }

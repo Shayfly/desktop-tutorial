@@ -5,7 +5,7 @@
  "reason": "Two changes in one bundle, each reviewed on its own pull request. claude/e09-game-frames: One line written again: a change of a delivered game that carries frames is told of the bars. Other games are told what they were told. || claude/e09-prompt-art-on: Lines of the change of a game written again so that what its code already draws is kept.",
  "pr": "bundle-2026-12-26-games",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "pending"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }
