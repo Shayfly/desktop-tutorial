@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/budget.py",
+ "deleted_sha256": "2fd6b1eb3e5c451a22da8211ad85bc74ea1b23071a75ecd21cf424afc4b129b9",
+ "reason": "One line replaced: the rolling 24 h window of _COUNTED now covers DAILY_SCOPE and the new VOICE_DAILY_SCOPE; before, DAILY_SCOPE only. Nothing is loosened.",
+ "pr": "claude/voice-length-bounds",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}
