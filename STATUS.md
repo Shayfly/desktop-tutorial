@@ -1,3 +1,10 @@
+# 2026-12-27 - Voice recording length: bounded on crafted files (Claude Code; branch `claude/voice-length-bounds`, base main bd9044d2; a blocker for turning on OMNI_VOICE_TRANSCRIBE; a new task to upgrade the results the customer sees, own session)
+
+- ROOT CAUSES (`omni_prod/intake/audio_length.py`): an MP4 `trun` could claim samples far past its own box, so each of many boxes walked to the end of the file (64 KB took 2.8 s, 4x at each doubling); a WebM TimecodeScale or cluster Timestamp of any width made a number too large for the final multiply (OverflowError, a 500).
+- FIX: the samples of a run must be inside its box; an EBML whole number over 8 bytes is unread. Both answer None, as any other unreadable file. A 4 MB crafted MP4 now answers in under 1 ms.
+- VERIFIED LOCALLY (changed files' tests, not the full suite): `tests/test_voice_transcribe.py` 21/21 (5 of the new ones failed before the fix); spec `voice_transcribe` 14/14 (VT12-VT14 new); deletion, weakening and changed-files guards exit 0.
+- NOT VERIFIED: CI, production, `tests/test_voice_transcribe_pg.py` (unchanged). The flag is not turned on by this change.
+
 # 2026-12-27 - The skills' checks reach the code writer (Claude Code; branch `claude/skill-notes-writer`, base main c72f3472; owner's V10 plan track 1; a new task to upgrade the results the customer sees, own session)
 
 - WHAT: with `OMNI_SKILL_CHECKS` on (owner's account, off by default) every `run` of the writer's tools is judged by the checks of ui_states, error_resilience and request_fidelity, and `codegen_tools.skill_findings` in the build evidence records per skill what was found, what the first version had and the DELIVERED one no longer has, and what stayed. Only `repair` tells the writer (at most 10, 300 characters each, redacted), and never request_fidelity; `report` leaves his prompts as off. A finding the delivered run did not judge is never cleared. A skill nothing judged is GUIDANCE_ONLY.
