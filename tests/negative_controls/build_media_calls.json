@@ -25,6 +25,8 @@
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw2-unknown]",
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw3-unknown]",
     "test_a_picture_is_timed_and_named",
+    "test_a_picture_whose_key_cannot_be_sent_was_not_sent",
+    "test_a_stop_from_outside_is_recorded_too",
     "test_the_workers_capability_pictures_reach_its_evidence_the_export_and_the_printed_report"
    ]
   },
@@ -42,9 +44,11 @@
     "tests/test_build_media_calls.py"
    ],
    "expect_failed": [
+    "test_a_clip_asked_and_refused_for_the_rate_and_then_stopped_is_refused_and_not_unsent",
     "test_a_clip_is_timed_from_the_request_to_the_file_and_the_acceptance_apart",
     "test_a_clip_that_was_never_sent_is_apart_and_one_not_ready_is_said",
-    "test_music_is_its_own_kind"
+    "test_a_piece_of_music_is_timed_as_its_own_kind",
+    "test_asking_for_a_clip_whose_earlier_request_has_no_known_end_sends_nothing"
    ]
   },
   {
@@ -53,7 +57,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_video.py",
-     "old": "            media_timing.mark(provider)\n",
+     "old": "            media_timing.mark(provider, 'accepted')\n",
      "new": ""
     }
    ],
@@ -70,7 +74,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_video.py",
-     "old": "            media_timing.mark(provider, reused=True)\n",
+     "old": "            media_timing.mark(provider, 'reused')\n",
      "new": "            pass\n"
     }
    ],
@@ -267,12 +271,14 @@
     "tests/test_build_media_calls.py"
    ],
    "expect_failed": [
+    "test_a_clip_asked_and_refused_for_the_rate_and_then_stopped_is_refused_and_not_unsent",
     "test_a_clip_that_was_never_sent_is_apart_and_one_not_ready_is_said",
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw0-refused]",
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw1-refused]",
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw2-unknown]",
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw3-unknown]",
-    "test_music_is_its_own_kind",
+    "test_a_stop_from_outside_is_recorded_too",
+    "test_asking_for_a_clip_whose_earlier_request_has_no_known_end_sends_nothing",
     "test_no_text_of_the_request_or_the_error_is_kept"
    ]
   },
@@ -325,7 +331,8 @@
    ],
    "expect_failed": [
     "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw2-unknown]",
-    "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw3-unknown]"
+    "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw3-unknown]",
+    "test_a_stop_from_outside_is_recorded_too"
    ]
   },
   {
@@ -360,7 +367,9 @@
     "tests/test_build_media_calls.py"
    ],
    "expect_failed": [
-    "test_a_clip_that_was_never_sent_is_apart_and_one_not_ready_is_said"
+    "test_a_clip_that_was_never_sent_is_apart_and_one_not_ready_is_said",
+    "test_a_picture_whose_key_cannot_be_sent_was_not_sent",
+    "test_asking_for_a_clip_whose_earlier_request_has_no_known_end_sends_nothing"
    ]
   },
   {
@@ -462,7 +471,7 @@
     "tests/test_build_media_calls.py"
    ],
    "expect_failed": [
-    "test_music_is_its_own_kind"
+    "test_a_piece_of_music_is_timed_as_its_own_kind"
    ]
   },
   {
@@ -471,14 +480,15 @@
    "mutations": [
     {
      "file": "omni_prod/media_timing.py",
-     "old": " and not c.get('reused')",
-     "new": ""
+     "old": " and not c.get('reused')]                 # noqa: E731",
+     "new": "]                 # noqa: E731"
     }
    ],
    "targets": [
     "tests/test_build_media_calls.py"
    ],
    "expect_failed": [
+    "test_a_clip_slower_than_the_wait_is_said_beside_the_percentiles",
     "test_a_received_again_or_failed_call_is_not_a_time_of_a_new_call"
    ]
   },
@@ -488,7 +498,7 @@
    "mutations": [
     {
      "file": "omni_prod/media_timing.py",
-     "old": "c.get('outcome') == 'ok' and ",
+     "old": "c.get('outcome') == outcome and ",
      "new": ""
     }
    ],
@@ -496,7 +506,9 @@
     "tests/test_build_media_calls.py"
    ],
    "expect_failed": [
-    "test_a_received_again_or_failed_call_is_not_a_time_of_a_new_call"
+    "test_a_clip_slower_than_the_wait_is_said_beside_the_percentiles",
+    "test_a_received_again_or_failed_call_is_not_a_time_of_a_new_call",
+    "test_the_percentiles_are_over_calls_and_over_builds"
    ]
   },
   {
@@ -569,6 +581,164 @@
   },
   {
    "id": "BMC33",
+   "what": "a picture's request is not marked as sent",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "            mark(self, 'sent')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw0-refused]",
+    "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw1-refused]",
+    "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw2-unknown]",
+    "test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged[kw3-unknown]",
+    "test_a_stop_from_outside_is_recorded_too"
+   ]
+  },
+  {
+   "id": "BMC34",
+   "what": "a clip's request is not marked as sent",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_video.py",
+     "old": "            mark(self, 'sent')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_asked_and_refused_for_the_rate_and_then_stopped_is_refused_and_not_unsent"
+   ]
+  },
+  {
+   "id": "BMC35",
+   "what": "a request refused for the rate is called never sent",
+   "mutations": [
+    {
+     "file": "omni_prod/media_timing.py",
+     "old": "        if said == 'not_sent' and call['sent']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_asked_and_refused_for_the_rate_and_then_stopped_is_refused_and_not_unsent"
+   ]
+  },
+  {
+   "id": "BMC36",
+   "what": "an earlier request with no known end is counted at every ask",
+   "mutations": [
+    {
+     "file": "omni_prod/media_timing.py",
+     "old": "    if type(exc.__cause__).__name__ == 'AmbiguousSubmission':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_asking_for_a_clip_whose_earlier_request_has_no_known_end_sends_nothing"
+   ]
+  },
+  {
+   "id": "BMC37",
+   "what": "a slow clip is not counted beside the percentiles",
+   "mutations": [
+    {
+     "file": "omni_prod/media_timing.py",
+     "old": "'slower': slower, 'left_out': slower + sum(",
+     "new": "'slower': 0, 'left_out': sum("
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_slower_than_the_wait_is_said_beside_the_percentiles",
+    "test_the_printed_line_says_each_number_under_its_own_name"
+   ]
+  },
+  {
+   "id": "BMC38",
+   "what": "a stop from outside is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/media_timing.py",
+     "old": "        except BaseException as exc:",
+     "new": "        except Exception as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_a_stop_from_outside_is_recorded_too"
+   ]
+  },
+  {
+   "id": "BMC39",
+   "what": "the report prints a failure as a refusal",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "{row['refused']} refused, {row['failed']} failed",
+     "new": "{row['failed']} refused, {row['refused']} failed"
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_printed_line_says_each_number_under_its_own_name"
+   ]
+  },
+  {
+   "id": "BMC40",
+   "what": "the untimed provider is not printed",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "    if media['with_untimed_provider']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_printed_line_says_each_number_under_its_own_name"
+   ]
+  },
+  {
+   "id": "BMC41",
+   "what": "the clips slower than the wait are not printed",
+   "mutations": [
+    {
+     "file": "scripts/build_timing_report.py",
+     "old": "        if row['call_ms']['slower']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_media_calls.py"
+   ],
+   "expect_failed": [
+    "test_the_printed_line_says_each_number_under_its_own_name"
+   ]
+  },
+  {
+   "id": "BMC42",
    "what": "a caller that did not read them gets media figures",
    "mutations": [
     {

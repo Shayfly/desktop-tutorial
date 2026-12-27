@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pathlib
+import runpy
 import subprocess
 import sys
 import threading
@@ -20,11 +21,11 @@ from omni_prod.model_policy import ModelPolicyViolation
 from omni_prod.pricing import OWNER_ACCOUNT_ID
 from omni_prod.provider_registry import ProviderRegistry
 from omni_prod.providers.google_image import GoogleImageProvider
-from omni_prod.providers.google_music import GoogleMusicProvider
 from omni_prod.providers.image_provider import ProviderRateLimited
 from omni_prod.memory_adapters import MemoryArtifactStore
 from tests.m5_worker_harness import ContractBuildHarness
 from tests.test_game_art_google_transparent import _engine_for
+from tests import test_google_music as music
 from tests.test_google_image_direct import DurableTestJournal, ENV as IMAGE_ENV, REQ, transport
 from tests.test_google_video import clip, desk, google, worker  # noqa: F401 -- `google` is a fixture
 from tests.test_site_art import ON as SITE_ON, _gates
@@ -82,7 +83,7 @@ def test_a_picture_is_timed_and_named():
     said, raised = run_picture()
     assert raised is None and (said['calls'], said['ok'], said['ms'], said['busy_ms'], said['open']) == (1, 1, 2500, 2500, 0)
     assert said['detail'] == [{'provider': 'gemini-image-gemini-nano-banana-2.1', 'start_ms': 0, 'accepted_ms': None, 'total_ms': 2500,
-                               'reused': False, 'outcome': 'ok', 'error': None}]
+                               'reused': False, 'outcome': 'ok', 'error': None}]          # 'sent' stays inside
 
 
 @pytest.mark.parametrize('kw, outcome', [({'fail': http(403)}, 'refused'), ({'fail': http(429)}, 'refused'), ({'fail': http(500)}, 'unknown'),
@@ -98,9 +99,9 @@ def test_a_failed_picture_is_recorded_and_its_error_reaches_the_build_unchanged(
 
 def test_a_picture_that_is_not_transparent_failed_and_the_spend_switch_sent_nothing():
     from omni_prod.providers.google_image import GoogleImageNotTransparent
-    call = {'reused': False, 'accepted_ms': None}
+    call = {'reused': False, 'accepted_ms': None, 'sent': True}
     assert MT._outcome(GoogleImageNotTransparent('x', image={}), call) == 'failed'
-    assert MT._outcome(ModelPolicyViolation('off'), call) == 'not_sent'
+    assert MT._outcome(ModelPolicyViolation('off'), {**call, 'sent': False}) == 'not_sent'
     assert MT._outcome(ProviderRateLimited('429', retry_after_seconds=None), call) == 'refused'
 
 
@@ -123,7 +124,7 @@ def test_a_clip_is_timed_from_the_request_to_the_file_and_the_acceptance_apart(g
     said = MT.evidence(gateway)['kinds']['video']
     assert len(google.paid()) == 1
     assert [(c['accepted_ms'], c['total_ms'], c['reused'], c['outcome']) for c in said['detail']] == [(1000, 41000, False, 'ok'), (None, 40000, True, 'ok')]
-    assert (said['calls'], said['ok'], said['reused']) == (2, 2, 1)
+    assert (said['calls'], said['ok'], said['received_again']) == (2, 2, 1)
 
 
 def test_a_clip_that_was_never_sent_is_apart_and_one_not_ready_is_said(google):  # noqa: F811
@@ -140,18 +141,68 @@ def test_a_clip_that_was_never_sent_is_apart_and_one_not_ready_is_said(google): 
 
 @pytest.mark.parametrize('code, accepted, outcome', [
     ('refused', None, 'refused'), ('rate_limited', None, 'refused'), ('unknown_outcome', None, 'unknown'), ('failed', 5, 'failed'), ('unusable', 5, 'failed'),
-    ('stopped', 5, 'not_ready'), ('timeout', 5, 'not_ready'), ('cap', None, 'not_sent'), ('held', 5, 'not_ready'), ('input', 5, 'failed'), ('new-code', None, 'failed')])
+    ('stopped', 5, 'not_ready'), ('timeout', 5, 'not_ready'), ('cap', None, 'not_sent'), ('consent', None, 'not_sent'), ('no_price', None, 'not_sent'), ('spend_disabled', None, 'not_sent'), ('input', None, 'not_sent'), ('held', 5, 'not_ready'), ('input', 5, 'failed'), ('new-code', None, 'failed')])
 def test_every_name_of_a_clip_error_has_one_outcome(code, accepted, outcome):
-    assert MT._outcome(GV.VideoError(code, 'x'), {'reused': False, 'accepted_ms': accepted}) == outcome
+    assert MT._outcome(GV.VideoError(code, 'x'), {'reused': False, 'accepted_ms': accepted, 'sent': accepted is not None}) == outcome
 
 
-def test_music_is_its_own_kind(google):  # noqa: F811
-    provider = object.__new__(GoogleMusicProvider)
-    gateway, _clock = watched_run(provider)
-    with pytest.raises(GV.VideoError):                  # the provider has no journal here: the call fails, and is recorded as music
-        GV.bought(GV.Studio(provider, 'b1'), None, 'k')
+@pytest.fixture
+def songs():
+    server = music.Songs()
+    yield server
+    server.server.shutdown()
+    server.server.server_close()
+
+
+def test_a_piece_of_music_is_timed_as_its_own_kind(songs):
+    band = music.band(songs)
+    gateway, _clock = watched_run(band)
+    GV.bought(band, music.requirement(prompt='calm piano, 90 BPM'), GV.music_prefix('b1') + 'play')
+    assert len(songs.paid()) == 1
     said = MT.evidence(gateway)
-    assert list(said['kinds']) == ['music'] and said['not_timed'] == []
+    assert (list(said['kinds']), said['kinds']['music']['ok'], said['not_timed']) == (['music'], 1, [])
+
+
+def test_a_clip_asked_and_refused_for_the_rate_and_then_stopped_is_refused_and_not_unsent(google):  # noqa: F811
+    studio, stops = desk(google), iter(['', ''])
+    gateway, _clock = watched_run(studio)
+    google.posts = [(429, {'error': {'code': 429, 'message': 'quota'}})] * 9
+    with pytest.raises(GV.VideoError, match='held'):
+        clip(studio, may_buy=lambda: next(stops, 'the build was stopped'))
+    said = MT.evidence(gateway)['kinds']['video']
+    assert len(google.paid()) == 1 and (said['calls'], said['refused'], said['not_sent']) == (1, 1, 0)
+
+
+def test_asking_for_a_clip_whose_earlier_request_has_no_known_end_sends_nothing(google):  # noqa: F811
+    studio = desk(google)
+    gateway, _clock = watched_run(studio)
+    google.posts = [(500, {'error': {'code': 500, 'message': 'x'}})]
+    for _ in range(3):
+        with pytest.raises(GV.VideoError, match='unknown_outcome'):
+            clip(studio)
+    said = MT.evidence(gateway)['kinds']['video']
+    assert len(google.paid()) == 1 and (said['calls'], said['unknown'], said['not_sent']) == (1, 1, 2)
+
+
+def test_a_picture_whose_key_cannot_be_sent_was_not_sent():
+    gateway = SimpleNamespace()
+    provider = pictures()
+    provider.env['GEMINI_API_KEY'] = 'bad\u05d0key'
+    MT.watch(gateway, provider)
+    with pytest.raises(Exception):
+        provider.submit(REQ, idempotency_key='k')
+    said = MT.evidence(gateway)['kinds']['image']
+    assert (said['calls'], said['not_sent']) == (0, 1)
+
+
+def test_a_stop_from_outside_is_recorded_too():
+    said, gateway = None, SimpleNamespace(media_calls=MT.MediaCalls())
+    provider = pictures(fail=KeyboardInterrupt())
+    MT.watch(gateway, provider)
+    with pytest.raises(KeyboardInterrupt):
+        provider.submit(REQ, idempotency_key='k')
+    said = MT.evidence(gateway)['kinds']['image']
+    assert (said['open'], said['unknown']) == (0, 1)
 
 
 # ---- the measurement harms nothing ---------------------------------------------------------------------------------------
@@ -223,7 +274,7 @@ def test_two_threads_never_mix_their_calls():
         provider = SimpleNamespace(name=str(reused), kind='video', media_calls=calls)
         call = calls.begin(provider)
         barrier.wait(5)
-        MT.mark(provider, reused=reused)
+        MT.mark(provider, 'reused' if reused else 'accepted')
         calls.end(call, None)
     threads = [threading.Thread(target=one, args=(r,)) for r in (True, False)]
     [t.start() for t in threads]
@@ -267,8 +318,9 @@ def test_the_workers_capability_pictures_reach_its_evidence_the_export_and_the_p
     (tmp_path / 'b.json').write_text(json.dumps(evidence_export.export(conn, 'bld_1', {})), encoding='utf-8')
     done = subprocess.run([sys.executable, str(SCRIPT), str(tmp_path)], capture_output=True, text=True, timeout=60)
     assert done.returncode == 0, done.stderr
-    assert 'Pictures, clips and music, over 1 build(s), left out: 0' in done.stdout
-    assert 'Pictures: 1 calls, 1 received' in done.stdout and 'ONE CALL       median 0.0 s (n=1)' in done.stdout
+    assert 'Pictures, clips and music, over 1 build(s), ready, failed and stopped together; left out: 0' in done.stdout
+    assert 'Pictures: 1 requests, 1 received, 0 refused' in done.stdout and 'ONE REQUEST    median 0.0 s (n=1)' in done.stdout
+    assert 'Music: no request recorded' in done.stdout
 
 
 def test_a_failed_build_keeps_its_media_calls_and_the_customer_never_receives_them():
@@ -327,21 +379,21 @@ def test_a_factorys_provider_is_watched_and_an_untimed_provider_is_named():
 # ---- the report ----------------------------------------------------------------------------------------------------------
 def export(build_id, times=(1000,), *, partial=False, media=None, not_timed=(), status='ready', **changed):
     row = {'calls': len(times), 'ms': sum(times), 'busy_ms': max(times, default=0), 'ok': len(times), 'refused': 0, 'failed': 0, 'not_ready': 0, 'unknown': 0,
-           'open': 0, 'reused': 0, 'not_sent': 0, 'detail_left_out': 0, 'detail': [{'total_ms': t, 'outcome': 'ok', 'reused': False} for t in times], **changed}
+           'open': 0, 'received_again': 0, 'not_sent': 0, 'detail_left_out': 0, 'detail': [{'total_ms': t, 'outcome': 'ok', 'reused': False} for t in times], **changed}
     return {'build': {'id': build_id, 'status': status}, 'media_calls': {'version': 1, 'kinds': {'image': row}, 'not_timed': list(not_timed)} if media is None else media,
             'stage_timing': {'version': 1, 'partial': partial, 'queue_wait_ms': 1, 'run_ms': 5, 'stages': [{'stage': 'GENERATING', 'ms': 5}]}}
 
 
 def test_the_percentiles_are_over_calls_and_over_builds():
     said = metrics.timing_report([export(f'b{i}', (i, i + 100)) for i in range(1, 21)])['media']['kinds']['image']
-    assert said['call_ms'] == {'n': 40, 'median': 60.5, 'p95': 118, 'p99': None, 'left_out': 0}
+    assert said['call_ms'] == {'n': 40, 'median': 60.5, 'p95': 118, 'p99': None, 'slower': 0, 'left_out': 0}
     assert said['busy_ms_of_a_build'] == {'n': 20, 'median': 110.5, 'p95': 119, 'p99': None, 'left_out': 0}
 
 
 def test_a_received_again_or_failed_call_is_not_a_time_of_a_new_call():
     rows = [{'total_ms': 1, 'outcome': 'ok', 'reused': True}, {'total_ms': 2, 'outcome': 'refused', 'reused': False}, {'total_ms': 700, 'outcome': 'ok', 'reused': False}]
     said = metrics.timing_report([export('a', detail=rows)])['media']['kinds']['image']['call_ms']
-    assert (said['n'], said['median']) == (1, 700)
+    assert (said['n'], said['median'], said['left_out']) == (1, 700, 0)
 
 
 def test_what_is_left_out_is_counted():
@@ -349,6 +401,28 @@ def test_what_is_left_out_is_counted():
                                   export('open', open=1), export('rep', not_timed=['replicate'])])['media']
     assert (said['builds'], said['left_out'], said['with_untimed_provider']) == (3, 3, 1)
     assert (said['kinds']['image']['busy_ms_of_a_build']['n'], said['kinds']['image']['busy_ms_of_a_build']['left_out']) == (2, 1)
+
+
+def test_a_clip_slower_than_the_wait_is_said_beside_the_percentiles():
+    rows = [{'total_ms': 60000, 'outcome': 'ok', 'reused': False}, {'total_ms': 800000, 'outcome': 'not_ready', 'reused': False}, {'total_ms': 9, 'outcome': 'ok', 'reused': True}]
+    said = metrics.timing_report([export('a', detail=rows)])['media']['kinds']['image']['call_ms']
+    assert (said['n'], said['slower'], said['left_out']) == (1, 1, 1)
+
+
+def test_the_printed_line_says_each_number_under_its_own_name():
+    lines = runpy.run_path(str(SCRIPT))['media_lines']
+    one = export('a', calls=36, ok=1, received_again=2, refused=3, failed=4, not_ready=5, unknown=6, open=7, not_sent=8, not_timed=['replicate'],
+                 detail=[{'total_ms': 5, 'outcome': 'not_ready', 'reused': False}])
+    one['media_calls']['kinds']['video'] = one['media_calls']['kinds']['image']
+    said = '\n'.join(lines(metrics.timing_report([one])['media']))
+    assert ('Clips: 36 requests, 1 received (2 by asking again for one already paid for), 3 refused, 4 failed, 5 not ready while the build waited, 6 where it is not known '
+            'whether it was made or charged, 7 still running when the build ended; 8 more stopped before anything was sent') in said
+    pictures_line = next(line for line in said.splitlines() if line.startswith('Pictures: 36'))
+    assert 'asking again' not in pictures_line and 'before anything was sent' not in pictures_line
+    assert 'a picture that a limit stopped before its request is not counted here' in said and 'Music: no request recorded' in said
+    assert '1 of these build(s) also had a provider whose calls are not timed' in said
+    assert '1 request(s) took longer than the build waited' in said and 'ready, failed and stopped together' in said
+    assert 'at least one request of the kind was running, whatever became of it' in said
 
 
 def test_a_caller_that_did_not_read_the_media_calls_gets_no_figure_of_them():

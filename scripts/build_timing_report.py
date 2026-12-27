@@ -88,17 +88,30 @@ def model_lines(report: dict) -> list[str]:
 
 def media_lines(media: dict) -> list[str]:
     names = {'image': 'Pictures', 'video': 'Clips', 'music': 'Music'}
-    out = ['', f"Pictures, clips and music, over {media['builds']} build(s), left out: {media['left_out']} (not recorded, invalid, recovered or continued)"]
+    out = ['', f"Pictures, clips and music, over {media['builds']} build(s), ready, failed and stopped together; left out: {media['left_out']} (not recorded, invalid, "
+               'recovered or continued)']
     if media['with_untimed_provider']:
         out.append(f"  {media['with_untimed_provider']} of these build(s) also had a provider whose calls are not timed (such as Replicate); its calls are not in any figure here")
-    for kind, row in media['kinds'].items():
-        out += ['', f"{names.get(kind, kind)}: {row['calls']} calls, {row['ok']} received ({row['reused']} asked for before in the same build), {row['refused']} refused, "
-                    f"{row['failed']} failed, {row['not_ready']} not ready in time, {row['unknown'] + row['open']} with no known end; {row['not_sent']} never sent"]
-        for name, key in (('ONE CALL', 'call_ms'), ('IN ONE BUILD', 'busy_ms_of_a_build')):
-            out.append(f'  {name:<15}' + ''.join(f"{label} {'not enough' if row[key][k] is None else cell(row[key][k])} (n={row[key]['n']})".ljust(34)
-                                                 for label, k in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) + f"left out: {row[key]['left_out']}")
+    for kind, name in names.items():
+        row = media['kinds'].get(kind)
+        if row is None:
+            out += ['', f'{name}: no request recorded']
+            continue
+        out += ['', f"{name}: {row['calls']} requests, {row['ok']} received{'' if kind == 'image' else ' (' + str(row['received_again']) + ' by asking again for one already paid for)'}, "
+                    f"{row['refused']} refused, {row['failed']} failed, {row['not_ready']} not ready while the build waited, {row['unknown']} where it is not known whether it was made or "
+                    f"charged, {row['open']} still running when the build ended" + ('' if kind == 'image' else f"; {row['not_sent']} more stopped before anything was sent")]
+        if kind == 'image':
+            out.append('  a picture that a limit stopped before its request is not counted here')
+        else:
+            out.append('  asking again for the same file counts as another request here; it is not paid for again')
+        for title, key in (('ONE REQUEST', 'call_ms'), ('IN ONE BUILD', 'busy_ms_of_a_build')):
+            out.append(f'  {title:<15}' + ''.join(f"{label} {'not enough' if row[key][k] is None else cell(row[key][k])} (n={row[key]['n']})".ljust(34)
+                                                  for label, k in (('median', 'median'), ('P95', 'p95'), ('P99', 'p99'))) + f"left out: {row[key]['left_out']}")
+        if row['call_ms']['slower']:
+            out.append(f"  {row['call_ms']['slower']} request(s) took longer than the build waited and are not in ONE REQUEST, so its real figures are higher")
     if media['kinds']:
-        out += ['', 'ONE CALL is a new call that ended well, its waiting included. IN ONE BUILD is the time in which at least one such call was running']
+        out += ['', 'ONE REQUEST is a new request that ended well, its waiting included. IN ONE BUILD is the time in which at least one request of the kind was running, '
+                    'whatever became of it']
     return out
 
 

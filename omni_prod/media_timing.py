@@ -5,6 +5,9 @@ timed: one picture asked from Google (providers/google_image._generate) and one 
 (game_video.bought, from the request to the received file). The worker gives every provider it makes the build's own list
 (`watch`); a provider without one, as in the API process, is not timed.
 
+No build buys music today (game_music.open_band has no caller but the sample script); whoever connects it adds its studio to a `watch`.
+A picture that a limit stops before its request, or that is already stored, never reaches the timed call: it is in no figure here.
+
 Kept in memory and written with the build's evidence. No prompt, key, address, price or error text is kept. Nothing here
 raises into the call it times: a measurement never fails a build and never sends or repeats a request."""
 from __future__ import annotations
@@ -25,15 +28,19 @@ _CODES = {**dict.fromkeys(_NOT_SENT, 'not_sent'), 'refused': 'refused', 'rate_li
 def _outcome(exc, call) -> str:
     if exc is None:
         return 'ok'
+    if type(exc.__cause__).__name__ == 'AmbiguousSubmission':          # an EARLIER request of this key has no known end: nothing is sent for it now
+        return 'not_sent'
     code = getattr(exc, 'code', None)
     if isinstance(code, str):                       # a clip or music: one of the names of game_video.VideoError
         said = _CODES.get(code, 'failed')
         if said == 'not_sent' and (call['reused'] or call['accepted_ms'] is not None):
             return 'not_ready' if code == 'held' else 'failed'          # it was accepted before this: never "not sent"
+        if said == 'not_sent' and call['sent']:         # asked and refused (a rate limit), and stopped while it waited to ask again
+            return 'refused'
         return said
-    name = type(exc).__name__
-    if name == 'ModelPolicyViolation':              # the spend switch: refused by us, before any request
+    if not call['sent']:                            # a picture refused by us: the spend switch, a key that cannot be sent
         return 'not_sent'
+    name = type(exc).__name__
     if name == 'GoogleImageNotTransparent':         # a picture was made, and it cannot be used
         return 'failed'
     if name == 'ProviderRateLimited' or getattr(exc, 'definite', None) is True:
@@ -54,7 +61,7 @@ class MediaCalls:
     def begin(self, provider) -> dict:
         kind = getattr(provider, 'kind', 'image')
         call = {'kind': kind, 'provider': str(getattr(provider, 'name', ''))[:80], 'start_ms': self._now(), 'accepted_ms': None,
-                'total_ms': None, 'reused': False, 'outcome': None, 'error': None}
+                'total_ms': None, 'reused': False, 'sent': False, 'outcome': None, 'error': None}
         self.calls.append(call)
         self.here.call = call
         return call
@@ -63,16 +70,16 @@ class MediaCalls:
         call.update(total_ms=self._now() - call['start_ms'], outcome=_outcome(exc, call), error=None if exc is None else type(exc).__name__)
 
     def evidence(self) -> dict:
-        now, kinds = self._now(), {}
-        calls = [dict(c) for c in list(self.calls)]
+        calls, kinds = [dict(c) for c in list(self.calls)], {}
+        now = self._now()           # after the copy: no call in it began later than this
         for kind in sorted({c['kind'] for c in calls}):
             mine = [c for c in calls if c['kind'] == kind]
             sent = [c for c in mine if c['outcome'] != 'not_sent']
             kinds[kind] = {'calls': len(sent), 'ms': sum(c['total_ms'] for c in sent if c['total_ms'] is not None),
                            'busy_ms': _busy([(c['start_ms'], now if c['total_ms'] is None else c['start_ms'] + c['total_ms']) for c in sent]),
                            **{o: sum(c['outcome'] == o for c in sent) for o in OUTCOMES}, 'open': sum(c['outcome'] is None for c in sent),
-                           'reused': sum(c['reused'] for c in sent), 'not_sent': len(mine) - len(sent),
-                           'detail': [{k: v for k, v in c.items() if k != 'kind'} for c in mine[:DETAIL]],
+                           'received_again': sum(c['reused'] and c['outcome'] == 'ok' for c in sent), 'not_sent': len(mine) - len(sent),
+                           'detail': [{k: v for k, v in c.items() if k not in ('kind', 'sent')} for c in mine[:DETAIL]],
                            'detail_left_out': max(0, len(mine) - DETAIL)}
         return {'version': 1, 'kinds': kinds, 'not_timed': sorted(self.not_timed)}
 
@@ -119,13 +126,14 @@ def _end(calls, call, exc) -> None:
         pass
 
 
-def mark(provider, *, reused: bool = False) -> None:
-    """Said from inside a timed call: the provider accepted the request now, or (`reused`) an earlier request of this build was found."""
+def mark(provider, what: str) -> None:
+    """Said from inside a timed call. 'sent': a request leaves now; 'accepted': the provider took it; 'reused': an earlier request of this build was
+    found, so nothing is sent."""
     try:
         calls = getattr(provider, 'media_calls', None)
         if calls is not None:
             call = calls.here.call
-            call.update({'reused': True} if reused else {'accepted_ms': calls._now() - call['start_ms']})
+            call.update({'accepted_ms': calls._now() - call['start_ms']} if what == 'accepted' else {what: True})
     except Exception:               # noqa: BLE001 -- not measured
         pass
 
@@ -163,14 +171,14 @@ def evidence(gateway) -> dict:
     try:
         calls = getattr(gateway, 'media_calls', None)
         if not isinstance(calls, MediaCalls):
-            return {'version': 1, 'not_measured': 'the run ended before its media providers were made'}
+            return {'version': 1, 'not_measured': 'no media provider of this run was timed'}
         return calls.evidence()
     except Exception as exc:        # noqa: BLE001 -- a measurement never fails a build
         return {'version': 1, 'not_measured': type(exc).__name__}
 
 
 # ---- the report ------------------------------------------------------------------------------------------------------
-_COUNTS = ('calls', 'ms', 'busy_ms', *OUTCOMES, 'open', 'reused', 'not_sent', 'detail_left_out')
+_COUNTS = ('calls', 'ms', 'busy_ms', *OUTCOMES, 'open', 'received_again', 'not_sent', 'detail_left_out')
 
 
 def _kinds(said) -> dict | None:
@@ -190,10 +198,12 @@ def report(builds) -> dict:
     """The media calls of exported builds (one export per build), ready and not ready together, per kind.
 
     `call_ms`: the median, P95 and P99 of one new call that ended well, over all builds; `left_out`: calls of these
-    builds past the first DETAIL of a build, which are only counted. `busy_ms`: over the builds that asked for this kind, the time in which at
-    least one such call was running, so calls made side by side are not added up; a build with a call still open is left out of it.
+    builds past the first DETAIL of a build, which are only counted, and `slower`: new calls that were not ready while the build waited. Their time is
+    longer than what was measured, also when the file was received later by asking again, so the percentiles lean to the fast side by that many. `busy_ms`: over the builds that asked for this kind, the time in which at
+    least one call of the kind was running, whatever became of it, so calls made side by side are not added up; a build with a call still open is left out of it.
     A recovered or continued run saw only its own calls, so it is left out of all of these and counted."""
     from .metrics import summarise
+    fresh = lambda row, outcome: [c for c in row['detail'] if c.get('outcome') == outcome and not c.get('reused')]                 # noqa: E731
     builds, rows, left_out, not_timed = list(builds), [], 0, 0
     for build in builds:
         timing, kinds = build.get('stage_timing'), _kinds(build.get('media_calls'))
@@ -206,9 +216,10 @@ def report(builds) -> dict:
     for kind in sorted({k for r in rows for k in r}):
         mine = [r[kind] for r in rows if kind in r]
         used = [r for r in mine if r['calls']]
-        new_ok = [c['total_ms'] for r in mine for c in r['detail'] if c.get('outcome') == 'ok' and not c.get('reused') and c.get('total_ms') is not None]
+        new_ok = [c['total_ms'] for r in mine for c in fresh(r, 'ok') if c.get('total_ms') is not None]
+        slower = sum(len(fresh(r, 'not_ready')) for r in mine)
         out['kinds'][kind] = {**{k: sum(r[k] for r in mine) for k in _COUNTS},
-                              'call_ms': {**summarise(new_ok), 'left_out': sum(r['detail_left_out'] for r in mine)},
+                              'call_ms': {**summarise(new_ok), 'slower': slower, 'left_out': slower + sum(r['detail_left_out'] for r in mine)},
                               'builds_that_asked': len(used),
                               'busy_ms_of_a_build': {**summarise([r['busy_ms'] for r in used if not r['open']]), 'left_out': sum(bool(r['open']) for r in used)}}
     return out

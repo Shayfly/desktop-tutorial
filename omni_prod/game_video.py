@@ -205,7 +205,7 @@ def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, 
         handle = provider.stored(key)
         reused = handle is not None
         if reused:
-            media_timing.mark(provider, reused=True)
+            media_timing.mark(provider, 'reused')
         if not reused:
             held = (tick() if tick is not None else None) or (may_buy() if may_buy is not None else '')
             if held:
@@ -215,7 +215,7 @@ def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, 
             except RuntimeError as exc:         # GoogleVideoRefused: the price is unknown
                 raise VideoError('no_price', str(exc)) from None
             handle = provider.submit(requirement, idempotency_key=key)
-            media_timing.mark(provider)
+            media_timing.mark(provider, 'accepted')
         else:
             quoted = provider.journal.priced_at(key)
         if wait:
