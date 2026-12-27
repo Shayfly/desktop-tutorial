@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/snapshot-rollback.sh",
+ "deleted_sha256": "c4c5f7ca78eb3f569bf6c29dabcf616f6ad883ffa7ca9543a44fc0705f5ff640",
+ "reason": "the same list with omni_prod/preview_jobs.py added; the comments and the three messages that said 3 code hashes take the number from the list",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waits for the owner"
+}
