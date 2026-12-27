@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_game.py",
+ "deleted_sha256": "6e52914b8f0f5ed9e2fff02ac635e259d539c4416524b89a5ee52b2217027701",
+ "reason": "create_spec asks the director through the free game's own road when the game is a free one, and adds the brief to the spec only when there is one; every other game keeps the same two calls.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e143a646 (2026-12-23)."
+}

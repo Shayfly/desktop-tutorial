@@ -1,0 +1,224 @@
+{
+ "pr": "game-word-object",
+ "sha256": [
+  "tests/test_game_word_object.py"
+ ],
+ "controls": [
+  {
+   "id": "GW1",
+   "what": "\"מרוצ\" is a prefix again: \"מרוצים\" (satisfied) is a race and מרוץ/מירוץ are not",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "_RACE = r'(?<![א-ת])[הבלמו]?מי?רו(?:ץ|צי)(?![א-ת])|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'",
+     "new": "_RACE = r'[הבלמו]?מרוצ'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_c_a_race_is_a_game_and_satisfied_customers_are_not"
+   ]
+  },
+  {
+   "id": "GW2",
+   "what": "\"תמרוץ\" (incentive) holds a race: the word boundary before the race words is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "_RACE = r'(?<![א-ת])[הבלמו]?מי?רו",
+     "new": "_RACE = r'[הבלמו]?מי?רו"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_c_a_race_is_a_game_and_satisfied_customers_are_not"
+   ]
+  },
+  {
+   "id": "GW3",
+   "what": "the plural מירוצים is no race",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|(?<![א-ת])[הבלמו]?מירוצים(?![א-ת])'",
+     "new": "'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_c_a_race_is_a_game_and_satisfied_customers_are_not"
+   ]
+  },
+  {
+   "id": "GW4",
+   "what": "\"تبدو\" is no longer an appearance word",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|تبدو|يبدو)",
+     "new": "|يبدو)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_e_an_arabic_appearance_word_stops_the_3d_token"
+   ]
+  },
+  {
+   "id": "GW5",
+   "what": "\"يبدو\" is no longer an appearance word",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|تبدو|يبدو)",
+     "new": "|تبدو)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_e_an_arabic_appearance_word_stops_the_3d_token"
+   ]
+  },
+  {
+   "id": "GW6",
+   "what": "a race word beside a 3D object is a game again (the guard is gone)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "_PLAYS_PRODUCT_NO_RACE if _3D_OBJECT.search(text) else _PLAYS_PRODUCT_ALL",
+     "new": "_PLAYS_PRODUCT_ALL"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
+   ]
+  },
+  {
+   "id": "GW7",
+   "what": "a 3D object word cancels every word of play, not only the race words (a 3D chess viewer is no game)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "_PLAYS_PRODUCT.pattern.replace(_RACE + '|', '')",
+     "new": "_PLAYS_PRODUCT.pattern.replace(_RACE + '|', '').replace(r'\\bchess\\b|', '')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_a_every_other_input_is_classified_exactly_as_in_main"
+   ]
+  },
+  {
+   "id": "GW8",
+   "what": "the Hebrew 3D object words are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(?<![א-ת])[הבלמו]?(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?(?![א-ת])|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_a_every_other_input_is_classified_exactly_as_in_main",
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_d2_every_3d_object_word_is_read",
+    "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
+   ]
+  },
+  {
+   "id": "GW9",
+   "what": "the Arabic 3D object words are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|عارض|نموذج'",
+     "new": "'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_d2_every_3d_object_word_is_read"
+   ]
+  },
+  {
+   "id": "GW10",
+   "what": "the English 3D object words are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "r'\\b(?:models?|viewers?|configurators?|scenes?|renders?|catalogs?)\\b|'",
+     "new": "r'(?!x)x|'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_b_the_race_words_and_the_arabic_appearance_words_are_the_intended_change",
+    "test_d2_every_3d_object_word_is_read",
+    "test_d_a_race_word_next_to_a_3d_object_stays_a_3d_experience"
+   ]
+  },
+  {
+   "id": "GW11",
+   "what": "the Hebrew plural of a 3D object word (מודלים, סצנות) is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)(?:ים|ות)?",
+     "new": "(?:מודל|מציג|קונפיגורטור|סצנה|רנדר|קטלוג)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_d2_every_3d_object_word_is_read"
+   ]
+  },
+  {
+   "id": "GW12",
+   "what": "a Hebrew 3D object word inside a longer word (שמודל) is read: the letter boundary before it is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "r'(?<![א-ת])[הבלמו]?(?:מודל",
+     "new": "r'[הבלמו]?(?:מודל"
+    }
+   ],
+   "targets": [
+    "tests/test_game_word_object.py"
+   ],
+   "expect_failed": [
+    "test_d2_every_3d_object_word_is_read"
+   ]
+  }
+ ]
+}

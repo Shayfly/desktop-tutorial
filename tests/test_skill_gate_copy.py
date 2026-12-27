@@ -13,6 +13,7 @@ from omni_prod import skill_units as U
 from omni_prod.autonomous_core import AutonomousProductEngine
 from omni_prod.skill_units import gate as G
 from tests.test_skill_gates import BUTCHER, _Arch, _Files, _Sandbox, as_app_py
+from tests.worker_build_source import worker_build_source
 
 COPY = ['copy_filler', 'copy_placeholder']
 
@@ -62,7 +63,7 @@ class TheCopyGate(unittest.TestCase):
 
     def test_the_worker_installs_the_gate(self):
         from omni_prod import worker_tasks
-        self.assertIn("install_skill_gate(engine, 'G10')", inspect.getsource(worker_tasks._run_live_build_job))
+        self.assertIn("install_skill_gate(engine, 'G10')", worker_build_source())
 
 
 if __name__ == '__main__':

@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Callable, Mapping
 
 from .capabilities import CapabilityPlan
-from .capability_executor import DEGRADED_RATE_LIMITED, CapabilityExecutionAssignment, CapabilityExecutionSummary
+from .capability_executor import DEGRADED_RATE_LIMITED, OPTIONAL_LEFT_OUT, CapabilityExecutionAssignment, CapabilityExecutionSummary
 
 
 class CapabilityStageBlocked(RuntimeError):
@@ -65,12 +65,15 @@ class DurableCapabilityBuildStage:
 
     def prepare(
         self, *, build_id: str, project_id: str, plan: CapabilityPlan,
-        authorized_maximum_usd: Decimal, now: float,
+        authorized_maximum_usd: Decimal, now: float, continues: str | None = None,
     ) -> dict:
+        """`continues`: the build this one goes on from. What it already bought (and what it went on without) is taken over first."""
         authorized = Decimal(str(authorized_maximum_usd))
         if authorized < 0:
             raise CapabilityStageBlocked('invalid capability authorization ceiling')
         self.repository.create_plan(build_id=build_id, plan=plan)
+        if continues:
+            self.repository.adopt_requirements(build_id=build_id, source_build_id=continues, skip_keys=self.native_capability_keys)
         assignments = dict(self.assignments_resolver(plan)) if self.assignments_resolver else {}
 
         external_requirements = [r for r in plan.requirements if r.key not in self.native_capability_keys]
@@ -80,6 +83,12 @@ class DurableCapabilityBuildStage:
             if assignment is None:
                 row = next(r for r in self.repository.requirements(build_id=build_id)
                            if r['requirement_id'] == requirement.id)
+                # A build that continues where the image provider is no longer configured: what an earlier run made is used, and what it
+                # went on without stays as it was written. Neither row becomes "not configured".
+                if row['status'] == 'VERIFIED' or self.degraded(row) or (not requirement.required and row['status'] in OPTIONAL_LEFT_OUT):
+                    continue
+                if row['status'] == 'FAILED':
+                    raise CapabilityStageBlocked(f'required capability FAILED in an earlier run: {requirement.key}', evidence=self._snapshot(build_id))
                 target = 'NOT_CONFIGURED' if requirement.required else 'SKIPPED'
                 self.repository.transition(
                     build_id=build_id, requirement_id=requirement.id,

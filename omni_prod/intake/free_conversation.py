@@ -863,10 +863,12 @@ def game_statements(brief) -> dict[str, str]:
         if rec.get('source') == 'message' and str(rec.get('value') or '').strip():
             out[key] = ' '.join(str(rec['value']).split())
     prompt = getattr(brief, 'prompt', '') or ''
+    from .. import discovery as d
+    units = d.request_units(prompt)            # a heading keeps its bullet items, and no bullet marker is quoted (2026-12-20, "שליח הכוכבים")
     for key, rx in (('art_style', _GAME_STYLE), ('sound', _GAME_SOUND)):
-        found = [s for s in _sentences_of(prompt) if rx.search(s)]
+        found = d.quote_units(units, rx)
         if found:
-            out[key] = ' '.join(' '.join(found).split())[:300]
+            out[key] = ' '.join(found.split())[:300]
     return out
 
 

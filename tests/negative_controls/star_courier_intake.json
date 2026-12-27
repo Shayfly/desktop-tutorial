@@ -1,0 +1,634 @@
+{
+ "pr": "star-courier-intake",
+ "sha256": [
+  "tests/test_star_courier_intake.py"
+ ],
+ "controls": [
+  {
+   "id": "SC1",
+   "what": "any game is a 3D game target again (the customer said nothing of 3D)",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "elif target == \"game3d\" and not explicit_2d and plans_3d(prompt.split(\"--- Approved project brief\")[0]):",
+     "new": "elif target == \"game3d\" and not explicit_2d:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_the_game_plans_no_3d_and_no_generated_sound",
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC2",
+   "what": "any game gets a 3D model and a texture set again",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if game and three_d:\n            add(AssetKind.MODEL3D,",
+     "new": "        if game:\n            add(AssetKind.MODEL3D,"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_the_game_plans_no_3d_and_no_generated_sound",
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC3",
+   "what": "any game gets generated sound effects again, though the kit synthesizes them with its mute button",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "        if any(t in low for t in ('video','reel','movie','סרט','וידאו')):",
+     "new": "        if game:\n            add(AssetKind.AUDIO,'gameplay SFX','Create original gameplay sound effects with clear licensing metadata.')\n        if any(t in low for t in ('video','reel','movie','סרט','וידאו')):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_a_the_game_plans_no_3d_and_no_generated_sound",
+    "test_a_the_summary_lists_nothing_unbuildable_and_the_button_is_there",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC4",
+   "what": "a game whose customer asked for no icon gets a REQUIRED icon nothing describes again",
+   "mutations": [
+    {
+     "file": "omni_prod/media_pipeline.py",
+     "old": "add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.',wants_icon or three_d)",
+     "new": "add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_o_no_unpriced_capability_is_planned",
+    "test_p_no_required_picture_and_no_picture_question",
+    "test_p_the_summary_says_nothing_about_a_missing_picture_description"
+   ]
+  },
+  {
+   "id": "SC5",
+   "what": "saving only the best score is read as a request to save a season or progress again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):",
+     "new": "if strong_cues(text) or _GAME_ONLINE.search(kept):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_o_no_summary_lists_an_exclusion_or_a_missing_picture",
+    "test_s_progress_or_a_season_kept_is_still_said_not_built",
+    "test_s_the_summary_has_no_season_line"
+   ]
+  },
+  {
+   "id": "SC6",
+   "what": "a heading is its own quote again and a bullet marker stays in the quoted words",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        segments = _BULLET_MARK.split(line)",
+     "new": "        segments = [line]"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_b_no_heading_alone_and_no_bullet_in_a_quote",
+    "test_b_the_screens_row_has_no_bullet_and_no_word_cut",
+    "test_b_the_units_keep_order_and_drop_a_heading_with_nothing_under_it"
+   ]
+  },
+  {
+   "id": "SC7",
+   "what": "the free conversation quotes the sound from sentences split on full stops again (a bullet marker in the quote)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/free_conversation.py",
+     "old": "        found = d.quote_units(units, rx)",
+     "new": "        found = ' '.join(s for s in _sentences_of(prompt) if rx.search(s))"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_b_no_heading_alone_and_no_bullet_in_a_quote"
+   ]
+  },
+  {
+   "id": "SC8",
+   "what": "a game's screens row is the raw request cut at 300 characters again",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        return _game_screens(brief.prompt) if q.field == 'screens' and is_game(brief) else brief.prompt[:300]",
+     "new": "        return brief.prompt[:300]"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_b_the_screens_row_has_no_bullet_and_no_word_cut"
+   ]
+  },
+  {
+   "id": "SC9",
+   "what": "the \"unavailable\" question reads every unpriced item, the declined ones too, again (a second confirm round)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    v['_unpriced'] = pending_unavailable(brief)",
+     "new": "    v['_unpriced'] = unpriced_keys(brief)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_c_a_declined_item_leaves_no_pending_question",
+    "test_c_the_approve_on_the_summary_makes_the_plan"
+   ]
+  },
+  {
+   "id": "SC10",
+   "what": "an unknown build phase is shown raw",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (!key) { console.error('unknown build phase, not shown:', phase); return ''; }",
+     "new": "  if (!key) return String(phase);"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_d_an_unknown_phase_is_not_shown"
+   ]
+  },
+  {
+   "id": "SC11",
+   "what": "the generating phase has no label of its own: the server name is shown",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  GENERATING: 'stepGenerate',",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_d_every_server_phase_has_a_label_in_every_language"
+   ]
+  },
+  {
+   "id": "SC12",
+   "what": "the status line prints the server phase name again",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "`${t('buildRunning')}${phaseLabel(S.build.phase) ? ` · ${phaseLabel(S.build.phase)}` : ''}`",
+     "new": "`${t('buildRunning')}${S.build.phase ? ` · ${S.build.phase}` : ''}`"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py"
+   ],
+   "expect_failed": [
+    "test_d_the_status_line_uses_the_label"
+   ]
+  },
+  {
+   "id": "SC13",
+   "what": "a game asked in 3D no longer gets the honest 2D line (asks_for_3d_game is never true)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "        return True                                    # a counted 3D token: 3D, whatever 2D words are there",
+     "new": "        return False"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC14",
+   "what": "a negated 3D (\"לא תלת מימד\", \"not 3D\") gets the 2D line as if 3D were asked",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))",
+     "new": "    return not _APPEARANCE.search(window)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC15",
+   "what": "a 2D word silences the 2D line of a game asked in 3D (\"3D game, not a 2D one\")",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):",
+     "new": "    if not re.search(r'2[\\s-]?d|דו[\\s\\u05be\\-]*(?:ממד|מימד)', said, re.I) and (any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said)):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC16",
+   "what": "every 3D word gets the 2D line, whatever governs it (a negation, a look)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC17",
+   "what": "a best-score sentence that names an iPad, friends, skins, the cloud or an account is dropped as best-score only",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        return bool(_BEST_SCORE.search(sentence)) and not re.search(r'[א-ت\\w]{2,}', _BEST_ONLY_PARTS.sub(' ', sentence).replace('-', ' '))",
+     "new": "        return bool(_BEST_SCORE.search(sentence))"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r3_a_best_score_kept_in_the_cloud_an_account_or_with_other_items_still_gets_the_note",
+    "test_s_progress_or_a_season_kept_is_still_said_not_built"
+   ]
+  },
+  {
+   "id": "SC18",
+   "what": "plain lines under a heading no longer stand under it",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        continuing = state['heading'] is not None and len(line.split()) <= _UNDER_HEADING_WORDS",
+     "new": "        continuing = False"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
+   ]
+  },
+  {
+   "id": "SC19",
+   "what": "a heading that says something itself is dropped when nothing stands under it",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        if head is not None and not state['items'] and len(head[:-1].split()) > 2:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
+   ]
+  },
+  {
+   "id": "SC20",
+   "what": "\"שלא יהיה תלת מימד\" gets the 2D line as if 3D were asked",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "(?:לא|בלי|ללא|שלא|שבלי|אין|ואין|ולא|",
+     "new": "(?:לא|בלי|ללא|שבלי|אין|ואין|ולא|"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC21",
+   "what": "a negation anywhere in the request silences the 2D line of a real 3D ask",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    before = _CLAUSE_START.split(text[:match.start()])[-1].split()[-_WINDOW_WORDS:]",
+     "new": "    before = text.split()"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC22",
+   "what": "a story told in the first person gets the 2D line",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "r'(?:יריות|משחק|מבט|מצלמה|תצוגה|נקודת\\s+מבט)\\s+(?:\\S+\\s+)?בגוף\\s+ראשון'",
+     "new": "r'בגוף\\s+ראשון'"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC23",
+   "what": "a first-person shooter no longer gets the 2D line",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):",
+     "new": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC24",
+   "what": "a genre word without a game noun (\"3D shooter\") no longer gets the 2D line",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said):",
+     "new": "    if re.search(r'משחק|game', said, re.I) and (any(_counted(said, m) for m in _3D_TOKEN.finditer(said)) or _FIRST_PERSON.search(said)):"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read",
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC25",
+   "what": "a 3D look (\"דמויות שנראות תלת ממדיות\") gets the 2D line",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return not (_NEGATOR.search(window) or _APPEARANCE.search(window))",
+     "new": "    return not _NEGATOR.search(window)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC27",
+   "what": "every plain line under a heading stands under it, however long (a full sentence joins the controls)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        continuing = state['heading'] is not None and len(line.split()) <= _UNDER_HEADING_WORDS",
+     "new": "        continuing = state['heading'] is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r4_a_heading_with_plain_lines_under_it_keeps_them_and_answers_the_controls"
+   ]
+  },
+  {
+   "id": "SC28",
+   "what": "a game asked in 3D is planned as 3D again (target.game.3d, 3D model, texture: the \"cannot be built\" lines come back)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    return False if is_a_game(text) else is_3d_request(text)",
+     "new": "    return is_3d_request(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so",
+    "test_real_game_request_is_still_a_game"
+   ]
+  },
+  {
+   "id": "SC29",
+   "what": "the honest 2D line is dropped from the summary of a game asked in 3D",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        excluded += _game_3d_note(row.brief, lang)",
+     "new": "        excluded += []"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC30",
+   "what": "a game that says \"2D\" is given the unpriced 2D game target again (\"a 2D game cannot be built\")",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target.",
+     "new": "        if explicit_2d:\n            add(\"target.game.2d\", \"2D game target\")\n        # The owner, 2026-12-20: every game is built in 2D by the game kit on the web target."
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_r1_a_2d_game_a_negated_3d_and_a_look_get_no_3d_plan_and_no_note"
+   ]
+  },
+  {
+   "id": "SC31",
+   "what": "a 3D request that names play is a 3D experience again (refused instead of built in 2D)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "    if family == '3d_experience' and _PLAYS_PRODUCT.search(text or ''):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note",
+    "test_r2_a_game_asked_in_3d_is_planned_in_2d_and_the_summary_says_so"
+   ]
+  },
+  {
+   "id": "SC32",
+   "what": "Arabic 3D words are not read (a game asked \"ثلاثية الأبعاد\" gets no 2D line)",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "            r'ثلاثي(?:ة)?\\s+ال[أا]بعاد|ثلاثية|بال[أا]بعاد\\s+الثلاثية)')",
+     "new": "            r'(?!))')"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read"
+   ]
+  },
+  {
+   "id": "SC33",
+   "what": "an Arabic negation (\"ليست / بدون / لا / غير ثلاثية الأبعاد\") no longer negates",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "|do\\s+not|لا|بدون|ليس|ليست|غير|بلا|دون)(?=\\s|$)",
+     "new": "|do\\s+not)(?=\\s|$)"
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f1_arabic_3d_words_and_negations_are_read"
+   ]
+  },
+  {
+   "id": "SC34",
+   "what": "a game genre that names no play word (\"3D chess\", \"פאזל תלת מימדי\") is refused as a 3D experience again",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/families.py",
+     "old": "                    r'\\bchess\\b|\\btetris\\b|\\bpuzzles?\\b|\\bsnake\\b|\\bquiz(?:zes)?\\b|\\bsudoku\\b|\\btrivia\\b|'\n                    r'[הבלמו]?פאזל|[הבלמו]?שחמט|[הבלמו]?טטריס|[הבלמו]?סנייק|[הבלמו]?חידון|[הבלמו]?סודוקו|[הבלמו]?טריוויה|'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_star_courier_intake.py",
+    "tests/test_site_brief_is_not_a_game.py"
+   ],
+   "expect_failed": [
+    "test_f2_a_3d_genre_with_no_play_word_is_a_2d_game_with_the_note"
+   ]
+  }
+ ]
+}

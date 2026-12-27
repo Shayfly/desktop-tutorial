@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        result = site_content.review_crew(engine, result, resumed_stage=resume.stage if resume is not None else None)\n",
+     "old": "        result = site_content.review_crew(engine, result, resumed_stage=resumed_stage)\n",
      "new": "        pass\n"
     }
    ],
@@ -40,8 +40,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "resumed_stage=resume.stage if resume is not None else None)",
-     "new": "resumed_stage=None)"
+     "old": "site_content.review_crew(engine, result, resumed_stage=resumed_stage)",
+     "new": "site_content.review_crew(engine, result, resumed_stage=None)"
     }
    ],
    "targets": [

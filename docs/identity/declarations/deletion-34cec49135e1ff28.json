@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_art.json",
+ "deleted_sha256": "6ebc273532b3dab3135991770cfa9e641c9aeaeb27285498ec4ee54ee07aa8f3",
+ "reason": "A9, A30 and AB1: the mutation text is made unique again after this change (the same code is mutated: A9 still neutralises rep['failed'] in generate, A30 still publishes the raw report in design.json, AB1 still removes the null-image guard, whose line now returns false).",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
+}

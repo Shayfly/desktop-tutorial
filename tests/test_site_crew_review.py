@@ -409,7 +409,7 @@ class TheCrewsCeilingsCountWhatTheGatewayAuthorizedWhenNoUsageIsReported(unittes
             reviewer.review({}, groups=GROUPS)
         self.assertEqual(ctx.exception.reason, 'ceiling')
         developer = engine.generator.developer
-        developer.usage = [{'attempts': [{'metered_cost_usd': None, 'authorized_cost_usd': str(PD.MAX_COST_USD + PD.REVIEW_EXTRA_COST_USD + 1)}]}]
+        developer.usage = [{'attempts': [{'metered_cost_usd': None, 'authorized_cost_usd': str(developer.max_cost_usd + PD.REVIEW_EXTRA_COST_USD + 1)}]}]
         with self.assertRaises(PD.DesignCeiling):
             developer.revise_review(engine.site_design['css'], stub.review_fix()['fixes'])
 

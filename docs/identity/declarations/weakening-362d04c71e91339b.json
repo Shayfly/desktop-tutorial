@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_section_library.py",
+ "line_sha256": "55a4a9b31b47333a8ab2f4d14a06157e60630df4a784c3103c4b11bf4a0c618b",
+ "count": 1,
+ "reason": "1 net new skipTest line, in the new browser test test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width: the same guard (skip when playwright is not installed) that the neighbouring browser tests of ItemMaxima carry, because the required 'test' job has no browser; the test runs for real in browser-python and in the section_library controls NC3 and NC5 under NC_ENV=browser (only these two list it), where it fails without the CSS rule (run locally: it passes with it and fails without it, also with the DejaVu Sans fallback font of CI).",
+ "pr": "910",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
+}

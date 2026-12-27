@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_look_choice.json",
+ "deleted_sha256": "0ede4f48b9a85d4f6da846cbe52bf6a652554f7d792df103ac989a14894bb1a5",
+ "reason": "Controls whose mutated line or target test changed were moved to the new line or name; no control was removed.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

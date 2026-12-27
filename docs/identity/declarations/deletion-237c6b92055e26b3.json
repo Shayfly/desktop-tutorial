@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plain_words_failure_and_approval.py",
+ "deleted_sha256": "e9ab09ff52fb0a3ca5bc0f27bf65670521d55f13d5aa3aecfecc9b270a0369f1",
+ "reason": "The helper that runs app.js also loads the Arabic tables added with Object.assign, as the page does",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e888a9e (2026-12-23)."
+}

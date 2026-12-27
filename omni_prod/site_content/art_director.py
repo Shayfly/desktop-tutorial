@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 
 from . import design_brief as DB
 from .agents import SiteContentInvalid, _complete
@@ -65,6 +66,10 @@ SYSTEM = (
     "`direction` one of the four art directions: each chosen for a reason that comes from the idea, not the first option.\n"
     "- `signature` is the one distinctive element of this site. `voice` is the guide the copywriter reads: how this "
     "business speaks, in Hebrew. `not` lists what this site will not be.\n"
+    "- `limits` holds the bounds the program checks, in characters per field, the number of items in `not`, the most "
+    "sections, the contrast minimums and the one direction rule: write inside them (a field outside its bounds is "
+    "refused). The `not` in `shape` shows two items because the program wants "
+    f"{DB.NOT_ITEMS[0]} to {DB.NOT_ITEMS[1]}.\n"
     "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
     "Return only the JSON object."
 )
@@ -92,6 +97,9 @@ CODE_SYSTEM = (
     "- `direction` is one of the four art directions, chosen for a reason that comes from the idea, not the first option.\n"
     "- `signature` is the one distinctive element of this product. `voice` is how this business speaks, for whoever writes "
     "its copy. `not` lists what this product will not be.\n"
+    "- `limits` holds the bounds the program checks (characters per field, the number of items in `not`, the contrast "
+    "minimums): write inside them. The `not` in `shape` shows two items because the program wants "
+    f"{DB.NOT_ITEMS[0]} to {DB.NOT_ITEMS[1]}.\n"
     "- You never change what the product does: no feature, screen, field or rule is added or removed by the brief.\n"
     "- Never write a phone number, e-mail, address, opening hours or price anywhere in the brief.\n"
     "Return only the JSON object."
@@ -152,6 +160,23 @@ def brief_shape_guard(data) -> None:
                                 diagnostic={'reason': 'brief_shape', 'keys': sorted(data)[:12] if isinstance(data, dict) else []})
 
 
+def brief_limits(*, library: bool) -> dict:
+    """The bounds the validator holds the brief to, read from design_brief's own constants (never copied): the director is
+    told the same numbers the program checks, so a brief is not refused for a bound nobody stated (2026-12-17: the shape
+    example showed `not` as ONE item while the validator wants 2 to 5)."""
+    from ..section_library import DIRECTIONS
+    need = DIRECTIONS['contract']['contrast']
+    out = {'characters': {'idea': list(DB.IDEA), 'quote': list(DB.QUOTE), 'section_goal': list(DB.GOAL),
+                          'signature': list(DB.SIGNATURE), 'voice': list(DB.VOICE), 'not_item': list(DB.NOT_TEXT)},
+           'not_items': list(DB.NOT_ITEMS),
+           'min_contrast': {'ink_on_background': need['ink_on_background'], 'primary_on_background': need['primary_on_background'],
+                            'accent_on_background': need['accent_on_background'], 'text_on_primary': need['text_on_primary']}}
+    if library:
+        out['max_sections'] = DB.MAX_SECTIONS
+        out['direction_rules'] = ['elegant needs layout.hero "split"']
+    return out
+
+
 def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: str) -> dict:
     """What the director reads: the customer's words (facts blanked, as the copywriter reads them), the table's starting
     point -- offered as a guess to leave, never as the answer --, the fonts it may choose, and the choices of the shape."""
@@ -163,7 +188,7 @@ def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: s
                                                                                      'body': t['--font-family']}}
     return {'request': sheet.for_model(), 'starting_point': start, 'locked_colours': dict(locked or {}),
             'sections_offered': dict(offered), 'sections_fixed_order': (list(route.order) if route.order else None),
-            'allowed_fonts': DB.allowed_fonts(script),
+            'allowed_fonts': DB.allowed_fonts(script), 'limits': brief_limits(library=True),
             'choices': {'direction': list(DIRECTIONS['directions']), 'layout': {k: list(v) for k, v in LAYOUTS.items()},
                         'hero_art': [*ARTS, 'none'], 'placement': list(PLACEMENTS)},
             'shape': {'schema': DB.SCHEMA, 'idea': 'one Hebrew sentence', 'quote': "the customer's words, verbatim",
@@ -174,7 +199,7 @@ def build_payload(route, sheet, offered: dict, *, locked: dict | None, script: s
                       'layout': {a: 'one of choices.layout[axis]' for a in DB.LAYOUT_AXES},
                       'hero_art': 'one of choices.hero_art', 'placement': 'one of choices.placement',
                       'signature': 'one Hebrew sentence', 'voice': 'Hebrew, for the copywriter',
-                      'not': ['what this site will not be, Hebrew'] }}
+                      'not': ['what this site will not be, Hebrew', 'a second thing it will not be, Hebrew'] }}
 
 
 def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, screens: list[str] | None) -> dict:
@@ -183,7 +208,7 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
     from ..section_library import DIRECTIONS
     return {'request': sheet.for_model(), 'starting_point': dict(start), 'locked_colours': dict(locked or {}),
             'screens_fixed_order': (list(screens) if screens else None),
-            'allowed_fonts': DB.allowed_fonts(script),
+            'allowed_fonts': DB.allowed_fonts(script), 'limits': brief_limits(library=False),
             'choices': {'direction': list(DIRECTIONS['directions'])},
             'shape': {'schema': DB.SCHEMA, 'idea': 'one sentence', 'quote': "the customer's words, verbatim",
                       'direction': 'one of choices.direction',
@@ -191,7 +216,7 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
                       'fonts': {'display': 'family', 'body': 'family'},
                       'sections': [{'key': 'the screen name', 'goal': 'the one job of this screen'}],
                       'signature': 'one sentence', 'voice': 'how this business speaks',
-                      'not': ['what this product will not be']}}
+                      'not': ['what this product will not be', 'a second thing it will not be']}}
 
 
 def build_game_payload(customer: str, *, locked, colour_words: str | None, script: str) -> dict:
@@ -207,7 +232,8 @@ def build_game_payload(customer: str, *, locked, colour_words: str | None, scrip
                       'style_anchor': 'one English sentence: style, line and shading, light, camera, detail, palette use',
                       'art': {r: 'style_anchor verbatim, then this role\'s own subject' for r in ART_ROLES},
                       'voice': "how the texts speak, the customer's language", 'sound': 'true or false',
-                      'signature': 'one sentence', 'not': ['what this game will not be']}}
+                      'signature': 'one sentence',
+                      'not': ['what this game will not be', 'a second thing it will not be']}}
 
 
 _SYSTEMS = {DB.LIBRARY: SYSTEM, DB.CODE: CODE_SYSTEM, DB.GAME: GAME_SYSTEM}
@@ -218,11 +244,14 @@ class ArtDirector:
     draws the page; SYSTEM), design_brief.CODE (the code builder writes it; CODE_SYSTEM) or design_brief.GAME (the game
     builder; GAME_SYSTEM). Any other value raises."""
 
-    def __init__(self, gateway, profile: str = DB.LIBRARY):
+    def __init__(self, gateway, profile: str = DB.LIBRARY, *, language: bool = False):
         if profile not in _SYSTEMS:
             raise ValueError(f'profile must be one of {tuple(_SYSTEMS)}, not {profile!r}')
         self.profile = profile
         self.system = _SYSTEMS[profile]
+        self.language = language                  # also asks for the project's design language (OMNI_SITE_DESIGN_LANGUAGE)
+        self.approved = ''                        # the approved request: what the customer decided about it (language_wishes)
+        self.language_source: dict | None = None  # {axis: who chose it, and why}, for the evidence
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'architecture')
         self.calls = 0
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
@@ -233,19 +262,47 @@ class ArtDirector:
         return _complete(self.gateway, system=self.system, user=user, max_tokens=MAX_TOKENS, guard=brief_shape_guard,
                          usage=self.usage, role=role, exact_cap=True)
 
-    def direct(self, payload: dict, *, check) -> dict:
+    def _settled(self, brief: dict) -> dict:
+        """The brief with its design language complete, and the values it stands for today (a resumed build keeps them): a choice left
+        out or unknown is filled, never a problem to correct, and the customer's own words win over any other."""
+        if not self.language:
+            return brief
+        from ..design_system import language_evidence, language_values, settle_language
+        from . import language_wishes as W
+        stated = W.decided(brief, self.approved)
+        picks, source = settle_language(brief, style=W.approved_style(self.approved), stated=stated)
+        self.language_source = language_evidence(brief, source, stated)
+        kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_wishes', 'language_values')}
+        palette = brief.get('palette')
+        background = str(palette.get('background')) if isinstance(palette, dict) else ''
+        if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why
+            return {**kept, 'language': picks}
+        return {**kept, 'language': picks, 'language_values': language_values(picks, background)}
+
+    def direct(self, payload: dict, *, check, approved: str = '') -> dict:
         """The validated brief. `check(brief)` is design_brief.validate bound to the build's sheet, sections and colours:
-        [] when the brief is valid."""
-        brief = self._ask(json.dumps(payload, ensure_ascii=False), 'art_director')
+        [] when the brief is valid. `approved`: the approved request, for what the customer decided about the design language."""
+        if self.language:
+            from ..design_system import ask_language
+            from . import language_wishes as W
+            self.approved = approved
+            payload = ask_language(payload, style=W.approved_style(approved), stated=W.stated(approved))
+        said = self._ask(json.dumps(payload, ensure_ascii=False), 'art_director')
+        brief = self._settled(said)
         problems = check(brief)
         for _ in range(MAX_CORRECTIONS):
             if not problems:
                 return brief
             self.rounds.append({'round': len(self.rounds) + 1, 'asked': [{'path': p['path'], 'code': p['code']} for p in problems]})
             _LOG.info('DESIGN_BRIEF_CORRECTION problems=%s', len(problems))
-            user = json.dumps({**payload, 'instruction': CORRECTION, 'your_brief': brief, 'problems': problems},
+            user = json.dumps({**payload, 'instruction': CORRECTION, 'your_brief': said, 'problems': problems},
                               ensure_ascii=False)
-            brief = self._ask(user, 'art_director_correction')
+            answered = self._ask(user, 'art_director_correction')
+            if self.language:
+                from ..design_system import carry_language
+                answered = carry_language(said, answered)
+            said = answered
+            brief = self._settled(said)
             problems = check(brief)
         if problems:
             raise DesignBriefInvalid(f'{len(problems)} problem(s) after {MAX_CORRECTIONS} correction: '

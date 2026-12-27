@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "a9a705c2d6df4b9273c4c913c5064d9e91123e42fdea0eeb67e5c89ede526be9",
+ "reason": "one line of this file is rewritten to carry the customer's removal of a capability (the line is kept in its new form in the same place): the plan-screen button 'לא ביקשתי את זה' (owner approval 2026-12-21)",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0a44181a (2026-12-22)."
+}

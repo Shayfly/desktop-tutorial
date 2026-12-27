@@ -113,8 +113,12 @@ def reader_for(supervisor, *, account_id: str, project_id: str, sha256: str):
         return NotConnected()
     from decimal import Decimal, InvalidOperation
     from .intake import budget as B
+    from .pricing import FOUNDER_SAFETY_BUILD_USD, owner_account
     try:
         caps = B.Caps(project_usd=Decimal(cap), daily_usd=Decimal(os.environ.get('OMNI_INTAKE_DAILY_BUDGET_USD', '5')), project_turns=None)
+        if owner_account(account_id):     # the owner 2026-12-24: no project or daily limit on reading HIS pictures (one had already been refused because the
+            #                               conversation's spend counts in the same project scope); only the runaway brake of his builds is left
+            caps = B.Caps(project_usd=FOUNDER_SAFETY_BUILD_USD, daily_usd=FOUNDER_SAFETY_BUILD_USD, project_turns=None)
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f'OMNI_IMAGE_READING_PROJECT_USD is not a positive amount: {cap!r}') from exc
     wait = os.environ.get('OMNI_IMAGE_READING_WAIT_SECONDS', '25').strip()

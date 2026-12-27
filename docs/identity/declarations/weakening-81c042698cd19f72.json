@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_project_memory_m2_pg.py",
+ "line_sha256": "ecdc91cf4e3f0c06f5326991a2dec5607dcba291aac535a6277240f4d05843c6",
+ "count": 1,
+ "reason": "a new PostgreSQL test is skipped on a machine without M4D2_DATABASE_URL, as every *_pg.py test is; it runs in intake-budget-pg (listed in its pytest step, checked by scripts/ci_test_coverage.py), where a skip of an expected negative-control test fails",
+ "pr": "834",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why it upgrades: a database test that cannot run without a database is skipped there and runs in CI."
+}

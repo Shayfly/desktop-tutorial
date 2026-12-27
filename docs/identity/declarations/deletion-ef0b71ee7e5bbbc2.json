@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "28af14465d36a633367794459f10156549c95ac925e38cd6bd5cde340b83cd2a",
+ "reason": "the art_unused description line now names the sprites too; the old line is replaced by the longer one.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
+}

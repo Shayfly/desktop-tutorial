@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs_refresh.py",
+ "deleted_sha256": "e904c73b96d605646fedd7ff554452467b81d1f2c0b6e537179f0a8a0ad23bfc",
+ "reason": "--from-log rebuilds the table from job logs and refuses logs that do not cover every shard of one run; the usage text, the docstring and the table note name the new mode; the flag check knows three flags",
+ "pr": "867",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1285a147 (2026-12-21)."
+}

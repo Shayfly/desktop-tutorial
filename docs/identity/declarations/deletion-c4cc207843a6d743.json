@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard.py",
+ "deleted_sha256": "d17be7ee068be329c05e760777609f7f9687afab2e9f49666523669a997a200c",
+ "reason": "assign() takes an optional cost table and weighs files by measured seconds; its old body (size-only weight, integer load) and the module docstring line that said greedy by size are replaced; with no table the behaviour is the old one (test_no_costs_is_the_old_behaviour_by_size); load_costs rejects NaN, infinity, non-numbers, booleans, negatives and duplicate keys",
+ "pr": "862",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head cd6d5f40 (2026-12-21)."
+}

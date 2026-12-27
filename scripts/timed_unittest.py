@@ -13,6 +13,12 @@ With --workers N (N > 1) the modules are taken from one shared queue by N forked
 longer holds up the rest (2026-11-29: W's single-process run passed 570 s on CI at 532 of 601 modules). Each module still runs
 whole in one process, keeps its own pass/fail and seconds, a worker that dies fails the run naming its module, and the
 deadline names every module that is running. --workers 1 (the default) is the one-process run, unchanged.
+With --costs PATH (the committed table scripts/ci_shard_costs.json: measured seconds per test file) the modules are started
+longest first, a module the table does not list FIRST (a new module is unknown, so it is not left for the end), ties by name:
+the queue order of the workers decides when a slow module starts, and a 53 s module that starts at second 520 of 570 is the one
+the deadline names (tests.test_led_conversation, the last module of three failed shards, 2026-12-21). The order is printed as
+`MODULE_ORDER <n> modules; unknown first: k; first: a, b, c`. A table that cannot be read raises; the deadline is not moved.
+A module in which unittest finds no test (pytest-style functions only) runs nothing here: it is named, `MODULE_NO_TESTS <name>`.
 Otherwise the output ends like unittest's: `Ran N tests`, then `OK` or `FAILED (...)`, and the exit code is 0 or 1."""
 from __future__ import annotations
 
@@ -29,6 +35,15 @@ import unittest
 EXIT_DEADLINE = 124
 
 
+def order_longest_first(modules, costs):
+    """Modules sorted for the queue: unknown ones first (by name), then by measured seconds, longest first, ties by name.
+    `tests.test_x` is the table key `tests/test_x.py`."""
+    key = lambda name: '/'.join(name.split('.')) + '.py'
+    unknown = sorted(m for m in modules if key(m) not in costs)
+    known = sorted((m for m in modules if key(m) in costs), key=lambda m: (-costs[key(m)], m))
+    return unknown + known, len(unknown)
+
+
 def _worker(index, todo, events, current):
     """One worker process: take a module name, run it whole, report; None on the queue means no more modules."""
     while True:
@@ -40,6 +55,8 @@ def _worker(index, todo, events, current):
         began = time.perf_counter()
         try:
             stream = io.StringIO()
+            if not unittest.defaultTestLoader.loadTestsFromName(name).countTestCases():
+                events.put(('empty', index, name))
             res = unittest.TextTestRunner(stream=stream, verbosity=0).run(unittest.defaultTestLoader.loadTestsFromName(name))
             ok = res.wasSuccessful()
             current.value = b''
@@ -96,6 +113,8 @@ def run_parallel(args) -> int:
             continue
         if event[0] == 'done':
             finished_workers.add(event[1])
+        elif event[0] == 'empty':
+            print(f'MODULE_NO_TESTS {event[2]}', file=sys.stderr, flush=True)
         else:
             _, i, name, secs, n_run, n_fail, n_err, text = event
             seconds[name] = secs
@@ -118,6 +137,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--deadline', type=int, required=True, help='whole seconds for all modules together')
     ap.add_argument('--workers', type=int, default=1, help='worker processes sharing the module queue (default 1: one process)')
+    ap.add_argument('--costs', default=None, help='the committed seconds-per-test-file table: start the longest modules first')
     ap.add_argument('modules', nargs='+')
     args = ap.parse_args(argv)
     sys.path.insert(0, os.getcwd())     # `python -m unittest` puts the working directory on the path; a script path does not
@@ -125,6 +145,11 @@ def main(argv: list[str] | None = None) -> int:
         ap.error('--deadline must be at least 1 second')
     if args.workers < 1:
         ap.error('--workers must be at least 1')
+    if args.costs is not None:
+        from scripts.ci_shard import load_costs     # raises on a missing or malformed table: no silent fall-back to the given order
+        args.modules, unknown = order_longest_first(args.modules, load_costs(args.costs))
+        print(f"MODULE_ORDER {len(args.modules)} modules; unknown first: {unknown}; first: {', '.join(args.modules[:5])}",
+              file=sys.stderr, flush=True)
     if args.workers > 1:
         return run_parallel(args)
     runner = unittest.TextTestRunner(stream=sys.stderr, verbosity=1)
@@ -149,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.modules:
         current['name'], current['since'] = name, time.perf_counter()
         suite = unittest.defaultTestLoader.loadTestsFromName(name)
+        if not suite.countTestCases():
+            print(f'MODULE_NO_TESTS {name}', file=sys.stderr, flush=True)
         suite(result)
         seconds[name] = time.perf_counter() - current['since']
         print(f'MODULE_SECONDS {name} {seconds[name]:.1f}', file=sys.stderr, flush=True)

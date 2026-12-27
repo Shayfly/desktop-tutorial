@@ -2,6 +2,7 @@
   "pr": "replicate-rate-limit",
   "sha256": [
     "tests/test_image_rate_limit.py",
+    "tests/test_resume_after_optional_image_failed.py",
     "omni_prod/providers/image_provider.py",
     "omni_prod/capability_executor.py",
     "omni_prod/capability_worker.py",
@@ -175,6 +176,52 @@
       "expect_failed": [
         "test_a_required_picture_that_stays_limited_is_reported_not_a_crash",
         "test_the_owners_build_with_a_provider_that_stays_limited_is_built_without_the_picture"
+      ]
+    },
+    {
+      "id": "NC11",
+      "what": "the resumed build does not know that an optional picture was left out (as before 2026-12-23)",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_executor.py",
+          "old": "            if not requirement.required and row[\"status\"] in OPTIONAL_LEFT_OUT:",
+          "new": "            if False:  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_resume_after_optional_image_failed.py"
+      ],
+      "expect_failed": [
+        "test_an_optional_picture_is_left_out_and_never_asked_again",
+        "test_each_one_is_left_out_said_so_and_asks_nothing",
+        "test_a_resume_leaves_the_failed_optional_picture_out_and_never_pays_for_it_again",
+        "test_an_optional_picture_skipped_before_a_provider_was_configured_does_not_stop_the_resume",
+        "test_the_pictures_after_the_failed_one_are_still_made",
+        "test_the_workers_second_run_of_the_same_build_is_ready"
+      ]
+    },
+    {
+      "id": "NC12",
+      "what": "two independent mutations with disjoint tests: a REQUIRED picture that failed is left out too instead of stopping the resume; and only FAILED is known, not SKIPPED",
+      "mutations": [
+        {
+          "file": "omni_prod/capability_executor.py",
+          "old": "            if not requirement.required and row[\"status\"] in OPTIONAL_LEFT_OUT:",
+          "new": "            if row[\"status\"] in OPTIONAL_LEFT_OUT:  # NEGATIVE CONTROL"
+        },
+        {
+          "file": "omni_prod/capability_executor.py",
+          "old": "OPTIONAL_LEFT_OUT = frozenset({\"FAILED\", \"CANCELLED\", \"BLOCKED\", \"SKIPPED\", \"NOT_CONFIGURED\"})",
+          "new": "OPTIONAL_LEFT_OUT = frozenset({\"FAILED\"})  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_resume_after_optional_image_failed.py"
+      ],
+      "expect_failed": [
+        "test_each_one_is_left_out_said_so_and_asks_nothing",
+        "test_a_required_picture_that_failed_still_stops_the_resume",
+        "test_an_optional_picture_skipped_before_a_provider_was_configured_does_not_stop_the_resume"
       ]
     },
     {

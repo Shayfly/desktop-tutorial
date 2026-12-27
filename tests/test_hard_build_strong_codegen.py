@@ -14,7 +14,7 @@ from unittest import mock
 from tests.test_architect_strong_model import _real
 from tests.test_game_planner_rollout import flag, stores_with
 from tests.test_output_profile_router import GAME, SITE
-from tests.test_stage_routing import FABLE, OPUS, OWNER, SONNET, _Provider, _gw, _on
+from tests.test_stage_routing import FABLE, OPUS, OPUS_5_6, OWNER, SONNET, _Provider, _gw, _on
 
 
 def _gateway(difficulty):
@@ -70,7 +70,7 @@ class TheRoutingFollowsTheDifficulty(unittest.TestCase):
         gw = _gateway('simple')
         with _on():
             S.bind(gw, OWNER, {})
-        self.assertEqual(_models(gw, 'codegen'), [OPUS])
+        self.assertEqual(_models(gw, 'codegen'), [OPUS_5_6])
         gw = _gateway('complex')
         with _on():
             S.bind(gw, OWNER, {})

@@ -283,16 +283,23 @@ class BuildRepositoryEconomicsTests(unittest.TestCase):
         kwargs = dict(build_id='bld_source', user_id='u1', internal_project_id='tenant-p1',
                       public_project_id='p1', build_contract_id='bc1', contract_fingerprint='contract-sha')
         repository = PostgresBuildRepository(None)
-        cur = ScriptedCursor([('bc1', 'contract-sha', 'failed', checkpoint)])
+        cur = ScriptedCursor([('bc1', 'contract-sha', 'failed', checkpoint, 'verification_failed')])
         self.assertEqual(repository.resume_checkpoint(cur, **kwargs), checkpoint)
         self.assertEqual(cur.calls[0][1], ('bld_source', 'u1', 'tenant-p1', 'p1'))
         self.assertIn('FOR UPDATE OF bj', cur.calls[0][0])
 
+        # the owner 2026-12-23: a build its owner stopped is continued too, from what it had saved
+        stopped = ScriptedCursor([('bc1', 'contract-sha', 'cancelled', checkpoint, 'cancelled_by_user')])
+        self.assertEqual(repository.resume_checkpoint(stopped, **kwargs), checkpoint)
+
         for row, message in (
-            (('bc-other', 'contract-sha', 'failed', checkpoint), 'approved contract'),
-            (('bc1', 'other-fingerprint', 'failed', checkpoint), 'approved contract'),
-            (('bc1', 'contract-sha', 'running', checkpoint), 'failed build'),
-            (('bc1', 'contract-sha', 'failed', {**checkpoint, 'resumable': False}), 'cannot continue'),
+            (('bc-other', 'contract-sha', 'failed', checkpoint, None), 'approved contract'),
+            (('bc1', 'other-fingerprint', 'failed', checkpoint, None), 'approved contract'),
+            (('bc1', 'contract-sha', 'running', checkpoint, None), 'failed or that its owner stopped'),
+            (('bc1', 'contract-sha', 'ready', checkpoint, None), 'failed or that its owner stopped'),
+            (('bc1', 'contract-sha', 'cancelled', checkpoint, 'gate_escalation'), 'failed or that its owner stopped'),
+            (('bc1', 'contract-sha', 'failed', {**checkpoint, 'resumable': False}, None), 'cannot continue'),
+            (('bc1', 'contract-sha', 'cancelled', None, 'cancelled_by_user'), 'no checkpoint'),
         ):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 repository.resume_checkpoint(ScriptedCursor([row]), **kwargs)

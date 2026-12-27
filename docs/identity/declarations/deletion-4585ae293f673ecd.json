@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_poses.json",
+ "deleted_sha256": "17d72afcd68c5650739f0bc2ff1f52d8a789e065cb3c49f007cff7097c4abe2b",
+ "reason": "Control P29 says the cap of 40 is 41 instead of 20 is 21 in its description; the mutation is unchanged.",
+ "pr": "876",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
+}

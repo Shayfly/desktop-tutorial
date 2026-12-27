@@ -3,7 +3,12 @@ import json
 
 from .evidence_json import dumps_evidence, dumps_evidence_for_terminal_state
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from .models import BuildStatus
+
+# A queued job older than this is abandoned: the janitor re-sends only younger ones (maintenance.queued_too_long) and
+# nothing ends it afterwards.
+ABANDONED_AFTER = timedelta(hours=6)
 
 
 class StaleWorker(BaseException):
@@ -202,10 +207,10 @@ class PostgresBuildRepository:
 
     def resume_checkpoint(self, cur, *, build_id: str, user_id: str, internal_project_id: str,
                           public_project_id: str, build_contract_id: str, contract_fingerprint: str) -> dict:
-        """Return a failed build's trusted checkpoint only for the same account, project and approved contract."""
+        """Return the trusted checkpoint of a build that failed or that its owner stopped, only for the same account, project and approved contract."""
         cur.execute(
             """
-            SELECT br.build_contract_id, bc.contract_fingerprint, bj.status, bj.evidence_json->'checkpoint'
+            SELECT br.build_contract_id, bc.contract_fingerprint, bj.status, bj.evidence_json->'checkpoint', bj.error_code
             FROM build_requests br
             JOIN build_jobs bj ON bj.id = br.build_id AND bj.project_id = br.internal_project_id
             LEFT JOIN m5_build_contracts bc ON bc.id = br.build_contract_id
@@ -218,10 +223,9 @@ class PostgresBuildRepository:
         row = cur.fetchone()
         if not row or row[0] != build_contract_id or row[1] != contract_fingerprint:
             raise ValueError('saved build is not bound to this account, project and approved contract')
-        from .models import BuildStatus
-        if row[2] != BuildStatus.FAILED.value:
-            raise ValueError('only a failed build can be continued')
-        from .build_checkpoint import usable
+        from .build_checkpoint import can_continue, usable
+        if not can_continue(row[2], row[4]):
+            raise ValueError('only a build that failed or that its owner stopped can be continued')
         ok, reason = usable(row[3])
         if not ok:
             raise ValueError(f'saved checkpoint is not usable: {reason}')
@@ -442,6 +446,11 @@ class PostgresBuildRepository:
                 return [{'seq': r[0], 'at': r[1].isoformat() if r[1] else None, 'kind': r[2], 'message': r[3]}
                         for r in cur.fetchall()]
 
+    def cancel_if_project_deleted(self, build_id: str) -> str | None:
+        """The worker's check before the claim (project_lifecycle.cancel_if_project_deleted)."""
+        from .project_lifecycle import cancel_if_project_deleted
+        return cancel_if_project_deleted(self.pool, 'build', build_id)
+
     def request_cancel(self, build_id: str, internal_project_id: str, *, requested_by: str) -> str:
         """QUEUED -> CANCELLED at once; RUNNING -> flag the worker reads before
         its next step. Returns 'cancelled', 'cancel_requested' or the terminal
@@ -519,11 +528,12 @@ class PostgresBuildRepository:
                 row = cur.fetchone()
                 return bool(row and row[0])
 
-    def queue_ahead(self, build_id: str, internal_project_id: str) -> int | None:
+    def queue_ahead(self, build_id: str, internal_project_id: str, *, now: datetime | None = None) -> int | None:
         """Michael 2026-11-15 ("מקביליות -- חיווי תור"): one worker runs one job at a time from omni-builds, builds and
         modifications alike, first in first out. For a QUEUED build: how many builds and modifications that are QUEUED
         or RUNNING were created before it (a count only -- nothing of another account is shown). None when the build
-        is not queued. Scoped by project like get_details: a build of another project raises KeyError."""
+        is not queued, or is itself abandoned (no position to promise). An abandoned queued job is not ahead of anyone.
+        Scoped by project like get_details: a build of another project raises KeyError."""
         with self.pool.connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("SELECT status, created_at FROM build_jobs WHERE id = %s AND project_id = %s",
@@ -531,11 +541,15 @@ class PostgresBuildRepository:
                 row = cur.fetchone()
                 if not row:
                     raise KeyError("Job not found or access denied")
-                if row[0] != 'QUEUED':
+                if row[0] != BuildStatus.QUEUED.value:
                     return None
-                cur.execute("SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('QUEUED', 'RUNNING') "
-                            "AND created_at < %s AND id <> %s) + (SELECT count(*) FROM modification_requests "
-                            "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s)", (row[1], build_id, row[1]))
+                cutoff = (now or datetime.now(timezone.utc)) - ABANDONED_AFTER
+                if row[1] <= cutoff:
+                    return None
+                cur.execute("SELECT (SELECT count(*) FROM build_jobs WHERE status IN ('queued', 'running') "
+                            "AND created_at < %s AND (status = 'running' OR created_at > %s) AND id <> %s) + (SELECT count(*) FROM modification_requests "
+                            "WHERE status IN ('QUEUED', 'RUNNING') AND created_at < %s AND (status = 'RUNNING' OR created_at > %s))",
+                            (row[1], cutoff, build_id, row[1], cutoff))
                 return int(cur.fetchone()[0])
 
     def get_details(self, build_id: str, internal_project_id: str) -> BuildJobDetails:

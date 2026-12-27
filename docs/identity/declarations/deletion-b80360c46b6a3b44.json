@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/image_provider_google.json",
+ "deleted_sha256": "17f6a1b068a49dc87fa4c516ec8db437f774b76dee566d741021fa57b2bb26b6",
+ "reason": "NC9 follows the changed worker line. NC1 and NC14 no longer expect the optional-picture tests to fail: an optional picture now survives an unnamed provider error too (capability_executor), so those tests pass under both mutations; the required-picture tests still catch them.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e1f039a1 (2026-12-23)."
+}

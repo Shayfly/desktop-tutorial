@@ -35,10 +35,17 @@ LIVE is never derived here: it needs evidence younger than 7 days on the SHA tha
 | CONNECTION_TESTED | CONNECTED |
 | INSUFFICIENT_CREDIT | PARTIAL |
 | CREDIT_EXHAUSTED | PARTIAL |
+| PARTIAL | PARTIAL |
+| NOT_CONFIGURED | PARTIAL |
+| NOT_RUN | IMPLEMENTED |
+| GUIDANCE_ONLY | IMPLEMENTED |
+| CHECKS_RAN_CLEAN | IMPLEMENTED |
+| FINDING_OPEN | IMPLEMENTED |
+| FINDING_CLEARED | CONNECTED |
 
 A word that is not in this table raises: a new status in a source is classified by a person, never guessed.
 
-Rules beyond the table. OWNERS.md rule 7 records the owner's approval of the mapping on the evening of 2026-11-25, given as a general approval ("מאשר לך הכול"). The rules marked "added later" and the words INSUFFICIENT_CREDIT, CREDIT_EXHAUSTED were added after that by the review of #532; they rest on his standing approval (OWNERS.md rule 1):
+Rules beyond the table. OWNERS.md rule 7 records the owner's approval of the mapping on the evening of 2026-11-25, given as a general approval ("מאשר לך הכול"). The rules marked "added later" and the words INSUFFICIENT_CREDIT, CREDIT_EXHAUSTED were added after that by the review of #532; they rest on his standing approval (OWNERS.md rule 1). The rules marked "added V10" and the words PARTIAL, NOT_CONFIGURED, NOT_RUN, GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_OPEN, FINDING_CLEARED were added on 2026-12-20 for the unification of agents and skills (docs/design/agents-skills-single-source.md, step 1), on the owner's order of that day as relayed by the coordinator, and his standing approval:
 
 - STALE -> IMPLEMENTED: it was verified once and its code changed since, so the evidence no longer covers it.
 - TESTED, UNIT_TESTED, INTEGRATION_TESTED -> IMPLEMENTED: a test is not an execution check on a real server.
@@ -48,6 +55,8 @@ Rules beyond the table. OWNERS.md rule 7 records the owner's approval of the map
 - CREDENTIAL_PRESENT alone is not CONNECTED: a key that was never used to call the provider proves no connection.
 - a model that is BLOCKED, has a blocking health (CREDIT_EXHAUSTED ...) or is INSUFFICIENT_CREDIT takes that word, before CONNECTION_TESTED and REAL_EXECUTION_VERIFIED: a model that cannot take work is neither connected nor verified, whatever answered before (PROVIDER_MATRIX ranks BLOCKED above IMPLEMENTED; intelligence/states.py: a route in a blocking health takes no work). (added later)
 - a role that registry_audit calls CONNECTED with unit tests only (no configuration) is read as UNIT_TESTED: registry_audit gives CONNECTED for "configuration observed or unit tests only"; a unit test is not a connection. (added later)
+- MASTER PARTIAL -> PARTIAL, NOT_CONFIGURED -> PARTIAL (NOT_IMPLEMENTED when no code is named); MASTER LIVE -> VERIFIED as for every source: PARTIAL is the plan word itself; NOT_CONFIGURED means code exists and its configuration is missing, so it cannot take work, like BLOCKED. MASTER LIVE is a hand-set word, kept on the common LIVE rule because MASTER is slated for removal. (added V10)
+- skill_effect: FINDING_CLEARED -> CONNECTED; NOT_RUN, GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_OPEN -> IMPLEMENTED: law 4: only a probe finding that a later round cleared shows an effect on the delivered result; ran-and-clean, guidance only and an open finding show none. These words describe ONE build: a registry status needs the threshold of N builds and the code status as a precondition (design section 4.2), applied by a later step. With no code, any of these words -> NOT_IMPLEMENTED. (added V10)
 
 ## How the inventory is read
 

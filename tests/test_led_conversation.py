@@ -38,6 +38,7 @@ import test_free_conversation_writer as W  # noqa: E402
 from omni_prod import conversation_rehearsal as R  # noqa: E402
 from omni_prod import discovery as d  # noqa: E402
 from omni_prod.intake import budget as B  # noqa: E402
+from omni_prod.intake import contract as C  # noqa: E402
 from omni_prod.intake import free_conversation as FC  # noqa: E402
 from omni_prod.intake import interpreter as I  # noqa: E402
 from omni_prod.intake import model_led as ML  # noqa: E402
@@ -324,6 +325,9 @@ class D_WhatIsNotBuiltNeverBlocksTheButton(unittest.TestCase):
         row = sup.briefs.latest(PROJECT)
         self.assertTrue(sup._feasibility(row)['buildable'])
         self.assertEqual(set(d._csv(row.brief, 'led_not_built')), {'login', 'payments', 'maps'})
+        led_only = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        led_only.hints.pop('declined', None)                             # the led hint alone also keeps them out (calendar and AI have no other)
+        self.assertEqual({i['kind'] for i in C.build(led_only).integrations} & {'payments', 'maps'}, set())
         done = approve(sup, final)                                       # gate 1 -> the verified plan, priced
         self.assertTrue((done.plan or {}).get('executable'), done.reply)
 

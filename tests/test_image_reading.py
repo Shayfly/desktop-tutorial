@@ -90,6 +90,15 @@ class TheGate(unittest.TestCase):
                                               register=lambda r: None))
         self.assertEqual(reader.calls, [])
 
+    def test_the_owner_has_no_project_or_daily_limit_on_reading_his_pictures(self):
+        from omni_prod.pricing import FOUNDER_SAFETY_BUILD_USD
+        sup = mock.Mock(reservations=object(), enqueue=lambda rid: None)
+        with on(OMNI_IMAGE_READING_PROJECT_USD='0.50', OMNI_INTAKE_DAILY_BUDGET_USD='5'):
+            r = IR.reader_for(sup, account_id=OWNER_ACCOUNT_ID, project_id='p', sha256='a' * 64)
+            self.assertEqual((r.caps.project_usd, r.caps.daily_usd), (FOUNDER_SAFETY_BUILD_USD, FOUNDER_SAFETY_BUILD_USD))
+            other = IR.reader_for(sup, account_id='usr_somebody_else', project_id='p', sha256='a' * 64)
+            self.assertEqual((other.caps.project_usd, other.caps.daily_usd), (Decimal('0.50'), Decimal('5')))
+
     def test_the_reader_of_a_host_with_the_flag_off_or_no_cap_says_not_connected(self):
         sup = mock.Mock(reservations=object(), enqueue=lambda rid: None)
         with mock.patch.dict(os.environ, {}, clear=True):

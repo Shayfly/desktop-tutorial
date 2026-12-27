@@ -348,6 +348,15 @@ class TheWiring(unittest.TestCase):
         self.assertNotIn('waitForTimeout', text)
 
 
+    def test_the_click_waits_for_the_route_handler_to_write_the_request_before_it_reads_it(self):
+        # main run 51175653013 (2026-12-22): waitForRequest fires when the page sends, the route handler pushes to seen.mods later.
+        # Measured: a 400 ms delay in the handler failed all four runs with "the click did not ask the change pipeline".
+        text = (ROOT / 'tests' / 'shot_fix_browser.cjs').read_text(encoding='utf-8')
+        wait = text.index('while (!seen.mods.length && Date.now() < until)')
+        self.assertLess(wait, text.index('out.modBody = seen.mods[0]'))
+        self.assertIn('const until = Date.now() + timeout;', text[:wait])
+
+
 class TheWordsFileIsScanned(unittest.TestCase):
     def test_the_customer_words_scan_reads_shot_fix_and_finds_nothing(self):
         self.assertIn('omni_prod/shot_fix.py', CW.CUSTOMER_TEXT)

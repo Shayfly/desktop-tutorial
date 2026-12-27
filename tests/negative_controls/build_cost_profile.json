@@ -1,0 +1,236 @@
+{
+ "pr": "build-cost-profile-v10",
+ "sha256": [
+  "tests/test_build_cost_profile.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "input tokens summed from the output_tokens key: every stage's input figure is wrong",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "        s['in'].add(_int(row.get('input_tokens')), SRC_IN)",
+     "new": "        s['in'].add(_int(row.get('output_tokens')), SRC_IN)  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_each_stage_sums_its_own_calls_and_keys"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a call that recorded nothing is silently treated as zero: 'not recorded' prints as 0",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "    return {'value': total if known else None, 'known': known, 'of': of, 'source': source}",
+     "new": "    return {'value': total, 'known': known, 'of': of, 'source': source}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_with_nothing_recorded_prints_not_recorded"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the repair calls are not assigned to their rounds: the per-round detail and the round count vanish",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "        if stage == 'repair':                     # a repair round",
+     "new": "        if False:  # NEGATIVE CONTROL                     # a repair round"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_the_repair_rounds_come_from_the_column_and_each_repair_call_lands_in_its_round"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the build's own repair_rounds column is dropped: the profile says not recorded for a build that recorded 2",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "    rounds_column, rounds_evidence = _int(build.get('repair_rounds')), _int(evidence.get('repair_rounds'))",
+     "new": "    rounds_column, rounds_evidence = None, _int(evidence.get('repair_rounds'))  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_disagreeing_repair_rounds_are_reported_not_hidden",
+    "test_the_repair_rounds_come_from_the_column_and_each_repair_call_lands_in_its_round"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a continuation is counted twice: once as its own attempt row and once more as an extra call",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "            s['continuation_calls'] += 1          # a row of its own",
+     "new": "            s['continuation_calls'] += 1; s['calls'] += 1  # NEGATIVE CONTROL          # a row of its own"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_a_continuation_adds_no_seconds_because_the_parent_latency_contains_it",
+    "test_a_continuation_is_one_call_counted_once_and_named",
+    "test_each_stage_sums_its_own_calls_and_keys",
+    "test_json_output_round_trips"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the metered cost is preferred over the provider-reported one: the number is not what the provider billed",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "    reported = _dec(row.get('provider_reported_cost_usd'))\n    if reported is not None:",
+     "new": "    reported = _dec(row.get('provider_reported_cost_usd_ignored'))  # NEGATIVE CONTROL\n    if reported is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_the_cross_check_against_cost_record_flags_a_difference",
+    "test_the_provider_reported_cost_wins_and_its_key_is_named"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the database mode no longer demands the owner's words: it connects without them",
+   "mutations": [
+    {
+     "file": "scripts/build_cost_profile.py",
+     "old": "        if not args.owner_approved.strip():",
+     "new": "        if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_the_database_mode_refuses_without_the_owners_words_and_without_a_url"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the cost record is read from the top level of evidence_json (the old path): the cross-check always says not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "record = settlement.get('cost_record') if isinstance(settlement.get('cost_record'), dict) else {}",
+     "new": "record = evidence.get('cost_record') if isinstance(evidence.get('cost_record'), dict) else {}  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_the_cost_record_is_read_from_the_nested_path_and_not_from_the_top_level",
+    "test_the_cross_check_against_cost_record_flags_a_difference"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a continuation's latency is added to the stage seconds: the parent's time is counted twice",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "        if not continuation:                      # its time is already inside the parent call's latency_ms",
+     "new": "        if True:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_a_continuation_adds_no_seconds_because_the_parent_latency_contains_it"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a call refused before any service is counted as a call",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "            s['refused'] += 1                     # refused before any service: nothing was spent, nothing to measure\n            continue\n",
+     "new": "            s['refused'] += 1  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_a_call_refused_before_any_service_is_not_a_call"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an unpriced image with a computed value is priced from it, against the owner_costs order",
+   "mutations": [
+    {
+     "file": "omni_prod/build_cost_profile.py",
+     "old": "    if actual is None and str(row.get('pricing_version') or '').startswith(UNPRICED_PREFIX):",
+     "new": "    if False:  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_an_unpriced_image_is_unknown_even_with_a_computed_value_but_an_actual_wins"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the connection is not set read-only",
+   "mutations": [
+    {
+     "file": "scripts/build_cost_profile.py",
+     "old": "        conn.read_only = True\n",
+     "new": "        pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_the_connection_is_read_only_before_the_first_statement_and_has_a_timeout",
+    "test_the_database_mode_reads_one_build_in_a_read_only_connection_and_prints_the_approval"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the statement timeout is not set",
+   "mutations": [
+    {
+     "file": "scripts/build_cost_profile.py",
+     "old": "            cur.execute('SET LOCAL statement_timeout = 30000')\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_build_cost_profile.py"
+   ],
+   "expect_failed": [
+    "test_the_connection_is_read_only_before_the_first_statement_and_has_a_timeout"
+   ]
+  }
+ ]
+}

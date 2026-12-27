@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art_route.py",
+ "deleted_sha256": "7e397883aef50a8651a19b9b5efc6094d368d0e7c53a676300151a7e9d6d1306",
+ "reason": "run_fish takes a document and a business type; the acceptance test checks all 14 requests by their dish instead of the first one that arrived",
+ "pr": "920",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b2128548 (2026-12-23)."
+}

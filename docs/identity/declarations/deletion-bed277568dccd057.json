@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "28e625569663bc4dbe15fb2ef38240bae5377f00083ae87b9fbc3a5981fb70c1",
+ "reason": "Three lines are replaced: the camera line now keeps the screen's transform for the background, a floating score such as +10 keeps its sign on the left in a Hebrew page, and the measured text leaves out the invisible direction marks.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d1fc0a98 (2026-12-23). The third line (the measured text leaves out the invisible marks) was changed after that review; no separate reviewer saw it, the HUD browser tests and their control cover it."
+}

@@ -215,7 +215,7 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
     if personal:
         nfr.append(Requirement('S1', 'Personal details are visible only to authorized people', 'security',
                                origin('personal_data'), confidence('personal_data')))
-    from ..product_architect import strip_whatsapp_links  # a WhatsApp link is a hyperlink, not an SMS integration
+    from ..product_architect import still_sends_messages, strip_whatsapp_links  # a WhatsApp link is a hyperlink, not an SMS integration
     integ_text = strip_negated(strip_whatsapp_links(text_all))
     from ..semantic_capabilities import overrides as _semantic
     decided = _semantic(getattr(brief, 'semantic_decisions', None) or (), prompt=brief.prompt)
@@ -224,9 +224,16 @@ def from_brief(brief: d.Brief, *, cost_max_usd=None) -> RequirementsContract:
     # the model-led conversation (owner_led) declares what this platform does not build for this request and builds it WITHOUT: the stored
     # hint `led_not_built` (integration kinds: payments, maps, sms, email, calendar, ai_model) is the customer's declared exclusion; only that conversation writes it, so every other brief is read as before
     not_built = set(d._csv(brief, 'led_not_built'))
+    # the customer's own "build without it" (hints['declined'], per item) is final here too: the approved text already honours it
+    # (product_architect.read_customer_exclusions), and a check that did not read it asked about payment for ever (#753)
+    from ..capability_dismissal import dismissed_keys
+    left_out = set(d.customer_exclusions(brief)) | set(dismissed_keys(brief))      # and what they removed on the plan screen
     integrations = [{'kind': k, 'detected_from': 'request text', 'status': 'requires capability check'}
                     for k, pat in _INTEGRATION_WORDS if re.search(pat, integ_text, re.I)
                     and decided.get(_cap.get(k, '')) != 'not_required' and k not in not_built]
+    integrations = [i for i in integrations if _cap.get(i['kind']) not in left_out]
+    if 'sms' not in not_built and all(i['kind'] != 'sms' for i in integrations) and still_sends_messages(strip_negated(text_all), left_out):
+        integrations.append({'kind': 'sms', 'detected_from': 'request text', 'status': 'requires capability check'})
     reqs = fr + nfr
     content_only = d._content_only(v, login)
     ac = [{'id': 'AC1', 'covers': 'F1',

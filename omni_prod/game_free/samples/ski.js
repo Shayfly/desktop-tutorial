@@ -1,16 +1,18 @@
 // Downhill slalom. Steer by dragging (or the arrow keys), pass between the flags for a combo, dodge trees and rocks.
 Studio.game({
   title: 'מורד הקרח', lang: 'he', seed: 11, lives: 3,
-  texts: { start: 'גררו שמאלה וימינה כדי לגלוש בין הדגלים. חצו את הדגלים ברצף לקומבו, והתחמקו מעצים וסלעים. אפשר גם עם החצים.',
+  texts: { start: 'גררו שמאלה וימינה כדי לגלוש בין הדגלים. חצו את הדגלים ברצף לקומבו, והתחמקו מעצים וסלעים.', keys: 'במקלדת: החצים ימינה ושמאלה.',
            win: 'חציתם את קו הסיום!', lose: 'התרסקתם בהר' },
   controls: { pointer: 'drag' }, theme: { bg: '#cfe6f7', text: '#ffffff', accent: '#ff5d5d' },
   music: { bpm: 122, root: 50, scale: 'pent', energy: 0.7 },
   init: function (g) {
     var s = g.state; s.x = g.W / 2; s.vx = 0; s.dist = 0; s.speed = 280; s.items = []; s.nextAt = 120; s.inv = 0; s.combo = 0; s.gates = 0; s.trail = [];
     s.finished = false; s.lean = 0; s.bands = 0; s.target = 2600;
+    g.track(s, ['x']);                                                 // the skier's side position: what a finger or a key moves
   },
   update: function (g, dt, input) {
     var s = g.state, W = g.W, py = g.H * 0.28;
+    g.play = { x: 0, y: 0, w: g.W, h: g.H };                          // the slope fills the whole screen
     s.speed = 280 + Math.min(300, s.dist / 9);                      // the run gets faster: the difficulty curve
     var want = s.x;
     if (input.pointer.down) want = input.pointer.x; else if (input.x) want = s.x + input.x * 420 * dt * 3;

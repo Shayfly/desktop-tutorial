@@ -74,6 +74,7 @@ class Interpretation:
     ready: bool | None = None                         # the model says nothing important is open (or the customer wants to go on)
     asks: list = field(default_factory=list)          # item ids its reply asks about (checked against the open items by the supervisor)
     changes: list = field(default_factory=list)       # exact quotes of the customer's message that change the request
+    game_look: dict | None = None                     # the look of a game's pictures the message asks for, with its quote (game_look_choice.valid)
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -85,7 +86,8 @@ class Interpretation:
                 **({'notices': [dict(n) for n in self.notices]} if self.notices else {}),
                 **({'ready': self.ready} if self.ready is not None else {}),
                 **({'asks': list(self.asks)} if self.asks else {}),
-                **({'changes': list(self.changes)} if self.changes else {})}
+                **({'changes': list(self.changes)} if self.changes else {}),
+                **({'game_look': dict(self.game_look)} if self.game_look else {})}
 
 
 def language_of(text: str) -> str:
@@ -330,11 +332,23 @@ def _led_on() -> bool:
     return _FC.led()
 
 
+def _look_on() -> bool:
+    """Is the look of a game's pictures a field of this account's summary (game_look_choice.on)?"""
+    from .. import game_look_choice as GL
+    from . import conversation_agent as agent
+    return GL.on(agent.current_account())
+
+
+def _look_rule() -> str:
+    from ..game_look_choice import MODEL_RULE
+    return MODEL_RULE if _look_on() else ''
+
+
 def system_for() -> str:
     """The system text of a call of this turn: the reading prompt, plus the led rules inside a led turn (the owner's account, owner_led)."""
     if _led_on():
         from . import model_led as ML
-        return ML.system(SYSTEM)
+        return ML.system(SYSTEM) + _look_rule()
     return SYSTEM
 
 
@@ -348,7 +362,7 @@ def max_tokens_for() -> int:
 def prompt_version_for() -> str:
     if _led_on():
         from . import model_led as ML
-        return ML.LED_PROMPT_VERSION
+        return ML.LED_PROMPT_VERSION + ('+look' if _look_on() else '')
     return PROMPT_VERSION
 
 
@@ -673,7 +687,8 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
     if size > MAX_RAW_CHARS:
         return None, [f'output too large ({size} chars)']
     led_on = _led_on()
-    dropped: list[str] = [f'unknown key {k!r}' for k in sorted(set(map(str, raw)) - _TOP_KEYS - (_LED_KEYS if led_on else set()))][:10]
+    look_on = led_on and _look_on()
+    dropped: list[str] = [f'unknown key {k!r}' for k in sorted(set(map(str, raw)) - _TOP_KEYS - (_LED_KEYS if led_on else set()) - ({'game_look'} if look_on else set()))][:10]
     notices: list[dict] = []
     proposals, requirements = raw.get('proposals', []), raw.get('requirements', [])
     if not isinstance(proposals, list) or not isinstance(requirements, list):
@@ -767,6 +782,11 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         if changes and len(quoted) < (len(changes) if isinstance(changes, list) else 1):
             dropped.append(f'changes: {len(changes) if isinstance(changes, list) else 1 } quoted, {len(quoted)} found in the message')
         led_fields = {'ready': ready, 'asks': [x for x in asks if isinstance(x, str)][:8], 'changes': quoted}
+        if look_on and raw.get('game_look') is not None:
+            from .. import game_look_choice as GL
+            led_fields['game_look'] = GL.valid(raw['game_look'], message)
+            if led_fields['game_look'] is None:
+                dropped.append('game_look: not a known look with a quote of the message')      # the look stays as it is
     return Interpretation(lang, family, props, delegate, reqs, 'model', dropped,
                           reply=reply.strip(), semantic_decisions=semantic, notices=notices, is_request=is_request, **led_fields), dropped
 
@@ -784,7 +804,7 @@ def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost
                           interpreter, model.dropped, None if cost_usd is None else str(cost_usd), cost_state,
                           reservation_id, model.reply, model.semantic_decisions,
                           notices=list(base.notices) + [n for n in model.notices if n not in base.notices],
-                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes))
+                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes), game_look=model.game_look)
 
 
 class ModelInterpreter:

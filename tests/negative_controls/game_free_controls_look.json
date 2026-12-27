@@ -1,0 +1,268 @@
+{
+ "pr": "game-free-controls-look",
+ "sha256": [
+  "tests/test_game_free_controls_look_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NCL1",
+   "what": "the arrow glyph is shown again: the text of a direction button is not hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.dir{font-size:0;color:transparent}",
+     "new": ".tb.dir{font-size:0;color:transparent}.tb.dir{font-size:28px}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "expect_failed": [
+    "test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL2",
+   "what": "the chevron has no shape: the clip is gone, so a solid square is painted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "clip-path:polygon(64% 14%,80% 30%,56% 50%,80% 70%,64% 86%,20% 50%)}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "expect_failed": [
+    "test_a_direction_button_has_a_drawn_chevron_and_no_visible_glyph"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL3",
+   "what": "the two horizontal arrows are swapped: the right-hand turn is on the left button (the reviewer's mutant M1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.dir[aria-label=right]::before{transform:rotate(180deg)}",
+     "new": ".tb.dir[aria-label=left]::before{transform:rotate(180deg)}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_every_chevron_points_the_way_its_label_says_in_both_pads_and_both_directions_of_writing"
+   ],
+   "expect_failed": [
+    "test_every_chevron_points_the_way_its_label_says_in_both_pads_and_both_directions_of_writing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL4",
+   "what": "the turn is keyed to the dpad's d-right class again: the 'lr' pad's right arrow points left (the reviewer's blocker)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.dir[aria-label=right]::before{transform:rotate(180deg)}",
+     "new": ".tb.d-right::before{transform:rotate(180deg)}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_every_chevron_points_the_way_its_label_says_in_both_pads_and_both_directions_of_writing"
+   ],
+   "expect_failed": [
+    "test_every_chevron_points_the_way_its_label_says_in_both_pads_and_both_directions_of_writing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL5",
+   "what": "the up arrow is not turned: it points left",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb.dir[aria-label=up]::before{transform:rotate(90deg)}",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_every_chevron_points_the_way_its_label_says_in_both_pads_and_both_directions_of_writing"
+   ],
+   "expect_failed": [
+    "test_every_chevron_points_the_way_its_label_says_in_both_pads_and_both_directions_of_writing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL6",
+   "what": "the chevron is not painted: its background is transparent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ";background:#fff;\nclip-path",
+     "new": ";background:transparent;\nclip-path"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheArrowsAreDrawnNotTyped::test_the_chevron_is_really_painted_in_the_pixels"
+   ],
+   "expect_failed": [
+    "test_the_chevron_is_really_painted_in_the_pixels"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL7",
+   "what": "the buttons are too small to press: 30 px",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb{pointer-events:auto;width:72px;height:72px",
+     "new": ".tb{pointer-events:auto;width:30px;height:30px"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheControlsFitAndDoNotCollide::test_every_control_is_big_enough_inside_the_screen_and_clear_of_the_others_and_of_the_hud"
+   ],
+   "expect_failed": [
+    "test_every_control_is_big_enough_inside_the_screen_and_clear_of_the_others_and_of_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL8",
+   "what": "the pad floats up the screen (the reviewer's mutant M2)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "#touch{position:fixed;inset:auto 0 0 0",
+     "new": "#touch{position:fixed;inset:auto 0 45% 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheControlsFitAndDoNotCollide::test_every_control_is_big_enough_inside_the_screen_and_clear_of_the_others_and_of_the_hud"
+   ],
+   "expect_failed": [
+    "test_every_control_is_big_enough_inside_the_screen_and_clear_of_the_others_and_of_the_hud"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL9",
+   "what": "the buttons take no finger (the reviewer's mutant M4)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb{pointer-events:auto;width:72px",
+     "new": ".tb{pointer-events:none;width:72px"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::TheControlsFitAndDoNotCollide::test_a_finger_on_a_control_reaches_it"
+   ],
+   "expect_failed": [
+    "test_a_finger_on_a_control_reaches_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL10",
+   "what": "the disc is nearly clear: invisible on a light background",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "rgba(255,255,255,.02) 55%),rgba(10,14,30,.62)",
+     "new": "rgba(255,255,255,.02) 55%),rgba(10,14,30,.08)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::ThePadCanBeSeenOnALightBackground::test_disc_arrow_and_resting_joystick_have_three_to_one_on_white_sky_and_green"
+   ],
+   "expect_failed": [
+    "test_disc_arrow_and_resting_joystick_have_three_to_one_on_white_sky_and_green"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL11",
+   "what": "the resting joystick is transparent (the reviewer's mutant M3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "rgba(30,36,56,.68),rgba(10,14,30,.76) 70%",
+     "new": "rgba(30,36,56,.03),rgba(10,14,30,.03) 70%"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::ThePadCanBeSeenOnALightBackground::test_disc_arrow_and_resting_joystick_have_three_to_one_on_white_sky_and_green"
+   ],
+   "expect_failed": [
+    "test_disc_arrow_and_resting_joystick_have_three_to_one_on_white_sky_and_green"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL12",
+   "what": "the ring is thick again: 4 px",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": ".tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:1.5px solid",
+     "new": ".tb{pointer-events:auto;width:72px;height:72px;border-radius:50%;border:4px solid"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::ThePadIsQuiet::test_the_buttons_are_a_thin_ring_on_glass_not_a_thick_disc"
+   ],
+   "expect_failed": [
+    "test_the_buttons_are_a_thin_ring_on_glass_not_a_thick_disc"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCL13",
+   "what": "the glass is a flat disc: the gradient is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/assemble.py",
+     "old": "background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.02) 55%),rgba(10,14,30,.62);box-shadow",
+     "new": "background:rgba(10,14,30,.62);box-shadow"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_controls_look_browser.py::ThePadIsQuiet::test_the_buttons_are_a_thin_ring_on_glass_not_a_thick_disc"
+   ],
+   "expect_failed": [
+    "test_the_buttons_are_a_thin_ring_on_glass_not_a_thick_disc"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

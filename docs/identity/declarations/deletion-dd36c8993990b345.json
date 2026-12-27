@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "063fc9dff100bbbf4e527be5f5b1dfb2646f2c40a80e15ba2913276e7b1d07b9",
+ "reason": "playtest picture reviewer: the assertion on the job's negative-controls line follows the added spec name game_free_playtest_review (the same check on the other two specs stays)",
+ "pr": "900",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d169f030 (2026-12-22)."
+}

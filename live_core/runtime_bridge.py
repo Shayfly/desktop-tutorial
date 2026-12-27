@@ -106,6 +106,7 @@ async def _runtime_request_async(
         "server": ("148ai-runtime.local", 80),
     }
     request_sent = False
+    answered = asyncio.Event()
     started: dict = {}
     chunks: list[bytes] = []
 
@@ -114,6 +115,7 @@ async def _runtime_request_async(
         if not request_sent:
             request_sent = True
             return {"type": "http.request", "body": body, "more_body": False}
+        await answered.wait()          # the caller is here until the whole answer is: "disconnect" before that stops an answer sent in pieces (the project's ZIP) at its first byte
         return {"type": "http.disconnect"}
 
     async def send(message):
@@ -121,6 +123,8 @@ async def _runtime_request_async(
             started.update(message)
         elif message["type"] == "http.response.body":
             chunks.append(message.get("body", b""))
+            if not message.get("more_body"):
+                answered.set()
 
     await runtime(scope, receive, send)
     response_headers: dict[str, str] = {}

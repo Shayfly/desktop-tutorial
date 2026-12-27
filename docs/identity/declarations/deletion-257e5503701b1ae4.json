@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_art.py",
+ "deleted_sha256": "b850227cca51f117dad2f6af1a9930c3d741db8ea56521785a7b8454dd52a149",
+ "reason": "2 lines replaced, none dropped: the comment and the assert of test_the_build_cap_is_a_running_total_not_a_product state 40 pictures a build instead of 30 (the owner, 2026-12-22: up to 40 pictures); the 3.00 USD and 0.35 USD caps are asserted as before.",
+ "pr": "910",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
+}

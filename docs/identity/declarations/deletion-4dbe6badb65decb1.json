@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/models_5_6.json",
+ "deleted_sha256": "7858444c0142267a69bc0938d631aa7cce7b3e45e09d44f24f59f1d16bb67c2e",
+ "reason": "controls that mutate rewritten lines follow the new text, and the file list grows; no control removed",
+ "pr": "claude/models-5-6-2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 77cf3183 (2026-12-23)."
+}

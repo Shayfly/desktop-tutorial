@@ -7,8 +7,10 @@ from .model_gateway import OpenAICompatibleGateway
 from .product_spec import ProductSpec
 from .repository_patch import parse_patch
 from .change_policy import ChangeAssessment
-from .dependency_policy import GENERATION_CONSTRAINTS
+from .web_saas_acceptance import scope_rule_text
+from .dependency_policy import GENERATED_RUNTIME, GENERATION_CONSTRAINTS
 from .skills_runtime import guidance_for
+from .skill_selection import SkillContext
 from .skills_runtime import REQUEST_FIDELITY_GUIDANCE
 
 # Founder build "חגית" (2026-10-11): the generator only sees the ProductSpec, so a content-only requirement must be
@@ -26,7 +28,7 @@ CONTENT_ONLY_RULES = (
     'that really checks it (an id attached only to an omitted kind stays uncovered and fails the build). '
 )
 
-_ARCHITECT_SYSTEM = (
+_ARCHITECT_BASE = (
     "You are Omni Architect. Convert the user's product request to strict JSON. "
     "Return only JSON with title, summary, stack, requirements, acceptance. "
     # Founder feedback 2026-10-07: a Hebrew request produced an English
@@ -60,9 +62,9 @@ _ARCHITECT_SYSTEM = (
     "Every mandatory requirement must have at least one acceptance criterion. Include explicit quality, security, data and deployment requirements when relevant. "
     "Design for international use, accessibility, responsive behavior, safe secrets, observability and testability rather than a toy demo."
     + CONTENT_ONLY_RULES
-    + guidance_for('architect')
 )
-_GENERATOR_SYSTEM = (
+_ARCHITECT_SYSTEM = _ARCHITECT_BASE + guidance_for('architect')   # the whole prompt; skill_selection composes the per-build one
+_GENERATOR_BASE = (
     'You are Omni Code Generator. Return only JSON: '
     '{"files":[{"path":"...","content":"..."}]}. '
     'Generate a coherent runnable repository. Include .omni/project.json with build '
@@ -72,7 +74,7 @@ _GENERATOR_SYSTEM = (
     # preview_runtime.parse_preview_contract(). Build/verify keys are unchanged
     # (ProjectManifest ignores unknown keys).
     'The same .omni/project.json must also declare the running-preview contract exactly as: '
-    '"schema_version": 2, "runtime": "python:3.11-slim" or "node:20-slim", '
+    f'"schema_version": 2, "runtime": "{GENERATED_RUNTIME}" (the only runtime a build may declare: the sandbox has no Node, so "node:20-slim" or any node runtime fails as UNSUPPORTED_DEPENDENCY), '
     '"start": argv array that starts the app server, "port": integer the server listens on, '
     '"health_path": URL path that returns HTTP 200 once the app is ready (e.g. "/"). '
     'The preview container runs "start" from the repository root as committed: no install step runs first, '
@@ -87,6 +89,7 @@ _GENERATOR_SYSTEM = (
     'the platform starts the app in the sandbox and checks health_path before accepting the build. '
     'For a Web/SaaS product, the same .omni/project.json must also include a data-driven "web_saas_acceptance" object. '
     'It must contain "product_family":"managed_web_saas_v1", "required_kinds" listing the kinds this product really has from auth, role, data_create, data_read, data_update, data_delete, integration, responsive, api_smoke (auth and role only when the product has sign-in or roles), and non-empty "personas". '
+    + scope_rule_text() +
     # Decision 2026-10-07 #27: a self-contained app has no external integration
     # or background infrastructure; such steps would be NOT_VERIFIED, not passed.
     'The plan is run against the real app inside the build and every failing step is sent back for repair, so its test data must be valid under the product\'s own rules (dates from today within the allowed window, phone numbers in local format, unique values where duplicates are refused) and expect_text_contains must quote text the page really shows. Never write a fixed calendar date in a step: use ${today}, ${date_plus_N} or ${date_minus_N} (N days from the day the plan runs), which the platform fills in. '
@@ -97,9 +100,9 @@ _GENERATOR_SYSTEM = (
     'every message inside the page, in a status element (role="status") or next to the field. '
     + GENERATION_CONSTRAINTS
     + CONTENT_ONLY_RULES
-    + guidance_for('generator')
 )
-_REPAIR_SYSTEM = (
+_GENERATOR_SYSTEM = _GENERATOR_BASE + guidance_for('generator')   # the whole prompt; skill_selection composes the per-build one
+_REPAIR_BASE = (
     'You are Omni Repair Agent. Return only JSON: '
     '{"files":[{"path":"...","content":"... or null"}]}. '
     'Make the smallest safe patch that fixes supplied acceptance failures. '
@@ -117,8 +120,8 @@ _REPAIR_SYSTEM = (
     'every message inside the page, in a status element (role="status") or next to the field. '
     + GENERATION_CONSTRAINTS
     + CONTENT_ONLY_RULES
-    + guidance_for('repair')
 )
+_REPAIR_SYSTEM = _REPAIR_BASE + guidance_for('repair')   # the whole prompt; skill_selection composes the per-build one
 
 # M2 Revision 4 (native adaptation): repo_summary is already a lightweight
 # {path, chars} listing (see AutonomousProductEngine._summary), never file
@@ -156,11 +159,14 @@ _CHANGE_SYSTEM = (
 )
 
 class ArchitectAgent:
-    def __init__(self, gateway: OpenAICompatibleGateway):
+    def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
+        self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
     def create_spec(self, prompt: str, *, deterministic_floor: dict | None = None) -> ProductSpec:
         if not prompt.strip():
             raise ValueError('prompt cannot be empty')
+        self.skills.observe_prompt(prompt)
+        system = self.skills.system('architect', _ARCHITECT_BASE, _ARCHITECT_SYSTEM)
         user = prompt
         if deterministic_floor is not None:
             user = json.dumps({
@@ -168,7 +174,7 @@ class ArchitectAgent:
                 'deterministic_floor': deterministic_floor,
                 'instruction': 'Enrich the product specification without removing or weakening any deterministic minimum.',
             }, ensure_ascii=False)
-        data = self.gateway.complete_json(system=_ARCHITECT_SYSTEM, user=user, max_tokens=6000)
+        data = self.gateway.complete_json(system=system, user=user, max_tokens=6000)
         try:
             return ProductSpec.from_dict(data)
         except (ValueError, TypeError, AttributeError) as first_error:
@@ -181,7 +187,7 @@ class ArchitectAgent:
                 'validation_error': str(first_error)[:500],
                 'instruction': 'Return the corrected specification as JSON with exactly the required shape and keys.',
             }, ensure_ascii=False, default=str)
-            data = self.gateway.complete_json(system=_ARCHITECT_SYSTEM, user=correction, max_tokens=6000)
+            data = self.gateway.complete_json(system=system, user=correction, max_tokens=6000)
             try:
                 return ProductSpec.from_dict(data)
             except (ValueError, TypeError, AttributeError) as second_error:
@@ -215,11 +221,13 @@ def _guarded(gateway) -> dict:
 
 
 class GeneratorAgent:
-    def __init__(self, gateway: OpenAICompatibleGateway):
+    def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
+        self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
     def generate(self, spec: ProductSpec) -> tuple:
+        self.skills.observe_spec(spec)
         data = self.gateway.complete_json(
-            system=_GENERATOR_SYSTEM,
+            system=self.skills.system('generator', _GENERATOR_BASE, _GENERATOR_SYSTEM),
             user=json.dumps(spec.to_dict(), ensure_ascii=False),
             # Rehearsal 37840698696: with the quality skills the code is longer
             # and 12k output tokens truncated the JSON on every model.
@@ -246,14 +254,16 @@ _REPAIR_SYSTEM_V1 = (
 
 
 class RepairAgent:
-    def __init__(self, gateway: OpenAICompatibleGateway):
+    def __init__(self, gateway: OpenAICompatibleGateway, skills: SkillContext | None = None):
         self.gateway = gateway
+        self.skills = skills if skills is not None else SkillContext(observing=False)   # no shared context: the old prompt
     def repair(self, *, spec: ProductSpec, repo_summary: dict, failures: list[dict]) -> tuple:
         structured = os.getenv('OMNI_REPAIR_STRUCTURED_V1') == '1'
         payload = {'spec': spec.to_dict(), 'repository': _filter_repo_summary(repo_summary), 'failures': failures}
         if not structured:
+            self.skills.observe_spec(spec)
             data = self.gateway.complete_json(
-                system=_REPAIR_SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=32000,
+                system=self.skills.system('repair', _REPAIR_BASE, _REPAIR_SYSTEM, failures), user=json.dumps(payload, ensure_ascii=False), max_tokens=32000,
                 **_guarded(self.gateway))
             return parse_patch(data)
         from .repair_contracts import validated_file_patches, sanitized_tail

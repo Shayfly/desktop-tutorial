@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/image_prompt.py",
+ "deleted_sha256": "d360938636bacaff98571a121d61cf3466a585bf10334e5c99f75eaf5e44f865",
+ "reason": "validate_english takes its limit and english_for a room, so a game's line is shortened and not refused; for every other picture the 400 characters and the refusal are unchanged. The docstring's last line continues.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ffe81dd8 (2026-12-23)."
+}

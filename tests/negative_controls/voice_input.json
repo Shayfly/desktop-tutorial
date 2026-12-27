@@ -1,0 +1,5 @@
+{"pr": "voice-input-mic", "sha256": ["tests/test_voice_input.py", "tests/voice_input_browser.cjs"], "controls": [
+ {"id": "NC1", "what": "the chat page's header closes the microphone again", "mutations": [{"file": "omni_prod/web_security.py", "old": "camera=(), microphone=(self), geolocation=()", "new": "camera=(), microphone=(), geolocation=()"}], "targets": ["tests/test_voice_input.py"], "expect_failed": ["test_the_chat_page_may_use_the_microphone_and_nothing_else"]},
+ {"id": "NC2", "what": "the microphone is opened on every route", "mutations": [{"file": "omni_prod/web_security.py", "old": "        if request.url.path == '/':\n", "new": "        if True:\n"}], "targets": ["tests/test_voice_input.py"], "expect_failed": ["test_every_other_route_keeps_it_closed"]},
+ {"id": "NC3", "what": "the browser check is no longer run in CI", "mutations": [{"file": ".github/workflows/v24-ci.yml", "old": "      - run: node tests/voice_input_browser.cjs\n", "new": ""}], "targets": ["tests/test_voice_input.py"], "expect_failed": ["test_the_browser_job_checks_and_runs_it"]}
+]}

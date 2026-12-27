@@ -33,6 +33,8 @@ class SkillSpec:
     depends: tuple[str, ...] = ()
     evidence: tuple[Evidence, ...] = ()
     gap: str = ''
+    skill_key: str = ''          # V10 step 3: the Agent OS skill this spec is, or '' with skill_key_reason
+    skill_key_reason: str = ''
 
 
 _BROWSER_DEPLOY = Evidence('live', 'deploy-worker run 37864475043', 'browser-probe PASS both ways on the host', 'd8a01fa',
@@ -241,6 +243,209 @@ CATALOG: tuple[SkillSpec, ...] = (
     _s('provider.benchmark', 'extension', VALIDATOR, ('omni_prod.model_probe:probe',), (), (_PROBE,), 'availability only, no quality benchmark'),
 )
 
+# V10 step 3 (docs/design/agents-skills-single-source.md): the Agent OS skill (agent_os.skills, key `skill_key`)
+# each spec is. A spec names one only where both cite the same code, or neither cites any (the test checks it):
+# otherwise a later step would derive this spec's status from code it does not run. Every other spec names none
+# and says why; "nearest X shares no code" is a finding: the two lists cite different code for the same skill.
+_SKILL_KEYS: dict[str, str] = {
+    'intent.parse': 'intent_classification',
+    'questions.select': 'smart_question_generation',
+    'answers.merge': 'safe_default_selection',
+    'ambiguity.resolve': 'ambiguity_detection',
+    'preferences.delegate': 'safe_default_selection',
+    'acceptance.define': 'acceptance_criteria_generation',
+    'palette.propose': 'design_token_generation',
+    'typography.select': 'design_system_generation',
+    'design.tokens': 'design_token_generation',
+    'screen.plan': 'wireframe_generation',
+    'states.define': 'empty_state_design',
+    'locale.verify': 'hebrew_localization',
+    'risk.classify': 'risk_identification',
+    'code.generate': 'file_create',
+    'code.patch': 'file_modify',
+    'frontend.build': 'page_generation',
+    'backend.build': 'api_endpoint_generation',
+    'dependencies.lock': 'dependency_add',
+    'migration.create': 'migration_generation',
+    'data.constraints': 'data_integrity_validation',
+    'data.persistence.verify': 'persistence_verification',
+    'authorization.verify': 'authorization_enforcement',
+    'integration.configure': 'api_connector_generation',
+    'webhook.verify': 'webhook_receiver',
+    'binding.validate': 'credential_validation',
+    'app.start': 'page_load_test',
+    'runtime.readiness': 'preview_prepare',
+    'task.cancel': 'job_cancel',
+    'tests.run': 'unit_test_execution',
+    'api.behavior.verify': 'behavioral_acceptance_test',
+    'browser.flow.verify': 'browser_acceptance_test',
+    'repair.patch': 'minimal_patch_generation',
+    'artifact.commit': 'artifact_commit',
+    'release.prepare': 'release_candidate_validation',
+    'deployment.publish': 'production_deploy',
+    'cost.quote': 'build_quote',
+    'budget.reserve': 'credit_reservation',
+    'image.generate': 'text_to_image',
+    'image.edit': 'image_edit',
+    'image.cutout': 'background_remove',
+    'consistency.verify': 'brand_consistency',
+    'script.write': 'script_generation',
+    'storyboard.create': 'storyboard_generation',
+    'shots.plan': 'shot_list_generation',
+    'video.generate': 'text_to_video',
+    'voice.generate': 'text_to_speech',
+    'speech.transcribe': 'speech_to_text',
+    'music.generate': 'music_generation',
+    'captions.align': 'caption_generation',
+    'timeline.compose': 'video_composition',
+    'media.render': 'video_render',
+    'media.verify': 'video_quality_check',
+    'game.rules': 'genre_rules',
+    'controls.bind': 'player_input',
+    'physics.configure': 'physics_2d',
+    'levels.generate': 'level_system',
+    'save.load': 'save_system',
+    'game.playtest': 'gameplay_test',
+    'trigger.configure': 'trigger_definition',
+    'schedule.configure': 'schedule_definition',
+    'connector.invoke': 'api_connector_generation',
+    'automation.replay': 'workflow_audit',
+}
+_NO_SKILL_KEY: dict[str, str] = {
+    'domain.classify': 'nearest intent_classification shares no code: this spec cites capability_planner.CapabilityPlanner; intent_classification cites product_architect.ProductArchitect',
+    'requirements.extract': 'nearest requirement_extraction shares no code: this spec cites autonomous_agents.ArchitectAgent; requirement_extraction cites discovery.requirements_text, product_architect.ProductArchitect, skills_runtime.REQUEST_FIDELITY',
+    'contradiction.detect': 'its code (discovery.contradictions) is cited by no Agent OS skill',
+    'references.ingest': 'this spec has no code, and no Agent OS skill was matched to it',
+    'brief.summarize': 'its code (discovery.summary) is cited by no Agent OS skill',
+    'brief.revise': 'its code (brief_repository.PostgresBriefRepository.save) is cited by no Agent OS skill',
+    'approval.bind': 'its code (brief_repository.PostgresBriefRepository.create_approval, job_repository.PostgresBuildRepository.claim_contract_build) is cited by no Agent OS skill',
+    'approval.validate': 'its code (build_contract.BuildContract.verify_fingerprint) is cited by no Agent OS skill',
+    'approval.invalidate': 'its code (brief_repository.PostgresBriefRepository.consume) is cited by no Agent OS skill',
+    'scope.diff': 'nearest scope_detection shares no code: this spec cites no code; scope_detection cites discovery.detection_text, product_architect.ProductArchitect',
+    'change.classify': 'its code (autonomous_agents.ChangeClassifierAgent) is cited by no Agent OS skill',
+    'brand.profile': 'this spec has no code, and no Agent OS skill was matched to it',
+    'responsive.verify': 'nearest responsive_test shares no code: this spec cites no code; responsive_test cites visual_qa.VisualQAExecutor',
+    'visual.compare': 'this spec has no code, and no Agent OS skill was matched to it',
+    'accessibility.check': 'nearest contrast_test shares no code: this spec cites no code; contrast_test cites visual_qa.VisualQAExecutor, skill_units.a11y_contrast.probe.probe',
+    'capabilities.resolve': 'nearest capability_closure shares no code: this spec cites capability_planner.CapabilityPlanner; capability_closure cites agent_os.resolver.resolve',
+    'dependencies.close': 'nearest capability_closure shares no code: this spec cites skills_registry.MasterSkillsRegistry.dependency_closure; capability_closure cites agent_os.resolver.resolve',
+    'architecture.plan': 'nearest stack_selection shares no code: this spec cites autonomous_agents.ArchitectAgent; stack_selection cites product_architect.ProductArchitect',
+    'api.contract': 'nearest api_contract_design shares no code: this spec cites no code; api_contract_design cites autonomous_agents.ArchitectAgent, skills_runtime.API_DESIGN',
+    'data.schema': 'nearest data_model_design shares no code: this spec cites no code; data_model_design cites autonomous_agents.ArchitectAgent, skills_runtime.DATA_MODEL',
+    'tasks.graph': 'nearest task_decomposition shares no code: this spec cites no code; task_decomposition cites agent_os.runtime.AgentRuntime',
+    'repository.inspect': 'shares code with artifact_commit, rollback_point_create, version_create, which do other work',
+    'context.select': 'this spec has no code, and no Agent OS skill was matched to it',
+    'diff.review': 'shares code with xss_check, which do other work',
+    'migration.verify': 'nearest migration_validation shares no code: this spec cites no code; migration_validation cites migrate.main, path.infra/staging/verify_neon_bootstrap.py',
+    'data.backup': 'nearest database_backup shares no code: this spec cites no code; database_backup cites backup.upload, path..github/workflows/backup-restore.yml',
+    'data.restore': 'nearest restore_database shares no code: this spec cites no code; restore_database cites path..github/workflows/backup-restore.yml',
+    'tenant.isolation.verify': 'nearest data_isolation shares no code: this spec cites no code; data_isolation cites preview_runtime.project_data_dir',
+    'auth.configure': 'this spec has no code, and no Agent OS skill was matched to it',
+    'secrets.resolve': 'this spec has no code, and no Agent OS skill was matched to it',
+    'integration.probe': 'nearest integration_health_check shares no code: this spec cites model_probe.probe; integration_health_check cites no code',
+    'connection.revoke': 'this spec has no code, and no Agent OS skill was matched to it',
+    'sandbox.prepare': 'its code (sandbox.build_docker_command) is cited by no Agent OS skill',
+    'task.checkpoint': 'this spec has no code, and no Agent OS skill was matched to it',
+    'task.resume': 'nearest job_resume shares no code: this spec cites no code; job_resume cites maintenance.recover_lost_running, build_checkpoint.CheckpointWriter',
+    'operation.deduplicate': 'nearest idempotency shares no code: this spec cites job_repository.PostgresBuildRepository.claim_contract_build; idempotency cites no code',
+    'effects.compensate': 'its code (maintenance.run_once) is cited by no Agent OS skill',
+    'resources.cleanup': 'its code (sandbox.sweep_stale_containers, maintenance.run_once) is cited by no Agent OS skill',
+    'tests.plan': 'nearest unit_test_generation shares no code: this spec cites autonomous_agents.ArchitectAgent; unit_test_generation cites autonomous_agents.GeneratorAgent, skills_runtime.TEST_DESIGN',
+    'visual.inspect': 'this spec has no code, and no Agent OS skill was matched to it',
+    'security.negative_test': 'shares code with secret_detection, which do other work',
+    'failure.reproduce': 'nearest failure_classification shares no code: this spec cites no code; failure_classification cites attempt_ledger.classify_execution',
+    'regression.verify': 'nearest regression_test shares no code: this spec cites remote_sandbox.RemoteSandboxRepositoryExecutor; regression_test cites agent_os.meta.regression_guardian',
+    'version.restore': 'nearest restore_project shares no code: this spec cites spec_repository.restore_version_with_spec; restore_project cites backup.verify',
+    'preview.verify': 'nearest preview_health_check shares no code: this spec cites preview_repository.PostgresPreviewRepository; preview_health_check cites preview_runtime.wait_until_healthy',
+    'project.export': 'its code (storage.S3ArtifactStore) is cited by no Agent OS skill',
+    'deployment.verify': 'nearest deployment_verification shares no code: this spec cites no code; deployment_verification cites postdeploy_checks.main',
+    'deployment.rollback': 'nearest deployment_rollback shares no code: this spec cites no code; deployment_rollback cites path.STATUS.md',
+    'handover.generate': 'this spec has no code, and no Agent OS skill was matched to it',
+    'usage.record': 'nearest usage_metering shares no code: this spec cites routed_gateway.RoutedModelGateway; usage_metering cites attempt_ledger.metered_cost',
+    'cost.estimate': 'nearest cost_estimation shares no code: this spec cites rehearsal.cost_projection; cost_estimation cites build_cost_plan.build_economics_quote',
+    'cost.reconcile': 'nearest reconciliation shares no code: this spec cites no code; reconciliation cites qa_budget.qa_used_usd',
+    'budget.settle': 'nearest credit_settlement shares no code: this spec cites subscription_store.PostgresSubscriptionService; credit_settlement cites worker_tasks.resolve_m5_billing',
+    'margin.calculate': 'nearest margin_calculation shares no code: this spec cites no code; margin_calculation cites economics_report.compute',
+    'budget.guard': 'nearest budget_guard shares no code: this spec cites routed_gateway.RoutedModelGateway, qa_budget.authorize_qa_build; budget_guard cites model_policy.authorize_model_call',
+    'assets.plan': 'this spec has no code, and no Agent OS skill was matched to it',
+    'asset.inspect': 'nearest image_quality_check shares no code: this spec cites no code; image_quality_check cites providers.image_provider.sniff_image',
+    'asset.store': 'this spec has no code, and no Agent OS skill was matched to it',
+    'provenance.record': 'this spec has no code, and no Agent OS skill was matched to it',
+    'media.export': 'this spec has no code, and no Agent OS skill was matched to it',
+    'engine.select': 'this spec has no code, and no Agent OS skill was matched to it',
+    'scene.build': 'this spec has no code, and no Agent OS skill was matched to it',
+    'multiplayer.sync': 'this spec has no code, and no Agent OS skill was matched to it',
+    'game.performance': 'this spec has no code, and no Agent OS skill was matched to it',
+    'workflow.execute': 'this spec has no code, and no Agent OS skill was matched to it',
+    'agent.configure': 'this spec has no code, and no Agent OS skill was matched to it',
+    'memory.configure': 'this spec has no code, and no Agent OS skill was matched to it',
+    'agent.evaluate': 'this spec has no code, and no Agent OS skill was matched to it',
+    'skill.propose': 'this spec has no code, and no Agent OS skill was matched to it',
+    'skill.implement': 'this spec has no code, and no Agent OS skill was matched to it',
+    'skill.evaluate': 'this spec has no code, and no Agent OS skill was matched to it',
+    'verification.refresh': 'this spec has no code, and no Agent OS skill was matched to it',
+    'readiness.audit': 'this spec has no code, and no Agent OS skill was matched to it',
+    'registry.audit': 'its code (registry_audit.audit) is cited by no Agent OS skill',
+    'provider.benchmark': 'nearest provider_quality_compare shares no code: this spec cites model_probe.probe; provider_quality_compare cites routed_gateway.RoutedModelGateway',
+}
+# Mapped specs whose own code the Agent OS skill does not cite (the review of 851115e4): listed, so a later step does
+# not read the Agent OS status as covering this code too.
+_SKILL_KEY_UNCOVERED: dict[str, tuple[str, ...]] = {
+    'ambiguity.resolve': ('omni_prod.discovery:answer',),
+    'data.persistence.verify': ('omni_prod.preview_runtime:DockerPreviewProvider.ensure_data_dir',),
+    'cost.quote': ('path:omni_prod/investor_app.py',),
+    'budget.reserve': ('omni_prod.qa_budget:authorize_qa_build',),
+}
+
+# Built field by field, not with dataclasses.replace (scripts/resolve_evidence_runs.py reads replace as building records).
+CATALOG = tuple(SkillSpec(s.key, s.area, s.kind, s.implementation, s.depends, s.evidence, s.gap,
+                          _SKILL_KEYS.get(s.key, ''), _NO_SKILL_KEY.get(s.key, '')) for s in CATALOG)
+
 BY_KEY = {s.key: s for s in CATALOG}
 assert len(BY_KEY) == len(CATALOG), 'duplicate skill key'
 _E2E_USED = _E2E  # kept importable for future entries
+
+
+def skill_key_findings(catalog=None, skills=None) -> list[str]:
+    """Why a spec's `skill_key` or its reason would be wrong; empty when right. Imports Agent OS lazily."""
+    from .agent_catalog import same_symbol, shares_code as shares
+    if skills is None:
+        from .agent_os.skills import BY_KEY as agent_os
+        skills = {k: tuple(v.implementation_location) for k, v in agent_os.items()}
+    catalog = CATALOG if catalog is None else catalog
+    out = [f'{k}: mapped in skill_catalog but not a spec' for k in
+           sorted((set(_SKILL_KEYS) | set(_NO_SKILL_KEY) | set(_SKILL_KEY_UNCOVERED)) - {s.key for s in catalog})]
+    for s in catalog:
+        if s.skill_key and s.skill_key_reason:
+            out.append(f'{s.key}: a skill_key and a reason for having none')
+        elif not s.skill_key and not s.skill_key_reason.strip():
+            out.append(f'{s.key}: no skill_key and no reason')
+        elif s.skill_key and s.skill_key not in skills:
+            out.append(f'{s.key}: unknown skill_key {s.skill_key}')
+        elif s.skill_key and (s.implementation or skills[s.skill_key]) and not shares(s.implementation, skills[s.skill_key]):
+            out.append(f'{s.key}: {s.skill_key} shares no code with it')
+        elif s.skill_key:
+            uncovered = tuple(x for x in s.implementation if not any(same_symbol(x, y) for y in skills[s.skill_key]))
+            if uncovered != _SKILL_KEY_UNCOVERED.get(s.key, ()):
+                out.append(f'{s.key}: code {uncovered} not cited by {s.skill_key}; _SKILL_KEY_UNCOVERED says '
+                           f'{_SKILL_KEY_UNCOVERED.get(s.key, ())}')
+        else:
+            out += _reason_findings(s, skills, shares)
+    return out
+
+
+def _reason_findings(s, skills, shares) -> list[str]:
+    """The reason for no skill_key must say what the code says (the review of 851115e4)."""
+    r = s.skill_key_reason
+    sharers = sorted(k for k, v in skills.items() if shares(s.implementation, v))
+    if r.startswith('nearest '):
+        k = r.split()[1]
+        return [] if k in skills and not shares(s.implementation, skills[k]) else [f'{s.key}: "{r[:40]}..." is not true']
+    if r.startswith('shares code with '):
+        named = r[len('shares code with '):].split(', which')[0].split(', ')
+        return [] if sharers and named == sharers else [f'{s.key}: shares code with {sharers}, not {named}']
+    if r.startswith('its code ('):
+        return [] if s.implementation and not sharers else [f'{s.key}: says its code is cited by no Agent OS skill']
+    if r.startswith('this spec has no code'):
+        return [] if not s.implementation else [f'{s.key}: says it has no code']
+    return [f'{s.key}: a reason the check does not know: {r[:40]}']

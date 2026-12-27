@@ -1,0 +1,118 @@
+{
+  "pr": "skill-focus",
+  "sha256": [
+    "tests/test_skill_focus.py",
+    "omni_prod/skill_selection.py"
+  ],
+  "controls": [
+    {
+      "id": "NC1",
+      "what": "a skill that a failure names is no longer forced into the prompt (the loaded set is only the core)",
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "            if skill.key in focus:\n                why = None                                   # a failure names it: it is told, whatever the kind",
+          "new": "            if False:\n                why = None  # NEGATIVE CONTROL"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_a_failure_names_its_skill_even_where_the_kind_leaves_it_out",
+        "test_a_review_only_round_gets_the_named_skills_and_the_core",
+        "test_every_skill_the_review_can_name_is_either_focused_or_sends_the_whole_prompt",
+        "test_the_skill_of_every_open_failure_is_loaded"
+      ]
+    },
+    {
+      "id": "NC2",
+      "what": "a round with a failure that names no skill is still focused",
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "            every = False\n    return frozenset(named), every",
+          "new": "            pass  # NEGATIVE CONTROL\n    return frozenset(named), every"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_skill_in_a_round_is_said_not_silent",
+        "test_failed_skills_reads_the_real_review_message",
+        "test_the_real_also_failing_line_and_a_review_finding_inside_it_are_not_a_focusable_round"
+      ]
+    },
+    {
+      "id": "NC3",
+      "what": "the focus is on when the flag is unset",
+      "mutations": [
+        {
+          "file": "omni_prod/feature_flags.py",
+          "old": "    value = (os.getenv('OMNI_SKILL_FOCUS') or 'off').strip().lower()",
+          "new": "    value = (os.getenv('OMNI_SKILL_FOCUS') or 'on').strip().lower()"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_default_is_off_and_a_bad_value_raises",
+        "test_off_sends_exactly_the_prompt_of_main",
+        "test_the_flag_is_read_once_where_a_build_makes_its_context_and_a_mistyped_value_raises_before_any_paid_call"
+      ]
+    },
+    {
+      "id": "NC4",
+      "what": "a finding of a skill the repair role is not told is known again, so the round is focused and that skill is not loaded",
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "    known = {s.key for s in SR.skills_for(SR.ROLE_REPAIR)}",
+          "new": "    known = {s.key for s in SR.WEB_SKILLS}"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_every_skill_the_review_can_name_is_either_focused_or_sends_the_whole_prompt"
+      ]
+    },
+    {
+      "id": "NC5",
+      "what": "an unknown product kind is focused too",
+      "mutations": [
+        {
+          "file": "omni_prod/skill_selection.py",
+          "old": "            if self.kind == KIND_UNKNOWN:",
+          "new": "            if False:"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_an_unknown_product_kind_is_never_focused"
+      ]
+    },
+    {
+      "id": "NC6",
+      "what": "the build's context is made without the flag, so switching OMNI_SKILL_FOCUS on does nothing",
+      "mutations": [
+        {
+          "file": "omni_prod/investor_app.py",
+          "old": "SkillContext(focus_on=skill_focus_on())",
+          "new": "SkillContext()"
+        }
+      ],
+      "targets": [
+        "tests/test_skill_focus.py"
+      ],
+      "expect_failed": [
+        "test_the_flag_is_read_once_where_a_build_makes_its_context_and_a_mistyped_value_raises_before_any_paid_call"
+      ]
+    }
+  ]
+}

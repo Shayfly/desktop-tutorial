@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_section_library.py",
+ "line_sha256": "0ce619cb93c041d243d944a97a0606af57f7202f8691c3e61916257128a1b3d5",
+ "count": 1,
+ "reason": "One self.skipTest('playwright is required to render the page') in the new browser test of the largest page with item pictures; the same ImportError guard as the five other browser tests of the file (lines 69, 95, 121, 370, 499) for a machine without Python playwright. CI installs Chromium and playwright, where the test runs (it ran and passed locally with playwright and the preinstalled Chromium: 3 passed).",
+ "pr": "898",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 25afb374 (2026-12-22)."
+}

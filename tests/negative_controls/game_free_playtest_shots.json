@@ -1,0 +1,132 @@
+{
+ "pr": "game-playtest-shots",
+ "sha256": [
+  "tests/test_game_free_playtest_browser.py",
+  "tests/test_game_free_playtest.py"
+ ],
+ "controls": [
+  {
+   "id": "NCS1",
+   "what": "a picture that is not a JPEG is kept as evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if name in PLAYTEST_SHOTS and data[:3] == b'\\xff\\xd8\\xff' and name not in out:",
+     "new": "if name in PLAYTEST_SHOTS and name not in out:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheShots"
+   ],
+   "expect_failed": [
+    "test_a_picture_line_is_read_back_and_nothing_else_is",
+    "test_a_picture_over_the_size_limit_is_left_out"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCS2",
+   "what": "a picture over the size limit is read from the sandbox line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if isinstance(text, str) and len(text) <= PLAYTEST_SHOT_CHARS else b''",
+     "new": "if isinstance(text, str) else b''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheShots"
+   ],
+   "expect_failed": [
+    "test_a_picture_over_the_size_limit_is_left_out"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCS3",
+   "what": "the picture is not given to the sink (no key in the evidence)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "rows[name]['key'] = sink(f'playtest-{name}', data)",
+     "new": "rows[name]['key'] = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheShots"
+   ],
+   "expect_failed": [
+    "test_a_storage_error_or_no_sink_is_written_down_and_changes_no_verdict",
+    "test_the_pictures_are_kept_through_visual_qas_sink_and_only_keys_stay_in_the_evidence"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCS4",
+   "what": "a storage error decides the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome",
+     "new": "except KeyError as exc:        # noqa: BLE001 -- storage must not change the outcome"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest.py::TheShots"
+   ],
+   "expect_failed": [
+    "test_a_storage_error_or_no_sink_is_written_down_and_changes_no_verdict"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCS5",
+   "what": "the pictures stay in the pass's result line (it can outgrow what the sandbox keeps)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "shots = (pt.pop('shots', None) if isinstance(pt, dict) else None) or {}",
+     "new": "shots = (pt.get('shots', None) if isinstance(pt, dict) else None) or {}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePicturesAreTaken"
+   ],
+   "expect_failed": [
+    "test_the_staged_script_prints_each_picture_on_its_own_line_before_one_whole_result_line"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCS6",
+   "what": "the pass takes no picture after the fast taps",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "        snap('after_taps')\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_browser.py::ThePicturesAreTaken"
+   ],
+   "expect_failed": [
+    "test_the_pass_takes_three_small_jpegs_that_fit_a_line_of_the_sandbox",
+    "test_the_staged_script_prints_each_picture_on_its_own_line_before_one_whole_result_line"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

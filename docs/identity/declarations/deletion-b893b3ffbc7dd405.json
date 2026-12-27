@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_art.py",
+ "deleted_sha256": "96bbcb1ff785f4db5af94d83e8ff6c2581be04ab9b60ba14db55e4c2b0805ab9",
+ "reason": "test_a_repair_round_reuses_the_art_and_makes_no_second_call: the provider double also counts stored() reads and the translator counts its calls, so a second art pass is caught now that a stored picture is read without a submit (review of #842; control A11 died without it). The two replaced lines are the same build() call and the same setup with those counters; every old assertion is kept.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
+}

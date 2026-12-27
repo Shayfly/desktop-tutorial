@@ -62,8 +62,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "except (ValueError, RuntimeError, KeyError, TypeError) as exc:     # bad or missing model configuration",
-     "new": "except ZeroDivisionError as exc:     # bad or missing model configuration"
+     "old": "except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # bad or missing model configuration",
+     "new": "except ZeroDivisionError as exc:   # bad or missing model configuration"
     }
    ],
    "expect_failed": [

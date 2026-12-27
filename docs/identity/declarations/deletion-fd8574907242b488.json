@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_look_choice.py",
+ "deleted_sha256": "2ba462d0d21ec91519fa530d213ef4c1aee532231e00fe624282f45f87176034",
+ "reason": "translator_rule returns the new rule of every game before the rule of the approved look, which is unchanged.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ffe81dd8 (2026-12-23)."
+}

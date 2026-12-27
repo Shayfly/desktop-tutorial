@@ -1,5 +1,8 @@
 # Stage A audit (A2): the 427 Agent OS skills
 
+> **Note, 2026-12-23:** `OMNI_PLAN_DRIVEN=1` is written below as it was on the day of the document. The value is now `owner` (the owner's
+> account only); `1` and every other value stop the deploy and fail the build by name.
+
 Audited SHA: `618c0b8cedefc079a2cd8c0d089f249b394621c4` (origin/main). Date: 2026-12-14. Author: Claude Code, session A2 of the stage-A audit (owner directive "148AI Enterprise Agent OS V2"). Read-only: no code, test, flag or registry was changed.
 
 Method: six inventory agents read the code and wrote one row per skill (or per group of skills that share one code entry and one level); then a separate verifier agent tried to refute rows. The main session checked the run ids and file freshness itself (git and the GitHub Actions API, read-only).

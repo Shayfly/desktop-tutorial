@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_gates_calibrating.py",
+ "deleted_sha256": "a93dcad5bbc23e7c883ad1a1a8bf8538aac099df15a1b27e8778aa71057517f3",
+ "reason": "One line replaced: the expected CALIBRATING set now also names VIEW (the new gate); every earlier gate is still asserted, the assertion is stricter by one gate, not weaker.",
+ "pr": "819",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ddf3093 (2026-12-20); the head differs by the three small fixes the reviewer asked for and a merge of main."
+}

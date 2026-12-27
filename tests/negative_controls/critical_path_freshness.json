@@ -40,22 +40,22 @@
     },
     {
       "id": "M3",
-      "what": "The replay step counts an empty or failed verification report as success.",
+      "what": "The replay step (scripts/verify_replay_verdict.py) counts an empty or failed verification report as success.",
       "mutations": [
         {
-          "file": ".github/workflows/postdeploy-checks.yml",
-          "old": "if (not results or not any(row['status'] == 'PASS' for row in results)\n                  or any(row['status'] not in ('PASS', 'FAIL') for row in results)):",
-          "new": "if False:  # negative control"
+          "file": "scripts/verify_replay_verdict.py",
+          "old": "    if error:\n        print('::error title=verify replay::' + error)\n        return 1",
+          "new": "    if False:  # negative control\n        print('::error title=verify replay::' + error)\n        return 1"
         }
       ],
       "targets": [
         "tests/test_critical_path_freshness.py::test_verify_replay_evidence_step_requires_positive_completed_versions"
       ],
       "expect_failed": [
-        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses0-False]",
-        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses1-False]",
-        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses2-False]",
-        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses3-False]"
+        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses0-False-no READY version to replay]",
+        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses1-False-did not finish]",
+        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses2-False-did not finish]",
+        "test_verify_replay_evidence_step_requires_positive_completed_versions[statuses3-False-does not pass]"
       ]
     }
   ]

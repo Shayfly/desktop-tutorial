@@ -82,7 +82,7 @@
    "mutations": [
     {
      "file": "omni_prod/routed_gateway.py",
-     "old": "            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,\n                                 estimated_cost_usd=estimate, continuation=True)",
+     "old": "            authorize_model_call(endpoint=route.endpoint, policy=router._call_policy(), state=router.state,\n                                 estimated_cost_usd=estimate, continuation=True)",
      "new": "            pass"
     }
    ],

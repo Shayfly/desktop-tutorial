@@ -128,6 +128,15 @@ class GoogleImageNotTransparent(GoogleImageRefused):
         return CapabilityProviderFailure(str(self))
 
 
+# OMNI_GOOGLE_IMAGE_SIZE: '' or '1K' (the default), or '2K' for the ratios whose 1K picture is under 780 px on the short
+# side (16:9 is about 1376x768). OFF: 2K is not approved for spend (infra/worker-host/write-env.sh); setting it is the
+# owner's decision. A 2K picture is quoted at the model's 2K price below (omni_prod/intelligence/prices.py, per image;
+# NOT re-read on the official page), never at the 1K maximum; a model with no 2K price here is refused.
+IMAGE_SIZES = ('', '1K', '2K')
+PRICE_2K = {'gemini-nano-banana-2.1': Decimal('0.0504')}
+WIDE_RATIOS = ('16:9', '9:16', '21:9')
+
+
 def price(env) -> Decimal | None:
     """The per-image maximum when it is positive and source-backed (an https price page), else None: the price is
     unknown. The owner 2026-11-26: an unknown price no longer blocks the provider; its cost is recorded as unknown."""
@@ -146,6 +155,15 @@ def transparent_price(env) -> Decimal | None:
                   'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': env.get('OMNI_GOOGLE_IMAGE_PRICE_SOURCE', '')})
 
 
+def api_key(env) -> str:
+    """The key as it is sent, for pictures and video. A secret saved with a line end is cleaned; a key with a character no header can carry
+    is refused here, without its text: Python's own error would print the whole key."""
+    key = str(env.get('GEMINI_API_KEY', '')).strip()
+    if not key or not all('!' <= c <= '~' for c in key):
+        raise ValueError('GEMINI_API_KEY is empty or holds a character that cannot be sent; nothing was sent')
+    return key
+
+
 def readiness(env):
     model = str(env.get('OMNI_GOOGLE_IMAGE_MODEL', '')).strip()
     missing = [name for name in ('GEMINI_API_KEY',) if not str(env.get(name, '')).strip()]
@@ -155,6 +173,11 @@ def readiness(env):
                 'reason': 'Direct Google image configuration is incomplete: ' + ', '.join(names) + ' not set'}
     if model not in MODELS:
         return {'status': 'BLOCKED', 'reason': 'Unsupported direct Google image model'}
+    size = str(env.get('OMNI_GOOGLE_IMAGE_SIZE', '')).strip()
+    if size not in IMAGE_SIZES:
+        return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_SIZE ' + repr(size)[:20] + " is not '1K' or '2K'"}
+    if size == '2K' and model not in PRICE_2K:
+        return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_SIZE is 2K and ' + model + ' has no recorded 2K price'}
     transparent = str(env.get('OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL', '')).strip()
     if transparent and transparent not in TRANSPARENT_MODELS:
         return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL ' + repr(transparent)[:80] + ' is not a '
@@ -207,12 +230,25 @@ class GoogleImageProvider:
             return ProviderQuote(self.name, requirement.key, maximum * count, maximum * count,
                                  self.transparent_model + ':1K:transparent:' + str(maximum) + ':' + self.price_source,
                                  'image', count)
+        if self._size(requirement) == '2K':
+            maximum = PRICE_2K[self.model]
+            return ProviderQuote(self.name, requirement.key, maximum * count, maximum * count,
+                                 self.model + ':2K:' + str(maximum) + ':' + self.price_source, 'image', count)
         if self.maximum is None:     # the owner 2026-11-26: runs; the cost is unknown (0 placeholders, never a price)
             from ..provider_contracts import UNPRICED_PREFIX
             return ProviderQuote(self.name, requirement.key, Decimal('0'), Decimal('0'),
                                  UNPRICED_PREFIX + self.model + ':1K:no-price', 'image', count)
         return ProviderQuote(self.name, requirement.key, self.maximum * count, self.maximum * count,
                              self.model + ':1K:' + str(self.maximum) + ':' + self.price_source, 'image', count)
+
+    def _size_for(self, ratio: str, transparent) -> str:
+        """'2K' only when the one setting asks for it and the picture is wide and opaque; else '1K'."""
+        wanted = str(self.env.get('OMNI_GOOGLE_IMAGE_SIZE', '')).strip() == '2K'
+        return '2K' if wanted and ratio in WIDE_RATIOS and not transparent else '1K'
+
+    def _size(self, requirement) -> str:
+        return self._size_for(str(requirement.constraints.get('aspect_ratio') or '1:1'),
+                              requirement.constraints.get('background'))
 
     def _transparent(self, requirement) -> bool:
         """True for a transparent request (its model and price are configured); False for every other request. An unknown
@@ -255,6 +291,13 @@ class GoogleImageProvider:
     def _refuse_http(exc):
         """A non-429 HTTP answer. 4xx is a definite refusal (nothing created), except 408/425 (a timeout or too early: the
         request may have been taken), which stay ambiguous like a 5xx."""
+        if exc.code == 400:                                          # Google answers a bad key with 400 too: said apart, by its one fixed word and nothing else of the body
+            try:
+                bad_key = b'API_KEY_INVALID' in exc.read(65536)
+            except (OSError, http.client.HTTPException, AttributeError, ValueError):
+                bad_key = False
+            if bad_key:
+                raise GoogleImageRefused('Google refused the image request (HTTP 400, API_KEY_INVALID)', definite=True) from None
         if 400 <= exc.code < 500 and exc.code not in (408, 425):
             raise GoogleImageRefused('Google refused the image request (HTTP ' + str(exc.code) + ')', definite=True) from None
         raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '
@@ -289,7 +332,7 @@ class GoogleImageProvider:
         # No maxOutputTokens: Google's docs say the Nano Banana image models do not support it ("setting it can cause
         # incomplete or failed requests"). The rest of this request shape is NOT verified live.
         config = {'responseModalities': ['IMAGE'], 'candidateCount': 1,
-                  'imageConfig': {'imageSize': '1K', 'aspectRatio': ratio}}
+                  'imageConfig': {'imageSize': self._size_for(ratio, transparent), 'aspectRatio': ratio}}
         model = self.model
         if transparent:     # no output MIME type: unset returns image/png for TRANSPARENT (ImageConfig.background)
             config['imageConfig']['background'] = 'TRANSPARENT'
@@ -298,9 +341,13 @@ class GoogleImageProvider:
         if reference is not None:       # (data, mime, sha256) from _reference: the image after the text, as Google's example
             parts.append({'inlineData': {'mimeType': reference[1], 'data': reference[0]}})
         body = {'contents': [{'role': 'user', 'parts': parts}], 'generationConfig': config}
+        try:
+            key = api_key(self.env)
+        except ValueError as exc:
+            raise GoogleImageRefused(str(exc), definite=True) from None
         req = request.Request('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent',
                               data=json.dumps(body).encode(), method='POST',
-                              headers={'Content-Type': 'application/json', 'x-goog-api-key': self.env['GEMINI_API_KEY'],
+                              headers={'Content-Type': 'application/json', 'x-goog-api-key': key,
                                        'User-Agent': '148AI-google-image/1'})
         attempt, waited = 0, 0.0
         while True:
@@ -429,6 +476,17 @@ class GoogleImageProvider:
             manifest['reference_consent'] = str(requirement.constraints.get('reference_consent'))[:300]
         self.store.put_bytes(manifest_key, json.dumps(manifest).encode())
         return ProviderTaskHandle(self.name, task, requirement.id, idempotency_key)
+
+    def stored(self, idempotency_key: str):
+        """The handle of the picture this idempotency key already holds (its manifest is stored), WHATEVER request made it; None when
+        it holds none. Reading it sends nothing and costs nothing: a resumed build whose prompt changed (a new translation, a new
+        look) gets the picture an earlier attempt paid for, instead of submit's refusal of a key reused for another request."""
+        if self.store is None or not isinstance(idempotency_key, str) or not idempotency_key.strip():
+            return None
+        task = hashlib.sha256((self.name + '\0' + idempotency_key).encode()).hexdigest()
+        if not self._get('provider-results/google-image/' + task + '/manifest.json'):
+            return None
+        return ProviderTaskHandle(self.name, task, 'stored', idempotency_key)
 
     def _check_handle(self, handle):
         expected = hashlib.sha256((self.name + '\0' + handle.idempotency_key).encode()).hexdigest()

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "76ffbe8720533c7fd222bd1c196631edc117e399cb35ef46e5c054d257cbb3f8",
+ "reason": "build_page accepts a fifth art key, sheets ({role: {action: [four paths]}}), validated like the others; the error text that names the allowed keys changes. Nothing else changes.",
+ "pr": "888",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 886b4985 (2026-12-22)."
+}

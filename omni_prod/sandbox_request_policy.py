@@ -74,6 +74,37 @@ def validate_snapshot(repository: Mapping[str, str]) -> None:
                 _bad('file/directory collision in repository')
 
 
+PRIVATE_FILE_EXAMPLES = ('.env', '.env.local', 'credentials.py', 'credentials.json', 'id_rsa', 'server.key', 'cert.pem')
+ALLOWED_ENV_FILES = ('.env.example', '.env.sample', '.env.template')
+
+
+def rules_for_generator() -> str:
+    """The snapshot rules above, as a sentence the code generator reads (2026-12-17: a plausible name such as
+    auth/credentials.py ended a build because nothing told the model the sandbox refuses it). Read from the constants and
+    examples of this module; tests/test_prompt_gate_contradictions.py runs every example through validate_snapshot."""
+    return ('Sandbox file rules (the sandbox refuses a repository that breaks one): no file or folder named '
+            + ', '.join(sorted(_HIDDEN_OR_PRIVATE)) + ' anywhere in a path; no file named .env or .env.* (only '
+            + ', '.join(ALLOWED_ENV_FILES) + ' are allowed), credentials or credentials.* (so not credentials.py: name it '
+            'auth_store.py or users.py), id_rsa, id_ed25519, or ending in .pem, .key, .p12 or .pfx; a path of at most '
+            f'{MAX_PATH_BYTES} bytes and {MAX_TREE_DEPTH} folders deep; at most {MAX_REPO_FILES} files and '
+            f'{MAX_REPO_BYTES // 1_000_000} MB in total. ')
+
+
+def refused_files(repository: Mapping[str, str]) -> list[tuple[str, str]]:
+    """[(path, reason)] of the files the snapshot policy refuses, each judged on its own (the whole-repository rules --
+    file count, byte budget, a file that is also a folder -- name no single file and are left to validate_snapshot's
+    own message). Used to tell the repairer WHICH file and why, not to decide: validate_snapshot decides."""
+    out: list[tuple[str, str]] = []
+    if not isinstance(repository, Mapping):
+        return out
+    for path, content in repository.items():
+        try:
+            validate_snapshot({path: content})
+        except SandboxRequestRejected as exc:
+            out.append((str(path)[:200], str(exc)))
+    return out
+
+
 def validate_command(argv: Sequence[str], *, build_id: str, strict: bool = False,
                      repository: Mapping[str, str] | None = None,
                      profile: str = 'default') -> None:

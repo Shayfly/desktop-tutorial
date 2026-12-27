@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/ci_test_shards.json",
+ "deleted_sha256": "6034724b9acba6f9d40ac79b0d24c37f8b4aac791ad1976ce39bc5c2a3595ec2",
+ "reason": "NC2 mutation text (one control; its old and new fields) follows the setup-python step of the tests-shard job rewritten for cache: pip; same mutation, same expected failing test",
+ "pr": "claude/ci-pip-cache-1797820376",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e747a089 (2026-12-20)."
+}

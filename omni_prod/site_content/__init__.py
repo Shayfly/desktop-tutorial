@@ -54,6 +54,13 @@ route-level executors are added (agents.AdvisoryFilterExecutor, agents.SiteParit
                                              the game's brief first, on the `game` profile, and the game's definition must hold
                                              its colours, sound and art style (site_content/crew_game.py). 'owner' also needs
                                              crew_on(); there is no 'all'.
+  OMNI_SITE_DESIGN_LANGUAGE = off | owner  (default off; any other value raises) -- track E08, 2026-12-24: the art director's brief
+                                             also chooses the project's design language (type steps, density, corners, surface,
+                                             motion; design_system.LANGUAGE), and the contract writes it as the values of its
+                                             own tokens. Read only on a build the crew works on; it never fails one.
+  OMNI_SITE_PAGE_WRITER_CEILING = owner | off (default owner; any other value raises) -- the page developer's cost ceiling per
+                                             build: 8 USD on the owner's account (the owner, 2026-12-22), 4 USD on every other
+                                             account and, with 'off', on his (page_developer.OWNER_MAX_COST_USD, MAX_COST_USD).
 
 With the flag off nothing here touches the engine: install() decides 'legacy' with reason flag_off, logs it, records
 it for the evidence and returns -- the build is byte-identical to a build without this module
@@ -134,6 +141,22 @@ def site_pages_mode() -> str:
     return value
 
 
+PAGE_WRITER_CEILING_FLAG = 'OMNI_SITE_PAGE_WRITER_CEILING'
+PAGE_WRITER_CEILING_MODES = ('off', 'owner')
+
+
+def page_writer_owner_ceiling(account_id) -> bool:
+    """OMNI_SITE_PAGE_WRITER_CEILING: owner (default) | off. Whether this account's page developer has the owner's cost ceiling
+    (page_developer.OWNER_MAX_COST_USD) in place of MAX_COST_USD: the flag is 'owner' AND the account is the owner's
+    (pricing.owner_account, the hard-coded id). The owner approved it for his account on 2026-12-22, so it is the default;
+    'off' puts his account back on everyone's ceiling. Any other value raises, whatever the account."""
+    value = os.environ.get(PAGE_WRITER_CEILING_FLAG, 'owner').strip().lower()
+    if value not in PAGE_WRITER_CEILING_MODES:
+        raise ValueError(f'{PAGE_WRITER_CEILING_FLAG} must be one of {PAGE_WRITER_CEILING_MODES}, not {value!r}')
+    from .. import pricing
+    return value == 'owner' and pricing.owner_account(account_id)
+
+
 def crew_mode() -> str:
     """OMNI_SITE_CREW: off | owner. Any other value raises; never a silent default (an unknown value is never read as off)."""
     value = os.environ.get(CREW_FLAG, 'off').strip().lower()
@@ -190,6 +213,19 @@ def crew_code_on(account_id) -> bool:
     code = crew_code_mode()
     crew = crew_on(account_id)
     return code == 'owner' and crew
+
+
+DESIGN_LANGUAGE_FLAG = 'OMNI_SITE_DESIGN_LANGUAGE'
+DESIGN_LANGUAGE_MODES = ('off', 'owner')
+
+
+def design_language_mode() -> str:
+    """OMNI_SITE_DESIGN_LANGUAGE: off | owner. Any other value raises; never a silent default. Read only where the crew is being
+    installed (crew_on or crew_code_on already said yes: the owner's account), so a bad value never touches another account."""
+    value = os.environ.get(DESIGN_LANGUAGE_FLAG, 'off').strip().lower()
+    if value not in DESIGN_LANGUAGE_MODES:
+        raise ValueError(f'{DESIGN_LANGUAGE_FLAG} must be one of {DESIGN_LANGUAGE_MODES}, not {value!r}')
+    return value
 
 
 CREW_GAME_FLAG = 'OMNI_SITE_CREW_GAME'
@@ -259,6 +295,13 @@ class Route:
     site_why: str | None = None
     # the website crew's design brief (OMNI_SITE_CREW=owner): the hero's drawing; None unless the art director set it
     hero_art: str | None = None
+    # 2026-12-21 (OMNI_SITE_MOTION=owner, the owner's account): the page gets the motion pack (site_motion.py); False for every other build
+    motion_pack: bool = False
+    # 2026-12-25 (the restaurant audit, OMNI_SITE_ART=owner and the owner's account): the price list's groups fold open and closed (section_library.pricelist)
+    menu_accordion: bool = False
+    # the owner's account with OMNI_SITE_ART=owner (site_art.py; the owner, 2026-12-21: no picture is drawn in code): the hero has no line-art panel.
+    # False for every other account and with the flag off, which keep the direction's drawing.
+    no_line_art: bool = False
 
     def to_dict(self) -> dict:
         out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -273,6 +316,15 @@ class Route:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
         if self.hero_art is not None:
             out['hero_art'] = self.hero_art
+        if self.motion_pack:            # OMNI_SITE_MOTION=owner: the build's evidence says the pack was on (no key at all for any other build)
+            out['motion_pack'] = True
+        if self.no_line_art:
+            out['no_line_art'] = True
+        if self.menu_accordion:         # 2026-12-25: the build's evidence says the menu was folded (no key at all for any other build)
+            out['menu_accordion'] = True
+            from ..site_art import menu_folds
+            if not menu_folds(self.palette_category):      # the owner's art, a price list left open (not a food business)
+                out['menu_fold'] = False
         return out
 
 
@@ -427,14 +479,23 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
     bad = [p for p in places if p not in ('hero', 'story')] + [p for p in set(places) if places.count(p) > 1]
     if bad:
         return Route(LEGACY, f'image_place_{bad[0]}')
+    # a stated number of pictures: the legacy path, for every account, until the gallery of this route (review of #910)
     from ..a4 import pictures
     if pictures(prompt)['asked'] > 1:
         return Route(LEGACY, 'several_pictures')
+    # 2026-12-22 (the owner: "אני לא רוצה את המסלול הישן"): on the owner's account with OMNI_SITE_ART=owner, Google draws a picture for
+    # each service and each dish on THIS route (site_art.ItemArt), so "a picture per item" is no reason to leave it. Any other account:
+    # exactly the old exits, the account is checked first.
+    from .. import site_art
+    art = site_art.site_art_enabled(_account(request))
     # route-honesty (bld_3938e570): a picture per item, a page per item or separate pages, or the owner adding content
     # later is more than this route's one page holds -- the legacy path writes the site's code (its own routes and
     # pages), so the build goes there, by name, with the customer's words that asked for it (one_page.beyond)
     from .one_page import beyond, page_per_item
+    from .one_page import picture_per_item_in_a_gallery
     asked = beyond(Fx.customer_text(prompt))
+    if art and not picture_per_item_in_a_gallery(Fx.customer_text(prompt)):
+        asked = [(kind, words) for kind, words in asked if kind != 'picture_per_item']      # drawn by site_art on this route
     if pages_on and page_per_item(Fx.customer_text(prompt)) is None:
         # separate pages as such ("עמודים נפרדים", "כמה עמודים") are what a multi-page site is: the route builds them. A
         # page of its own for EACH item is still more than the site's pages hold, and goes on by name as before
@@ -484,7 +545,14 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     crew = crew_on(_account(request))          # a bad OMNI_SITE_CREW value raises here, before anything is installed
     crew_code = crew_code_on(_account(request))      # ... and a bad OMNI_SITE_CREW_CODE value
     crew_review = crew_code_review_mode() == 'owner'     # ... and a bad OMNI_SITE_CREW_CODE_REVIEW value
+    language = (crew or crew_code) and design_language_mode() == 'owner'     # ... and a bad OMNI_SITE_DESIGN_LANGUAGE value, for the crew's builds only
+    owner_ceiling = page_writer_owner_ceiling(_account(request))     # ... and a bad OMNI_SITE_PAGE_WRITER_CEILING value
+    from ..site_motion import site_motion_enabled
+    motion_pack = site_motion_enabled(_account(request))      # OMNI_SITE_MOTION=owner and the owner's account; a bad value raises here, for him only
     route = decide(prompt, request, plan_governed=plan_governed, year=year)
+    route.motion_pack = motion_pack
+    from .. import site_art as _site_art
+    route.menu_accordion = _site_art.site_art_enabled(_account(request))      # a bad OMNI_SITE_ART value raises here, for the owner only
     if route.route != ROUTE:
         core.site_route = route
         _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
@@ -514,11 +582,14 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     architect = A.ContentSpecArchitect(core, route)
     if crew:
         from .art_director import ArtDirector
-        from .page_developer import PageDeveloper
+        from . import page_developer as PD
         from .page_reviewer import PageReviewer
         generator = A.ContentSiteGenerator(core, writer, rewriter,
-                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture')),
-                                           developer=PageDeveloper(TaskTaggedGateway(gateway, 'codegen')),
+                                           art_director=ArtDirector(TaskTaggedGateway(gateway, 'architecture'),
+                                                                    language=language),
+                                           developer=PD.PageDeveloper(
+                                               TaskTaggedGateway(gateway, 'codegen'),
+                                               max_cost_usd=PD.OWNER_MAX_COST_USD if owner_ceiling else PD.MAX_COST_USD),
                                            reviewer=PageReviewer(TaskTaggedGateway(gateway, 'review')))
     else:
         generator = A.ContentSiteGenerator(core, writer, rewriter)
@@ -528,6 +599,8 @@ def install(engine, *, prompt: str, gateway, request=None, plan_governed: bool =
     group = find_in_chain(quality._inner if quality is not None else core.executor, VerificationGroup)
     preview = find_in_chain(core.executor, PreviewReadyExecutor)
     recorder = A.ThresholdRecorder(group._threshold) if group is not None else None
+    from .. import site_art
+    route.no_line_art = site_art.site_art_enabled(_account(request))      # the owner's account only; any other account: the account is checked first
     core.site_route = route
     _LOG.info('SITE_ROUTE route=%s reason=%s palette=%s contract=%s', route.route, route.reason, route.palette,
               route.contract_fp)

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/routed_gateway.py",
+ "deleted_sha256": "3bb4a697696d0c2a35d31790e7ffcf015978682252653e249605578a6efc0d5d",
+ "reason": "V10 #820 review: the continuation ledger row names the effort actually sent (begin signature and selection_reason rewritten in place); no check removed",
+ "pr": "820",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 978eb470 (2026-12-20)."
+}

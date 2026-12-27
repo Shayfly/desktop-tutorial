@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_icons_are_not_images.py",
+ "deleted_sha256": "22fc565fc046d591c3a5c9422a685754d2e11b0f854c9c38f15cba24fa826b55",
+ "reason": "The expected sentences say a new build instead of a change request",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e888a9e (2026-12-23)."
+}

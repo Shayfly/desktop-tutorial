@@ -41,10 +41,13 @@ class AssetRequirementTests(unittest.TestCase):
         self.assertIn((AssetKind.ICON, True), _kinds("בנה אתר למספרה עם לוגו ומיתוג"))
 
     def test_games_keep_their_asset_requirements(self):
-        kinds = _kinds("Build a 3D delivery racing game in Unreal")
+        kinds = _kinds("Build a 3D delivery city scene in Unreal") # the owner, 2026-12-20: games are 2D for now; a 3D scene (no game) keeps the 3D pipeline
         self.assertIn((AssetKind.ICON, True), kinds)
         self.assertIn((AssetKind.MODEL3D, True), kinds)
         self.assertIn((AssetKind.IMAGE, False), kinds)
+        game = _kinds("Build a 3D delivery racing game in Unreal")    # a game: built in 2D, its icon optional, no 3D model
+        self.assertIn((AssetKind.ICON, False), game)
+        self.assertNotIn(AssetKind.MODEL3D, {k for k, _ in game})
 
     def test_worker_helper(self):
         from omni_prod.worker_tasks import asset_capability_status as worker_status

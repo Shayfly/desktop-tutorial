@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_drop_broken_apt_sources.py",
+ "deleted_sha256": "8c29738b272cf0ad70256a52a893d8952f61bc12136cdafd2cd55c127258221b",
+ "reason": "the minimum count of install steps rises from 23 to 24, because google-video-sample.yml adds one; without it control NC15 (a step that disappears) is no longer caught",
+ "pr": "google-video-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e6d002d6 (2026-12-22)."
+}

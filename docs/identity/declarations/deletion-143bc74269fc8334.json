@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_crew_design.py",
+ "deleted_sha256": "bf6074ebbd7f9d114de4098489a93b0b7584eaee64d4256faf6a423973e5c5b9",
+ "reason": "the owner's ceiling is 8 USD, so the refusal is tested at 8.01; a ceiling stop is now asserted as an exhausted budget, not as invalid content",
+ "pr": "claude/models-5-6-2",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 77cf3183 (2026-12-23)."
+}

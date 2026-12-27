@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/browser_probe.py",
+ "deleted_sha256": "0d9afb45073a8cfcd969b42ff16ca5aaa62fd4a6a7e3ac98c11664d61dbcecbb",
+ "reason": "BrowserFlowExecutor.check tail restructured: the blocking verdict is computed together with the VIEW gate (_judge_view); the blocking branch, message and repair text of the four existing kinds are unchanged (tests/test_browser_probe.py passes unmodified). The closing lines of PROBE (srv.terminate, the two finding loops for page_errors and server_errors, the print of OMNI_BROWSER_PROBE) moved into finish(), which the new hard wall clock (view_watchdog) also calls; the output line is the same.",
+ "pr": "819",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ddf3093 (2026-12-20); the head differs by the three small fixes the reviewer asked for and a merge of main."
+}

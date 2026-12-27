@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "805488d9325bb31371d0d5da27347c968e91715e3926bf32994d49a6d73d1378",
+ "reason": "Three groups of lines are replaced. (1) _led_typed's docstring (two lines) now says a led turn covers typed text and a picture with or without text, and that a card answer or a built version fall through loudly. (2) _led_typed's signature gains the argument alone, and its condition 'answers or attachments or not message' with the inner 'answers or attachments' become 'answers or (not message and not alone)' and 'answers': an attachment no longer drops a led turn to the old owner path, a card answer still does and keeps its LED_FALLTHROUGH log; a picture with no text is led only when alone is set by _led_picture_alone's caller. (3) in turn(), the line that flipped a picture alone into the requirements path now also requires 'not led_alone', so a led picture alone is answered by the model and is still bound to the brief (_bind_picture_alone), and the fixed text 'no image analysis yet' is not said there. Covered by tests/test_led_reads_attachments.py (test_a, test_d, test_m, test_n, test_n2, test_o, test_p) and controls LA1, LA8, LA10",
+ "pr": "813",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim true on head cd8c4145 (author's own check, not independent)."
+}

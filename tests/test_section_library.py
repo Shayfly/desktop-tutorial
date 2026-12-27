@@ -131,9 +131,20 @@ class TheLibrary(unittest.TestCase):
             # Wait for a drawn frame, take the earliest start of an animation as the start of the entrance, then
             # wait until the clock is 300ms past it. A step that stays hidden, or an entrance longer than 300ms,
             # is still read as faded; the wait is bounded and raises when the clock does not run.
+            # An animation the browser has not started yet is `pending` and has no start time. On a loaded runner all four
+            # hero animations were still pending after the two frames (CI job 160018476780, 2026-12-25), the count began
+            # from "now" and the hero was read too early. So wait until none is pending.
+            if getattr(self, 'late_start', False):
+                pg.evaluate("""() => { let n = 0; const hold = () => {
+                    document.getAnimations().forEach(a => { a.cancel(); a.play(); });
+                    if (++n < 12) requestAnimationFrame(hold); }; hold(); }""")
             faded = pg.evaluate("""async () => {
                 const frame = () => new Promise(r => requestAnimationFrame(r));
                 await frame(); await frame();
+                for (let i = 0; document.getAnimations().some(a => a.pending); i++) {
+                    if (i > 600) throw new Error('an animation of the page never started');
+                    await frame();
+                }
                 const starts = document.getAnimations().map(a => a.startTime).filter(t => t !== null);
                 const t0 = starts.length ? Math.min(...starts) : document.timeline.currentTime;
                 for (let i = 0; document.timeline.currentTime < t0 + 300; i++) {
@@ -145,6 +156,13 @@ class TheLibrary(unittest.TestCase):
                     .map(el => el.tagName + '.' + el.className).slice(0, 5); }""")
             b.close()
         self.assertEqual(faded, [])
+
+    def test_the_render_check_waits_for_animations_that_start_late(self):
+        # The same check on a page whose animations have no start time for the first 12 frames (cancel and play start them again),
+        # as on the loaded runner. A test of its own: play() also starts an animation the page keeps paused, so the check above
+        # must read the page untouched.
+        self.late_start = True
+        self.test_the_render_check_sees_every_element_settled_after_300ms()
 
 
 class ImagesTeamAndTestimonials(unittest.TestCase):
@@ -421,6 +439,102 @@ class ItemMaxima(unittest.TestCase):
 
     def doc_normal(self):
         return L.page(D.CONTENT, D.build()[1])[0]
+
+    def test_the_largest_page_with_a_picture_on_every_service_and_step_fits_every_width(self):
+        """PR3b (site_art second pass): a picture on each of the 24 services and 12 steps, in every art direction, changes no width rule:
+        nothing scrolls sideways at 320-1440 px, nothing is pushed off the screen, and every picture is drawn inside its own frame."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:  # pragma: no cover
+            self.skipTest('playwright is required to render the page')
+        import base64
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 240), '#7a8b99').save(buf, 'PNG')
+        pic = {'src': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode(), 'alt': 'תמונה', 'width': 320, 'height': 240}
+        contract = D.build()[1]
+        offline = lambda doc: re.sub(r'<link[^>]+fonts\.g[^>]+>', '', doc)             # noqa: E731
+        problems = {}
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page(viewport={'width': 320, 'height': 800})
+            for direction in ('formal', 'warm', 'bold', 'elegant'):
+                c = content_at_maxima(direction)
+                c['services']['item_images'] = [dict(pic) for _ in c['services']['items']]
+                c['process']['item_images'] = [dict(pic) for _ in c['process']['steps']]
+                doc, _ = L.page(c, contract)
+                if doc.count('class="item-img"') != len(c['services']['items']) + len(c['process']['steps']):
+                    problems[f'{direction} figures'] = doc.count('class="item-img"')
+                pg.set_content(offline(doc))
+                for w in (320, 390, 768, 1024, 1440):
+                    pg.set_viewport_size({'width': w, 'height': 800})
+                    pg.wait_for_timeout(100)
+                    m = pg.evaluate(READABLE)
+                    found = {k: v for k, v in m.items() if v}
+                    outside = pg.evaluate("""() => [...document.querySelectorAll('.item-img img')].filter(i => {
+                        const f = i.closest('.item-img'), a = i.getBoundingClientRect(), r = f.getBoundingClientRect();
+                        return a.height < 1 || a.left < r.left - 1 || a.right > r.right + 1; }).length""")
+                    if outside:
+                        found['pictures outside their item'] = outside
+                    squeezed = pg.evaluate("""() => [...document.querySelectorAll('li:has(.item-img) h3, .card h3')]
+                        .filter(h => h.getBoundingClientRect().width < Math.min(100, innerWidth / 3)).length""")
+                    if squeezed:                       # a title pushed into the number's column (the list layout with a picture)
+                        found['titles squeezed'] = squeezed
+                    if found:
+                        problems[f'{direction}/{w}'] = found
+            b.close()
+        self.assertEqual(problems, {})
+
+
+    def test_the_largest_price_list_with_a_picture_on_every_dish_fits_every_width(self):
+        """The owner, 2026-12-22 (a picture for each dish): the price list at its maxima with a picture on every row, in every art direction:
+        nothing scrolls sideways at 320-1440 px, every picture sits inside its own frame, and no name or price is squeezed to nothing."""
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:  # pragma: no cover
+            self.skipTest('playwright is required to render the price list with its dish pictures')
+        import base64
+        import io
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new('RGB', (320, 240), '#7a8b99').save(buf, 'PNG')
+        pic = {'src': 'data:image/png;base64,' + base64.b64encode(buf.getvalue()).decode(), 'alt': 'תמונה', 'width': 320, 'height': 240}
+        contract = D.build()[1]
+        offline = lambda doc: re.sub(r'<link[^>]+fonts\.g[^>]+>', '', doc)             # noqa: E731
+        problems = {}
+        with sync_playwright() as p:
+            b = p.chromium.launch()
+            pg = b.new_page(viewport={'width': 320, 'height': 800})
+            for direction in ('formal', 'warm', 'bold', 'elegant'):
+                c = content_at_maxima(direction)
+                for g in c['pricelist']['groups']:
+                    for item in g['items']:
+                        item['image'] = dict(pic)
+                doc, _ = L.page(c, contract)
+                rows = sum(len(g['items']) for g in c['pricelist']['groups'])
+                if doc.count('class="item-img"') < rows:
+                    problems[f'{direction} figures'] = doc.count('class="item-img"')
+                for font in ('', 'DejaVu Sans'):         # the CI machine has no web font and its fallback is wider than the local one (#910: 1 px over at 320)
+                    css = f'<style>*{{font-family:"{font}",sans-serif !important}}</style></head>' if font else '</head>'
+                    pg.set_content(offline(doc).replace('</head>', css))
+                    for w in (320, 390, 768, 1024, 1440):
+                        pg.set_viewport_size({'width': w, 'height': 800})
+                        pg.wait_for_timeout(100)
+                        found = {k: v for k, v in pg.evaluate(READABLE).items() if v}
+                        outside = pg.evaluate("""() => [...document.querySelectorAll('.price-group .item-img img')].filter(i => {
+                            const f = i.closest('.item-img'), a = i.getBoundingClientRect(), r = f.getBoundingClientRect();
+                            return a.height < 1 || a.left < r.left - 1 || a.right > r.right + 1; }).length""")
+                        if outside:
+                            found['pictures outside their row'] = outside
+                        squeezed = pg.evaluate("""() => [...document.querySelectorAll('.price-group li:has(.item-img) .item-head')]
+                            .filter(h => h.getBoundingClientRect().width < Math.min(120, innerWidth / 3)).length""")
+                        if squeezed:
+                            found['names squeezed'] = squeezed
+                        if found:
+                            problems[f'{direction}/{w}/{font or "default"}'] = found
+            b.close()
+        self.assertEqual(problems, {})
 
 
 class ASiteOfPages(unittest.TestCase):

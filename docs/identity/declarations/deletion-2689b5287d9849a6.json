@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "851f5d8b59582192c622493ea17d976dc57ca5472621235a157e0b0af3b62122",
+ "reason": "lines rewritten in place: omni_prod/game_free/assemble.py (viewport meta, canvas touch-action)",
+ "pr": "875",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 849017d9 (2026-12-21)."
+}

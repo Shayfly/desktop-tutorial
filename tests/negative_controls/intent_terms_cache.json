@@ -1,0 +1,117 @@
+{
+ "pr": "intent-terms-cache",
+ "sha256": [
+  "tests/test_intent_terms_cache.py",
+  "omni_prod/intent_terms.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the cache key has no terms: the first question asked of a text answers every later one",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return _has_term_kept(text, terms)",
+     "new": "    return _has_term_kept(text, ())"
+    }
+   ],
+   "targets": [
+    "tests/test_intent_terms_cache.py"
+   ],
+   "expect_failed": [
+    "test_a_call_without_terms_and_a_call_without_text_are_not_mixed_up_with_other_calls",
+    "test_a_text_over_the_bound_is_answered_and_never_kept",
+    "test_thousands_of_pairs_from_our_corpus_answer_as_the_original_does"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the cache key has no text: the first text asked about answers every other text",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return _has_term_kept(text, terms)",
+     "new": "    return _has_term_kept('', terms)"
+    }
+   ],
+   "targets": [
+    "tests/test_intent_terms_cache.py"
+   ],
+   "expect_failed": [
+    "test_a_call_without_terms_and_a_call_without_text_are_not_mixed_up_with_other_calls",
+    "test_a_text_over_the_bound_is_answered_and_never_kept",
+    "test_the_cache_never_holds_more_than_its_size",
+    "test_thousands_of_pairs_from_our_corpus_answer_as_the_original_does"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the length bound is gone: a customer's very long text is kept in the memory of the process",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    if len(text) > _CACHED_TEXT_MAX:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_intent_terms_cache.py"
+   ],
+   "expect_failed": [
+    "test_a_text_over_the_bound_is_answered_and_never_kept",
+    "test_a_text_of_exactly_the_bound_is_kept_and_one_more_is_not"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the cache has no size bound",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "lru_cache(maxsize=_CACHE_SIZE)",
+     "new": "lru_cache(maxsize=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_intent_terms_cache.py"
+   ],
+   "expect_failed": [
+    "test_the_cache_never_holds_more_than_its_size"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the computation reads something of the running process",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    low = \" \".join(text.lower().split())\n    for term in terms:",
+     "new": "    low = \" \".join(text.lower().split()); _ = len(globals())\n    for term in terms:"
+    }
+   ],
+   "targets": [
+    "tests/test_intent_terms_cache.py"
+   ],
+   "expect_failed": [
+    "test_the_function_reads_nothing_that_changes_while_the_process_runs"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the bound is off by one: a text of exactly the bound is no longer kept",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    if len(text) > _CACHED_TEXT_MAX:",
+     "new": "    if len(text) >= _CACHED_TEXT_MAX:"
+    }
+   ],
+   "targets": [
+    "tests/test_intent_terms_cache.py"
+   ],
+   "expect_failed": [
+    "test_a_text_of_exactly_the_bound_is_kept_and_one_more_is_not"
+   ]
+  }
+ ]
+}

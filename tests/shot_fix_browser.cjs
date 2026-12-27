@@ -123,6 +123,10 @@ async function run(browser, lang, app, options = {}) {
     const asked = page.waitForRequest(r => /\/modifications$/.test(r.url()) && r.method() === 'POST', { timeout }).catch(() => null);
     await apply.last().click();
     await asked;
+    // the request event fires when the page sends it; the route handler writes seen.mods a moment later (2026-12-22: main run
+    // 51175653013 read it before that and failed in ar only). Wait for the write, bounded by the same timeout, never silently.
+    const until = Date.now() + timeout;
+    while (!seen.mods.length && Date.now() < until) await new Promise(r => setTimeout(r, 25));
     out.modBody = seen.mods[0] || null;
   }
   out.over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

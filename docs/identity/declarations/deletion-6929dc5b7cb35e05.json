@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_app_states.py",
+ "deleted_sha256": "daacd47731f9651fe0671b16ddf56e47f12190304bc07f69e009be29aadf3011",
+ "reason": "Tool engine PR 1: the test reads the worker's build step through tests/worker_build_source.py (the BuildGates.install body inlined at its one call, in run order) instead of _run_live_build_job's source or the whole file; the same assertions run on the same text. Covered by the negative-control specs w130-app-states.",
+ "pr": "838",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 15c7ad47 (2026-12-20)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "4e592d9f066edb7bfd5eed51555a287de19d464d76c5fdce353aa60ff2e84853",
+ "reason": "One line rewritten: the stage picture is read and converted to PNG before it is sent to Google, instead of WebP bytes sent under the name PNG. The clip request is otherwise the same; nothing is removed.",
+ "pr": "934",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f015a598 (2026-12-23)."
+}

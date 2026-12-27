@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "376a5f6b02fc1f304f563b31f2acea5b593fc5ca935349f71d3f86140132b007",
+ "reason": "Nothing was removed from the controls: 52 controls before, 61 after (S53-S61 added). Changed: S1 (target test renamed fourth -> fifth picture), S24 (mutation text now also lists STORY_PURPOSE), S47 (mutation for the new 0.125 cap; wording three -> four pictures), S51 (target test renamed p16_at_016 -> p16_at_the_picture_cap). The deleted lines are those old texts.",
+ "pr": "882",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8d229839 (2026-12-21)."
+}

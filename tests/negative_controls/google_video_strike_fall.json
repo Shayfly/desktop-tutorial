@@ -1,0 +1,76 @@
+{
+ "pr": "game-video-animation",
+ "sha256": [
+  "tests/test_google_video_strike_fall.py"
+ ],
+ "controls": [
+  {
+   "id": "SF1",
+   "what": "the strike is asked with a description of the sample, not the game's own prompt",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "GM.motion_prompt(who, kind, motion, 'action', 'a fighting game')",
+     "new": "who"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video_strike_fall.py::test_the_strike_and_the_fall_are_asked_as_the_game_asks_and_cut_by_the_games_cutter"
+   ],
+   "expect_failed": [
+    "test_the_strike_and_the_fall_are_asked_as_the_game_asks_and_cut_by_the_games_cutter"
+   ]
+  },
+  {
+   "id": "SF3",
+   "what": "the first picture of the clip is the drawing as it came, not set on the green",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "                first = first_on_green(drawn[picture])",
+     "new": "                first = drawn[picture]"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video_strike_fall.py::test_the_strike_and_the_fall_are_asked_as_the_game_asks_and_cut_by_the_games_cutter"
+   ],
+   "expect_failed": [
+    "test_the_strike_and_the_fall_are_asked_as_the_game_asks_and_cut_by_the_games_cutter"
+   ]
+  },
+  {
+   "id": "SF4",
+   "what": "a drawing that cannot be cut out is sent anyway",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "                failed(role, f'not asked: the drawing cannot be set on the green: {type(exc).__name__}: {exc}')\n                continue",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video_strike_fall.py::test_a_drawing_that_cannot_be_set_on_the_green_asks_no_clip"
+   ],
+   "expect_failed": [
+    "test_a_drawing_that_cannot_be_set_on_the_green_asks_no_clip"
+   ]
+  },
+  {
+   "id": "SF5",
+   "what": "the cutter is not run: the clip is shown without a strip",
+   "mutations": [
+    {
+     "file": "scripts/google_video_sample.py",
+     "old": "        made = GM.make_motion(data, role=role.split('-')[0], motion=motion, loop=False, in_place=in_place)",
+     "new": "        raise ValueError('not cut')"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video_strike_fall.py::test_the_strike_and_the_fall_are_asked_as_the_game_asks_and_cut_by_the_games_cutter"
+   ],
+   "expect_failed": [
+    "test_the_strike_and_the_fall_are_asked_as_the_game_asks_and_cut_by_the_games_cutter"
+   ]
+  }
+ ]
+}

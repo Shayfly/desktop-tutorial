@@ -1,0 +1,77 @@
+{
+ "pr": "w-drivers-keep-out-of-notices",
+ "sha256": [
+  "tests/test_w_drivers_keep_out_of_notices.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "test_acceptance_w_slow_module stops keeping out of the CI notice file: its W runs write acceptance-W notices",
+   "mutations": [
+    {
+     "file": "tests/test_acceptance_w_slow_module.py",
+     "old": "@pytest.fixture(autouse=True)\ndef _no_notices_in_the_real_file(monkeypatch):",
+     "new": "@pytest.fixture\ndef _no_notices_in_the_real_file(monkeypatch):"
+    }
+   ],
+   "targets": [
+    "tests/test_w_drivers_keep_out_of_notices.py"
+   ],
+   "expect_failed": [
+    "test_every_file_that_drives_w_keeps_its_notices_out_of_the_ci_file"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "test_acceptance_w_discovery stops keeping out: its stubbed W writes a `0 of N modules reported` notice",
+   "mutations": [
+    {
+     "file": "tests/test_acceptance_w_discovery.py",
+     "old": "@pytest.fixture(autouse=True)\ndef _no_notices_in_the_real_file(monkeypatch):",
+     "new": "@pytest.fixture\ndef _no_notices_in_the_real_file(monkeypatch):"
+    }
+   ],
+   "targets": [
+    "tests/test_w_drivers_keep_out_of_notices.py"
+   ],
+   "expect_failed": [
+    "test_every_file_that_drives_w_keeps_its_notices_out_of_the_ci_file",
+    "test_the_stubbed_w_of_the_discovery_file_writes_nothing_into_a_real_notice_file"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the finder of the driver files finds nothing: the guard would pass over an empty list",
+   "mutations": [
+    {
+     "file": "tests/test_w_drivers_keep_out_of_notices.py",
+     "old": "if p.name != ME and DRIVER.search",
+     "new": "if False and DRIVER.search"
+    }
+   ],
+   "targets": [
+    "tests/test_w_drivers_keep_out_of_notices.py"
+   ],
+   "expect_failed": [
+    "test_the_known_drivers_of_w_are_found"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "test_acceptance_w_offline stops keeping out of the CI notice file",
+   "mutations": [
+    {
+     "file": "tests/test_acceptance_w_offline.py",
+     "old": "@pytest.fixture(autouse=True)\ndef _no_notices_in_the_real_file(monkeypatch):",
+     "new": "@pytest.fixture\ndef _no_notices_in_the_real_file(monkeypatch):"
+    }
+   ],
+   "targets": [
+    "tests/test_w_drivers_keep_out_of_notices.py"
+   ],
+   "expect_failed": [
+    "test_every_file_that_drives_w_keeps_its_notices_out_of_the_ci_file"
+   ]
+  }
+ ]
+}

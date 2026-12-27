@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "f8e604275f25b6683589a4a85417b4060b49dba64e8d79e8286385150d726189",
+ "reason": "the one line that sent the project's ZIP whole is rewritten to send the same bytes in pieces (StreamingResponse): Vercel refuses a whole response over 4.5 MB",
+ "pr": "claude/project-zip-pieces",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head f603db16 (2026-12-23)."
+}

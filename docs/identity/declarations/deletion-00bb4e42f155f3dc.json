@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intelligence/media_providers.py",
+ "deleted_sha256": "87d3284429a97211d7736b4047803ec6024788074f44033ff70d5b9d57b49624",
+ "reason": "google_music joins the production list by the owner's order of 2026-12-22 (music for games of his account); the text that said song has no provider is rewritten",
+ "pr": "game-music-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 820211d5 (2026-12-22)."
+}

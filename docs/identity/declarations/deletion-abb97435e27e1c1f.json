@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m5_build_economics.py",
+ "deleted_sha256": "35d8e6bde4c2c18371f6103a2c902432241cc36fef17fd1ea9e3216cc1d18bd7",
+ "reason": "The fake row gains the error_code column, and the message follows the new rule: a failed build or one its owner stopped.",
+ "pr": "continue-save-point-1-stage-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e1f039a1 (2026-12-23)."
+}

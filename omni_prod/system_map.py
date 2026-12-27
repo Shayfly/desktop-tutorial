@@ -76,9 +76,19 @@ PLAN_STATE = {
     'CONNECTION_TESTED': 'CONNECTED',
     'INSUFFICIENT_CREDIT': 'PARTIAL',
     'CREDIT_EXHAUSTED': 'PARTIAL',
+    # MASTER registries (agents_registry.py, skills_registry.py: CapabilityStatus, capabilities.py:8-13). LIVE,
+    # NOT_IMPLEMENTED and BLOCKED are mapped above already. V10 step 1 (docs/design/agents-skills-single-source.md).
+    'PARTIAL': 'PARTIAL',
+    'NOT_CONFIGURED': 'PARTIAL',
+    # skill_effect (omni_prod/skill_effect.py): what one build shows a skill did. Only FINDING_CLEARED shows an effect.
+    'NOT_RUN': 'IMPLEMENTED',
+    'GUIDANCE_ONLY': 'IMPLEMENTED',
+    'CHECKS_RAN_CLEAN': 'IMPLEMENTED',
+    'FINDING_OPEN': 'IMPLEMENTED',
+    'FINDING_CLEARED': 'CONNECTED',
 }
 # A source word that says the component cannot take work. It wins over a tested connection and a verification.
-BLOCKED_WORDS = ('BLOCKED', 'INSUFFICIENT_CREDIT', 'CREDIT_EXHAUSTED')
+BLOCKED_WORDS = ('BLOCKED', 'INSUFFICIENT_CREDIT', 'CREDIT_EXHAUSTED', 'NOT_CONFIGURED')
 MAPPING_DECISIONS = (
     ('STALE -> IMPLEMENTED', 'it was verified once and its code changed since, so the evidence no longer covers it'),
     ('TESTED, UNIT_TESTED, INTEGRATION_TESTED -> IMPLEMENTED', 'a test is not an execution check on a real server'),
@@ -95,11 +105,27 @@ MAPPING_DECISIONS = (
      'route in a blocking health takes no work)'),
     ('a role that registry_audit calls CONNECTED with unit tests only (no configuration) is read as UNIT_TESTED',
      'registry_audit gives CONNECTED for "configuration observed or unit tests only"; a unit test is not a connection'),
+    ('MASTER PARTIAL -> PARTIAL, NOT_CONFIGURED -> PARTIAL (NOT_IMPLEMENTED when no code is named); MASTER LIVE -> '
+     'VERIFIED as for every source', 'PARTIAL is the plan word itself; NOT_CONFIGURED means code exists and its '
+     'configuration is missing, so it cannot take work, like BLOCKED. MASTER LIVE is a hand-set word, kept on the '
+     'common LIVE rule because MASTER is slated for removal'),
+    ('skill_effect: FINDING_CLEARED -> CONNECTED; NOT_RUN, GUIDANCE_ONLY, CHECKS_RAN_CLEAN, FINDING_OPEN -> IMPLEMENTED',
+     'law 4: only a probe finding that a later round cleared shows an effect on the delivered result; ran-and-clean, '
+     'guidance only and an open finding show none. These words describe ONE build: a registry status needs the '
+     'threshold of N builds and the code status as a precondition (design section 4.2), applied by a later step. With no code, any of these words -> NOT_IMPLEMENTED'),
 )
 # What the review of #532 added after the owner approved the mapping (OWNERS.md rule 7): the last rules above and
 # these words. They rest on his standing approval (OWNERS.md rule 1), and the documentation says so.
 RULES_ADDED_AFTER_APPROVAL = 2
 WORDS_ADDED_AFTER_APPROVAL = ('INSUFFICIENT_CREDIT', 'CREDIT_EXHAUSTED')
+# V10 step 1 (2026-12-20): the MASTER and skill_effect words and their two rules, the last two of MAPPING_DECISIONS.
+# The owner's order of 2026-12-20 ("תתחיל עם האיחוד של הסוכנים והכישורים") as relayed by the coordinator, the design
+# of #827 as accepted by the coordinator, and his standing approval (OWNERS.md rule 1). They are not part of the mapping he approved on 2026-11-25.
+RULES_ADDED_V10 = 2
+WORDS_ADDED_V10 = ('PARTIAL', 'NOT_CONFIGURED', 'NOT_RUN', 'GUIDANCE_ONLY', 'CHECKS_RAN_CLEAN', 'FINDING_OPEN',
+                   'FINDING_CLEARED')
+# skill_effect's words describe a run of the skill's code; with no code there was no run (the review of #835).
+EFFECT_WORDS = ('NOT_RUN', 'GUIDANCE_ONLY', 'CHECKS_RAN_CLEAN', 'FINDING_OPEN', 'FINDING_CLEARED')
 LIVE_RULE = ('LIVE is never derived here: it needs evidence younger than 7 days on the SHA that is deployed, and that '
              'evidence is in GitHub Actions runs and Vercel deployments, not in the repository.')
 # How the reader below finds a variable's name. ENV_METHOD is built from these, so docs/SYSTEM_MAP.md names every
@@ -120,7 +146,7 @@ def plan_state(word: str, *, gaps: bool = False, has_code: bool = True) -> str:
     if word not in PLAN_STATE:
         raise ValueError(f'system_map: no plan state for the status {word!r}; add it to PLAN_STATE with its reason')
     state = PLAN_STATE[word]
-    if word in BLOCKED_WORDS and not has_code:
+    if (word in BLOCKED_WORDS or word in EFFECT_WORDS) and not has_code:
         return 'NOT_IMPLEMENTED'
     if gaps and state in ('IMPLEMENTED', 'CONNECTED'):
         return 'PARTIAL'
@@ -763,6 +789,8 @@ def render_mapping() -> str:
     """docs/SYSTEM_MAP.md: the mapping and how the map is read. It depends on this file alone, never on the inventory,
     so no other pull request can make it stale."""
     added = len(MAPPING_DECISIONS) - RULES_ADDED_AFTER_APPROVAL
+    added -= RULES_ADDED_V10                       # the V10 rules come after the rules added by the review of #532
+    v10 = len(MAPPING_DECISIONS) - RULES_ADDED_V10
     out = ['# System map', '',
            'The state mapping of the system map (the owner\'s plan v3, S1.5). Generated by '
            '`python -m omni_prod.system_map --write` from `omni_prod/system_map.py` alone. Do not edit by hand: '
@@ -790,8 +818,11 @@ def render_mapping() -> str:
             'Rules beyond the table. OWNERS.md rule 7 records the owner\'s approval of the mapping on the evening of '
             '2026-11-25, given as a general approval ("מאשר לך הכול"). The rules marked "added later" and the words '
             + ', '.join(WORDS_ADDED_AFTER_APPROVAL) + ' were added after that by the review of #532; they rest on '
-            'his standing approval (OWNERS.md rule 1):', '']
-    out += [f'- {d[0]}: {d[1]}.' + (' (added later)' if i >= added else '')
+            'his standing approval (OWNERS.md rule 1). The rules marked "added V10" and the words '
+            + ', '.join(WORDS_ADDED_V10) + ' were added on 2026-12-20 for the unification of agents and skills '
+            '(docs/design/agents-skills-single-source.md, step 1), on the owner\'s order of that day as relayed by the '
+            'coordinator, and his standing approval:', '']
+    out += [f'- {d[0]}: {d[1]}.' + (' (added V10)' if i >= v10 else ' (added later)' if i >= added else '')
             for i, d in enumerate(MAPPING_DECISIONS)]
     out += ['', '## How the inventory is read', '',
             '- Endpoints: the route decorators of every omni_prod module, with the prefix of their `APIRouter` and of '

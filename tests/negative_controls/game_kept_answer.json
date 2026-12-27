@@ -1,0 +1,527 @@
+{
+ "pr": "game-kept-answer",
+ "sha256": [
+  "tests/test_game_kept_answer.py"
+ ],
+ "controls": [
+  {
+   "id": "KA1",
+   "what": "the accepted answer is not kept before the pictures (main before the fix)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        kept_answer.keep(self, spec) ",
+     "new": "        # NEGATIVE CONTROL "
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "tests/test_game_kept_answer.py::test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "tests/test_game_kept_answer.py::test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "tests/test_game_kept_answer.py::test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own",
+    "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
+    "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own"
+   ]
+  },
+  {
+   "id": "KA2",
+   "what": "the engine does not hand the kept answer to the writer",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                    self.generator.continue_with(resume.written)\n",
+     "new": "                    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "tests/test_game_kept_answer.py::test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "tests/test_game_kept_answer.py::test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "tests/test_game_kept_answer.py::test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own",
+    "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try"
+   ],
+   "expect_failed": [
+    "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
+    "test_stopped_after_the_clips_every_picture_and_clip_is_taken_over",
+    "test_stopped_between_the_code_and_the_pictures_nothing_is_written_or_bought_again",
+    "test_stopped_in_the_middle_of_the_clips_only_the_missing_ones_are_bought",
+    "test_the_answer_and_the_written_game_are_two_points_in_order_and_each_is_continued_from_its_own"
+   ]
+  },
+  {
+   "id": "KA3",
+   "what": "a picture or an error that comes back twice is kept for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "max(failed.values(), default=0) < THE_SAME",
+     "new": "True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
+    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_failed_is_asked_again_with_the_same_code_and_after_two_refusals_the_answer_goes",
+    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]"
+   ]
+  },
+  {
+   "id": "KA4",
+   "what": "an outage, a refused key and spending switched off cost the code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "own = [f for f in bad if not f.get('outside')]",
+     "new": "own = bad"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "tests/test_game_kept_answer.py::test_a_database_or_a_storage_that_is_down_never_costs_the_code",
+    "tests/test_game_kept_answer.py::test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing",
+    "tests/test_game_kept_answer.py::test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
+    "tests/test_game_kept_answer.py::test_an_outage_of_our_own_in_the_picture_step_is_not_counted",
+    "tests/test_game_kept_answer.py::test_what_says_nothing_about_the_game_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "test_a_database_or_a_storage_that_is_down_never_costs_the_code[run_sprites]",
+    "test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing",
+    "test_a_worker_lost_inside_a_picture_request_loses_neither_the_code_nor_the_next_try",
+    "test_an_outage_of_our_own_in_the_picture_step_is_not_counted",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[403]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[404]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[503]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[bad-key]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[line-down]",
+    "test_what_says_nothing_about_the_game_never_costs_the_code[spending-off]"
+   ]
+  },
+  {
+   "id": "KA5",
+   "what": "stops that pass are not bounded",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "record['stops'] < MAX_STOPS and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told",
+    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go",
+    "tests/test_game_kept_answer.py::test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_a_refusal_we_do_not_know_is_bounded_and_the_customer_is_told",
+    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[any-other]",
+    "test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "KA6",
+   "what": "the roster decision is not read back with the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "bool(kept.get('fight_said')), bool(kept.get('fight_denied'))",
+     "new": "False, False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_what_the_first_build_settled_about_a_fighting_game_is_kept_with_the_answer"
+   ]
+  },
+  {
+   "id": "KA7",
+   "what": "a kept answer under another build's key is read",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "            if not str(ref.get('key')).startswith(prefix) or any(p in ('', '.', '..') for p in str(ref.get('key')).split('/')):\n",
+     "new": "            if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_a_kept_answer_that_cannot_be_read_is_said_and_the_plan_still_serves"
+   ]
+  },
+  {
+   "id": "KA8",
+   "what": "a refused answer is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "isinstance(gateway, AnswerGateway) and state.rejection is None and isinstance(gateway.last, dict)",
+     "new": "isinstance(gateway, AnswerGateway) and isinstance(gateway.last, dict)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_the_checker_refused_is_never_kept"
+   ]
+  },
+  {
+   "id": "KA9",
+   "what": "an answer that breaks every build after its pictures is given back for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                told(exc, stop_reason)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go",
+    "tests/test_game_kept_answer.py::test_an_older_answer_with_half_a_character_does_not_hold_the_customer",
+    "tests/test_game_kept_answer.py::test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[any-other]",
+    "test_an_answer_that_breaks_every_build_after_its_pictures_is_let_go[of-the-text]",
+    "test_an_older_answer_with_half_a_character_does_not_hold_the_customer",
+    "test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "KA10",
+   "what": "the owner's stop and a time limit are counted against the answer",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "out = [*control_exceptions(), ModelGatewayError",
+     "new": "out = [ModelGatewayError"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_owners_stop_and_the_time_limit_are_not_counted",
+    "tests/test_game_kept_answer.py::test_the_queues_own_time_limit_is_not_counted"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_time_limit_are_not_counted",
+    "test_the_queues_own_time_limit_is_not_counted"
+   ]
+  },
+  {
+   "id": "KA11",
+   "what": "code with half a character passes the checker",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/guard.py",
+     "old": "    if broken := re.search('[\\ud800-\\udfff]', code):\n",
+     "new": "    if broken := None:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_half_a_character_goes_back_to_the_model_and_is_never_kept"
+   ],
+   "expect_failed": [
+    "test_half_a_character_goes_back_to_the_model_and_is_never_kept"
+   ]
+  },
+  {
+   "id": "KA12",
+   "what": "a picture without the transparent background never counts",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "'Google returned no image', GA.NOT_TRANSPARENT, ",
+     "new": "'Google returned no image', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_picture_without_the_transparent_background_counts_against_the_picture"
+   ],
+   "expect_failed": [
+    "test_a_picture_without_the_transparent_background_counts_against_the_picture"
+   ]
+  },
+  {
+   "id": "KA13",
+   "what": "the reason of the first try decides",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "str(failed.get('reason')).split(' (after one retry')[0]",
+     "new": "str(failed.get('reason'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_last_reason_decides_not_the_one_of_the_first_try"
+   ],
+   "expect_failed": [
+    "test_the_last_reason_decides_not_the_one_of_the_first_try"
+   ]
+  },
+  {
+   "id": "KA14",
+   "what": "half a character outside the code breaks the build after its pictures were bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "v if k == 'code' else _encodable(v)",
+     "new": "v"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_half_a_character_outside_the_code_costs_nothing"
+   ],
+   "expect_failed": [
+    "test_half_a_character_outside_the_code_costs_nothing[backgrounds]",
+    "test_half_a_character_outside_the_code_costs_nothing[design_notes]",
+    "test_half_a_character_outside_the_code_costs_nothing[look]",
+    "test_half_a_character_outside_the_code_costs_nothing[title]"
+   ]
+  },
+  {
+   "id": "KA15",
+   "what": "an error after the finished game was stored puts the older save point over it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": " or generator.later_point():",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_an_error_after_the_finished_game_was_stored_does_not_put_the_older_point_over_it"
+   ],
+   "expect_failed": [
+    "test_an_error_after_the_finished_game_was_stored_does_not_put_the_older_point_over_it"
+   ]
+  },
+  {
+   "id": "KA16",
+   "what": "a build whose checks do not pass is never counted",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                self._tell_generator(stop_reason=result.stop_reason)\n",
+     "new": "                pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_checks_that_never_pass_are_counted_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "KA17",
+   "what": "a build that ended without a verdict on the game is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "fault=stop_reason not in NOT_CHECKED",
+     "new": "fault=True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_build_that_ended_without_a_verdict_on_the_game_is_not_counted"
+   ],
+   "expect_failed": [
+    "test_a_build_that_ended_without_a_verdict_on_the_game_is_not_counted"
+   ]
+  },
+  {
+   "id": "KA18",
+   "what": "a full cap of pictures or money has the code written again for nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "ProviderRateLimited, SubmissionCapReached,\n",
+     "new": "ProviderRateLimited,\n"
+    },
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "CAP = ' USD cap of '\n",
+     "new": "CAP = 'NEGATIVE CONTROL'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "tests/test_game_kept_answer.py::test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing"
+   ],
+   "expect_failed": [
+    "test_a_cap_that_an_outage_filled_does_not_cost_the_code",
+    "test_a_full_money_cap_does_not_have_the_code_written_again_for_nothing"
+   ]
+  },
+  {
+   "id": "KA19",
+   "what": "code with half a character, refused twice, goes on as text that cannot be sent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            data = _encodable(data)\n",
+     "new": "            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_code_with_half_a_character_that_the_checker_refuses_twice_is_stored_as_text_and_repaired"
+   ],
+   "expect_failed": [
+    "test_code_with_half_a_character_that_the_checker_refuses_twice_is_stored_as_text_and_repaired"
+   ]
+  },
+  {
+   "id": "KA20",
+   "what": "the customer is not told that the next try writes the game anew",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "        parts.append(T['written_anew'])\n",
+     "new": "        parts.append(T['retry_saved'])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_customer_reads_that_the_next_try_writes_the_game_anew"
+   ],
+   "expect_failed": [
+    "test_the_customer_reads_that_the_next_try_writes_the_game_anew[ar]",
+    "test_the_customer_reads_that_the_next_try_writes_the_game_anew[en]",
+    "test_the_customer_reads_that_the_next_try_writes_the_game_anew[he]"
+   ]
+  },
+  {
+   "id": "KA21",
+   "what": "an answer is counted twice in one build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "gateway.saved is None or gateway.counted or",
+     "new": "gateway.saved is None or"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_what_is_counted_is_the_answer_that_was_kept_and_once_in_a_build"
+   ],
+   "expect_failed": [
+    "test_what_is_counted_is_the_answer_that_was_kept_and_once_in_a_build"
+   ]
+  },
+  {
+   "id": "KA22",
+   "what": "an outage of the database is not known as one",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "        out += [psycopg.OperationalError, psycopg.InterfaceError]",
+     "new": "        out += []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_database_or_a_storage_that_is_down_never_costs_the_code",
+    "tests/test_game_kept_answer.py::test_an_outage_is_known_by_what_it_is_and_not_by_its_name"
+   ],
+   "expect_failed": [
+    "test_a_database_or_a_storage_that_is_down_never_costs_the_code[run_sprites]",
+    "test_a_database_or_a_storage_that_is_down_never_costs_the_code[the-end]",
+    "test_an_outage_is_known_by_what_it_is_and_not_by_its_name"
+   ]
+  },
+  {
+   "id": "KA23",
+   "what": "the customer is told of a new game although the kept one could not be dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/kept_answer.py",
+     "old": "    gateway.let_go = generator.point_without_answer()",
+     "new": "    gateway.let_go = True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_the_customer_is_not_told_when_the_answer_could_not_be_dropped"
+   ],
+   "expect_failed": [
+    "test_the_customer_is_not_told_when_the_answer_could_not_be_dropped"
+   ]
+  },
+  {
+   "id": "KA24",
+   "what": "a bad key that Google answers with 400 counts against the game",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "b'API_KEY_INVALID' in exc.read(65536)",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_what_says_nothing_about_the_game_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_what_says_nothing_about_the_game_never_costs_the_code[bad-key]"
+   ]
+  },
+  {
+   "id": "KA25",
+   "what": "a picture that comes back unusable is taken for an outage and paid for on every try",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "        if str(exc).startswith(ANSWERED_BADLY):\n            return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_picture_that_always_comes_back_unusable_is_bounded"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_always_comes_back_unusable_is_bounded"
+   ]
+  },
+  {
+   "id": "KA26",
+   "what": "a setting of ours that broke counts against the game",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "KEY_REFUSED + NOT_SET_UP",
+     "new": "KEY_REFUSED"
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_setting_or_a_bill_of_ours_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_a_setting_or_a_bill_of_ours_never_costs_the_code[key]",
+    "test_a_setting_or_a_bill_of_ours_never_costs_the_code[transparent-model]"
+   ]
+  },
+  {
+   "id": "KA27",
+   "what": "a bill of ours that Google refuses (402) counts against the game",
+   "mutations": [
+    {
+     "file": "omni_prod/outside_fault.py",
+     "old": "'401', '402', ",
+     "new": "'401', "
+    }
+   ],
+   "targets": [
+    "tests/test_game_kept_answer.py::test_a_setting_or_a_bill_of_ours_never_costs_the_code"
+   ],
+   "expect_failed": [
+    "test_a_setting_or_a_bill_of_ours_never_costs_the_code[402]"
+   ]
+  }
+ ]
+}

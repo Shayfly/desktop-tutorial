@@ -1,0 +1,60 @@
+{
+ "pr": "fact-canon-name-quotes-1",
+ "sha256": [
+  "tests/test_fact_canon_name_quotes.py",
+  "omni_prod/fact_canon.py"
+ ],
+ "controls": [
+  {
+   "id": "Q1",
+   "what": "the declared name keeps the quotes that wrap it",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "        add('name', unwrap_name(m.group(1)), m.group(0))",
+     "new": "        add('name', m.group(1).strip(), m.group(0))"
+    }
+   ],
+   "targets": [
+    "tests/test_fact_canon_name_quotes.py"
+   ],
+   "expect_failed": [
+    "test_quotes_around_the_whole_name_are_not_part_of_it"
+   ]
+  },
+  {
+   "id": "Q2",
+   "what": "quotes are stripped when the same quote is inside (two quoted names become one)",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "            if open_ not in inner and close not in inner and inner.strip():",
+     "new": "            if inner.strip():"
+    }
+   ],
+   "targets": [
+    "tests/test_fact_canon_name_quotes.py"
+   ],
+   "expect_failed": [
+    "test_quotes_that_open_and_close_two_names_are_not_one_pair"
+   ]
+  },
+  {
+   "id": "Q3",
+   "what": "a quote that only opens the name is stripped too",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "        if len(s) > 2 and s.startswith(open_) and s.endswith(close):",
+     "new": "        if len(s) > 2 and s.startswith(open_):"
+    }
+   ],
+   "targets": [
+    "tests/test_fact_canon_name_quotes.py"
+   ],
+   "expect_failed": [
+    "test_quotes_that_open_and_close_two_names_are_not_one_pair"
+   ]
+  }
+ ]
+}

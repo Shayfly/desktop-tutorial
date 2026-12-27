@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "d054547a43b7e8a9a7e32ea8ac75d05b1a262b134a98b55eca7fe93341124d0f",
+ "reason": "playtest picture reviewer: the playtest job's pytest line and its negative-controls line are rewritten in place to also run tests/test_game_free_playtest_review.py and the spec game_free_playtest_review (the job, its caps and its steps are unchanged)",
+ "pr": "900",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d169f030 (2026-12-22)."
+}

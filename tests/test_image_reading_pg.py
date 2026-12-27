@@ -140,6 +140,8 @@ class PG(unittest.TestCase):
         self.assertEqual((stored['analysis_state'], stored['annotation']), ('NOT_ANALYZED', {}))
         self.assertEqual(self.sql('SELECT count(*) FROM intake_reservations WHERE account_id = %s', (other,))[0][0], 0)
 
+    # the owner 2026-12-24: the host's caps no longer stop HIS reading; the one money limit left for him is the runaway brake, spent here
+    @mock.patch('omni_prod.pricing.FOUNDER_SAFETY_BUILD_USD', __import__('decimal').Decimal('0.000001'))
     def test_a_spent_budget_is_a_failure_with_its_code_on_the_attachment_and_nothing_was_sent(self):
         with mock.patch.dict(os.environ, {'OMNI_IMAGE_READING_PROJECT_USD': '0.000001'}):
             _, record, stored = self.upload(png(500, 400))
@@ -226,6 +228,27 @@ class PG(unittest.TestCase):
         self.assertNotIn('description', record)
         self.assertNotIn('Mario', json.dumps(stored['annotation']))
         self.assertEqual(stored['analysis_state'], 'FAILED')
+
+    def test_the_stored_reading_reaches_the_led_models_context_through_the_real_attachment_rows(self):
+        """P3 on the real path: the reading the upload stored in PostgreSQL (JSONB, read back by the repository and shown by public()) is what the
+        led conversation hands the model, and the picture's bytes are not read in the turn."""
+        import sys
+        sys.path.insert(0, os.path.dirname(__file__))
+        import test_free_conversation as T
+        import test_led_conversation as L
+        from omni_prod import conversation_rehearsal as R
+        data = png(560, 450)
+        row, record, _ = self.upload(data)
+        self.assertTrue(IR.saw(record))
+        shown = [A.public(r) for r in self.repo.many(project_id=self.project, account_id=OWNER_ACCOUNT_ID, ids=[row['id']])]
+        self.objects.data.clear()                                  # the bytes are gone: the turn must not need them
+        model = L.LedModel(lambda n, m, led, b: L.reply('אני רואה כריכה של משחק וינטג׳ בפיקסלים.' if led['attachments'][0].get('reading') else 'לא ראיתי כלום.'))
+        with T._env('owner_led', **L.ENV):
+            turn = R._Supervisor(model).turn(project_id=self.project, account_id=OWNER_ACCOUNT_ID, message=L.SITE + ' בסגנון של התמונה', lang='he',
+                                             attachments=shown)
+        self.assertEqual(model.leds[0]['attachments'][0]['reading'], IR.description_of(ANSWER))
+        self.assertTrue(turn.reply.startswith('אני רואה כריכה של משחק'), turn.reply)
+        self.assertNotIn('לא הצלחתי לקרוא', turn.reply)
 
 
 if __name__ == '__main__':

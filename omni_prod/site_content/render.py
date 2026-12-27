@@ -55,6 +55,7 @@ def renderer_version() -> str:
         h.update((Path(T.__file__).resolve().parent / name).read_bytes())
     for name in _CHANNEL_FILES:
         h.update((Path(CH.__file__).resolve().parent / name).read_bytes())
+    h.update((HERE.parent / 'design_system.py').read_bytes())       # how a design language draws a box (section_library.page)
     h.update((HERE / 'render.py').read_bytes())
     h.update((HERE / 'legal.py').read_bytes())                   # warehouse 127: the legal page's text
     return h.hexdigest()[:16]
@@ -138,9 +139,16 @@ def _head(s: dict, key: str, sheet, outline_titles: dict) -> dict:
     return out
 
 
+def _item_images(sheet, prefix: str, count: int) -> dict:
+    """{'item_images': [image | None per item]} when the sheet holds a picture for at least one item of this list (sheet.images 'service1', 'step2', ...,
+    set by the site art's second pass, after the document was written); {} otherwise, so a page without them is byte for byte as before."""
+    pics = [sheet.images.get(f'{prefix}{n + 1}') for n in range(count)]
+    return {'item_images': [dict(p) if p else None for p in pics]} if any(pics) else {}
+
+
 def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: dict,
                order: list[str] | None = None, legal: bool = False, placement: str | None = None,
-               hero_art: str | None = None) -> dict:
+               hero_art: str | None = None, motion_pack: bool = False, menu_accordion: bool = False, menu_fold: bool = True) -> dict:
     """The section library's content dict: the model's copy, the sheet's facts. `legal`: the site has a legal page
     (warehouse 127), and the footer links to it. `hero_art` (the website crew's design brief): the hero's drawing, one of
     section_library.ARTS or 'none'; without it the hero takes its direction's drawing, as it always did."""
@@ -149,12 +157,19 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     c: dict = {'name': name, 'title': f"{name} – {_sub(doc['tagline'], sheet)}",
                'description': _sub(doc['description'], sheet), 'tagline': _sub(doc['tagline'], sheet), 'year': year,
                'direction': direction, 'phone': sheet.phone}
+    typed = getattr(sheet, 'name_as_typed', None)
+    if typed and typed != name and name == sheet.name:      # the quotes were taken off the shown name: the layout keeps main's seed (no key otherwise)
+        c['layout_seed'] = typed
     brand = sheet.images.get('icon')
     if brand:       # the header's brand slot: the customer's logo or the generated icon
         c['brand_image'] = dict(brand)       # an empty alt (the uploaded logo) is decorative: the name is beside it
     if legal:
         c['legal_href'] = LEGAL.HREF
     c['motion'] = 'scroll'          # 2026-11-30: GSAP scroll effects (reduced motion: none); the sections fade in after the first scroll
+    if motion_pack:                 # 2026-12-21 (OMNI_SITE_MOTION=owner, the owner's account): site_motion.py; no key at all for any other build
+        c['motion_pack'] = True
+    if menu_accordion and menu_fold:     # 2026-12-25 (OMNI_SITE_ART=owner, the owner's account, a food business: site_art.menu_folds): the price list folds by group; no key at all for any other build
+        c['menu_accordion'] = True
     if placement:
         c['placement'] = placement
     for key in ('whatsapp', 'email', 'address'):
@@ -198,7 +213,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if 'services' in sec:
         s = sec['services']
         c['services'] = {**_head(s, 'services', sheet, outline_titles),
-                         'items': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['items']]}
+                         'items': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['items']],
+                         **_item_images(sheet, 'service', len(s['items']))}
     if 'about' in sec:
         s = sec['about']
         about = {**_head(s, 'about', sheet, outline_titles), 'paragraphs': [_sub(p, sheet) for p in s['paragraphs']]}
@@ -210,7 +226,8 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if 'process' in sec:
         s = sec['process']
         c['process'] = {**_head(s, 'process', sheet, outline_titles),
-                        'steps': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['steps']]}
+                        'steps': [(_sub(i['title'], sheet), _sub(i['desc'], sheet)) for i in s['steps']],
+                        **_item_images(sheet, 'step', len(s['steps']))}
     if 'faq' in sec:
         s = sec['faq']
         c['faq'] = {**_head(s, 'faq', sheet, outline_titles),
@@ -230,14 +247,15 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
     if 'pricelist' in sec:
         s = sec['pricelist']
         groups = []
-        for g in s['groups']:
+        for gi, g in enumerate(s['groups']):
             items = []
-            for i in g['items']:
+            for ii, i in enumerate(g['items']):
                 price = sheet.price(i['price'])
                 if price is None:
                     raise SiteRenderDefect(f"{i['price']} reached the renderer without a price in the sheet")
+                dish = sheet.images.get(f'dish{gi + 1}_{ii + 1}')     # the dish's picture (site_art's second pass, OMNI_SITE_ART=owner); none: the row is as before
                 items.append({'name': _sub(i['name'], sheet), 'price': price['span'],
-                              **({'desc': _sub(i['desc'], sheet)} if i.get('desc') else {})})
+                              **({'desc': _sub(i['desc'], sheet)} if i.get('desc') else {}), **({'image': dict(dish)} if dish else {})})
             groups.append({'title': _sub(g['title'], sheet), 'items': items})
         c['pricelist'] = {**_head(s, 'pricelist', sheet, outline_titles), 'groups': groups}
     if 'contact' in sec:
@@ -253,7 +271,22 @@ def to_library(doc: dict, sheet, *, direction: str, year: str, outline_titles: d
         except CH.ChannelError as exc:
             raise SiteRenderDefect(f'the fact sheet holds a channel the registry refuses: {exc}') from exc
     c['nav'] = [(k, outline_titles.get(k) or _sub(sec[k]['nav'], sheet)) for k in keys if k in sec and k in _NAV]
+    if menu_accordion:      # the owner's account (OMNI_SITE_ART=owner): a small line that says the title again is left out (2026-12-25)
+        for key, value in list(c.items()):
+            if isinstance(value, dict) and value.get('eyebrow') and value.get('title') and _same_words(value['eyebrow'], value['title']):
+                c[key] = {k: v for k, v in value.items() if k != 'eyebrow'}
     return c
+
+
+_SENTENCE_MARKS = re.compile(r'[.,:;!?\'"\u05f3\u05f4()\[\]\u00ab\u00bb\u201c\u201d\u201e\u2013\u2014\u00b7\u05be-]')
+
+
+def _same_words(a: str, b: str) -> bool:
+    """The eyebrow and the title say the same: equal after case, spaces and the marks of a sentence are put aside ("תפריט" and "תפריט:").
+    A symbol that says something stays (C++, 100%, 50₪: the review of #999), so a line that differs by it is kept."""
+    def norm(s: str) -> str:
+        return ' '.join(_SENTENCE_MARKS.sub(' ', s or '').lower().split())
+    return bool(norm(a)) and norm(a) == norm(b)
 
 
 _NAV = ('services', 'pricelist', 'about', 'process', 'testimonials', 'faq', 'contact')
@@ -271,7 +304,8 @@ def binds(sheet, contract: dict, year: str, site_kind: str | None = None) -> dic
 
 def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, year: str, outline_titles: dict,
            order: list[str] | None, windows, legal: bool = False, placement: str | None = None,
-           hero_art: str | None = None, design_css: str | None = None) -> tuple[str, list[str]]:
+           hero_art: str | None = None, design_css: str | None = None, motion_pack: bool = False,
+           menu_accordion: bool = False, menu_fold: bool = True) -> tuple[str, list[str]]:
     """(html, skipped). The contract must be the one the route locked; `windows` are the route's approved windows
     (Route.windows: the library renders them); `legal`: the business has a domain, so the footer links to the legal
     page; `hero_art`: the website crew's hero drawing (to_library); `design_css`: its page developer's design layer
@@ -279,7 +313,7 @@ def render(doc: dict, sheet, contract: dict, *, expect_fp: str, direction: str, 
     if contract.get('fingerprint') != expect_fp:
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
-                         legal=legal, placement=placement, hero_art=hero_art)
+                         legal=legal, placement=placement, hero_art=hero_art, motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)
     try:
         return L.page(content, contract, order=order, windows=windows, design_css=design_css)
     except (KeyError, ValueError, TypeError) as exc:
@@ -310,19 +344,20 @@ class Rendered:
 
 def render_site(doc: dict, sheet, contract: dict, *, site_kind: str | None, expect_fp: str, direction: str, year: str,
                 outline_titles: dict, order: list[str] | None, windows, legal: bool = False,
-                placement: str | None = None, hero_art: str | None = None, design_css: str | None = None) -> Rendered:
+                placement: str | None = None, hero_art: str | None = None, design_css: str | None = None,
+                motion_pack: bool = False, menu_accordion: bool = False, menu_fold: bool = True) -> Rendered:
     """The site of a document. Without a site kind (OMNI_SITE_PAGES off), for the landing kind, and for a business whose
     content does not fill two inner pages, this is render(): the one page, byte for byte. Otherwise every page of the
     resolved plan (section_library.site_plan), from the same content and the same contract."""
     if site_kind is None:
         html, skipped = render(doc, sheet, contract, expect_fp=expect_fp, direction=direction, year=year,
                                outline_titles=outline_titles, order=order, windows=windows, legal=legal, placement=placement,
-                               hero_art=hero_art, design_css=design_css)
+                               hero_art=hero_art, design_css=design_css, motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)
         return Rendered(html, skipped)
     if expect_fp != contract.get('fingerprint'):         # the contract the route locked, as in render()
         raise SiteRenderDefect(f"design contract {contract.get('fingerprint')} is not the route's {expect_fp}")
     content = to_library(doc, sheet, direction=direction, year=year, outline_titles=outline_titles, order=order,
-                         legal=legal, placement=placement, hero_art=hero_art)
+                         legal=legal, placement=placement, hero_art=hero_art, motion_pack=motion_pack, menu_accordion=menu_accordion, menu_fold=menu_fold)
     try:
         plan = SP.resolve(site_kind, content)
         if plan is None:

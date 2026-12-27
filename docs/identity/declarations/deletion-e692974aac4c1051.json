@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "AGENTS.md",
+ "deleted_sha256": "be8a1a574ff31cff997c4e3590f3fc7f614d56eaae45fd1001980df3f7ac8dae",
+ "reason": "nc-31-shards: law 5's text says thirty shards, negative-controls (1) to (30); it now says thirty-one and (31), and the shard history gains the 2026-12-21 entry (PR #843's merged tree plans 283.64 s at 30, 31 plan 274.59 s). Only the count changes; the 284 s cap and the timeout stay.",
+ "pr": "843",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head e2be09e2 (2026-12-20)."
+}

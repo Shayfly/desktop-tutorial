@@ -36,6 +36,10 @@ const T = {
     propTitle:'ההצעה שלכם', propLooks:'ככה זה ייראה', propGeneric:'הצעה כללית', propEstimate:'הערכה', propPrice:'מחיר לבנייה', propIncluded:'כלול', propExcluded:'לא כלול', propFacts:'הפרטים שלכם, כמו שכתבתם', propApprove:'לאשר ולהתחיל לבנות', propChange:'שנה משהו', propEdit:'שנה', propUp:'הזז למעלה', propDown:'הזז למטה', propRemove:'הסר', propSave:'שמור', propUndo:'בטל את השינוי האחרון', propApproving:'מאשרים ומתחילים לבנות…', propNotYet:'ההצעה עוד לא מוכנה: נשלים את הפרטים בשיחה.',
     planTitle:'התוכנית', understood:'מה הבנו', roles:'משתמשים', data:'נתונים', integrations:'חיבורים',
     capabilities:'יכולות שהבנייה צריכה', infrastructure:'מה שהאפליקציה צריכה', cost:'עלות',
+    dismissBtn:'לא ביקשתי את זה', dismissedTitle:'הסרתם מהתוכנית', dismissRestore:'החזר', dismissSaving:'מעדכנים את התוכנית…',
+    dismissStillNeeded:'אי אפשר להסיר את זה: משהו אחר בתוכנית צריך את זה.', dismissFailed:'לא הצלחנו להסיר. נסו שוב.',
+    dismissRemoved:n=>`הסרנו מהתוכנית: ${n}. המחיר עודכן.`, dismissRestored:n=>`החזרנו לתוכנית: ${n}. המחיר עודכן.`,
+    dismissApproveAgain:' כדי להתחיל לבנות צריך לאשר את התוכנית שוב: הכפתור למטה.', dismissReady:' אפשר להתחיל לבנות.', dismissStillBlocked:' התוכנית עדיין חסומה: ',
     estimated:'הערכה', maximum:'מקסימום מאושר', questions:'שאלות לפני שמתחילים', blockersTitle:'מה חוסם כרגע',
     creditsRequired:'מחיר הבנייה (יורד מהיתרה שלכם)', creditsRemaining:'היתרה שלכם', quoteStatus:'המחיר',
     confirm:'לאשר ולהתחיל לבנות', editRequest:'עריכת הבקשה', costUnknown:'לא ניתן לחשב',
@@ -51,6 +55,7 @@ const T = {
     stopBuild:'עצירת הבנייה', stopChange:'עצירת השינוי', stopChangeConfirm:'לעצור את השינוי? נחויב רק על מה שכבר נוצל.', modCancelled:'השינוי נעצר.', stopConfirm:'לעצור את הבנייה? נחויב רק על מה שכבר נוצל, והגרסה לא תיווצר.',
     stopping:'העצירה תתבצע בסיום הצעד הנוכחי. בדרך כלל זה לוקח כמה דקות, אבל צעד ארוך של המודל יכול להימשך עד שעה.', buildCancelled:'הבנייה נעצרה. נחויב רק על מה שכבר נוצל.',
     liveLog:'מה קורה עכשיו', logEmpty:'מתכוננים לבנייה…', logNoBuild:'אין בנייה עדיין בפרויקט הזה.',
+    logGameReturn:'המשחק כבר עבר את כל הבדיקות. עכשיו משפרים משהו שנראה לא נכון בתמונות שלו. עצירה עכשיו מוותרת על המשחק שכבר מוכן.',
     logResumed:'הבנייה נקטעה באמצע. ממשיכים מהנקודה האחרונה שנשמרה, בלי להתחיל מחדש.', logRestarted:'הבנייה נתקעה אצלנו באמצע. מתחילים מחדש מהתחלה.',
     checkingApproval:'מאמתים אישור ותקציב — הבנייה עדיין לא התחילה.',
     uiEmpty:'האתר שנבנה יצא ריק', uiMissing:{form:'טופס', input:'שדות קלט', button:'כפתור', table:'טבלה', content:'תוכן'}, uiMissingLead:'חסרים בו', uiEmptyTail:'אז לא מסרנו אותו.',
@@ -70,6 +75,8 @@ const T = {
       worker_exception:'משהו השתבש אצלנו בזמן הבנייה. זה לא בגללכם.',
       model_budget_exhausted:'הבקשה גדולה מדי לבנייה אחת, והבנייה נעצרה לפני שהסתיימה.',
       model_unavailable:'יש עומס אצלנו כרגע, והבנייה לא הושלמה. כדאי לחכות כמה דקות.',
+      page_design_budget:'עיצוב העמודים הגיע לתקרת ההוצאה שלו לבנייה אחת, ולכן הבנייה נעצרה לפני שהסתיימה.',
+      page_design_calls:'עיצוב העמודים השתמש בכל הצעדים שמותרים לו בבנייה אחת, ולכן הבנייה נעצרה לפני שהסתיימה.',
       site_content_invalid:'לא הצלחנו להכין תוכן תקין לאתר גם לאחר תיקון. הבנייה לא הושלמה, ואפשר לנסות שוב.',
       site_render_defect:'התוכן הוכן, אבל תקלה אצלנו מנעה הצגה תקינה של האתר. הוא לא סומן כמוכן. אפשר לנסות שוב.',
       model_bad_output:'קיבלנו תשובות, אבל אף אחת לא הייתה בפורמט הדרוש לבנייה. עצרנו לפני הבדיקות. זו לא בעיה של עומס או מגבלת שימוש. אפשר לנסות שוב.',
@@ -88,7 +95,7 @@ const T = {
     // Plain words (owner 2026-11-21): a failed build is said in the customer's terms -- what happened, what happened to their
     // money (only when the record says so), and ONE action that exists. An unknown failure code gets failUnknown, never the
     // raw text. serverSaid: the server's own English sentences (409/422), answered by their code.
-    failUnknown:'הבנייה לא הצליחה בגלל תקלה אצלנו.', failNotCharged:'לא חויבתם.',
+    failUnknown:'הבנייה לא הצליחה בגלל תקלה אצלנו.', failNotCharged:'לא חויבתם.', failWrittenAnew:'המשחק שכתבנו נכשל שוב ושוב, ולכן בניסיון הבא נכתוב אותו מחדש.',
     failNext:{ retry:l=>`אפשר לנסות שוב: לחצו על "${l}".`, edit:l=>`אפשר לשנות את הבקשה ולנסות שוב: לחצו על "${l}".`, input:l=>`כתבו את הפרט החסר בבקשה: לחצו על "${l}".` },
     failMissing:{ phone:'מספר הטלפון', hours:'שעות הפתיחה' },
     ownerTech:'פרטים טכניים (מוצגים רק לחשבון הבעלים)',
@@ -134,9 +141,9 @@ const T = {
     classification:'סיווג',
     gateNames:{verification:'אימות', quality:'איכות', security:'אבטחה', rights:'זכויות'},
     checksNotRun:'בדיקות שלא רצו', checksNoneRan:'אף בדיקה לא רצה: הבנייה נעצרה לפני הבדיקות.',
-    checkNames:{click_through_actions:'בדיקת לחיצה על כל כפתור וקישור',preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', rtl_verification:'כיוון הכתיבה בעברית ובערבית', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה', verification_chain_passed:'מעבר כל שלבי הבדיקה'},
+    checkNames:{click_through_actions:'בדיקת לחיצה על כל כפתור וקישור',preview_starts:'הפעלת ניסיון', behavioural_acceptance:'בדיקת התנהגות', browser_flow:'בדיקת דפדפן', visual_layout_desktop_mobile:'מראה הדף במחשב ובטלפון', rtl_verification:'כיוון הכתיבה בעברית ובערבית', qa_review:'סקירת איכות', qa_review_blocking_findings:'ממצאי סקירת האיכות', reviewer_independent_of_author:'סוקר שאינו הכותב', sandbox_build_and_tests:'בדיקות הקוד', cross_file_consistency:'עקביות בין הקבצים', dependency_allowlist:'ספריות מאושרות', approved_criteria_covered:'כיסוי הדרישות שאושרו', approved_criteria_outside_http:'השפה והמראה שאישרתם', quality_score:'ציון איכות', static_security_scan:'סריקת אבטחה', rights_clear:'זכויות', acceptance_criteria_defined:'הגדרת דרישות קבלה', verification_chain_passed:'מעבר כל שלבי הבדיקה'},
     repairStopped:'התיקון האוטומטי נעצר',
-    repairStops:{time_budget:'התיקון האוטומטי נעצר: הבנייה הגיעה למגבלת הזמן שלה, ולכן לא התחיל סבב תיקון נוסף.', no_progress_repository_unchanged:'התיקון האוטומטי נעצר: סבב התיקון האחרון לא שינה שום קובץ, ולכן סבב נוסף לא היה משנה דבר.', no_progress_repository_cycle:'התיקון האוטומטי נעצר: התיקון חזר לגרסה שכבר נבדקה ונכשלה.', no_progress_empty_patch:'התיקון האוטומטי נעצר: סבב התיקון לא הציע שום שינוי.', no_progress_same_failure:'התיקון האוטומטי נעצר: סבב התיקון נגמר באותו כשל בדיוק כמו הסבב שלפניו.', max_repair_rounds:'התיקון האוטומטי נעצר: נגמרו סבבי התיקון שהוקצו לבנייה הזאת.', needs_customer_input:'התיקון האוטומטי נעצר: חסר פרט שרק אתם יכולים לתת.', test_value_fixed_twice:'התיקון האוטומטי נעצר: אותו ערך צפוי בבדיקה תוקן פעמיים, ולכן הבנייה הועברה לבדיקה ידנית.', test_edit_refused:'התיקון האוטומטי נעצר: התיקון ניסה לשנות בדיקה בדרך שאינה מותרת, והשינוי בוטל, ולכן הבנייה הועברה לבדיקה ידנית.', plan_edit_refused:'התיקון האוטומטי נעצר: פעמיים השינוי היחיד של התיקון היה החלשה של תוכנית הבדיקה של המוצר במקום תיקון הקוד, והשינוי בוטל בשתי הפעמים.', repair_model_unavailable:'התיקון האוטומטי נעצר: אף מודל לא החזיר תיקון תקין (תשובה שאינה בפורמט, תשובה שנקטעה, או ספק בלי יתרה). הבנייה הסתיימה על הגרסה הטובה ביותר, עם תוצאות הבדיקות שלמטה. לא חויבתם.'},
+    repairStops:{resumed_check_not_run:'הבנייה נקטעה והמשיכה, אבל אחת הבדיקות לא רצה, ולכן המוצר לא נמסר. לא נמצא בו פגם חדש.', resumed_not_repairable:'הבנייה נקטעה והמשיכה, ובבדיקה החוזרת נמצאה בעיה. אי אפשר לתקן אוטומטית אחרי הפסקה כזו, וצריך לבנות מחדש.', design_cost_ceiling:'התיקון האוטומטי נעצר: עיצוב העמודים הגיע לתקרת ההוצאה שלו לבנייה אחת.', design_call_ceiling:'התיקון האוטומטי נעצר: עיצוב העמודים הגיע למספר הקריאות המרבי שלו לבנייה אחת.', time_budget:'התיקון האוטומטי נעצר: הבנייה הגיעה למגבלת הזמן שלה, ולכן לא התחיל סבב תיקון נוסף.', no_progress_repository_unchanged:'התיקון האוטומטי נעצר: סבב התיקון האחרון לא שינה שום קובץ, ולכן סבב נוסף לא היה משנה דבר.', no_progress_repository_cycle:'התיקון האוטומטי נעצר: התיקון חזר לגרסה שכבר נבדקה ונכשלה.', no_progress_empty_patch:'התיקון האוטומטי נעצר: סבב התיקון לא הציע שום שינוי.', no_progress_same_failure:'התיקון האוטומטי נעצר: סבב התיקון נגמר באותו כשל בדיוק כמו הסבב שלפניו.', max_repair_rounds:'התיקון האוטומטי נעצר: נגמרו סבבי התיקון שהוקצו לבנייה הזאת.', needs_customer_input:'התיקון האוטומטי נעצר: חסר פרט שרק אתם יכולים לתת.', test_value_fixed_twice:'התיקון האוטומטי נעצר: אותו ערך צפוי בבדיקה תוקן פעמיים, ולכן הבנייה הועברה לבדיקה ידנית.', test_edit_refused:'התיקון האוטומטי נעצר: התיקון ניסה לשנות בדיקה בדרך שאינה מותרת, והשינוי בוטל, ולכן הבנייה הועברה לבדיקה ידנית.', plan_edit_refused:'התיקון האוטומטי נעצר: פעמיים השינוי היחיד של התיקון היה החלשה של תוכנית הבדיקה של המוצר במקום תיקון הקוד, והשינוי בוטל בשתי הפעמים.', repair_model_unavailable:'התיקון האוטומטי נעצר: אף מודל לא החזיר תיקון תקין (תשובה שאינה בפורמט, תשובה שנקטעה, או ספק בלי יתרה). הבנייה הסתיימה על הגרסה הטובה ביותר, עם תוצאות הבדיקות שלמטה. לא חויבתם.'},
     gates:'בדיקות', usage:'שירותים חיצוניים', costActual:'עלות בפועל', costBasis:'בסיס העלות', warnings:'אזהרות',
     requestIds:'מזהי בקשות', tokens:'טוקנים (קלט/פלט)', none:'אין',
     backendMissing:'<b>הבנייה לא זמינה כרגע.</b> זה אצלנו, לא אצלכם. אפשר להירשם, לנהל פרויקטים ולראות תוכנית ועלות.',
@@ -181,9 +188,9 @@ const T = {
     loadEarlier:'טעינת הודעות קודמות', loadingEarlier:'טוענים הודעות קודמות…',
     tokensNotMeasured:'לא נמדד במלואו',
     iconFromUploadedLogo:'האייקון של האתר (לדפדפן ולאפליקציה) ייווצר מהלוגו שהעליתם.', iconFromBrandLogo:'האייקון של האתר ייווצר מהלוגו של העסק. הלוגו עוד לא מוכן, ולכן האייקון יחכה ללוגו.',
-    logoLeftOutPre:'לא הצלחנו להכין לוגו שמתאים ל', logoLeftOutPost:', ולכן בנינו את האתר בלעדיו. אפשר לבקש אותו שוב בבקשת שינוי.',
-    imagesLeftOut:'תמונות שהושארו בחוץ', imageGameArtPre:'לא הוספנו תמונה נפרדת ל', imageGameArtPost:' כי אמנות המשחק נוצרת בצנרת המשחק.', imageGameCodePost:' כי המשחק נצבע בקוד.', imageOverCapPre:'לא הוספנו תמונה ל', imageOverCapPost:' כי הגענו לתקרה של 50 תמונות באתר.', imageUnjudgeablePre:'לא יצרנו תמונה ל', imageUnjudgeablePost:' כי אי אפשר לוודא שהיא מתאימה לנושא; אפשר לנסח את הנושא בצורה ברורה יותר בבקשת שינוי.',
-    imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבקשת שינוי.',
+    logoLeftOutPre:'לא הצלחנו להכין לוגו שמתאים ל', logoLeftOutPost:', ולכן בנינו את האתר בלעדיו. אפשר לבקש אותו שוב בבנייה חדשה.',
+    imagesLeftOut:'תמונות שהושארו בחוץ', imageGameArtPre:'לא הוספנו תמונה נפרדת ל', imageGameArtPost:' כי אמנות המשחק נוצרת בצנרת המשחק.', imageGameCodePost:' כי המשחק נצבע בקוד.', imageOverCapPre:'לא הוספנו תמונה ל', imageOverCapPost:' כי הגענו לתקרה של 50 תמונות באתר.', imageUnjudgeablePre:'לא יצרנו תמונה ל', imageUnjudgeablePost:' כי אי אפשר לוודא שהיא מתאימה לנושא; אפשר לנסח את הנושא בצורה ברורה יותר בבנייה חדשה.',
+    imageLeftOutPre:'לא הצלחנו להכין תמונה שמתאימה ל', imageLeftOutPost:', ולכן בנינו את האתר בלעדיה. אפשר לבקש אותה שוב בבנייה חדשה.',
     legalQuestions:'שאלות לעורך הדין שלך (לא נבדקו מול שום חוק)',
     chatPlaceholder:'כתבו מה תרצו לבנות או לשנות…', you:'אתם', assistant:'148AI', language:'שפה', docTitle:'148AI · סביבת יצירה',
     tab_req:'דרישות', tab_plan:'תוכנית ועלות', tab_build:'בנייה', tab_change:'שינוי', tab_versions:'גרסאות', tab_details:'פרטים', tab_built:'המוצר',
@@ -192,7 +199,7 @@ const T = {
     canonAck:'אני מאשר/ת בנייה בלי הפרטים החסרים שלמעלה (הם לא יומצאו, והחלק שתלוי בהם יושמט)', actConfirmMod:'שליחת השינוי לביצוע',
     delegateShort:'בחרו עבורי', convNotReady:'השיחה החכמה עוד לא זמינה כאן. השאלות המודרכות עובדות כרגיל.', fallbackNote:'השיחה החכמה עוד לא זמינה כאן, אז עברתי לשאלות המודרכות. הן מופיעות במסך "דרישות" ונשמרות.', archTitle:'תוכנית העבודה (מחלקות ומשימות)', feasibility:'היתכנות', layer:'שלב',
     f_FEASIBLE:'יש היתכנות טכנית', f_FEASIBLE_WITH_CONSTRAINTS:'היתכנות טכנית עם מגבלות', f_BLOCKED:'חסום כרגע', f_UNSUPPORTED:'לא נתמך עדיין', f_UNKNOWN:'לא ידוע',
-    constraints:'מגבלות', ifNeeded:'אם צריך', tasksTitle:'פרטים טכניים: מי עושה מה', buildRunning:'הבנייה רצה', interpreterNote:'הפירוש נעשה בכללים קבועים (ללא מודל AI)',
+    constraints:'מגבלות', ifNeeded:'אם צריך', tasksTitle:'פרטים טכניים: מי עושה מה', buildRunning:'הבנייה רצה', phaseQueued:'ממתינה בתור', phaseRecovering:'חוזרת לתור אחרי תקלה', phaseCancelled:'בוטלה', interpreterNote:'הפירוש נעשה בכללים קבועים (ללא מודל AI)',
     ts_SUCCEEDED:'הושלם', ts_RUNNING:'רץ', ts_PENDING:'ממתין', ts_READY:'מוכן', ts_FAILED:'נכשל', ts_BLOCKED:'חסום', ts_CANCELLED:'לא בוצע', ts_REPAIRING:'בתיקון', ts_NOT_RECORDED:'לא נרשם',
   },
   en: {
@@ -226,6 +233,10 @@ const T = {
     propTitle:'Your proposal', propLooks:'This is how it will look', propGeneric:'General suggestion', propEstimate:'estimate', propPrice:'Build price', propIncluded:'Included', propExcluded:'Not included', propFacts:'Your details, as you wrote them', propApprove:'Approve and start building', propChange:'Change something', propEdit:'Change', propUp:'Move up', propDown:'Move down', propRemove:'Remove', propSave:'Save', propUndo:'Undo the last change', propApproving:'Approving and starting the build…', propNotYet:'The proposal is not ready yet: we will complete the details in the conversation.',
     planTitle:'The plan', understood:'What we understood', roles:'Users', data:'Data', integrations:'Integrations',
     capabilities:'Capabilities the build needs', infrastructure:'App infrastructure', cost:'Cost',
+    dismissBtn:'I did not ask for this', dismissedTitle:'You removed from the plan', dismissRestore:'Bring back', dismissSaving:'Updating the plan…',
+    dismissStillNeeded:'This cannot be removed: something else in the plan needs it.', dismissFailed:'We could not remove it. Try again.',
+    dismissRemoved:n=>`Removed from the plan: ${n}. The price is updated.`, dismissRestored:n=>`Brought back to the plan: ${n}. The price is updated.`,
+    dismissApproveAgain:' To start building, approve the plan again: the button below.', dismissReady:' You can start building.', dismissStillBlocked:' The plan is still blocked: ',
     estimated:'Estimate', maximum:'Approved maximum', questions:'Questions before we start', blockersTitle:'What is blocking right now',
     creditsRequired:'Price of this build (taken from your balance)', creditsRemaining:'Your balance', quoteStatus:'The price',
     confirm:'Approve and start building', editRequest:'Edit request', costUnknown:'Cannot be calculated',
@@ -241,6 +252,7 @@ const T = {
     stopBuild:'Stop the build', stopChange:'Stop the change', stopChangeConfirm:'Stop the change? Only what was already used is charged.', modCancelled:'The change was stopped.', stopConfirm:'Stop the build? Only what was already used is charged, and no version is created.',
     stopping:'The build stops when the current step ends. That is usually a few minutes, but one long model step can take up to an hour.', buildCancelled:'The build was stopped. Only what was already used is charged.',
     liveLog:'What is happening now', logEmpty:'Waiting for the build server…', logNoBuild:'No build in this project yet.',
+    logGameReturn:'The game already passed every check. We are now improving something that looks wrong in its pictures. Stopping now gives up the finished game.',
     logResumed:'The build was cut off part-way. We are continuing from the last saved point, without starting over.', logRestarted:'The build got stuck on our side. Starting again from the beginning.',
     checkingApproval:'Checking approval and budget — no build has started yet.',
     uiEmpty:'The site that was built came out empty', uiMissing:{form:'a form', input:'input fields', button:'a button', table:'a table', content:'content'}, uiMissingLead:'missing', uiEmptyTail:'so we did not hand it over.',
@@ -260,6 +272,8 @@ const T = {
       worker_exception:'Something went wrong on our side during the build. It was not caused by you.',
       model_budget_exhausted:'The request is too big for one build, and the build stopped before it finished.',
       model_unavailable:'We are very busy right now, and the build was not finished. It is worth waiting a few minutes.',
+      page_design_budget:'The page design reached its spending limit for one build, so the build stopped before it finished.',
+      page_design_calls:'The page design used all the steps it is allowed in one build, so the build stopped before it finished.',
       site_content_invalid:'We could not prepare valid site content even after correction. The build was not completed; you can try again.',
       site_render_defect:'The content was prepared, but a problem on our side prevented the site from displaying correctly. It was not marked ready; you can try again.',
       model_bad_output:'We received replies, but none was in the format needed to build the site. We stopped before the checks. This was not caused by high demand or a usage limit. You can try again.',
@@ -275,7 +289,7 @@ const T = {
       capability_gate_failed:'We could not prepare part of the site (the pictures, for example), so we did not hand it over.',
       image_mismatch:'The generated image does not show what you asked for, so we stopped the build.',
       image_not_described:'To make a picture we needed to know what it should show, and the request did not make it clear, so we stopped before building. Tell us what the picture should show (for example "a photo of each destination") and we continue.'},
-    failUnknown:'The build did not succeed because of a problem on our side.', failNotCharged:'You were not charged.',
+    failUnknown:'The build did not succeed because of a problem on our side.', failNotCharged:'You were not charged.', failWrittenAnew:'The game we wrote kept failing, so the next try will write it from scratch.',
     failNext:{ retry:l=>`You can try again: press "${l}".`, edit:l=>`You can change the request and try again: press "${l}".`, input:l=>`Add the missing detail to the request: press "${l}".` },
     failMissing:{ phone:'the phone number', hours:'the opening hours' },
     ownerTech:'Technical details (shown to the owner account only)',
@@ -317,9 +331,9 @@ const T = {
     classification:'Classification',
     gateNames:{verification:'Verification', quality:'Quality', security:'Security', rights:'Rights'},
     checksNotRun:'Checks that did not run', checksNoneRan:'No check ran: the build stopped before the checks.',
-    checkNames:{click_through_actions:'a click on every button and link',preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', rtl_verification:'right-to-left layout of the page', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined', verification_chain_passed:'all verification stages passing'},
+    checkNames:{click_through_actions:'a click on every button and link',preview_starts:'trial start-up', behavioural_acceptance:'behaviour check', browser_flow:'browser check', visual_layout_desktop_mobile:'how the page looks on desktop and phone', rtl_verification:'right-to-left layout of the page', qa_review:'quality review', qa_review_blocking_findings:'quality review findings', reviewer_independent_of_author:'a reviewer who is not the author', sandbox_build_and_tests:'code tests', cross_file_consistency:'consistency between files', dependency_allowlist:'approved libraries', approved_criteria_covered:'coverage of the approved requirements', approved_criteria_outside_http:'the language and look you approved', quality_score:'quality score', static_security_scan:'security scan', rights_clear:'rights', acceptance_criteria_defined:'acceptance criteria defined', verification_chain_passed:'all verification stages passing'},
     repairStopped:'Automatic repair stopped',
-    repairStops:{time_budget:'Automatic repair stopped: the build reached its time limit, so no further repair round was started.', no_progress_repository_unchanged:'Automatic repair stopped: the last repair round changed no file, so another round would have changed nothing.', no_progress_repository_cycle:'Automatic repair stopped: the repair went back to a version that was already checked and failed.', no_progress_empty_patch:'Automatic repair stopped: the repair round proposed no change.', no_progress_same_failure:'Automatic repair stopped: the repair round ended in exactly the same failure as the round before.', max_repair_rounds:'Automatic repair stopped: the repair rounds allotted to this build are used up.', needs_customer_input:'Automatic repair stopped: a detail only you can give is missing.', test_value_fixed_twice:'Automatic repair stopped: the same expected value in a test was fixed twice, so the build was passed on for a human look.', test_edit_refused:'Automatic repair stopped: the repair tried to change a test in a way that is not allowed and the change was undone, so the build was passed on for a human look.', plan_edit_refused:'Automatic repair stopped: twice the repair only weakened the acceptance plan of the product instead of fixing the code, and both times the change was undone.', repair_model_unavailable:'Automatic repair stopped: no model returned a valid repair (an answer in the wrong format, an answer cut short, or a provider with no credit). The build ended on its best version, with the check results below. You were not charged.'},
+    repairStops:{resumed_check_not_run:'The build was interrupted and continued, but one of the checks did not run, so the product was not delivered. No new fault was found in it.', resumed_not_repairable:'The build was interrupted and continued, and checking it again found a problem. It cannot be repaired automatically after such an interruption and has to be built again.', design_cost_ceiling:'Automatic repair stopped: the page design reached its spending limit for one build.', design_call_ceiling:'Automatic repair stopped: the page design reached its limit of calls for one build.', time_budget:'Automatic repair stopped: the build reached its time limit, so no further repair round was started.', no_progress_repository_unchanged:'Automatic repair stopped: the last repair round changed no file, so another round would have changed nothing.', no_progress_repository_cycle:'Automatic repair stopped: the repair went back to a version that was already checked and failed.', no_progress_empty_patch:'Automatic repair stopped: the repair round proposed no change.', no_progress_same_failure:'Automatic repair stopped: the repair round ended in exactly the same failure as the round before.', max_repair_rounds:'Automatic repair stopped: the repair rounds allotted to this build are used up.', needs_customer_input:'Automatic repair stopped: a detail only you can give is missing.', test_value_fixed_twice:'Automatic repair stopped: the same expected value in a test was fixed twice, so the build was passed on for a human look.', test_edit_refused:'Automatic repair stopped: the repair tried to change a test in a way that is not allowed and the change was undone, so the build was passed on for a human look.', plan_edit_refused:'Automatic repair stopped: twice the repair only weakened the acceptance plan of the product instead of fixing the code, and both times the change was undone.', repair_model_unavailable:'Automatic repair stopped: no model returned a valid repair (an answer in the wrong format, an answer cut short, or a provider with no credit). The build ended on its best version, with the check results below. You were not charged.'},
     gates:'Checks', usage:'Provider usage', costActual:'Actual cost', costBasis:'Cost basis', warnings:'Warnings',
     requestIds:'Request IDs', tokens:'Tokens (in/out)', none:'None',
     backendMissing:'<b>Building is not available on this server.</b> It needs PostgreSQL and S3 storage. You can sign up, manage projects and see a plan and cost.',
@@ -364,9 +378,9 @@ const T = {
     loadEarlier:'Load earlier messages', loadingEarlier:'Loading earlier messages…',
     tokensNotMeasured:'Not fully measured',
     iconFromUploadedLogo:'The icon of the site (for the browser and the app) will be made from the logo you uploaded.', iconFromBrandLogo:'The icon of the site will be made from the business logo. The logo is not ready yet, so the icon waits for the logo step.',
-    logoLeftOutPre:'We could not make a logo that matches ', logoLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
-    imagesLeftOut:'Pictures left out', imageGameArtPre:'We did not add a separate picture for ', imageGameArtPost:' because the art of the game is made in the game\'s own pipeline.', imageGameCodePost:' because the game is painted in code.', imageOverCapPre:'We did not add a picture for ', imageOverCapPost:' because the site reached its cap of 50 pictures.', imageUnjudgeablePre:'We did not make a picture for ', imageUnjudgeablePost:' because there is no way to check that it fits the subject; you can word the subject more clearly in a change request.',
-    imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a change request.',
+    logoLeftOutPre:'We could not make a logo that matches ', logoLeftOutPost:', so we built the site without it. You can ask for it again in a new build.',
+    imagesLeftOut:'Pictures left out', imageGameArtPre:'We did not add a separate picture for ', imageGameArtPost:' because the art of the game is made in the game\'s own pipeline.', imageGameCodePost:' because the game is painted in code.', imageOverCapPre:'We did not add a picture for ', imageOverCapPost:' because the site reached its cap of 50 pictures.', imageUnjudgeablePre:'We did not make a picture for ', imageUnjudgeablePost:' because there is no way to check that it fits the subject; you can word the subject more clearly in a new build.',
+    imageLeftOutPre:'We could not make a picture that matches ', imageLeftOutPost:', so we built the site without it. You can ask for it again in a new build.',
     legalQuestions:'Questions for your lawyer (not checked against any law)',
     chatPlaceholder:'Describe what you want to build or change…', you:'You', assistant:'148AI', language:'Language', docTitle:'148AI · Creator workspace',
     aiFallback:'This reply was built from fixed rules, without an AI model.',
@@ -376,7 +390,7 @@ const T = {
     canonAck:'I confirm building without the missing details above (they are not invented; the part that needs them is left out)', actConfirmMod:'Send this change',
     delegateShort:'Choose for me', convNotReady:'The conversation is not installed on this server yet (database migration 036 pending). Guided questions still work.', fallbackNote:'The conversation is not installed on this server yet, so I switched to the guided questions. They are in the "Requirements" tab and are saved.', archTitle:'Work plan (departments and tasks)', feasibility:'Feasibility', layer:'Step',
     f_FEASIBLE:'Technically feasible', f_FEASIBLE_WITH_CONSTRAINTS:'Technically feasible with limitations', f_BLOCKED:'Blocked for now', f_UNSUPPORTED:'Not supported yet', f_UNKNOWN:'Unknown',
-    constraints:'Limitations', ifNeeded:'if needed', tasksTitle:'Technical details: who does what (from the server records)', buildRunning:'Build running', interpreterNote:'Interpreted with fixed rules (no AI model)',
+    constraints:'Limitations', ifNeeded:'if needed', tasksTitle:'Technical details: who does what (from the server records)', buildRunning:'Build running', phaseQueued:'waiting in the queue', phaseRecovering:'back in the queue after a fault', phaseCancelled:'cancelled', interpreterNote:'Interpreted with fixed rules (no AI model)',
     ts_SUCCEEDED:'done', ts_RUNNING:'running', ts_PENDING:'waiting', ts_READY:'ready', ts_FAILED:'failed', ts_BLOCKED:'blocked', ts_CANCELLED:'not run', ts_REPAIRING:'repairing', ts_NOT_RECORDED:'not recorded',
   },
   // Arabic (2026-11-22): translated from the Hebrew by three agents, each batch independently reviewed and corrected;
@@ -493,6 +507,10 @@ const T = {
     data: "البيانات",
     integrations: "الربط",
     capabilities: "القدرات التي يحتاجها البناء",
+    dismissBtn: "لم أطلب هذا", dismissedTitle: "أزلتم من الخطة", dismissRestore: "أعيدوه", dismissSaving: "نحدّث الخطة…",
+    dismissStillNeeded: "لا يمكن إزالة هذا: شيء آخر في الخطة يحتاج إليه.", dismissFailed: "لم نتمكن من الإزالة. حاولوا مرة أخرى.",
+    dismissRemoved: n => `أزلنا من الخطة: ${n}. تم تحديث السعر.`, dismissRestored: n => `أعدنا إلى الخطة: ${n}. تم تحديث السعر.`,
+    dismissApproveAgain: " لبدء البناء، وافقوا على الخطة مرة أخرى: الزر في الأسفل.", dismissReady: " يمكنكم بدء البناء.", dismissStillBlocked: " ما زالت الخطة محجوبة: ",
     infrastructure: "ما يحتاجه التطبيق",
     cost: "التكلفة",
     estimated: "تقدير",
@@ -543,6 +561,7 @@ const T = {
     liveLog: "ما يحدث الآن",
     logEmpty: "نستعد للبناء…",
     logNoBuild: "لا يوجد بناء في هذا المشروع بعد.",
+    logGameReturn: "اجتازت اللعبة كل الفحوصات بالفعل. نحسّن الآن شيئًا يبدو غير صحيح في صورها. الإيقاف الآن يعني التخلي عن اللعبة الجاهزة.",
     logResumed: "انقطع البناء في منتصفه. نتابع من آخر نقطة محفوظة، دون البدء من جديد.",
     logRestarted: "توقف البناء لدينا في المنتصف. نبدأ من جديد من البداية.",
     checkingApproval: "نتحقق من الموافقة والميزانية — لم يبدأ البناء بعد.",
@@ -550,9 +569,10 @@ const T = {
     uiMissing: {"form":"استمارة","input":"حقول إدخال","button":"زر","table":"جدول","content":"محتوى"},
     uiMissingLead: "ينقصه",
     uiEmptyTail: "لذلك لم نسلّمه.",
-    errCodes: {"preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","model_game_rejected":"توقف البناء: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نسلّمها. هذه مشكلة من جانبنا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من الموقع. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
+    errCodes: {"page_design_calls":"استنفد تصميم الصفحات جميع الخطوات المسموح له بها في بناء واحد، لذلك توقف البناء قبل أن ينتهي.","page_design_budget":"بلغ تصميم الصفحات حدّ الإنفاق المخصص له في بناء واحد، لذلك توقف البناء قبل أن ينتهي.","preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","model_game_rejected":"توقف البناء: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نسلّمها. هذه مشكلة من جانبنا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من الموقع. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
     failUnknown: "لم ينجح البناء بسبب عطل لدينا.",
     failNotCharged: "لم يُخصم منكم أي مبلغ.",
+    failWrittenAnew: "اللعبة التي كتبناها فشلت مرة بعد مرة، لذلك سنكتبها من جديد في المحاولة القادمة.",
     failNext: { edit: l=>`يمكنكم تغيير الطلب والمحاولة مرة أخرى: اضغطوا على "${l}".`, input: l=>`اكتبوا التفصيل الناقص في الطلب: اضغطوا على "${l}".`, retry: l=>`يمكنكم المحاولة مرة أخرى: اضغطوا على "${l}".` },
     failMissing: {"phone":"رقم الهاتف","hours":"ساعات العمل"},
     ownerTech: "تفاصيل تقنية (تظهر لحساب المالك فقط)",
@@ -588,9 +608,9 @@ const T = {
     gateNames: {"verification":"التحقق","quality":"الجودة","security":"الأمان","rights":"الحقوق"},
     checksNotRun: "فحوصات لم تُجرَ",
     checksNoneRan: "لم يُجرَ أي فحص: توقف البناء قبل الفحوصات.",
-    checkNames: {"click_through_actions":"فحص النقر على كل زر ورابط","preview_starts":"تشغيل تجريبي","behavioural_acceptance":"فحص السلوك","browser_flow":"فحص في المتصفح","visual_layout_desktop_mobile":"مظهر الصفحة على الحاسوب والهاتف","rtl_verification":"اتجاه الكتابة من اليمين إلى اليسار","qa_review":"مراجعة الجودة","qa_review_blocking_findings":"ملاحظات مراجعة الجودة","reviewer_independent_of_author":"مراجِع غير الكاتب","sandbox_build_and_tests":"فحوصات الكود","cross_file_consistency":"الاتساق بين الملفات","dependency_allowlist":"مكتبات معتمدة","approved_criteria_covered":"تغطية المتطلبات التي تمت الموافقة عليها","quality_score":"درجة الجودة","static_security_scan":"فحص الأمان","rights_clear":"الحقوق","acceptance_criteria_defined":"تحديد متطلبات القبول","verification_chain_passed":"اجتياز جميع مراحل الفحص"},
+    checkNames: {"click_through_actions":"فحص النقر على كل زر ورابط","preview_starts":"تشغيل تجريبي","behavioural_acceptance":"فحص السلوك","browser_flow":"فحص في المتصفح","visual_layout_desktop_mobile":"مظهر الصفحة على الحاسوب والهاتف","rtl_verification":"اتجاه الكتابة من اليمين إلى اليسار","qa_review":"مراجعة الجودة","qa_review_blocking_findings":"ملاحظات مراجعة الجودة","reviewer_independent_of_author":"مراجِع غير الكاتب","sandbox_build_and_tests":"فحوصات الكود","cross_file_consistency":"الاتساق بين الملفات","dependency_allowlist":"مكتبات معتمدة","approved_criteria_covered":"تغطية المتطلبات التي تمت الموافقة عليها","approved_criteria_outside_http":"اللغة والمظهر اللذان وافقتم عليهما","quality_score":"درجة الجودة","static_security_scan":"فحص الأمان","rights_clear":"الحقوق","acceptance_criteria_defined":"تحديد متطلبات القبول","verification_chain_passed":"اجتياز جميع مراحل الفحص"},
     repairStopped: "توقف الإصلاح التلقائي",
-    repairStops: {"time_budget":"توقف الإصلاح التلقائي: وصل البناء إلى الحد الزمني المخصص له، لذلك لم تبدأ جولة إصلاح أخرى.","no_progress_repository_unchanged":"توقف الإصلاح التلقائي: جولة الإصلاح الأخيرة لم تغيّر أي ملف، لذلك لم تكن جولة أخرى لتغيّر شيئًا.","no_progress_repository_cycle":"توقف الإصلاح التلقائي: عاد الإصلاح إلى نسخة سبق فحصها وفشلت.","no_progress_empty_patch":"توقف الإصلاح التلقائي: لم تقترح جولة الإصلاح أي تغيير.","no_progress_same_failure":"توقف الإصلاح التلقائي: انتهت جولة الإصلاح بالفشل نفسه تمامًا كالجولة التي سبقتها.","max_repair_rounds":"توقف الإصلاح التلقائي: نفدت جولات الإصلاح المخصصة لهذا البناء.","needs_customer_input":"توقف الإصلاح التلقائي: تنقص معلومة لا يستطيع تقديمها إلا أنتم.","test_value_fixed_twice":"توقف الإصلاح التلقائي: صُحّحت القيمة المتوقعة نفسها في أحد الفحوصات مرتين، لذلك أُحيل البناء إلى فحص يدوي.","test_edit_refused":"توقف الإصلاح التلقائي: حاول الإصلاح تغيير أحد الفحوصات بطريقة غير مسموحة وأُلغي التغيير، لذلك أُحيل البناء إلى فحص يدوي.","plan_edit_refused":"توقف الإصلاح التلقائي: مرتين كان التغيير الوحيد في الإصلاح إضعاف خطة فحص المنتج بدلًا من إصلاح الشيفرة، وأُلغي التغيير في المرتين.","repair_model_unavailable":"توقف الإصلاح التلقائي: لم تُرجِع أيُّ أداة من أدوات الذكاء الاصطناعي إصلاحًا صالحًا (إجابة بصيغة غير صحيحة، أو إجابة مقطوعة، أو خدمة خارجية بلا رصيد). انتهى البناء بأفضل نسخة، مع نتائج الفحوصات أدناه. لم يُخصم منكم أي مبلغ."},
+    repairStops: {"resumed_check_not_run":"انقطع البناء ثم استُكمل، لكن أحد الفحوصات لم يعمل، لذلك لم يُسلَّم المنتج. لم يُعثر فيه على خلل جديد.","resumed_not_repairable":"انقطع البناء ثم استُكمل، وعند إعادة الفحص ظهرت مشكلة. لا يمكن إصلاحها تلقائيًا بعد انقطاع كهذا، ويجب البناء من جديد.","design_cost_ceiling":"توقف الإصلاح التلقائي: بلغ تصميم الصفحات حدّ الإنفاق المخصص له في بناء واحد.","design_call_ceiling":"توقف الإصلاح التلقائي: بلغ تصميم الصفحات الحد الأقصى لعدد الاستدعاءات في بناء واحد.","time_budget":"توقف الإصلاح التلقائي: وصل البناء إلى الحد الزمني المخصص له، لذلك لم تبدأ جولة إصلاح أخرى.","no_progress_repository_unchanged":"توقف الإصلاح التلقائي: جولة الإصلاح الأخيرة لم تغيّر أي ملف، لذلك لم تكن جولة أخرى لتغيّر شيئًا.","no_progress_repository_cycle":"توقف الإصلاح التلقائي: عاد الإصلاح إلى نسخة سبق فحصها وفشلت.","no_progress_empty_patch":"توقف الإصلاح التلقائي: لم تقترح جولة الإصلاح أي تغيير.","no_progress_same_failure":"توقف الإصلاح التلقائي: انتهت جولة الإصلاح بالفشل نفسه تمامًا كالجولة التي سبقتها.","max_repair_rounds":"توقف الإصلاح التلقائي: نفدت جولات الإصلاح المخصصة لهذا البناء.","needs_customer_input":"توقف الإصلاح التلقائي: تنقص معلومة لا يستطيع تقديمها إلا أنتم.","test_value_fixed_twice":"توقف الإصلاح التلقائي: صُحّحت القيمة المتوقعة نفسها في أحد الفحوصات مرتين، لذلك أُحيل البناء إلى فحص يدوي.","test_edit_refused":"توقف الإصلاح التلقائي: حاول الإصلاح تغيير أحد الفحوصات بطريقة غير مسموحة وأُلغي التغيير، لذلك أُحيل البناء إلى فحص يدوي.","plan_edit_refused":"توقف الإصلاح التلقائي: مرتين كان التغيير الوحيد في الإصلاح إضعاف خطة فحص المنتج بدلًا من إصلاح الشيفرة، وأُلغي التغيير في المرتين.","repair_model_unavailable":"توقف الإصلاح التلقائي: لم تُرجِع أيُّ أداة من أدوات الذكاء الاصطناعي إصلاحًا صالحًا (إجابة بصيغة غير صحيحة، أو إجابة مقطوعة، أو خدمة خارجية بلا رصيد). انتهى البناء بأفضل نسخة، مع نتائج الفحوصات أدناه. لم يُخصم منكم أي مبلغ."},
     gates: "الفحوصات",
     usage: "الخدمات الخارجية",
     costActual: "التكلفة الفعلية",
@@ -688,9 +708,9 @@ const T = {
     loadingEarlier: "جارٍ تحميل الرسائل السابقة…",
     tokensNotMeasured: "لم يُقَس بالكامل",
     iconFromUploadedLogo: "ستُصنع أيقونة الموقع (للمتصفح وللتطبيق) من الشعار الذي رفعتموه.", iconFromBrandLogo: "ستُصنع أيقونة الموقع من شعار النشاط. الشعار ليس جاهزًا بعد، لذلك ستنتظر الأيقونة مرحلة الشعار.",
-    logoLeftOutPre: "لم ننجح في إنشاء شعار يطابق ", logoLeftOutPost: "، لذلك بنينا الموقع بدونه. يمكنكم طلبه مرة أخرى في طلب تغيير.",
-    imagesLeftOut: "صور تُركت خارج الموقع", imageGameArtPre: "لم نضف صورة منفصلة لـ ", imageGameArtPost: " لأن فن اللعبة يُنشأ في مسار اللعبة نفسه.", imageGameCodePost: " لأن اللعبة تُرسم بالكود.", imageOverCapPre: "لم نضف صورة لـ ", imageOverCapPost: " لأن الموقع وصل إلى حد 50 صورة.", imageUnjudgeablePre: "لم ننشئ صورة لـ ", imageUnjudgeablePost: " لأنه لا يمكن التحقق من أنها تناسب الموضوع؛ يمكنكم صياغة الموضوع بوضوح أكبر في طلب تغيير.",
-    imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في طلب تغيير.",
+    logoLeftOutPre: "لم ننجح في إنشاء شعار يطابق ", logoLeftOutPost: "، لذلك بنينا الموقع بدونه. يمكنكم طلبه مرة أخرى في بناء جديد.",
+    imagesLeftOut: "صور تُركت خارج الموقع", imageGameArtPre: "لم نضف صورة منفصلة لـ ", imageGameArtPost: " لأن فن اللعبة يُنشأ في مسار اللعبة نفسه.", imageGameCodePost: " لأن اللعبة تُرسم بالكود.", imageOverCapPre: "لم نضف صورة لـ ", imageOverCapPost: " لأن الموقع وصل إلى حد 50 صورة.", imageUnjudgeablePre: "لم ننشئ صورة لـ ", imageUnjudgeablePost: " لأنه لا يمكن التحقق من أنها تناسب الموضوع؛ يمكنكم صياغة الموضوع بوضوح أكبر في بناء جديد.",
+    imageLeftOutPre: "لم ننجح في إنشاء صورة تطابق ", imageLeftOutPost: "، لذلك بنينا الموقع بدونها. يمكنكم طلبها مرة أخرى في بناء جديد.",
     legalQuestions: "أسئلة لمحاميك (لم تُفحص مقابل أي قانون)",
     chatPlaceholder: "اكتبوا ما تريدون بناءه أو تغييره…",
     you: "أنتم",
@@ -727,6 +747,9 @@ const T = {
     ifNeeded: "عند الحاجة",
     tasksTitle: "تفاصيل تقنية: من يفعل ماذا",
     buildRunning: "البناء جارٍ",
+    phaseQueued: "في الانتظار",
+    phaseRecovering: "عاد إلى الانتظار بعد عطل",
+    phaseCancelled: "أُلغي",
     interpreterNote: "تم التفسير وفق قواعد ثابتة (بدون ذكاء اصطناعي)",
     ts_SUCCEEDED: "اكتمل",
     ts_RUNNING: "جارٍ",
@@ -850,6 +873,97 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
+// the status line while a reply is prepared (E06, 2026-12-24): what is happening now, never words of the reply
+Object.assign(T.he, { chatStSending:'שולח…', chatStWaiting:'ממתין לתשובה…', chatStReceived:'ההודעה התקבלה. מכין תשובה…', chatStQueued:'ההודעה התקבלה. ממתינה בתור…',
+  chatStAnswering:'קורא את ההודעה וכותב תשובה…', chatStPreparing:'מסיים להכין את התשובה…', chatStRetrying:'החיבור נותק. מנסה שוב…' });
+Object.assign(T.en, { chatStSending:'Sending…', chatStWaiting:'Waiting for the reply…', chatStReceived:'Message received. Preparing a reply…', chatStQueued:'Message received. Waiting in line…',
+  chatStAnswering:'Reading your message and writing a reply…', chatStPreparing:'Finishing the reply…', chatStRetrying:'The connection dropped. Trying again…' });
+Object.assign(T.ar, { chatStSending:'جارٍ الإرسال…', chatStWaiting:'في انتظار الرد…', chatStReceived:'وصلت الرسالة. جارٍ إعداد الرد…', chatStQueued:'وصلت الرسالة. في انتظار الدور…',
+  chatStAnswering:'جارٍ قراءة رسالتك وكتابة الرد…', chatStPreparing:'جارٍ إنهاء إعداد الرد…', chatStRetrying:'انقطع الاتصال. جارٍ المحاولة مرة أخرى…' });
+// the owner, 2026-12-11: a click on "כן, זה נכון" while the previous message was still being answered did nothing and said nothing
+Object.assign(T.he, { chatStillAnswering:'רגע, אני עוד עונה על ההודעה הקודמת. נסו שוב בעוד כמה שניות.' });
+Object.assign(T.en, { chatStillAnswering:'One moment, I am still answering the previous message. Try again in a few seconds.' });
+Object.assign(T.ar, { chatStillAnswering:'لحظة، ما زلت أردّ على الرسالة السابقة. حاولوا مرة أخرى بعد بضع ثوانٍ.' });
+// while a message waits for its answer (up to 100 s) the screen says so (2026-12-25)
+Object.assign(T.he, { chatAnswering:'עונה...' });
+Object.assign(T.en, { chatAnswering:'Answering...' });
+Object.assign(T.ar, { chatAnswering:'أكتب الرد...' });
+// speaking instead of typing (the owner, 2026-12-23): the words of the microphone
+Object.assign(T.he, { voiceButton:'הכתבה בקול', voiceListening:'מקליט. לחצו שוב על המיקרופון כדי לעצור.', voiceEnded:'ההקלטה נעצרה. לחצו על המיקרופון כדי להמשיך.',
+  voicePrivacy:'את הזיהוי עושה הדפדפן, והקול עשוי להישלח ליצרן הדפדפן, למשל Apple או Google. אנחנו לא שומרים את הקול; טיוטה שלא נשלחה נשמרת במכשיר הזה.',
+  voiceErrDenied:'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן לאתר הזה.', voiceErrService:'הדפדפן הזה לא יודע להפוך דיבור לטקסט. באייפון: הקישו על תיבת הכתיבה, ואז על המיקרופון שבמקלדת של האייפון, ודברו.',
+  voiceErrSilence:'לא שמעתי כלום. לחצו על המיקרופון ודברו.', voiceErrNoMic:'לא נמצא מיקרופון.', voiceErrNetwork:'זיהוי הדיבור לא התחבר לרשת. נסו שוב.',
+  voiceErrLang:'הדפדפן לא מזהה דיבור בשפה הזאת.', voiceErrStart:'ההקלטה לא התחילה. נסו שוב.', voiceErrNoAnswer:'המיקרופון לא הגיב. נסו שוב, או הקלידו.',
+  voiceErrOther:'זיהוי הדיבור נכשל. נסו שוב, או הקלידו.', voiceErrBusy:'ההודעה עדיין נשלחת. אפשר להקליט שוב כשתגיע תשובה.', voiceErrLimit:'הגעתם לאורך המרבי של הודעה, וההקלטה נעצרה.',
+  voicePrivacyServer:'ההקלטה נשלחת אלינו, ל-148AI, ומשם ל-OpenAI, שהופכת אותה לטקסט. אנחנו לא שומרים אותה: היא נמחקת אחרי התמלול. טיוטה שלא נשלחה נשמרת במכשיר הזה.',
+  voiceAsking:'מחכה לאישור להשתמש במיקרופון.',
+  voiceTranscribing:'מתמלל. המילים יופיעו בתיבה.',
+  voiceDone:'המילים בתיבה. בדקו אותן ושלחו.',
+  voiceBound:'הגעתם לאורך המרבי של הקלטה. מתמלל את מה שנאמר.',
+  voiceReady:'התמלול מוכן, והטקסט בתיבה השתנה בינתיים.',
+  voiceAdd:'הוספת המילים',
+  voiceAgain:'ניסיון נוסף',
+  voiceErrSend:'התמלול לא הצליח. ההקלטה עדיין כאן: אפשר לשלוח אותה שוב בלי לדבר שוב.',
+  voiceErrOff:'התמלול לא זמין כרגע. ההקלטה עדיין כאן: אפשר לנסות שוב.',
+  voiceErrCap:'נגמר התקציב לתמלול בפרויקט הזה. אפשר להקליד.',
+  voiceErrDay:'נגמר התקציב היומי. ההקלטה עדיין כאן: אפשר לנסות שוב מאוחר יותר.',
+  voiceCancel:'ביטול',
+  voiceStopped:'התמלול נעצר. ההקלטה עדיין כאן.',
+  voiceErrEarly:'עצרתם לפני שההקלטה התחילה. לחצו על המיקרופון ודברו.',
+  voiceErrWaiting:'יש כאן הקלטה שעוד לא תומללה. אפשר לנסות שוב, או ללחוץ שוב על המיקרופון ולהקליט במקומה.',
+  voiceErrLost:'ההקלטה לא נשמרה. לחצו על המיקרופון ודברו שוב.',
+  voiceErrBig:'ההקלטה גדולה מדי לשליחה. הקליטו קטע קצר יותר.',
+  voiceErrFormat:'אי אפשר לתמלל את סוג ההקלטה של הדפדפן הזה. אפשר להקליד.' });
+Object.assign(T.en, { voiceButton:'Speak instead of typing', voiceListening:'Recording. Tap the microphone again to stop.', voiceEnded:'Recording stopped. Tap the microphone to continue.',
+  voicePrivacy:'Your browser does the recognition and may send the audio to its maker, for example Apple or Google. We do not keep the audio; an unsent draft is kept on this device.',
+  voiceErrDenied:'Microphone permission was refused. You can allow it for this site in the browser settings.', voiceErrService:'This browser cannot turn speech into text. On iPhone: tap the text box, then the microphone on the iPhone keyboard, and speak.',
+  voiceErrSilence:'I did not hear anything. Tap the microphone and speak.', voiceErrNoMic:'No microphone was found.', voiceErrNetwork:'Speech recognition could not reach the network. Try again.',
+  voiceErrLang:'This browser does not recognise speech in this language.', voiceErrStart:'Recording did not start. Try again.', voiceErrNoAnswer:'The microphone did not respond. Try again, or type.',
+  voiceErrOther:'Speech recognition failed. Try again, or type.', voiceErrBusy:'Your message is still being sent. You can record again when the answer arrives.', voiceErrLimit:'You reached the longest message allowed, so recording stopped.',
+  voicePrivacyServer:'The recording goes to our server and from there to OpenAI, which turns it into text. We do not keep it: it is deleted after transcription. An unsent draft is kept on this device.',
+  voiceAsking:'Waiting for permission to use the microphone.',
+  voiceTranscribing:'Transcribing. The words will appear in the box.',
+  voiceDone:'The words are in the box. Check them and send.',
+  voiceBound:'You reached the longest recording allowed. Transcribing what you said.',
+  voiceReady:'The words are ready, and the text in the box has changed since.',
+  voiceAdd:'Add the words',
+  voiceAgain:'Try again',
+  voiceErrSend:'Transcription failed. The recording is still here: you can send it again without speaking again.',
+  voiceErrOff:'Transcription is not available right now. The recording is still here: you can try again.',
+  voiceErrCap:'The transcription budget of this project is used up. You can type.',
+  voiceErrDay:'The daily budget is used up. The recording is still here: you can try again later.',
+  voiceCancel:'Cancel',
+  voiceStopped:'Transcription stopped. The recording is still here.',
+  voiceErrEarly:'You stopped before the recording started. Tap the microphone and speak.',
+  voiceErrWaiting:'A recording here is not transcribed yet. Try again, or tap the microphone once more to record in its place.',
+  voiceErrLost:'The recording was not kept. Tap the microphone and speak again.',
+  voiceErrBig:'The recording is too large to send. Record a shorter part.',
+  voiceErrFormat:'This browser records in a format that cannot be transcribed. You can type.' });
+Object.assign(T.ar, { voiceButton:'التحدث بدل الكتابة', voiceListening:'جارٍ التسجيل. اضغطوا على الميكروفون مرة أخرى للإيقاف.', voiceEnded:'توقف التسجيل. اضغطوا على الميكروفون للمتابعة.',
+  voicePrivacy:'المتصفح هو الذي يتعرّف على الكلام، وقد يُرسل الصوت إلى الشركة المطوِّرة له، مثل Apple أو Google. نحن لا نحتفظ بالصوت؛ وتبقى المسودة غير المرسلة على هذا الجهاز.',
+  voiceErrDenied:'لا يوجد إذن لاستخدام الميكروفون. يمكن منحه لهذا الموقع من إعدادات المتصفح.', voiceErrService:'هذا المتصفح لا يستطيع تحويل الكلام إلى نص. في آيفون: اضغطوا على مربع الكتابة، ثم على الميكروفون في لوحة مفاتيح الآيفون، وتحدثوا.',
+  voiceErrSilence:'لم أسمع شيئا. اضغطوا على الميكروفون وتحدثوا.', voiceErrNoMic:'لم يتم العثور على ميكروفون.', voiceErrNetwork:'تعذر اتصال التعرّف على الكلام بالشبكة. حاولوا مرة أخرى.',
+  voiceErrLang:'المتصفح لا يتعرّف على الكلام بهذه اللغة.', voiceErrStart:'لم يبدأ التسجيل. حاولوا مرة أخرى.', voiceErrNoAnswer:'الميكروفون لم يستجب. حاولوا مرة أخرى أو اكتبوا.',
+  voiceErrOther:'فشل التعرّف على الكلام. حاولوا مرة أخرى أو اكتبوا.', voiceErrBusy:'الرسالة ما زالت قيد الإرسال. يمكنكم التسجيل بعد وصول الرد.', voiceErrLimit:'وصلتم إلى أقصى طول للرسالة، فتوقف التسجيل.',
+  voicePrivacyServer:'يُرسل التسجيل إلى خادمنا ومنه إلى OpenAI التي تحوّله إلى نص. نحن لا نحتفظ به: يُحذف بعد التحويل. وتبقى المسودة غير المرسلة على هذا الجهاز.',
+  voiceAsking:'بانتظار الإذن باستخدام الميكروفون.',
+  voiceTranscribing:'جارٍ تحويل الكلام إلى نص. ستظهر الكلمات في المربع.',
+  voiceDone:'الكلمات في المربع. راجعوها ثم أرسلوا.',
+  voiceBound:'وصلتم إلى أقصى طول للتسجيل. جارٍ تحويل ما قلتموه إلى نص.',
+  voiceReady:'الكلمات جاهزة، وقد تغيّر النص في المربع في هذه الأثناء.',
+  voiceAdd:'إضافة الكلمات',
+  voiceAgain:'محاولة أخرى',
+  voiceErrSend:'فشل تحويل الكلام إلى نص. التسجيل ما زال هنا: يمكنكم إرساله مرة أخرى دون التحدث من جديد.',
+  voiceErrOff:'تحويل الكلام إلى نص غير متاح الآن. التسجيل ما زال هنا: يمكنكم المحاولة مرة أخرى.',
+  voiceErrCap:'انتهت ميزانية تحويل الكلام إلى نص في هذا المشروع. يمكنكم الكتابة.',
+  voiceErrDay:'انتهت الميزانية اليومية. التسجيل ما زال هنا: يمكنكم المحاولة لاحقا.',
+  voiceCancel:'إلغاء',
+  voiceStopped:'توقف تحويل الكلام إلى نص. التسجيل ما زال هنا.',
+  voiceErrEarly:'توقفتم قبل أن يبدأ التسجيل. اضغطوا على الميكروفون وتحدثوا.',
+  voiceErrWaiting:'يوجد هنا تسجيل لم يُحوَّل إلى نص بعد. حاولوا مرة أخرى، أو اضغطوا على الميكروفون ثانية للتسجيل بدلا منه.',
+  voiceErrLost:'لم يُحفظ التسجيل. اضغطوا على الميكروفون وتحدثوا مرة أخرى.',
+  voiceErrBig:'التسجيل أكبر من أن يُرسل. سجّلوا مقطعا أقصر.',
+  voiceErrFormat:'لا يمكن تحويل صيغة التسجيل في هذا المتصفح إلى نص. يمكنكم الكتابة.' });
 // warehouse 132: what a finding of the feasibility gate says when the server sent no words for it (an older server), and the
 // two sentences around the findings. The server's own words (omni_prod/planning/feasibility_words.py) are shown when they exist.
 Object.assign(T.he, { findingGeneralWhat:'יש משהו בבקשה שאי אפשר לבנות כרגע', findingGeneralWhy:'לכן הבנייה לא יכולה להתחיל',
@@ -894,6 +1008,14 @@ Object.assign(T.he, {
   workspaceTemplates: 'תבניות', workspaceDomains: 'דומיינים', workspaceSettings: 'הגדרות',
   workspaceStatusFilter: 'מצב הפרויקט', workspaceAllStates: 'כל המצבים',
   workspaceStates: { none: 'עוד לא נבנה', unknown: 'מצב לא זמין', building: 'בבנייה', ready: 'נבנה', failed: 'נכשל', cancelled: 'בוטל' },
+  selectProjects: 'בחירה', selectDone: 'סיום בחירה', selectAllShown: 'לבחור את כל מה שמוצג', deleteSelected: 'מחיקה ({n} נבחרו)',
+  deleteRow: 'מחיקה', deleteNamed: 'מחיקת הפרויקט "{t}"', confirmOne: 'למחוק פרויקט אחד?', confirmMany: 'למחוק {n} פרויקטים?',
+  confirmMore: 'ועוד {n}', confirmHidden: '{n} מהנבחרים לא מוצגים כרגע בגלל החיפוש או הסינון.', confirmGone: 'מה שנמחק יוסר מהרשימה.',
+  confirmSite: 'אם פרסמתם אתר מפרויקט כזה, האתר יפסיק לעבוד. גם קישור תצוגה ששיתפתם ייסגר.', confirmUndo: 'מיד אחרי המחיקה אפשר ללחוץ על "ביטול".', keepProjects: 'לא, להשאיר',
+  confirmDeleteYes: 'כן, למחוק', deletingProjects: 'מוחקים…', deletedOne: 'פרויקט אחד נמחק.', deletedMany: '{n} פרויקטים נמחקו.',
+  notDeleted: 'לא נמחקו: {list}', deleteBusy: 'עוד בבנייה, אפשר למחוק כשתסתיים', undoDelete: 'ביטול', restoring: 'מחזירים…',
+  restoredProjects: 'הוחזרו: {n}. אתר שפורסם צריך לפרסם מחדש.', notRestored: 'לא הוחזרו: {list}',
+  unconfirmed: 'לא הצלחנו לוודא מה קרה ל: {list}. רעננו את הדף ובדקו.',
   workspaceDomainsNote: 'אפשר לפתוח תצוגה פרטית ולהוריד את התוצר. חיבור דומיין ציבורי יופיע כשהאפשרות תהיה זמינה.',
   workspaceTemplateList: [
     ['אתר לעסק', 'אני רוצה אתר לעסק שלי עם תיאור השירותים ודרך נוחה לפנות אליי מהנייד.'],
@@ -911,6 +1033,14 @@ Object.assign(T.en, {
   workspaceTemplates: 'Templates', workspaceDomains: 'Domains', workspaceSettings: 'Settings',
   workspaceStatusFilter: 'Project status', workspaceAllStates: 'All statuses',
   workspaceStates: { none: 'No build yet', unknown: 'Status unavailable', building: 'Building', ready: 'Built', failed: 'Failed', cancelled: 'Cancelled' },
+  selectProjects: 'Select', selectDone: 'Done selecting', selectAllShown: 'Select all that are shown', deleteSelected: 'Delete ({n} selected)',
+  deleteRow: 'Delete', deleteNamed: 'Delete the project "{t}"', confirmOne: 'Delete 1 project?', confirmMany: 'Delete {n} projects?',
+  confirmMore: 'and {n} more', confirmHidden: '{n} of the selected are hidden by the search or the filter right now.', confirmGone: 'What you delete leaves your list.',
+  confirmSite: 'A site you published from it stops working. A preview link you shared is closed too.', confirmUndo: 'Right after deleting you can press "Undo".', keepProjects: 'No, keep them',
+  confirmDeleteYes: 'Yes, delete', deletingProjects: 'Deleting…', deletedOne: '1 project deleted.', deletedMany: '{n} projects deleted.',
+  notDeleted: 'Not deleted: {list}', deleteBusy: 'Still building. You can delete it when it finishes', undoDelete: 'Undo', restoring: 'Bringing back…',
+  restoredProjects: 'Brought back: {n}. A published site has to be published again.', notRestored: 'Not brought back: {list}',
+  unconfirmed: 'We could not check what happened to: {list}. Reload the page to see.',
   workspaceDomainsNote: 'Open a private preview or download your work. Custom domains will appear here when available.',
   workspaceTemplateList: [
     ['Business website', 'I want a website for my business that explains my services and makes it easy to reach me from a phone.'],
@@ -953,6 +1083,14 @@ Object.assign(T.ar, {
   workspaceStatusFilter: "حالة المشروع",
   workspaceAllStates: "كل الحالات",
   workspaceStates: {"none":"لم يُبنَ بعد","unknown":"الحالة غير متاحة","building":"قيد البناء","ready":"تم البناء","failed":"فشل","cancelled":"أُلغي"},
+  selectProjects: 'تحديد', selectDone: 'إنهاء التحديد', selectAllShown: 'تحديد كل ما هو معروض', deleteSelected: 'حذف ({n} محددة)',
+  deleteRow: 'حذف', deleteNamed: 'حذف المشروع "{t}"', confirmOne: 'حذف مشروع واحد؟', confirmMany: 'حذف {n} من المشاريع؟',
+  confirmMore: 'و{n} أخرى', confirmHidden: '{n} من المحددة غير معروضة الآن بسبب البحث أو التصفية.', confirmGone: 'ما تحذفونه يختفي من القائمة.',
+  confirmSite: 'إذا نشرتم موقعًا من مشروع كهذا فسيتوقف الموقع عن العمل. ويُغلق أيضًا رابط المعاينة الذي شاركتموه.', confirmUndo: 'بعد الحذف مباشرة يمكنكم الضغط على "تراجع".', keepProjects: 'لا، أبقوها',
+  confirmDeleteYes: 'نعم، احذفوا', deletingProjects: 'جارٍ الحذف…', deletedOne: 'حُذف مشروع واحد.', deletedMany: 'حُذفت {n} من المشاريع.',
+  notDeleted: 'لم تُحذف: {list}', deleteBusy: 'ما زال قيد البناء، يمكن حذفه عند انتهائه', undoDelete: 'تراجع', restoring: 'جارٍ الإرجاع…',
+  restoredProjects: 'أُرجعت: {n}. يجب نشر الموقع المنشور من جديد.', notRestored: 'لم تُرجع: {list}',
+  unconfirmed: 'تعذّر التأكد مما حدث لـ: {list}. أعيدوا تحميل الصفحة للتحقق.',
   workspaceDomainsNote: "يمكنكم فتح معاينة خاصة وتنزيل عملكم. سيظهر ربط اسم نطاق عام عندما يصبح هذا الخيار متاحًا.",
   workspaceTemplateList: [["موقع لنشاط تجاري","أريد موقعًا لنشاطي التجاري مع وصف للخدمات وطريقة مريحة للتواصل معي من الهاتف."],["صفحة هبوط","أريد صفحة هبوط تقدّم العرض وتتيح ترك البيانات."],["كتالوج","أريد كتالوجًا واضحًا مع فئات وصور وطريقة للسؤال عن منتج."]],
 });
@@ -1136,6 +1274,10 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
   }
   return data;
 }
+// A second tab on a deleted project (2026-12-26): the server's 410, said in the screen's language.
+T.he.serverSaid.project_gone = 'הפרויקט הזה נמחק.';
+T.en.serverSaid.project_gone = 'This project was deleted.';
+T.ar.serverSaid.project_gone = 'تم حذف هذا المشروع.';
 function explain(err) {
   if (!(err instanceof ApiError)) return String(err && err.message || err);
   const msg = err.message || '';
@@ -1144,6 +1286,13 @@ function explain(err) {
   const limited = err.detail && ['rate_limited', 'rate_limit_unavailable'].includes(err.detail.error) && err.detail.messages;
   if (limited && typeof limited[S.lang] === 'string') return limited[S.lang];
   if (err.status === 429) return t('err429');
+  // The hero card's translation step failed (2026-12-21): the server says it in the three languages, never the class name.
+  const heroSaid = err.status === 422 && err.detail && err.detail.error === 'hero_preview_failed' && err.detail.messages;
+  if (heroSaid && typeof heroSaid[S.lang] === 'string') return heroSaid[S.lang];
+  // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
+  // the screen shows its sentence in the screen's language, never the English one.
+  const unavailable = err.status === 503 && err.detail && err.detail.messages;
+  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
   if (err.status === 402 && err.detail && err.detail.error === 'build_allowance_exhausted') return t('errAllowanceExhausted');
   // A 401 on the sign-in screen means wrong credentials, not an expired session.
@@ -1229,6 +1378,7 @@ function applyLang() {
   document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-label]').forEach(el => { el.setAttribute('aria-label', t(el.dataset.i18nLabel)); el.title = t(el.dataset.i18nLabel); });
   if ($('chatForm') && $('chatExpand')) updateComposerExpandButton($('chatForm').classList.contains('composerExpanded'));
+  showAnswering();                    // another project or another language
   if ($('passwordToggle')) { const label = t($('password').type === 'password' ? 'showPassword' : 'hidePassword'); $('passwordToggle').setAttribute('aria-label', label); $('passwordToggle').title = label; }
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   for (const pick of [$('langBtn'), $('langBtn2')]) {
@@ -1331,8 +1481,11 @@ function signOutLocal() {
   $('nameRow').hidden = true; $('authTitle').dataset.i18n = 'signinTitle'; $('authTitle').textContent = t('signinTitle');   // back to sign-in
   S.projects = []; projectBuildStates.clear(); projectDrafts.clear(); projectStateRequests.clear();
   S.lastShownProject = null;
+  voiceDrop(); $('voiceNote').hidden = true;
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
+  if ($('deleteDialog').open) $('deleteDialog').close();
+  hideDeleteNotice();                                     // another account must not see this one's names or undo
   $('sbSettings').open = false;
   closeSidebarMobile();
   renderProjects();
@@ -1368,6 +1521,7 @@ async function authSubmit(kind) {
 }
 async function logout() {
   try { await api('/api/v28/auth/logout', { method: 'POST' }); } catch { /* local sign-out still happens */ }
+  voiceForget();                   // signing out by choice leaves nothing here
   signOutLocal();
 }
 
@@ -1412,6 +1566,7 @@ async function loadStatus() {
 }
 async function enterWorkspace() {
   S.me = await api('/api/v28/me');
+  voiceButton();
   S.signedIn = true;
   await loadStatus();
   loadOwnerAlerts();
@@ -1488,6 +1643,7 @@ async function loadProjectStates(projects) {
   let changed = false;
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
+      if (!S.projects.some(x => x.id === p.id)) continue;       // deleted while it waited in the queue: nothing is asked
       try {
         const d = await api(`/api/v28/projects/${encodeURIComponent(p.id)}/builds/latest`);
         if (d && 'build' in d) { projectBuildStates.set(p.id, d.build ? String(d.build.status || '').toLowerCase() : 'none'); changed = true; }
@@ -1511,8 +1667,9 @@ function orderedProjects(query) {
   return S.projects.filter(p => (p.title || t('untitled')).toLocaleLowerCase().includes(q))
     .sort((a, b) => String(b.updated_at || b.created_at || '').localeCompare(String(a.updated_at || a.created_at || '')));
 }
-function showProjectRows(list, projects) {
+function showProjectRows(list, projects, rowExtra = null) {
   const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.project : null;
+  const focusedDelete = list.contains(document.activeElement) ? document.activeElement.dataset.delete : null;
   list.replaceChildren(...projects.map(p => {
     const status = projectStatus(p);
     const title = p.title || t('untitled');
@@ -1523,10 +1680,11 @@ function showProjectRows(list, projects) {
         if (p.id !== S.projectId) selectProject(p.id);
       } },
       h('span', { class: 'ttl', dir: 'auto' }, title),
-      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])));
+      h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status])), rowExtra && rowExtra(p, title));
   }));
   if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
   if (focusedId) Array.from(list.querySelectorAll('button')).find(button => button.dataset.project === focusedId)?.focus();
+  if (focusedDelete) Array.from(list.querySelectorAll('[data-delete]')).find(el => el.dataset.delete === focusedDelete)?.focus();
 }
 function renderSidebarProjects() {
   const query = $('sbSearch').value;
@@ -1538,14 +1696,194 @@ function renderSidebarProjects() {
 function renderProjectCatalogue() {
   const status = $('workspaceProjectState').value;
   const projects = orderedProjects($('workspaceProjectSearch').value);
-  showProjectRows($('workspaceProjectList'), projects.filter(p => !status || projectStatus(p) === status));
+  const shown = projects.filter(p => !status || projectStatus(p) === status);
+  if (PICK.on) showPickRows($('workspaceProjectList'), shown);
+  else showProjectRows($('workspaceProjectList'), shown, rowDeleteControl);
+  PICK.shown = shown.map(p => p.id);
+  renderPickBar();
   loadProjectStates(projects);
+}
+
+/* ---------- deleting projects (the owner 2026-12-26) ----------
+   The server does the deleting (DELETE, kept 30 days; POST .../undelete brings one back) and is the only judge of what may
+   be deleted: a project with a build or a change in progress answers 409 and stays. */
+const PICK = { on: false, ids: new Set(), shown: [] };
+const DELETIONS_AT_ONCE = 3;
+let deleting = false, undoable = [];
+const fill = (key, values) => Object.entries(values).reduce((text, [name, value]) => text.split(`{${name}}`).join(value), t(key));
+const nameOf = p => p.title || t('untitled');
+// an input, not a <button>: a row keeps one button, the one that opens the project
+function rowDeleteControl(p, title) {
+  return h('input', { type: 'button', class: 'rowDelete', value: t('deleteRow'), 'data-delete': p.id,
+    'aria-label': fill('deleteNamed', { t: title }), onclick: () => askAndDelete([p]) });
+}
+function showPickRows(list, projects) {
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.pick : null;
+  list.replaceChildren(...projects.map(p => {
+    const status = projectStatus(p);
+    const box = h('input', { type: 'checkbox', 'data-pick': p.id, onchange: e => {
+      if (e.target.checked) PICK.ids.add(p.id); else PICK.ids.delete(p.id);
+      renderPickBar();
+    } });
+    box.checked = PICK.ids.has(p.id);
+    return h('li', {}, h('label', { class: 'pickRow' }, box, h('span', { class: 'pickText' },
+      h('span', { class: 'ttl', dir: 'auto' }, nameOf(p)), h('span', { class: `sbStatus is-${status}` }, t('workspaceStates')[status]))));
+  }));
+  if (!projects.length) list.append(h('li', { class: 'hint' }, t('noMatches')));
+  if (focused) Array.from(list.querySelectorAll('[data-pick]')).find(el => el.dataset.pick === focused)?.focus();
+}
+function pickBar() {
+  return h('div', { class: 'pickBar' },
+    h('button', { type: 'button', id: 'pickToggle', class: 'ghost', 'aria-pressed': 'false', onclick: () => {
+      PICK.on = !PICK.on; PICK.ids.clear(); renderProjectCatalogue();
+    } }, t('selectProjects')),
+    h('label', { id: 'pickAllRow', class: 'pickRow', hidden: true }, h('input', { type: 'checkbox', id: 'pickAll', onchange: e => {
+      for (const id of PICK.shown) if (e.target.checked) PICK.ids.add(id); else PICK.ids.delete(id);
+      renderProjectCatalogue();
+    } }), h('span', {}, t('selectAllShown'))),
+    h('button', { type: 'button', id: 'pickDelete', class: 'danger', hidden: true,
+      onclick: () => askAndDelete(S.projects.filter(p => PICK.ids.has(p.id))) }));
+}
+function renderPickBar() {
+  const toggle = $('pickToggle');
+  if (!toggle) return;
+  toggle.textContent = t(PICK.on ? 'selectDone' : 'selectProjects');
+  toggle.setAttribute('aria-pressed', String(PICK.on));
+  $('pickAllRow').hidden = $('pickDelete').hidden = !PICK.on;
+  const chosen = PICK.shown.filter(id => PICK.ids.has(id)).length;
+  $('pickAll').checked = chosen > 0 && chosen === PICK.shown.length;
+  $('pickAll').indeterminate = chosen > 0 && chosen < PICK.shown.length;
+  $('pickAll').disabled = deleting || !PICK.shown.length;
+  $('pickDelete').textContent = fill('deleteSelected', { n: PICK.ids.size });
+  $('pickDelete').disabled = deleting || !PICK.ids.size;
+}
+function confirmDeletion(targets) {
+  const box = $('deleteDialog');
+  $('deleteTitle').textContent = targets.length === 1 ? t('confirmOne') : fill('confirmMany', { n: targets.length });
+  const names = targets.slice(0, 5).map(p => h('li', { dir: 'auto' }, nameOf(p)));
+  if (targets.length > names.length) names.push(h('li', {}, fill('confirmMore', { n: targets.length - names.length })));
+  $('deleteNames').replaceChildren(...names);
+  const hidden = $('workspaceDialog').open && PICK.on ? targets.filter(p => !PICK.shown.includes(p.id)).length : 0;
+  $('deleteHidden').textContent = fill('confirmHidden', { n: hidden });
+  $('deleteHidden').hidden = !hidden;
+  box.returnValue = '';                                   // Escape closes without a value: nothing is deleted
+  box.showModal();
+  $('deleteNo').focus();                                  // the safe choice first
+  return new Promise(resolve => box.addEventListener('close', () => resolve(box.returnValue === 'delete'), { once: true }));
+}
+function showDeleteNotice(text, canUndo) {
+  const notice = $('deleteNotice'), dialog = $('workspaceDialog');
+  if (dialog.open) dialog.insertBefore(notice, $('workspaceDialogBody'));   // outside an open modal it could not be reached
+  else document.body.append(notice);
+  notice.hidden = false;
+  $('deleteNoticeText').textContent = text;
+  $('undoDeleteBtn').hidden = !canUndo;
+  $('undoDeleteBtn').disabled = deleting;
+}
+function hideDeleteNotice() { $('deleteNotice').hidden = true; undoable = []; }
+// At most DELETIONS_AT_ONCE requests at a time; every answer is counted.
+// A request that got no usable answer (the connection dropped, or the server failed) may still have been carried out:
+// the project's state is read again before anything is said about it. '' when it cannot be read either.
+const unanswered = e => e.status === 0 || e.status >= 500;
+async function stateNow(p) {
+  try { return (await api(`/api/v28/projects/${encodeURIComponent(p.id)}/state`)).state || ''; }
+  catch { return ''; }
+}
+// `reached` is the state a carried-out request leaves; `after` runs for every project that is in it.
+async function eachProject(targets, request, reached, after) {
+  const queue = [...targets], done = [], failed = [];
+  const worker = async () => {
+    for (let p = queue.shift(); p; p = queue.shift()) {
+      try { await request(p); }
+      catch (e) {
+        const now = unanswered(e) ? await stateNow(p) : null;
+        if (now !== reached) {
+          const busy = e.status === 409 && e.detail && e.detail.error === 'project_busy';
+          failed.push({ ...p, unknown: now === '', why: busy ? t('deleteBusy') : explain(e) });
+          continue;
+        }
+      }
+      if (after) await after(p);
+      done.push(p);
+    }
+  };
+  await Promise.all(Array.from({ length: DELETIONS_AT_ONCE }, worker));
+  return { done, failed };
+}
+const failedList = failed => failed.map(p => `${nameOf(p)} (${p.why})`).join(', ');
+// What is known not to have happened, and apart from it what nobody could check.
+function saidFailures(failed, key) {
+  const known = failed.filter(p => !p.unknown), unknown = failed.filter(p => p.unknown);
+  return [known.length ? fill(key, { list: failedList(known) }) : '',
+          unknown.length ? fill('unconfirmed', { list: unknown.map(nameOf).join(', ') }) : ''].filter(Boolean);
+}
+function redrawProjects() {
+  renderProjects();
+  if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
+}
+async function forgetProject(id) {
+  S.projects = S.projects.filter(p => p.id !== id);
+  PICK.ids.delete(id);
+  projectBuildStates.delete(id);
+  if (S.projectId === id) await selectProject('');        // the new-project state: no address hash, no timer, no request for it
+  projectDrafts.delete(id);
+  redrawProjects();
+}
+async function deleteProjects(targets) {
+  deleting = true; undoable = [];
+  renderPickBar();
+  showDeleteNotice(t('deletingProjects'), false);
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' }),
+                                   'DELETED', p => forgetProject(p.id));
+  deleting = false;
+  if (!S.signedIn) return result;
+  undoable = result.done;
+  const said = [];
+  if (result.done.length) said.push(result.done.length === 1 ? t('deletedOne') : fill('deletedMany', { n: result.done.length }));
+  said.push(...saidFailures(result.failed, 'notDeleted'));
+  redrawProjects();                                       // what failed is still listed and still selected
+  showDeleteNotice(said.join(' '), undoable.length > 0);
+  return result;
+}
+async function askAndDelete(targets) {
+  if (deleting || !targets.length) return null;
+  return await confirmDeletion(targets) ? deleteProjects(targets) : null;
+}
+async function undoDeletion() {
+  if (deleting || !undoable.length) return;
+  const targets = undoable;
+  deleting = true; undoable = [];
+  showDeleteNotice(t('restoring'), false);
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}/undelete`, { method: 'POST' }),
+                                   'ACTIVE');
+  try {
+    const d = await api('/api/v28/projects');
+    S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
+  } catch (e) { result.failed.push({ title: t('allProjects'), why: explain(e) }); }
+  deleting = false;
+  if (!S.signedIn) return;
+  undoable = result.failed.filter(p => p.id);             // what did not come back can be asked for again
+  redrawProjects();
+  const said = [fill('restoredProjects', { n: result.done.length })];
+  said.push(...saidFailures(result.failed, 'notRestored'));
+  showDeleteNotice(said.join(' '), undoable.length > 0);
+}
+async function deleteOpenProject() {
+  const project = S.projects.find(p => p.id === S.projectId);
+  if (!project) return;
+  $('projectMsg').textContent = ''; $('projectMsg').className = 'msg';
+  const result = await askAndDelete([project]);
+  if (!result) return;
+  if (result.failed.length) { hideDeleteNotice(); $('projectMsg').textContent = result.failed[0].why; return; }
+  $('projectDialog').close();
+  showDeleteNotice($('deleteNoticeText').textContent, undoable.length > 0);
 }
 function openWorkspaceDialog(view) {
   closeSidebarMobile();
   const body = $('workspaceDialogBody');
   $('workspaceDialogTitle').textContent = t(view);
   if (view === 'allProjects') {
+    PICK.on = false; PICK.ids.clear();
     body.replaceChildren(
       h('input', { id: 'workspaceProjectSearch', type: 'search', 'aria-label': t('searchProjects'),
         placeholder: t('searchProjects'), value: $('sbSearch').value, oninput: renderProjectCatalogue }),
@@ -1556,6 +1894,7 @@ function openWorkspaceDialog(view) {
       h('label', {}, t('workspaceStatusFilter'), h('select', { id: 'workspaceProjectState', onchange: renderProjectCatalogue },
         h('option', { value: '' }, t('workspaceAllStates')),
         Object.entries(t('workspaceStates')).map(([value, label]) => h('option', { value }, label)))),
+      pickBar(),
       h('ul', { id: 'workspaceProjectList', class: 'sbList' }));
     renderProjectCatalogue();
   } else if (view === 'workspaceTemplates') {
@@ -1573,6 +1912,7 @@ function openWorkspaceDialog(view) {
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
   S.projectId = p.id;
+  S.createdProject = p.id;            // submitChat asks whether the customer is still in it
   await loadProjects();
   // A new project starts with an empty conversation (selectProject cleared the
   // box before loading); never clear again here -- the user may already be typing.
@@ -1586,6 +1926,7 @@ async function openNewProject(_event, prompt = '') {
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   await selectProject('');
   if (typeof prompt === 'string' && prompt) { $('chatInput').value = prompt; autoGrow(); }
+  if (prompt) voiceReplaced();
   $('chatInput').focus();
 }
 // The project's name, from the customer's first message: its first phrase without "I want", at most 40 characters.
@@ -1602,6 +1943,7 @@ function titleFrom(text) {
 }
 async function selectProject(id) {
   Object.values(S.timers).forEach(clearTimeout); S.timers = {};
+  if (S.lastShownProject !== id) voiceDrop();
   if (S.lastShownProject && S.lastShownProject !== id) {
     const draft = $('chatInput').value;
     const sending = S.inFlight && S.inFlight.project === S.lastShownProject && S.inFlight.text === draft.trim();
@@ -1615,6 +1957,7 @@ async function selectProject(id) {
   S.langPicked = false; S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
+  if (!$('chatInput').value && voiceDraftFor(S.projectId) && !voiceSending(S.projectId)) { $('chatInput').value = voiceDraftFor(S.projectId); autoGrow(); }   // dictated, not yet sent
   $('planPanel').hidden = true; $('progressPanel').hidden = true;
   Object.assign(S, {proposal:null, proposalUndo:null, proposalOpen:null, proposalWindows:null, proposalLoad:null, planRequest:null});
   $('versionNotice').textContent = '';
@@ -1710,6 +2053,47 @@ function beginBriefEdit() {
   S.editDraft = S.editDraft || {};
   S.editQ = null;
   renderDiscovery(); openTab('req');
+}
+// "I did not ask for this" / "bring back" (owner approval 2026-12-21). The server records it in the brief (the next revision) and
+// answers with the plan recomputed by the same code as the plan request, so the price and the blocks are the server's. The
+// brief is read again so the next edit, answer or approval carries the new revision.
+async function dismissCapability(key, action) {
+  const project = S.projectId, p = S.plan;
+  if (!p || !p.brief_revision || !S.disc) return;
+  const say = text => { const m = $('dismissMsg'); if (m) m.textContent = text; };
+  say(t('dismissSaving'));
+  document.querySelectorAll('.dismissBtn, .restoreBtn').forEach(b => { b.disabled = true; });
+  try {
+    const plan = await api(`/api/v28/projects/${pid()}/capability-dismissals?lang=${S.lang}`, { method: 'POST',
+      body: { brief_revision: p.brief_revision, key, action } });
+    if (!stillOn(project)) return;
+    S.disc = await api(`${discPath()}?lang=${S.lang}`);
+    if (!stillOn(project)) return;
+    S.plan = plan; S.planRequest = null;
+    await loadProposal();
+    if (!stillOn(project)) return;
+    renderDiscovery(); renderPlan(); renderTrack();
+    // what happened and what to do, in plain words (owner approval 2026-12-21): the price changed, and a spec that was approved needs its one tap again
+    const d = plan.dismissal || {};
+    { const m = $('dismissMsg'); if (m) m.className = 'msg ok'; }       // what happened is good news, not an error
+    const approveAgain = (plan.blockers || []).some(b => ['spec_not_approved', 'plan_not_verified', 'brief_stale'].includes(b.code));
+    say((d.action === 'restore' ? t('dismissRestored') : t('dismissRemoved'))(d.name || '') + (approveAgain ? t('dismissApproveAgain') : plan.can_build ? t('dismissReady')
+      : plan.blocked_reason && plan.blocked_reason.message ? t('dismissStillBlocked') + plan.blocked_reason.message : ''));
+  } catch (e) {
+    if (!stillOn(project)) return;
+    const code = e instanceof ApiError && e.detail ? e.detail.error : '';
+    let words = code === 'capability_still_needed' ? t('dismissStillNeeded') : t('dismissFailed');
+    if (e instanceof ApiError && e.detail && typeof e.detail.message === 'string' && e.detail.message && e.status === 409) words = e.detail.message;   // the server's words, in the customer's language
+    if (e instanceof ApiError && e.status === 409 && (code === 'brief_stale' || code === 'plan_refresh_failed')) {
+      // the request changed in the meantime (another tab, the chat): take the NEW revision and its plan, so the next tap carries it (review of #878, S2)
+      try {
+        S.disc = await api(`${discPath()}?lang=${S.lang}`);
+        S.plan = null; S.planRequest = null;
+        await requestBriefPlan(true);
+      } catch { renderPlan(); }
+    } else renderPlan();
+    say(words);
+  }
 }
 async function requestBriefPlan(open = true) {
   if (!S.disc || !S.disc.complete) return;
@@ -1995,10 +2379,20 @@ function renderPlan() {
   const caps = [];
   if (lifecycle.length) caps.push(h('li', {}, h('span', {}, t('lifecycle')), h('span', { class: 'pill muted' }, t('byPipeline'))));
   for (const c of required.filter(c => !c.key.startsWith('software.'))) {
-    caps.push(h('li', {}, h('span', {}, c.purpose || c.key),
-      h('span', { class: 'pill muted' }, c.executed_by === 'external provider' ? t('byProvider') : t('byPipeline'))));
+    // "I did not ask for this" (owner approval 2026-12-21): only a row the server marked can_dismiss; it shows its name in the
+    // customer's words, never the planner's English purpose, and the button removes it from the plan for good (server-side).
+    caps.push(h('li', { 'data-cap': c.key }, h('span', {}, c.can_dismiss && c.name ? c.name : (c.purpose || c.key)),
+      h('span', { class: 'pill muted' }, c.executed_by === 'external provider' ? t('byProvider') : t('byPipeline')),
+      c.can_dismiss ? h('button', { type: 'button', class: 'ghost dismissBtn', 'data-dismiss': c.key,
+                                    onclick: () => dismissCapability(c.key, 'dismiss') }, t('dismissBtn')) : null));
   }
-  const infra = p.infrastructure.map(i => h('li', {}, h('span', {}, t(`k_${i.kind}`) || i.purpose), pill(i.readiness)));
+  const dismissedRows = (p.dismissed_capabilities || []).map(x => h('li', { 'data-dismissed': x.key }, h('span', {}, x.name || x.key),
+    h('button', { type: 'button', class: 'ghost restoreBtn', 'data-restore': x.key, onclick: () => dismissCapability(x.key, 'restore') }, t('dismissRestore'))));
+  // 2026-12-24: an infrastructure kind only the request's words asked for (scheduled jobs from "תזמון מכות") has the same button, and the
+  // same removal on the server; the server marks the row (can_dismiss), nothing is decided here.
+  const infra = p.infrastructure.map(i => h('li', { 'data-infra': i.kind }, h('span', {}, t(`k_${i.kind}`) || i.purpose), pill(i.readiness),
+    i.can_dismiss ? h('button', { type: 'button', class: 'ghost dismissBtn', 'data-dismiss': i.kind,
+                                  onclick: () => dismissCapability(i.kind, 'dismiss') }, t('dismissBtn')) : null));
   const sum = (p.brief_revision && S.disc && S.disc.summary) ? S.disc.summary : null;
   const briefKids = sum ? [
     h('h3', {}, t('sumGoal')), h('p', { class: 'summary' }, sum.goal),
@@ -2029,6 +2423,8 @@ function renderPlan() {
     ...facts(t('roles'), p.product.user_roles), ...facts(t('data'), p.product.data_requirements),
     ...facts(t('integrations'), p.product.required_integrations),
     h('h3', {}, t('capabilities')), h('ul', { class: 'checklist' }, caps),
+    ...(dismissedRows.length ? [h('h3', {}, t('dismissedTitle')), h('ul', { class: 'checklist dismissedList' }, dismissedRows)] : []),
+    h('p', { class: 'msg', id: 'dismissMsg', role: 'alert' }),
     h('h3', {}, t('infrastructure')), h('ul', { class: 'checklist' }, infra),
     h('h3', {}, t('cost')),
     h('div', { class: 'cost' },
@@ -2066,7 +2462,10 @@ function renderPlan() {
     // Never imply that editing the request is the only remedy for a missing
     // provider quote. A configured-but-unpriced capability needs operator
     // pricing or an explicit, user-approved scope change.
-    if (p.blockers.some(b => b.code === 'cost_quote_unknown' || b.code === 'cost_quote_unavailable')) {
+    // 2026-12-20: with a cost_quote_unknown blocker its own title says the same sentence, so adding quoteUnverified showed two
+    // near-identical red lines (the owner's phone). The line is added only when no title already says it.
+    if (p.blockers.some(b => b.code === 'cost_quote_unknown' || b.code === 'cost_quote_unavailable')
+        && !titles.includes(t('b_cost_quote_unknown'))) {
       titles.push(t('quoteUnverified'));
     }
     kids.push(h('h3', {}, t('blockersTitle')), h('ul', { class: 'blockers' }, titles.map(x => h('li', {}, x))),
@@ -2197,6 +2596,7 @@ async function pollEvents() {
 // Lines the server writes to the build log in Hebrew that this screen has in every language (S4.2: the janitor's
 // recovery lines, omni_prod/maintenance.py RECOVERY_LINES): shown in the customer's language, any other line as written.
 const SERVER_LOG_LINES = ['logResumed', 'logRestarted'];
+SERVER_LOG_LINES.push('logGameReturn');      // a free game's return after it passed every check (omni_prod/build_control.py GAME_RETURN_LINES)
 function serverLine(message) {
   const key = SERVER_LOG_LINES.find(k => T.he[k] === message);
   return key ? t(key) : message;
@@ -2233,6 +2633,17 @@ async function cancelBuild() {
   } catch (e) { b.cancelRequested = false; renderControls(); $('buildMsg').textContent = explain(e); }
 }
 const PHASE_ORDER = ['PLANNING', 'INFRASTRUCTURE', 'ASSETS', 'GENERATING', 'VERIFYING'];
+// The owner's chat, 2026-12-20: the status line read "הבנייה רצה · GENERATING", the server's stage name shown to a customer. A phase is
+// said by the name of its step on the build track, in the customer's language; a phase this list does not know is logged and left out,
+// never shown raw.
+const PHASE_STEP = { QUEUED: 'phaseQueued', RECOVERING: 'phaseRecovering', PLANNING: 'stepPlanning', INFRASTRUCTURE: 'stepInfra', ASSETS: 'stepAssets',
+  GENERATING: 'stepGenerate', VERIFYING: 'stepGates', CANCELLED: 'phaseCancelled' };
+function phaseLabel(phase) {
+  if (!phase) return '';
+  const key = PHASE_STEP[String(phase).toUpperCase()];
+  if (!key) { console.error('unknown build phase, not shown:', phase); return ''; }
+  return t(key);
+}
 function renderTrack() {
   if (S.build?.status) rememberBuildState(S.build.status);
   if (S.build && buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card follows the build
@@ -2291,8 +2702,9 @@ function renderTrack() {
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
-  else if (status === 'cancelled') { msg.textContent = t('buildCancelled'); }
+  else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
   else if (status === 'failed') {
     // Plain words (owner 2026-11-21): what happened, what happened to the money, and the one action -- as a button.
     const fv = failureView(b);
@@ -2468,6 +2880,12 @@ function friendlyError(b) {
   // not the providers being down (bld_e6b94762 showed 'providers unavailable' while every route was over budget).
   if (b.error_code === 'model_unavailable' && /does not fit the remaining budget/.test(String(b.error_message || '')))
     return (t('errCodes') || {}).model_budget_exhausted || known;
+  // the page developer's own cost ceiling (site_content/page_developer.py DesignCeiling): money, not the request and not the content
+  if (b.error_code === 'model_budget_exhausted' && /page developer reached its ceiling of \$/.test(String(b.error_message || '')))
+    return (t('errCodes') || {}).page_design_budget || known;
+  // ... and its call ceiling: the number of steps, not the size of the request
+  if (b.error_code === 'model_budget_exhausted' && /page developer reached its ceiling of \d+ calls/.test(String(b.error_message || '')))
+    return (t('errCodes') || {}).page_design_calls || known;
   // 78: the app started and served an empty page -- never "the site did not start".
   if (b.error_code === 'preview_not_ready' && /generated interface is empty/.test(String(b.error_message || ''))) {
     const m = String(b.error_message || '').match(/missing: ([a-z,]+)/);
@@ -2501,10 +2919,13 @@ function failureView(b) {
   const billing = b.evidence && b.evidence.billing;
   const notCharged = !CHARGE_UNKNOWN_CODES.includes(b.error_code)
     && (NOT_CHARGED_BILLING.includes(billing) || (!billing && NOT_CHARGED_CODES.includes(b.error_code)));
-  const action = Object.prototype.hasOwnProperty.call(FAIL_ACTION, b.error_code) ? FAIL_ACTION[b.error_code] : 'retry';
+  // the page developer's own ceiling (money or steps) is not the request's fault: try again, as the conversation says (build_announcement.py)
+  const pageCeiling = b.error_code === 'model_budget_exhausted' && /page developer reached its ceiling of/.test(String(b.error_message || ''));
+  const action = !pageCeiling && Object.prototype.hasOwnProperty.call(FAIL_ACTION, b.error_code) ? FAIL_ACTION[b.error_code] : 'retry';
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
+  const anew = action === 'retry' && b.evidence && b.evidence.game_written_anew === true ? t('failWrittenAnew') : '';      // game_free/kept_answer.py
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
-  return { what, notCharged, action, label, text };
+  return { what, notCharged, action, label, text: anew ? `${what} ${anew}${text.slice(what.length)}` : text, resumeFrom: action === 'retry' ? (b.resume_from_build_id || null) : null };
 }
 // Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
 // name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the
@@ -2549,9 +2970,24 @@ function modOutcomeView(m) {
   if (m.status === 'CONFLICT') return { text: t('modConflict')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
   return { text: m.error_message || t('modFailUnknown'), raw: '' };
 }
+// "Try building again", wherever it is shown (the build screen, the preview, the chat): back to the approval, carrying the saved step
+// when there is one. The build screen's button used to drop it, so the same words started the build from the beginning.
+async function retryBuild(resumeFrom) {
+  S.resumeFromBuildId = resumeFrom || null;
+  S.resumeForProjectId = S.resumeFromBuildId ? pid() : null;
+  if (!S.plan) await requestBriefPlan();
+  openTab('plan'); const c = $('confirmBtn'); if (c) c.focus();
+}
+function retryBuildButton(resumeFrom) {
+  return h('button', { class: 'btn primary', type: 'button', onclick: () => retryBuild(resumeFrom) }, t('actRetryBuild'));
+}
+// A build its owner stopped: what happened, and, when it had saved a step, the same button a failed build has.
+function cancelledView(b) {
+  return [t('buildCancelled'), ...(b.resume_from_build_id ? [h('div', {}, retryBuildButton(b.resume_from_build_id))] : [])];
+}
 function failureButton(fv) {
   const go = fv.action === 'retry'
-    ? async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const c = $('confirmBtn'); if (c) c.focus(); }
+    ? () => retryBuild(fv.resumeFrom)
     : () => { if (S.disc) beginBriefEdit(); else { const i = $('chatInput'); if (i) i.focus(); } };
   return h('button', { class: 'btn primary', type: 'button', onclick: go }, fv.label);
 }
@@ -2777,6 +3213,12 @@ function leftOutImageLines(ev) {
       : r.why === 'unjudgeable' ? `${t('imageUnjudgeablePre')}"${r.subject}"${t('imageUnjudgeablePost')}`
       : `${t('imageLeftOutPre')}"${r.subject}"${t('imageLeftOutPost')}`);
 }
+// What a game has less of than the customer asked for (game_lines.py: more fighters than a game can hold, a fighter
+// without a picture), already in the customer's language. Said in the ready message; a build without such lines shows nothing.
+function gameLines(ev) {
+  const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
+  return last && Array.isArray(last.customer_lines) ? last.customer_lines.filter(x => typeof x === 'string' && x) : [];
+}
 // Where the app-style icon of the site comes from (the owner, 2026-11-30: a plain "אייקון" is the logo kit's icon). Said in
 // plain words in the ready message: from the logo the customer uploaded, or from the brand logo that is not ready yet.
 function iconFromLogoLine(ev) {
@@ -2838,6 +3280,7 @@ function openProjectDialog() {
   const p = S.projects.find(x => x.id === S.projectId);
   $('renameInput').value = p ? p.title : ''; $('newProjectInput').value = ''; $('projectMsg').textContent = '';
   $('archiveBtn').disabled = !p; $('renameBtn').disabled = !p;
+  $('deleteProjectBtn').disabled = !p;
   $('projectDialog').showModal();
 }
 async function dialogAction(fn, okKey) {
@@ -2911,22 +3354,76 @@ async function restoreConversation() {
   }
 }
 let chatBusy = false;
+// The status line of the message on its way (E06). It is outside the thread (role=log), so a stage never makes a screen reader
+// read the conversation again, and it is written only when its words change. The stages are the server's own records
+// (GET .../conversation/progress); the reply is shown only by applyConversation, whole, after the server checked it.
+const CHAT_PROGRESS_FIRST_MS = 600, CHAT_PROGRESS_EVERY_MS = 1500, CHAT_PROGRESS_MAX = 80;
+const CHAT_STAGES = { received: 'chatStReceived', queued: 'chatStQueued', answering: 'chatStAnswering', preparing: 'chatStPreparing', answered: 'chatStPreparing' };
+function renderChatStatus() {
+  const line = $('chatStatus'), turn = S.inFlight;
+  if (!line) return;
+  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.stage) : '';
+  if (line.textContent === words) return;
+  line.textContent = words; line.hidden = !words;
+}
+function chatStage(turn, key) { turn.stage = key; renderChatStatus(); }
+// One follower at a time: a new one (before a resend) replaces the one before it, and they share the turn's count of reads.
+async function followTurn(turn, url) {
+  const me = turn.follower = (turn.follower || 0) + 1;
+  const current = () => S.inFlight === turn && turn.follower === me;
+  turn.reads = turn.reads || 0;
+  const reported = () => turn.stage !== 'chatStSending' && turn.stage !== 'chatStRetrying';      // the server has said it has the message
+  for (let n = 0; turn.reads < CHAT_PROGRESS_MAX; n++) {
+    await new Promise(r => setTimeout(r, n ? CHAT_PROGRESS_EVERY_MS : CHAT_PROGRESS_FIRST_MS));
+    if (!current()) return;
+    if (document.visibilityState === 'hidden') continue;
+    turn.reads += 1;
+    let key = 'chatStWaiting';                            // not known right now: only what is certain is said
+    try {
+      const stage = (await api(url)).stage;
+      if (stage === 'unknown') continue;                  // the server has no such message yet: "sending" or "dropped" is still true
+      key = CHAT_STAGES[stage] || key;
+    } catch {                                             // a failed read ends the asking; a resend starts it again
+      if (current() && reported()) chatStage(turn, key);
+      return;
+    }
+    if (!current()) return;
+    chatStage(turn, key);
+  }
+  // the reads are used up: a stage read long ago is not said as if it were still so
+  if (current() && reported()) chatStage(turn, 'chatStWaiting');
+}
 function whenVisible() {
   if (document.visibilityState !== 'hidden') return Promise.resolve();
   return new Promise(r => document.addEventListener('visibilitychange', function f() {
     if (document.visibilityState !== 'hidden') { document.removeEventListener('visibilitychange', f); r(); }
   }));
 }
+// The element is always on the page and only its words change, once at the start and once at the end, so a screen reader says it once.
+function showAnswering() {
+  const el = $('chatAnswering'), words = S.inFlight && S.inFlight.project === S.projectId ? t('chatAnswering') : '';
+  if (el && el.textContent !== words) el.textContent = words;
+}
+let busyNotice = '';      // the exact words shown: the answer may change the language of the screen before they are cleared
 async function sendChat(body, shownText, path) {
-  if (chatBusy || !S.projectId) return;
+  if (!S.projectId) return false;
+  // the owner, 2026-12-11: a second click while the first message is answered is said, never a silent nothing
+  if (chatBusy) { $('composerMsg').textContent = busyNotice = t('chatStillAnswering'); return false; }
   const retrySignature=JSON.stringify([S.projectId,body]);
   if(!S.chatRetry || S.chatRetry.signature!==retrySignature)S.chatRetry={signature:retrySignature,key:newKey()};
   chatBusy = true; $('chatSend').disabled = true; $('composerMsg').textContent = '';
   const project = S.projectId;
-  S.inFlight = { project, text: String(body.message || '').trim() };
+  const turn = S.inFlight = { project, text: String(body.message || '').trim() };
+  showAnswering();
+  chatStage(turn, 'chatStSending');
+  const progressUrl = `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`;
+  followTurn(turn, progressUrl);
+  voiceStop();
   const pending = shownText ? { role: 'customer', content: shownText, pending: true } : null;
-  if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
   try {
+    // inside the try (2026-12-11): a drawing error here used to leave chatBusy set for the rest of the visit, and every
+    // button that sends (approve, answers, readings) then did nothing, with no request and no message
+    if (pending) { S.chat = S.chat || { messages: [] }; S.chat.messages = [...(S.chat.messages || []), pending]; renderChat(); }
     const url = `${(path || convPath)()}?${convLangQuery()}`, payload = { ...body, request_key: S.chatRetry.key };
     let view;
     // 2026-11-09: iOS Safari drops an open request when the page goes to the background (switching apps to take a
@@ -2937,31 +3434,49 @@ async function sendChat(body, shownText, path) {
       try { view = await api(url, { method: 'POST', body: payload }); break; }
       catch (err) {
         if (err.status !== 0 || err.detail === 'timeout' || attempt >= 3) throw err;
+        chatStage(turn, 'chatStRetrying');
         await whenVisible();
         await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+        followTurn(turn, progressUrl);                    // asked about again from the resend on
       }
     }
     S.chatRetry=null;
+    if (body.message && (voiceStored() || {}).project === project) voiceForget();   // whatever it said: it was sent
     // review F5 (2026-11-22): the customer moved to another project while this was in flight -- the reply is that
     // project's, shown when it is opened again; this composer and this view are not touched
     if (S.projectId !== project) { if ((projectDrafts.get(project) || '').trim() === S.inFlight.text) projectDrafts.delete(project); return true; }
     S.forceScroll = true;
     applyConversation(view);
-    if (body.message) $('chatInput').value = '';
+    // only what was sent leaves the box: words written while the answer was on its way are the next message (2026-12-25)
+    if (body.message && $('chatInput').value.trim() === String(body.message).trim()) $('chatInput').value = '';
     autoGrow();
     if (S.projectId === project) setComposerExpanded(false);
     return true;
   } catch (e) {
-    if (pending) { S.chat.messages = S.chat.messages.filter(m => m !== pending); renderChat(); }
+    if (pending && S.chat && S.chat.messages) { S.chat.messages = S.chat.messages.filter(m => m !== pending); try { renderChat(); } catch { /* said below */ } }
     $('composerMsg').textContent = explain(e);
     return false;
-  } finally { chatBusy = false; S.inFlight = null; $('chatSend').disabled = false; }
+  } finally {
+    chatBusy = false; S.inFlight = null; renderChatStatus(); $('chatSend').disabled = false;
+    showAnswering();
+    // review of #724: the "still answering" notice of a click made meanwhile ends with the answer (an error says its own)
+    if (busyNotice && $('composerMsg').textContent === busyNotice) $('composerMsg').textContent = '';
+    busyNotice = '';
+  }
 }
 async function submitChat(e) {
+  const kept = S.voiceAside = voiceKept();   // a recording that still waits for its words is not lost to a typed message
+  try { await submitText(e); } finally { S.voiceAside = null; voiceBack(kept); }
+}
+async function submitText(e) {
   if (e) e.preventDefault();
   const text = $('chatInput').value.trim();
   const images = window.VE ? VE.pendingCount() : 0;
+  if (voiceKept() && voiceSession.words) { if (!chatBusy) voicePut(voiceSession); return; }   // ready and not yet in the box: put there, to be read before they are sent
+  if (text && voiceBusy() && voiceSession.listening && !voiceSession.rec) voiceDrop();   // the permission is still asked: nothing was said, so the typed text goes
+  if (voiceBusy()) { voiceStop(); return; }   // still recording or transcribing: the words come first, and the person sends them
   if (!text && !images) return;
+  voiceDrop();                        // the text to send is taken: nothing heard after this may land in the box
   if (!S.projectId) {
     // the first message of a new conversation creates its project, named from the message (the owner, 2026-11-22);
     // the attached images stay attached through the switch to the new project (VE.reset)
@@ -2970,17 +3485,36 @@ async function submitChat(e) {
     try { await createProject(titleFrom(text)); }
     catch (err) { $('chatInput').value = text; autoGrow(); $('composerMsg').textContent = explain(err); return; }
     finally { S.creatingProject = false; S.keepAttachments = false; }
+    if (S.projectId !== S.createdProject) {        // moved to another project while the new one loaded: its first words are its draft, and nothing is sent here
+      if (text) projectDrafts.set(S.createdProject, text);
+      if (window.VE) VE.clearPending();
+      return;
+    }
+    if (S.voiceAside && !S.voiceAside.project) S.voiceAside.project = S.projectId;
+    const kept = voiceStored();         // words dictated before the project existed are now its draft
+    if (kept && kept.project === '') voiceStore(kept.text, S.projectId);
   }
   if (S.chat && S.chat.fallback && !images) { startGuidedFallback(text); return; }
   let ids = [];
+  const project = S.projectId;
   if (images) {
+    S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
+    finally { S.uploading = false; }
+    // null: moved to another project while the pictures went up. The words stayed the draft of their own project, and nothing is sent
+    if (!ids || (!text && !ids.length)) return;
   }
   const sent=await sendChat({ message: text, ...(ids.length ? { attachment_ids: ids } : {}) }, text || `📎 ${ids.length}`);
-  if (sent && ids.length && window.VE) VE.clearPending();
+  if (sent && ids.length && window.VE) VE.clearPending(ids);
   // a send that failed gives the words back to the box (the project switch above had emptied it)
-  if (!sent && text && !$('chatInput').value) { $('chatInput').value = text; autoGrow(); }
+  // and before the words written meanwhile, never instead of them; after a move to another project they are the draft of their own
+  if (sent || !text) return;
+  const elsewhere = S.projectId !== project, now = (elsewhere ? projectDrafts.get(project) : $('chatInput').value) || '';
+  // still there as a line, or as the start of a line that was written further; a short answer that is only part of another word is not
+  if (`\n${now.trim()}\n`.split(`\n${text}`).slice(1).some(rest => /^[\s\p{P}]/u.test(rest))) return;
+  const kept = now.trim() ? `${text}\n${now}` : text;
+  if (elsewhere) projectDrafts.set(project, kept); else { $('chatInput').value = kept; autoGrow(); }
 }
 async function startGuidedFallback(text) {
   // Only when the conversation API is not installed here: the existing guided
@@ -2991,6 +3525,7 @@ async function startGuidedFallback(text) {
     S.chat.messages = [...S.chat.messages, { role: 'customer', content: text },
       { role: 'assistant', content: t('fallbackNote') }];
     $('chatInput').value = '';
+    voiceDrop(); voiceForget();      // the guided questions took the words
     setComposerExpanded(false);
     renderChat(); renderDiscovery(); openTab('req');
     if (S.disc.complete) await requestBriefPlan(true);
@@ -3054,12 +3589,7 @@ function actionButtons(actions) {
       i.scrollIntoView({ block: 'center' }); i.focus(); i.setSelectionRange(i.value.length, i.value.length);
     } }, t('actDescribeInstead')));
     // warehouse 77c: the failed build's action returns to approval and carries a trusted saved checkpoint when available
-    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: async () => {
-      S.resumeFromBuildId = a.resume_from_build_id || null;
-      S.resumeForProjectId = S.resumeFromBuildId ? pid() : null;
-      if (!S.plan) await requestBriefPlan();
-      openTab('plan'); const b = $('confirmBtn'); if (b) b.focus();
-    } }, t('actRetryBuild')));
+    if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: () => retryBuild(a.resume_from_build_id) }, t('actRetryBuild')));
     if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
     // warehouse 124: the fix a screenshot round found; the edits are the server's own record, applied only after this click,
     // through the same change pipeline and its checks
@@ -3550,18 +4080,24 @@ function photoCard() {
 
 /* -- logo -- */
 const svgSrc = svg => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+// One automatic load per state of the card (2026-12-20): a failed GET used to be asked again on every render, a request
+// every few milliseconds for as long as the page stayed open. After a failure the card says why and offers "try again".
+const logoLoadKey = lg => `${lg.state}:${(lg.chosen && lg.chosen.sketch_id) || ''}`;
 async function logoLoad() {
   const st = pickState('logo');
   if (st.loading || st.grid) return;
   const project = S.projectId;
   st.loading = true;
+  st.failedFor = null;
   try {
     const out = await api(`/api/v28/projects/${pid()}/logo`);
     if (!stillOn(project)) return;
     st.grid = out; st.svg = out.logo_svg || st.svg;
+    st.msg = '';                                  // a read that worked after "try again" leaves no failure line behind
   } catch (e) {
     if (!stillOn(project)) return;
     st.msg = explain(e);
+    st.failedFor = S.disc && S.disc.logo ? logoLoadKey(S.disc.logo) : '';
   }
   st.loading = false;
   renderChat();
@@ -3589,7 +4125,8 @@ function logoCard() {
       lg.configured ? h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-reopen', disabled: st.busy ? true : null,
         onclick: () => pickCall(st, path('offer'), {}, { busy: 'offer', then: out => { st.grid = null; st.fk = 'logo-grid'; adoptDiscovery(out.view); } }) }, t('pkLogoReopen')) : null, status);
   } else {
-    if (!st.grid && !st.loading) logoLoad();
+    const failed = !st.grid && st.failedFor != null && st.failedFor === logoLoadKey(lg);
+    if (!st.grid && !st.loading && !failed) logoLoad();
     const g = st.grid;
     const chosen = lg.state === 'chosen' ? lg.chosen : null;
     if (chosen && st.svg) {
@@ -3600,7 +4137,9 @@ function logoCard() {
           h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-another', disabled: st.busy ? true : null,
             onclick: () => { st.again = !st.again; st.fk = 'logo-another'; renderChat(); } }, st.again ? t('pkLogoKeep') : t('pkLogoAnother')))));
     }
-    if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
+    if (!g && failed) kids.push(                                   // the reason is in the card's status line (st.msg)
+      h('button', { type: 'button', class: 'secondary', 'data-fk': 'logo-retry', onclick: () => { st.failedFor = null; st.fk = 'logo-retry'; logoLoad(); } }, t('tryAgain')));
+    else if (!g) kids.push(h('p', { class: 'hint', role: 'status' }, t('pkLogoLoading')));
     if (g && (lg.state === 'offered' || st.again)) {
       const left = g.remaining ? g.remaining.revisions : 0;
       kids.push(
@@ -3654,6 +4193,7 @@ function failureSuperseded(m, build) {
 function ledChat() { return Boolean(S.chat && (S.chat.messages || []).some(m => m && m.led)); }   // the owner's led conversation: the model is the conversation, no mode line
 function renderChat() {
   const box = $('thread'); if (!box) return;
+  renderChatStatus();                                     // the line belongs to one project: another project's screen does not show it
   const msgs = (S.projectId && S.chat && S.chat.messages) || [];   // a new conversation (no project yet) opens on the welcome
   const kids = [];
   if (S.projectId && S.chat && S.chat.history && S.chat.history.has_older && S.chat.history.before != null)
@@ -3672,6 +4212,7 @@ function renderChat() {
       chips.length ? h('div', { class: 'welcomeChips', role: 'group', 'aria-label': t('welcomeChipsLabel') }, chips.map(c =>
         h('button', { type: 'button', class: 'secondary chip', 'data-chip': c.id, onclick: () => {
           $('chatInput').value = c.prompt; autoGrow(); $('chatInput').focus();
+          voiceReplaced();
         } }, c.label))) : null));
   }
   else if (S.chat && S.chat.unavailable) kids.push(h('p', { class: 'msg' }, S.chat.unavailable));
@@ -3723,7 +4264,7 @@ function renderChat() {
     const st = String(S.build.status).toLowerCase();
     const counts = (S.tasks && S.tasks.tasks || []).reduce((a, x) => { a[x.state] = (a[x.state] || 0) + 1; return a; }, {});
     const label = st === 'ready' ? t('buildReady') : st === 'failed' ? friendlyError(S.build) :
-      st === 'cancelled' ? t('buildCancelled') : `${t('buildRunning')}${S.build.phase ? ` · ${S.build.phase}` : ''}`;
+      st === 'cancelled' ? t('buildCancelled') : `${t('buildRunning')}${phaseLabel(S.build.phase) ? ` · ${phaseLabel(S.build.phase)}` : ''}`;
     kids.push(h('button', { type: 'button', class: `statusline ghost${st === 'failed' ? ' bad' : ''}`, onclick: () => openTab('build') }, label,
       counts.SUCCEEDED ? ` · ${counts.SUCCEEDED} ${t('ts_SUCCEEDED')}` : ''));
   }
@@ -3819,6 +4360,14 @@ const TT = {
     browser_flow:'فحص في المتصفح', visual_qa:'فحص بصري', security_scan:'فحص الأمان', code_review:'مراجعة الكود',
     release_gate:'بوابة الإطلاق', version_release:'حفظ النسخة', cost_settlement:'حساب التكلفة' },
 };
+// The members a plan-driven build gets (OMNI_PLAN_DRIVEN) and the plan of a product nothing builds yet. Every task key the plan
+// can produce has a label in every language of the table: tests/test_task_labels.py reads the keys from the plan code.
+Object.assign(TT.he, { right_to_left:'כתיבה מימין לשמאל', screen_states:'מצבי מסך', data_kept:'שמירת הנתונים',
+  mobile_app_build:'בניית אפליקציה לטלפון', game_build:'בניית משחק', ai_agent_build:'בניית סוכן בינה מלאכותית', automation_build:'בניית אוטומציה',
+  api_integration_build:'חיבור בין מערכות', media_build:'יצירת מדיה', '3d_experience_build':'בניית חוויה תלת-ממדית' });
+Object.assign(TT.ar, { right_to_left:'الكتابة من اليمين إلى اليسار', screen_states:'حالات الشاشة', data_kept:'حفظ البيانات',
+  mobile_app_build:'بناء تطبيق للهاتف', game_build:'بناء لعبة', ai_agent_build:'بناء وكيل ذكاء اصطناعي', automation_build:'بناء أتمتة',
+  api_integration_build:'ربط بين الأنظمة', media_build:'إنتاج وسائط', '3d_experience_build':'بناء تجربة ثلاثية الأبعاد' });
 const ttLabel = k => (TT[S.lang] && TT[S.lang][k]) || String(k).replace(/_/g, ' ');
 async function loadTasks() {
   if (!S.build || !S.build.id) return;
@@ -3940,6 +4489,10 @@ function isolateComposer(expanded) {
   if (!form) return;
   const backdrop = $('composerBackdrop'), message = $('composerMsg'), anchor = $('composerMsgAnchor');
   if (backdrop) backdrop.hidden = !expanded;
+  const lines = [$('voiceNote')];
+  if (expanded) form.append(...lines); else form.after(...lines);
+  // the wide writing box covers the line that says an answer is on its way: it goes in with the box, beside the buttons
+  if ($('chatAnswering')) { if (expanded) form.append($('chatAnswering')); else $('attachTray').before($('chatAnswering')); }
   if (message && anchor) (expanded ? form : anchor.parentNode).insertBefore(message, expanded ? null : anchor.nextSibling);
   if (expanded) {
     form.setAttribute('role', 'dialog');
@@ -4026,6 +4579,308 @@ async function loadEarlier() {
   } catch (e) { if (stillOn(project)) $('composerMsg').textContent = explain(e); }
   finally { olderBusy = false; if (stillOn(project)) renderChat(); }
 }
+/* ---------- speaking instead of typing (the owner, 2026-12-23) ----------
+   The browser's own recognition: nothing is recorded or sent by this page, and nothing is sent to the conversation by
+   itself. The words go into the box, where they can be edited. Safari on a phone ends a recording by itself after a
+   silence (the person presses again to go on) and may never answer at all, so every session has a bound. */
+const VOICE_LANGS = { he: 'he-IL', en: 'en-US', ar: 'ar-SA' };
+const VOICE_ERRORS = { 'not-allowed': 'voiceErrDenied', 'service-not-allowed': 'voiceErrService', 'no-speech': 'voiceErrSilence',
+  'audio-capture': 'voiceErrNoMic', network: 'voiceErrNetwork', 'language-not-supported': 'voiceErrLang' };
+const VOICE_IDLE_MS = 30000;              // no event from the browser for this long: the session is over, and it is said
+const VOICE_DRAFT = '148ai_voice_draft', VOICE_SEEN = '148ai_voice_note';
+let voiceSession = null;                  // the one session whose words may still reach the box
+const voiceApi = () => window.SpeechRecognition || window.webkitSpeechRecognition;
+
+/* A dictated draft outlives a reload (iOS drops background pages): one draft, of one account and one project, kept in
+   this browser until it is sent or deleted. Storage that is blocked costs only that. */
+function voiceStored() {
+  try { return JSON.parse(localStorage.getItem(VOICE_DRAFT)); } catch { return null; }
+}
+function voiceDraftFor(project) {
+  const d = voiceStored();
+  return d && S.me && d.account === S.me.id && d.project === project ? d.text : '';
+}
+function voiceForget() { try { localStorage.removeItem(VOICE_DRAFT); } catch { /* nothing was kept */ } }
+function voiceStore(text, project) {
+  try { localStorage.setItem(VOICE_DRAFT, JSON.stringify({ account: S.me && S.me.id, project, text })); }
+  catch { /* the box still holds it */ }
+}
+function voiceKeep() {
+  const text = $('chatInput').value;
+  if (!text) { voiceForget(); return; }
+  voiceStore(text, S.projectId);
+}
+// The person or a suggestion rewrote the box: nothing heard may land on it, and the kept draft is what it says now.
+function voiceReplaced() {
+  const kept = voiceStored();
+  if (!voiceSession || !voiceSession.record) voiceDrop();      // a recording is kept: its words are offered, never put over an edit
+  if (kept && kept.project === S.projectId) voiceKeep();
+}
+// is the kept draft of this project the message that is on its way right now?
+function voiceSending(project) {
+  return Boolean(S.inFlight && S.inFlight.project === project && S.inFlight.text === voiceDraftFor(project).trim());
+}
+// The one line of the microphone, in every state: what it is doing, or why it did not work and what can be pressed.
+function voiceShow(listening, status, { failed = false, act = null } = {}) {
+  $('micBtn').setAttribute('aria-pressed', listening ? 'true' : 'false');
+  $('voiceBar').hidden = !status;
+  $('voiceBar').classList.toggle('failed', failed);
+  $('voiceStatus').textContent = status ? t(status) : '';
+  $('voiceClock').textContent = '';
+  $('voiceAct').hidden = !act;
+  $('voiceAct').textContent = act ? t(act) : '';
+}
+// The button goes back to rest; words still on their way from this session are accepted.
+function voiceEnd(session, status) {
+  clearTimeout(session.timer);
+  session.listening = false;
+  voiceShow(false, status);
+}
+function voiceFail(session, key, act) {
+  voiceEnd(session);
+  session.failed = true;
+  voiceShow(false, key, { failed: true, act });
+}
+function voiceStop() {
+  const s = voiceSession;
+  if (!s || !s.listening) return;
+  if (s.record) { voiceRecordStop(s, 'voiceTranscribing'); return; }
+  voiceEnd(s);
+  try { s.rec.stop(); } catch { /* it had already stopped */ }
+}
+// Nothing more from the current session reaches the box.
+function voiceDrop() {
+  const s = voiceSession;
+  if (!s) { voiceShow(false); return; }   // a line that spoke of words already in the box
+  voiceSession = null;
+  voiceEnd(s);
+  if (s.record) { voiceRelease(s); return; }
+  try { s.rec.abort(); } catch { /* it had already stopped */ }
+}
+function voiceJoin(base, heard) {
+  return !heard ? base : base && !/\s$/.test(base) ? `${base} ${heard}` : base + heard;
+}
+function voiceWrite(session, results) {
+  let all = '';
+  for (const result of Array.from(results)) {
+    const part = String(result[0].transcript || '').trim();
+    if (!part) continue;
+    // Safari on a phone can repeat what it already said inside the next result
+    if (all && part.startsWith(`${all} `)) all = part;
+    else all = all ? `${all} ${part}` : part;
+  }
+  const heard = all;
+  if (!heard) return;                     // an empty result takes nothing away
+  if (session.project !== S.projectId) { voiceDrop(); return; }
+  const text = voiceJoin(session.base, heard);
+  const max = chatLimit();
+  const cut = [...text].length > max;
+  $('chatInput').value = cut ? [...text].slice(0, max).join('') : text;
+  autoGrow(); voiceKeep();
+  if (cut) { voiceStop(); voiceSession = null; voiceShow(false, 'voiceErrLimit', { failed: true }); }
+}
+function voiceStart() {
+  if (voiceKept()) {                      // words that wait are put in the box first; while a message is on its way nothing is lost
+    if (S.uploading || S.creatingProject || chatBusy) return;
+    if (voiceSession.words) voicePut(voiceSession);
+    else if (!voiceSession.warned) { voiceSession.warned = true; voiceShow(false, 'voiceErrWaiting', { failed: true, act: 'voiceAgain' }); return; }
+  }
+  voiceDrop();
+  if (chatBusy || S.creatingProject || S.uploading) { voiceShow(false, 'voiceErrBusy', { failed: true }); return; }   // no words over a message on its way
+  $('composerMsg').textContent = '';
+  if (voiceRecords()) { voiceRecord(); return; }
+  const Recognition = voiceApi();
+  const session = { base: $('chatInput').value, project: S.projectId, listening: true, failed: false, timer: 0, rec: null };
+  voiceSession = session;
+  const mine = () => voiceSession === session;
+  const alive = () => {                   // every sign of life restarts the bound
+    clearTimeout(session.timer);
+    if (session.listening) session.timer = setTimeout(() => {
+      if (!mine()) return;
+      voiceDrop(); voiceFail(session, 'voiceErrNoAnswer');
+    }, VOICE_IDLE_MS);
+  };
+  try {
+    const rec = session.rec = new Recognition();
+    rec.lang = VOICE_LANGS[S.lang] || VOICE_LANGS.he;
+    rec.interimResults = true;
+    rec.continuous = false;               // Safari on a phone ends after a silence in any case
+    rec.onstart = () => { if (mine()) alive(); };
+    rec.onresult = event => { if (!mine()) return; alive(); voiceWrite(session, event.results); };
+    rec.onerror = event => {
+      if (!mine() || (event.error === 'aborted' && !session.listening)) return;
+      voiceFail(session, VOICE_ERRORS[event.error] || 'voiceErrOther');
+    };
+    rec.onend = () => { if (mine() && session.listening) voiceEnd(session, 'voiceEnded'); };
+    voiceShow(true, 'voiceListening');
+    alive();
+    rec.start();                          // inside the press: a phone allows the microphone only from a gesture
+  } catch {
+    voiceFail(session, 'voiceErrStart');
+    return;
+  }
+  voiceNoteOnce('voicePrivacy', VOICE_SEEN);
+}
+function voiceNoteOnce(key, mark) {        // who hears the audio, said once for each of the two routes
+  let seen = false;
+  try { seen = localStorage.getItem(mark) === '1'; localStorage.setItem(mark, '1'); } catch { /* shown again */ }
+  $('voiceNote').dataset.i18n = key; $('voiceNote').textContent = t(key);
+  if (!seen) $('voiceNote').hidden = false;
+}
+
+/* The recording route (the owner, 2026-12-24): where the server says that this account's recordings are transcribed (S.me.voice), the
+   page records, sends the audio when the person presses again, and puts the words in the box. The recording stays in this page's memory
+   until its words arrive, so a failure is sent again without speaking again. */
+const VOICE_TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'];
+const VOICE_BITS = 32000, VOICE_BITS_UNKNOWN = 256000;    // asked for; assumed when the browser does not say what it records at
+const VOICE_CODES = { voice_cap: 'voiceErrCap', voice_too_large: 'voiceErrBig', voice_unsupported_type: 'voiceErrFormat',
+  voice_empty: 'voiceErrSilence' };
+const VOICE_SAID = { voice_cap_daily: 'voiceErrDay' };      // the recording stays
+const VOICE_OFF = ['voice_not_connected', 'voice_not_enabled'];
+const VOICE_MIC_ERRORS = { NotAllowedError: 'voiceErrDenied', SecurityError: 'voiceErrDenied', NotFoundError: 'voiceErrNoMic',
+  NotReadableError: 'voiceErrNoMic' };
+const voiceRecords = () => Boolean(S.me && S.me.voice && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+const voiceBusy = () => Boolean(voiceSession && voiceSession.record && (voiceSession.listening || voiceSession.sending));
+// The session whose recording, or whose words, still wait here.
+const voiceKept = () => (voiceSession && voiceSession.record && !voiceBusy() && (voiceSession.audio || voiceSession.words) ? voiceSession : null);
+function voiceBack(kept) {                 // after a typed message: the recording is offered again, in its own project
+  if (!kept || voiceSession || !kept.audio || !S.me || kept.project !== S.projectId) return;
+  voiceSession = kept;
+  voiceFail(kept, 'voiceStopped', 'voiceAgain');
+}
+function voiceCancel(session) {            // the person stops waiting; the recording stays and can be sent again
+  session.run += 1; session.sending = false; session.status = '';
+  if (session.upload) session.upload.abort();
+  voiceShow(false, 'voiceStopped', { act: 'voiceAgain' });
+}
+function voiceButton() { $('micBtn').hidden = !voiceApi() && !voiceRecords(); }
+function voiceRelease(session) {           // the microphone closes, and so does an upload nobody waits for
+  clearInterval(session.clock); clearTimeout(session.timer);
+  if (session.upload) session.upload.abort();
+  try { if (session.rec && session.rec.state !== 'inactive') session.rec.stop(); } catch { /* it had already stopped */ }
+  if (session.stream) session.stream.getTracks().forEach(track => track.stop());
+}
+// How long this recorder may run: the server's bound, or less when the browser records at a rate that would pass the size of one request.
+function voiceSeconds(rec, limits) {
+  const bits = rec.audioBitsPerSecond || VOICE_BITS_UNKNOWN;
+  return Math.min(limits.max_seconds, Math.floor(limits.max_bytes * 8 * 0.9 / bits));
+}
+async function voiceRecord() {
+  const session = { record: true, base: $('chatInput').value, project: S.projectId, listening: true, sending: false, run: 0, parts: [] };
+  voiceSession = session;
+  const mine = () => voiceSession === session;
+  voiceShow(true, 'voiceAsking');
+  voiceNoteOnce('voicePrivacyServer', `${VOICE_SEEN}_server`);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    session.stream = stream;
+    if (!mine() || !session.listening) { voiceRelease(session); return; }      // stopped while the permission was open
+    const type = VOICE_TYPES.find(x => MediaRecorder.isTypeSupported(x));
+    const rec = session.rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: VOICE_BITS });
+    rec.ondataavailable = event => { if (event.data && event.data.size) session.parts.push(event.data); };
+    rec.onstop = () => {                                       // by a press, by the bound, or by the phone itself (a call, a locked screen)
+      voiceRelease(session);
+      if (!mine()) return;
+      session.listening = false;
+      session.audio = new Blob(session.parts, { type: rec.mimeType || type || '' });
+      session.parts = [];
+      if (!session.audio.size) { voiceFail(session, 'voiceErrSilence'); return; }
+      voiceSend(session);
+    };
+    rec.start();
+    const from = Date.now(), seconds = voiceSeconds(rec, S.me.voice);
+    voiceShow(true, 'voiceListening');
+    const tick = () => { const n = Math.floor((Date.now() - from) / 1000);
+      $('voiceClock').textContent = `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
+    tick(); session.clock = setInterval(tick, 1000);
+    session.timer = setTimeout(() => { if (mine() && session.listening) voiceRecordStop(session, 'voiceBound'); }, seconds * 1000);
+  } catch (e) {
+    voiceRelease(session);
+    if (mine()) voiceFail(session, VOICE_MIC_ERRORS[e && e.name] || 'voiceErrStart');
+  }
+}
+function voiceRecordStop(session, status) {
+  session.listening = false;
+  clearInterval(session.clock); clearTimeout(session.timer);
+  if (!session.rec) { voiceDrop(); voiceShow(false, 'voiceErrEarly', { failed: true }); return; }   // the permission was never answered: nothing was recorded
+  session.sending = true; session.status = status;
+  voiceShow(false, status);
+  session.timer = setTimeout(() => {                           // a recorder that never says it stopped
+    if (voiceSession !== session) return;
+    session.sending = false; voiceRelease(session); voiceFail(session, 'voiceErrLost');
+  }, 8000);
+  try { session.rec.stop(); } catch { session.sending = false; voiceFail(session, 'voiceErrStart'); }
+}
+async function voicePost(session) {
+  let late = false;
+  const ctl = session.upload = new AbortController(), timer = setTimeout(() => { late = true; ctl.abort(); }, 125000);
+  try {
+    const res = await fetch(`/api/v28/voice?project_id=${encodeURIComponent(session.project)}&lang=${S.lang}`, { method: 'POST',
+      credentials: 'same-origin', headers: { 'Content-Type': session.audio.type || 'application/octet-stream' }, body: session.audio, signal: ctl.signal });
+    let data = null;
+    try { data = await res.json(); } catch { /* not ours: judged by its status */ }
+    if (res.ok && data && typeof data.text === 'string') return data.text;
+    throw new ApiError(res.ok ? 502 : res.status, data && data.detail);
+  } catch (e) { throw e instanceof ApiError ? e : new ApiError(0, late ? 'timeout' : 'network'); }
+  finally { clearTimeout(timer); if (session.upload === ctl) session.upload = null; }
+}
+async function voiceSend(session) {
+  const run = session.run += 1, mine = () => voiceSession === session && session.run === run;
+  session.sending = true; session.failed = session.warned = false;
+  voiceShow(false, session.status || 'voiceTranscribing', { act: 'voiceCancel' });
+  try {
+    let text;
+    for (let attempt = 0; ; attempt++) {
+      try { text = await voicePost(session); break; }
+      catch (err) {                      // a phone drops an open request in the background; the same recording is not paid for twice
+        if (err.detail === 'timeout') throw err;             // it had its whole time: the person decides
+        if (!mine() || err.status !== 0 || attempt >= 2) throw err;
+        await whenVisible();
+        await new Promise(r => setTimeout(r, 1500));
+        if (!mine()) return;
+      }
+    }
+    if (!mine()) return;
+    session.sending = false; session.audio = null;
+    if (!text) { voiceFail(session, 'voiceErrSilence'); return; }
+    session.words = text;
+    if ($('chatInput').value === session.base && !chatBusy) voicePut(session);
+    else voiceShow(false, 'voiceReady', { act: 'voiceAdd' });
+  } catch (err) {
+    if (!mine()) return;
+    session.sending = false; session.status = '';
+    if (err.status === 401) { signOutLocal(); return; }
+    const code = err.detail && err.detail.error, final = VOICE_CODES[code];
+    if (final) session.audio = null;
+    voiceFail(session, final || VOICE_SAID[code] || (VOICE_OFF.includes(code) ? 'voiceErrOff' : 'voiceErrSend'), final ? null : 'voiceAgain');
+  }
+}
+function voicePut(session) {              // after whatever the box holds now
+  session.base = $('chatInput').value;
+  voiceWrite(session, [[{ transcript: session.words }]]);
+  if (voiceSession !== session) return;   // cut at the longest message: said by voiceWrite
+  voiceSession = null;
+  voiceShow(false, 'voiceDone');
+}
+function wireVoice() {
+  voiceButton();
+  $('voiceAct').addEventListener('click', () => {
+    const s = voiceSession;
+    if (!s || !s.record || s.listening) return;
+    if (s.sending) { voiceCancel(s); return; }
+    if (chatBusy) return;
+    if (s.words) voicePut(s); else if (s.audio) { s.base = $('chatInput').value; voiceSend(s); }
+  });
+  $('micBtn').addEventListener('click', () => {
+    if (voiceSession && voiceSession.listening) voiceStop(); else if (!voiceBusy()) voiceStart();
+  });
+  $('chatInput').addEventListener('input', () => {
+    voiceReplaced();                 // the person's own edit wins
+  });
+  // a locked screen or another app: stop listening; the text stays in the box
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') voiceStop(); });
+  window.addEventListener('pagehide', voiceStop);
+}
 function wireWorkspace() {
   const ws = $('workspaceView');
   try { const w = Number(localStorage.getItem('148ai_stage_w')); if (w) setStageWidth(w); } catch { /* default width */ }
@@ -4037,6 +4892,7 @@ function wireWorkspace() {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !touchTyping()) submitChat(e); });
   $('chatInput').addEventListener('focusout', () => setTimeout(syncViewport, 60));
   $('chatInput').addEventListener('input', autoGrow);
+  wireVoice();
   $('chatExpand').addEventListener('click', () => {
     setComposerExpanded(!$('chatForm').classList.contains('composerExpanded'));
   });
@@ -4163,6 +5019,11 @@ function wire() {
     S.projectId = ''; writeProjectLink('');                 // an archived project hands over to the welcome, not to another project
     await loadProjects({ entering: true });          // the link is cleared, so this enters on the welcome
   }, 'archived'));
+  $('deleteProjectBtn').addEventListener('click', deleteOpenProject);
+  $('undoDeleteBtn').addEventListener('click', undoDeletion);
+  $('closeNoticeBtn').addEventListener('click', hideDeleteNotice);
+  // the notice lives in the page again when the projects dialog closes, so "Undo" stays reachable
+  $('workspaceDialog').addEventListener('close', () => { if (!$('deleteNotice').hidden) document.body.append($('deleteNotice')); });
   $('newProjectBtn').addEventListener('click', () => dialogAction(async () => {
     await createProject($('newProjectInput').value.trim());
   }, 'created'));

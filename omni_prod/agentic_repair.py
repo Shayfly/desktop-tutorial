@@ -102,6 +102,20 @@ class AgenticRepairAgent:
         self.max_steps = max(2, min(10, max_steps if max_steps is not None else env))
         self.trace: list[dict] = []
 
+    # -------------------------------------------------------------- seams of codegen_tools.ToolWriter (the code writer's
+    # tools use THIS loop, law 9). The repairer keeps the defaults below, which change nothing in its round.
+    def _step_kwargs(self) -> dict:
+        """What a subclass sends with every step in place of the repairer's prompt, schema and output cap."""
+        return {}
+
+    def _stop_before_step(self, step: int, work: dict) -> bool:
+        """True ends the loop before a step is paid for; the subclass has already recorded why."""
+        return False
+
+    def _extra_action(self, action: str, work: dict, data: dict) -> dict | None:
+        """The result of an action the repairer does not have; None = the action is unknown."""
+        return None
+
     # -------------------------------------------------------------- tools
     @staticmethod
     def _read(work: dict, paths) -> dict:
@@ -181,6 +195,8 @@ class AgenticRepairAgent:
         submitted = False
         rejected_in_a_row = 0
         for step in range(self.max_steps):
+            if self._stop_before_step(step, work):
+                break
             payload = {
                 'spec': spec.to_dict() if hasattr(spec, 'to_dict') else {},
                 'failures': failures[:20],
@@ -194,6 +210,7 @@ class AgenticRepairAgent:
                 user, cache_breaks = step_prompt(payload)
                 kwargs = dict(system=_SYSTEM, user=user, max_tokens=32000,
                               schema=ACTION_SCHEMA)
+                kwargs.update(self._step_kwargs())
                 if getattr(self.gateway, 'accepts_cache_breaks', False):
                     kwargs['cache_breaks'] = cache_breaks
                 if getattr(self.gateway, 'accepts_task_tag', False):
@@ -233,6 +250,8 @@ class AgenticRepairAgent:
                     submitted = True
                     break
                 # the last edits did not apply: the model reads why and may fix them (still bounded by max_steps)
+            elif (extra := self._extra_action(action, work, data)) is not None:
+                result = extra
             else:
                 result = {'error': 'unknown action; use read, search, edit or submit'}
             self.trace.append({'step': step, 'action': action or '?'})

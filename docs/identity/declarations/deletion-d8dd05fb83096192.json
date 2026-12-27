@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/system_map.py",
+ "deleted_sha256": "31ba208cc4fd3ad5b764cca4b849dec663f9d547f23b7a262619bd2bdddf65b2",
+ "reason": "V10 step 1: BLOCKED_WORDS gains NOT_CONFIGURED, and the docs render marks the V10 rules; the lines are edited, nothing is removed from the mapping",
+ "pr": "claude/v10-plan-state-master-words-1797791186",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: MASTER's CapabilityStatus words PARTIAL and NOT_CONFIGURED raised in system_map.plan_state() and skill_effect's five words had no plan state; mapping them lets one status vocabulary cover every source (AGENTS.md laws 2-4 and 9; V10 design #827 step 1), and only a cleared finding maps to CONNECTED"
+}

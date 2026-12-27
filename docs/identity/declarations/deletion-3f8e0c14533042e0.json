@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_checkpoint.py",
+ "deleted_sha256": "2619bfeaa08c3b3278ceda82174bc04adbbdb6c864e3e4957cb24a0dbcdcb897",
+ "reason": "read_claim and codegen_tools_of returned nothing about the writer's tools for a build that continues another one. They now return what THIS build's own lost worker used, and still nothing of the other build's, so a continued build does not start a new money limit. The replaced lines are those two returns and a docstring.",
+ "pr": "#936",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 3a519ca3 (2026-12-23)."
+}

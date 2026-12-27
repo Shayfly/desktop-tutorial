@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "2a656980038edf3e43ce3908f15028db108d184824e9b8f531c8e703cbd8c281",
+ "reason": "Twelve lines removed. Main has 76 controls (S1 to S76); this branch has 80: S1 to S76 keep their ids and S77 to S80 are new (S80 guards the picture cap, see below). S2: the mutation's old line follows the renamed check (build_cap_allows instead of the inline comparison). S47 BECOMES A DIFFERENT CONTROL, it is not only renamed: on main its mutation raised the picture cap (0.125 to 0.20); here it raises the build cap from 3.00 to 30.00 USD, and its targets and expect_failed lose test_the_picture_cap_times_the_roles_stays_within_the_build_cap (removed, see tests/test_site_art.py), test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap and test_a_picture_quoted_over_the_image_cap_is_refused, and gain test_the_build_cap_is_a_running_total_not_a_product. The picture-cap constant is now guarded by the new control S80 (0.35 to 0.70 USD; targets and expect_failed: test_a_picture_quoted_over_the_image_cap_is_refused, test_the_pictures_of_earlier_attempts_count_in_the_build_total, test_a_request_an_earlier_attempt_may_have_paid_counts_and_is_never_sent_again, test_the_build_cap_is_a_running_total_not_a_product; the four failures were measured by running the suite under that mutation). test_p17_the_price_drops_between_attempts_and_the_build_never_pays_over_the_cap stays in the suite but is no longer a target of any control: under S80's mutation it passes (measured), and whether it fails under S47's was not measured. S57: its target and expect_failed follow the renamed test test_story_the_story_is_the_last_of_the_roles. S77 to S79 are new (the running total).",
+ "pr": "890",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 64db608d (2026-12-22)."
+}

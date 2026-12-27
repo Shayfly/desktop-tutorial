@@ -229,7 +229,12 @@ class TheNegatives(unittest.TestCase):
         with lead_scope():
             self.assertEqual(overrides(decision, prompt=asked), {})
             self.assertEqual(overrides(decision, prompt=excluded), {'integration.payment': 'not_required'})
-        self.assertEqual(overrides(decision, prompt=excluded), {})        # main: the raw text is read
+            # a capability without a guard of its own, so this line alone shows that the exclusions were taken out of the text
+            self.assertEqual(overrides([{'key': 'integration.email', 'decision': 'not_required'}], prompt='אל תבנו שליחת מיילים'),
+                             {'integration.email': 'not_required'})
+        # every account: a declined payment ends the question (the owner 2026-12-22 on #753); a real request is still never removed
+        self.assertEqual(overrides(decision, prompt=excluded), {'integration.payment': 'not_required'})
+        self.assertEqual(overrides(decision, prompt=asked), {})
 
 
 class TheAffirmativeThatFollows(unittest.TestCase):

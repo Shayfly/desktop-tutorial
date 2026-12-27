@@ -1,0 +1,465 @@
+{
+ "pr": "replay-ready-versions",
+ "sha256": [
+  "tests/test_replay_ready_versions.py",
+  "omni_prod/gate_replay.py",
+  "scripts/verify_replay_verdict.py",
+  "tests/test_replay_scope_matches_production.py",
+  ".github/workflows/postdeploy-checks.yml"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the READY build is optional again (LEFT JOIN LATERAL): the draft of a failed build is replayed (run 48073010801: red, and on 12-07 green from a draft)",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "\"JOIN LATERAL (SELECT bc",
+     "new": "\"LEFT JOIN LATERAL (SELECT bc"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_draft_of_a_failed_build_is_never_replayed",
+    "test_a_end_to_end_a_replay_whose_newest_ready_version_is_8_days_old_is_red",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_replay_of_ready_versions_passes_and_says_so",
+    "test_an_empty_ready_set_is_reported_as_such",
+    "test_b_end_to_end_a_broken_newest_ready_site_is_red",
+    "test_the_64k_owner_game_passes_the_replay",
+    "test_the_selection_orders_newest_first_and_picks_its_build_deterministically",
+    "test_the_selection_statement_joins_a_build_that_finished_ready",
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the build's status filter is dropped: a build that failed counts as READY",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "\"WHERE b.result_version_id = v.id AND b.status = 'ready' \"",
+     "new": "\"WHERE b.result_version_id = v.id \""
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_draft_of_a_failed_build_is_never_replayed",
+    "test_a_end_to_end_a_replay_whose_newest_ready_version_is_8_days_old_is_red",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_replay_of_ready_versions_passes_and_says_so",
+    "test_an_empty_ready_set_is_reported_as_such",
+    "test_b_end_to_end_a_broken_newest_ready_site_is_red",
+    "test_the_64k_owner_game_passes_the_replay",
+    "test_the_selection_statement_joins_a_build_that_finished_ready",
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the replay builds every chain without game_stage again (#646 left out): a READY game fails 'no behavioural acceptance plan'",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "_verification_executor(None, game_stage=game_stage_for(repo, user_id=user_id, request=request) if family == 'game' else None)",
+     "new": "_verification_executor(None)"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_game_that_was_ready_through_game_probe_passes_and_is_played",
+    "test_b_end_to_end_a_broken_newest_ready_site_is_red",
+    "test_the_64k_owner_game_passes_the_replay"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "every version gets the game stage: a site is judged as a game",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "if family == 'game' else None)",
+     "new": "if True else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_end_to_end_a_replay_whose_newest_ready_version_is_8_days_old_is_red",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_ready_site_still_passes_todays_gates",
+    "test_a_replay_of_ready_versions_passes_and_says_so",
+    "test_b_end_to_end_a_broken_newest_ready_site_is_red"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an empty READY set is not reported: the report says no_ready_versions False with no rows",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'no_ready_versions': not rows,",
+     "new": "'no_ready_versions': False,"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_ready_set_is_reported_as_such"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the verdict lets an empty READY set through",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if report['no_ready_versions'] is not False or not results:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass",
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "(b) the newest READY version failing no longer turns the stage red",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if first.get('status') != 'PASS':",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_b_end_to_end_a_broken_newest_ready_site_is_red",
+    "test_b_the_newest_ready_version_failing_is_red_although_older_ones_pass",
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the workflow goes back to an inline check (any PASS of any stored version)",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "          python3 ../../scripts/verify_replay_verdict.py \"$RUNNER_TEMP/verify.txt\"",
+     "new": "          echo 'Replay lacks positive version evidence or did not finish'"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_runs_the_verdict_script_and_its_path_resolves_from_the_jobs_directory"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "(a) the newest READY version may be any age",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if now - newest > MAX_AGE:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_end_to_end_a_replay_whose_newest_ready_version_is_8_days_old_is_red",
+    "test_a_the_newest_ready_version_older_than_7_days_is_red",
+    "test_sf2_the_seven_day_threshold_is_pinned"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "(c) a majority of failing READY versions no longer turns the stage red",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if failed * 2 > len(results):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_c_more_than_half_failing_is_red_and_exactly_half_is_not",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "(c) exactly half failing is red too (off by one)",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if failed * 2 > len(results):",
+     "new": "    if failed * 2 >= len(results):"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_c_more_than_half_failing_is_red_and_exactly_half_is_not",
+    "test_every_fail_is_a_warning_with_its_version_and_gate_in_a_red_and_in_a_green_stage",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a FAIL is no longer listed as a ::warning",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "                for row in results if row.get('status') == 'FAIL']",
+     "new": "                for row in results if False]"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_every_fail_is_a_warning_with_its_version_and_gate_in_a_red_and_in_a_green_stage",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a game replayed without the build's account: the owner's 64k game meets the 60,000 ceiling",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "owner=owner_account(user_id))",
+     "new": "owner=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_64k_owner_game_passes_the_replay",
+    "test_the_stage_carries_the_builds_account_and_request"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a game replayed without the stored request: the brief's words are not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "stage.state.request = (request or '').strip()",
+     "new": "stage.state.request = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_stage_carries_the_builds_account_and_request"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the selection no longer orders the newest first",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'ORDER BY v.created_at DESC LIMIT %s')",
+     "new": "'ORDER BY v.created_at LIMIT %s')"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_selection_orders_newest_first_and_picks_its_build_deterministically"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the build row is chosen arbitrarily when a version has several READY builds",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_replay.py",
+     "old": "'ORDER BY b.finished_at DESC NULLS LAST, b.id DESC LIMIT 1) rb ON TRUE '",
+     "new": "'LIMIT 1) rb ON TRUE '"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_a_draft_of_a_failed_build_is_never_replayed",
+    "test_a_end_to_end_a_replay_whose_newest_ready_version_is_8_days_old_is_red",
+    "test_a_game_gets_its_game_stage_and_a_site_does_not",
+    "test_a_replay_of_ready_versions_passes_and_says_so",
+    "test_an_empty_ready_set_is_reported_as_such",
+    "test_b_end_to_end_a_broken_newest_ready_site_is_red",
+    "test_the_64k_owner_game_passes_the_replay",
+    "test_the_selection_orders_newest_first_and_picks_its_build_deterministically",
+    "test_the_selection_statement_joins_a_build_that_finished_ready",
+    "test_the_stage_fails_loudly_with_that_cause_and_does_not_pass"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the workflow's path to the verdict script no longer resolves from the job's directory",
+   "mutations": [
+    {
+     "file": ".github/workflows/postdeploy-checks.yml",
+     "old": "python3 ../../scripts/verify_replay_verdict.py",
+     "new": "python3 ../scripts/verify_replay_verdict.py"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_workflow_runs_the_verdict_script_and_its_path_resolves_from_the_jobs_directory"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a results value that is not a list is no longer refused",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if not isinstance(results, list):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a report without no_ready_versions (an old image) gets no message of its own",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if 'no_ready_versions' not in report:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a row that did not finish no longer turns the stage red",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if any(row.get('status') not in ('PASS', 'FAIL') for row in results):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_the_verdict_still_refuses_what_it_refused_before"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "main() stops printing the warnings",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    for line in warnings:\n        print(line)\n",
+     "new": "    for line in []:\n        print(line)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_green_run",
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "main() prints the warnings only when the stage is green",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    for line in warnings:\n        print(line)\n    if error:",
+     "new": "    for line in warnings if not error else []:\n        print(line)\n    if error:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf1_every_fail_is_printed_as_a_warning_in_a_red_run"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the threshold is 8 days: a 7.5-day-old version is green",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "MAX_AGE = dt.timedelta(days=7)",
+     "new": "MAX_AGE = dt.timedelta(days=8)"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf2_the_seven_day_threshold_is_pinned"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "the comparison is >= : exactly 7 days is red",
+   "mutations": [
+    {
+     "file": "scripts/verify_replay_verdict.py",
+     "old": "    if now - newest > MAX_AGE:",
+     "new": "    if now - newest >= MAX_AGE:"
+    }
+   ],
+   "targets": [
+    "tests/test_replay_ready_versions.py"
+   ],
+   "expect_failed": [
+    "test_sf2_the_seven_day_threshold_is_pinned"
+   ]
+  }
+ ]
+}

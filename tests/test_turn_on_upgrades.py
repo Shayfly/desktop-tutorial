@@ -13,7 +13,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from tests.test_stage_routing import OWNER, FABLE, OPUS, SONNET, _Provider, _gw, _on
+from tests.test_stage_routing import OWNER, FABLE, OPUS, OPUS_5_6, SONNET, SONNET_5_6, _Provider, _gw, _on
 from tests.test_write_env_dedicated_secrets import run, values
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -129,7 +129,8 @@ class TheModelCatalog(unittest.TestCase):
         return next(m for m in catalog if m.option.model == model)
 
     def test_with_the_anthropic_key_opus_and_fable_are_stage_endpoints_and_nothing_else_about_them_changed(self):
-        for model, name in (('claude-opus-5-5', OPUS), ('claude-fable-5-2', FABLE)):
+        for model, name in (('claude-opus-5-5', OPUS), ('claude-fable-5-2', FABLE), ('claude-opus-5-6', OPUS_5_6),
+                            ('claude-sonnet-5-6', SONNET_5_6)):
             m = self.row(self.catalog, model)
             self.assertIsNone(m.endpoint, model)                  # no normal route
             self.assertFalse(m.option.enabled, model)
@@ -168,14 +169,14 @@ class TheModelCatalog(unittest.TestCase):
     def test_the_gateway_never_ranks_a_stage_model_and_no_task_goes_to_it_without_the_plan(self):
         gw = _gw(self.catalog)
         self.assertEqual({m.endpoint.name for m in gw.ranked}, {SONNET})
-        self.assertEqual(set(gw.stage_models), {OPUS, FABLE})
+        self.assertEqual(set(gw.stage_models), {OPUS, FABLE, OPUS_5_6, SONNET_5_6})
         for task in ('codegen', 'review', 'repair', 'general', 'qa'):
             try:
                 gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
             except Exception:
                 pass          # a task the one catalog model cannot serve is not what this asks
         self.assertTrue(_Provider.calls)
-        self.assertFalse({n for n, _ in _Provider.calls} & {OPUS, FABLE}, _Provider.calls)
+        self.assertFalse({n for n, _ in _Provider.calls} & {OPUS, FABLE, OPUS_5_6, SONNET_5_6}, _Provider.calls)
         # the owner, 2026-12-07: the architecture alone is led by Opus for every account, with no plan (and never Fable)
         _Provider.calls.clear()
         gw.complete_json(system='s', user='u', max_tokens=2000, task='architecture')
@@ -191,7 +192,7 @@ class TheModelCatalog(unittest.TestCase):
             S.bind(gw, OWNER, {})
         for task in ('architecture', 'codegen', 'review', 'repair'):
             gw.complete_json(system='s', user='u', max_tokens=2000, task=task)
-        self.assertEqual([n for n, _ in _Provider.calls], [FABLE, OPUS, OPUS, SONNET])
+        self.assertEqual([n for n, _ in _Provider.calls], [FABLE, OPUS_5_6, OPUS, SONNET_5_6])
 
     def test_another_account_with_the_flag_on_gets_no_plan_and_no_stage_model(self):
         from omni_prod import stage_routing as S

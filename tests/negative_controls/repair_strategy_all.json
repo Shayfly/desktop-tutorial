@@ -1,0 +1,366 @@
+{
+ "pr": "repair-strategy-all",
+ "sha256": [
+  "omni_prod/autonomous_core.py",
+  "omni_prod/pricing.py",
+  "omni_prod/worker_tasks.py",
+  "tests/test_repair_strategy_all.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The failure identity falls back to the exact (id, message) pair: a changing assertion text is a new failure every round",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        if getattr(self, 'repair_strategy', False):\n            return stable_failure_key(acceptance_id, message)\n",
+     "new": "        if False:\n            return stable_failure_key(acceptance_id, message)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_stops_where_the_whole_one_does",
+    "test_on_stops_at_once_off_pays_every_round",
+    "test_the_same_failure_with_only_a_temp_path_changed_stops_where_main_goes_on_and_passes",
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "The strategy reaches the owner only again (the customer builds as before)",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    return raw == 'all' or (raw == 'owner' and owner_account(account_id))\n",
+     "new": "    return raw in ('all', 'owner') and owner_account(account_id)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_gets_the_loop_switch_and_nothing_of_the_owner_rescue",
+    "test_a_resumed_build_stops_where_the_whole_one_does",
+    "test_all_reaches_every_account_only_when_the_owner_turns_it_on",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
+    "test_on_stops_at_once_off_pays_every_round",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call",
+    "test_the_same_failure_with_only_a_temp_path_changed_stops_where_main_goes_on_and_passes",
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "An unknown OMNI_REPAIR_STRATEGY value no longer raises",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    if raw not in ('all', 'owner', 'off'):\n        raise ValueError(f\"OMNI_REPAIR_STRATEGY",
+     "new": "    if False:\n        raise ValueError(f\"OMNI_REPAIR_STRATEGY"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_flag_fails_the_build_loudly",
+    "test_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "The build path no longer installs the strategy",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_repair_strategy(engine, request)    # V10 task 1: the owner's account by default (OMNI_REPAIR_STRATEGY)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_the_real_build_path_installs_it"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "The installer sets nothing on the loop",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    core.repair_strategy = True\n    return True\n\n\ndef repair_strategy_evidence",
+     "new": "    return True\n\n\ndef repair_strategy_evidence"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_customer_gets_the_loop_switch_and_nothing_of_the_owner_rescue",
+    "test_a_resumed_build_stops_where_the_whole_one_does",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
+    "test_on_stops_at_once_off_pays_every_round",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call",
+    "test_the_same_failure_with_only_a_temp_path_changed_stops_where_main_goes_on_and_passes",
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "Two identical discards no longer end the loop (the strategy pays more than main; review of #816, finding 2)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "                if discarded_signatures[signature] >= 2:\n                    self.trace[-1]['stopped']",
+     "new": "                if discarded_signatures[signature] >= 99:\n                    self.trace[-1]['stopped']"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_two_identical_discards_stop_at_two_calls"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "The loop never ends after the switch (no idle bound)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "STRATEGY_IDLE_ROUNDS = 2 ",
+     "new": "STRATEGY_IDLE_ROUNDS = 99 "
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
+    "test_the_bounds_are_the_ones_the_owner_rescue_had",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "The lone resisted failure is no longer told to look for another cause",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "    if not others:\n        # only the resisted failure",
+     "new": "    if not others and False:\n        # only the resisted failure"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_the_single_resisted_failure_is_told_to_look_for_another_cause"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "Timings, temp paths, line numbers and ids stay in the failure identity",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "_VOLATILE = (\n",
+     "new": "_VOLATILE = () and (\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_stops_where_the_whole_one_does",
+    "test_a_strategy_state_stored_with_raw_keys_is_read_through_the_stable_key",
+    "test_a_temp_path_a_timestamp_or_an_address_inside_a_test_failure_is_not_a_new_failure",
+    "test_on_stops_at_once_off_pays_every_round",
+    "test_only_run_to_run_noise_is_masked",
+    "test_the_same_failure_with_only_a_temp_path_changed_stops_where_main_goes_on_and_passes",
+    "test_the_second_chance_stays_the_same_ceiling",
+    "test_two_identical_discards_stop_at_two_calls"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "Digits of a test failure are masked in the key: 404 == 200, 3 == 5 and 7 == 9 read as one failure (review of #816, finding 1)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        rest = ' '.join(rest.split())[:STABLE_MESSAGE_CHARS]\n",
+     "new": "        rest = re.sub(r'\\d+', '<n>', ' '.join(rest.split()))[:STABLE_MESSAGE_CHARS]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_changing_value_is_paid_exactly_as_main_pays",
+    "test_another_asserted_value_or_assertion_is_another_failure",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them",
+    "test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing",
+    "test_what_the_repair_may_have_changed_is_never_masked"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "A key fed back in is changed again (not idempotent)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "(?!test:)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "The default reaches every account again (the owner ordered the owner only)",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "os.getenv('OMNI_REPAIR_STRATEGY', 'owner')",
+     "new": "os.getenv('OMNI_REPAIR_STRATEGY', 'all')"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_owner_is_the_default_and_no_customer_account_is_reached"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "The assertion text is dropped from a test failure key: the next assert of the same test reads as the same failure",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '') + ('|' + rest if rest else '')\n",
+     "new": "        return aid, 'test:' + found.group('node') + ('|' + exc if exc else '')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_changing_value_is_paid_exactly_as_main_pays",
+    "test_another_asserted_value_or_assertion_is_another_failure",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
+    "test_the_build_goes_on_and_passes_with_the_strategy_on_and_off",
+    "test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing",
+    "test_what_the_repair_may_have_changed_is_never_masked"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "The off flag no longer clears the switch the owner rescue set (review of #816, finding 3)",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        core.__dict__.pop('repair_strategy', None)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_off_is_a_real_kill_switch_even_with_the_owner_rescue_on"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "Every round counts as the same failure: an oscillation that ends in success, and real progress, are stopped (review of #816, round three)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "            same_failure = self._signature(new_report.failures) == self._signature(report.failures)\n",
+     "new": "            same_failure = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_loop_whose_failures_keep_changing_is_still_bounded_by_the_round_ceiling",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them",
+    "test_off_repairs_the_same_first_failure_six_times",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_stops_at_once_off_pays_every_round",
+    "test_real_progress_is_never_stopped",
+    "test_the_build_goes_on_and_passes_with_the_strategy_on_and_off",
+    "test_the_same_failure_with_only_a_temp_path_changed_stops_where_main_goes_on_and_passes",
+    "test_the_strategy_pays_what_main_pays_and_passes"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "Every number is masked in the key: lint on other lines, a better timing and a changed checksum read as the same failure (review of #816, round four)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "_VOLATILE = (\n",
+     "new": "_VOLATILE = (\n    (re.compile(r'\\d+'), '<n>'),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_a_changing_value_is_paid_exactly_as_main_pays",
+    "test_a_loop_whose_failures_keep_changing_is_still_bounded_by_the_round_ceiling",
+    "test_a_temp_path_a_timestamp_or_an_address_inside_a_test_failure_is_not_a_new_failure",
+    "test_another_asserted_value_or_assertion_is_another_failure",
+    "test_asserts_of_one_shape_with_other_values_are_steps_not_one_failure",
+    "test_idempotent",
+    "test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them",
+    "test_on_changes_target_for_a_customer_and_never_calls_more",
+    "test_on_ends_a_stubborn_customer_build_sooner_on_its_best_version",
+    "test_the_idle_stop_ends_a_build_main_passes_on_the_fifth_call",
+    "test_the_same_test_with_the_same_text_is_the_same_failure_whatever_the_prefix_or_spacing",
+    "test_what_the_repair_may_have_changed_is_never_masked"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "The app's own folder /workspace is masked as a temp path: three different missing files read as one failure (review of #816, round five)",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_core.py",
+     "old": "/(?:tmp|var/folders)[^",
+     "new": "/(?:tmp|var/folders|workspace)[^"
+    }
+   ],
+   "targets": [
+    "tests/test_repair_strategy_all.py"
+   ],
+   "expect_failed": [
+    "test_lint_on_other_lines_and_a_better_timing_are_paid_as_main_pays_them",
+    "test_what_the_repair_may_have_changed_is_never_masked"
+   ]
+  }
+ ]
+}

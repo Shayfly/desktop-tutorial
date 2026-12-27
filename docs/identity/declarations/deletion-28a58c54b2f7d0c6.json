@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/models_5_6.json",
+ "deleted_sha256": "e143ac6c45efb1941bf06da872e47d630bafc68e5255d901bae3eab76308f6c1",
+ "reason": "Control N21 names the renamed test and describes what it really checks; its mutation is unchanged",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e888a9e (2026-12-23)."
+}

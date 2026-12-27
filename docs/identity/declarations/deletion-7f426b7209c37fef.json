@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/audit.py",
+ "deleted_sha256": "548fad1311a3027a743d061c1ea1c8829785396515f056471c40c408bf16621f",
+ "reason": "V10 step 2: inflation_findings drops the hard-coded three names (one namespace) and now also checks every skill's agents; the check is stricter, not weaker",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 728fa4e5 (2026-12-23)."
+}

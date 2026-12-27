@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_crew_design.py",
+ "deleted_sha256": "f5dcf726288d07b28af8cea8f878fe53b2781a595ca19784495387416261e862",
+ "reason": "A weak assertion about the call ceiling is replaced by a full test of its words in three languages",
+ "pr": "claude/page-ceiling-words",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 8e888a9e (2026-12-23)."
+}

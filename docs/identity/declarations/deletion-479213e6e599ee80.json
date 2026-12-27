@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/project-memory.md",
+ "deleted_sha256": "d748ffbb02814acc2e789345e8239c85c6cb0b54cca80af2e34e60cbce398255",
+ "reason": "the M2b row of the design said record is 'reads and a hash only'; the independent review of #836 found that record also writes redacted fix_marks that the status API returns; the row is replaced in place by the correct description",
+ "pr": "836",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7d5abc67 (2026-12-20)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_media_provider_layer.py",
+ "deleted_sha256": "ad844396b891756c65ec184d9d816765182d95ecad338a4a7d2e02fb4872bff5",
+ "reason": "the production list is asserted exactly and now holds google_music by the owner's order of 2026-12-22",
+ "pr": "game-music-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 820211d5 (2026-12-22)."
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_catalog.py",
+ "deleted_sha256": "f8d0d5495385bd682779bb0b8a75638440da710c1721736df3192972642461ce",
+ "reason": "the reviews of a84b5b1 and 851115e4: the sharer check also runs for a role with no agents (stricter); the cost_controller reason is corrected; a comment moves above CATALOG =; the inner shares() becomes the module's one shares_code, used by both catalogs. Nothing is removed",
+ "pr": "claude/v10-step4-master-rule-1797987312",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1efc19c6 (2026-12-23)."
+}

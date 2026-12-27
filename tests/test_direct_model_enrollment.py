@@ -26,7 +26,7 @@ def response(payload):
 
 
 def test_new_models_are_disabled_even_with_keys_and_governed_prices():
-    assert len(ADDITIONS) == 10
+    assert len(ADDITIONS) == 12
     parsed = parse_model_catalog(json.dumps(CATALOG), KEYS, when=date(2026, 11, 18))
     assert sum(m.endpoint is not None for m in parsed) == 6
     assert all(not row['enabled'] for row in ADDITIONS)

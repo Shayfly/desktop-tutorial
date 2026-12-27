@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_auth_v2.py",
+ "deleted_sha256": "262c740765d049c6eeb1d5824dd5f4b804eb73c48e969b57fed68b253715bc76",
+ "reason": "the identity tests keep what they recompute per file text: setUpClass gains the per-(text, path) memo of _imports and named_files (two lines replaced); make_app gains the scrypt_n parameter (default unchanged, 2**16) so its signature and hash lines carry it; the call sites of the runner-check tests pass scrypt_n=FAST_SCRYPT_N; one test keeps make_app() at the real cost",
+ "pr": "897",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 79e45c6c (2026-12-22)."
+}

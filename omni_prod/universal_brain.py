@@ -49,7 +49,7 @@ class OmniUniversalBrain:
         self.capability_planner = CapabilityPlanner(CapabilityRegistry())
 
     def decide(self, prompt: str, *, target_markets: tuple[str, ...] = ('US', 'EU', 'IL'), semantic_decisions=(),
-               full_prompt: str | None = None) -> BrainDecision:
+               full_prompt: str | None = None, lines: str | None = None) -> BrainDecision:
         plan = self.planner.plan(prompt)
         agents = plan_team(
             target='web', has_ui=True,
@@ -76,6 +76,7 @@ class OmniUniversalBrain:
         rights = self.rights.assess(prompt, target_markets=target_markets, synthetic_person_media=synthetic_person_media)
         capabilities = self.capability_planner.plan(
             prompt=prompt, unified_plan=plan, creative_plan=creative,
+            lines=lines,
             full_prompt=full_prompt,
             semantic_decisions=semantic_decisions
         )

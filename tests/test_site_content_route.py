@@ -15,6 +15,7 @@ from unittest import mock
 
 from omni_prod import site_content as SC
 from omni_prod.section_library import DIRECTIONS
+from tests.worker_build_source import worker_build_source
 
 ROOT = Path(__file__).resolve().parent.parent
 FIXTURE = json.loads((ROOT / 'tests' / 'fixtures' / 'site_content_bld_b0eb47a5.json').read_text(encoding='utf-8'))
@@ -245,7 +246,7 @@ class WithTheFlagOffNothingChanges(unittest.TestCase):
         self.assertGreater(len(plain_gw.calls), 1)
 
     def test_the_worker_installs_it_before_anything_wraps_the_architect(self):
-        source = (ROOT / 'omni_prod' / 'worker_tasks.py').read_text(encoding='utf-8')
+        source = worker_build_source()          # the worker's build step in run order (tool engine PR 1)
         at = source.index('site_content.install(')
         self.assertLess(source.index('engine, gateway = components_factory()'), at)
         for later in ('install_uploaded_assets(engine', 'install_facts(engine, prompt)', 'install_page_outline(engine',

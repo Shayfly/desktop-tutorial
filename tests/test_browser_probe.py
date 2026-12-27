@@ -9,23 +9,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.browser_fixtures import fixture_repository
 from omni_prod.browser_probe import BROWSER_FAILURE_ID, PROBE, BrowserFlowExecutor, parse_probe_output
+from tests.sandbox_double import PassedInner
 
 
-class _Inner:
-    def __init__(self, stdout='', exc=None, profile_ok=True):
-        self.stdout, self.exc, self.profile_ok, self.calls = stdout, exc, profile_ok, []
-
-    def execute(self, *, repository, spec):
-        return ExecutionReport(True, (), 'log')
-
-    def _run(self, repository, argv, build_id, profile='default'):
-        self.calls.append((argv[:2], build_id, profile))
-        if self.exc:
-            raise self.exc
-        return {'returncode': 0, 'stdout': self.stdout, 'stderr': ''}
+def _inner(stdout='', exc=None):
+    def answer(payload):
+        if exc:
+            raise exc
+        return {'returncode': 0, 'stdout': stdout, 'stderr': ''}
+    return PassedInner(answer)
 
 
 def _out(findings, forms=()):
@@ -34,22 +28,22 @@ def _out(findings, forms=()):
 
 class ExecutorTests(unittest.TestCase):
     def test_blocking_finding_becomes_repairable_browser_failure(self):
-        inner = _Inner(_out([{'kind': 'feedback_disappears', 'message': "form 'f': second submit showed nothing"}]))
+        inner = _inner(_out([{'kind': 'feedback_disappears', 'message': "form 'f': second submit showed nothing"}]))
         ex = BrowserFlowExecutor(inner)
         report = ex.execute(repository={}, spec=None)
         self.assertFalse(report.passed)
         self.assertEqual(report.failures[0].acceptance_id, BROWSER_FAILURE_ID)
         self.assertIn('second submit showed nothing', report.failures[0].message)
-        self.assertEqual(inner.calls[0][2], 'browser')
+        self.assertEqual(inner.requests[0]['profile'], 'browser')
         self.assertEqual(ex.last_probe['status'], 'failed')
 
     def test_clean_probe_passes_and_is_recorded(self):
-        ex = BrowserFlowExecutor(_Inner(_out([], [{'form': 'f'}])))
+        ex = BrowserFlowExecutor(_inner(_out([], [{'form': 'f'}])))
         self.assertTrue(ex.execute(repository={}, spec=None).passed)
         self.assertEqual(ex.last_probe, {'status': 'passed', 'forms': 1, 'findings': []})
 
     def test_unavailable_browser_is_recorded_not_passed(self):
-        for inner in (_Inner(exc=RuntimeError('no image')), _Inner(stdout='crash, no json')):
+        for inner in (_inner(exc=RuntimeError('no image')), _inner(stdout='crash, no json')):
             ex = BrowserFlowExecutor(inner)
             r = ex.execute(repository={}, spec=None)          # T4: "could not verify" is never "verified"
             self.assertFalse(r.passed)
@@ -57,9 +51,9 @@ class ExecutorTests(unittest.TestCase):
             self.assertEqual(ex.last_probe['status'], 'unavailable')
 
     def test_disabled_does_not_run(self):
-        inner = _Inner(_out([{'kind': 'page_error', 'message': 'x'}]))
+        inner = _inner(_out([{'kind': 'page_error', 'message': 'x'}]))
         self.assertTrue(BrowserFlowExecutor(inner, enabled=False).execute(repository={}, spec=None).passed)
-        self.assertEqual(inner.calls, [])
+        self.assertEqual(inner.requests, [])
 
     def test_parse_takes_the_marker_line(self):
         self.assertEqual(parse_probe_output(_out([]))['findings'], [])

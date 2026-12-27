@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/pricing.py",
+ "deleted_sha256": "33db75c9813c7c0144e65e57440247b86f3e656f75afb0efe82fdb9ea0787ff9",
+ "reason": "one docstring line of build_rescue reflowed to say that OMNI_REPAIR_STRATEGY=off overrides the repair-loop part (review of #816, finding 3); no behaviour of build_rescue changed",
+ "pr": "816",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head fe8e4422 (2026-12-20)."
+}

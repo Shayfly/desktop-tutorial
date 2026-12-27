@@ -1,0 +1,29 @@
+{
+ "pr": "led-reads-attachments-pg",
+ "sha256": [
+  "omni_prod/conversation/supervisor.py",
+  "tests/test_image_reading_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "LAP1",
+   "what": "the model is not given the reading stored on the attachment (real database rows)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                    led_ctx['attachments'] = ML.attachment_facts(attachments)",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_image_reading_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_stored_reading_reaches_the_led_models_context_through_the_real_attachment_rows"
+   ]
+  }
+ ]
+}

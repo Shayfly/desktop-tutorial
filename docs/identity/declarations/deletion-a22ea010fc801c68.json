@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "89d14281c5ee649f103b3f65bd2bb5069f5a758ee89038b19535671fc14d4546",
+ "reason": "Thirtieth negative-control shard (crew design skills PR): 13 lines: the mutation strings and descriptions that quote the 29-shard matrix and divisor, updated to 30. The owner's standing approval of 2026-12-20, relayed by the orchestrator, allows the shard when the 29-shard plan has no room (29 plans 282.93 s with the new spec, NC10 of nc_shards fails; 30 plans 273.40 s). Cap and timeout unchanged.",
+ "pr": "821",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head c53378e9 (2026-12-20)."
+}

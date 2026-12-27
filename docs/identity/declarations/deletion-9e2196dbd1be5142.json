@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_v26_universal_pro.py",
+ "deleted_sha256": "dd6aadb30320be7f91252d30d4c60a072c6657d397446cee1f4e61e11bf30b02",
+ "reason": "the 3D creative plan and the HTTP flow use a 3D football stadium scene/experience instead of a 3D football game (games are 2D since 2026-12-20); the same assertions and counts",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

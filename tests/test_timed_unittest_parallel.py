@@ -18,6 +18,12 @@ from tests import test_acceptance_w_slow_module as slow_w
 ROOT = Path(__file__).resolve().parent.parent
 
 
+@pytest.fixture(autouse=True)
+def _no_notices_in_the_real_file(monkeypatch):
+    # these tests drive the real AcceptanceW: its module-seconds notice must not go to the file of the CI job (10 become annotations)
+    monkeypatch.setenv('OMNI_EVIDENCE_NOTICES', '')
+
+
 def _mod(dirpath: Path, name: str, body: str) -> str:
     (dirpath / f'{name}.py').write_text(textwrap.dedent(body))
     return name

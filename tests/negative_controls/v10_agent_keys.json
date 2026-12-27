@@ -1,0 +1,258 @@
+{
+ "pr": "v10-agent-keys",
+ "sha256": [
+  "tests/test_v10_agent_keys.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "V10 step 2: a role names an agent_key that is not in AGENTS",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "    'frontend_developer': ('frontend_agent', 'coding_agent'),\n",
+     "new": "    'frontend_developer': ('frontend_agentt', 'coding_agent'),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_every_role_mapping_is_right",
+    "test_the_check_refuses_an_unexplained_agent_that_shares_code"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "V10 step 2: a bound role loses the reason for having no agent (its key no longer matches the role)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "    'registry_auditor': 'its code",
+     "new": "    'registry_auditorX': 'its code"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_every_role_mapping_is_right",
+    "test_every_bound_role_is_mapped_or_explained"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "V10 step 2: the check no longer refuses a bound role with () and no reason",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "        if r.key in bound and not r.agent_keys and not r.agent_keys_reason.strip():\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_check_refuses_a_bound_role_with_no_agent_and_no_reason"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "V10 step 2: the check no longer requires a shared code symbol",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "            elif r.key in bound and not shares(bound[r.key], agent_keys[k]):\n",
+     "new": "            elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_check_refuses_an_agent_that_shares_no_code",
+    "test_same_module_another_symbol_is_not_shared_code"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "V10 step 2: the check accepts agent_keys together with a reason for having none",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "        if r.agent_keys and r.agent_keys_reason:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_check_refuses_agents_and_a_reason_for_none"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "V10 step 2: the auditor accepts the three absorbed names again",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "    keys = {a['agent_key'] for a in result['agents']}\n",
+     "new": "    keys = {a['agent_key'] for a in result['agents']} | {'requirements_traceability', 'privacy_reviewer', 'customer_success'}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_auditor_refuses_a_verifier_outside_the_agents"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "V10 step 2: the auditor no longer checks a skill's agents",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "        for field in ('primary_agent', 'verifier_agent'):\n",
+     "new": "        for field in ():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_auditor_refuses_a_verifier_outside_the_agents"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "V10 step 2: a skill category's verifier goes back to the hidden name",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/skills.py",
+     "old": "('discovery_agent', 'behavioral_acceptance_agent', ('web',)",
+     "new": "('discovery_agent', 'requirements_traceability', ('web',)"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_hidden_namespace_is_gone",
+    "test_every_verifier_is_an_agent",
+    "test_the_25_skills_of_the_absorbed_names_resolve",
+    "test_the_auditor_refuses_a_verifier_outside_the_agents",
+    "test_the_report_changes_no_permission"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "V10 step 2: an agent's verifier goes back to the hidden name",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/agents.py",
+     "old": "('incident_creation',), 'sre_reliability_agent', ()",
+     "new": "('incident_creation',), 'customer_success', ()"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_hidden_namespace_is_gone",
+    "test_every_verifier_is_an_agent",
+    "test_the_auditor_refuses_a_verifier_outside_the_agents",
+    "test_the_report_changes_no_permission"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "V10 step 2: the report lists the wrong skills as allowed to no agent",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "            'allowed_to_no_agent': sorted(k for k in lacks if k not in anyone),\n",
+     "new": "            'allowed_to_no_agent': sorted(k for k in lacks if k in anyone),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_report_is_what_the_contracts_say"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "V10 step 2, review of #835: an effect word without code keeps its state",
+   "mutations": [
+    {
+     "file": "omni_prod/system_map.py",
+     "old": "    if (word in BLOCKED_WORDS or word in EFFECT_WORDS) and not has_code:\n",
+     "new": "    if word in BLOCKED_WORDS and not has_code:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_system_map.py"
+   ],
+   "expect_failed": [
+    "test_an_effect_word_without_code_is_not_implemented"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "V10 step 2, review of #917 (S1): an agent that shares the binding's code is neither mapped nor explained",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "    'frontend_developer': ('frontend_agent', 'coding_agent'),\n",
+     "new": "    'frontend_developer': ('frontend_agent',),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_every_role_mapping_is_right",
+    "test_the_writer_of_the_codegen_task_is_mapped",
+    "test_the_check_refuses_an_unexplained_agent_that_shares_code"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "V10 step 2, review of #917 (N1): a skill verified by its own primary agent passes the auditor",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "        if r['primary_agent'] and r['primary_agent'] == r['verifier_agent']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_the_auditor_refuses_a_skill_verified_by_its_own_primary_agent"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "V10 step 3, review of a84b5b1: the sharer check skips a role whose agent_keys is empty",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_catalog.py",
+     "old": "        if r.key in bound:   # also when agent_keys is empty: a reason for none does not hide a sharer\n",
+     "new": "        if r.key in bound and r.agent_keys:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_v10_agent_keys.py"
+   ],
+   "expect_failed": [
+    "test_a_role_with_no_agents_does_not_hide_a_sharer"
+   ]
+  }
+ ]
+}

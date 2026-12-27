@@ -1,0 +1,264 @@
+{
+ "pr": "crew-design-skills",
+ "sha256": [
+  "tests/test_crew_design_skills.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a design skill loads for every kind of call, not only its own",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "role in s.roles and (not s.kinds or kind in s.kinds))",
+     "new": "role in s.roles)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_call_with_no_kind_loads_none_of_them",
+    "test_a_kind_no_skill_names_loads_nothing",
+    "test_each_group_loads_only_its_own_skills",
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them",
+    "test_a_refused_design_still_records_what_each_group_loaded",
+    "test_the_frame_group_gets_its_skills_because_the_job_of_frame_is_type_and_headings"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the build evidence drops the skills each group loaded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "chars=len(PD.assemble(design['css'])),\n                        skills_loaded=developer.skill_loads)",
+     "new": "chars=len(PD.assemble(design['css'])))"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a refused design drops the skills each group loaded from its evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "rounds=developer.rounds, problems=exc.problems,\n                            skills_loaded=developer.skill_loads)",
+     "new": "rounds=developer.rounds, problems=exc.problems)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_design_still_records_what_each_group_loaded"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the developer's call no longer carries its group's skills",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "        if loaded:\n            body['design_skills'] = guidance.strip()\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the reviewer's look carries no measurement",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        'measured': measure_crew(PD.assemble(css), pages),",
+     "new": "        'measured': [],"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the reviewer's look carries no design skills",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        'design_skills': crew_guidance(ROLE_PAGE_REVIEWER, 'review')[0].strip(),",
+     "new": "        'design_skills': '',"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the build keeps no record of the reviewer's skills and measures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "entry['skills'] = {'loaded': reviewer.skills_loaded, 'measured': reviewer.measures_recorded}",
+     "new": "entry['skills'] = {'loaded': [], 'measured': []}"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_look_carries_the_skills_and_the_measures_and_records_them",
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_a_build_with_a_crashing_measure_finishes_and_the_evidence_says_not_run"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the frame group loads no skill although its job is the body type and the headings",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "kinds=('frame', 'opening', 'offer', 'review'),",
+     "new": "kinds=('opening', 'offer', 'review'),"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_the_frame_group_gets_its_skills_because_the_job_of_frame_is_type_and_headings",
+    "test_each_group_loads_only_its_own_skills",
+    "test_every_developer_call_carries_its_groups_skills_and_the_evidence_lists_them"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the hierarchy measure accepts any ratio",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "if not any(x >= HIERARCHY_FLOOR for x in ratios.values())]",
+     "new": "if not any(x >= 0 for x in ratios.values())]"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_direction_is_read_in_any_form_and_never_from_inside_not",
+    "test_a_mobile_first_sheet_is_not_a_failure",
+    "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_each_art_direction_is_judged_on_its_own_sizes",
+    "test_the_base_is_judged_as_a_page_of_its_own_a_declared_limit",
+    "test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too",
+    "test_the_reviewer_is_shown_a_failed_measure_and_its_pass_stands",
+    "test_visual_hierarchy"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the hierarchy measure fails a mobile-first sheet whose large sizes sit under min-width",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "if not any(x >= HIERARCHY_FLOOR for x in ratios.values())]",
+     "new": "if not all(x >= HIERARCHY_FLOOR for x in ratios.values())]"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_a_mobile_first_sheet_is_not_a_failure"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the Hebrew measure lets tracking of any size through",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "_tracking_em(v) > 0.05",
+     "new": "_tracking_em(v) > 5"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_hebrew_typography"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the Hebrew measure judges a page with no Hebrew",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "    if not hebrew:\n        return {'status': NOT_MEASURABLE, 'detail': 'the page has no Hebrew text'}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_hebrew_typography"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a tight negative tracking counts as visible tracking",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "return max(0.0, n / 16 if m.group(2) == 'px' else n)",
+     "new": "return abs(n / 16 if m.group(2) == 'px' else n)"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_css_that_is_good_is_not_flagged"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a Latin wordmark or brand class is judged as Hebrew text",
+   "mutations": [
+    {
+     "file": "omni_prod/skills_runtime.py",
+     "old": "(?:title|heading|lead)[\\w-]*$",
+     "new": "(?:title|heading|lead|logo|brand|wordmark)[\\w-]*$"
+    }
+   ],
+   "targets": [
+    "tests/test_crew_design_skills.py"
+   ],
+   "expect_failed": [
+    "test_css_that_is_good_is_not_flagged"
+   ]
+  }
+ ]
+}

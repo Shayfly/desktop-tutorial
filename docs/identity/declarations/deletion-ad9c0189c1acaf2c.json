@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "40231bd3579a6a5dd9e59f6857edbdd4d74284206f16ace0f6dc0994d803e58e",
+ "reason": "the 3D game target is conditioned on plans_3d (never for a game, the owner's decision of 2026-12-20: games are 2D for now) and the unpriced target.game.2d is no longer planned for a game that says 2D; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

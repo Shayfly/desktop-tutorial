@@ -1,0 +1,15 @@
+{
+ "fails": [
+  {
+   "kind": "play_area_small",
+   "message": "the declared playing area (g.play) is 1% of the screen; at least 45%: lay it out from g.W and g.H so it fills the screen (on a phone held upright: at least 60% of the width)",
+   "customer": "המגרש במשחק קטן מדי על המסך: רוב המסך ריק."
+  },
+  {
+   "kind": "controls_overlap",
+   "message": "the on-screen button 'בעיטה' is on top of the joystick: a thumb put on the joystick presses the button instead",
+   "customer": "כפתור במשחק יושב על הג'ויסטיק: כשמניחים את האגודל על הג'ויסטיק לוחצים בטעות על הכפתור."
+  }
+ ],
+ "passes": []
+}

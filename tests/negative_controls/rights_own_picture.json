@@ -1,0 +1,93 @@
+{
+ "pr": "rights-own-picture",
+ "sha256": [
+  "tests/test_rights_own_picture.py"
+ ],
+ "controls": [
+  {
+   "id": "ROP1",
+   "what": "the attached picture is a named work again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    own = _OWN_PICTURE.match(clean, start)\n",
+     "new": "    own = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_picture_is_not_a_work"
+   ]
+  },
+  {
+   "id": "ROP2",
+   "what": "what follows the phrase is not judged and a name there passes",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if after and after[0] != '.' and not _follows_benignly(",
+     "new": "    if False and not _follows_benignly("
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  },
+  {
+   "id": "ROP3",
+   "what": "the text after the phrase is skipped with it",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "                    at = own  ",
+     "new": "                    pass  "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  },
+  {
+   "id": "ROP4",
+   "what": "a picture whose style is copied is the customer's own",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if _STYLE_OF.match(clean, match.start()):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  },
+  {
+   "id": "ROP5",
+   "what": "a name that starts on the next line is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_ip.py",
+     "old": "    if _NAMES_NEXT.match(clean, end):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_own_picture.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_the_phrase_or_after_it_is_still_found"
+   ]
+  }
+ ]
+}

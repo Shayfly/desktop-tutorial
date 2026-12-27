@@ -13,6 +13,7 @@ secrets). Writing it is best effort: a log failure never changes a build.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
 _log = logging.getLogger(__name__)
@@ -43,6 +44,15 @@ TASK_LABELS = {
 }
 
 
+# game_free/picture_returns.py: a repair call AFTER the game passed every check. "Fixing what failed" would be false there, and a stop costs a
+# finished game. The screen shows the line in the customer's language (assets/app.js logGameReturn; the texts are equal by test).
+GAME_RETURN_LINES = {
+    'he': 'המשחק כבר עבר את כל הבדיקות. עכשיו משפרים משהו שנראה לא נכון בתמונות שלו. עצירה עכשיו מוותרת על המשחק שכבר מוכן.',
+    'en': 'The game already passed every check. We are now improving something that looks wrong in its pictures. Stopping now gives up the finished game.',
+    'ar': 'اجتازت اللعبة كل الفحوصات بالفعل. نحسّن الآن شيئًا يبدو غير صحيح في صورها. الإيقاف الآن يعني التخلي عن اللعبة الجاهزة.',
+}
+
+
 class BuildControl:
     def __init__(self, jobs, build_id: str, *, repair_until_seconds: int | None = None,
                  stop_at_seconds: int | None = None, progress_window_seconds: int | None = None, clock=time.monotonic):
@@ -63,12 +73,15 @@ class BuildControl:
             raise ValueError(f'progress_window_seconds must be a positive number below stop_at_seconds, '
                              f'got {progress_window_seconds!r}')
         self.progress_window_seconds = progress_window_seconds
+        self._stop_said = False            # the owner's Stop is written to the live log once, however often it is checked
         self._clock, self._started = clock, clock()
         self._last_progress = self._started
         from .queueing import OWNER_BUILD_HEARTBEAT_SECONDS
         self._last_heartbeat, self._heartbeat_every = self._started, OWNER_BUILD_HEARTBEAT_SECONDS
+        self.delivering = False            # a finished build whose worker died: what is left is the gates and the commit (checkpoint)
         self.checks = 0
         self.model_calls = 0
+        self.labels: dict[str, str] = {}    # task -> the live log's line instead of TASK_LABELS, while a stage says so (core.log_labels)
         self.recorder = None  # agent_os BuildAgentRecorder (durable agent task graph), optional
         # Writes the attempt ledger so far (idempotent). Called at every model
         # call and check round so a killed worker's metered calls survive it.
@@ -151,12 +164,24 @@ class BuildControl:
         """Seconds before the hard stop (stop_at_seconds), which is what ends a build whatever it is doing."""
         return self.stop_at_seconds - self.elapsed()
 
+    def room_for_optional_work(self) -> float:
+        """Seconds a long optional step (the game's videos) may still take: the time left, less the room of ONE repair round and of the judging
+        after the last repair may start. Both are stop_at_seconds - repair_until_seconds, the room these constants already keep behind the
+        last repair (owner's staged build: 2 x 900 s, so the step ends by the 60th of the 90 minutes and a repair can still start and be judged)."""
+        return self.time_left() - 2 * (self.stop_at_seconds - self.repair_until_seconds)
+
     def log_stopped_in_a_model_step(self) -> None:
         """Review of #720 (A, N1): the router ends the build when the stop time cuts a model's answer (BuildDeadline);
         the live log says so in the owner's words, as checkpoint() does for a stop between steps."""
         minutes = int(self.stop_at_seconds // 60)
         self.log('info', f'הבנייה הגיעה למגבלת הזמן שלה ({minutes} דקות) בזמן שהמודל עוד ענה, ונעצרה. '
                          'נחויב רק מה שכבר נוצל. אפשר לנסות שוב מנקודת השמירה.')
+
+    def new_work(self) -> None:
+        """A model call or a round of checks is about to start: past the build's stop time a build that only had to be delivered is stopped like
+        every other. The owner's 90 minutes hold for all of it."""
+        if self.delivering and self.elapsed() >= self.stop_at_seconds:
+            self.delivering = False
 
     def checkpoint(self) -> None:
         if self.progress_window_seconds is not None and self.since_progress() >= self.progress_window_seconds:
@@ -167,10 +192,15 @@ class BuildControl:
             raise BuildDeadline(f'build {self.build_id} stopped: no progress for {idle} s (the owner\'s progress window, '
                                 f'{int(self.progress_window_seconds)} s), after {int(self.elapsed())} s')
         if self.elapsed() >= self.stop_at_seconds:
+            if self.delivering:                       # nothing is started any more: only the owner's own stop ends it
+                return self._stopped_by_its_owner()
             minutes = int(self.stop_at_seconds // 60)
             self.log('info', f'הבנייה נמשכה יותר מ-{minutes} דקות ונעצרה. נחויב רק מה שכבר נוצל. אפשר לנסות שוב.')
             raise BuildDeadline(f'build {self.build_id} stopped after {int(self.elapsed())} s '
                                 f'(limit {int(self.stop_at_seconds)} s)')
+        self._stopped_by_its_owner()
+
+    def _stopped_by_its_owner(self) -> None:
         asked = getattr(self._jobs, 'checkpoint', None) or getattr(self._jobs, 'cancel_requested', None)
         if asked is None:
             return
@@ -179,18 +209,122 @@ class BuildControl:
         except Exception:
             _log.warning('cancel check failed for %s', self.build_id, exc_info=True)
             return
+        if stop and self._stop_said:
+            raise BuildCancelled(f'build {self.build_id} stopped by its owner')
+        self._stop_said = bool(stop)
         if stop:
             self.log('cancel', 'הבנייה נעצרה לבקשתך. נחויב רק מה שכבר נוצל.')
             raise BuildCancelled(f'build {self.build_id} stopped by its owner')
 
     # Installed on RoutedModelGateway.before_call.
     def before_model_call(self, task: str) -> None:
+        self.new_work()
         self.checkpoint()
         self.flush_attempts()
         self.model_calls += 1
-        self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
+        if task in self.labels:
+            self.log('model', self.labels[task])
+        else:
+            self.log('model', TASK_LABELS.get(task, 'שולח בקשה למודל'))
         if self.recorder is not None:
             self.recorder.on_model(task)
+
+
+QUEUE_WAIT_READ_SECONDS = 2.0      # the longest a build waits for the read of its own queue wait
+
+
+def _queue_wait(jobs, build_id: str) -> tuple[int | None, str | None, bool | None]:
+    """_read_queue_wait, given up after QUEUE_WAIT_READ_SECONDS. The read runs in its own thread, so nothing it waits for (a
+    pool with no free connection, a slow query, a dead network) can hold the build; a late answer is ignored."""
+    try:
+        answer: list = []
+        reader = threading.Thread(target=lambda: answer.append(_read_queue_wait(jobs, build_id)), daemon=True)
+        reader.start()
+        reader.join(QUEUE_WAIT_READ_SECONDS)
+        if answer:
+            return answer[0]
+        _log.warning('queue wait not read for %s: no answer in %s s', build_id, QUEUE_WAIT_READ_SECONDS)
+        return None, f'not read: no answer in {QUEUE_WAIT_READ_SECONDS:g} s', None
+    except Exception as exc:               # a measurement never fails a build
+        return None, f'not read: {type(exc).__name__}', None
+
+
+def _read_queue_wait(jobs, build_id: str) -> tuple[int | None, str | None, bool | None]:
+    """(milliseconds from the build's creation to its FIRST start, on the database clock, or None; why it is not known, or
+    None; whether this run goes on from an earlier one, or None when that was not read). started_at is kept across a
+    recovery requeue, so a recovered build still reads its first wait. A run goes on from an earlier one after a recovery
+    (recovery_attempts) or as a continued build (resume_from): read here because a run can end before it reads its claim."""
+    pool = getattr(jobs, 'pool', None)
+    if pool is None:
+        return None, 'this jobs repository has no database pool', None
+    try:
+        with pool.connection() as conn:
+            row = conn.execute('SELECT EXTRACT(EPOCH FROM (started_at - created_at))::float8, '
+                               'recovery_attempts > 0 '
+                               "OR COALESCE(jsonb_typeof(evidence_json->'resume_from') = 'object', false) "
+                               'FROM build_jobs WHERE id = %s', (build_id,)).fetchone()
+        if row is None:
+            return None, 'the build has no job row', None
+        if row[0] is None:
+            return None, 'the build row has no start time', bool(row[1])
+        return round(float(row[0]) * 1000), None, bool(row[1])
+    except Exception as exc:
+        _log.warning('queue wait not read for %s', build_id, exc_info=True)
+        return None, f'not read: {type(exc).__name__} from the database', None
+
+
+class StageTimer:
+    """How long each stage of ONE worker run took, for the build's evidence (`stage_timing`), and how long the build waited
+    in the queue. A stage is a phase the worker reports (worker_tasks._report_phase); STARTING is the time from the claim
+    to the first one, and the last stage runs until the terminal evidence is written, settlement included.
+
+    It costs a build one primary-key read (given up after QUEUE_WAIT_READ_SECONDS) and a clock read per phase. mark() and evidence() never raise: a stage that
+    could not be measured is named in the evidence, and the build goes on."""
+
+    def __init__(self, jobs, build_id: str, *, clock=time.monotonic):
+        self._jobs, self._clock, self._build_id = jobs, clock, build_id
+        self._marks: list[tuple[str, float]] = [('STARTING', clock())]
+        self._error: str | None = None
+        self._queue_wait_ms, self._queue_wait_note, self._continued = None, 'not read', None
+
+    def read_build(self) -> None:
+        """The queue wait and whether an earlier run exists. Apart from the constructor, so the clock starts at the claim
+        and the worker's first heartbeat does not wait for a database read."""
+        self._queue_wait_ms, self._queue_wait_note, self._continued = _queue_wait(self._jobs, self._build_id)
+
+    def mark(self, stage: str) -> None:
+        """`stage` starts now, so the stage before it ends now."""
+        try:
+            self._marks.append((str(stage), self._clock()))
+        except Exception as exc:
+            self._error = type(exc).__name__
+            _log.warning('stage %s not timed for %s', stage, self._build_id, exc_info=True)
+
+    def current(self) -> str:
+        """The stage that is running now (E05: a round of checks goes back to the stage it interrupted)."""
+        return self._marks[-1][0]
+
+    def evidence(self, *, partial: bool = False) -> dict:
+        """`partial`: this run went on from an earlier one (a recovery or a continued build), so its stages are not the
+        whole build and the report leaves them out of the percentiles."""
+        try:
+            if self._error:
+                raise RuntimeError(self._error)
+            # offsets are rounded, not differences, so the stages always add up to run_ms
+            start = self._marks[0][1]
+            offsets = [round((at - start) * 1000) for _, at in self._marks] + [round((self._clock() - start) * 1000)]
+            stages: dict[str, int] = {}
+            for (stage, _), begin, end in zip(self._marks, offsets, offsets[1:]):
+                stages[stage] = stages.get(stage, 0) + end - begin
+            measured = {'stages': [{'stage': s, 'ms': ms} for s, ms in stages.items()], 'run_ms': offsets[-1],
+                        'ended_in': self._marks[-1][0]}
+        except Exception as exc:
+            _log.warning('stage timing failed for %s', self._build_id, exc_info=True)
+            measured = {'not_measured': str(exc) or type(exc).__name__}
+        # version 2 (E05): in version 1 (#951 alone) the five customer phases also held the stages that now have a name of
+        # their own (build_stages.STAGES), so the times of the two versions are not comparable
+        return {'version': 2, 'partial': bool(partial) or self._continued is True, **measured, 'queue_wait_ms': self._queue_wait_ms,
+                **({'queue_wait_note': self._queue_wait_note} if self._queue_wait_note else {})}
 
 
 # bld_c64120ec (2026-11-30): the progress log showed the customer "remote verification failed: unit tests at
@@ -221,6 +355,7 @@ class ControlledExecutor:
         self._control = control
         self._passed: set[str] = set()     # fingerprints of the versions that passed the whole chain here
         self._motion: dict | None = None   # visual_qa.motion of this build or modification, once
+        self.failure_unsaid = False        # True: a failed check repairs nothing and delivers the version before it, so the live log says no "repairing" (game_free/collect_videos)
 
     def motion_once(self, repository) -> dict:
         """visual_qa.motion (evidence only, PR-1 of the visual plan): the one motion pass of this build or modification.
@@ -243,6 +378,7 @@ class ControlledExecutor:
         return getattr(self._inner, item)
 
     def execute(self, *, repository, spec):
+        self._control.new_work()
         self._control.checkpoint()
         self._control.checks += 1
         n = self._control.checks
@@ -256,7 +392,7 @@ class ControlledExecutor:
             self._control.recorder.on_check(bool(getattr(report, 'passed', False)), reason)
         if getattr(report, 'passed', False):
             self._control.log('check', f'סבב בדיקות {n}: כל הבדיקות עברו')
-        else:
+        elif not self.failure_unsaid:
             first = failures[0] if failures else None
             reason = plain_reason(first)
             self._control.log('check', f'סבב בדיקות {n}: {len(failures) or 1} נכשלו'
@@ -276,12 +412,16 @@ def install(engine, gateway, control: BuildControl):
         gateway.time_left = control.time_left       # review of #645 (S2): a stream never outlives the build's stop time
         gateway.on_progress = control.progress      # the owner 2026-12-12: a streamed byte is progress
         gateway.on_build_stop = control.log_stopped_in_a_model_step
+        gateway.stop_check = control.checkpoint     # a step that buys for minutes asks before each paid request (the game's videos)
+        gateway.on_note = control.log               # a step says in the live log what it got (the game's videos)
+        gateway.optional_time_left = control.room_for_optional_work
     if getattr(engine, 'executor', None) is not None:
         engine.executor = ControlledExecutor(engine.executor, control)
     # the repair loop asks before each round (autonomous_core): a build that is out of time stops repairing and is
     # judged on its best version, instead of starting a round the queue would kill
     getattr(engine, 'core', engine).out_of_time = control.out_of_repair_time
     getattr(engine, 'core', engine).time_left = control.time_left
+    getattr(engine, 'core', engine).log_labels = control.labels
     return engine
 
 

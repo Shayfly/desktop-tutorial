@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_look_choice.py",
+ "deleted_sha256": "dff74605c5db850e34f9561e19b641f7d6379c39d6f31a7f1ecf1ff67cb73b35",
+ "reason": "Three assertions on the translator's instructions name the new rule of every game (GAME_RULE); each still asserts the exact whole text.",
+ "pr": "937",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head ffe81dd8 (2026-12-23)."
+}

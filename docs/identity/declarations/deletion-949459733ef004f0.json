@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "b0fd37f9b417aad7ca5b1a9118413497228a6ecdd5f9f6dcc6da8a4c3cff3c21",
+ "reason": "The stage prompt asks for one empty walkway band, a request is retried once on the provider's own empty answer, the cap is 40 (owner 2026-12-21) and the per-build money cap 1.50 USD (derived from that order), parse_sprites takes a planning limit. Lines changed, none weakened.",
+ "pr": "876",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 54aa617e (2026-12-21)."
+}

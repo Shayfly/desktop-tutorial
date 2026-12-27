@@ -1,0 +1,123 @@
+{
+ "pr": "plan-contract-race",
+ "sha256": [
+  "tests/test_plan_contract_race.py",
+  "omni_prod/creator_plan.py",
+  "omni_prod/build_contract_repository.py",
+  "omni_prod/investor_app.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "no retry: the first lost race is final (PLAN_SAVE_ATTEMPTS = 1)",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_plan.py",
+     "old": "PLAN_SAVE_ATTEMPTS = 3\n",
+     "new": "PLAN_SAVE_ATTEMPTS = 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_contract_race.py"
+   ],
+   "expect_failed": [
+    "test_a_conflict_on_every_attempt_is_plan_busy_after_exactly_the_bound",
+    "test_a_lost_race_still_answers_200_through_the_real_route",
+    "test_one_lost_race_is_retried_once_and_takes_the_next_version"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "unbounded retry: 50 attempts instead of 3",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_plan.py",
+     "old": "PLAN_SAVE_ATTEMPTS = 3\n",
+     "new": "PLAN_SAVE_ATTEMPTS = 50\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_contract_race.py"
+   ],
+   "expect_failed": [
+    "test_a_conflict_on_every_attempt_is_plan_busy_after_exactly_the_bound"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "every ValueError is retried, not only the conflict",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_plan.py",
+     "old": "        except BuildContractConflict as exc:\n            _log.info",
+     "new": "        except ValueError as exc:\n            _log.info"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_contract_race.py"
+   ],
+   "expect_failed": [
+    "test_a_plain_value_error_with_the_conflict_wording_is_not_a_conflict",
+    "test_an_unrelated_value_error_is_not_retried_and_not_swallowed",
+    "test_an_unrelated_value_error_is_still_an_error_not_a_409"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the final failure is swallowed: the unsaved contract is returned and the route answers 200",
+   "mutations": [
+    {
+     "file": "omni_prod/creator_plan.py",
+     "old": "                raise PlanBusy('the plan is being updated by another request') from exc\n",
+     "new": "                return contract\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_contract_race.py"
+   ],
+   "expect_failed": [
+    "test_a_conflict_on_every_attempt_is_plan_busy_after_exactly_the_bound",
+    "test_every_attempt_lost_is_a_readable_409_not_a_500",
+    "test_the_english_customer_gets_english"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the route does not map PlanBusy: the customer gets a 500",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    except PlanBusy as exc:\n",
+     "new": "    except KeyboardInterrupt as exc:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_contract_race.py"
+   ],
+   "expect_failed": [
+    "test_every_attempt_lost_is_a_readable_409_not_a_500",
+    "test_the_english_customer_gets_english"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the Postgres repository raises a plain ValueError for the lost race, so nothing retries it",
+   "mutations": [
+    {
+     "file": "omni_prod/build_contract_repository.py",
+     "old": "                            raise BuildContractConflict(\n                                f\"build contract revisions must be monotonic: expected",
+     "new": "                            raise ValueError(\n                                f\"build contract revisions must be monotonic: expected"
+    }
+   ],
+   "targets": [
+    "tests/test_plan_contract_race.py::RealPostgresConcurrency"
+   ],
+   "expect_failed": [
+    "test_two_overlapping_plans_for_one_project_both_succeed"
+   ],
+   "envs": [
+    "pg"
+   ]
+  }
+ ]
+}

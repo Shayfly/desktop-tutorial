@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/free_conversation.py",
+ "deleted_sha256": "908494b70bd9828358a274bf317aa33a6e9a672cf0c6a9779c03be9e672676e7",
+ "reason": "the art-style and sound quotes read discovery.quote_units instead of full-stop sentences (no bullet marker, a heading with its items); rewritten in place; no check removed",
+ "pr": "claude/star-courier-intake-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 0b78b7fa (2026-12-20)."
+}

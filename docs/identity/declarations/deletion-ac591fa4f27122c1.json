@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/remote_sandbox.py",
+ "deleted_sha256": "07afff5c1f1dde2b649b7aa64ce2c40f243213df9e339f1bf0c163e1da637132",
+ "reason": "execute() is renamed _execute and wrapped so a refused repository becomes a failure report ('sandbox refused the repository' for named files, 'sandbox refused the request' otherwise) instead of an exception; the import line gains the policy helpers",
+ "pr": "794",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
+}

@@ -139,6 +139,8 @@ class Provider:
                     else 'definition')
         elif system == AD.GAME_SYSTEM:
             role = 'art_director_correction' if '"instruction"' in user else 'art_director'
+        elif system.startswith('You are a game developer and designer.'):
+            role = 'free_code'               # the free game's writer (game_free/builder.py)
         else:
             raise AssertionError(f'an unexpected model call: {system[:80]!r}')
         self.log.append({'role': role, 'system': system, 'user': user, 'model': self.endpoint.model,
@@ -444,6 +446,53 @@ class ADriftingDefinitionIsRefused(unittest.TestCase):
         self.assertEqual([('design_brief' in u, 'probe_findings' in u) for u in log], [(True, True), (True, True)])
         self.assertTrue(any('palette.enemy' in p for p in log[1]['problems']))
         self.assertEqual(state.definition['palette'], PALETTE)
+
+
+FREE = {**CREW_ON, 'OMNI_GAME_FREE': 'owner', 'OMNI_OUTPUT_GAME': 'owner'}
+FREE_CODE = ("Studio.game({ title: 't', lang: 'he', texts: { start: 's', win: 'w', lose: 'l' }, controls: { move: 'lr' }, "
+             "init: function (g) {}, update: function (g) {}, draw: function (g, c) {} });")
+
+
+class AFreeGameIsNeverStoppedByTheBrief(unittest.TestCase):
+    """Production 2026-12-23, "נחמן נגד כולם": the hero's blue jacket and a rival's green hoodie, pink hair and gold medal were read as the
+    colours of the page; the director could not hold them all and the game stopped, though nothing in a free game reads this brief."""
+
+    def free(self, **kw):
+        return run_worker(env=FREE, definitions=[{'title': 'נחמן', 'lang': 'he', 'code': FREE_CODE}], **kw)
+
+    def test_a_refused_brief_is_recorded_and_the_game_is_written(self):
+        run = self.free(briefs=[game_brief(palette={**PALETTE, 'text': '#a78bfa'})])
+        self.assertEqual(roles()[:3], ['art_director', 'art_director_correction', 'free_code'])      # the writer is reached (whether this bare
+        self.assertNotIn('art_director', roles()[3:])                                                  # game passes the probe is not this test's)
+        self.assertNotEqual(run.final['error_code'], 'site_content_invalid')
+        self.assertEqual(run.crew['status'], 'not_applied')
+        self.assertIn('DesignBriefInvalid', run.crew['went_on'])
+        self.assertEqual([p['code'] for p in run.crew['problems']], ['CONTRAST'])
+
+    def test_the_colours_of_clothes_are_not_colours_the_brief_must_hold(self):
+        run = self.free(briefs=[game_brief(palette={**PALETTE, 'item': '#fde68a'})])
+        self.assertEqual((roles()[:2], run.crew['status']), (['art_director', 'free_code'], 'applied'))
+
+    def test_a_model_that_never_answers_the_director_does_not_stop_the_game(self):
+        run = self.free(fail_director=ModelGatewayError)
+        self.assertIn('free_code', roles())
+        self.assertEqual(run.crew['status'], 'not_applied')
+
+    def test_the_owners_stop_still_stops(self):
+        from omni_prod.verification_verdict import control_exceptions
+        for stop in control_exceptions():
+            crew = CG.GameCrewArchitect(None, mock.Mock(site_crew_game={}), None)
+            with mock.patch.object(crew, '_direct', side_effect=stop.__new__(stop)), self.assertRaises(stop):
+                crew._direct_free()
+
+    def test_a_free_game_that_continues_reads_no_stored_brief(self):
+        from omni_prod.game_free.builder import FreeState
+        from types import SimpleNamespace as NS
+        engine = NS(game_state=FreeState(build_id='bld_1'))
+        spec = NS(requirements=[NS(id=CG.REQUIREMENT, text='not a brief')])
+        self.assertFalse(CG.resume(engine, spec, prompt=PROMPT))
+        with self.assertRaises(Exception):                                    # the other builder's game still refuses it
+            CG.resume(NS(game_state=GB.GameState(build_id='bld_1')), spec, prompt=PROMPT)
 
 
 class TheCustomersColoursAreLocked(unittest.TestCase):

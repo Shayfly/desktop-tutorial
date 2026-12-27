@@ -112,7 +112,7 @@
     "tests/test_intake_lead.py"
    ],
    "expect_failed": [
-    "test_p0_the_meter_counts_every_showing_of_the_conversation"
+    "test_p0_what_is_shown_again_is_counted_again"
    ]
   },
   {

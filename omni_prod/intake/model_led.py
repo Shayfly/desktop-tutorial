@@ -44,6 +44,14 @@ LED_MAX_CALLS = 60                   # was 24 (a bound on the loop, whatever the
 # before anything else is said: at most this many more calls in one turn, each with a higher output allowance than the one before. Every attempt is a
 # call of its own (its own reservation, its own settled cost) and is counted against the conversation's bound like any other.
 LED_RETRY_TOKENS = (8000, 16000)
+# A SLOW call is not a failed one (2026-12-25, reproduced with a mock provider): each led call was waited for OMNI_INTAKE_WAIT_SECONDS (8 s by default),
+# then read as a failure and the model was asked again on a new reservation while the first call still ran. One slow answer became three paid calls, and
+# the customer was told that the model did not answer. Now the turn keeps waiting for the SAME reservation, and only a call that ended without a usable
+# answer is asked again. The one bound of all the calls of a turn: a call by the provider chain ends 75 s after the worker took it
+# (provider_chain.CHAIN_DEADLINE_SECONDS), 25 s are left for the queue of the one worker, and 20 s for the rest of the request, which is cut at 120 s
+# (vercel.json maxDuration). A picture is read in a request of its own, before this one.
+LED_TURN_WAIT_SECONDS = 100.0
+LED_RETRY_MIN_SECONDS = 20.0         # an estimate: with less than this left of the turn's wait, a new paid call would hardly be answered in time: it is not made
 LED_PROMPT_VERSION = 'intake-prompt/9-led-b'
 MAX_CHANGES = 6                      # quotes of one message that change the request
 MAX_CHANGE_CHARS = 400
@@ -82,12 +90,18 @@ def attempts_record(interps) -> dict | None:
 def retry_wanted(interp) -> bool:
     """Did a led call end with nothing to use, so that the model should be asked again (silently, before any text is said)? A call that was made
     (a reservation exists) and gave no usable reply, whose failure is not a refusal of the provider (no credit, a refused key: asking again
-    cannot help) and not a limit of the conversation (a budget, a turn cap, the call bound)."""
+    cannot help) and not a limit of the conversation (a budget, a turn cap, the call bound). A call that has not ended yet (PENDING) did not fail:
+    its answer is still coming and is already being paid for, so a second call is never opened beside it."""
     if interp is None or getattr(interp, 'limit', None) is not None or not getattr(interp, 'reservation_id', None):
         return False
     if str(getattr(interp, 'interpreter', '')).startswith('model') and str(getattr(interp, 'reply', '') or '').strip():
         return False
+    if getattr(interp, 'cost_state', None) == 'PENDING':
+        return False
     notes = [str(n) for n in getattr(interp, 'dropped', None) or ()]
+    from .worker_route import NOT_TAKEN
+    if any(NOT_TAKEN in n for n in notes):               # no worker took the call: another one would wait in the same queue
+        return False
     return not any('above the bound' in n for n in notes)
 
 
@@ -112,6 +126,74 @@ LED_SYSTEM = (
     '8. context.led.not_recorded were refused for lack of the customer\'s words: do not state them as decided. '
     '9. OUTPUT: the whole JSON under 450 tokens (a cut answer is lost): "reply" at most 350 characters; proposals only for facts of the CURRENT message, '
     '"evidence" at most 60 characters; "changes"/"asks" only when needed; no key twice.')
+
+
+# The owner, 2026-12-19: "הוא בכלל לא קורא את התמונה ומה יש בה ... פשוט שהמודל יקרא את זה, וזהו" -- open, not about a character. A picture the customer
+# attaches is given to the model as what the one vision reading (image_reading.py, #803) said it shows, or as "not read" with the reason. Rule 10.
+LED_SYSTEM = LED_SYSTEM + (
+    ' 10. ATTACHMENTS: context.led.attachments lists the pictures attached to THIS message. Each has "reading" (what the picture shows: subject, style, '
+    'colours, layout; made once by a vision model, and it is ALL you know of the picture) or "not_read" (the reason). With a reading, answer like a person who '
+    'looked: say what it shows, and use it when the customer points at it ("like this", "in this style"); never ask what is in a picture you have a reading of; '
+    'never claim to see more than the reading says. With "not_read", say plainly you could not read it and ask for a few words about it; never pretend.')
+LED_PROMPT_VERSION = 'intake-prompt/9-led-c'          # rule 10 (attachments) was added to the led text
+
+ATTACH_MAX = 3                       # pictures given to the model in one turn (the rest are listed as not_read: over_limit)
+ATTACH_LISTED = 20                   # = attachments.MAX_PER_MESSAGE: the most a message can carry
+ATTACH_FIELD_CHARS = 700             # the description of one picture, in all (its own bounds are image_reading.MAX_*)
+
+
+def attachment_facts(attachments) -> list[dict]:
+    """The `led.attachments` section of the context (data only): per picture, the stored reading or the reason it has none. A reading counts only when
+    image_reading.saw() says so; everything else is `not_read` with a reason (an image_reading code, `pending`, `no_reading` or `unknown`). Never an
+    empty reading, never a guess."""
+    import json
+    from .. import image_reading as IR
+    out = []
+    for i, a in enumerate(list(attachments or ())[:ATTACH_LISTED]):
+        if i >= ATTACH_MAX:          # beyond the bound: listed, never read, and the platform says so (over_limit)
+            out.append({'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12], 'not_read': 'over_limit'})
+            continue
+        reading = (a.get('annotation') or {}).get('reading') if isinstance(a, dict) else None
+        item = {'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12]}
+        if IR.saw(reading):
+            desc = reading['description']
+            whole = {k: desc.get(k) for k in ('subject', 'style', 'colours', 'layout')}
+            item['reading'] = whole if len(json.dumps(whole, ensure_ascii=False)) <= ATTACH_FIELD_CHARS else {'subject': str(desc.get('subject'))[:ATTACH_FIELD_CHARS]}
+        else:
+            code = reading.get('code') if isinstance(reading, dict) else None
+            status = reading.get('status') if isinstance(reading, dict) else None
+            item['not_read'] = code if code in IR.CODES else ('pending' if status == 'pending' else ('no_reading' if not reading else 'unknown'))
+        out.append(item)
+    return out
+
+
+UNREAD_NOTE = {
+    'he': 'לא הצלחתי לקרוא את התמונה ({why}), ולכן מה שאמרתי לא מבוסס עליה. תכתבו לי כמה מילים עליה ואמשיך משם.',
+    'en': 'I could not read the picture ({why}), so what I said is not based on it. Tell me a few words about it and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة الصورة ({why})، لذلك ما قلته لا يعتمد عليها. اكتبوا لي بضع كلمات عنها وسأتابع من هناك.'}
+UNREAD_NOTE_MANY = {            # more than one picture in the message: never "the picture"
+    'he': 'לא הצלחתי לקרוא את כל התמונות ({why}), ולכן מה שאמרתי לא מבוסס על כולן. תכתבו לי כמה מילים על מה שלא נקרא ואמשיך משם.',
+    'en': 'I could not read all of the pictures ({why}), so what I said is not based on all of them. Tell me a few words about the ones not read and I will go on from there.',
+    'ar': 'لم أتمكن من قراءة كل الصور ({why})، لذلك ما قلته لا يعتمد عليها كلها. اكتبوا لي بضع كلمات عن التي لم تُقرأ وسأتابع من هناك.'}
+UNREAD_WHY = {
+    'he': {'no_reading': 'הקריאה לא פעילה', 'pending': 'היא עדיין נקראת', 'not_connected': 'הקריאה לא מחוברת כרגע', 'cap': 'הגעתי לתקרת הקריאות של הפרויקט',
+           'busy': 'הקריאה עסוקה כרגע', 'unreadable': 'היא לא ברורה לי', 'protected': 'היא כוללת שם מוגן שלא אתאר', 'unknown': 'היא לא נקראה', 'over_limit': 'קראתי רק את שלוש הראשונות'},
+    'en': {'no_reading': 'reading is not active', 'pending': 'it is still being read', 'not_connected': 'reading is not connected right now',
+           'cap': 'the reading cap of the project was reached', 'busy': 'reading is busy right now', 'unreadable': 'it is not clear to me',
+           'protected': 'it contains a protected name I will not describe', 'unknown': 'it was not read', 'over_limit': 'I read only the first three'},
+    'ar': {'no_reading': 'القراءة غير مفعّلة', 'pending': 'ما زالت قيد القراءة', 'not_connected': 'القراءة غير متصلة حالياً',
+           'cap': 'تم بلوغ سقف القراءة للمشروع', 'busy': 'القراءة مشغولة حالياً', 'unreadable': 'غير واضحة لي',
+           'protected': 'تحتوي على اسم محمي لن أصفه', 'unknown': 'لم تُقرأ', 'over_limit': 'قرأت الثلاث الأولى فقط'}}
+
+
+def unread_note(attachments, lang: str) -> str:
+    """The sentence the PLATFORM adds to a led reply when a picture of the turn has no reading, whatever the model said: deterministic, so a failed
+    reading is never passed off as a look (the model is also told, rule 10, but its words are not what this depends on). '' when every picture was read."""
+    lang = lang if lang in ('he', 'ar') else 'en'
+    facts = attachment_facts(attachments)
+    why = [f['not_read'] for f in facts if 'not_read' in f]
+    table = UNREAD_NOTE_MANY if len(facts) > 1 else UNREAD_NOTE
+    return table[lang].format(why='; '.join(UNREAD_WHY[lang][w] for w in dict.fromkeys(why))) if why else ''
 
 
 def system(base: str) -> str:

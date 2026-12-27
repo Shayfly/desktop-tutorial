@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/page_developer.py",
+ "deleted_sha256": "d98535f0eb93ea27aee8ca9d917462eb1d270924007282feb884391587441190",
+ "reason": "the stylesheet size sentence of the developer's system prompt and the call's character_limit line are rewritten to add the whole-page limit and the per-group share from css_guard's constants",
+ "pr": "794",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-19",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-19 (chat: \"אני מורה לחתום בשמי\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claims true on head 4f11d454 (author's own check, not independent). "
+}

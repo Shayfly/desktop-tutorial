@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_google_art.json",
+ "deleted_sha256": "528bcd708218cb22c7e6b09c5a20d97ddbfd0c86e3061c08e961b80c20c7e2e4",
+ "reason": "18 lines replaced, no control removed (132 before and 132 after; 131 run in the default environment): the controls S1, S46, S113, S121, S122, S126 and S130 point at the code text that moved in omni_prod/site_art.py (S1 and S126 now name used_images, the per-build count; S113 caps the services at 24 and names the two tests of that rule; S122 targets the one test that catches it, test_replace_does_not_keep_the_picture_of_a_title_that_was_rewritten); each was run and caught (131 of 131 PASS on the final head).",
+ "pr": "910",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 5dee5428 (2026-12-23)."
+}

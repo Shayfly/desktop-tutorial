@@ -1,0 +1,26 @@
+{
+ "pr": "video-360p",
+ "sha256": [
+  "tests/test_google_video.py",
+  "infra/worker-host/write-env.sh"
+ ],
+ "controls": [
+  {
+   "id": "V360-1",
+   "what": "the host writes 720p again",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_GAME_VIDEO_RESOLUTION=360p\" >> .env",
+     "new": "echo \"OMNI_GAME_VIDEO_RESOLUTION=720p\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_the_host_asks_the_games_clips_in_360p_at_the_360p_price"
+   ],
+   "expect_failed": [
+    "test_the_host_asks_the_games_clips_in_360p_at_the_360p_price"
+   ]
+  }
+ ]
+}

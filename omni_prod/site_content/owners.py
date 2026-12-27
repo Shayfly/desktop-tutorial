@@ -113,10 +113,13 @@ OWNER = {
     # the engine's own entries (autonomous_core): a summary line and notes to the repairer carry no defect
     'ALSO_FAILING': 'advisory',
     'ROUND_unspecified': 'platform',
+    'RESUME_UNVERIFIED': 'platform',       # the chain could not be run again on a continued build
     'REPAIR_REGRESSION': 'advisory',
     'NO_PROGRESS': 'advisory',
     'TEST_EDIT_REVERTED': 'advisory',
     'REPAIR_PLAN_WEAKENED': 'advisory',
+    'GAME-PICTURE': 'advisory',            # a free game's picture finding, handed to its repairer after every check passed (game_free/picture_returns.py); never on this route
+    'TOOLS_SECURITY_SCAN': 'advisory',        # codegen_tools: a note to the code writer, never raised by the chain
 }
 # A layer's check that crashed, said nothing, contradicted itself or judged nothing (verification_group,
 # verification_verdict): the check did not judge the copy, so the platform owns it.

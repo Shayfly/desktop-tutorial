@@ -1,0 +1,205 @@
+{
+ "pr": "worker-cleanup-no-sudo",
+ "sha256": [
+  "tests/test_worker_disk_cleanup_root.py",
+  "scripts/worker_disk_cleanup.sh"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the root guard is removed: without sudo the root steps run and fail with 'a password is required'",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "  if have_root; then\n",
+     "new": "  if true; then\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run",
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
+    "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "one skipped step is no longer named in a warning",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'apt-get cache clean': $reason\"\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the skip becomes a failure (exit 1 after the warnings)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason\"\n",
+     "new": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason\"\n    exit 1  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the docker builder prune --all moves under the root guard (it needs no root)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "  docker builder prune -f --all\n  if have_root; then\n",
+     "new": "  if have_root; then\n    docker builder prune -f --all\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_docker_prune_fails_the_run_and_prints_no_skip_warning",
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run",
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
+    "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the sudo probe loses -n (it could wait for a password)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "  sudo -n true 2>/dev/null\n",
+     "new": "  sudo true 2>/dev/null\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run",
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
+    "test_passwordless_sudo_probes_once_then_runs_the_root_steps"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "root no longer short-circuits: root asks sudo too",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "  if [ \"$(id -u)\" -eq 0 ]; then return 0; fi\n",
+     "new": "  :\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_root_runs_the_root_steps_without_asking_sudo"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a skipped step is announced as a notice, not a warning",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "echo \"::warning title=worker-disk-cleanup::skipped root-only step 'journalctl",
+     "new": "echo \"::notice title=worker-disk-cleanup::skipped root-only step 'journalctl"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the safe run asks for root too",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "report before\n",
+     "new": "report before\nhave_root\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0",
+    "test_the_safe_run_never_asks_for_root"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "set +e before the deep block: a failed docker prune or a refused root step no longer fails the run",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "if [ \"$deep\" -eq 1 ]; then\n  docker builder prune",
+     "new": "set +e  # NEGATIVE CONTROL\nif [ \"$deep\" -eq 1 ]; then\n  docker builder prune"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_failed_docker_prune_fails_the_run_and_prints_no_skip_warning",
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a refused journalctl is swallowed (partial sudo reads as success)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "    as_root journalctl --vacuum-time=3d\n",
+     "new": "    as_root journalctl --vacuum-time=3d || :\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_a_root_step_that_fails_after_the_sudo_probe_passed_fails_the_run"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "an early exit 0 right after the skip warnings (the second disk report never runs)",
+   "mutations": [
+    {
+     "file": "scripts/worker_disk_cleanup.sh",
+     "old": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason\"\n",
+     "new": "    echo \"::warning title=worker-disk-cleanup::skipped root-only step 'find /var/log rotated files older than 7 days': $reason\"\n    exit 0  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_worker_disk_cleanup_root.py"
+   ],
+   "expect_failed": [
+    "test_no_sudo_skips_exactly_the_three_root_steps_loudly_and_exits_0"
+   ]
+  }
+ ]
+}

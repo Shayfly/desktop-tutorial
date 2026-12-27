@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/model_gateway.py",
+ "deleted_sha256": "58fae7e7e4c858ae23b3400bb649224accc2b6fdc7ddd185c59801da6bea665a",
+ "reason": "the effort model list gains the two new models (line replaced)",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 55f9a695 (2026-12-22)."
+}

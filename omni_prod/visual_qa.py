@@ -735,7 +735,7 @@ STATE = r"""(mobile) => {
     for (let a = el; a && a.nodeType === 1; a = a.parentElement) { const s = getComputedStyle(a); o *= parseFloat(s.opacity || '1'); if (s.display === 'none') gone = true; }
     return [Math.round(o * 1000) / 1000, getComputedStyle(el).visibility === 'hidden' ? 1 : 0, gone ? 1 : 0]; };
   const doc = document.documentElement, A = document.getAnimations();
-  return {reveal: [...document.querySelectorAll('[data-reveal]')].map(eff),
+  return {reveal: [...document.querySelectorAll('[data-reveal],[data-stagger] .cards>.card,[data-stagger] .svc-list>li,[data-stagger] .steps>li,[data-stagger] .price-group')].map(eff),
           parallax: [...document.querySelectorAll('[data-parallax]')].map(el => getComputedStyle(el).transform),
           sw: doc.scrollWidth, limit: mobile ? Math.min(innerWidth, screen.width) : innerWidth, y: Math.round(scrollY),
           max_y: Math.max(0, doc.scrollHeight - innerHeight), vh: innerHeight,
@@ -744,7 +744,7 @@ STATE = r"""(mobile) => {
                 ? gsap.globalTimeline.getChildren(true, true, false)
                       .filter(t => (t.targets ? t.targets() : []).some(x => x instanceof Element)).length : -1};
 }"""
-NAMES = r"""() => [...document.querySelectorAll('[data-reveal]')].map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
+NAMES = r"""() => [...document.querySelectorAll('[data-reveal],[data-stagger] .cards>.card,[data-stagger] .svc-list>li,[data-stagger] .steps>li,[data-stagger] .price-group')].map(el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '')
   + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.') : ''))"""
 INFO = r"""(mobile) => {
   const vis = (el) => { if (!el) return false; const s = getComputedStyle(el), r = el.getBoundingClientRect();

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "07a89f1052034dd7a831f58809e183100ac6ddee222bbc79212ba313143553f4",
+ "reason": "The free game's image provider is built after the hero preview is read, with its journal wrapped in CappedJournal (the per-build cap of 20, review S1); the five moved lines are the same import, build_image_provider call and no-provider error, now a few lines lower.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
+}

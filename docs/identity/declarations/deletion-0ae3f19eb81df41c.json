@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plan_driven_execution.py",
+ "deleted_sha256": "24233511d3ed316857582ae183e5d99ca901aafbf54a054201158fc1086735ef",
+ "reason": "the enforce tests report each output and use a real spec; the superseded worker's T04 stays done because it had passed its check; every other assertion was kept or reworded with the same meaning",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 29ace1c7 (2026-12-23)."
+}

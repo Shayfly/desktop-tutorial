@@ -2,7 +2,7 @@
 var TS = 40, ROWS = 15;
 Studio.game({
   title: 'סופר גיבור', lang: 'he', seed: 3, lives: 3, theme: { bg: '#78c8ff', text: '#ffffff', accent: '#ffd166' },
-  texts: { start: 'רוצו וקפצו! אספו מטבעות, דרכו על האויבים מלמעלה והגיעו לדגל. חצים ורווח במקלדת, או הכפתורים במסך. החזיקו קפיצה כדי לקפוץ גבוה.',
+  texts: { start: 'רוצו וקפצו! אספו מטבעות, דרכו על האויבים מלמעלה והגיעו לדגל עם הכפתורים במסך. החזיקו קפיצה כדי לקפוץ גבוה.', keys: 'במקלדת: חצים לרוץ, רווח לקפוץ.',
            win: 'הגעתם לדגל! כל הכבוד!', lose: 'נגמרו החיים' },
   controls: { move: 'lr', buttons: [{ name: 'action', label: '⤒', aria: 'קפיצה' }, { name: 'action2', label: '⚡', aria: 'ריצה' }] },
   music: { bpm: 134, root: 52, scale: 'major', energy: 0.8 },
@@ -18,8 +18,10 @@ Studio.game({
     [[8, 11], [9, 11], [10, 11], [17, 10], [18, 9], [19, 10], [26, 8], [27, 7], [28, 8], [33, 4], [34, 4], [35, 4], [45, 11], [46, 11], [53, 9], [54, 9], [55, 9], [68, 11], [69, 11], [90, 8], [91, 8], [92, 8], [100, 7], [101, 7], [110, 11], [111, 11], [112, 11]].forEach(function (p) { s.coins.push({ x: p[0] * TS + 20, y: p[1] * TS + 20, got: false }); });
     [[16, 12, 1], [36, 12, 1], [52, 12, 1], [70, 12, 1], [88, 12, 1], [106, 12, 1], [112, 12, 1]].forEach(function (e) { s.enemies.push({ x: e[0] * TS, y: e[1] * TS - 4, w: 30, h: 28, vx: -50 - rnd() * 20, vy: 0, alive: true, squash: 0, hue: e[0] % 2 }); });
     s.p = { x: 3 * TS, y: 11 * TS, w: 26, h: 56, vx: 0, vy: 0, face: 1, inv: 0, squash: 0 }; s.flagX = 142 * TS; s.cam = 0; s.coinCount = 0; s.kills = 0;
+    g.track(s.p);                                                    // the hero: x and y
   },
   update: function (g, dt, input) {
+    g.play = { x: 0, y: 0, w: g.W, h: g.H };                          // the level fills the whole screen
     var s = g.state, p = s.p, map = s.map; s.t += dt; if (p.inv > 0) p.inv -= dt; p.squash *= 0.86;
     var ev = Studio.platformer(p, input, dt, { maxSpeed: 230 }); Studio.stepBody(p, dt, map, ev);
     if (ev.jumped) { p.squash = -0.5; g.sound.play('jump'); g.burst(p.x + p.w / 2, p.y + p.h, { n: 6, color: '#fff', speed: 80, life: 0.35, gravity: 120, spread: Math.PI, angle: -Math.PI / 2 }); }
@@ -42,7 +44,7 @@ Studio.game({
     g.stat('מטבעות', s.coinCount); g.stat('אויבים', s.kills);
   },
   draw: function (g, c) {
-    var s = g.state, p = s.p, A = Studio.art, oy = g.H - ROWS * TS - g.safe.bottom * 0, cam = s.cam;
+    var s = g.state, p = s.p, A = Studio.art, oy = Math.min(g.H - ROWS * TS, g.ground - 13 * TS), cam = s.cam;
     c.save(); c.translate(0, 0); c.fillStyle = A.lin(c, 0, g.H, '#4aa8ff', '#d4f0ff'); c.fillRect(0, 0, g.W, g.H);
     var gx = g.W * 0.78, gy = g.H * 0.16, gl = c.createRadialGradient(gx, gy, 0, gx, gy, 170); gl.addColorStop(0, 'rgba(255,250,210,0.95)'); gl.addColorStop(1, 'rgba(255,250,210,0)'); c.fillStyle = gl; c.fillRect(gx - 170, gy - 170, 340, 340);
     c.fillStyle = '#fff7c2'; c.beginPath(); c.arc(gx, gy, 32, 0, 7); c.fill();
@@ -53,6 +55,7 @@ Studio.game({
     for (var ty = 0; ty < ROWS; ty++) for (var tx = x0; tx <= x1; tx++) { var ch = s.map.at(tx, ty); if (ch === '.') continue; var bump = 0;
       s.pops.forEach(function (q) { if (q.x === tx && q.y === ty) bump = -Math.sin(q.t / 0.25 * Math.PI) * 10; });
       A.block(c, tx * TS, ty * TS + bump, TS, ch === '#' ? (s.map.at(tx, ty - 1) === '#' ? 'stone' : 'grass') : ch === 'B' ? 'brick' : ch === '?' ? 'question' : 'stone'); }
+    for (var gy = ROWS * TS; gy < g.H - oy; gy += TS) for (var gx2 = x0; gx2 <= x1; gx2++) if (s.map.at(gx2, ROWS - 1) !== '.') A.block(c, gx2 * TS, gy, TS, 'stone');      // the ground goes on below the level, under the buttons
     A.flag(c, s.flagX, 13 * TS, 6.5 * TS, g.time);
     s.coins.forEach(function (q) { if (!q.got) A.coin(c, q.x, q.y, 11, g.time + q.x * 0.01); });
     s.enemies.forEach(function (e) { if (e.alive) A.blob(c, e.x + e.w / 2, e.y + e.h, 17, g.time + e.x * 0.02, e.hue ? '#8e5bd6' : '#e6735c', e.vx > 0 ? 1 : -1);

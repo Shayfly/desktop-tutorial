@@ -94,7 +94,7 @@ def run_js(expression: str, *, lang: str = 'he', me=None):
     """Evaluate `expression` against app.js's own tables and functions. `me` is what /api/v28/me returned."""
     source = _source()
     tables = source[source.index('const T ='):source.index('const S =')]
-    assigns = '\n'.join(re.findall(r'^Object\.assign\(T\.(?:he|en), \{.*?\}\);$', source, re.S | re.M))
+    assigns = '\n'.join(re.findall(r'^Object\.assign\(T\.(?:he|en|ar), \{.*?\}\);$', source, re.S | re.M))
     parts = [tables, f'const S = {{lang: {json.dumps(lang)}, me: {json.dumps(me)}, signedIn: true}};', assigns,
              'function t(k) { return T[S.lang][k]; }',
              re.search(r'^class ApiError extends Error \{.*?\n\}', source, re.S | re.M).group(),
@@ -191,6 +191,17 @@ class AFailedBuildInTheCustomersWords(unittest.TestCase):
                 with self.subTest(lang=lang, code=build['error_code'], billing=build['evidence'].get('billing')):
                     self.assertIs(view['notCharged'], expected)
                     self.assertEqual(said[lang] in view['text'], expected, view['text'])
+
+    def test_a_game_that_will_be_written_anew_is_said_in_one_sentence_and_only_then(self):
+        from omni_prod.build_announcement import TEXT
+        for lang in (*LANGS, 'ar'):
+            build = failed('capability_gate_failed', billing='released')
+            anew = {**build, 'evidence': {**build['evidence'], 'game_written_anew': True}}
+            edit = {**anew, 'error_code': 'model_budget_exhausted'}
+            views = run_js(f'{json.dumps([build, anew, edit])}.map(failureView)', lang=lang, me=CUSTOMER)
+            with self.subTest(lang=lang):
+                sentence = TEXT[lang]['written_anew']                                   # the chat and the screen say the same
+                self.assertEqual([v['text'].count(sentence) for v in views], [0, 1, 0])
 
     def test_the_failure_tables_themselves_carry_no_technical_term(self):
         for lang in LANGS:

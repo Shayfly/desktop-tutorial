@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "6c9e73b20fe250f7f6910b3d69373403d3f3ffd2467e4e9193a90d3b56359d68",
+ "reason": "review nits of #865: lines rewritten in place (the no-system-types bootstrap and its comments, 'probe_source' renamed to 'sandbox_script' in a comment); no behaviour of the product changes",
+ "pr": "873",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-21",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration at head 08b855a1 (2026-12-21); the declared lines changed in round 2 where the file changed (tests/test_game_serve.py) and the coordinator checked that delta at 82f8e9d8 against the reviewer's own findings (tests, 12 controls, guards); the two probe.py declarations are unchanged since the review."
+}

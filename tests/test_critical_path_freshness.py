@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import subprocess
 
@@ -67,23 +68,31 @@ def test_rerun_of_older_workflow_counts_by_step_completion():
     assert (status, proof) == ('PASS', (NOW, 42, 'original'))
 
 
-@pytest.mark.parametrize('statuses,allowed', [
-    ([], False),
-    (['ERROR'], False),
-    (['PASS', 'NOT_RUN'], False),
-    (['FAIL'], False),
-    (['PASS', 'FAIL'], True),
+@pytest.mark.parametrize('statuses,allowed,message', [
+    ([], False, 'no READY version to replay'),
+    (['ERROR'], False, 'did not finish'),
+    (['PASS', 'NOT_RUN'], False, 'did not finish'),
+    (['FAIL'], False, 'does not pass'),
+    (['PASS', 'FAIL'], True, ''),
 ])
-def test_verify_replay_evidence_step_requires_positive_completed_versions(tmp_path, statuses, allowed):
+def test_verify_replay_evidence_step_requires_positive_completed_versions(tmp_path, statuses, allowed, message):
     root = Path(__file__).resolve().parents[1]
     workflow = yaml.safe_load((root / '.github/workflows/postdeploy-checks.yml').read_text())
     _, name = STEPS['Post-deploy verify-replay']
     step = next(s for s in workflow['jobs']['checks']['steps'] if s.get('name') == name)
     # 2026-11-21: the daily schedule has no inputs; the stage defaults to verify-replay (tests/test_replay_runs_daily.py)
     assert step['if'] == "(inputs.stage || 'verify-replay') == 'verify-replay'"
+    # The job runs in infra/worker-host of the host's checkout and the step reaches scripts/ from there ("../../scripts"):
+    # the same layout is recreated here, so the step's own text runs and its path really resolves.
+    host = tmp_path / 'infra' / 'worker-host'
+    host.mkdir(parents=True)
+    (tmp_path / 'scripts').symlink_to(root / 'scripts')
     (tmp_path / 'verify.txt').write_text('VERIFY_REPLAY ' + json.dumps({
+        'no_ready_versions': not statuses, 'newest_ready_at': datetime.now(timezone.utc).isoformat(),
         'results': [{'version': f'v{i}', 'status': status} for i, status in enumerate(statuses)]
     }) + '\n')
-    proc = subprocess.run(['bash', '-c', step['run']], cwd=tmp_path, env={'RUNNER_TEMP': str(tmp_path)},
+    proc = subprocess.run(['bash', '-c', step['run']], cwd=host, env={'RUNNER_TEMP': str(tmp_path), 'PATH': os.environ['PATH']},
                           text=True, capture_output=True, timeout=10)
     assert (proc.returncode == 0) is allowed, proc.stdout + proc.stderr
+    assert message in proc.stdout, proc.stdout + proc.stderr          # it failed for the verdict's own reason, not for a missing file
+    assert 'No such file' not in proc.stderr

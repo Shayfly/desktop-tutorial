@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_free_hud_browser.py",
+ "line_sha256": "00318038226dc4121cc5b726a18d9501af7155556a274f18373a48e0479ba146",
+ "count": 6,
+ "reason": "#839: the new browser test file skips without Python playwright, as the other game browser files do; it runs in browser-python's game-free job, where a skip fails the job",
+ "pr": "839",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1f481669 (2026-12-20)."
+}

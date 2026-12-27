@@ -21,6 +21,7 @@ outside load, only the contract's colour tokens and the brief's fonts).
 Money: every call is one small call -- STYLE_MAX_TOKENS / REVISE_MAX_TOKENS are explicit -- through the build's routed
 gateway, so the reservation, the budget and the attempt ledger apply unchanged. The developer also keeps its OWN ceiling in
 code, per build (MAX_CALLS calls and MAX_COST_USD of metered cost): a call past either raises DesignCeiling, loudly.
+On the owner's account the cost ceiling is OWNER_MAX_COST_USD (site_content.page_writer_owner_ceiling); the calls are the same.
 There is no fallback: a developer that cannot produce a stylesheet the guard accepts stops the build; the page is never
 quietly the library's look, because the library's look is the generic page the owner asked not to ship.
 """
@@ -32,6 +33,7 @@ import re
 from decimal import Decimal
 
 from .. import section_library as L
+from ..design_system import language_words
 from . import css_guard as G
 from .agents import SiteContentInvalid, _complete, attempt_cost
 
@@ -44,6 +46,7 @@ MAX_CORRECTIONS = 1               # one correction per group (and per revision) 
 MAX_EDITS = 12
 MAX_CALLS = 14                    # the ceiling per build: GROUPS (5) + one correction each (5) + MAX_REVISIONS rounds with a correction each (4)
 MAX_COST_USD = Decimal('4.00')    # the ceiling per build, measured (the attempt ledger's metered cost of these calls)
+OWNER_MAX_COST_USD = Decimal('8.00')    # the same ceiling on the owner's account only (the owner, 2026-12-22: "מאשר מ4 עד 8"); chosen by site_content.install
 # The reviewer's returns (PR 4, page_reviewer.py) are the developer's work too: MAX_REVIEW_RETURNS rounds, each at most one call
 # and one correction, with their own allowance on top of the ceilings above (so the reviewer can never use up the style calls).
 # The owner's decision (2026-12-13): up to five fix rounds (was two). The allowance below is the cumulative one over all of them
@@ -111,8 +114,11 @@ SYSTEM = (
     "- focus: restyle focus rings, never remove them (no outline none, 0, hidden or transparent on any rule, in any list of selectors). Text must keep its contrast against its background.\n"
     "Refuse the habits of a template: three equal cards, a centred hero over a gradient, a rounded-corner everything. Take the "
     "art director's idea and signature and build the look from them. The library's base layer already gives every section a "
-    "working, accessible structure; override it with selectors on the classes in the markup you are given. Keep the whole "
-    "stylesheet under the character limit you are given. Answer with ONE JSON object: {\"css\": \"<the stylesheet>\"}."
+    "working, accessible structure; override it with selectors on the classes in the markup you are given. Keep this "
+    "group's stylesheet under `character_limit`, and keep the stylesheets of all the groups together (the whole design layer of "
+    "the page, minified) under `whole_page_character_limit` (%d characters, the program's own constant): the groups share it, so "
+    "aim for `group_share` characters each. A stylesheet over either limit is refused. " % G.MAX_CHARS
+    + "Answer with ONE JSON object: {\"css\": \"<the stylesheet>\"}."
 )
 
 REVISE_SYSTEM = (
@@ -154,7 +160,15 @@ class DesignRoundsExhausted(SiteContentInvalid):
 
 
 class DesignCeiling(SiteContentInvalid):
-    """The developer reached its own per-build ceiling (calls or measured cost): no further call is made."""
+    """The developer reached its own per-build ceiling (calls or measured cost): no further call is made. Nothing is wrong with
+    the content, so neither the failure code (worker_tasks.failure_code: 'model_budget_exhausted') nor the repair loop's stop
+    reason says it is. `stop_reason` names which ceiling: 'design_cost_ceiling' or 'design_call_ceiling'."""
+
+    def __init__(self, message: str, *, stop_reason: str):
+        super().__init__(message)
+        if stop_reason not in ('design_cost_ceiling', 'design_call_ceiling'):
+            raise ValueError(f'unknown ceiling {stop_reason!r}')
+        self.stop_reason = stop_reason
 
 
 def style_shape_guard(data) -> None:
@@ -233,14 +247,16 @@ def apply_edits(css: dict[str, str], edits: list[dict]) -> tuple[dict[str, str],
 class PageDeveloper:
     """One small call per group, one correction per call, a ceiling in code."""
 
-    def __init__(self, gateway, *, revisions: int = 0):
+    def __init__(self, gateway, *, revisions: int = 0, max_cost_usd: Decimal = MAX_COST_USD):
         self.gateway = gateway                    # TaskTaggedGateway(gateway, 'codegen')
         self.calls = 0
+        self.max_cost_usd = max_cost_usd          # this build's cost ceiling (install: the owner's account has its own)
         self.revisions = revisions                # rounds already spent (a build resumed after a crash restores it)
         self.review_returns = 0                   # rounds the reviewer returned the work to this developer (own bound)
         self._allowance = (0, Decimal('0'))       # (calls, cost) on top of the ceilings: only a review return has any
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
         self.rounds: list[dict] = []              # every correction and revision, for the evidence
+        self.skill_loads: list[dict] = []         # the design skills each group's call loaded (skills_runtime.CREW_SKILLS), for the evidence
         self._payload: dict | None = None
         self._hooks: set[str] = set()
 
@@ -249,12 +265,14 @@ class PageDeveloper:
         return sum((attempt_cost(a) for call in self.usage for a in call.get('attempts') or ()), Decimal('0'))
 
     def _ask(self, system: str, user: str, *, max_tokens: int, guard, role: str) -> dict:
-        calls_ceiling, cost_ceiling = MAX_CALLS + self._allowance[0], MAX_COST_USD + self._allowance[1]
+        calls_ceiling, cost_ceiling = MAX_CALLS + self._allowance[0], self.max_cost_usd + self._allowance[1]
         if self.calls >= calls_ceiling:
-            raise DesignCeiling(f'the page developer reached its ceiling of {calls_ceiling} calls for one build')
+            raise DesignCeiling(f'the page developer reached its ceiling of {calls_ceiling} calls for one build',
+                                stop_reason='design_call_ceiling')
         spent = self.spent()
         if spent > cost_ceiling:
-            raise DesignCeiling(f'the page developer reached its ceiling of ${cost_ceiling} for one build (${spent} spent)')
+            raise DesignCeiling(f'the page developer reached its ceiling of ${cost_ceiling} for one build (${spent} spent)',
+                                stop_reason='design_cost_ceiling')
         self.calls += 1
         return _complete(self.gateway, system=system, user=user, max_tokens=max_tokens, guard=guard, usage=self.usage, role=role,
                          exact_cap=True)
@@ -283,11 +301,19 @@ class PageDeveloper:
         brief = p['brief']
         goals = {s['key']: s['goal'] for s in brief.get('sections') or () if s['key'] in found[group]}
         body = {'group': group, 'job': GROUP_JOB[group], 'character_limit': G.GROUP_MAX_CHARS,
+                'whole_page_character_limit': G.MAX_CHARS, 'group_share': G.MAX_CHARS // max(1, sum(1 for g in GROUPS if found.get(g))),
                 'design_brief': {k: brief[k] for k in ('idea', 'quote', 'signature', 'palette', 'fonts', 'direction', 'layout',
                                                        'hero_art', 'placement', 'not') if k in brief},
                 'section_goals': goals, 'tokens': list(p['tokens']), 'markup': found[group],
                 'fact_carriers': sorted(self._hooks),
                 'shape': {'css': 'the stylesheet for this group, text'}}
+        # the design skills of this group (skills_runtime.Skill.kinds): data in the call, so SYSTEM stays one text for every call
+        from ..skills_runtime import ROLE_PAGE_DEVELOPER, crew_guidance
+        guidance, loaded = crew_guidance(ROLE_PAGE_DEVELOPER, group)
+        body.update(language_words(brief))        # the project's design language, in words: the token names do not say their values
+        if loaded:
+            body['design_skills'] = guidance.strip()
+        self.skill_loads.append({'group': group, 'skills': [x['key'] for x in loaded]})
         if extra:
             body.update(extra)
         return json.dumps(body, ensure_ascii=False)
@@ -344,7 +370,7 @@ class PageDeveloper:
                   'evidence': str(f.get('evidence', ''))[:300]} for f in findings[:12]]
         p = self._need()
         user = json.dumps({'design_brief': {k: p['brief'][k] for k in ('idea', 'signature', 'palette', 'fonts', 'not') if k in p['brief']},
-                           'stylesheet': css, 'findings': asked, 'tokens': list(p['tokens']),
+                           **language_words(p['brief']), 'stylesheet': css, 'findings': asked, 'tokens': list(p['tokens']),
                            'shape': {'edits': [{'group': 'one of stylesheet', 'old': 'text that occurs exactly once', 'new': 'text'}]}},
                           ensure_ascii=False)
         self.rounds.append({'kind': 'revision', 'round': self.revisions, 'asked': [{'id': a['id'], 'message': a['message'][:120]} for a in asked]})
@@ -379,7 +405,7 @@ class PageDeveloper:
         p = self._need()
         asked = [{'group': f['group'], 'problem': str(f['problem'])[:300], 'change': str(f['change'])[:400]} for f in fixes]
         user = json.dumps({'design_brief': {k: p['brief'][k] for k in ('idea', 'signature', 'palette', 'fonts', 'not') if k in p['brief']},
-                           'stylesheet': css, 'reviewer_findings_data': asked, 'tokens': list(p['tokens']),
+                           **language_words(p['brief']), 'stylesheet': css, 'reviewer_findings_data': asked, 'tokens': list(p['tokens']),
                            'shape': {'edits': [{'group': 'one of stylesheet', 'old': 'text that occurs exactly once', 'new': 'text'}]}},
                           ensure_ascii=False)
         self.rounds.append({'kind': 'review_return', 'round': self.review_returns,

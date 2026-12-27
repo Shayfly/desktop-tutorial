@@ -1,0 +1,26 @@
+{
+ "pr": "shot-fix-race",
+ "sha256": [
+  "tests/test_shot_fix.py",
+  "tests/shot_fix_browser.cjs"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the click reads the request before the route handler wrote it (the race of main run 51175653013)",
+   "mutations": [
+    {
+     "file": "tests/shot_fix_browser.cjs",
+     "old": "    while (!seen.mods.length && Date.now() < until) await new Promise(r => setTimeout(r, 25));\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_shot_fix.py"
+   ],
+   "expect_failed": [
+    "test_the_click_waits_for_the_route_handler_to_write_the_request_before_it_reads_it"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,203 @@
+{
+ "pr": "site-art-route",
+ "sha256": [
+  "tests/test_site_art_route.py"
+ ],
+ "controls": [
+  {
+   "id": "R1",
+   "what": "a stated number of pictures no longer leaves the route",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if pictures(prompt)['asked'] > 1:\n",
+     "new": "    if pictures(prompt)['asked'] > 1 and False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery"
+   ],
+   "expect_failed": [
+    "test_a_stated_number_of_pictures_goes_to_the_old_route_for_every_account_until_the_gallery"
+   ]
+  },
+  {
+   "id": "R2",
+   "what": "a picture per item sends the owner to the legacy path",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "asked = [(kind, words) for kind, words in asked if kind != 'picture_per_item']",
+     "new": "asked = list(asked)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_per_product_service_or_item_stays_on_the_route_for_the_owner",
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_the_fish_restaurant_takes_the_library_route_as_it_is_and_with_a_picture_for_every_dish"
+   ],
+   "expect_failed": [
+    "test_a_picture_per_product_service_or_item_stays_on_the_route_for_the_owner",
+    "test_the_fish_restaurant_takes_the_library_route_as_it_is_and_with_a_picture_for_every_dish"
+   ]
+  },
+  {
+   "id": "R3",
+   "what": "every account loses the picture-per-item exit, not only the owner (also: for the owner, a gallery, a category, a room or anything else than a dish, a product or a service)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if art and not picture_per_item_in_a_gallery(Fx.customer_text(prompt)):\n        asked = [(kind, words)",
+     "new": "    if True:\n        asked = [(kind, words)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name",
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
+   ],
+   "expect_failed": [
+    "test_every_other_account_and_the_flag_off_keep_the_old_exits_by_name",
+    "test_a_picture_beside_each_category_in_a_gallery_stays_on_the_old_route_for_the_owner_too",
+    "test_only_a_dish_a_product_or_a_service_is_exempt_every_other_thing_a_picture_is_asked_for_stays_on_the_old_route"
+   ]
+  },
+  {
+   "id": "R4",
+   "what": "a gallery asked by number stays on the route",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if pictures(prompt)['asked'] > 1:\n",
+     "new": "    if pictures(prompt)['asked'] > 1 and 'גלריה' not in prompt:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::TheRouteOfAPicturePerItem::test_a_gallery_the_customer_asked_for_by_number_still_goes_on_for_the_owner"
+   ],
+   "expect_failed": [
+    "test_a_gallery_the_customer_asked_for_by_number_still_goes_on_for_the_owner"
+   ]
+  },
+  {
+   "id": "R5",
+   "what": "the filter takes out every picture of the planner, the hero too",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "r.key == IMAGE_CAPABILITY and r.purpose == ITEM_PURPOSE]\n    if not images or not site_art",
+     "new": "r.key == IMAGE_CAPABILITY]\n    if not images or not site_art"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_the_planner_asks_a_picture_per_dish_and_the_filter_takes_exactly_those_out_for_the_owner_on_the_route"
+   ],
+   "expect_failed": [
+    "test_the_planner_asks_a_picture_per_dish_and_the_filter_takes_exactly_those_out_for_the_owner_on_the_route"
+   ]
+  },
+  {
+   "id": "R6",
+   "what": "the filter acts for another account",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if not images or not site_art.site_art_enabled((request or {}).get('user_id')):",
+     "new": "if not images:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_another_account_the_legacy_route_the_flag_off_and_a_menu_without_the_ask_get_the_same_plan_object"
+   ],
+   "expect_failed": [
+    "test_another_account_the_legacy_route_the_flag_off_and_a_menu_without_the_ask_get_the_same_plan_object"
+   ]
+  },
+  {
+   "id": "R7",
+   "what": "the filter acts on the legacy path",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "if getattr(route, 'route', None) != 'section_library':",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_another_account_the_legacy_route_the_flag_off_and_a_menu_without_the_ask_get_the_same_plan_object"
+   ],
+   "expect_failed": [
+    "test_another_account_the_legacy_route_the_flag_off_and_a_menu_without_the_ask_get_the_same_plan_object"
+   ]
+  },
+  {
+   "id": "R8",
+   "what": "the worker does not call the filter",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            capability_plan = without_site_art_item_pictures(capability_plan, engine=engine, request=request, prompt=prompt)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_the_worker_calls_the_filter_right_after_the_free_game_filter"
+   ],
+   "expect_failed": [
+    "test_the_worker_calls_the_filter_right_after_the_free_game_filter"
+   ]
+  },
+  {
+   "id": "R9",
+   "what": "a form word (kebab, patty, burger) lifts the ban on meat again although the title says the dish is fish or plants",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "(hebrew and re.search(hebrew, title or '') and not _made_of_another_material(thing, title or ''))",
+     "new": "(hebrew and re.search(hebrew, title or ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::TheFishRestaurantAcceptance::test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "tests/test_site_art_route.py::TheForwardAndBackwardOfAFormWord::test_the_word_right_after_a_form_word_decides_only_when_it_is_a_whole_word_of_the_closed_list_and_every_other_title_is_as_on_main"
+   ],
+   "expect_failed": [
+    "test_eleven_dishes_get_eleven_pictures_and_the_requests_forbid_what_the_kitchen_does_not_serve",
+    "test_the_word_right_after_a_form_word_decides_only_when_it_is_a_whole_word_of_the_closed_list_and_every_other_title_is_as_on_main"
+   ]
+  },
+  {
+   "id": "R10",
+   "what": "the filter takes out a picture another requirement depends on, without refusing",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    if needing:\n        raise ValueError(f'requirements {needing} depend on an item picture",
+     "new": "    if False:\n        raise ValueError(f'requirements {needing} depend on an item picture"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_a_requirement_that_depends_on_an_item_picture_the_filter_takes_out_is_refused_not_guessed"
+   ],
+   "expect_failed": [
+    "test_a_requirement_that_depends_on_an_item_picture_the_filter_takes_out_is_refused_not_guessed"
+   ]
+  },
+  {
+   "id": "R13",
+   "what": "the planner filter empties the plan although something site_art does not draw was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    if picture_per_item_in_a_gallery(customer_text(prompt or (request or {}).get('prompt') or '')):\n        return plan\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_route.py::ThePlannerDoesNotPayTheDishesAgain::test_a_picture_for_each_thing_that_is_not_a_dish_a_product_or_a_service_keeps_the_planners_pictures"
+   ],
+   "expect_failed": [
+    "test_a_picture_for_each_thing_that_is_not_a_dish_a_product_or_a_service_keeps_the_planners_pictures"
+   ]
+  }
+ ]
+}

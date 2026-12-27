@@ -309,7 +309,7 @@ class ProviderImageSource:
     order = GENERATION_ORDER
 
     def __init__(self, provider, *, build_id: str, max_polls: int = 40, role_prompts: dict | None = None,
-                 reference: str | None = None) -> None:
+                 reference: str | None = None, reuse_stored: bool = False) -> None:
         if max_polls < 1:
             raise ValueError('max_polls must be at least 1')
         unknown = set(role_prompts or {}) - set(ART_ROLES)
@@ -317,6 +317,7 @@ class ProviderImageSource:
             raise ValueError(f'role prompts for unknown roles: {sorted(unknown)}')
         self.provider, self.build_id, self.max_polls = provider, build_id, max_polls
         self.role_prompts = dict(role_prompts or {})
+        self.reuse_stored = bool(reuse_stored)      # a build that continues another one: the picture that build paid for is used, whatever request made it
         self.reference = reference_mode() if reference is None else reference_mode({'OMNI_GAME_ART_REFERENCE': reference})
         self.asked: dict = {}           # role -> what was asked (cost upper bound, prompt hash, reference, order)
         self.anchor_sha256: str | None = None
@@ -327,13 +328,15 @@ class ProviderImageSource:
         self.anchor_sha256 = hashlib.sha256(anchor.encode('utf-8')).hexdigest()
         reference = self._player if (self.reference == 'player' and role != 'player') else None
         req = requirement_for(role, theme, description=self.role_prompts.get(role), reference=reference)
-        quote = self.provider.quote(req) if hasattr(self.provider, 'quote') else None   # raises before any call when refused
+        stored = getattr(self.provider, 'stored', None) if self.reuse_stored else None
+        handle = stored(f'{self.build_id}:game-art:{role}') if callable(stored) else None
+        quote = self.provider.quote(req) if handle is None and hasattr(self.provider, 'quote') else None   # raises before any call when refused
         self.asked[role] = {'quoted_usd': str(quote.maximum_cost_usd) if quote is not None else None,
                             'pricing': quote.pricing_version if quote is not None else None,
                             'position': len(self.asked) + 1 if role not in self.asked else self.asked[role]['position'],
                             'prompt_sha256': hashlib.sha256(req.constraints['prompt'].encode('utf-8')).hexdigest(),
                             'reference': None if reference is None else 'player:' + hashlib.sha256(reference[0]).hexdigest()}
-        handle = self.provider.submit(req, idempotency_key=f'{self.build_id}:game-art:{role}')
+        handle = handle or self.provider.submit(req, idempotency_key=f'{self.build_id}:game-art:{role}')
         for _ in range(self.max_polls):
             state = self.provider.poll(handle)
             if state.status == 'SUCCEEDED':

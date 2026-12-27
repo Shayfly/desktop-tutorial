@@ -32,7 +32,7 @@ import os
 import re
 import uuid
 from types import SimpleNamespace
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
 from .. import discovery as d
@@ -232,6 +232,30 @@ _GAME_MULTI_NOTE = {
 }
 
 
+# The owner's game "שליח הכוכבים" (2026-12-20): "השיא נשמר בטלפון גם אחרי שסוגרים" asked for the ONE thing the kit saves (the best score, on the
+# device), yet its "נשמר" was read as a storing cue and the summary said saving a season or progress "is not built". A sentence that saves only the
+# best score is no such request; one that also names progress, a season or a level still is.
+_BEST_SCORE = re.compile(r'(?<![א-ת])[הבול]?שיא(?:\s+(?:ה)?אישי)?(?![א-ת])|\bhigh[\s-]?score|\bbest\s+score|أعلى\s+نتيجة', re.I)
+# Second review of #840: no list of devices or items (an iPad, a tablet, friends, skins are all "more"). A sentence saves ONLY the best score when,
+# after its best score, its saving verb, "on the phone / on the device" and "even after closing" are taken out, no word of its own is left.
+_BEST_ONLY_PARTS = re.compile(
+    r'(?<![א-ת\w])(?:'
+    r'[הבול]?שיא(?:\s+(?:ה)?אישי)?|high[\s-]?score|best\s+score|personal\s+best|record|أعلى\s+نتيجة|'      # the best score
+    r'נשמר|נשמרת|נשמרים|יישמר|ישמר|תישמר|נשמור|שומר|שומרת|שומרים|לשמור|נשאר|נשארת|is|are|gets?|stays?|saved|kept|stored|remembered|'
+    r'(?:ב|על\s+ה)?(?:טלפון|מכשיר|נייד)(?:\s+(?:שלי|שלו|שלך|של\s+השחקן))?|on\s+(?:the|this|my|your)\s+(?:phone|device)|locally|'
+    r'גם|אחרי|ש?סוגרים|סגירה|את|של|ו|even|after|closing|you|close|it|the|game|app|המשחק|האפליקציה|and|بعد|على|الجهاز|يحفظ|تُحفظ'
+    r')(?![א-ת\w])', re.I)
+_STORAGE_SENTENCE = re.compile(r'[^.!?\n•]+')
+
+
+def _beyond_best_score(text: str) -> str:
+    """`text` without its sentences that save only the best score on the device (which the kit does save: nothing to say about it). Any other
+    word left in such a sentence -- a cloud, an account, an iPad, friends, coins, skins -- keeps it, and the storage note is said."""
+    def best_only(sentence: str) -> bool:
+        return bool(_BEST_SCORE.search(sentence)) and not re.search(r'[א-ت\w]{2,}', _BEST_ONLY_PARTS.sub(' ', sentence).replace('-', ' '))
+    return ' '.join(x for x in _STORAGE_SENTENCE.findall(text or '') if not best_only(x))
+
+
 def _game_storage_note(brief, lang: str) -> list[str]:
     """Review of #783 (B-1, S-3, round 2 S-1): a game's persistence is the platform's fact (one page; the kit keeps ONE best-score key on the device,
     game_free/studio.js; one player per page). A request for a saved season or progress, a shared table, a profile or play online, said with or
@@ -244,11 +268,28 @@ def _game_storage_note(brief, lang: str) -> list[str]:
     text = d.customer_text(brief)
     kept = strip_negated(text) or ''
     out = []
-    if strong_cues(text) or _GAME_ONLINE.search(kept):
+    if strong_cues(_beyond_best_score(text)) or _GAME_ONLINE.search(kept):
         out.append(_GAME_STORAGE_NOTE[lang if lang in _GAME_STORAGE_NOTE else 'en'])
     if _GAME_MULTI.search(kept):
         out.append(_GAME_MULTI_NOTE[lang if lang in _GAME_MULTI_NOTE else 'en'])
     return out
+
+
+# The owner, 2026-12-20 ("כרגע המשחק... לא מתעסק בתלת מימד"): a game is built in 2D for now. When the customer's words ask for 3D (a 3D token not
+# negated and not said as a look, or first-person play: intake.families.asks_for_3d_game), the summary they approve says it in one line, and the
+# build goes on in 2D: never a refusal and never a "cannot be built" line.
+_GAME_3D_NOTE = {
+    'he': 'כרגע אנחנו בונים משחקים דו־ממדיים; המשחק ייבנה בדו־ממד.',
+    'en': 'For now we build 2D games; this game is built in 2D.',
+    'ar': 'نبني حاليًا ألعابًا ثنائية الأبعاد؛ ستُبنى هذه اللعبة بالأبعاد الثنائية.',
+}
+
+
+def _game_3d_note(brief, lang: str) -> list[str]:
+    if not d.is_game(brief):
+        return []
+    from ..intake.families import asks_for_3d_game
+    return [_GAME_3D_NOTE[lang if lang in _GAME_3D_NOTE else 'en']] if asks_for_3d_game(d.customer_text(brief)) else []
 
 
 def _picture_notes(brief, lang: str) -> list[str]:
@@ -423,6 +464,7 @@ class Turn:
     venice: dict | None = None                     # agent.venice: mode, the visible stage, the cost range
     blocked: list = field(default_factory=list)    # feasibility blockers said in this turn (no plan before gate 1)
     unsupported: str | None = None                 # A0 (warehouse 69): the family refused in this turn (no output profile)
+    look_changed: bool = False                     # the customer changed the look of the game's pictures in this turn (game_look_choice)
 
     def to_dict(self, lang: str, founder: bool = False) -> dict:
         return {'intent': self.intent, 'language': self.language, 'reply': self.reply,
@@ -618,6 +660,44 @@ SHORT = {
 }
 _TXT['ar'] = AR_.TXT
 SHORT['ar'] = AR_.SHORT
+# 2026-12-25: a decision only the customer makes was written out in full in EVERY reply until it had a value (12 replies in a row
+# while the customer added pages and colours). After ASK_IN_FULL full asks with nothing new about it, the reply only says that it is still
+# open and that the summary waits for it (_quiet_decisions). Only the decisions for which CARD_LIMIT has no way on are here; a question with
+# no entry, or with a safe default that may still be used (SAFE_DEFAULT), keeps its existing behaviour.
+ASK_IN_FULL = 2
+OPEN_TOPIC = {
+    'he': {'access_scope': 'מי רואה את הפרטים', 'content_only': 'האם האתר רק מציג מידע או גם שומר נתונים'},
+    'en': {'access_scope': 'who sees the details', 'content_only': 'whether the site only shows information or also stores data'},
+    'ar': AR_.OPEN_TOPIC,
+}
+STILL_OPEN = {'he': 'עדיין פתוח: {topics}. אפשר לענות מתי שנוח, לפני הסיכום.',
+              'en': 'Still open: {topics}. You can answer whenever it suits you, before the summary.', 'ar': AR_.STILL_OPEN}
+# the same message is never sent twice in a row (warehouse 113): when the whole reply would be the previous one again
+STILL_OPEN_AGAIN = {'he': 'לפני הסיכום אצטרך את תשובתכם על: {topics}. אפשר מתי שנוח.',
+                    'en': 'Before the summary I will need your answer on: {topics}. No rush, whenever it suits you.', 'ar': AR_.STILL_OPEN_AGAIN}
+LIST_AS_PICTURES = {'he': 'כדי שאשמור את הרשימה, כתבו כך:\nתמונות: פריט ראשון, פריט שני',
+                    'en': 'To save the list, write it like this:\npictures: first item, second item', 'ar': AR_.LIST_AS_PICTURES}
+# Words that bring the full question back. They decide only what is SHOWN: nothing is recorded from them, and one too many shows the question once more.
+_ASK_IN_FULL_RX = re.compile(
+    r'[?؟]|לא הבנתי|לא ברור|תסביר|הסבר|סיכום|סכם|חסר|פתוח|תבנ[הוי]|לבנות|לבנייה|תכין את|קדימה|מאשר|להתחיל'
+    r'|explain|understand|unclear|summar|sum it up|missing|\bopen\b|\bbuild\b|let\'?s go|go ahead|\bstart\b|approve|the plan'
+    r'|لم أفهم|اشرح|غير واضح|ملخص|لخص|تلخيص|الناقص|ناقص|بقي|ابن|ابدأ|البناء|أوافق'
+    r'|^\s*\d+\b.{0,12}$', re.I)
+# "I am done" / "go on": the summary is what comes next, so these ask for it too
+_GO_ON_RX = re.compile(
+    r'סיימ(?:תי|נו)|זה הכו?ל|תמשיך|להמשיך|להתקדם|נתקדם|תתקדם|סיכמנו|מה הבנת|התו?כנית|תשאל שוב|תפרסם|תייצר|^\W*(?:זהו|יאללה|הלאה|מוכן|מוכנה)\W*$'
+    r'|\bi\W?a?m (?:done|ready)|that\W?i?s (?:all|it)\b|\bcontinue\b|\bproceed\b|\blaunch\b|wrap up|\brecap\b|ask me again'
+    r'|\b(?:make|create) (?:it|the site)\b|^\W*(?:next|done|ready|finish(?:ed)?)\W*$'
+    r'|انتهيت|لنبدأ|تابع|نفذ|أنشئ|خلاصة|ماذا تقصد|لماذا تسأل|لا أفهم|^\W*هيا\W*$', re.I)
+_ON_TOPIC_RX = {
+    'access_scope': re.compile(
+        r'סיסמ|התחבר|כניס|נכנס|גיש|לראות|רוא[הי]|יראו|אראה|פרטים|פנימי|קישור|מנהל|הצוות|העובדים|כולם|לבד|רק (?:אני|אנחנו|לי|לנו)|^\s*(?:אני|אנחנו)\W*$'
+        r'|password|sign.?in|log.?in|access|\bsee\b|(?:only|just) (?:me|us|my|our)|every(?:one|body)|anyone|private|internal|details|^\s*(?:me|us)\W*$'
+        r'|كلمة|دخول|فقط|الجميع|يرى|تفاصيل|^\s*(?:أنا|نحن)\W*$', re.I),
+    'content_only': re.compile(
+        r'מציג|שומר|נשמר|לשמור|נתונים|מידע|טופס|תוכן|פרטים|\bshows?\b|\bstores?\b|\bsaves?\b|\bkeeps?\b|\bdata\b|information|\bforms?\b|content|details'
+        r'|يعرض|يحفظ|بيانات|معلومات|نموذج|محتوى', re.I),
+}
 
 
 def _L(lang) -> str:
@@ -812,16 +892,14 @@ _PRIVACY_ROW = {'he': ('מידע מהמבקרים', 'האתר לא שומר שו
 # בלי המפה"), a cue followed by something else ("בלי קשר", "בלי כחול"), or anything long or a question is the customer
 # talking about their site, not an answer.
 _CUE = (r'(?:בלי|ללא|בלעדי(?:ו|ה)|תוותרו על|תוותר על|וותרו על|ויתרו על|תורידו את|תוריד את|לא צריך(?: את)?|אין צורך ב|'
-        r'לא חייבים|without|skip|drop|remove|no need for)')
-_TAIL = r'(?:\s*(?:[,.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
-_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|תבנו|תבנה|בנו|תתחילו|נמשיך|תמשיכו|'
-           r'and\b|now\b|thanks\b|later\b|please\b|go on\b|continue\b|build\b)')
-_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes)[,.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
-                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that))?\s*(?:[,.!]\s*)?(?:' + _FOLLOW + r'.*)?[.!]*\s*', re.I)
+        r'לא חייבים|without|skip|drop|remove|no need for|بدون|من دون|بلا)')
+_TAIL = r'(?:\s*(?:[,،.!;]|$)|\s+(?:אבל|רק|ו(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|but\b|and\b|now\b|thanks\b))'
+_FOLLOW = (r'(?:ו?(?:נ|ת)?וסי[פף]|ואחר|אחר כך|בנפרד|עכשיו|בבקשה|תודה|ואין בעיה|אין בעיה|תבנו|תבנה|בנו|תתחילו|נמשיך|ו?תמשי(?:ך|כי|כו)|'
+           r'and\b|now\b|thanks\b|later\b|please\b|no problem\b|go on\b|continue\b|build\b|شكرا|شكرًا)')
+_WHOLE = re.compile(r'(?:(?:כן|ok|okay|yes|نعم)[,،.! ]+)?(?:(?:תבנו|תבנה|בנו|תתחילו|תמשיכו|go|build)\s+)?' + _CUE +
+                    r'(?:\s+(?:זה|זאת|אותו|אותה|הכל|it|that|هذا|هذه|ذلك))?\s*(?:[,،.!]\s*)?(?P<tail>' + _FOLLOW + r'.*)?[.!]*\s*', re.I)
 _NEGATED = re.compile(r'(?:אל|לא|don\'t|do not|never)\s+(?:\S+\s+){0,2}$', re.I)
 _LATER_RX = re.compile(r'אחר כך|אחר-כך|בנפרד|מאוחר יותר|\blater\b|\bseparately\b', re.I)
-
-
 def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str], bool]:
     """(items, later) the customer declined in this chat message; ([], False) when it is not such an answer."""
     from .. import build_readiness as R
@@ -844,6 +922,58 @@ def _chat_declines(row, message: str, asked_unavailable: bool) -> tuple[list[str
     if any(k.startswith('target.game.') for k in named):    # the 3D parts exist only for the game that was declined
         named += [k for k in pending if k.startswith(('media.3d.', 'media.texture.')) and k not in named]
     return named, later
+
+
+# What the feasibility check calls blocked, as the capability the customer may build without (#753). Saying it asks the gate's own question
+# ("unavailable", two buttons), so there is always a way on, and the answer is recorded by the one path that question already has.
+_BLOCKED_CAP = {'integration: payments': 'integration.payment', 'integration: maps': 'integration.maps',
+                'integration: email': 'integration.email', 'integration: sms': 'integration.messaging'}
+_YES_WITHOUT = re.compile(r'(?:כן|אוקיי|אוקי|בסדר|סבבה|מאשר|מאשרת|yes|ok|okay|sure|نعم|موافق|حسنا|حسنًا|تمام)(?:[,،\s]+(?:תודה|בבקשה|תבנה|תבנו|תמשיך|תמשיכו|thanks|please|go on))?[.! ]*', re.I)
+_SPOKEN_OPENING = re.compile(r'^(?:(?:טוב|אז|נו|די|עזוב|עזבו|יאללה|אוקיי|אוקי|בסדר|סבבה|כבר אמרתי|אמרתי(?: כבר)?|well|fine|ok|okay|so)[,.!\s]+)+(?=\S)', re.I)
+_BUILD_IT = re.compile(r'^(?:כן[,\s]+)?(?:פשוט\s+)?(?:תבנה|תבנו|תמשיך|תמשיכו|build|go\s+on|continue)\s+(?=(?:בלי|ללא|without)\s)', re.I)
+
+
+def _blocked_declines(message: str, pending, *, alone: bool) -> tuple[list[str], bool]:
+    """(capabilities, later): what the reply to "this is not available yet; build without it?" declines. Only a reply that is a refusal from end to end,
+    with thanks, "go on" or "we will add it later" around it; a yes counts when nothing else was asked (`alone`). A reason, a condition, a second wish
+    ("לא רוצה סליקה, רוצה שישלמו באתר") decides nothing and is asked again with the two buttons: asking once more costs a tap, dropping what was wanted costs
+    the build. Four reviews of #753 each found such a sentence in every reader that guessed."""
+    from ..semantic_capabilities import REFUSED_WORDS, courtesies_only, plain_refusal
+    said = (message or '').strip()
+    text = _SPOKEN_OPENING.sub('', said)
+    if not pending or not text or len(text) > 160 or '?' in text or '؟' in text:
+        return [], False
+    later, whole = bool(_LATER_RX.search(text)), _WHOLE.fullmatch(text)
+    if (whole and courtesies_only(whole.group('tail') or '')) or (alone and (_YES_WITHOUT.fullmatch(text) or _YES_WITHOUT.fullmatch(said))):
+        return list(pending), later
+    text = _BUILD_IT.sub('', text)
+    return [k for k in pending if k in REFUSED_WORDS and plain_refusal(text, k, reply=True)], later
+
+
+_WANTS = re.compile(r'(?<![א-ת\w])[ושכ]{0,2}(?:רוצה|רוצים|רוצות|צריך|צריכה|צריכים|צריכות|חייב|חייבת|חייבים|חייבות|תחזיר|תחזירי|תחזירו|החזר|החזירו|תוסיף|תוסיפי|תוסיפו|להוסיף|להחזיר|שיהיה|שיהיו|אשמח|נשמח)(?![א-ת\w])|^\s*(?:כן\s+)?עם\s|(?<!لا )(?:أريد|نريد|أحتاج|نحتاج)|'
+                    r'\b(?:want|need|add|must have|bring back|put back|restore|would like)\b', re.I)
+_ONLINE = re.compile(r'באתר|אונליין|מקוון|באשראי|\bonline\b|on the (?:web)?site', re.I)
+_IN_PERSON = re.compile(r'במזומן|בסטודיו|במקום|בחנות|בקליניקה|אצלנו|\b(?:cash|in person|at the (?:studio|shop|store|clinic))\b', re.I)      # paid there, not on the site
+_CANNOT_WITHOUT = re.compile(r'(?:אי[- ]?אפשר|אסור|אין מצב|לא (?:רוצה|מוכן|מוכנה|יכול|יכולה|יעבוד)[^,.;!?]{0,20}|לא)\s+(?:בלי|ללא)\s|\b(?:can.?t|cannot|not|don.?t|impossible|no way)\b[^,.;!?]{0,30}\bwithout\b', re.I)
+_NOT_WANTED = re.compile(r'(?<![א-ת\w])[ושה]{0,2}(?:לא|אל|בלי|ללא|אין|להסיר|להוריד|למחוק|לבטל|לוותר|יוסר|יוסרו|יימחק|ימחק|יימחקו|ימחקו|תמחק|תמחקו)(?![א-ת\w])|\b(?:not|no|without|never|remove|removed|delete|deleted|drop|get rid|(?:do|does|did|is|are|was|ca|wo|would|should|could)n[\'\u2019]?t)\b', re.I)
+
+
+def _asks_back(message: str, declined) -> list[str]:
+    """What the customer declined and now asks for in so many words ("התחרטתי, אני כן רוצה תשלום באתר"). Reading one too many only asks again."""
+    from ..semantic_capabilities import REFUSED_WORDS
+    text = (message or '').strip()
+    if not text or '?' in text or '؟' in text:
+        return []
+    out = []
+    for key in declined:
+        if key not in REFUSED_WORDS:
+            continue
+        rx = re.compile(rf'(?<![א-ת\w])[ושהבל]{{0,2}}(?:{REFUSED_WORDS[key]})(?![א-ת\w])', re.I)
+        for clause in re.split(r'[,.;!\n]|\s(?:אבל|but)\s', text):
+            if rx.search(clause) and not (key == 'integration.payment' and _IN_PERSON.search(clause) and not _ONLINE.search(clause)) and (_CANNOT_WITHOUT.search(clause) or (_WANTS.search(clause) and not _NOT_WANTED.search(clause))):
+                out.append(key)
+                break
+    return out
 
 
 # S2a (review 2026-12-06): when the customer's pick moves the site's default language, the reply says so in one line, in the conversation's language
@@ -931,6 +1061,21 @@ class ConversationSupervisor:
                 'כתבו לי כאן מה לשנות בבקשה כדי לוותר על זה, ואני אעדכן אותה.') if he else
                ('It can be built without sign-in: write "no sign-in" here.' if login else
                 'Tell me here what to change in the request to do without it, and I will update it.'))
+        # 2026-12-24: what the customer may remove is said with the exact words that remove it (chat_removal), never "tell me what to change":
+        # the owner wrote "בלי", "לא צריך" and "תעדכן את הבקשה בלי" and found no sentence that worked
+        from .. import capability_dismissal as CD
+        if not login and lang != 'ar' and all(CD.dismissible(k) for k in keys):
+            first = R.display_name(keys[0], lang)
+            nxt = (f'לא ביקשתם את זה? כתבו כאן "תבנה בלי", או "בלי {first}", או לחצו "לא ביקשתי את זה" במסך התוכנית.' if he else
+                   f'Did you not ask for this? Write "build without it" here, or "without {first}", or press "I did not ask for this" on the plan screen.')
+            if 'scheduled_http' in keys:        # the words of the request that ordered it, so the customer can find them
+                from ..product_architect import scheduled_words
+                said = scheduled_words(d.customer_text(row.brief))[:3]
+                if said:        # the item is named, so that with several blockers the words are not blamed for the others (N1)
+                    item, quoted = R.display_name('scheduled_http', lang), ', '.join(f'"{w}"' for w in said)
+                    one = len(said) == 1 and ' ' not in said[0]
+                    nxt = (f'{item} נכנסו לתוכנית בגלל {"המילה" if one else "המילים"} {quoted} בבקשה שלכם. ' if he else
+                           f'{item[:1].upper() + item[1:]} are in the plan because your request says {quoted}. ') + nxt
         return [(f'בלי {names} אי אפשר לבנות את הבקשה הזאת, וזה חלק שעוד לא קיים אצלנו. {nxt}') if he else
                 (f'This request cannot be built without {names}, and that part does not exist in our system yet. {nxt}')]
 
@@ -1194,18 +1339,29 @@ class ConversationSupervisor:
             else:
                 excluded.append(f'{name} is not available yet, so it is built without it' +
                                 (' and noted as a separate later step.' if k in later else '.'))
+        from .. import capability_dismissal as CD
+        for k in CD.dismissed_keys(row.brief):             # 2026-12-21: what the customer removed with "I did not ask for this" / "בלי": said in the spec they approve
+            name = R.display_name(k, lang)
+            if name not in said:
+                said.add(name)
+                excluded.append(f'أزلتم {name} من الخطة، لذلك لن يُبنى.' if lang == 'ar' else
+                                f'את {name} הסרתם מהתוכנית, ולכן זה לא ייבנה.' if lang == 'he' else
+                                f'You removed {name} from the plan, so it is not built.')
         excluded += _game_storage_note(row.brief, lang)     # a saved season / a shared table: not built, said here
+        excluded += _game_3d_note(row.brief, lang)          # a game asked in 3D: built in 2D, said here (the owner, 2026-12-20)
         excluded += _picture_notes(row.brief, lang)     # S1: a picture answer or its stated default, said here
         excluded += _lead_lines(row.brief, lang)        # V2 WIP-5: what came from the request itself, and the declared default
         # the owner's example (2026-11-23, "זה מה שנבנה"): the same parts as a card the screen shows in place of one
         # paragraph; the message below stays the record (spec_card.py)
         from .spec_card import card as spec_card
+        from .. import game_look_choice as GLC
+        look_row = [GLC.row(row.brief, lang)] if d.is_game(row.brief) and GLC.on(_TURN_ACCOUNT.get()) else []
         card = spec_card(
             stage=t['stage1'], lang=lang, excluded=excluded, canon_lines=list(canon['lines']),
             price=AF.range_line(lang, lo, hi), next_step=t['gate1'],
             rows=[_PRIVACY_ROW[lang if lang in _PRIVACY_ROW else 'en'] if k == 'content_only' else
                   (_short(k, lang), d._label(d.BY_ID[k], v['value'], lang) if k in d.BY_ID else str(v['value']),
-                   v.get('confidence') == SAFE_CONFIDENCE) for k, v in items if 'value' in v])
+                   v.get('confidence') == SAFE_CONFIDENCE) for k, v in items if 'value' in v] + look_row)
         turn.actions[-1]['card'] = card
         # the message says each detail once too: its summary is the card's rows, where a segment that repeats a
         # business detail word for word was already dropped (the detail stays in the canon line below)
@@ -1344,23 +1500,53 @@ class ConversationSupervisor:
         # the owner's live test, 2026-11-30: a customer who answers the "can't be built" question IN CHAT ("בלי זה", "תבנו בלי
         # המפה") gets the same effect as the button -- the chat is the editor, nothing to edit. It is recorded as the
         # customer's own answer for the item(s) the gate named, and the summary that follows says it.
+        items: list[str] = []
         if row and not answers and message:
             prev = [m for m in self.store.messages_for(project_id, limit=6) if m.get('role') == 'assistant']
             asked = bool(prev) and 'unavailable' in ((prev[-1].get('interpretation') or {}).get('asked') or ())
             items, later = _chat_declines(row, message, asked)
+            meta = (prev[-1].get('interpretation') or {}) if prev else {}
+            if asked and meta.get('blocked'):      # #753: the reply to "payments are not available yet; build without them?"
+                clear, more_later = _blocked_declines(message, d.pending_unavailable(row.brief), alone=list(meta.get('asked') or ()) == ['unavailable'])
+                items = list(dict.fromkeys([k for k in items if k not in _BLOCKED_CAP.values()] + clear))
+                later = later or more_later
             if items:
                 answers = {'unavailable': ('add_later' if later else 'build_without') + '@' + ','.join(items)}
                 intent = 'answer'
+            back = [] if items or d._csv(row.brief, 'led_not_built') else _asks_back(message, d.customer_exclusions(row.brief))
+            if back:           # they changed their mind: the item is asked for again, and what is not available yet is said again
+                again = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+                for hint in ('declined', 'deferred'):
+                    again.hints[hint] = ','.join(k for k in d._csv(again, hint) if k not in back)
+                again.fields.pop('unavailable', None)
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=again, expected_revision=row.revision)
+                intent = 'requirements'
+        # the owner, 2026-12-21: "תבנה בלי" in the chat is the plan screen's "I did not ask for this" button (chat_removal.py): the same removal,
+        # decided by words alone (no model, no charge), after the old answer to the gate's question had its turn above
+        removal_said = None
+        if row and (not answers or items) and message and not attachments:
+            removed = self._chat_removal(project_id, account_id, row, message, lang, decided=answers if items else None)
+            if removed is not None:
+                row, removal_said = removed
+                if not items:
+                    answers, message, intent = {'unavailable': 'wait'}, '', 'answer'     # 'wait' decides nothing: the turn goes on as the spec of the new revision
         if attachments and not message and not answers:
             intent = 'attachment'
-        if intent == 'attachment' and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
+        led_alone = intent == 'attachment' and self._led_typed(project_id, message, answers, attachments, alone=True)    # a picture alone, led
+        if intent == 'attachment' and not led_alone and row is not None and not ctx.get('latest_version_id') and _bindable_images(attachments):
             intent = 'requirements'   # an image alone, before anything was built, is part of the request: never dropped
         turn = Turn(intent, lang, '')
         if intent == 'attachment':
             turn.brief_row = row
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
+            if led_alone:
+                # a picture alone in a led conversation (the owner, 2026-12-19): the model reads it and answers; the fixed "no analysis yet" text is
+                # not said (it was false once the picture had a reading)
+                turn = self._led_picture_alone(project_id, account_id, row, lang, T, attachments, request_key)
         elif intent in ('answer', 'requirements'):
             turn = self._requirements(project_id, account_id, row, message, answers or {}, request_key, lang, T, attachments)
+            if removal_said:
+                turn.reply = removal_said + '\n\n' + (turn.reply or '')
             proposal = _PROPOSAL.get()
             _PROPOSAL.set(None)
             if proposal:
@@ -1389,6 +1575,8 @@ class ConversationSupervisor:
                     confirm['also'] = [{'field': f, 'value': v} for f, v in proposal[1:]]
                 turn.interpretation = {**{k: v for k, v in (turn.interpretation or {}).items() if k != 'contract_asked'},
                                        'confirm': confirm}
+            else:
+                self._say_still_open(turn, project_id, lang)
         else:
             turn.brief_row = row
             if row is not None:
@@ -1419,7 +1607,11 @@ class ConversationSupervisor:
             T = {**T, 'attached_note': T['attached_bound' if intent in ('answer', 'requirements')
                                          and _bindable_images(attachments) else 'attached_kept']}
         if attachments and intent != 'attachment':
+            self._label_carries_its_question(turn, lang)          # before the note: after it, a label with no question is no longer the last words
             turn.reply = (turn.reply + ' ' + T['attached_note'].format(n=T['images'](len(attachments)))).strip()
+            unread = ML.unread_note(attachments, lang) if getattr(turn, 'led', False) else ''
+            if unread:                    # a picture with no reading is said so by the platform, whatever the model wrote
+                turn.reply = (turn.reply + ' ' + unread).strip()
         if turn.blocked and turn.plan is None:              # blocked before gate 1: edit the spec (there is no plan)
             if not any(a['type'] in ('edit_requirements', 'open_requirements') for a in turn.actions):
                 turn.actions.append({'type': 'edit_requirements', 'brief_revision': turn.brief_row.revision})
@@ -1443,6 +1635,9 @@ class ConversationSupervisor:
         site_after = (final.brief.fields.get('languages') or {}).get('value') if final is not None else None
         if picked and lang in _SITE_LANG_NOW and site_after in _SITE_LANG_NAME and site_after != site_before:
             turn.reply = (_SITE_LANG_NOW[lang].format(language=_SITE_LANG_NAME[site_after]) + '\n\n' + turn.reply).strip()
+        shown = [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ())
+        if turn.brief_row is not None and set(shown) & set(OPEN_TOPIC['en']) and self._words_only():
+            turn.interpretation = {**(turn.interpretation or {}), 'asked_when': self._decision_stamps(turn.brief_row.brief)}
         paid = turn.reservation_id is not None
         usage = (self._conversation_usage(project_id, account_id)
                  if paid or (turn.interpretation or {}).get('limit') else None)
@@ -1759,15 +1954,37 @@ class ConversationSupervisor:
         history, after a reload, or read aloud, the customer saw a label with no question (production 2026-11-16
         11:05-11:09: five such messages in one conversation). The message now carries the question in words; the card
         adds the buttons and does not repeat the text (app.js quickReplies). A label with no question to carry is a
-        bug said in the log, and the label is not shown."""
+        bug said in the log, and the label is not shown.
+
+        2026-12-11 (production prj_7Z0MdTxNBwh32w, 2026-12-07 20:50-20:53): the "decision" label was never checked, and a
+        question put in words leaves `turn.questions` empty (its id is in `asked_in_words`). Two stored messages (rows
+        3118 and 3124) ended with "יש החלטה אחת לפני שממשיכים:" and nothing after it, both with access_scope recorded as
+        asked. Row 3124 had asked it in the model's own words before the label; row 3118 had not asked it at all (its one
+        "?" was the phone question, and the block in `_requirements` that puts a question in words skips it on any "?";
+        that block is not changed here, see the pull request's open items). The access question was asked in words in rows 3120, 3124, 3126 and 3128, and the customer answered other
+        things each time, so the default of row 3130 is not caused by this label. And a reply that already asked the
+        question (row 3122: the conflict check quotes it) logged ASK_LABEL_WITHOUT_QUESTION although nothing was
+        missing. Now: a question already in the reply word for word only loses the label; otherwise the question the turn records as asked follows its label; a label with no
+        question at all is the bug.
+        A question the model asked in words of its own is asked once more under the label. Two reviews of #724 showed that
+        judging it by its words drops a decision the customer never saw, and asking twice is the smaller harm."""
         for key, T in _TXT.items():
-            label = T['ask_one']
             reply = (turn.reply or '').rstrip()
-            if not reply.endswith(label):
+            # the decision label before a card is a lead-in the card answers (test_one_question_per_field); with no card
+            # (the question was put in words, or none) it must carry its question like the other label
+            labels = (T['ask_one'],) if turn.questions else (T['ask_one'], T['decide'])
+            label = next((x for x in labels if reply.endswith(x)), None)
+            if label is None:
                 continue
             q = turn.questions[0] if turn.questions else None
-            text = (q.text(lang or key) or '').strip() if q is not None else ''
-            if text:
+            if q is None:
+                q = next((d.BY_ID[x] for x in getattr(turn, 'asked_in_words', None) or () if x in d.BY_ID), None)
+            # in the language of the label's own table, which is the reply's: a conversation in a language without a
+            # table (ru) is answered from the English one, and its question must be English too (q.text('ru') is Hebrew)
+            text = (q.text(key) or '').strip() if q is not None else ''
+            if text and text in reply:
+                turn.reply = reply[:-len(label)].rstrip()             # asked already: the label alone goes
+            elif text:
                 turn.reply = reply + ' ' + text
             else:
                 logging.getLogger(__name__).error('ASK_LABEL_WITHOUT_QUESTION questions=%s',
@@ -1911,6 +2128,8 @@ class ConversationSupervisor:
 
     def _requirements(self, project_id, account_id, row, message, answers, request_key, lang, T, attachments=()) -> Turn:
         from ..intake import lanes
+        from .. import game_look_choice as GLC
+        typed_message = message                     # what the customer typed, also when it is read below as the answer to a question
         led_typed = self._led_typed(project_id, message, answers, attachments)      # the model leads this turn (owner_led, typed text only)
         led_prev_fp = row.fingerprint if row is not None else None
         led_messages = self._messages(project_id) if led_typed else []
@@ -1970,7 +2189,10 @@ class ConversationSupervisor:
             source.platform = _platform_truth(account_id)
             if led_typed and not closed and not led_capped:
                 led_ctx = self._led_state(row, led_messages, lang, message)
+                if attachments:                           # what each attached picture shows (its one reading), or why it was not read
+                    led_ctx['attachments'] = ML.attachment_facts(attachments)
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
+                self._led_wait(source)
                 # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
                 # before a led call neither refuses the call nor sets its output allowance (no `max_quote_usd`). The cost of the call is still measured
                 # (settled after it, INTAKE_CONVERSATION_USAGE) and the reservation's own budgets and the conversation's bound (`ML.led_bound`, above)
@@ -2011,6 +2233,7 @@ class ConversationSupervisor:
             # FAIL-CLOSED (third review of #615): free text may only PROPOSE a value for a sensitive field; the agent says
             # the proposal back as one question, and only an explicit yes to THAT question sets it.
             ids = [qid for qid in self._awaiting_ordered(project_id) if qid in d.BY_ID]
+            ids = [qid for qid in ids if qid in self._answer_ids(project_id, message)]
             awaited = [d.BY_ID[qid] for qid in ids if qid not in {x.id for x in d.IMAGE_QUESTIONS}
                        and (d.BY_ID[qid].kind == 'choice' or len(ids) > 1)]
             confirm = self._pending_confirm(project_id)
@@ -2021,6 +2244,7 @@ class ConversationSupervisor:
                     and self._current_content_confirmation(project_id, row.revision, message, confirm)):
                 verdict = 'yes'
             shown_lines = len(self._awaiting_ordered(project_id))     # every line the last message showed, any kind
+            shown_lines -= len(self._awaiting_ordered(project_id)) - len(self._answer_ids(project_id, message))      # not one only mentioned
             got = {}
             if confirm and verdict == 'yes':
                 got = {f: v for f, v in self._confirm_pairs(confirm)}   # the customer said yes to the one question
@@ -2044,6 +2268,9 @@ class ConversationSupervisor:
                 engaged = bool(got)
                 got, proposal = self._propose_sensitive(got, awaited, message, shown_lines)
                 held = self._hold_content_only_yes(got, awaited, message, shown_lines)
+                if 'content_only' in got and 'content_only' in self._only_mentioned(project_id):
+                    # "לא, תוסיף מפה" after the short line: its yes / no was not on the screen, so the value is said back, never set
+                    held = [('content_only', got.pop('content_only'))]
                 if proposal or held:
                     _PROPOSAL.set(([proposal] if proposal else []) + held)
             if got:
@@ -2222,6 +2449,14 @@ class ConversationSupervisor:
             f for c in res.conflicts for f in d.COVERS.get(c['field'], ())}
         res.conflicts = [c for i, c in enumerate(res.conflicts) if c['field'] not in covered
                          and c['field'] not in {x['field'] for x in res.conflicts[:i]}]
+        look_changed = False
+        if typed_message and d.is_game(new_brief) and GLC.on(account_id):
+            # a brief whose summary was shown (or approved) before this field existed gets it only when the customer changes the look: its approval is not taken back by our own field
+            settled = GLC.held(new_brief) is None and row is not None and row.complete
+            look_changed = GLC.settle(new_brief, typed_message, getattr(interp, 'game_look', None),
+                                      model_read=str(getattr(interp, 'interpreter', '')).startswith('model'))
+            if settled and not look_changed:
+                new_brief.assets.pop(GLC.KEY, None)
         expected = row.revision if row else 0
         # C6: a revision when the requirements change (fingerprint), when completeness changes, or when the detector
         # moves to another open field -- so the stored brief never names a stale open field. While the brief is
@@ -2231,6 +2466,7 @@ class ConversationSupervisor:
             row = self.briefs.save(project_id=project_id, account_id=account_id, brief=new_brief,
                                    expected_revision=expected, request_key=request_key)
         turn = Turn('answer' if answers and not message else 'requirements', lang, '', row, res.asked)
+        turn.look_changed = look_changed
         turn.interpretation = interp.to_dict() if interp else None
         if turn.interpretation is not None:
             turn.interpretation.update(complexity=cls.to_dict() if cls else None, lane=lane,
@@ -2326,7 +2562,13 @@ class ConversationSupervisor:
                     and bool(agent.phone_main_unclear(d.customer_text(row.brief)))
                     and self._times_asked(project_id, agent.PHONE_MAIN_ID) < agent.ASK_PHONE_MAIN_AT_MOST)
         no_colour = no_colour or no_phone
-        if row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
+        known = (row.complete or d.catalog_complete(row.brief)) and not no_subject and not no_name and not no_colour
+        waiting = self._waiting_without(row, known) if not res.conflicts and image_q is None else []
+        if waiting:                 # #753: named with its two buttons, and the only question asked, until the customer decides
+            turn.blocked = [f['item'] for f in waiting]
+            parts.append(self._blocked_reply(waiting, lang))
+            parts.append(self._ask_without(project_id, account_id, row, waiting, lang, turn))
+        elif row.complete and gap_q is None and not no_subject and not no_name and not no_colour:
             feas = self._feasibility(row)
             if feas.get('buildable'):
                 if recorded:
@@ -2483,6 +2725,20 @@ class ConversationSupervisor:
         # reason to withhold the list. Only a check against a value already set ("you said X, now it sounds like Y") is
         # said in its own sentence, and it stands alone (the owner, 2026-11-30: a bakery got two lead-ins, one question)
         stands_alone = [c for c in res.conflicts if c['current'] is not None]
+        if listening and model_reply and turn.questions:      # the model answered this message: its words, then what is still open
+            asking = list(turn.questions) + self._still_open(row.brief, turn.questions, held_open)
+            turn.quiet = self._quiet_decisions(project_id, row.brief, asking, message)
+        quiet = {q.id for q in getattr(turn, 'quiet', ())}
+        if quiet:
+            if any(q.id in quiet for q in turn.questions):      # the reply without the full question (the card limit's own included)
+                turn.reply, card_limited = _no_question(reply_before_limit.replace(T['ask_one'], '').strip()), False
+            turn.questions = [q for q in turn.questions if q.id not in quiet] or [q for q in asking if q.id not in quiet][:1]
+            held_open = list(held_open) + sorted(quiet)
+            if not turn.questions and self._lists_items(message):
+                # a list of items sent while the pictures question waits is not lost in silence: that question is asked again now, in full, with
+                # the words that make a list its answer (a list alone may be names of people or "thanks, that is good": never guessed)
+                turn.questions = [_ContractAsk(q) for q in self._contract_open(row) if q.id == 'image_items'
+                                  and self._times_contract_asked(project_id, q.id)][:1]
         card_limited = card_limited or FC.scoped()      # the free-conversation agent asks ONE question, never the numbered list
         if agent.enabled() and turn.questions and not stands_alone and not card_limited:
             # the owner, 2026-11-30: everything still missing is asked in ONE numbered message -- never one question
@@ -2513,6 +2769,8 @@ class ConversationSupervisor:
                     # asked before and not answered in words the planner reads: said, as when it is asked alone
                     words = _PICTURE_NOTES[lang if lang in _PICTURE_NOTES else 'en']
                     lines.insert(0, words[{'image_items': 'items', 'image_subject': 'subject'}[picture[0].id] + '_again'])
+                if any(q.id == 'image_items' for q in turn.questions):
+                    lines.append(LIST_AS_PICTURES[_L(lang)])
                 turn.reply = '\n'.join(([base] if base else []) + lines)
                 if picture:
                     # the reply is read as its answer, and the line counts toward the cap of two asks like any ask
@@ -2534,18 +2792,90 @@ class ConversationSupervisor:
             turn.questions = []
         return turn
 
+    def _say_still_open(self, turn, project_id, lang) -> None:
+        """The short line of the decisions `_requirements` left out of the reply. They stay recorded as asked, after what was asked in full, so a
+        late answer is read (_answer_ids)."""
+        ids = [q.id for q in getattr(turn, 'quiet', ())]
+        if not ids:
+            return
+        topics = '; '.join(OPEN_TOPIC[_L(lang)][x] for x in ids)
+        before = next((str(m.get('content') or '') for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), '')
+        gap = '\n' if '\n' in turn.reply.strip() else ' '       # a line of its own after a list
+        first, other = ((turn.reply.strip() + gap + form[_L(lang)].format(topics=topics)).strip() for form in (STILL_OPEN, STILL_OPEN_AGAIN))
+        turn.reply = other if first in before else first       # `in`: a note about a picture may follow it
+        turn.asked_in_words = list(getattr(turn, 'asked_in_words', None) or ()) + ids
+        turn.interpretation = {**(turn.interpretation or {}), 'still_open': ids}
+
+    @staticmethod
+    def _words_only() -> bool:
+        """The conversation agent that asks in words, without the free-conversation agent (which has its own bound)."""
+        from ..intake import conversation_agent as agent
+        return agent.enabled() and not FC.scoped()
+
+    @classmethod
+    def _decision_stamps(cls, brief) -> dict:
+        """What the customer had said about the decisions of OPEN_TOPIC and the fields they depend on: a later change asks again in full."""
+        stated = cls._stated(brief)
+        return {f: FC.stamp(stated.get(f)) for f in sorted(set().union(*(FC.related_fields(x) for x in OPEN_TOPIC['en'])))}
+
+    def _quiet_decisions(self, project_id, brief, asking, message) -> list:
+        """The open decisions of `asking` this reply only mentions in one short line: asked ASK_IN_FULL times already, with nothing new about
+        them since. In full again when the customer changed the decision or a field it depends on, wrote a bare yes / no that settled
+        nothing, or used any word of _ASK_IN_FULL_RX / _ON_TOPIC_RX (a question, "explain", "summary", "build", or words about this very
+        decision). It only counts, compares fields and looks for words: no value is read here, no default is chosen, nothing new is blocked.
+        A reply stored without a stamp is not counted. The free-conversation agent has its own bound (_fc_finish)."""
+        from ..intake import conversation_agent as agent
+        if not self._words_only():
+            return []
+        said = message or ''
+        if agent.explicit_yesno(said) or _ASK_IN_FULL_RX.search(said) or _GO_ON_RX.search(said):
+            return []
+        metas = [m.get('interpretation') or {} for m in self._messages(project_id) if m.get('role') == 'assistant']
+        now = self._decision_stamps(brief)
+
+        def times(q):       # asks since the last change of a related field
+            return sum(1 for m in metas if isinstance(m.get('asked_when'), dict) and m['asked_when'] and q.id in (m.get('asked') or ())
+                       and all(m['asked_when'].get(f) == now.get(f) for f in FC.related_fields(q.id)))
+        return [q for q in d.one_question_per_field(list(asking))
+                if q.id in _ON_TOPIC_RX and not _ON_TOPIC_RX[q.id].search(said) and times(q) >= ASK_IN_FULL
+                and (q.field not in SAFE_DEFAULT or self._default_contradicts(brief, q.field))]
+
+    @staticmethod
+    def _lists_items(message) -> bool:
+        """The message is a plain list of two or more items ("a, b, c"), as the planner reads the answer to the pictures question."""
+        from ..capability_planner import read_picture_answer
+        return bool(re.search(r'[,،\n]', (message or '').strip())) and read_picture_answer(message, 'image_items')[0] == 'answer'
+
+    def _only_mentioned(self, project_id) -> list:
+        """The ids the last reply only mentioned in the short line."""
+        last = next((m for m in reversed(self._messages(project_id)) if m.get('role') == 'assistant'), None)
+        ids = ((last or {}).get('interpretation') or {}).get('still_open')
+        return [x for x in ids if isinstance(x, str)] if isinstance(ids, list) else []
+
+    def _answer_ids(self, project_id, message) -> list:
+        """What the last reply asked or blocked on, without a decision it only mentioned when the message cannot be its answer: the short line
+        showed no yes / no, and a number belongs to the question that was asked in full beside it."""
+        from ..intake import conversation_agent as agent
+        ids, short = self._awaiting_ordered(project_id), self._only_mentioned(project_id)
+        in_full = [x for x in ids if x in d.BY_ID and x not in short]
+        if len(re.findall(r'(?:^|[\s,;.])\d+\s*[.):\-]?\s*[^\W\d]', message or '')) > len(in_full) > 0:
+            return ids                  # "1 כן, 2 לא": more numbered parts than full questions, so the mentioned one was answered too
+        if short and (agent.explicit_yesno(message) or (in_full and re.search(r'\d', message or ''))):
+            return [x for x in ids if x not in short]
+        return ids
+
     # ------------------------------------------------------------------------------ the model-led turn (OMNI_INTAKE_CONVERSATION=owner_led)
     # The model's reply STANDS; this layer checks it (the customer's quotes, the declared defaults, what the platform cannot build, the price, the
     # fingerprint, the approve action, the bounds of intake/model_led.py). Design: docs/design/model_led_intake_2026-12-16.md, slice 2.
-    def _led_typed(self, project_id, message, answers, attachments) -> bool:
-        """A led turn covers typed text before the first built version. A card answer, an attachment or a built version fall through to the
-        `owner` behaviour, loudly."""
+    def _led_typed(self, project_id, message, answers, attachments, alone=False) -> bool:
+        """A led turn covers typed text, and a picture with or without text (the model reads it: led.attachments), before the first built version.
+        A card answer or a built version fall through to the `owner` behaviour, loudly (LED_FALLTHROUGH)."""
         if not FC.led():
             return False
         log = logging.getLogger(__name__)
-        if answers or attachments or not message:
-            if answers or attachments:
-                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers' if answers else 'attachment')
+        if answers or (not message and not alone):
+            if answers:        # an attachment no longer falls through (the owner, 2026-12-19): the model reads it (led.attachments)
+                log.warning('LED_FALLTHROUGH project=%s reason=%s', project_id, 'answers')
             return False
         try:
             has_version = bool((self.context(project_id) or {}).get('latest_version_id'))
@@ -2555,6 +2885,78 @@ class ConversationSupervisor:
             log.warning('LED_FALLTHROUGH project=%s reason=has_version', project_id)
             return False
         return True
+
+    def _bind_picture_alone(self, project_id, account_id, row, attachments):
+        """What `_requirements` does with a picture before anything was built (and what the old path did for a picture alone): bind it to the brief as its
+        image, its role to be decided, unless that image is already decided. No brief yet: nothing to bind to, and the picture stays in the conversation."""
+        images = _bindable_images(attachments)
+        if row is None or not images:
+            return row
+        decided = {img.get('sha256') for img in row.brief.assets.get('images') or ()}
+        fresh = [a for a in images if a['sha256'] not in decided]
+        if not fresh:
+            return row
+        a = fresh[-1]
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        if (brief.assets.get('image') or {}).get('sha256') != a['sha256']:
+            for f in d.IMAGE_FIELDS:
+                brief.fields.pop(f, None)
+            brief.hints.pop('image_change', None)
+            brief.assets['image'] = {k: a.get(k) for k in ('id', 'sha256', 'mime', 'size_bytes', 'width', 'height')}
+            return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+        return row
+
+    def _led_picture_alone(self, project_id, account_id, row, lang, T, attachments, request_key) -> Turn:
+        """A picture with no text, in a led conversation: ONE model call (the same bounds, key and cost record as a led turn), the model answers from the
+        reading of the picture, and the brief gets nothing but the picture bound to it (`_bind_picture_alone`, as the old path did). The limits are said
+        as a led turn says them: the conversation's cost cap by `_led_capped`, a closed or daily-paused conversation by `_closing_turn` (and the limit is
+        stored with the reply); a model that gave nothing usable is said as `_led_failed` says it, never as "there is no image analysis"."""
+        log = logging.getLogger(__name__)
+        turn = Turn('attachment', lang, '')
+        turn.led = True
+        row = self._bind_picture_alone(project_id, account_id, row, attachments)     # a picture alone is still part of the request, as before
+        turn.brief_row = row
+        messages = self._messages(project_id)
+        closed = self._closed(project_id)
+        try:
+            bound = None if closed else ML.led_bound(messages)
+        except FC.CallBoundExceeded as exc:
+            log.error('LED_CALL_BOUND project=%s %s', project_id, exc)
+            bound = None
+        capped = not closed and bound is None
+        source = (_AtLimit(closed, 'the conversation was closed at its limit', source='closed') if closed else
+                  _AtLimit('budget', 'the led conversation reached its call cap', source='led_cap') if capped else
+                  self._interpreter(project_id, account_id, request_key, task='conversation'))
+        source.history = [m for m in self.store.messages_for(project_id, limit=6)[:-1]
+                          if not (m.get('interpretation') or {}).get('system')][-4:]
+        source.platform = _platform_truth(account_id)
+        if not closed and not capped:
+            led_ctx = self._led_state(row, messages, lang, '')
+            led_ctx['attachments'] = ML.attachment_facts(attachments)
+            source.led = led_ctx
+            self._led_wait(source)
+        interp = source.interpret('', row.brief if row else None)
+        if not closed and not capped:
+            interp = self._led_retry(project_id, account_id, request_key, {'task': 'conversation'}, source, interp, '', row.brief if row else None, messages)
+        record = self._led_call_record(interp, bound)
+        turn.interpretation = {'picture_alone': True, **({'fc_call': record} if record else {})}
+        turn.cost_usd = None if interp.cost_usd is None else Decimal(str(interp.cost_usd))
+        turn.cost_state, turn.reservation_id = interp.cost_state, interp.reservation_id
+        limit = self._turn_limit(project_id, interp, {})
+        if limit is not None and limit.get('kind') == 'budget':
+            # the limit is stored with the reply, as a text turn stores it: `_closed` reads it, and the next message finds the conversation closed
+            turn.interpretation = {**turn.interpretation, 'limit': {'kind': 'budget', 'source': limit.get('source', 'led_cap')}}
+            return self._led_capped(project_id, account_id, row, lang, T, turn)      # the cost cap: said, with the summary when the request names one
+        if limit is not None:
+            return self._closing_turn(project_id, turn, row, limit, [], lang, T)      # closed or paused for the day: said, and the limit is stored
+        if str(getattr(interp, 'interpreter', '')).startswith('model') and (interp.reply or '').strip():
+            turn.reply = interp.reply.strip()
+            unread = ML.unread_note(attachments, lang)
+            if unread:                    # the same sentence as above: the platform says it, whatever the model wrote
+                turn.reply = (turn.reply + ' ' + unread).strip()
+        else:
+            turn.reply = T['model_refused'] if _provider_refused(interp) else ML.no_answer(lang, messages)
+        return turn
 
     def _led_unbuildable(self, row, lang) -> list:
         """[(token, name)] of what the feasibility gate finds blocked for this request AND the conversation may exclude (sign-in, integrations)."""
@@ -2580,6 +2982,12 @@ class ConversationSupervisor:
                               cannot_build=[n for _t, n in self._led_unbuildable(row, lang)], not_recorded=refused,
                               streak=ML.no_progress_streak(messages), ask_counts=ML.ask_counts(messages), excluded=excluded)
 
+    @staticmethod
+    def _led_wait(source) -> None:
+        """The calls of a led turn share ONE wait (ML.LED_TURN_WAIT_SECONDS), counted from here: a slow answer is waited for, not asked for again."""
+        if hasattr(source, 'wait_until'):                  # the worker route; a source that never waits has no such time
+            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS
+
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT
         answered with a ready-made text: the model is asked again, silently, up to `len(ML.LED_RETRY_TOKENS)` more times, each time with a higher output
@@ -2601,6 +3009,11 @@ class ConversationSupervisor:
                 break                                          # the same route object (no key of its own) or a route that cannot take an allowance
             again.history, again.platform, again.led = source.history, source.platform, getattr(source, 'led', None)
             again.led_max_tokens = tokens
+            again.wait_until = getattr(source, 'wait_until', None)         # what is left of the turn's one wait, never a new one
+            left = None if again.wait_until is None else again.wait_until - again.clock()
+            if left is not None and left < ML.LED_RETRY_MIN_SECONDS:
+                log.error('LED_RETRY_NO_TIME project=%s attempt=%s left_s=%.1f', project_id, n, left)
+                break
             kind, note = _model_failure(tries[-1])
             log.warning('LED_RETRY project=%s attempt=%s after=%s max_tokens=%s note=%s', project_id, n, kind, tokens, note)
             tries.append(again.interpret(message, brief))
@@ -2724,7 +3137,7 @@ class ConversationSupervisor:
         #     and never the opposite (review of #788, B-1: a typed "כן" was thrown away and the platform wrote personal_data=no)
         last_reply = next((str(m.get('content') or '') for m in reversed(messages) if m.get('role') == 'assistant'), '')
         row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message, last_reply)
-        answered = answered or typed_answered
+        answered = answered or typed_answered or turn.look_changed      # the look of the pictures the customer changed: the summary is said again
         fp_changed = row.fingerprint != prev_fp
         # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
         # bookkeeping (the detector marking a fact as asked changes the fingerprint too): the bounds below count this, not the fingerprint
@@ -3099,6 +3512,75 @@ class ConversationSupervisor:
         if brief.fingerprint() == row.fingerprint:
             return row
         return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+
+    def _waiting_without(self, row, known: bool) -> list:
+        """What blocks the build, when some of it may be left out and the customer has not decided on it: once the request is known (the same
+        moment the blocker was always said), and from then on until they decide. Else []."""
+        pending = set(d.pending_unavailable(row.brief)) & set(_BLOCKED_CAP.values())
+        if not pending and not known:
+            return []
+        blocked = [f for f in self._feasibility(row).get('findings', []) if f['outcome'] in (F.BLOCKED, F.UNSUPPORTED)
+                   and f['item'] != 'unresolved requirement']       # an open question, this very one too, is asked in its own turn
+        ask = {_BLOCKED_CAP[f['item']] for f in blocked if f['outcome'] == F.BLOCKED and f['item'] in _BLOCKED_CAP}
+        return blocked if (ask if known else ask & pending) else []
+
+    def _ask_without(self, project_id, account_id, row, blocked, lang, turn) -> str:
+        """What is blocked and may be left out is ASKED, with the gate's own question and its two buttons (as _unpriced_gate does), never only
+        said: until #753 the reply was "write to me if you want it built without", nothing recorded the answer, and it came back for ever."""
+        keys = {_BLOCKED_CAP[f['item']] for f in blocked if f['item'] in _BLOCKED_CAP and f['outcome'] == F.BLOCKED}
+        if not keys <= set(d.pending_unavailable(row.brief)):
+            new = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+            new.hints['unpriced'] = ','.join(sorted(set(d.unpriced_keys(new)) | keys))
+            new.fields.pop('unavailable', None)
+            turn.brief_row = self.briefs.save(project_id=project_id, account_id=account_id, brief=new, expected_revision=row.revision)
+        turn.questions = [d.BY_ID['unavailable']]
+        return {'he': 'בחרו למטה, או כתבו כאן "בלי זה".', 'ar': 'اختاروا في الأسفل، أو اكتبوا هنا "بدون هذا".'}.get(
+            lang, 'Choose below, or write "without it" here.')
+
+    def _chat_removal(self, project_id, account_id, row, message, lang, decided=None):
+        """(row, sentence) when the message is a removal or a way back (chat_removal.read), else None. Writes the same brief revision as the plan
+        screen's button (capability_dismissal.with_dismissed); a model is never called. While "build without it?" is open (#753) the plan is read as
+        it will be once that is answered; `decided`: this very message answered it, so only what else it removes is added here."""
+        from . import chat_removal as CR
+        from .. import capability_dismissal as CD
+        open_items = d.pending_unavailable(row.brief)
+        if self.admission is None or not (row.complete or open_items) or not CR.candidate(message):      # no plan to remove from yet, or not this kind of sentence: no plan is computed
+            return None
+        view = row
+        if open_items:
+            brief = d.answer(d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict()))), decided or {'unavailable': 'build_without'})
+            if not (d.complete(brief) or d.catalog_complete(brief)):      # the same moment the question itself is asked (_waiting_without)
+                return None
+            view = SimpleNamespace(**{**vars(row), 'brief': brief, 'complete': True})
+        try:
+            preview = self.admission(project_id, view, lang) or {}
+        except Exception:      # a bug here never silences the conversation
+            logging.getLogger(__name__).warning('chat removal check failed for %s', project_id, exc_info=True)
+            return None
+        blocked = list(dict.fromkeys(k for b in preview.get('blockers') or [] if b.get('code') == 'cost_quote_unknown'
+                                     for k in b.get('capability_keys') or []))
+        # 2026-12-24: what is not ready on our side blocks too (the plan screen's "חלק מהאפליקציה עוד לא מוכן: משימות מתוזמנות"), and what only
+        # the request's words asked for can be removed the same way
+        infra = [i['kind'] for i in preview.get('infrastructure') or [] if i.get('kind') and i.get('required')]
+        codes = [str(b.get('code') or '') for b in preview.get('blockers') or []]
+        blocked += [k for k in infra if k not in blocked and any(c.startswith(f'infrastructure_{k}_') for c in codes)]
+        rows = [c for c in preview.get('capabilities') or [] if c.get('key')]
+        plan_keys = [c['key'] for c in rows] + infra
+        own = [c['key'] for c in rows if not (c.get('dependency') or str(c.get('purpose') or '').startswith(CD.DEPENDENCY_PURPOSE))] + infra
+        have = CD.dismissed_keys(row.brief)
+        from ..product_architect import scheduled_words
+        reading = CR.read(message, plan_keys=plan_keys, blocked=blocked, dismissed=have, own=own,
+                          causes={'scheduled_http': scheduled_words(d.customer_text(view.brief))},
+                          built=bool((self.context(project_id) or {}).get('latest_version_id')))
+        if reading is None or (open_items and not reading.keys):
+            return None
+        if open_items and decided is None:      # what is still open keeps the plan blocked: no approval is promised
+            reading = replace(reading, still=list(dict.fromkeys(reading.still + open_items)))
+        if reading.keys:
+            keys = have + reading.keys if reading.action == 'remove' else [k for k in have if k not in reading.keys]
+            row = self.briefs.save(project_id=project_id, account_id=account_id, brief=CD.with_dismissed(row.brief, keys),
+                                   expected_revision=row.revision)
+        return row, CR.say(reading, lang)
 
     def _led_unpriced(self, project_id, account_id, row, lang):
         """The capabilities the admission check finds unpriced and the conversation may exclude are declared excluded (the same exclusion the
@@ -4142,6 +4624,8 @@ class ConversationSupervisor:
             return
         if (turn.interpretation or {}).get('answered_prev'):
             return          # this very reply gave a readable value (set, or proposed): no default is chosen over it
+        if q.id == 'unavailable':
+            return          # it has no default and no card in another tab: its two buttons are the way on, so they stay (#753)
         topic = _short(q.field, lang)
         from ..intake import conversation_agent as agent
         if agent.enabled() and q.field not in SAFE_DEFAULT and q.options:

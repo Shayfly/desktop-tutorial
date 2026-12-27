@@ -140,6 +140,10 @@ bdi, .hours-seg { white-space: nowrap; }
 .card h3 { font-size: var(--text-20); font-weight: var(--weight-bold); line-height: 1.3; margin-block-end: var(--space-8); }
 .card p { color: var(--color-muted); }
 
+/* a picture of one service or one step (site_art, second pass): a fixed frame so the cards stay level */
+.item-img { margin: 0 0 var(--space-16); border-radius: var(--radius); overflow: hidden; }
+.item-img img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
+
 /* ---------- about: copy and facts; a single column when there is nothing beside the copy ---------- */
 .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-64); align-items: start; }
 .split > div:only-child { grid-column: 1 / -1; }
@@ -155,6 +159,19 @@ bdi, .hours-seg { white-space: nowrap; }
 
 /* ---------- price list / menu: dotted leaders, aligned figures ---------- */
 .price-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); gap: var(--space-48); }
+/* the owner's restaurant menu (2026-12-25): each group folds (<details>), the first open; one column; no script. Print and search see every dish. */
+.price-groups:has(> .price-group--fold) { grid-template-columns: 1fr; gap: var(--space-8); }
+.price-group--fold { border-block-end: 1px solid color-mix(in srgb, var(--color-text) 15%, transparent); }
+.price-group--fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: var(--space-16); min-height: 3rem; padding-block: var(--space-8); }
+.price-group--fold > summary::-webkit-details-marker { display: none; }
+.price-group--fold > summary h3 { margin: 0; margin-inline-end: auto; }
+/* a chevron that points down when closed and up when open. It is its own small left-to-right box, so its inline-end is the same side in either direction of the page; the title's auto margin pushes it to the end of the row */
+.price-group--fold > summary::after { content: ""; direction: ltr; flex: none; width: .65rem; height: .65rem; border-inline-end: 2px solid currentColor;
+  border-block-end: 2px solid currentColor; transform: rotate(45deg); transition: transform var(--motion-fast) var(--motion-ease); }
+.price-group--fold[open] > summary::after { transform: rotate(-135deg); }
+.price-group--fold > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.price-group--fold > .items { padding-block-end: var(--space-16); }
+@media print { .price-group--fold::details-content { content-visibility: visible; display: block; } .price-group--fold > summary::after { display: none; } }
 .price-group h3 { font-size: var(--text-24); font-weight: var(--weight-bold); line-height: 1.3; margin-block-end: var(--space-16);
   padding-block-end: var(--space-8); border-block-end: 2px solid var(--color-primary); }
 .items { list-style: none; display: grid; gap: var(--space-16); }
@@ -164,6 +181,29 @@ bdi, .hours-seg { white-space: nowrap; }
 .item-head h4 { order: 0; font-size: var(--text-16); font-weight: var(--weight-bold); }
 .price { order: 2; font-weight: var(--weight-bold); color: var(--color-primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .items p { color: var(--color-muted); font-size: var(--text-14); margin-block-start: var(--space-4); }
+/* a dish with a picture: the picture beside the name and the price (the picture keeps its 4:3 box, so the row never jumps while it loads) */
+.items li:has(.item-img) { display: grid; grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr); column-gap: var(--space-16); align-items: start; }
+.items li:has(.item-img) .item-img { grid-row: 1 / span 2; margin: 0; }
+.items li:has(.item-img) .item-head { grid-column: 2; flex-wrap: wrap; row-gap: var(--space-4); min-width: 0; }
+.items li:has(.item-img) .item-head::after { display: none; }
+.items li:has(.item-img) .item-head .price { margin-inline-start: auto; }
+.items li:has(.item-img) .item-head h4 { min-width: 0; overflow-wrap: anywhere; }
+.items li:has(.item-img) p { grid-column: 2; }
+/* (after the rows' rules, which have the same weight) from 900 px: the dishes of a folded group, or of the one group of an owner's menu (price-group--cards), as two columns of cards, the picture above, the price right after the name (the owner's review of the
+   2026-12-25 screenshots: one narrow row per dish left ~700 px between the name and the price on a desktop). A phone keeps one column of rows. */
+@media (min-width: 56.25rem) {
+  .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }
+  .price-group--fold > .items > li, .price-group--cards > .items > li { border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-bg);
+    padding: var(--space-16); display: flex; flex-direction: column; gap: var(--space-8); }
+  .price-group--fold > .items > li:has(.item-img), .price-group--cards > .items > li:has(.item-img) { display: flex; align-items: stretch; }      /* a row's align-items: start would shrink the picture to 0 */
+  .price-group--fold > .items > li .item-img, .price-group--cards > .items > li .item-img { margin: calc(-1 * var(--space-16)) calc(-1 * var(--space-16)) var(--space-8); border-radius: var(--radius) var(--radius) 0 0; }
+  .price-group--fold > .items > li .item-img img, .price-group--cards > .items > li .item-img img { aspect-ratio: 16 / 9; }          /* a card's picture: wide, so a screen shows dishes, not only pictures */
+  .price-group--fold > .items > li .item-head, .price-group--cards > .items > li .item-head { justify-content: flex-start; flex-wrap: wrap; column-gap: var(--space-16); }
+  .price-group--fold > .items > li .item-head::after, .price-group--cards > .items > li .item-head::after { display: none; }
+  .price-group--fold > .items > li .item-head .price, .price-group--cards > .items > li .item-head .price { margin-inline-start: 0; }
+  .price-group--fold > .items > li p, .price-group--cards > .items > li p { margin: 0; }
+}
+@media (min-width: 73.75rem) { .price-group--fold > .items, .price-group--cards > .items { grid-template-columns: repeat(3, minmax(0, 1fr)); } }   /* 1180 px: three cards a row */
 
 /* ---------- gallery ---------- */
 .gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: var(--space-16); }
@@ -358,6 +398,8 @@ bdi, .hours-seg { white-space: nowrap; }
   font-size: var(--text-20); color: var(--color-primary); font-variant-numeric: tabular-nums; }
 .svc-list h3 { font-size: var(--text-24); font-weight: var(--weight-bold); line-height: 1.3; }
 .svc-list p { color: var(--color-muted); }
+.svc-list li:has(.item-img) { grid-template-columns: var(--space-64) minmax(0, 9rem) minmax(0, 1fr) minmax(0, 1.4fr); }
+.svc-list .item-img { margin: 0; align-self: start; }
 /* process as a timeline beside its heading; FAQ stacked; one featured testimonial */
 .aside-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--space-64); align-items: start; }
 .aside-layout .section-head { position: sticky; top: calc(4.5rem + var(--space-32)); margin-block-end: 0; }
@@ -449,6 +491,9 @@ bdi, .hours-seg { white-space: nowrap; }
   .price-group h3 { font-size: var(--text-20); }
   .svc-list li { grid-template-columns: var(--space-48) minmax(0, 1fr); }
   .svc-list p { grid-column: 2; }
+  .svc-list li:has(.item-img) { grid-template-columns: var(--space-48) minmax(0, 1fr); }
+  .svc-list .item-img { grid-column: 2; margin-block-end: var(--space-8); }
+  .svc-list li:has(.item-img) h3 { grid-column: 2; }
   .svc-list h3 { font-size: var(--text-20); }
   .hero .wrap { gap: var(--space-32); }
   .panel { padding-block-start: var(--space-32); }

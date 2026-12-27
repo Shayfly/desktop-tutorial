@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "d12960044d64d3c51bd162cfbaa299b48690902df1bafd5b7996522aaa3b304e",
+ "reason": "the plan_governed argument no longer exists, because a plan-driven build may use the tools",
+ "pr": "claude/plan-runs-build-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head fbdec5ce (2026-12-23)."
+}

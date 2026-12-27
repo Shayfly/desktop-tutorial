@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "67dde9d9f5f119ba7c8ece82bdff7adeb7585488b36b576dc21df96b68329f5a",
+ "reason": "The pixel loop of the green key is replaced by the same rule computed at once with numpy; the result is identical to the last bit (tests/test_game_roster.py, every pair of green against red or blue). Also changed: in a fighting game the condition `if kind == 'hero' and art.hero` no longer stops the other fighters, so they are drawn beside the hero made from the customer's photo; without a roster the condition is as before",
+ "pr": "933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - the lines are extended for the eight-fighter game and nothing checked today is loosened; checked by a separate reviewer agent at e658678f."
+}

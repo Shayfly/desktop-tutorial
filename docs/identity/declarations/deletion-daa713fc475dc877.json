@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_stage_routing.py",
+ "deleted_sha256": "347ad7eedf18a9200a74fe80179bf52377a4836803f32d72c7af311193c2003d",
+ "reason": "expectations follow the new order and effort; no assertion is removed",
+ "pr": "claude/models-5-6-1",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 55f9a695 (2026-12-22)."
+}

@@ -16,6 +16,12 @@ import pytest
 from tests import test_m4_acceptance as acceptance
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture(autouse=True)
+def _no_notices_in_the_real_file(monkeypatch):
+    # these tests drive the real AcceptanceW: its module-seconds notice must not go to the file of the CI job (10 become annotations)
+    monkeypatch.setenv('OMNI_EVIDENCE_NOTICES', '')
 METHOD = 'test_W_every_non_fastapi_test_module_passes'
 
 

@@ -1,0 +1,76 @@
+name: Worker disk cleanup
+
+# Runs ON the worker host (self-hosted runner, label omni-worker). Weekly, and on demand.
+# Owner order 2026-12-20: the host disk was full (No space left on device) and the deploy failed; cleanup must be
+# automatic. deploy-worker.yml runs the same script after every deploy. The commands live in ONE file,
+# scripts/worker_disk_cleanup.sh (law 9); this workflow only calls it.
+# Safe set: dangling images, stopped containers older than 48 hours, build cache older than 48 hours, runner
+# diagnostic logs older than 3 days. Never -a on images, never volumes, never a running container, a tagged image
+# (the rollback images are tagged) or the previews' /data; no secrets are read.
+# deep=true (dispatch only) adds: all build cache, journal older than 3 days, apt cache, rotated /var/log files
+# (*.gz, *.N, *.old) older than 7 days.
+on:
+  workflow_dispatch:
+    inputs:
+      deep:
+        description: "Also clear all build cache, journal older than 3 days, apt cache and rotated /var/log files older than 7 days"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 3 * * 0"
+
+# Its OWN group, not deploy-worker: a run waiting in the deploy's group is cancelled when a newer one arrives, so a
+# Sunday cleanup could cancel a release waiting for the host. Not running beside a deploy is guaranteed by the first
+# step instead: it asks the Actions API for a deploy-worker run in progress or queued and, if there is one, ends
+# without cleaning (the deploy runs the same script itself, before its build and after it).
+concurrency:
+  group: worker-disk-cleanup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  cleanup:
+    runs-on: [self-hosted, omni-worker]
+    timeout-minutes: 15
+    steps:
+      # Nested path: checkout cleans its directory, and the workspace root holds the worker's untracked .env
+      # (tests/test_worker_checkout_env_safe.py).
+      - uses: actions/checkout@v4
+        with:
+          path: repo-src
+          persist-credentials: false
+      - name: Skip while a deploy holds the host
+        id: gate
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          busy=0
+          for status in in_progress queued; do
+            body=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$REPO/actions/workflows/deploy-worker.yml/runs?status=$status&per_page=1")
+            count=$(printf '%s' "$body" | grep -o '"total_count": *[0-9]*' | grep -o '[0-9]*$')
+            echo "deploy-worker runs $status: $count"
+            if [ "$count" -gt 0 ]; then busy=1; fi
+          done
+          echo "busy=$busy" >> "$GITHUB_OUTPUT"
+          if [ "$busy" -eq 1 ]; then
+            echo "::notice title=worker-disk-cleanup::skipped, a deploy-worker run is in progress or queued; it cleans the disk itself"
+          fi
+      - name: Clean the worker disk
+        if: steps.gate.outputs.busy == '0'
+        timeout-minutes: 10
+        env:
+          DEEP: ${{ github.event.inputs.deep }}
+        run: |
+          set -eu
+          if [ "${DEEP:-false}" = "true" ]; then
+            bash repo-src/scripts/worker_disk_cleanup.sh --deep
+          else
+            bash repo-src/scripts/worker_disk_cleanup.sh
+          fi

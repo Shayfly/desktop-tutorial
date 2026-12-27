@@ -8,10 +8,13 @@ Studio.game({
   init: function (g) {
     var s = g.state; s.kick = 0; s.goals = 0; s.phase = 'aim'; s.ball = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 }; s.keeper = { x: 0, dive: 0, dir: 0, t: 0 };
     s.aimX = 0; s.power = 0.5; s.charging = false; s.msg = ''; s.msgT = 0; s.net = 0; s.crowdSeed = []; for (var i = 0; i < 160; i++) s.crowdSeed.push({ x: g.rand(), y: g.rand(), h: g.rand(), p: g.rand() * 6.28 });
+    s.aim = { x: 0, y: 0 }; g.track(s.aim); g.track(s.ball, ['x', 'y', 'z']);           // the aim point and the ball: what the finger, the arrows and the kick button move
     reset(g);
   },
   update: function (g, dt, input) {
     var s = g.state, G = geo(g), b = s.ball, k = s.keeper; s.msgT = Math.max(0, s.msgT - dt); s.net = Math.max(0, s.net - dt * 2);
+    g.play = { x: 0, y: G.gy - G.gh, w: g.W, h: g.H - (G.gy - G.gh) };           // the pitch: from the top of the goal to the bottom of the screen
+    s.aim.x = G.cx + s.aimX * G.gw * 0.46; s.aim.y = G.gy - G.gh * (0.15 + s.power * 0.7);
     if (s.phase === 'aim') {
       k.x = G.cx + Math.sin(g.time * 2.1) * G.gw * 0.12;                       // the keeper shifts while you aim
       var ptr = input.pointer;

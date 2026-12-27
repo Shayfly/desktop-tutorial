@@ -63,6 +63,31 @@ _WANTS_VOICE = re.compile(r'(?<![\w\u0590-\u05ff])(?:voices?(?:[ -]?overs?)?|nar
                           r'|[הובלמכש]{0,2}קול(?:ות|ית|י|יים|ו|ם|ן|ה)?)(?![\w\u0590-\u05ff])')
 
 
+CREATIVE_README='# 148AI Creative Assets\nThis manifest is a generation contract. Files are materialized only by configured media providers. Never mark planned assets as generated.\n'
+_CREATIVE_FILES=('148ai-asset-manifest.json','omni-asset-manifest.json','README.md')
+
+
+def _platform_written(name,content)->bool:
+    if name=='README.md': return content==CREATIVE_README
+    try: data=json.loads(content)
+    except (TypeError,ValueError): return False
+    return isinstance(data,dict) and {'schema_version','requests','rights_policy'}<=set(data)
+
+
+def move_creative_records(repository:dict)->dict:
+    """A version stored before 2026-12-25 holds the records under assets/, where its own tests request every file: the
+    records this platform wrote are moved to docs/creative/. A file of the person's own, at either path, is never changed."""
+    moved=dict(repository)
+    for name in _CREATIVE_FILES:
+        old='assets/'+name
+        if old not in moved or not _platform_written(name,moved[old]): continue
+        for new in ('docs/creative/'+name,'docs/creative/stored-'+name):
+            if moved.get(new,moved[old])==moved[old]:
+                moved[new]=moved.pop(old)
+                break
+    return moved
+
+
 class CreativeDirector:
     """Plans multimodal assets without pretending generation occurred.
 
@@ -87,8 +112,16 @@ class CreativeDirector:
         from .badge_icons import logo_asked
         wants_icon = logo_asked(prompt)        # the owner: "אייקון" is the logo kit's app icon, never a generated picture
         wants_hero = any(t in low for t in _HERO_TERMS)
+        # The owner's 2D phone game "שליח הכוכבים" (2026-12-20) was planned as a 3D game: a 3D model, a texture set and generated sound
+        # effects, none of them priced, so the summary said "3D elements" and "sound effects" cannot be built; and a REQUIRED icon nothing
+        # describes, so the summary said "לא קיבלנו תיאור לתמונה" about a picture nobody asked for. A game whose customer does not ask for
+        # 3D is built on one page by the game kit: it draws in 2D, SYNTHESIZES its sound effects and music in the page with its own mute
+        # button (game_free/studio.js g.sound) and makes its own pictures. It asks for none of these; its icon is required only when the
+        # customer's words ask for one. A 3D game keeps its plan as it was.
+        from .intake.families import plans_3d
+        three_d = plans_3d(prompt.split('--- Approved project brief')[0])      # a 2D statement, a negation or a 3D effect is no 3D game
         if wants_icon or game:
-            add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.')
+            add(AssetKind.ICON,'product icon','Create a distinctive accessible app icon; no third-party trademarks.',wants_icon or three_d)
         if wants_hero or game:
             add(AssetKind.IMAGE,'hero/brand visual','Create a premium original hero visual with no copyrighted logos or characters.',wants_hero)
         elif default_hero(full_prompt if full_prompt is not None else prompt):
@@ -101,7 +134,7 @@ class CreativeDirector:
         if gallery_asked(prompt):
             # "גלריה של 6 תמונות": the gallery is its own request, its own count (a4.pictures), apart from the hero
             add(AssetKind.IMAGE,GALLERY_PURPOSE,'Create original, varied pictures for the gallery section, each of a different subject.')
-        if game:
+        if game and three_d:
             add(AssetKind.MODEL3D,'primary 3D environment','Create an original optimized 3D environment with LOD-ready topology.')
             add(AssetKind.TEXTURE,'PBR material set','Create original PBR texture specifications suitable for realtime rendering.')
             add(AssetKind.AUDIO,'gameplay SFX','Create original gameplay sound effects with clear licensing metadata.')
@@ -173,8 +206,9 @@ class CreativeDirector:
             data['materialization_truth']='VERIFIED_ONLY'
         manifest=json.dumps(self._export_safe(data),ensure_ascii=False,indent=2)
         return {
-            'assets/148ai-asset-manifest.json':manifest,
-            'assets/omni-asset-manifest.json':manifest, # compatibility alias
-            'assets/README.md':'# 148AI Creative Assets\nThis manifest is a generation contract. Files are materialized only by configured media providers. Never mark planned assets as generated.\n',
+            # never under assets/: these are added after the build's checks, and a site's own test requests every file there
+            'docs/creative/148ai-asset-manifest.json':manifest,
+            'docs/creative/omni-asset-manifest.json':manifest, # compatibility alias
+            'docs/creative/README.md':CREATIVE_README,
             'docs/CREATIVE_RIGHTS.md':'# Creative rights gate\nOnly original, licensed, public-domain, or otherwise authorized assets may ship. Trademark, likeness, music and dataset rights require review.\n',
         }

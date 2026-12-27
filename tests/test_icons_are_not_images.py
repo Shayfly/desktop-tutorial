@@ -576,10 +576,16 @@ class TheThirdReview(unittest.TestCase):
         self.assertEqual(cap, 'לא הוספנו תמונה ל"פיסטוק" כי הגענו לתקרה של 50 תמונות באתר.')
         self.assertNotIn('לבקש', cap)                                   # no "ask again": asking again changes nothing
         self.assertIn('לא יצרנו תמונה ל"א" כי אי אפשר לוודא שהיא מתאימה לנושא', unjudgeable)
-        self.assertIn('לנסח את הנושא בצורה ברורה יותר בבקשת שינוי', unjudgeable)
+        self.assertIn('לנסח את הנושא בצורה ברורה יותר בבנייה חדשה', unjudgeable)
         for line in (mismatch, prompt):                                  # a real failure keeps its words
             self.assertIn('לא הצלחנו להכין תמונה שמתאימה ל', line)
-            self.assertIn('אפשר לבקש אותה שוב', line)
+            self.assertIn('אפשר לבקש אותה שוב בבנייה חדשה', line)
+        # a change request makes no picture and no logo (worker_tasks.execute_modification_job): never promised there, in any language
+        for key in ('imageLeftOutPost', 'logoLeftOutPost', 'imageUnjudgeablePost'):
+            said = re.findall(rf"""\b{key}: ?(?:'([^']*)'|"([^"]*)")""", src)
+            self.assertEqual(len(said), 3, key)                          # he, en, ar
+            for (single, double), new_build in zip(said, ('בבנייה חדשה', 'in a new build', 'في بناء جديد')):
+                self.assertIn(new_build, single or double)
         for key in ('imageOverCapPre', 'imageOverCapPost', 'imageUnjudgeablePre', 'imageUnjudgeablePost'):
             self.assertEqual(len(re.findall(rf'\b{key}:', src)), 3, key)      # he, en, ar
 

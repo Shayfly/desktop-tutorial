@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/skill_effect.py",
+ "deleted_sha256": "c0e1753a9fd163c423129a811660419e43522be658322476609cea7a46778f1c",
+ "reason": "review of #835: the docstring said FINDING_OPEN shows an effect; rewritten so only FINDING_CLEARED is an effect",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 728fa4e5 (2026-12-23)."
+}

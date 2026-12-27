@@ -10,11 +10,13 @@ Every number below is read from the gate (a constant or a probe of the gate), ne
 from __future__ import annotations
 
 import copy
+import dataclasses
 import json
 import re
 from pathlib import Path
 
 from tests.prompt_gate_kit import (Corpus, Custom, Examples, Handles, Max, Messages, Min, Number, Pair, Phrases, Range, Shape)
+from tests.prompt_gate_kit import Mismatch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -55,6 +57,11 @@ def edit_problems(n: int) -> list:
 
 def edits_accepted(n: int) -> bool:
     return not any(p['code'] == 'too_many' for p in edit_problems(n))
+
+
+def _css_guard():
+    from omni_prod.site_content import css_guard
+    return css_guard
 
 
 def group_limit_is_what_check_enforces(_text: str) -> None:
@@ -202,6 +209,8 @@ PAGE_DEVELOPER = Pair(
             *each(('REVISE_SYSTEM', 'REVIEW_REVISE_SYSTEM'), _edits_checks),
             Custom('SYSTEM', group_limit_is_what_check_enforces,
                    'the character limit the developer is given for one group is the one check() enforces'),
+            Number('SYSTEM', r'\((\d+) characters, the program', lambda: _css_guard().MAX_CHARS,
+                   'the whole-page limit css_guard.check enforces on the assembled stylesheet'),
             Corpus(CSS_CORPUS, css_problems, 'ordinary design CSS passes the CSS guard'),
             Messages(CSS_REFUSALS, css_problems, 'the CSS guard names the offending item')),
     unclaimed=tuple((label, text, reason) for label in ('SYSTEM', 'REVISE_SYSTEM', 'REVIEW_REVISE_SYSTEM') for text, reason in (
@@ -929,13 +938,35 @@ GAME_FREE = Pair(
         ('3-5', 'design-notes sentence count: guidance, no gate reads it'),
         ('2 sentences', 'start text length: guidance, no gate reads it'),
         ('800-1500', 'world size in units: a description of the screen, not a limit a gate enforces'),
-        ('700-1500', 'world size in units: a description of the screen, not a limit a gate enforces'),
         ('30 seconds', 'how a game is judged: guidance about the player, not a limit'),
         ('5 seconds', 'how a game is judged: guidance about the player, not a limit'),
         ('5-7', 'palette size: design guidance, no gate reads it'),
         ('20 seconds', 'learning-curve guidance, no gate reads it'),
         ('15-20', 'pacing guidance, no gate reads it'),
         ('45-120', 'run length guidance, no gate reads it'))))
+
+
+def _gf_probe():
+    from omni_prod.game_free import probe
+    return probe
+
+
+GAME_DECLARES = ("Studio.game({title:'t',lang:'en',controls:{move:'stick'},init:function(g){g.state.p={x:1,y:2};g.track(g.state.p);},"
+                 "update:function(g,dt,input){g.play={x:0,y:0,w:g.W,h:g.H-g.safe.bottom};g.state.p.x+=input.x;}});")
+
+
+def _must_name(text: str, names: tuple) -> None:
+    gone = [n for n in names if n not in text]
+    if gone:
+        raise Mismatch(f'the prompt no longer names {gone}: the probe still requires them')
+
+
+# the playing area the prompt asks for is the one the probe measures (probe.MIN_PLAY_AREA), and a game written the way the prompt teaches (g.play, g.track) is accepted by the guard
+GAME_FREE = dataclasses.replace(GAME_FREE, checks=GAME_FREE.checks + (
+    Number('SYSTEM', r'at least (\d+)% of the screen', lambda: round(_gf_probe().MIN_PLAY_AREA * 100), 'the share of the screen the declared playing area must cover'),
+    Number('SYSTEM', r'at least (\d+)% of the whole screen', lambda: round(_gf_probe().MIN_SCREEN_SHARE * 100), 'the share of the WHOLE screen the declared playing area must also cover (#839)'),
+    Corpus((GAME_DECLARES,), game_code_problems, 'a game that declares g.play and g.track as the prompt teaches', prompt='SYSTEM'),
+    Custom('SYSTEM', lambda text: _must_name(text, ('g.play = {x, y, w, h}', 'g.track(obj)', 'controls.move')), 'the prompt names the declarations the probe requires')))
 
 
 # =========================================================================================================== the registry
@@ -949,6 +980,8 @@ EXEMPT = {
     'omni_prod.autonomous_agents': 'five code-generation prompts judged by the sandbox, not by a validator of the answer: no gate to pair yet',
     'omni_prod.design_review': 'a vision review whose answer is read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.g_apple.reviewers': 'reviewer prompts whose answers are read by g_apple.static; no pair registered yet (follow-up)',
+    'omni_prod.game_free.picture_returns': 'the picture reviewer asked for the kinds a developer can fix (owner account, own flag, off by default): its answer is read by its own parser (ReturnsReviewer._read) and never fails a build; no pair registered yet (follow-up)',
+    'omni_prod.game_free.playtest_review': 'the playtest picture review (information only, owner account, own flag): its answer is read by its own parser and never gates a build, a finding or a repair round, so there is no gate to pair',
     'omni_prod.image_match': 'a vision prompt whose answer is a yes/no read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.intake.free_conversation': 'free conversation text: no validator judges its content; the numeric contract is audited in limits',
     'omni_prod.intake.interpreter': 'the intake interpreter: judged by its own parser; no pair registered yet (follow-up)',
@@ -1000,3 +1033,96 @@ IMAGE_READING = Pair(
                     'the voice of the crowd as speech bubbles', 'a superhero in a red cape'))),
                reading_accepted, 'a description in the shape the prompt asks for passes description_of')))
 PAIRS = PAIRS + (IMAGE_READING,)
+
+
+# The owner's site art (2026-12-20, #843): the business-type prompt and the gate that judges its answer (site_art.valid_type: plain words,
+# at most MAX_TYPE_WORDS, every word in the closed vocabulary). Every example the prompt quotes must pass the gate, and the word limit it
+# states is the one the gate holds.
+def _sa():
+    from omni_prod import site_art as SA
+    return SA
+
+
+def type_accepted(answer) -> list:
+    return [] if _sa().valid_type(answer, '') == answer else [f'valid_type refuses {answer!r}']
+
+
+def type_words_accepted(n: int) -> bool:
+    return _sa().valid_type(' '.join(['studio'] * n), '') is not None and _sa().valid_type(' '.join(['studio'] * (n + 1)), '') is None
+
+
+SITE_ART_TYPE = Pair(
+    key='site_art_type',
+    name='the site art business-type prompt (site_art.TYPE_SYSTEM) vs site_art.valid_type',
+    modules=('omni_prod.site_art',),
+    prompts={'TYPE_SYSTEM': lambda: _sa().TYPE_SYSTEM},
+    gate='site_art.valid_type',
+    checks=(
+        Max('TYPE_SYSTEM', r'at most (\d+) plain English words', type_words_accepted, 'the words a business type may have'),
+        Examples('TYPE_SYSTEM', lambda text: re.findall(r'"([a-z ]+)"', text), type_accepted, 5, 'the example types the prompt quotes')))
+PAIRS = PAIRS + (SITE_ART_TYPE,)
+
+
+# The code writer's tools (OMNI_CODEGEN_TOOLS): the step prompt against the schema that decodes it and the two edit doors, and the look
+# prompt against the gate that refuses an answer that did not come from the pictures (codegen_tools.look_verdict).
+def _ct():
+    from omni_prod import codegen_tools as CT
+    return CT
+
+
+def tool_actions_and_keys_match_the_schema(text: str) -> None:
+    schema = _ct().TOOLS_SCHEMA
+    said, decoded = set(re.findall(r'"action": "(\w+)"', text)), {b['properties']['action']['enum'][0] for b in schema['anyOf']}
+    if said != decoded:
+        raise AssertionError(f'the prompt offers actions {sorted(said)}, the schema decodes {sorted(decoded)}')
+    keys = set(re.findall(r'"(\w+)":', text))
+    if keys != _schema_keys(schema):
+        raise AssertionError(f'the prompt names keys {sorted(keys)}, the schema has {sorted(_schema_keys(schema))}')
+
+
+def tool_action_examples(text: str) -> list:
+    extra = {'run': {}, 'look': {'question': 'is the menu readable?'}}
+    return [{'action': a, **{**_ACTION_EXAMPLES, **extra}[a]} for a in sorted(set(re.findall(r'"action": "(\w+)"', text)))]
+
+
+def tool_action_accepted(doc) -> list:
+    from jsonschema import Draft202012Validator
+    return [e.message for e in Draft202012Validator(_ct().TOOLS_SCHEMA).iter_errors(doc)]
+
+
+def look_answer(seen=1, findings=1) -> dict:
+    finding = {'picture': 'desktop', 'visible_text': 'fresh bread', 'problem': 'the text is cut', 'change': 'wrap the line'}
+    return {'seen': {'desktop': ['fresh bread'] * seen}, 'findings': [finding] * findings, 'answer': 'no'}
+
+
+def look_problems(doc) -> list:
+    try:
+        _ct().look_verdict(doc, pictures=['desktop'], source=' fresh bread every morning ', sent=' a bakery ')
+    except _ct().LookRefused as exc:
+        return [str(exc)]
+    return []
+
+
+def look_keys_taught(text: str) -> None:
+    keys = set(re.findall(r'"(\w+)":', text))
+    wanted = set(look_answer()) | set(look_answer()['findings'][0])
+    if keys != wanted:
+        raise AssertionError(f'the look prompt names keys {sorted(keys)}, the gate reads {sorted(wanted)}')
+
+
+CODEGEN_TOOLS = Pair(
+    key='codegen_tools',
+    name="the code writer's tools (codegen_tools.TOOLS_SYSTEM, LOOK_SYSTEM) vs TOOLS_SCHEMA, the edit door and look_verdict",
+    modules=('omni_prod.codegen_tools',),
+    prompts={'TOOLS_SYSTEM': lambda: _ct().TOOLS_SYSTEM, 'LOOK_SYSTEM': lambda: _ct().LOOK_SYSTEM},
+    gate='codegen_tools.TOOLS_SCHEMA, AgenticRepairAgent._proposed, codegen_tools.look_verdict',
+    checks=(
+        Custom('TOOLS_SYSTEM', tool_actions_and_keys_match_the_schema, 'the actions and keys the prompt offers are the schema\'s'),
+        Examples('TOOLS_SYSTEM', tool_action_examples, tool_action_accepted, 6, 'an example of each action the prompt offers'),
+        Number('TOOLS_SYSTEM', r'over (\d+) characters is never sent whole', lambda: _ar().WHOLE_FILE_MAX_CHARS,
+               'the size over which a file is never sent whole'),
+        Custom('LOOK_SYSTEM', look_keys_taught, 'the keys the look prompt teaches are the keys the gate reads'),
+        Max('LOOK_SYSTEM', r'with 1 to (\d+) short texts', lambda n: not look_problems(look_answer(seen=n)), 'the texts read per picture'),
+        Max('LOOK_SYSTEM', r'At most (\d+) findings', lambda n: not look_problems(look_answer(findings=n)), 'the findings of one look'),
+        Corpus((look_answer(), look_answer(findings=0)), look_problems, 'an ordinary look, and one with no finding, pass the gate')))
+PAIRS = PAIRS + (CODEGEN_TOOLS,)

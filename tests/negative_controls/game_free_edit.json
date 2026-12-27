@@ -1,0 +1,431 @@
+{
+ "pr": "game-change-after-build",
+ "sha256": [
+  "tests/test_game_free_edit.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the page of a change is the old page again: index.html is not made from the new code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "files = {B.PAGE_FILE: page, B.CODE_FILE",
+     "new": "files = {B.PAGE_FILE: base[B.PAGE_FILE], B.CODE_FILE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_game_engine_replaces_the_general_one_and_its_candidate_is_saved_for_review",
+    "test_a_game_over_16000_characters_reaches_the_model_whole_in_every_round",
+    "test_a_good_change_is_a_candidate_with_the_page_made_by_code",
+    "test_a_probe_that_passes_after_one_repair_delivers",
+    "test_a_stale_art_row_of_an_earlier_round_does_not_survive_the_repair",
+    "test_an_owner_game_over_60000_characters_passes_and_another_account_is_refused",
+    "test_code_the_guard_refuses_never_becomes_a_candidate",
+    "test_every_picture_and_file_the_change_did_not_touch_is_carried_unchanged",
+    "test_no_picture_is_asked_for_and_only_the_model_is_called",
+    "test_the_motion_pass_gets_the_game_roads_own_chain",
+    "test_the_quality_gate_of_the_modification_engine_blocks_a_change"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the build's own guard in _parse is bypassed: code the checker refuses is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    problems = check_code(code, max_chars)\n    if sprites_known",
+     "new": "    problems = []\n    if sprites_known"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_an_owner_game_over_60000_characters_passes_and_another_account_is_refused",
+    "test_code_the_guard_refuses_never_becomes_a_candidate"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the first patch carries only the three rewritten files: every picture and photo of the version is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "files = {**{p: c for p, c in base.items() if p not in files}, **files}",
+     "new": "files = dict(files)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_every_picture_and_file_the_change_did_not_touch_is_carried_unchanged"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the verification chain is replaced by one that always passes: a game that does not play is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "executor=executor, max_repair_rounds=self.max_repair_rounds",
+     "new": "executor=type('X', (), {'execute': lambda self, **k: __import__('omni_prod.autonomous_core', fromlist=['x']).ExecutionReport(True)})(), max_repair_rounds=self.max_repair_rounds"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_game_over_16000_characters_reaches_the_model_whole_in_every_round",
+    "test_a_game_the_probe_fails_is_repaired_and_when_it_stays_failed_it_is_not_delivered",
+    "test_a_probe_that_passes_after_one_repair_delivers",
+    "test_a_stale_art_row_of_an_earlier_round_does_not_survive_the_repair",
+    "test_an_owner_game_over_60000_characters_passes_and_another_account_is_refused",
+    "test_code_the_guard_refuses_never_becomes_a_candidate"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a change that leaves game.js as it was is counted as a candidate",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "unchanged = candidate.get(B.CODE_FILE) == repository[B.CODE_FILE]",
+     "new": "unchanged = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_game_change_that_changed_nothing_ends_failed_with_the_no_change_code",
+    "test_the_same_code_is_no_candidate_and_not_billed"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a change that failed or changed nothing is billed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "assessment = ChangeAssessment(assessment.category, assessment.reason, (), False)",
+     "new": "assessment = ChangeAssessment(assessment.category, assessment.reason, (), True)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_game_change_that_changed_nothing_ends_failed_with_the_no_change_code",
+    "test_a_game_the_probe_fails_is_repaired_and_when_it_stays_failed_it_is_not_delivered",
+    "test_code_the_guard_refuses_never_becomes_a_candidate",
+    "test_the_same_code_is_no_candidate_and_not_billed"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the model is not told which pictures exist",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "'existing_art': _existing_art(self.base), 'instruction': EDIT",
+     "new": "'instruction': EDIT"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_model_gets_the_whole_code_and_the_change"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": ".omni/art.json is rewritten although the change names no new role",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "            if new:\n                art.update(",
+     "new": "            if True:\n                art.update("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_stale_art_row_of_an_earlier_round_does_not_survive_the_repair",
+    "test_every_picture_and_file_the_change_did_not_touch_is_carried_unchanged"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the design notes a change replaces are lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        history.append(str(notes['design_notes'])[:HISTORY_CHARS])",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_design_notes_a_change_replaces_are_kept",
+    "test_the_design_notes_history_is_bounded"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "OMNI_GAME_FREE_EDIT is on by default",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": ".get('OMNI_GAME_FREE_EDIT') or 'off')",
+     "new": ".get('OMNI_GAME_FREE_EDIT') or 'owner')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_off_by_default_and_unknown_values_raise"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "OMNI_GAME_FREE_EDIT=owner allows every account, not the owner's only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "    if edit_mode(env) == 'off':\n        return False\n    from ..pricing import owner_account\n    return bool(owner_account(account_id))",
+     "new": "    if edit_mode(env) == 'off':\n        return False\n    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_flag_off_or_not_the_owner_or_not_a_game_is_the_general_road",
+    "test_owner_means_the_owners_account_only"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the worker no longer asks the flag before choosing the game road",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if not edit_enabled(request.get('user_id')):",
+     "new": "    if False and not edit_enabled(request.get('user_id')):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_flag_value_nobody_knows_raises_for_a_game",
+    "test_flag_off_or_not_the_owner_or_not_a_game_is_the_general_road"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a screenshot fix of a game goes down the game road, not its own",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "from . import shot_fix as SF\n    if SF.carries_mark(request['followup']):\n        return None\n    from .game_free.flag",
+     "new": "from . import shot_fix as SF\n    if False:\n        return None\n    from .game_free.flag"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_screenshot_fix_keeps_its_own_road"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a site is checked against the flag too: the game road is chosen before the version is known to be a game",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    if not GE.is_free_game(repository):\n        return None\n    from . import shot_fix as SF",
+     "new": "    from .game_free.flag import edit_enabled as _e; _e(request.get('user_id'))\n    from . import shot_fix as SF"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_flag_off_or_not_the_owner_or_not_a_game_is_the_general_road"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the worker ignores the game engine the factory gave: the general road runs for a game",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "game_engine = None if game_edit_factory is None else game_edit_factory(",
+     "new": "game_engine = None if True else game_edit_factory("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_game_change_that_changed_nothing_ends_failed_with_the_no_change_code",
+    "test_a_game_engine_replaces_the_general_one_and_its_candidate_is_saved_for_review",
+    "test_the_motion_pass_gets_the_game_roads_own_chain"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the worker drops the general engine when the factory says none: the general road is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if game_engine is not None:\n            engine = game_engine",
+     "new": "        if True:\n            engine = game_engine"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_with_no_game_engine_the_general_road_runs_exactly_as_before",
+    "test_without_a_factory_it_is_the_same"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the model is shown only the first 16,000 characters of game.js, in the first answer and in every repair (the general road's limit)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "'current_code': self.state.code,\n                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT",
+     "new": "'current_code': self.state.code[:16000],\n                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT"
+    },
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "'current_code': self.state.code,\n                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'findings'",
+     "new": "'current_code': self.state.code[:16000],\n                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'findings'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_game_over_16000_characters_reaches_the_model_whole_in_every_round"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the game's own stage is not given to the verification chain: the page is never played",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "verification=lambda stage: _verification_executor(None, game_stage=stage)",
+     "new": "verification=lambda stage: _verification_executor(None, game_stage=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_real_chain_of_the_worker_has_the_games_own_stage_in_it"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the owner's game is built with a non-owner's limit of 60,000 characters",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "executor_wrapper=wrap, owner=is_owner,",
+     "new": "executor_wrapper=wrap, owner=False,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_flag_and_three_repair_rounds_reach_the_engine"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the stop order does not wrap the game road's chain",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "return ControlledExecutor(chain, control) if control is not None else chain\n    sandbox,",
+     "new": "return chain\n    sandbox,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_stop_order_wraps_the_chain_outside_and_the_recorder_inside"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "the motion pass runs on the general road's executor, not the game road's own chain",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "executor = getattr(engine, 'executor', None) or executor      # the game road",
+     "new": "executor = executor      # the game road"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_motion_pass_gets_the_game_roads_own_chain"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the game road gets no repair rounds",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "max_repair_rounds=3, quality_fn=quality_fn",
+     "new": "max_repair_rounds=0, quality_fn=quality_fn"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_flag_and_three_repair_rounds_reach_the_engine"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": ".omni/art.json is not part of a repair patch: a role an earlier round drew stays listed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "            files[B.ART_FILE] = base[B.ART_FILE]\n            if new:",
+     "new": "            if new:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_edit.py"
+   ],
+   "expect_failed": [
+    "test_a_stale_art_row_of_an_earlier_round_does_not_survive_the_repair"
+   ]
+  }
+ ]
+}

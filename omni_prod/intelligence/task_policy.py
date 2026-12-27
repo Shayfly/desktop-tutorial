@@ -49,6 +49,16 @@ CONVERSATION_STATION = ('anthropic-claude-sonnet-5-5',)
 # production evidence of reading screenshots (vision_models.VISION_MODELS: gpt-6.1-sol 20 design reviews, gemini-3.8-flash 4).
 # Not the conversation station's model (shot_fix rule 6) and not Opus 5.5 (no vision evidence, not on that list).
 VISION_FIX_STATION = ('openai-gpt-6-1-sol', 'gemini-3-8-flash')
+# The owner, 2026-12-21 ("מאשר אפשרות א": a picture reviewer that runs in his account only, on Google's cheap flash model, a cap of 0.30 USD a
+# build, findings as information only): the playtest's three pictures of a free-form game (game_free/playtest_review.py). The one model he approved,
+# named by its catalog endpoint AND its provider id (as VISION_FIX_DENY, `eligible` compares both): any other model is never called for this task,
+# so the cost cap rests on a price that is known (intelligence/prices.py: gemini-3.8-flash). A model that is not on vision_models.VISION_MODELS is
+# refused by the gateway in any case.
+GAME_PLAYTEST_MODELS = ('gemini-3-8-flash', 'gemini-3.8-flash')
+GAME_PLAYTEST_TASK = 'game_playtest'
+# Tasks whose cost is a fixed cap of the call site (the owner's 0.30 USD of the picture review): ONE request is ONE call. The gateway never continues a cut answer of them
+# (continuation_bound 0, 2026-12-22 review of #900: a cut answer cost up to 8 more requests), never repeats a transient failure and never tries a second route.
+SINGLE_REQUEST_TASKS = frozenset({GAME_PLAYTEST_TASK})
 # shot_fix rule 6, enforced and not left to preference (the owner, 2026-11-29): the conversation station's model is never called for
 # a screenshot fix. `eligible` compares the provider model id; the endpoint name is listed too, so a catalog that names it either way holds.
 VISION_FIX_DENY = ('claude-sonnet-5-5', 'anthropic-claude-sonnet-5-5')
@@ -106,6 +116,20 @@ def architect_mode() -> str:
         raise ValueError(f'OMNI_ARCHITECT_MODEL must be one of {list(ARCHITECT_MODES)}, not {mode!r}')
     return mode
 
+
+QUALITY_ROUTING_MODES = ('off', 'on')
+
+
+def quality_routing_mode() -> str:
+    """OMNI_QUALITY_ROUTING: `off` (default: nothing changes) or `on` (E04, docs/design/quality-routing.md: a repair round goes first
+    to an approved model stronger than the one whose work failed the check or came back from the reviewer). The owner decides
+    whether to turn it on. Any other value raises; it is never read as one of the two."""
+    import os
+    mode = (os.getenv('OMNI_QUALITY_ROUTING') or 'off').strip().lower()
+    if mode not in QUALITY_ROUTING_MODES:
+        raise ValueError(f'OMNI_QUALITY_ROUTING must be one of {list(QUALITY_ROUTING_MODES)}, not {mode!r}')
+    return mode
+
 TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     TaskClass('general', 'unclassified call (strict default)', 70, 70),
     TaskClass('classification', 'route a change request / intent', 70, 70),
@@ -132,6 +156,8 @@ TASK_CLASSES: dict[str, TaskClass] = {t.key: t for t in (
     # station and the same refusal of the conversation agent's model as the screenshot fix: an existing station, no new provider.
     TaskClass('image_reading', 'a generic description of a picture the owner uploads to the conversation', 85, 70,
               prefer_models=VISION_FIX_STATION, deny_models=VISION_FIX_DENY),
+    TaskClass(GAME_PLAYTEST_TASK, 'a look at the three pictures of a free-form game\'s playtest (information only, the owner\'s account)', 85, 70,
+              allow_models=GAME_PLAYTEST_MODELS, prefer_models=GAME_PLAYTEST_MODELS[:1]),
     TaskClass('intake_extraction', 'structured requirements from the dialogue', 70, 70, deterministic_first=True),
     TaskClass('architecture', 'architecture + plan for the build', 85, 70, prefer_models=ARCHITECT_STATION),
     # Founder 2026-10-20: gpt-6-luna out of code writing. Paid run 39377332673 (inspect 39378559811): every

@@ -688,8 +688,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme\n",
-     "new": ""
+     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme or theme ",
+     "new": "        if False:\n            theme = self.state.theme or theme "
     }
    ],
    "targets": [
@@ -756,8 +756,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_kit/builder.py",
-     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme\n",
-     "new": "        if True:\n            theme = self.state.theme\n"
+     "old": "        if self.state.art_source is not None:\n            theme = self.state.theme or theme ",
+     "new": "        if True:\n            theme = self.state.theme or theme "
     }
    ],
    "targets": [

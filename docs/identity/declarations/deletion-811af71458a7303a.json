@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/art.js",
+ "deleted_sha256": "d9697eefd9c7ddcbbbd8cd746dcb35b6f9556cecad2558291fc6f90587a429be",
+ "reason": "The two deleted lines placed and drew the stage background inside the camera, once and once more beside it: past the first screen it left an empty colour, and it repeated after one picture. The new lines draw it on the screen and mirror every second copy.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head d1fc0a98 (2026-12-23)."
+}

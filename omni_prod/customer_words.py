@@ -98,6 +98,7 @@ CUSTOMER_TEXT = ('omni_prod/intake/venice.py', 'omni_prod/intake/approval_flow.p
                  'omni_prod/gate_words.py',        # every blocking finding, in the customer's words (warehouse 132)
                  'omni_prod/conversation/spec_card.py',
                  'omni_prod/planning/feasibility_words.py',   # warehouse 132: what blocks a build, with the next action
+                 'omni_prod/game_lines.py',          # what a game has less of than was asked, in the ready message
                  'omni_prod/shot_fix.py',            # warehouse 124: what the customer reads about their screenshot
                  'omni_prod/intake/media_reading.py',   # warehouse 128: its sentences are conversation replies
                  'omni_prod/page_requirements.py')      # warehouse 122: the required-field questions and the marked defaults

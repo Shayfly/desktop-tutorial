@@ -1,0 +1,1055 @@
+{
+ "pr": "game-playtest-review",
+ "sha256": [
+  "tests/test_game_free_playtest_review.py"
+ ],
+ "controls": [
+  {
+   "id": "NCR1",
+   "what": "the cap is not checked before a call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "return self.spent + CALL_ESTIMATE_USD <= self.cap",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_the_cap_is_checked_before_every_call_against_the_running_total_and_stops_only_the_review"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR2",
+   "what": "a finding of the picture review fails the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        self._keep_shots(result)\n        extra = P.missing_move_control",
+     "new": "        self._keep_shots(result)\n        if (((result.get('measures') or {}).get('playtest') or {}).get('review') or {}).get('findings'):\n            result = dict(result, ok=False)\n        extra = P.missing_move_control"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_flag_owner_and_the_owners_build_one_call_and_the_result_is_information_only"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR3",
+   "what": "the review runs with the flags off or for another account (both gates removed)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if self.review_gateway is None or not self._playtest_on():",
+     "new": "if self.review_gateway is None:"
+    },
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_a_gateway_that_is_set_but_a_build_that_is_not_the_owners_makes_no_call",
+    "test_flag_off_no_call_and_no_review_in_the_evidence",
+    "test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run",
+    "test_the_review_flag_alone_without_the_playtest_makes_no_call"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR4",
+   "what": "a build that is not the owner's gets the gateway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if owner and nightly is False and gateway is not None:",
+     "new": "if nightly is False and gateway is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_only_the_owners_build_gets_the_gateway"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR5",
+   "what": "a wrong answer is corrected more than once",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "MAX_CALLS = 2 ",
+     "new": "MAX_CALLS = 5 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_an_answer_of_the_wrong_shape_is_corrected_once_and_only_once",
+    "test_an_unknown_kind_or_picture_is_a_wrong_shape_not_a_finding"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR6",
+   "what": "a wrong answer is never corrected",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "for attempt in range(1, MAX_CALLS + 1):",
+     "new": "for attempt in range(1, 2):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_an_answer_of_the_wrong_shape_is_corrected_once_and_only_once"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR7",
+   "what": "a call that cannot be metered costs nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "return CALL_ESTIMATE_USD, 'estimate: the call could not be metered'",
+     "new": "return Decimal('0'), 'estimate: the call could not be metered'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_a_call_that_cannot_be_metered_costs_the_estimate_never_zero"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR8",
+   "what": "the prompt no longer sends doubt to not_sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "When you are not sure, do NOT put it in \"findings\": put it in \"not_sure\". ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_one_call_carries_the_three_pictures_and_what_to_check_and_the_answer_is_information"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR9",
+   "what": "the call carries the ordinary review task, not its own",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "kwargs['task'] = TASK",
+     "new": "kwargs['task'] = 'review'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_one_call_carries_the_three_pictures_and_what_to_check_and_the_answer_is_information"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR10",
+   "what": "the picture task may go to any model",
+   "mutations": [
+    {
+     "file": "omni_prod/intelligence/task_policy.py",
+     "old": "allow_models=GAME_PLAYTEST_MODELS, prefer_models=GAME_PLAYTEST_MODELS[:1]),",
+     "new": "prefer_models=GAME_PLAYTEST_MODELS[:1]),"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheRouting"
+   ],
+   "expect_failed": [
+    "test_no_other_model_is_eligible_for_the_picture_task"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR11",
+   "what": "the prompt, the answer and the findings are kept with their secrets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "return redact(str(text))",
+     "new": "return str(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_the_prompt_and_the_answer_stay_in_the_evidence_shortened_and_without_secrets"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR12",
+   "what": "the running total starts again every round",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if self._reviewer is None:",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_running_total_is_the_builds_not_the_rounds"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR13",
+   "what": "an exception of the review decides the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "except Exception as exc:        # noqa: BLE001 -- the review never decides the build",
+     "new": "except KeyError as exc:        # noqa: BLE001 -- the review never decides the build"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_a_review_that_raises_changes_no_verdict",
+    "test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR14",
+   "what": "the cap is ten times the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "REVIEW_CAP_USD = Decimal('0.30')",
+     "new": "REVIEW_CAP_USD = Decimal('3.00')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheReview"
+   ],
+   "expect_failed": [
+    "test_the_cap_holds_in_small_steps_too",
+    "test_the_cap_is_checked_before_every_call_against_the_running_total_and_stops_only_the_review"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR15",
+   "what": "the picture review has no flag of its own: the playtest flag alone sends the pictures to a model",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            if not playtest_review_enabled(bool(getattr(getattr(self, 'state', None), 'owner', False))):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_playtest_on_and_the_review_flag_off_makes_no_call_and_a_bad_value_is_not_run"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR16",
+   "what": "the durable slot is not taken before the call: only the memory total holds the cap, and a crash starts it from 0",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "            blocked = self._reserve()\n",
+     "new": "            blocked = ''\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_crash_between_the_call_and_its_result_leaves_the_row_and_it_counts_as_paid",
+    "test_no_journal_a_journal_that_does_not_survive_or_one_that_fails_means_no_call",
+    "test_the_row_of_a_call_is_written_before_the_call",
+    "test_the_slots_are_the_builds_not_the_whole_workers",
+    "test_three_attempts_and_repair_rounds_after_crashes_never_pass_the_cap"
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheDurableCap"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR17",
+   "what": "a slot that an earlier attempt already took is taken again instead of the next free one",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "if not getattr(row, 'preexisting', True):",
+     "new": "if True:"
+    }
+   ],
+   "expect_failed": [
+    "test_three_attempts_and_repair_rounds_after_crashes_never_pass_the_cap"
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheDurableCap"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR18",
+   "what": "a journal that does not survive a crash is accepted as the durable record",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "if j is None or not getattr(j, 'durable', False) or not self.build_id:",
+     "new": "if j is None or not self.build_id:"
+    }
+   ],
+   "expect_failed": [
+    "test_no_journal_a_journal_that_does_not_survive_or_one_that_fails_means_no_call"
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheDurableCap"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR19",
+   "what": "a journal that cannot be written lets the call go on",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "            return f'the durable record could not be read or written ({type(exc).__name__}): no call is made'",
+     "new": "            return ''"
+    }
+   ],
+   "expect_failed": [
+    "test_no_journal_a_journal_that_does_not_survive_or_one_that_fails_means_no_call"
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheDurableCap"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR20",
+   "what": "the call asks for 30,000 output tokens, not 1,500",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "MAX_TOKENS = 1500\n",
+     "new": "MAX_TOKENS = 30000\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game",
+    "test_one_429_of_the_review_does_not_close_the_model_for_every_build",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices",
+    "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR21",
+   "what": "the call does not say exact_cap: the gateway raises the output to the model maximum",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "                    kwargs['exact_cap'] = True ",
+     "new": "                    kwargs['exact_cap'] = False "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR22",
+   "what": "the call has no call id: the ledger cannot price it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "call_id = kwargs['call_id'] = new_call_id()",
+     "new": "call_id = new_call_id()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR23",
+   "what": "a cut answer of the picture task is continued",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "                gateway.continuation_bound = 0       # one call",
+     "new": "                pass       # one call"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_a_cut_answer_is_not_run_and_its_slot_is_counted_and_a_non_json_answer_is_not_corrected",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR24",
+   "what": "a transient failure of the picture task is repeated",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "retries = 0 if task in SINGLE_REQUEST_TASKS else self.transient_retries",
+     "new": "retries = self.transient_retries"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_429_of_the_review_does_not_close_the_model_for_every_build",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR25",
+   "what": "a stop of the owner is swallowed by the review",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "        reraise_control_but_budget(exc)\n                self.calls += 1",
+     "new": "        self.calls += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR26",
+   "what": "the customer request goes whole into the prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "self.request_text, self.request_text_cut = redacted[:REQUEST_CHARS], len(redacted) > REQUEST_CHARS",
+     "new": "self.request_text, self.request_text_cut = redacted, False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_customer_request_is_cut_and_redacted_before_it_is_sent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR27",
+   "what": "the customer request is sent unredacted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "redacted = _redacted(request_text or '')",
+     "new": "redacted = str(request_text or '')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_customer_request_is_cut_and_redacted_before_it_is_sent"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR28",
+   "what": "the review starts with no time left in the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "        if left is not None and left < MIN_BUILD_SECONDS_LEFT:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_with_little_time_left_makes_no_call"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR29",
+   "what": "a request that is never answered is waited for without limit",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "worker.join(REQUEST_SECONDS)",
+     "new": "worker.join()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_request_that_is_not_answered_in_time_is_given_up_and_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR30",
+   "what": "the call estimate is a guess below the worst case",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "CALL_ESTIMATE_USD = worst_call_usd()",
+     "new": "CALL_ESTIMATE_USD = Decimal('0.01')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_the_worst_case_of_a_call_is_the_2027_price_at_the_ceiling_of_every_input_and_the_slots_follow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR31",
+   "what": "the worst case is priced at today, not at the price of 2027-01-01",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "WORST_PRICE_DATE = date(2027, 1, 1)",
+     "new": "WORST_PRICE_DATE = date(2026, 12, 21)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_build_that_keeps_asking_is_stopped_by_its_slots_and_the_ledger_still_holds_the_cap",
+    "test_the_worst_case_of_a_call_is_the_2027_price_at_the_ceiling_of_every_input_and_the_slots_follow"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR32",
+   "what": "a nightly self-test build, or a caller that did not say, gets the reviewer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if owner and nightly is False and gateway is not None:",
+     "new": "if owner and gateway is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_a_nightly_self_test_build_and_a_caller_that_did_not_say_get_no_reviewer"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR33",
+   "what": "more than six findings are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "for row in rows[:MAX_FINDINGS]:",
+     "new": "for row in rows:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_no_more_than_six_findings_are_kept"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR34",
+   "what": "the reason of a failed call is not cut",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "reason=_redacted(f'{type(exc).__name__}: {exc}')[:300])",
+     "new": "reason=_redacted(f'{type(exc).__name__}: {exc}'))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_is_counted_and_the_reason_is_cut_and_redacted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR35",
+   "what": "a call that failed is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "                self._pay(record, attempt, None, call_id)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_failed_call_is_counted_and_the_reason_is_cut_and_redacted",
+    "test_one_request_a_slot_at_most_max_tokens_and_the_ledger_never_passes_the_cap_in_every_mode_at_both_prices"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR36",
+   "what": "the build's stop is swallowed when the pictures are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            reraise_control(exc)        # the owner's stop, the build's time limit and the job timeout are not a shape error (the review of #900, S2)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR37",
+   "what": "the build's stop is swallowed when the review is stored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            reraise_control_but_budget(exc)       # a refused model budget is \"the review did not run\", not a failed game (review of #900, F1)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_and_the_builds_time_limit_are_not_swallowed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR38",
+   "what": "the task is not a stage of the plan: a plan-governed build calls its spend a violation",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": ", 'game_playtest': 'unit_tests'}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR39",
+   "what": "the worker does not pass the nightly marker: the reviewer never runs in production",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "                                nightly=_review_is_nightly(request),",
+     "new": "                                "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_an_ordinary_owner_build_gets_the_reviewer"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR40",
+   "what": "the worker says every build is not the nightly self-test",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "nightly=_review_is_nightly(request),",
+     "new": "nightly=False,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_quote_gets_none",
+    "test_the_nightly_self_test_gets_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR41",
+   "what": "a missing or unreadable quote is read as not nightly",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if not isinstance(components, Mapping) or not components:\n            return True\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_quote_gets_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR42",
+   "what": "an unreadable quote is read as not nightly",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "    except Exception:\n        return True\n",
+     "new": "    except Exception:\n        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWorkerPassesTheNightlyMarker"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_unreadable_quote_gets_none"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR43",
+   "what": "every task, not only the picture review, loses its continuations, repeats and second route",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": "retries = 0 if task in SINGLE_REQUEST_TASKS else self.transient_retries",
+     "new": "retries = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::AnotherTaskIsUntouchedByTheSingleRequestRule"
+   ],
+   "expect_failed": [
+    "test_review_sends_the_requests_main_sends"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR44",
+   "what": "a refused model budget fails the game through the review (F1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "                reraise_control_but_budget(exc)\n                self.calls += 1",
+     "new": "                reraise_control(exc)\n                self.calls += 1"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR45",
+   "what": "a refused model budget fails the game through the wiring (F1)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "from .playtest_review import reraise_control_but_budget",
+     "new": "from ..verification_verdict import reraise_control as reraise_control_but_budget"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_a_refused_model_budget_is_a_review_that_did_not_run_not_a_failed_game"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR46",
+   "what": "one 429 of the picture review closes the model for 15 minutes for every build (F2)",
+   "mutations": [
+    {
+     "file": "omni_prod/routed_gateway.py",
+     "old": " and task not in SINGLE_REQUEST_TASKS):",
+     "new": "):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_one_429_of_the_review_does_not_close_the_model_for_every_build"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR47",
+   "what": "a picture counts at 2,000 tokens, not the gateway's own 3,000 (F3)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/playtest_review.py",
+     "old": "PICTURE_TOKENS = 3000 ",
+     "new": "PICTURE_TOKENS = 2000 "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_picture_tokens_are_the_gateways_own_bound"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR48",
+   "what": "the picture review opens a QA-review plan task nobody closes (F4)",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/recorder.py",
+     "old": "'game_playtest': 'unit_tests'}",
+     "new": "'game_playtest': 'review'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheMoneyOnTheRealGateway"
+   ],
+   "expect_failed": [
+    "test_the_review_opens_no_plan_task_nobody_closes",
+    "test_the_task_is_a_stage_of_the_plan_and_the_constants_are_the_owners"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR49",
+   "what": "the wiring does not hand the reviewer the build's clock (F5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "time_left=getattr(self.review_gateway, 'time_left', None))",
+     "new": "time_left=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR50",
+   "what": "the wiring sends the raw request, not the one through _req (F5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "request = _req(state, request)  ",
+     "new": "request = request  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NCR51",
+   "what": "the wiring keys the slots by a constant build id (F5)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "build_id=getattr(state, 'build_id', '') or '', time_left",
+     "new": "build_id='bld_const', time_left"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_playtest_review.py::TheWiring"
+   ],
+   "expect_failed": [
+    "test_the_wiring_hands_the_reviewer_the_builds_own_id_clock_and_request"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

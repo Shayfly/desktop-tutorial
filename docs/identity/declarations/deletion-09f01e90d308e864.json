@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/art.js",
+ "deleted_sha256": "46a91e3f8b422a07ac9f3c4837b8ff33c1942a26075e752eabac319e92ac6dc1",
+ "reason": "The backdrop is anchored to the bottom of the screen (y0 = H - h) instead of centred, so the walkway band stays in view on a screen wider than the picture; a comment line says so. Browser test and control WF3.",
+ "pr": "883",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-22",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7ae5f051 (2026-12-22)."
+}

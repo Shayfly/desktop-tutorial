@@ -14,6 +14,7 @@ from .model_policy import ModelUsePolicy, ModelUseState, authorize_model_call
 from .provider_usage import ProviderUsageLedger
 from .model_router import RoutingPolicy, estimated_cost
 from .model_catalog import floored_output_tokens
+from .intelligence.task_policy import SINGLE_REQUEST_TASKS
 from .attempt_ledger import (AttemptLedgerUnavailable, AttemptRecord, AttemptRecorder, content_version, metered_cost,
                              new_call_id)
 import os
@@ -76,7 +77,7 @@ class _ContinuationLedger:
         return estimated_cost(self.option, input_tokens=size + 64 + 3000 * len(images or ()),
                               output_tokens=int(max_tokens))
 
-    def begin(self, n, *, system, user, so_far, max_tokens, images):
+    def begin(self, n, *, system, user, so_far, max_tokens, images, effort=None):
         from .model_policy import ModelPolicyViolation
         from .output_continuation import ContinuationRefused
         router, route = self.router, self.route
@@ -92,7 +93,7 @@ class _ContinuationLedger:
         estimate = self._estimate(system, user, so_far, max_tokens, images)
         paid = ProviderRoute(route.endpoint, estimate)
         try:
-            authorize_model_call(endpoint=route.endpoint, policy=router.policy, state=router.state,
+            authorize_model_call(endpoint=route.endpoint, policy=router._call_policy(), state=router.state,
                                  estimated_cost_usd=estimate, continuation=True)
         except ModelPolicyViolation as refusal:
             raise ContinuationRefused(str(refusal)) from refusal
@@ -103,7 +104,8 @@ class _ContinuationLedger:
             prompt_version=content_version('prompt', system),
             price_catalog_version=router.price_catalog_version if self.option is not None else None,
             selection_reason=f'{self.reason}; continuation #{n} of an answer cut at the output limit'
-                             + _effort_note(route.endpoint),
+                             + (f'; effort={effort} (retry of an answer that was all thinking)' if effort
+                                else _effort_note(route.endpoint)),
             selected_candidate=route.endpoint.name, candidate_set=self.candidate_set, fallback_rank=self.rank,
             authorized_cost_usd=estimate, call_id=self.call_id)
         router.recorder.add(record)
@@ -217,6 +219,18 @@ class RoutedModelGateway:
             known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
             if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
                 self.strong_lead = ARCHITECT_LEAD_MODEL
+        # E04, docs/design/quality-routing.md (OMNI_QUALITY_ROUTING, off by default; a bad value raises here): a repair round goes first
+        # to a model stronger than the ones whose work the last check refused. The strong model is the last step of that ladder.
+        from .intelligence.task_policy import quality_routing_mode
+        self.quality_routing = quality_routing_mode() == 'on'
+        self._writers: set[str] = set()              # who wrote the work the next check will judge
+        self._refused_writers: set[str] = set()      # who wrote the work that sent the build into this repair round
+        self._quality_round: int | None = None
+        self._set_aside = self._held = Decimal('0')  # the usual repair's money (_leave_a_usual_repair); held while the strong model is asked
+        if self.quality_routing and self.strong_lead is None and (not only or ARCHITECT_LEAD_MODEL in only):
+            known = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
+            if ARCHITECT_LEAD_MODEL in known and known[ARCHITECT_LEAD_MODEL].option.enabled:
+                self.strong_lead = ARCHITECT_LEAD_MODEL
         self.routing_policy = routing_policy or RoutingPolicy()
         if primary is None and not self.ranked and not fallback:
             raise ValueError('no model route is configured')
@@ -249,9 +263,10 @@ class RoutedModelGateway:
         # reviewer can prefer a model other than the one that wrote the code.
         self.models_by_task: dict[str, set[str]] = {}
         # The owner's per-stage plan (omni_prod.stage_routing), None = the normal routing. `stage_calls` counts the calls
-        # of each staged task, so a plan can escalate a task after its first call (repair: Sonnet, then Opus).
+        # of each staged task, so a plan can escalate a task after its first call; repair escalates after its first ROUND (`repair_round`).
         self.stage_plan = None
         self.stage_calls: dict[str, int] = {}
+        self.repair_round: int | None = None      # as the engine says it (stage_routing.begin_repair_round); None = not said
         # T3: every rejected JSON answer, raw and diagnosed (bounded: the last 10, each up to 200k characters).
         self.rejected_json: list[dict] = []
         self.rejected_json_manifest: list[dict] = []   # every rejection of the build (no raw text): the evidence row
@@ -319,13 +334,89 @@ class RoutedModelGateway:
             raise ModelGatewayError('stage routing needs these catalog models enabled with a key on the worker: '
                                     + ', '.join(missing))
         for task, stage in plan.stages.items():
-            if stage.effort is not None:         # a model that takes no effort raises now, not in the middle of the build
-                for name in stage.all_models():
+            for name in stage.all_models():      # a model that takes no effort raises now, not in the middle of the build
+                effort = stage.effort_of(name)
+                if effort is not None:
                     ep = have[name].endpoint
-                    validate_effort(stage.effort, api_style=ep.api_style, model=ep.model)
+                    validate_effort(effort, api_style=ep.api_style, model=ep.model)
         self.stage_plan = plan
         self.stage_calls = {}
+        self.repair_round = None
         return plan.evidence()
+
+    def begin_repair_round(self, number: int | None = None) -> None:
+        if number is None:
+            number = (self.stage_calls.get('repair', 0) if self.repair_round is None else self.repair_round) + 1
+        if type(number) is not int or number < 0:
+            raise ValueError(f'a repair round is a whole number from 0, not {number!r}')
+        self.repair_round = number
+        if self.quality_routing and number != self._quality_round:
+            # The decision holds for the whole round: its pre-flight fixes (the same number) judge nobody. Round 0 is a pre-flight
+            # before the first check: nothing was refused yet, and the writers keep adding up.
+            self._quality_round = number
+            if number:
+                self._refused_writers, self._writers = self._writers, set()
+
+    def _note_writer(self, name: str, task: str) -> None:
+        """An accepted answer of a writing task. An answer the caller rejected wrote nothing; a model the catalog does not measure
+        stays unknown."""
+        if self.quality_routing and task in ('codegen', 'repair') and self._strength(name):
+            self._writers.add(name)
+
+    def _quality_escalates(self, task: str) -> bool:
+        """Whether this call repairs work that a check or the reviewer refused, with OMNI_QUALITY_ROUTING on. A build whose writer
+        is unknown (a new worker continues it) escalates from round 2: round 1 of an unknown writer routes as before. The owner's
+        stage plan comes first (ranked_routes answers with it before this is asked), and a caller that never names its round (a change to a finished product) is not touched."""
+        return (self.quality_routing and task == 'repair' and bool(self._quality_round)
+                and (bool(self._refused_writers) or self._quality_round > 1))
+
+    def _strength(self, name: str) -> int:
+        """The ladder of quality routing: the catalog's measured quality (0-100), with the strong model above all of them (its catalog
+        quality is a placeholder: it is approved for the hardest work, not measured)."""
+        if name == self.strong_lead:
+            return 101
+        return next((m.option.quality for m in self.ranked if m.endpoint.name == name), 0)
+
+    def _stronger_first(self, routes: list[tuple]) -> list[tuple]:
+        """The measured models stronger than every refused writer, in the order they already had, then the strong model, then the
+        rest as the fallback. `routes` starts with the strong model: when nothing measured is stronger, it stays first."""
+        refused = max(map(self._strength, self._refused_writers), default=100)
+        above = {r[0].endpoint.name for r in routes if refused < self._strength(r[0].endpoint.name) <= 100}
+        return ([r for r in routes if r[0].endpoint.name in above] + [r for r in routes if r[0].endpoint.name not in above])
+
+    def _leave_a_usual_repair(self, routes: list[tuple], kwargs: dict) -> list[tuple]:
+        """The strong model (first in `routes`) may use only what is left after the usual model's own repair is set aside: a call that
+        times out keeps its whole reservation, and it must not cost the build the repair it would have had without this flag. Its answer
+        is cut to fit, to MIN_FITTED_OUTPUT at least; when that does not fit either, it is dropped."""
+        (route, call, option), usual = routes[0], routes[1:]
+        if not usual:
+            return routes
+        asked = int(kwargs.get('max_tokens', 4096))
+        sent = len(f"{kwargs.get('system', '')}{kwargs.get('user', '')}".encode('utf-8')) + 64 + 3000 * len(kwargs.get('images') or ())
+        self._set_aside = estimated_cost(usual[0][2], input_tokens=sent, output_tokens=asked)
+        room = self._call_policy().external_budget_usd - self.state.external_spend_usd - self._set_aside
+        if route.max_estimated_cost_usd <= room:
+            return routes
+        price = Decimal(str(option.output_per_million)) / Decimal(1_000_000)
+        fits = int((room - estimated_cost(option, input_tokens=sent, output_tokens=0)) / price * Decimal('0.98'))
+        if fits < max(min(asked, self.MIN_FITTED_OUTPUT['repair']), self._model_floor(route)):
+            return usual
+        return [(ProviderRoute(route.endpoint, estimated_cost(option, input_tokens=sent, output_tokens=fits)),
+                 {**call, 'max_tokens': fits}, option)] + usual
+
+    def _quality_reason(self, route: ProviderRoute, task: str) -> str | None:
+        """What the attempt record says when quality routing chose its first route; None when no stronger model was there to choose."""
+        name, refused = route.endpoint.name, self._refused_writers
+        if name != self.strong_lead and self._strength(name) <= max(map(self._strength, refused), default=100):
+            return None
+        return (f"quality routing: {task} round {self._quality_round}, the work of {', '.join(sorted(refused)) or 'an earlier worker'} "
+                + ('was refused; the strongest approved model keeps it' if name in refused else 'was refused; a stronger approved model goes first'))
+
+    def _stage_position(self, task: str) -> int:
+        """How many rounds (repair, when the engine says its round) or calls of this task came before this one."""
+        if task == 'repair' and self.repair_round is not None:
+            return max(0, self.repair_round - 1)
+        return self.stage_calls.get(task, 0)
 
     def _staged_routes(self, kwargs: dict, task: str) -> list[tuple]:
         """The plan's models for this call, in the plan's order, with the stage's output floor. The catalog quality floors
@@ -341,7 +432,7 @@ class RoutedModelGateway:
             requested = int(kwargs.get('max_tokens', 4096))
         have = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}
         out = []
-        for name in plan.models_for(task, self.stage_calls.get(task, 0), has_images=bool(kwargs.get('images'))):
+        for name in plan.models_for(task, self._stage_position(task), has_images=bool(kwargs.get('images'))):
             model = have.get(name)
             if model is None or not model.option.enabled:
                 raise ModelGatewayError(f'stage routing: {name} is not enabled in the catalog (task {task})')
@@ -354,7 +445,7 @@ class RoutedModelGateway:
             if exact:      # the call keeps the cap it stated (clamped to the model's own floor and maximum only)
                 out_tokens = _exact_output_tokens(requested, model)
             cost = estimated_cost(model.option, input_tokens=input_tokens, output_tokens=out_tokens)
-            effort = plan.effort_for(task)
+            effort = plan.effort_for(task, name)      # per model: a fallback keeps the level it had before
             endpoint = dataclasses.replace(model.endpoint, effort=effort) if effort else model.endpoint
             out.append((ProviderRoute(endpoint, cost), {**kwargs, 'max_tokens': out_tokens}, model.option))
         return out
@@ -419,6 +510,19 @@ class RoutedModelGateway:
                                                   str(p.external_budget_usd), p.max_external_calls_per_build)
         return {'worker_env_calls_per_build': before, 'effective_calls_per_build': max_calls,
                 'policy_version': self.policy_version}
+
+    # A stage of the build with a money limit of its own (codegen_tools): what external_spend_usd may reach while its call
+    # runs. Asked before EVERY request, a transient retry and a continuation included, each at its own worst case (its
+    # prompt and its output cap). None: only the build's budget. It can lower that budget and never raise it.
+    stage_ceiling_usd: Decimal | None = None
+
+    def _call_policy(self) -> ModelUsePolicy:
+        if self._held:      # E04: every request of the strong model's repair, its retries and continuations too, leaves this much
+            ceiling = self.policy.external_budget_usd if self.stage_ceiling_usd is None else min(self.stage_ceiling_usd, self.policy.external_budget_usd)
+            return dataclasses.replace(self.policy, external_budget_usd=max(Decimal('0'), ceiling - self._held))
+        if self.stage_ceiling_usd is None or self.stage_ceiling_usd >= self.policy.external_budget_usd:
+            return self.policy
+        return dataclasses.replace(self.policy, external_budget_usd=max(Decimal('0'), self.stage_ceiling_usd))
 
     def _note_near_bounds(self, refused: dict | None = None) -> None:
         """One log line per bound when this run passes pricing.SAFETY_NEAR_FRACTION of its call limit or of its model
@@ -493,14 +597,16 @@ class RoutedModelGateway:
 
     def _attempt(self, route: ProviderRoute, method: str, kwargs: dict, reason: str = '', *,
                  task: str = 'general', option=None, rank: int | None = None, candidate_set=None,
+                 accepted: bool = False,        # the caller uses the answer as it is, with no check of its own (E04, _note_writer)
                  call_id: str = ''):
         if not call_id:
             raise ValueError('an attempt without a call id cannot be priced per call')
         from .model_policy import ModelPolicyViolation as _Refused
+        self._held = self._set_aside if route.endpoint.name == self.strong_lead else Decimal('0')
         try:
             authorize_model_call(
                 endpoint=route.endpoint,
-                policy=self.policy,
+                policy=self._call_policy(),
                 state=self.state,
                 estimated_cost_usd=route.max_estimated_cost_usd,
             )
@@ -549,6 +655,8 @@ class RoutedModelGateway:
             if 'cache_breaks' in kwargs and not getattr(gateway, 'accepts_cache_breaks', False):
                 # a provider gateway without prompt-cache breakpoints sees no new keyword; the prompt is the same text
                 kwargs = {k: v for k, v in kwargs.items() if k != 'cache_breaks'}
+            if task in SINGLE_REQUEST_TASKS and hasattr(gateway, 'continuation_bound'):
+                gateway.continuation_bound = 0       # one call is one request: a cut answer is returned cut, never continued (task_policy.SINGLE_REQUEST_TASKS)
             if hasattr(gateway, 'continuation_ledger'):
                 # a cut answer is continued by the client; each continuation is authorized and written here
                 gateway.continuation_ledger = _ContinuationLedger(
@@ -607,6 +715,8 @@ class RoutedModelGateway:
         if route.endpoint.external:
             self.health.record_success(route.endpoint.name)
         self.models_by_task.setdefault(task or 'general', set()).add(route.endpoint.name)
+        if accepted:
+            self._note_writer(route.endpoint.name, task)
         self._record(RouteEvent(route.endpoint.name, route.endpoint.external, True, elapsed,
                                 request_id=getattr(usage, 'request_id', None), call_id=call_id,
                                 **self._decision(route, method, reason)))
@@ -724,6 +834,7 @@ class RoutedModelGateway:
 
         Returns (route, call_kwargs, option) tuples in selection order.
         """
+        self._set_aside = self._held = Decimal('0')
         if self._staged(task):      # the owner's stage plan decides the models of this task (omni_prod.stage_routing)
             return self._staged_routes(kwargs, task)
         text = f"{kwargs.get('system', '')}{kwargs.get('user', '')}"
@@ -790,6 +901,10 @@ class RoutedModelGateway:
         lead = self._strong_lead_route(kwargs, task)
         if lead is not None:      # the strong model first; the station (Sonnet, ...) follows as the fallback, in its own order
             routes = [lead] + [r for r in routes if r[0].endpoint.name != lead[0].endpoint.name]
+        if self._quality_escalates(task):
+            if lead is not None:
+                routes = self._leave_a_usual_repair(routes, kwargs)
+            routes = self._stronger_first(routes)
         return routes
 
     def lead_task(self, task: str) -> bool:
@@ -797,6 +912,8 @@ class RoutedModelGateway:
         code of a `complex` build (the same day, second order). Everything else: never."""
         from .intelligence.task_policy import (ARCHITECT_LEAD_TASK, HARD_CODEGEN_TASK, HARD_COMPLEXITY, architect_mode,
                                                hard_codegen_mode)
+        if self._quality_escalates(task):      # E04, OMNI_QUALITY_ROUTING (off by default): the one exception to 'never'
+            return True
         if task == ARCHITECT_LEAD_TASK:
             return architect_mode() == 'strong'
         return task == HARD_CODEGEN_TASK and self.build_difficulty == HARD_COMPLEXITY and hard_codegen_mode() == 'strong'
@@ -811,6 +928,11 @@ class RoutedModelGateway:
         if self.cost_class == CostClass.ZERO:
             return None
         model = {**{m.endpoint.name: m for m in self.ranked}, **self.stage_models}.get(self.strong_lead)
+        if model is not None and self._quality_escalates(task):
+            # E04: the owner approved the strong model above the class's price ceiling for architecture and hard code, not for repairs
+            from .pricing import m5_model_allowed
+            if self.cost_class is not None and not m5_model_allowed(self.cost_class, model.option.output_per_million):
+                return None
         return model if model is not None and model.option.enabled else None
 
     def bind_difficulty(self, complexity) -> dict:
@@ -878,7 +1000,7 @@ class RoutedModelGateway:
         text = f"{call_kwargs.get('system', '')}{call_kwargs.get('user', '')}"
         # An image (design review, 2026-11-09) costs ~1.6K input tokens at vision providers; 3K keeps an upper bound.
         input_tokens = len(text.encode('utf-8')) + 64 + 3000 * len(call_kwargs.get('images') or ())
-        remaining = self.policy.external_budget_usd - self.state.external_spend_usd
+        remaining = self._call_policy().external_budget_usd - self.state.external_spend_usd
         out_price = Decimal(str(option.output_per_million)) / Decimal(1_000_000)
         if out_price <= 0:
             return None, 0
@@ -941,6 +1063,8 @@ class RoutedModelGateway:
                 why = (f'strong model leads {task} (owner 2026-12-07'
                        + ('; the plan says this build is complex' if task != 'architecture' else '')
                        + '); the station follows if it fails')
+            if rank == 0 and self._quality_escalates(task):
+                why = self._quality_reason(route, task) or why
             routes.append((route, call_kwargs, why, option))
         for route in self.fallback:
             why_not = self._configured_refusal(route, task)
@@ -960,7 +1084,8 @@ class RoutedModelGateway:
             # counted here, once per logical call and never per retry.
             number = self.stage_calls.get(task, 0)
             self.stage_calls[task] = number + 1
-            routes = [(r, k, f'stage routing (owner measurement) for {task}, call #{number + 1}: '
+            said = f' (repair round {self.repair_round})' if task == 'repair' and self.repair_round is not None else ''
+            routes = [(r, k, f'stage routing (owner measurement) for {task}, call #{number + 1}{said}: '
                              + ('planned model' if i == 0 else f'planned escalation #{i} after the earlier model failed'), o)
                       for i, (r, k, _, o) in enumerate(x for x in routes if x[3] is not None)]
         for route, why_not in refused:
@@ -1013,7 +1138,8 @@ class RoutedModelGateway:
                     self._record(RouteEvent(name, True, False, 0, f'skipped: {why_not}'[:300], call_id=call_id,
                                             **self._decision(route, method, 'circuit open')))
                     continue
-            for retry in range(self.transient_retries + 1):
+            retries = 0 if task in SINGLE_REQUEST_TASKS else self.transient_retries     # a single-request task is never repeated
+            for retry in range(retries + 1):
                 try:
                     result = self._attempt(route, method, call_kwargs,
                                            why if retry == 0 else f'{why}; transient retry #{retry}',
@@ -1024,6 +1150,7 @@ class RoutedModelGateway:
                         # lost, bld_5b2e8f58) is a model-output failure like invalid JSON: escalate to the next
                         # route instead of spending a repair round on it.
                         validate(result)
+                    self._note_writer(name, task)
                     return result
                 except Exception as exc:
                     last_error = exc
@@ -1056,6 +1183,7 @@ class RoutedModelGateway:
                                                          f'{why}; output allowance cut to {f_kwargs["max_tokens"]} tokens '
                                                          'to fit the remaining budget',
                                                          task=task, option=option, rank=rank, candidate_set=candidate_set,
+                                                         accepted=True,
                                                          call_id=call_id)
                                 except Exception as fitted_exc:
                                     last_error = fitted_exc
@@ -1083,7 +1211,7 @@ class RoutedModelGateway:
                         from .intelligence import states as HS
                         hs = self.health.classify(exc) if hasattr(self.health, 'classify') else None
                         if hs in (HS.CREDIT_EXHAUSTED, HS.AUTH_INVALID, HS.UNAVAILABLE) or quota_exhausted(exc) \
-                                or (hs == HS.RATE_LIMITED and retry == self.transient_retries):
+                                or (hs == HS.RATE_LIMITED and retry == retries and task not in SINGLE_REQUEST_TASKS):      # one 429 of the picture review must not close the model for 15 minutes for every build (review of #900, F2)
                             self.health.record_failure(name, exc)
                         if hs == HS.CREDIT_EXHAUSTED:
                             self._credit_alert(name, exc, call_id)
@@ -1095,7 +1223,7 @@ class RoutedModelGateway:
                         failure_kinds.append(type(exc))
                         break
                     transient = isinstance(exc, ModelHTTPError) and exc.transient
-                    if not transient or retry == self.transient_retries:
+                    if not transient or retry == retries:
                         failures.append(f'{route.endpoint.model}: {exc}')
                         failure_kinds.append(type(exc))
                         break
@@ -1103,8 +1231,10 @@ class RoutedModelGateway:
                     hint = exc.retry_after_seconds
                     delay = self.retry_delays[min(retry, len(self.retry_delays) - 1)]
                     self.sleep(min(self.max_retry_delay, hint if hint is not None else delay))
+            if task in SINGLE_REQUEST_TASKS and failures:
+                break                                 # and no second route: the one request was the call
         if budget_skips and all('remaining budget' in f or 'skipped' in f for f in failures):
-            raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${self.policy.external_budget_usd}, '
+            raise ModelPolicyViolation(f'external model budget exceeded (cap: the build budget ${self._call_policy().external_budget_usd}, '
                                        f'spent or reserved so far ${self.state.external_spend_usd}): ' + '; '.join(failures[-3:]))
         if self.depleted_routes:
             # This is emitted only when no route served the request. A quota

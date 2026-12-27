@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/art.js",
+ "deleted_sha256": "eb56dad4f149ef79944de117dd2b7aa4eb000943950aed12dfc8f1412a690747",
+ "reason": "Studio.art.sprite returns true when it drew and false with no picture (was a bare return), and takes o.center; the replaced lines are the same drawing with those two additions.",
+ "pr": "842",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head b97a09dc (2026-12-20)."
+}

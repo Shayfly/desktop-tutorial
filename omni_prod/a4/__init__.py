@@ -48,6 +48,7 @@ PLACES = ('icon', 'hero', 'story', 'products', 'gallery')
 PAGE_IMAGE_BUDGET_BYTES = 1_500_000     # all images of the page together, as carried (web_rendition keeps each light)
 ITEM_PURPOSE = 'picture of one item'    # the purpose of a generated picture of one item the customer named
 GALLERY_PURPOSE = 'gallery pictures'    # the purpose of the pictures of a gallery the customer asked for ("גלריה של 6 תמונות")
+STORY_PURPOSE = 'story picture'         # the purpose of the picture Google draws for the "our story" section (site_art, the owner's account)
 _LOG = logging.getLogger(__name__)
 _PLACE_EN = {'icon': 'in the header, next to the business name', 'hero': 'the first image of the page, in its top area',
              'story': 'inside the "our story" section', 'products': 'inside the products section',
@@ -124,6 +125,8 @@ def plan(uploaded=(), generated=()) -> list[dict]:
             slots.append(_slot(img, 'generated', 'products', 'a picture of one item goes next to that item'))
         elif getattr(img, 'purpose', '') == GALLERY_PURPOSE:
             slots.append(_slot(img, 'generated', 'gallery', 'a picture the customer asked for in the gallery'))
+        elif getattr(img, 'purpose', '') == STORY_PURPOSE:
+            slots.append(_slot(img, 'generated', 'story', 'the picture made for the "our story" section'))
         elif not hero_taken:
             hero_taken = True
             slots.append(_slot(img, 'generated', 'hero', 'the first generated picture is the main image'))
@@ -284,6 +287,9 @@ def _fit_page(core, uploaded, generated) -> dict:
     out['warning'] = None if out['fits'] else (
         f'{PAGE_WEIGHT_WARNING}: {len(images)} images weigh {out["bytes_after"]:,} bytes together after the page fit; '
         f'the page budget is {out["budget"]:,}. Carried by the owner\'s order (2026-11-26: no image cap).')
+    if out['warning'] and out.get('held_at_floor'):
+        out['warning'] += (f' The page is {out["over_bytes"] / 1000:,.0f} KB over; {out["held_at_floor"]} picture(s) stayed above '
+                           'their share rather than go under 780 px or similarity 0.98.')
     if out['warning']:
         _LOG.warning('%s', out['warning'])
     return out

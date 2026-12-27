@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "8ea035775a51c5537ad0b88beb8f3c71ebe30e80e83d9b1e1b03fbd134d743ba",
+ "reason": "six lines extended: make_motion and draw_videos take clip flags, the read-back and file list carry the clips",
+ "pr": "game-video-playback",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-24",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-24: asked whether Claude Code may sign these four declarations of #954 in his name, he answered 'מאשר'. No independent reviewer of the last fix."
+}

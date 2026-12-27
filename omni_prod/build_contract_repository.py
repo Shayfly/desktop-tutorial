@@ -11,6 +11,11 @@ class BuildContractNotFound(KeyError):
     pass
 
 
+class BuildContractConflict(ValueError):
+    """A concurrent request saved this project's revision first (2026-12-21). A ValueError subclass, so every caller
+    that already catches ValueError is unchanged; only build_plan_preview retries on this exact type."""
+
+
 class BuildContractStore(Protocol):
     def save(self, contract: BuildContract) -> None: ...
     def get(self, contract_id: str, *, project_id: str) -> BuildContract: ...
@@ -28,10 +33,10 @@ class MemoryBuildContractRepository:
             raise ValueError("cannot save build contract with invalid fingerprint")
         key = (contract.project_id, contract.contract_version)
         if contract.id in self._by_id or key in self._by_project_version:
-            raise ValueError("build contract revision already exists")
+            raise BuildContractConflict("build contract revision already exists")
         existing_versions = [version for (project, version) in self._by_project_version if project == contract.project_id]
         if existing_versions and contract.contract_version != max(existing_versions) + 1:
-            raise ValueError("build contract revisions must be monotonic")
+            raise BuildContractConflict("build contract revisions must be monotonic")
         if not existing_versions and contract.contract_version != 1:
             raise ValueError("first build contract revision must be version 1")
         self._by_id[contract.id] = contract
@@ -89,7 +94,7 @@ class PostgresBuildContractRepository:
                         row = cur.fetchone()
                         latest = int(row[0]) if row else 0
                         if contract.contract_version != latest + 1:
-                            raise ValueError(
+                            raise BuildContractConflict(
                                 f"build contract revisions must be monotonic: expected {latest + 1}, got {contract.contract_version}"
                             )
                         cur.execute(
@@ -111,7 +116,7 @@ class PostgresBuildContractRepository:
         except Exception as exc:
             text = str(exc).lower()
             if "unique" in text or "duplicate" in text:
-                raise ValueError("build contract revision already exists") from exc
+                raise BuildContractConflict("build contract revision already exists") from exc
             raise
 
     @staticmethod

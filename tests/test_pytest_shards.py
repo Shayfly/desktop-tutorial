@@ -152,16 +152,25 @@ class PublishedReport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIn('tests: **PASS**', _publish(d, 'success', test_result='success', merged=_report(5)))
 
+    def test_w_passes_only_when_both_of_its_parts_ran(self):
+        one = '<testcase classname="tests.test_m4_acceptance.AcceptanceW" name="t"/>'
+        two = '<testcase classname="tests.test_m4_acceptance_w2.AcceptanceWSecondPart" name="t"/>'
+        skipped = two.replace('/>', '><skipped message="m"/></testcase>')
+        for cases, says in ((one + two, 'PASS'), (one, 'NOT RUN'), (one + skipped, 'NOT RUN'), ('', 'NOT RUN')):
+            with self.subTest(says=says, cases=cases), tempfile.TemporaryDirectory() as d:
+                text = _publish(d, 'success', test_result='success', merged=_report(5).replace('</testsuite>', cases + '</testsuite>'))
+                self.assertIn(f'- AcceptanceW: **{says}', text)
+
     def test_with_no_merged_report_it_says_only_what_is_known(self):
         with tempfile.TemporaryDirectory() as d:
-            text = _publish(d, 'failure', shard_reports=(1, 2, 3, 4))
+            text = _publish(d, 'failure', shard_reports=(1, 2, 3, 4, 5))
         self.assertIn('No merged pytest report was published', text)
-        self.assertIn('Shard reports found: 1, 2, 3, 4.', text)
+        self.assertIn('Shard reports found: 1, 2, 3, 4, 5.', text)
         self.assertNotIn('::error annotation', text)               # checkout, install or compileall may be what failed
         self.assertNotIn('merge step failed', text)
         with tempfile.TemporaryDirectory() as d:
             text = _publish(d, 'failure', shard_reports=(1, 3))
-        self.assertIn('Shard(s) 2, 4 of 4 have no report artifact', text)
+        self.assertIn('Shard(s) 2, 4, 5 of 5 have no report artifact', text)
         self.assertNotIn('collection or timeout', text)
 
 
@@ -237,10 +246,10 @@ class WorkflowSplit(unittest.TestCase):
 
     def test_the_shards_run_the_whole_suite_in_parallel_and_fail_loudly(self):
         shard = JOBS['tests-shard']
-        self.assertEqual(shard['strategy']['matrix'], {'shard': [1, 2, 3, 4]})   # no `exclude` / `include` that drops a shard
+        self.assertEqual(shard['strategy']['matrix'], {'shard': [1, 2, 3, 4, 5]})   # no `exclude` / `include` that drops a shard
         self.assertFalse(shard['strategy']['fail-fast'])
         runs = [s.get('run', '') for s in shard['steps']]
-        self.assertIn('python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/4 --junitxml=pytest-report.xml', runs)
+        self.assertIn('python -m pytest -q -p scripts.ci_shard_plugin --ci-shard=${{ matrix.shard }}/5 --junitxml=pytest-report.xml', runs)
         for job in ('test', 'tests-shard'):
             self.assertLessEqual(JOBS[job]['timeout-minutes'], 20)
             self.assertNotIn('continue-on-error', JOBS[job])
@@ -252,8 +261,8 @@ class WorkflowSplit(unittest.TestCase):
     def test_test_merges_every_shard_report_before_any_gate_reads_it(self):
         steps = JOBS['test']['steps']
         runs = [s.get('run', '') for s in steps]
-        merge = next(i for i, r in enumerate(runs) if r.startswith('python scripts/merge_junit.py pytest-report.xml --expect 4'))
-        for n in (1, 2, 3, 4):
+        merge = next(i for i, r in enumerate(runs) if r.startswith('python scripts/merge_junit.py pytest-report.xml --expect 5'))
+        for n in (1, 2, 3, 4, 5):
             self.assertIn(f'shard-reports/pytest-report-shard-{n}/pytest-report.xml', runs[merge])
         for gate in ('meta regression pytest-report.xml', 'python scripts/run_international_gate.py'):
             self.assertLess(merge, next(i for i, r in enumerate(runs) if gate in r))

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "65a9624686203aa5e55238ce0404974ca1c425fe6cba1b835a72317604373244",
+ "reason": "#922: The three sentences about a missing picture or logo say a new build instead of a change request, in three languages; the action after a page design ceiling is a retry; the Arabic error table gets one more entry on its line. #914: three lines rewritten, none removed: the table of reasons a repair stopped (Hebrew, English, Arabic) gains two reasons of a build that continued after its worker died; every existing reason keeps its words",
+ "pr": "924",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. The deleted lines are exactly the union of the two declarations this one replaces; separate reviewer agents confirmed each part true, #922 at head 8e888a9e and #914 at head 014767d4 (2026-12-23)."
+}

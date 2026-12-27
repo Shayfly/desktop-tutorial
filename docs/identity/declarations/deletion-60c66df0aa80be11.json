@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "71a22d1dec68f4bdbdcdfbef2fd036a95e9bfeedfcadb85393ffebc58b689610",
+ "reason": "The single same-key retry became a bounded ask-again (429 waits, one new key, none of either in the hero preview's web request), the fixed 240 s sprite budget became one that grows with the round, faults of form are trimmed instead of refused, and a failed second translation ask falls back to the first answer; every replaced line has its new form.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

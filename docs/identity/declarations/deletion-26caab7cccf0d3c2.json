@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/agents.py",
+ "deleted_sha256": "81b0115f818947edc94c65de18c73d970d9458c701a86f7f2cd48d7ad0c8bb36",
+ "reason": "V10 step 2: _EXTRA_VERIFIERS is absorbed (each name mapped to an existing agent, ABSORBED_VERIFIERS keeps the record); four verifier names rewritten; AGENTS stays 54",
+ "pr": "claude/v10-step2-agent-keys-1797983933",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 728fa4e5 (2026-12-23)."
+}

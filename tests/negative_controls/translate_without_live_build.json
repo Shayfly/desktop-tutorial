@@ -1,0 +1,363 @@
+{
+ "pr": "translate-without-live-build",
+ "sha256": [
+  "tests/test_translate_without_live_build.py",
+  "omni_prod/investor_app.py",
+  "omni_prod/photo_picker.py",
+  "omni_prod/assets/app.js",
+  "tests/test_logo_photos_ui.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the photo translation asks the live-build builder again (OMNI_ENABLE_LIVE_BUILD needed for a 30-token translation)",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "box.append(pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=True))",
+     "new": "box.append(pp.gateway_translate(_model_gateway_and_executor()[0], exact_cap=True))"
+    }
+   ],
+   "expect_failed": [
+    "test_a_hebrew_photo_search_translates_through_the_gateway_with_or_without_the_switch[1]",
+    "test_a_hebrew_photo_search_translates_through_the_gateway_with_or_without_the_switch[None]",
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_BUDGET_USD]",
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL]",
+    "test_a_photo_translation_is_never_continued",
+    "test_a_photo_translation_that_cannot_run_is_a_named_503_in_hebrew[env0]",
+    "test_a_photo_translation_that_cannot_run_is_a_named_503_in_hebrew[env1]",
+    "test_no_customer_route_on_the_api_asks_the_live_build_builder_except_the_refused_legacy_builds",
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env0-30]",
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env1-64]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[ar]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[en]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[he]"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the photo translation may be continued after a cut answer (one search, more than one paid request)",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=True)",
+     "new": "pp.gateway_translate(_routed_gateway(), exact_cap=True)"
+    }
+   ],
+   "expect_failed": [
+    "test_a_photo_translation_is_never_continued"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a named 503 carries no sentence in the customer's language (the screen shows the server's English)",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "detail={'error': error or code, 'message': message, 'messages': _said(code)}",
+     "new": "detail={'error': error or code, 'message': message}"
+    }
+   ],
+   "expect_failed": [
+    "test_a_logo_offer_without_a_brand_logo_library_is_the_named_503[PIL]",
+    "test_a_logo_offer_without_a_brand_logo_library_is_the_named_503[fontTools]",
+    "test_a_logo_without_an_image_provider_is_a_503_in_hebrew_and_pays_nothing",
+    "test_a_missing_logo_library_is_a_named_503_not_a_bare_500",
+    "test_a_photo_translation_that_cannot_run_is_a_named_503_in_hebrew[env0]",
+    "test_a_photo_translation_that_cannot_run_is_a_named_503_in_hebrew[env1]",
+    "test_an_unconfigured_photo_key_is_a_503_in_hebrew",
+    "test_the_logo_parts_503s_say_what_is_missing_in_hebrew",
+    "test_the_screen_says_the_routes_503_in_its_own_language[ar]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[en]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[he]"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a missing logo library (vtracer at the trace) is a bare 500 again",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    known += (ModuleNotFoundError,)",
+     "new": "    known += ()"
+    }
+   ],
+   "expect_failed": [
+    "test_a_missing_logo_library_is_a_named_503_not_a_bare_500"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the photo search translation that cannot be configured is a 502, not the named 503",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if exc.code == 'translation_not_configured':\n            return _unavailable(exc.code, str(exc))\n        status = 502 if exc.code.startswith",
+     "new": "        status = 502 if exc.code.startswith"
+    }
+   ],
+   "expect_failed": [
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_BUDGET_USD]",
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL]",
+    "test_a_photo_translation_that_cannot_run_is_a_named_503_in_hebrew[env0]",
+    "test_a_photo_translation_that_cannot_run_is_a_named_503_in_hebrew[env1]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[ar]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[en]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[he]"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a logo without an image provider is a 503 without the customer's sentence",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "return _unavailable('LogoConfigError', str(exc))",
+     "new": "return HTTPException(503, detail={'error': 'LogoConfigError', 'message': str(exc)})"
+    }
+   ],
+   "expect_failed": [
+    "test_a_logo_without_an_image_provider_is_a_503_in_hebrew_and_pays_nothing"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the screen ignores the 503 sentence in its language",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_the_screen_says_the_routes_503_in_its_own_language[ar]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[en]",
+    "test_the_screen_says_the_routes_503_in_its_own_language[he]",
+    "test_the_screen_shows_the_503_sentence_in_its_language"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the photo search language check is gone: an English search builds a model gateway",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "translate=_photo_translate() if not pp.is_english(req.query or pp.query_source(row.brief, req.place)) else None)",
+     "new": "translate=(_photo_translate(), _photo_translate()('x'))[0])"
+    }
+   ],
+   "expect_failed": [
+    "test_a_hebrew_photo_search_translates_through_the_gateway_with_or_without_the_switch[1]",
+    "test_a_hebrew_photo_search_translates_through_the_gateway_with_or_without_the_switch[None]",
+    "test_a_photo_translation_is_never_continued",
+    "test_an_english_photo_search_builds_no_model_gateway",
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env0-30]",
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env1-64]"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the photo translation drops exact_cap: a catalog route asks the model for its own maximum (16384), not 30",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=True))",
+     "new": "pp.gateway_translate(_routed_gateway(continuation_bound=0), exact_cap=False))"
+    }
+   ],
+   "expect_failed": [
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env0-30]",
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env1-64]"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "gateway_translate ignores exact_cap",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/photo_picker.py",
+     "old": "    extra = {'exact_cap': True} if exact_cap else {}",
+     "new": "    extra = {}"
+    }
+   ],
+   "expect_failed": [
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env0-30]",
+    "test_the_photo_translation_bound_is_30_raised_to_the_models_catalog_floor[env1-64]"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the logo translation drops exact_cap",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "max_tokens=30, task='general',\n                                exact_cap=True)",
+     "new": "max_tokens=30, task='general')"
+    }
+   ],
+   "expect_failed": [
+    "test_the_logo_translation_bound_is_30_raised_to_the_models_catalog_floor[env0-30]",
+    "test_the_logo_translation_bound_is_30_raised_to_the_models_catalog_floor[env1-64]"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a brand_logo library missing at the route's import is a bare 500 again",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    try:\n        from .brand_logo import guard, kit, sketcher          # PIL, numpy and fontTools: a missing one is a named 503\n    except ModuleNotFoundError as exc:\n        raise _logo_error(exc) from exc\n",
+     "new": "    from .brand_logo import guard, kit, sketcher\n"
+    }
+   ],
+   "expect_failed": [
+    "test_a_logo_offer_without_a_brand_logo_library_is_the_named_503[PIL]",
+    "test_a_logo_offer_without_a_brand_logo_library_is_the_named_503[fontTools]"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the logo card (GET) without PIL is a bare 500 again",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    except (lp.LogoError, ModuleNotFoundError) as exc:",
+     "new": "    except lp.LogoError as exc:"
+    }
+   ],
+   "expect_failed": [
+    "test_the_logo_card_without_pil_is_the_named_503_not_a_bare_500"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "_logo_error does not name a missing library first (its own imports need PIL)",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if isinstance(exc, ModuleNotFoundError):     # first: the imports below need PIL themselves",
+     "new": "    if False:     # first: the imports below need PIL themselves"
+    }
+   ],
+   "expect_failed": [
+    "test_a_logo_offer_without_a_brand_logo_library_is_the_named_503[PIL]",
+    "test_a_logo_offer_without_a_brand_logo_library_is_the_named_503[fontTools]",
+    "test_a_missing_logo_library_is_a_named_503_not_a_bare_500",
+    "test_the_logo_card_without_pil_is_the_named_503_not_a_bare_500"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a malformed amount escapes the photo translation as a bare 500 (decimal.InvalidOperation)",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # a model configuration that cannot be built",
+     "new": "except (ValueError, RuntimeError, KeyError, TypeError) as exc:   # a model configuration that cannot be built"
+    }
+   ],
+   "expect_failed": [
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_BUDGET_USD]",
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL]"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a malformed amount escapes the logo translation as a bare 500 (decimal.InvalidOperation)",
+   "targets": [
+    "tests/test_translate_without_live_build.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError) as exc:   # bad or missing model configuration",
+     "new": "except (ValueError, RuntimeError, KeyError, TypeError) as exc:   # bad or missing model configuration"
+    }
+   ],
+   "expect_failed": [
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_BUDGET_USD]",
+    "test_a_malformed_amount_is_the_named_translation_503_not_a_bare_500[OMNI_EXTERNAL_MAX_ESTIMATED_COST_USD_PER_CALL]"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the logo card asks GET /logo again on every render after a failure (249 requests in 1.5 s in the browser test)",
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (!st.grid && !st.loading && !failed) logoLoad();",
+     "new": "if (!st.grid && !st.loading) logoLoad();"
+    }
+   ],
+   "expect_failed": [
+    "test_nothing_is_asked_for_by_looking_at_a_card"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a read of the logo options that works after \"try again\" leaves the failure line beside them",
+   "targets": [
+    "tests/test_logo_photos_ui.py"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    st.msg = '';                                  // a read that worked after \"try again\" leaves no failure line behind\n",
+     "new": ""
+    }
+   ],
+   "expect_failed": [
+    "test_nothing_is_asked_for_by_looking_at_a_card"
+   ]
+  }
+ ]
+}

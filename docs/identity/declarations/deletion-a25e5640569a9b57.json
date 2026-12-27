@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/project_lifecycle.py",
+ "deleted_sha256": "13f2de20d821b54157329adb461baf4ad59753368c7f424684fe02cc1556f1bc",
+ "reason": "Two lines replaced: the import also brings AccountService, and _returning_update takes a before(cur) step run in the same transaction, in which soft_delete locks the project and its open jobs and closes its previews.",
+ "pr": "claude/delete-projects",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+}

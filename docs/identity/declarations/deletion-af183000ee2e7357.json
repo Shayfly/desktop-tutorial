@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_shard_cost_table.py",
+ "deleted_sha256": "fb10109f317796a1a6c460baedf363e8a2005a0e3d4f58a7a022ca7fe24f4196",
+ "reason": "The assertions that state the shard count move from four to five; no assertion is removed or loosened.",
+ "pr": "1036",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 11 records of PR #1036 in his name (\"shai\") and merge when all its checks are green"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "490b0620a7bf96216d863e0410af70284545c93dfc3abbcd1d6ce299529a6ab1",
+ "reason": "the changed line is rewritten in place: renderPlan adds the quoteUnverified blocker line only when the b_cost_quote_unknown title is not already shown, so one missing price is one red line, not two near-identical ones; covered by tests/test_modification_failure_screen.py::ThePlanScreenBlockers (Chromium) and negative control NCB-PS1",
+ "pr": "849",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 81a5ffa7 (2026-12-20)."
+}

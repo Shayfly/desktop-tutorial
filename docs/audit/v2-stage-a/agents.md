@@ -1,5 +1,8 @@
 # V2 stage A1: the 54 Agent OS agents
 
+> **Note, 2026-12-23:** `OMNI_PLAN_DRIVEN=1` is written below as it was on the day of the document. The value is now `owner` (the owner's
+> account only); `1` and every other value stop the deploy and fail the build by name.
+
 Audited SHA: `618c0b8cedefc079a2cd8c0d089f249b394621c4` (origin/main, "Website crew on the code builder ... (#748)", committed 2026-12-14T14:03:40Z). Audit date: 2026-12-14.
 
 Stage A1 of the owner's directive "148AI Enterprise Agent OS V2" (2026-12-14): map and verify the existing code. Read-only: no code, test, flag or registry was changed; production, Neon and Vercel were not touched; no test was run.

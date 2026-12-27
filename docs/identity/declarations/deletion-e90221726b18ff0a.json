@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_motion.py",
+ "deleted_sha256": "57ef2ba6027c60277bad506f5b484c96296fc41000a5da0f92c8a8255922c645",
+ "reason": "The rejected clip now has no clean run of 8; one bad frame alone is a new test that keeps the clip.",
+ "pr": "939",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 63e4527d (2026-12-23)."
+}

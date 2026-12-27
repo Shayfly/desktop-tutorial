@@ -6,6 +6,12 @@ import pytest
 from tests import test_m4_acceptance as acceptance
 
 
+@pytest.fixture(autouse=True)
+def _no_notices_in_the_real_file(monkeypatch):
+    # this test drives the real AcceptanceW: its module-seconds notice must not go to the file of the CI job (10 become annotations)
+    monkeypatch.setenv('OMNI_EVIDENCE_NOTICES', '')
+
+
 def test_offline_acceptance_fails_on_a_real_inner_test_failure(tmp_path):
     (tmp_path / 'test_broken.py').write_text('def test_broken():\n    assert False\n')
     run_real = acceptance.subprocess.run

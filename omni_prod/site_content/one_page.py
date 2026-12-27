@@ -126,6 +126,88 @@ def _picture_per_item(clause: str) -> str | None:
     return None
 
 
+# A picture for each item is drawn on the library route (site_art.ItemArt) only for what the library lists with its own picture: a dish, a product
+# or a service. This is an ALLOW list (review of #910): any other thing a picture may be asked for (a room, a project, an area, a kind, a course, a
+# collection, a property, an article...) and any gallery, album or portfolio of the brief keeps the old route, where the planner draws it.
+_ALLOWED_HE = ('מנה', 'מנות', 'מוצר', 'מוצרים', 'שירות', 'שירותים')
+_ALLOWED_EN = ('dish', 'dishes', 'product', 'products', 'service', 'services')
+_OTHER_ITEM_HE = re.compile(_P + _alt(tuple(w for w in ONE_ITEM_HE + ITEMS_HE if w not in _ALLOWED_HE)) + _E)
+_OTHER_ITEM_EN = re.compile(r'\b(?:' + '|'.join(w for w in ITEMS_EN if w not in ('dish', 'product', 'service')) + r')(?:s|es|ies)?\b', re.I)
+_ALLOWED_ITEM = re.compile(_P + _alt(_ALLOWED_HE) + _E + '|' + r'\b(?:' + '|'.join(_ALLOWED_EN) + r')\b', re.I)
+_GALLERY_OR_CATEGORY = re.compile(r'גלרי|גאלרי|קטגור|אלבום|תיק\s+עבודות|תיק-עבודות|galler|categor|album|portfolio', re.I)
+
+
+_ALLOWED_HE = _ALLOWED_HE + ('פריט', 'פריטים')
+_ALLOWED_EN = _ALLOWED_EN + ('item', 'items')
+_ALLOWED_ITEM = re.compile(_P + _alt(_ALLOWED_HE) + _E + '|' + r'\b(?:' + '|'.join(_ALLOWED_EN) + r')\b', re.I)
+_ALLOWED_NOUN = re.compile('^(?:' + '|'.join(_ALLOWED_HE) + '|' + '|'.join(_ALLOWED_EN) + r')$', re.I)
+_OTHER_ITEM_HE = re.compile(_P + _alt(tuple(w for w in ONE_ITEM_HE + ITEMS_HE if w not in _ALLOWED_HE)) + _E)
+_OTHER_ITEM_EN = re.compile(r'\b(?:' + '|'.join(w for w in ITEMS_EN if w not in ('dish', 'product', 'service', 'item')) + r')(?:s|es|ies)?\b', re.I)
+_EACH_AFTER = re.compile(r'(?:^|\s)[ובשלמהכ]{0,2}(?:ליד\s+|עבור\s+|בשביל\s+)?כל\s+(?:ה)?(?:(?:אחד|אחת)\s+מ(?:ה)?)?([א-ת"\'-]+)'
+                         r'|\b(?:each|every)\s+(?:one\s+of\s+(?:the\s+)?)?([a-z]+)(?:\s+([a-z]+))?'
+                         r'|(?:^|\s)[ובשלמהכ]{0,2}של\s+(?!כל(?![א-ת]))(?:ה)?([א-ת]+)', re.I)
+_GALLERY_NEGATED = re.compile(r'(?:בלי|ללא|לא|אין|אל\s+תוסיפ\w*|no|without|not)\s+(?:\S+\s+)?(?:גלרי|גאלרי|קטגור|אלבום|תיק\s+עבודות|galler|categor|album|portfolio)\S*', re.I)
+
+
+_COORDINATED = re.compile(r'\s*(?:,\s*ו?|ו-?)\s*(?:ל?(כל)\s+)?(?:ה)?([א-ת"\'-]+)')
+
+
+def _noun_of(m) -> str:
+    he, en1, en2, of = m.groups()
+    if he or of:
+        return (he or of).strip('"\'-')
+    known = lambda w: bool(w) and (_ALLOWED_NOUN.match(w) or _OTHER_ITEM_EN.fullmatch(w))
+    return en1 if known(en1) or not en2 else (en2 if known(en2) else en1)
+
+
+def _item_nouns(clause: str) -> list:
+    """The thing each picture word of the clause is asked for: the FIRST "כל X" / each X / "של X" after the picture word and before the next one
+    ("תמונה יפה לכל מנה בכל המסכים" -> מנה; "תמונה לכל מנה, אנחנו פתוחים כל יום" -> מנה; "תמונה לכל אחת מהמנות" -> מנות)."""
+    marks = [m.start() for m in list(_PICTURE_HE.finditer(clause)) + list(_PICTURE_EN.finditer(clause))]
+    marks.sort()
+    nouns = []
+    for n, at in enumerate(marks):
+        seg = clause[at:marks[n + 1] if n + 1 < len(marks) else len(clause)]
+        m = _EACH_AFTER.search(seg[1:])
+        if m:
+            nouns.append(_noun_of(m))
+            rest = seg[1:][m.end():]
+            for _ in range(4):                     # "מנה ולכל חדר", "מנה וחדר": a second thing joined by "ו" belongs to the same ask
+                c = _COORDINATED.match(rest)
+                if not c or not (c.group(1) or _OTHER_ITEM_HE.fullmatch(c.group(2)) or _ALLOWED_NOUN.match(c.group(2))):
+                    break
+                nouns.append(c.group(2).strip('"\'-'))
+                rest = rest[c.end():]
+    return nouns
+
+
+def _asks_a_picture_for_each(clause: str) -> bool:
+    return bool(_picture_per_item(clause) or _item_nouns(clause))
+
+
+def picture_per_item_in_a_gallery(text: str) -> bool:
+    """True when the text may NOT take the owner's per-item exemption (an ALLOW list, review of #910): a sentence asks a picture for each of something
+    and the thing it names ("כל חדר", "כל כתבה", "each project") is not a dish, a product, a service or an item, or the brief speaks of a gallery,
+    an album, categories or a portfolio anywhere (the library has no gallery with content yet; "בלי גלריה" is not a request for one). False when there
+    is no picture for each item at all."""
+    clauses = [' '.join(c.split()) for c in _CLAUSE.split(text or '')]
+    asking = [c for c in clauses if c and _asks_a_picture_for_each(c)]
+    if not asking:
+        return False
+    if _GALLERY_OR_CATEGORY.search(_GALLERY_NEGATED.sub(' ', ' '.join(clauses))):
+        return True
+    for c in asking:
+        nouns = _item_nouns(c)
+        if nouns:
+            if not all(_ALLOWED_NOUN.match(n) for n in nouns):
+                return True
+            if _OTHER_ITEM_HE.search(c) or _OTHER_ITEM_EN.search(c):          # any other known thing in the asking sentence keeps the old route ("כל מנה וחדרים גם", "each dish and each room")
+                return True
+        elif not _ALLOWED_ITEM.search(c) or _OTHER_ITEM_HE.search(c) or _OTHER_ITEM_EN.search(c):
+            return True
+    return False
+
+
 def _separate_pages(clause: str) -> str | None:
     for pattern in (_PAGE_FOR_EACH_HE, _EACH_HAS_PAGE_HE, _EACH_GETS_PAGE_HE, _SEPARATE_HE, _SEPARATE_EN):
         m = _first(pattern, clause)

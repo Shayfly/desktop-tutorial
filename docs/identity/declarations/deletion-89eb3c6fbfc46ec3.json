@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/memory.py",
+ "deleted_sha256": "1ecb4af65bf90401c58148f7d5e6e4a96df2bda3d0359aa61065ab541a364cf9",
+ "reason": "re-review of #836 (B2): fix_marks appended the lower-cased line, so the redaction later ran on lower-cased text and missed the case-sensitive key patterns; the append line is replaced in place by one that stores redact(raw).lower()",
+ "pr": "836",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-20",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 7d5abc67 (2026-12-20)."
+}

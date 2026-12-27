@@ -9,9 +9,11 @@ creator confirms first, then POST .../builds runs with this build_contract_id.
 from __future__ import annotations
 
 import inspect
+import logging
 from typing import Any, Callable, Mapping
 
 from .build_contract import BuildContractStatus
+from .build_contract_repository import BuildContractConflict
 from .customer_views import unpriced_capabilities
 from .build_cost_plan import CostQuoteUnknown
 from .qa_budget import QABudgetDenied
@@ -47,6 +49,32 @@ def _not_required(contract) -> list[dict]:
             for k in INFRASTRUCTURE_KINDS if k not in present]
 
 
+PLAN_SAVE_ATTEMPTS = 3
+_log = logging.getLogger(__name__)
+
+
+class PlanBusy(RuntimeError):
+    """Every attempt to save the next contract revision lost to a concurrent request (2026-12-21)."""
+
+
+def _compile_and_save(architect, repository, project_id: str, prompt: str):
+    """Read the latest revision, compile the next one and save it. A concurrent request for the same project can
+    save that version first: only BuildContractConflict is retried (re-read, recompile), at most PLAN_SAVE_ATTEMPTS
+    times; any other error propagates unchanged, and the last conflict becomes PlanBusy."""
+    for attempt in range(1, PLAN_SAVE_ATTEMPTS + 1):
+        latest = repository.latest(project_id)
+        next_version = 1 if latest is None else latest.contract_version + 1
+        contract = architect.compile(prompt, project_id=project_id, contract_version=next_version)
+        try:
+            repository.save(contract)
+            return contract
+        except BuildContractConflict as exc:
+            _log.info('plan_contract_conflict project=%s attempt=%d/%d', project_id, attempt, PLAN_SAVE_ATTEMPTS)
+            if attempt == PLAN_SAVE_ATTEMPTS:
+                raise PlanBusy('the plan is being updated by another request') from exc
+    raise AssertionError('unreachable')  # pragma: no cover
+
+
 def build_plan_preview(
     *,
     architect,
@@ -59,10 +87,7 @@ def build_plan_preview(
     image_readiness: Mapping[str, Any],
     authorize_quote: Callable[[Any], Any] | None = None,
 ) -> dict:
-    latest = repository.latest(project_id)
-    next_version = 1 if latest is None else latest.contract_version + 1
-    contract = architect.compile(prompt, project_id=project_id, contract_version=next_version)
-    repository.save(contract)
+    contract = _compile_and_save(architect, repository, project_id, prompt)
 
     capabilities = [
         {"key": r.key, "purpose": r.purpose, "required": r.required,
