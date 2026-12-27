@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/planning/feasibility_words.py",
+ "deleted_sha256": "1ce4e01e140858b166fa9d7aa34938ace3e8f33bdd317b0798e0920b925ac302",
+ "reason": "the advice sent the customer to a sign-in that blocks the build; it now says what works today, in the three languages",
+ "pr": "claude/e06-plan-screen-null-and-advice",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "prepared by Claude Code, not signed: the owner signs"
+}
