@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_roster_browser.py",
+ "deleted_sha256": "54083acfa66446bbe8a0fbfd1417e22776db89ca3362c5e5774a74086e1bc9cd",
+ "reason": "Landscape only (owner 2026-12-24): the three tap points move to where the cards and the button are on the turned page. And the fight video check is served by the preview's own server: the helper opened() gains live=True, so its signature, its page address and its closing lines change; every assertion stays.",
+ "pr": "1021",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}

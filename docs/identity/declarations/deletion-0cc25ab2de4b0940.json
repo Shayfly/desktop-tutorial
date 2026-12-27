@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_clips_browser.py",
+ "deleted_sha256": "0dd55017694490c4b2beb16cec94687bda2c4a4f42be338b6083b37518a1001f",
+ "reason": "The fight video check is opened with live=True (the preview's own server, byte ranges and all): one call changes, every assertion stays.",
+ "pr": "1021",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
