@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/agent_os/recorder.py",
+ "deleted_sha256": "589b625a5cdfc218df1f56d9639bb9e9aee7db0eceb65937e92b7494d933680a",
+ "reason": "one line rewritten: a team member whose check did not judge says so; a build without a team writes what it wrote",
+ "pr": "claude/e02-agent-runtime",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

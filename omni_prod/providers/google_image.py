@@ -128,6 +128,15 @@ class GoogleImageNotTransparent(GoogleImageRefused):
         return CapabilityProviderFailure(str(self))
 
 
+# OMNI_GOOGLE_IMAGE_SIZE: '' or '1K' (the default), or '2K' for the ratios whose 1K picture is under 780 px on the short
+# side (16:9 is about 1376x768). OFF: 2K is not approved for spend (infra/worker-host/write-env.sh); setting it is the
+# owner's decision. A 2K picture is quoted at the model's 2K price below (omni_prod/intelligence/prices.py, per image;
+# NOT re-read on the official page), never at the 1K maximum; a model with no 2K price here is refused.
+IMAGE_SIZES = ('', '1K', '2K')
+PRICE_2K = {'gemini-nano-banana-2.1': Decimal('0.0504')}
+WIDE_RATIOS = ('16:9', '9:16', '21:9')
+
+
 def price(env) -> Decimal | None:
     """The per-image maximum when it is positive and source-backed (an https price page), else None: the price is
     unknown. The owner 2026-11-26: an unknown price no longer blocks the provider; its cost is recorded as unknown."""
@@ -164,6 +173,11 @@ def readiness(env):
                 'reason': 'Direct Google image configuration is incomplete: ' + ', '.join(names) + ' not set'}
     if model not in MODELS:
         return {'status': 'BLOCKED', 'reason': 'Unsupported direct Google image model'}
+    size = str(env.get('OMNI_GOOGLE_IMAGE_SIZE', '')).strip()
+    if size not in IMAGE_SIZES:
+        return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_SIZE ' + repr(size)[:20] + " is not '1K' or '2K'"}
+    if size == '2K' and model not in PRICE_2K:
+        return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_SIZE is 2K and ' + model + ' has no recorded 2K price'}
     transparent = str(env.get('OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL', '')).strip()
     if transparent and transparent not in TRANSPARENT_MODELS:
         return {'status': 'BLOCKED', 'reason': 'OMNI_GOOGLE_IMAGE_TRANSPARENT_MODEL ' + repr(transparent)[:80] + ' is not a '
@@ -216,12 +230,25 @@ class GoogleImageProvider:
             return ProviderQuote(self.name, requirement.key, maximum * count, maximum * count,
                                  self.transparent_model + ':1K:transparent:' + str(maximum) + ':' + self.price_source,
                                  'image', count)
+        if self._size(requirement) == '2K':
+            maximum = PRICE_2K[self.model]
+            return ProviderQuote(self.name, requirement.key, maximum * count, maximum * count,
+                                 self.model + ':2K:' + str(maximum) + ':' + self.price_source, 'image', count)
         if self.maximum is None:     # the owner 2026-11-26: runs; the cost is unknown (0 placeholders, never a price)
             from ..provider_contracts import UNPRICED_PREFIX
             return ProviderQuote(self.name, requirement.key, Decimal('0'), Decimal('0'),
                                  UNPRICED_PREFIX + self.model + ':1K:no-price', 'image', count)
         return ProviderQuote(self.name, requirement.key, self.maximum * count, self.maximum * count,
                              self.model + ':1K:' + str(self.maximum) + ':' + self.price_source, 'image', count)
+
+    def _size_for(self, ratio: str, transparent) -> str:
+        """'2K' only when the one setting asks for it and the picture is wide and opaque; else '1K'."""
+        wanted = str(self.env.get('OMNI_GOOGLE_IMAGE_SIZE', '')).strip() == '2K'
+        return '2K' if wanted and ratio in WIDE_RATIOS and not transparent else '1K'
+
+    def _size(self, requirement) -> str:
+        return self._size_for(str(requirement.constraints.get('aspect_ratio') or '1:1'),
+                              requirement.constraints.get('background'))
 
     def _transparent(self, requirement) -> bool:
         """True for a transparent request (its model and price are configured); False for every other request. An unknown
@@ -298,7 +325,7 @@ class GoogleImageProvider:
         # No maxOutputTokens: Google's docs say the Nano Banana image models do not support it ("setting it can cause
         # incomplete or failed requests"). The rest of this request shape is NOT verified live.
         config = {'responseModalities': ['IMAGE'], 'candidateCount': 1,
-                  'imageConfig': {'imageSize': '1K', 'aspectRatio': ratio}}
+                  'imageConfig': {'imageSize': self._size_for(ratio, transparent), 'aspectRatio': ratio}}
         model = self.model
         if transparent:     # no output MIME type: unset returns image/png for TRANSPARENT (ImageConfig.background)
             config['imageConfig']['background'] = 'TRANSPARENT'

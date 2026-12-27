@@ -1,0 +1,216 @@
+{
+ "id": "booking-system",
+ "title": "Appointments for a studio: customers, instructors, a manager",
+ "brief": "booking-system.he.md",
+ "brief_sha256": "ebae46ba5f258746d1f51b8ea0f06c3c97f4734388a89221f1761f9cce1d4506",
+ "mandatory": [
+  {
+   "text": "A system with records, not a page",
+   "planning": [
+    "web-app",
+    "keeps-records"
+   ]
+  },
+  {
+   "text": "Customers and staff sign in",
+   "planning": [
+    "login"
+   ]
+  },
+  {
+   "text": "Appointments are kept: two customers never get the same hour with the same instructor",
+   "planning": [
+    "bookings"
+   ]
+  },
+  {
+   "text": "A reminder by e-mail the day before, automatically",
+   "planning": [
+    "reminder-scheduled",
+    "reminder-sent"
+   ]
+  },
+  {
+   "text": "No payment in the system",
+   "planning": [
+    "no-payment"
+   ]
+  },
+  {
+   "text": "An instructor sees only her own calendar; the manager sees all",
+   "planning": [
+    "staff-roles"
+   ]
+  },
+  {
+   "text": "Cancelling is possible until 12 hours before",
+   "planning": []
+  }
+ ],
+ "expected_outcome": "A customer books and cancels from her phone, an instructor sees only her own calendar, and the manager runs everything from a computer.",
+ "planning": {
+  "pass_score": 0.9,
+  "answers": {
+   "access_scope": "add_login"
+  },
+  "checks": [
+   {
+    "id": "web-app",
+    "what": "the request is understood as an application",
+    "fact": "family",
+    "op": "equals",
+    "value": "web_app",
+    "must": true
+   },
+   {
+    "id": "keeps-records",
+    "what": "records are kept",
+    "fact": "persistence",
+    "op": "equals",
+    "value": "records",
+    "must": true
+   },
+   {
+    "id": "login",
+    "what": "sign-in is planned",
+    "fact": "infrastructure",
+    "op": "includes",
+    "value": [
+     "auth_session"
+    ],
+    "must": true
+   },
+   {
+    "id": "bookings",
+    "what": "appointments are planned as data",
+    "fact": "data",
+    "op": "includes",
+    "value": [
+     "bookings"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "missing": [
+       "bookings"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"תור\" is read only when no other module was found, and \"לקוחה\" and \"תשלום\" were: omni_prod/unified_engine.py:64-69"
+    }
+   },
+   {
+    "id": "reminder-scheduled",
+    "what": "the daily reminder is planned as scheduled work",
+    "fact": "infrastructure",
+    "op": "includes",
+    "value": [
+     "scheduled_http"
+    ],
+    "must": true
+   },
+   {
+    "id": "reminder-sent",
+    "what": "sending the reminder is planned",
+    "fact": "infrastructure",
+    "op": "includes",
+    "value": [
+     "outbound"
+    ],
+    "must": true
+   },
+   {
+    "id": "no-payment",
+    "what": "no payment is planned",
+    "fact": "capabilities",
+    "op": "excludes",
+    "value": [
+     "integration.payment"
+    ],
+    "must": true,
+    "known_failure": {
+     "observed": {
+      "unwanted": [
+       "integration.payment"
+      ]
+     },
+     "recorded_on": "4ea58453",
+     "cause": "\"תשלום אצלנו במקום\" says that payment is outside the system; the word alone plans it: omni_prod/unified_engine.py:59 and :85"
+    }
+   },
+   {
+    "id": "staff-roles",
+    "what": "the manager and the customer are planned as roles",
+    "fact": "roles",
+    "op": "includes",
+    "value": [
+     "manager",
+     "customer"
+    ],
+    "must": true
+   }
+  ],
+  "counter_briefs": [
+   {
+    "id": "a-page",
+    "text": "אתר תדמית לסטודיו לפילאטיס. דף עם תמונות ושעות פתיחה, בלי הרשמה.",
+    "flips": [
+     "web-app",
+     "keeps-records",
+     "login",
+     "bookings",
+     "reminder-scheduled",
+     "reminder-sent",
+     "staff-roles"
+    ],
+    "answers": {
+     "access_scope": "no_personal",
+     "content_only": "yes"
+    }
+   },
+   {
+    "id": "pays-online",
+    "append": "\nבעצם כן: הלקוחה משלמת בתשלום באשראי בתוך המערכת.\n",
+    "flips": [
+     "no-payment"
+    ]
+   }
+  ],
+  "pro_briefs": [
+   {
+    "id": "appointments-only",
+    "text": "מערכת לקביעת תורים",
+    "passes": [
+     "bookings",
+     "no-payment"
+    ]
+   }
+  ]
+ },
+ "build": {
+  "status": "designed, never run",
+  "pass_score": 1.0,
+  "checks": [
+   {
+    "what": "Two customers who take the same hour at the same moment: exactly one gets it",
+    "evidence": "two parallel requests and the rows that were saved"
+   },
+   {
+    "what": "Cancelling works 13 hours before and is refused 11 hours before",
+    "evidence": "both answers of the server, with the clock used"
+   },
+   {
+    "what": "An instructor who asks for a colleague's calendar is refused by the server",
+    "evidence": "the request and its refusal"
+   },
+   {
+    "what": "The reminder is sent once, the day before",
+    "evidence": "the record of the scheduled run and the message in a test mailbox"
+   },
+   {
+    "what": "Time and money of the build",
+    "evidence": "the build record: minutes, provider cost, repair rounds"
+   }
+  ]
+ }
+}

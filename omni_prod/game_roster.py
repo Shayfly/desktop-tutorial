@@ -16,6 +16,9 @@ from functools import lru_cache
 from itertools import islice
 from decimal import Decimal
 
+from . import game_moves as MV
+from .game_moves import PRIORITY
+
 ROSTER_MIN, ROSTER_MAX = 8, 12
 FIGHTER_KINDS = ('hero', 'enemy', 'boss')            # the kinds that get motions: in a fighting game each of them is a fighter with the same set
 FIGHTER_RE = re.compile(r'fighter-([1-9][0-9]?)')
@@ -303,26 +306,36 @@ def picture_look(look: str) -> str:
 
 
 # ---- what is bought ----------------------------------------------------------------------------------------------------------------------------------------
-def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid) -> tuple:
+def plan(jobs: list, *, room: int, chars, money: Decimal | None, usd, paid, later=lambda j: False, keep=lambda jobs: 0) -> tuple:
     """(jobs in the order they are asked, jobs left out as [(job, reason)], characters used). `jobs`: ('motion', role, kind, motion) and ('live', n, 'stage', moving), without the ones already made.
-    The groups: the seven core rounds, then the arenas one by one, then the three more rounds. A round is one motion for every fighter that still misses it and is taken WHOLE or not at all; after
+    The groups: the seven core rounds, then the arenas one by one, then the three more rounds, then the clips `later` names, one by one. A round is one motion for every fighter that still misses it and is taken WHOLE or not at all; after
     a round that does not fit no later round is taken, so no fighter is ahead of another. `room`: characters left in the repository, `chars(job)` the most a job may take of them. `money`: what is
     left under the build's cap (None: not known here, the journal's own cap still holds), `usd(job)` its price (None: unknown), `paid(job)`: bought by an earlier attempt of this build, costs nothing now."""
-    motions = [j for j in jobs if j[0] == 'motion']
-    order = {m: i for i, m in enumerate(CORE + MORE)}
+    have, held = [], 0
+    for j in jobs:          # what is already bought is collected first, also alone out of its round: the rules of the room only stop purchases
+        if held + chars(j) <= room and paid(j):
+            have.append(j)
+            held += chars(j)
+    jobs = [j for j in jobs if j not in have]
+    motions = [j for j in jobs if j[0] == 'motion' and not later(j)]
+    order = {m: i for i, m in enumerate(PRIORITY)}          # without a declared person this is CORE then MORE, as ever
     by_motion: dict = {}
-    for j in sorted(motions, key=lambda j: (order[j[3]], _order(j[1]))):
+    for j in sorted(motions, key=lambda j: (order.get(j[3], len(order)), j[3], _order(j[1]))):
         by_motion.setdefault(j[3], []).append(j)
     rounds = list(by_motion.values())
-    groups = [('round', g) for g in rounds if g[0][3] in CORE] + [('arena', [j]) for j in jobs if j[0] == 'live'] + [('round', g) for g in rounds if g[0][3] not in CORE]
-    kept, left, used, closed = [], [], 0, None
+    first = (*CORE, 'run')
+    groups = [('round', g) for g in rounds if g[0][3] in first] + [('arena', [j]) for j in jobs if j[0] == 'live'] + [('round', g) for g in rounds if g[0][3] not in first] + [('later', [j]) for j in jobs if later(j)]
+    kept, left, used, closed, short = have, [], held, None, False
     for what, group in groups:
         size = sum(chars(j) for j in group)
         prices = [Decimal('0') if paid(j) else usd(j) for j in group]
         cost = sum((p for p in prices if p is not None), Decimal('0'))
         why = closed if what == 'round' else None
-        if why is None and used + size > room:
+        if what == 'later' and short:          # no room is given to a later clip while one of higher priority is left out for it: the next repair round needs it
+            why = 'no room in the repository: a clip of higher priority was left out for it'
+        if why is None and used + size + (keep(kept) if what == 'later' else 0) > room:          # `keep`: the room the clips already taken still need
             why = f'no room in the repository: {size:,} characters are needed and {max(0, room - used):,} are left'
+            short = short or (what != 'later' and size <= room)          # one that could never fit keeps nothing from the others
         if why is None and money is not None and cost > max(Decimal('0'), money):          # what is paid costs 0 and is taken also when less than nothing is left
             why = f'the spend cap of the build: {cost} USD are needed and {max(Decimal("0"), money)} USD are left'
         if why is not None:
@@ -372,8 +385,9 @@ def summary(art) -> dict:
     for role in roster_of(rep.get('roles')):
         if role in gone:                                 # no picture, so no clip was asked: the reason is the picture's
             why.update({(role, m): f'no picture of this fighter: {rows[role].get("reason") or "no reason was recorded"}' for m in motions})
-        has = [m for m in motions if m in art.motions.get(role, {})]
-        fighters[role] = {'has': has, 'missing': {m: str(why.get((role, m)) or 'not made: no reason was recorded')[:200] for m in motions if m not in has}}
+        mine = MV.wanted(rep, role, (rows.get(role) or {}).get('kind') or 'hero', 'fight')
+        has = [m for m in mine if m in art.motions.get(role, {})]
+        fighters[role] = {'has': has, 'missing': {m: str(why.get((role, m)) or 'not made: no reason was recorded')[:200] for m in mine if m not in has}}
     counts = [len(f['has']) for f in fighters.values()]
     return {'motions': list(motions), 'fighters': fighters, 'least': min(counts, default=0), 'most': max(counts, default=0), 'not_offered': gone}
 

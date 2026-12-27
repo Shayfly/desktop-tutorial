@@ -1,0 +1,49 @@
+{
+ "pr": "section-library-render-check",
+ "sha256": [
+  "tests/test_section_library.py",
+  "omni_prod/section_library/library.css"
+ ],
+ "controls": [
+  {
+   "id": "NC26",
+   "what": "the render check counts its 300ms from now while the hero animations have not started (CI job 160018476780): the hero is read half-faded",
+   "mutations": [
+    {
+     "file": "tests/test_section_library.py",
+     "old": "document.getAnimations().some(a => a.pending); i++",
+     "new": "document.getAnimations().some(a => false); i++"
+    }
+   ],
+   "targets": [
+    "tests/test_section_library.py"
+   ],
+   "expect_failed": [
+    "test_the_render_check_waits_for_animations_that_start_late"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "the hero entrance is paused and the hero stays hidden: the check on the untouched page must see it (play() in the late-start test hides it there)",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/library.css",
+     "old": ".hero h1, .hero .lead, .hero .actions, .panel { animation: settle var(--motion-base) var(--motion-ease) both; }",
+     "new": ".hero h1, .hero .lead, .hero .actions, .panel { animation: settle var(--motion-base) var(--motion-ease) both paused; }"
+    }
+   ],
+   "targets": [
+    "tests/test_section_library.py"
+   ],
+   "expect_failed": [
+    "test_the_render_check_sees_every_element_settled_after_300ms"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

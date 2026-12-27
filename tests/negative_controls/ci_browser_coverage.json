@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "        if re.search(r'(?<![\\w/])' + re.escape(rel) + r'(?![\\w])', text):",
-     "new": "        if True:  # NEGATIVE CONTROL"
+     "old": "if rel in run_files:",
+     "new": "if True:  # NEGATIVE CONTROL"
     }
    ],
    "targets": [
@@ -20,16 +20,11 @@
    ],
    "expect_failed": [
     "test_a_file_that_imports_playwright_counts_too",
+    "test_a_file_that_looks_for_a_chromium_the_way_the_browser_tests_do_needs_a_browser",
     "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
     "test_a_new_browser_test_file_no_workflow_runs_fails",
-    "test_a_new_postgres_file_no_job_runs_fails",
-    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
-    "test_a_prefix_the_runner_selects_by_covers_the_spec",
-    "test_a_spec_that_does_not_parse_fails_closed",
-    "test_a_spec_without_a_browser_control_is_not_asked_for",
     "test_a_workflow_that_only_comments_the_file_does_not_run_it",
-    "test_the_general_problems_list_carries_the_browser_rule",
-    "test_the_repository_is_covered"
+    "test_the_general_problems_list_carries_the_browser_rule"
    ]
   },
   {
@@ -38,7 +33,7 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "if spec_named(p.name, text):",
+     "old": "if spec_named(p.name, run_prefixes):",
      "new": "if True:  # NEGATIVE CONTROL"
     }
    ],
@@ -46,15 +41,11 @@
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
-    "test_a_new_browser_test_file_no_workflow_runs_fails",
-    "test_a_new_postgres_file_no_job_runs_fails",
     "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
     "test_a_prefix_the_runner_selects_by_covers_the_spec",
     "test_a_spec_named_only_inside_a_longer_word_does_not_count",
-    "test_a_spec_that_does_not_parse_fails_closed",
-    "test_a_spec_without_a_browser_control_is_not_asked_for",
-    "test_the_repository_is_covered"
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_a_spec_that_does_not_parse_fails_closed"
    ]
   },
   {
@@ -93,19 +84,19 @@
   },
   {
    "id": "NC5",
-   "what": "a commented line counts as the workflow running the file",
+   "what": "a `#` comment inside a run text counts as a command",
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "if not l.lstrip().startswith('#'))",
-     "new": "if True)"
+     "old": "        line = re.sub(r'(^|\\s)#.*$', '', line)\n",
+     "new": ""
     }
    ],
    "targets": [
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_a_workflow_that_only_comments_the_file_does_not_run_it"
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
    ]
   },
   {
@@ -114,8 +105,8 @@
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "    return any(spec_file.startswith(prefix) for prefix in runner_prefixes(text))",
-     "new": "    return spec_file in {prefix + '.json' for prefix in runner_prefixes(text)}"
+     "old": "    return any(spec_file.startswith(prefix) for prefix in prefixes)",
+     "new": "    return spec_file in {prefix + '.json' for prefix in prefixes}"
     }
    ],
    "targets": [
@@ -127,6 +118,7 @@
     "test_a_new_postgres_file_no_job_runs_fails",
     "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
     "test_a_prefix_the_runner_selects_by_covers_the_spec",
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
     "test_a_spec_that_does_not_parse_fails_closed",
     "test_a_spec_without_a_browser_control_is_not_asked_for",
     "test_the_repository_is_covered"
@@ -151,36 +143,184 @@
   },
   {
    "id": "NC8",
-   "what": "a file with sync_playwright and a name not ending in _browser is not asked for",
+   "what": "a test file named *_browser.py is not asked for",
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "path.name.endswith('_browser.py') or 'sync_playwright' in text",
-     "new": "path.name.endswith('_browser.py')"
+     "old": "path.name.endswith('_browser.py') or BROWSER_MARK.search(text) is not None",
+     "new": "BROWSER_MARK.search(text) is not None"
     }
    ],
    "targets": [
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_a_file_that_imports_playwright_counts_too"
+    "test_a_new_browser_test_file_no_workflow_runs_fails",
+    "test_the_general_problems_list_carries_the_browser_rule"
    ]
   },
   {
    "id": "NC9",
-   "what": "a prefix written after # (a comment) or in another command counts as an argument of the runner",
+   "what": "an echo of the runner counts as a run",
    "mutations": [
     {
      "file": "scripts/ci_test_coverage.py",
-     "old": "run_negative_controls\\.py([^\\n;|&#]*)",
-     "new": "run_negative_controls\\.py([^\\n;|&]*)"
+     "old": "if not words or words[0] in ('echo', 'printf', 'true', ':'):",
+     "new": "if not words:"
     }
    ],
    "targets": [
     "tests/test_ci_test_coverage.py"
    ],
    "expect_failed": [
-    "test_only_the_arguments_of_the_runner_count_as_prefixes"
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a step whose NC_ENV is not browser (pg) counts as a browser run",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "if {**base, **inline}.get('NC_ENV') == 'browser':",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a step that is `if: false` counts as a run",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "    return str(node.get('if', '')).strip().lower() in ('false', '${{ false }}', '${{false}}')",
+     "new": "    return False"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the env of the step (NC_ENV) is ignored and only the inline one is read",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "for scope in (doc.get('env'), job.get('env'), step.get('env')):",
+     "new": "for scope in (doc.get('env'), job.get('env')):"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_named_gap_with_a_reason_is_accepted_and_without_one_raises",
+    "test_a_new_browser_test_file_no_workflow_runs_fails",
+    "test_a_new_postgres_file_no_job_runs_fails",
+    "test_a_new_spec_with_a_browser_control_no_workflow_runs_fails",
+    "test_a_prefix_the_runner_selects_by_covers_the_spec",
+    "test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run",
+    "test_a_spec_that_does_not_parse_fails_closed",
+    "test_a_spec_without_a_browser_control_is_not_asked_for",
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes",
+    "test_the_repository_is_covered"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a job that is `if: false` counts as running its steps",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "if not isinstance(job, dict) or _is_off(job) or not _job_has_chromium(job):",
+     "new": "if not isinstance(job, dict) or not _job_has_chromium(job):"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a job that installs no Chromium counts as running browser tests",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "if not isinstance(job, dict) or _is_off(job) or not _job_has_chromium(job):",
+     "new": "if not isinstance(job, dict) or _is_off(job):"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a command after `then` / `do` is read as a command of its own even when it is an echo (the shell keyword hides the echo)",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "while words and words[0] in _KEYWORDS:",
+     "new": "while False:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the value of --ignore / --deselect counts as a file the step runs",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "if w in _PYTEST_SKIP_VALUE:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a test file that imports playwright or looks for OMNI_CHROMIUM / HAVE_BROWSER is not asked for (only sync_playwright)",
+   "mutations": [
+    {
+     "file": "scripts/ci_test_coverage.py",
+     "old": "BROWSER_MARK = re.compile(r'^\\s*(?:from|import)\\s+playwright\\b|sync_playwright|\\bHAVE_BROWSER\\b|OMNI_CHROMIUM|CHROMIUM_PATH|/opt/pw-browsers', re.M)",
+     "new": "BROWSER_MARK = re.compile(r'sync_playwright', re.M)"
+    }
+   ],
+   "targets": [
+    "tests/test_ci_test_coverage.py"
+   ],
+   "expect_failed": [
+    "test_a_file_that_looks_for_a_chromium_the_way_the_browser_tests_do_needs_a_browser"
    ]
   }
  ]

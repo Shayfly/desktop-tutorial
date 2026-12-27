@@ -64,7 +64,7 @@ def _repo(test=SITE_TEST, ids=IDS):
 
 
 def _remote():
-    return RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://sandbox.invalid', 's' * 40), urlopen=StubRunner())
+    return RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://sandbox.invalid', 'x' * 40), urlopen=StubRunner())
 
 
 class EveryFailingTestIsReported(unittest.TestCase):

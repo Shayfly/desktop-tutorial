@@ -1,0 +1,1179 @@
+{
+ "pr": "e08-design-language",
+ "sha256": [
+  "tests/test_design_language.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the language is recorded and never reaches the tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/contract.py",
+     "old": "        tokens.update(language_values['tokens'])",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only",
+    "test_the_three_pages_carry_three_different_languages"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the page does not carry the surface of its language",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "language['surface_css'] if language else ''",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_raised_box_on_a_dark_page_gets_a_line_and_no_glow",
+    "test_the_developers_stylesheet_comes_after_the_surface_of_the_language",
+    "test_the_three_pages_carry_three_different_languages"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an unknown choice is kept instead of filled from the direction",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "ok = isinstance(named, str) and named in LANGUAGE[axis]",
+     "new": "ok = named is not None"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "every missing language is the same one, whatever the direction",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "base = LANGUAGE_BY_DIRECTION.get(direction, _PLAIN) if isinstance(direction, str) else _PLAIN",
+     "new": "base = _PLAIN"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
+    "test_a_style_148ai_chose_for_them_leaves_it_to_the_direction"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the evidence credits the director with a filled choice",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "else (base[axis], filled)\n",
+     "new": "else (base[axis], 'art_director')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent",
+    "test_a_style_148ai_chose_for_them_leaves_it_to_the_direction",
+    "test_the_approved_style_sets_what_the_director_left_out"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a correction shows the director the filled choices as its own",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "'your_brief': said",
+     "new": "'your_brief': brief"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a larger size also grows on a phone",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'--text-56': 'clamp(56px, 5.6vw, 80px)'",
+     "new": "'--text-56': '80px'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_and_a_tablet_never_get_a_larger_step_than_before",
+    "test_the_steps_keep_their_order_at_every_width"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a language moves a step that holds body text",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'quiet': ('close steps, small headings: the text leads', {",
+     "new": "'quiet': ('close steps, small headings: the text leads', {'--text-16': '14px', "
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_body_text_and_the_grid_stay",
+    "test_no_combination_changes_a_colour_or_which_text_counts_as_large",
+    "test_the_steps_keep_their_order_at_every_width"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the static gate does not know the values of the language",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": "    allowed_px |= C.language_px(contract)",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the static gate refuses the corner of the language",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": ", contract['tokens'].get('--radius'))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
+    "test_a_page_that_passes_today_passes_with_every_language",
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the platform's own shadow is counted against the page",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": "5 + ('box-shadow' in (contract.get('language_values') or {}).get('surface_css', ''))",
+     "new": "5"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_shadow_of_the_language_is_not_counted_against_the_page"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the language is on for the crew with the flag off (library)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "TaskTaggedGateway(gateway, 'architecture'),\n                                                                    language=language)",
+     "new": "TaskTaggedGateway(gateway, 'architecture'),\n                                                                    language=True)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_size_or_a_corner_written_as_its_value_is_on_the_scale_of_its_own_contract_only",
+    "test_on_main_only_colours_and_fonts_differed",
+    "test_the_contracts_are_mains_and_nobody_is_asked"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "an unknown value of the flag is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in DESIGN_LANGUAGE_MODES:\n        raise ValueError(",
+     "new": "    if value not in DESIGN_LANGUAGE_MODES:\n        return 'off'\n        raise ValueError("
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises_for_the_crews_builds_and_touches_no_other"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a stored brief's language is refused when the flag is off (library)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/agents.py",
+     "old": "language=restored is not None or director.language",
+     "new": "language=director.language"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_brief_in_the_spec_restores_the_same_contract_with_no_call_even_with_the_flag_off"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a stored brief's language is refused on resume (code builder)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "                           language=True)",
+     "new": "                           language=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_later_release_does_not_stop_a_resumed_build",
+    "test_a_resumed_build_keeps_it_with_the_flag_off"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the code builder is never asked for a language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    director.language = design_language_mode() == 'owner'",
+     "new": "    director.language = False"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_no_language_costs_no_correction",
+    "test_a_later_release_does_not_stop_a_resumed_build",
+    "test_a_resumed_build_keeps_it_with_the_flag_off",
+    "test_the_code_builder_gets_the_language_in_its_contract",
+    "test_the_customers_words_win_on_the_code_builder_too"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the page developer is not told the language in words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "body.update(language_words(brief))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too",
+    "test_the_art_director_is_asked_and_the_developer_is_told"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the reason of a choice is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'why': _reason(stated[a]['words'] if source[a] == 'customer' else why.get(a))",
+     "new": "'why': ''"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses",
+    "test_only_a_wish_with_the_customers_own_words_counts",
+    "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else",
+    "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else",
+    "test_their_words_win_over_the_default_and_over_the_art_director"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the reason stays in the brief the spec stores",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "if k not in ('language_why', 'language_wishes', 'language_values')}",
+     "new": "if k not in ('language_wishes', 'language_values')}"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses",
+    "test_the_reason_of_each_choice_is_recorded_and_goes_nowhere_else"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "two directions fall back to nearly the same language",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'elegant': {'type': 'dramatic', 'density': 'airy', 'corners': 'square', 'surface': 'flat', 'motion': 'gentle'}",
+     "new": "'elegant': {'type': 'dramatic', 'density': 'compact', 'corners': 'soft', 'surface': 'flat', 'motion': 'gentle'}"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_any_two_directions_differ_on_at_least_three_axes"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a surface changes a colour",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "'flat': _BOXES + '{border-color:transparent}'",
+     "new": "'flat': _BOXES + '{border-color:transparent;color:var(--color-border)}'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_no_combination_changes_a_colour_or_which_text_counts_as_large"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a correction answer that leaves a choice out drops the first answer's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "answered = carry_language(said, answered)",
+     "new": "answered = answered"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_keeps_the_choices_the_first_answer_made"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a control or surrogate character of the reason reaches the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "category(c) not in ('Cc', 'Cs'))",
+     "new": "True)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_reason_reaches_the_evidence_with_no_character_jsonb_refuses"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a stored brief's unknown choice reaches the developer unsettled",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "    picks = settle_language(brief)[0]\n",
+     "new": "    picks = brief['language']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_stored_choice_this_code_no_longer_has_is_settled_for_the_developer_too"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a raised language asks for no shared shadow rule",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/contract.py",
+     "old": "if 'box-shadow' in contract['language_values']['surface_css']:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_only_a_raised_language_asks_for_the_shared_shadow_rule"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "the reviewer is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_reviewer.py",
+     "old": "        **language_words(brief),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewer_and_the_developers_two_revisions"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a finding revision is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "**language_words(p['brief']), 'stylesheet': css, 'findings': asked,",
+     "new": "'stylesheet': css, 'findings': asked,"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewer_and_the_developers_two_revisions"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a review return is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/page_developer.py",
+     "old": "**language_words(p['brief']), 'stylesheet': css, 'reviewer_findings_data': asked,",
+     "new": "'stylesheet': css, 'reviewer_findings_data': asked,"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_reviewer_and_the_developers_two_revisions"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the code builder's screenshot reviewer is not told the language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            **language_words(brief),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_screenshot_reviewer_of_the_code_builder_is_told_and_nobody_without_a_language"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "the renderer version does not cover how a design language draws a box",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/render.py",
+     "old": "    h.update((HERE.parent / 'design_system.py').read_bytes())",
+     "new": "    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_change_to_how_a_language_draws_a_box_is_another_version"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the customer's own words do not win",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "if allowed and picks[axis] not in allowed:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round",
+    "test_only_a_wish_with_the_customers_own_words_counts",
+    "test_the_customers_words_win_on_the_code_builder_too",
+    "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else",
+    "test_their_words_win_over_the_default_and_over_the_art_director"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the Hebrew of the net is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "'(?:(?:sharp|square) corners|פינות (?:חדות|ישרות))'",
+     "new": "'(?:(?:sharp|square) corners)'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director",
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round",
+    "test_the_customers_words_win_on_the_code_builder_too",
+    "test_their_words_win_over_the_default_and_over_the_art_director"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "a sentence with two readings is decided for the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            return []                                              # \"without",
+     "new": "            pass                                              # \"without"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_an_axis_named_twice_is_read_only_when_both_agree"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a question is read as a wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "[^.!?;\\n]+\\??",
+     "new": "[^.!?;\\n]+"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_an_axis_named_twice_is_read_only_when_both_agree"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "the approved style changes nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "if style in LANGUAGE_BY_STYLE else (base, 'direction')",
+     "new": "if False else (base, 'direction')"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_turn_a_filled_choice_into_the_directors",
+    "test_a_correction_keeps_the_choices_the_first_answer_made",
+    "test_a_good_choice_beside_a_bad_one_stays_and_the_evidence_says_who_chose",
+    "test_any_answer_is_filled_from_the_direction_and_no_correction_is_spent",
+    "test_the_approved_style_sets_what_the_director_left_out"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a style 148AI chose counts as the customer's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "if not m or (delegated and",
+     "new": "if not m or (False and"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_style_148ai_chose_for_them_leaves_it_to_the_direction"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a raised box glows on a dark page",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "    if raised_on_dark:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_raised_box_on_a_dark_page_gets_a_line_and_no_glow",
+    "test_the_code_builder_gets_the_language_in_its_contract"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a resumed build takes the values of the release that resumes it",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "isinstance(language, dict) and set(language) == set(LANGUAGE_AXES)",
+     "new": "False and set(language) == set(LANGUAGE_AXES)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_later_release_does_not_change_or_stop_a_build_that_started",
+    "test_a_later_release_does_not_stop_a_resumed_build"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the director can write the values of its language",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/art_director.py",
+     "old": "kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_wishes', 'language_values')}\n        palette = brief.get('palette')\n        background = str(palette.get('background')) if isinstance(palette, dict) else ''\n        if not re.fullmatch(r'#[0-9a-fA-F]{6}', background):       # the check refuses this brief's palette, and says why\n            return {**kept, 'language': picks}\n        return {**kept, 'language': picks, 'language_values': language_values(picks, background)}",
+     "new": "kept = {k: v for k, v in brief.items() if k not in ('language_why', 'language_wishes')}\n        return {'language_values': language_values(picks, brief['palette']['background']), **kept, 'language': picks}"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_director_cannot_write_the_values"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the surface of the language is written after the developer's stylesheet",
+   "mutations": [
+    {
+     "file": "omni_prod/section_library/__init__.py",
+     "old": "{channel_css}{surface_css}{crew_css}'",
+     "new": "{channel_css}{crew_css}{surface_css}'"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_the_developers_stylesheet_comes_after_the_surface_of_the_language"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "every language gets an extra shadow",
+   "mutations": [
+    {
+     "file": "omni_prod/g_apple/static.py",
+     "old": "5 + ('box-shadow' in (contract.get('language_values') or {}).get('surface_css', ''))",
+     "new": "5 + bool(contract.get('language_values'))"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_language_with_no_shadow_of_its_own_gets_no_extra_one"
+   ]
+  },
+  {
+   "id": "NC42",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director",
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_only_a_wish_with_the_customers_own_words_counts"
+   ],
+   "what": "a wish counts without the customer's own words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": " and re.search(rf'(?<!\\w){re.escape(words)}(?!\\w)', text)",
+     "new": ""
+    }
+   ]
+  },
+  {
+   "id": "NC43",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one",
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_only_a_wish_with_the_customers_own_words_counts",
+    "test_the_director_is_asked_and_the_wish_reaches_the_page_and_nothing_else"
+   ],
+   "what": "the director's wishes are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "    out = quoted(brief, prompt)\n",
+     "new": "    out = {}\n"
+    }
+   ]
+  },
+  {
+   "id": "NC44",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_sentence_about_the_business_says_nothing_about_the_design",
+    "test_a_wish_is_kept_by_a_right_director_and_never_turned_round_under_a_wrong_or_silent_one"
+   ],
+   "what": "a fragment that names no site is read as a wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "{_WANT}{_SITE} (?:(?:should",
+     "new": "{_WANT}(?:{_SITE} )?(?:(?:should"
+    }
+   ]
+  },
+  {
+   "id": "NC45",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director",
+    "test_an_axis_named_twice_is_read_only_when_both_agree"
+   ],
+   "what": "an axis mentioned elsewhere is still decided",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "if axis not in unread}",
+     "new": "}"
+    }
+   ]
+  },
+  {
+   "id": "NC46",
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_correction_keeps_the_wishes_of_the_first_answer"
+   ],
+   "what": "a correction drops the wishes",
+   "mutations": [
+    {
+     "file": "omni_prod/design_system.py",
+     "old": "{**part(earlier, 'language_wishes'), **part(said, 'language_wishes')}",
+     "new": "part(said, 'language_wishes')"
+    }
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a wish taken back later in the request still stands",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "        if both or not _takes_back(axis, out[axis], prompt):",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "the reading the two share is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "{'allowed': both or wish['allowed'],",
+     "new": "{'allowed': wish['allowed'],"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "any quote of the customer beats a clear wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "        if both or not _takes_back(axis, out[axis], prompt):",
+     "new": "        if both:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "a sentence that only begins like a changed mind is enough",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "back.fullmatch(sentence)",
+     "new": "back.match(sentence)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "the look the customer changed to need not be the one the director named",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": " and set(wish['allowed']) <= set(last)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the labels and values 148AI wrote count as the customer's words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "'\\n'.join([Fx.request_text(prompt), *(",
+     "new": "'\\n'.join([Fx.customer_text(prompt), *("
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "references 148AI chose count as the customer's",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": " if label not in _chosen_for_them(prompt)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_label_or_a_value_148ai_wrote_is_not_the_customers_words"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "a look mentioned in an answer does not silence the net",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "    unread |= {axis for axis, noun in _NOUN.items() if noun.search(plain(_unsure_words(prompt)))}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director"
+   ],
+   "expect_failed": [
+    "test_a_look_in_an_answer_that_may_be_theirs_leaves_the_axis_to_the_director"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "a take-back stands though the wish is said again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            follows, last = True, None\n",
+     "new": "            follows = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a take-back need not follow the wish",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            follows = False\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a later change back is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "            last = None\n    return",
+     "new": "            pass\n    return"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a dislike is read as a change of mind",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?:no|לא)(?=,)",
+     "new": "(?:no|לא)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided::test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a look of the other side after a change of mind is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "any(last != side and look.search(_REFUSED[side].sub(' ', sentence)) for side, look in _LOOKS.items()) or follows",
+     "new": "follows"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "a \"never mind\" after a change of mind is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "or follows and _NEVER_MIND.fullmatch(sentence)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a \"never mind\" about something else gives the wish back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "or follows and _NEVER_MIND",
+     "new": "or _NEVER_MIND"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "any look word gives the wish back, the same one too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "any(last != side and look",
+     "new": "any(look"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "a look they refuse gives the wish back",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "_REFUSED[side].sub(' ', sentence)",
+     "new": "sentence"
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_wish_the_director_quotes_wins_over_the_one_sentence_the_code_reads",
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "\"not sharp enough\" is read as a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?! enough| ?[א-ת]* מספיק)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "\"למה לא חד\" is read as a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/language_wishes.py",
+     "old": "(?<!למה )",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_design_language.py::WhatTheCustomerDecided"
+   ],
+   "expect_failed": [
+    "test_a_change_to_sharp_that_is_confirmed_stays_and_one_changed_back_does_not",
+    "test_a_wrong_director_does_not_turn_a_clear_wish_round"
+   ]
+  }
+ ]
+}

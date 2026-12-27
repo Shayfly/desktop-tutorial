@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from . import idle_gate
+
 BUILD_QUEUE = "omni-builds"
 # Preview launches need a worker with Docker access (infra/worker-host:
 # preview-worker); the build worker has none, so they get their own queue.
@@ -144,7 +146,7 @@ def enqueue_build(
     # M3 Rev2: optional queue_name (default unchanged) for host-scoped
     # preview cleanup -- see preview_host_queue().
     q = queue(redis_url, queue_name, **redis_kwargs)
-    return q.enqueue(
+    job = q.enqueue(
         func_path,
         *args,
         job_timeout=timeout,
@@ -152,6 +154,10 @@ def enqueue_build(
         result_ttl=86400,
         failure_ttl=604800,
     )
+    # Only after a success: a second round of timeouts on a hung Redis would be spent inside the customer's request.
+    # A build or change whose enqueue failed is marked by its status poll (idle_gate.note_waiting).
+    idle_gate.mark_url(redis_url)
+    return job
 
 def ping(redis_url: str, **redis_kwargs) -> bool:
     try:
