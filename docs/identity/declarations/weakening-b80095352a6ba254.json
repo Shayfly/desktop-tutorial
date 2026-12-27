@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_project_delete_browser.py",
+ "line_sha256": "49ce0fe80cc548e10eaadd5802e7d1d0115850eee89071c84179ece3dbbdc47b",
+ "count": 1,
+ "reason": "A new test file: it skips only on a machine with no Playwright or no PostgreSQL; its CI job fails on any skip. Nothing existing is skipped.",
+ "pr": "claude/delete-projects",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed"
+}
