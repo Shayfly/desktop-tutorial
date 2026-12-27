@@ -90,14 +90,15 @@ def record(which: str, found, verdict=None) -> dict:
 
 
 # ---------------------------------------------------------------- runs inside the sandbox
-_CONTACT = re.compile(r'phone|mobile|(?:^|_)tel(?:$|_)|whatsapp|contact|cell|טלפון|נייד', re.I)
+_CONTACT = re.compile(r'phone|mobile|(?:^|_)tel(?:$|_)|whatsapp|contact|(?:^|_)cell(?:$|_)|cell_?phone|טלפון|נייד', re.I)
 _NAME = re.compile(r'^(?:(?:full|first|last|customer|client|visitor|contact|guest|your)_?name|name|שם)$', re.I)
 _MAIL = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
 _PHONE = re.compile(r'\+?[\d\s().-]{7,24}')
 _DATE = re.compile(r'\d{4}-\d{2}-\d{2}')
-_KEYED = re.compile(r'(?:\w+[_-])?(?:token|secret|key|code|sig|signature|password|auth|apikey)', re.I)       # a whole name: not "keyword", not "postcode"
+_KEYED = re.compile(r'(?:\w+[_-])?(?i:token|secret|key|code|sig|signature|password|auth|apikey|pwd|pin)|[a-z]\w*(?:Token|Secret|Key|Code|Pin)')       # a whole name: not "keyword", not "postcode"
 _KINDS = ('.json', '.jsonl', '.db', '.sqlite', '.sqlite3', '.csv', '.txt', '.log', '.html', '.xml', '.yaml', '.yml', '.md')
-_UNGUESSABLE = re.compile(r'/(?=[^/?]*\d)(?=[^/?]*[A-Z])(?=[^/?]*[a-z])[\w-]{8,}(?=[/?]|$)')          # /owner/S3cr3tLink
+_UNGUESSABLE = re.compile(r'/(?=[^/?]*\d)(?=[^/?]*[A-Z])(?=[^/?]*[a-z])[\w-]{8,}(?=[/?]|$)'
+                          r'|/(?=[^/?]*\d)(?=[^/?]*[a-f])[0-9a-f]{12,}(?=[/?]|$)|/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?=[/?]|$)')          # /owner/S3cr3tLink
 _WRITES = ('POST', 'PUT', 'PATCH')
 _FILES, _BYTES, _PATHS, _PAGE_SECONDS, _SECONDS, _RUN_SECONDS = 3000, 20_000_000, 40, 3, 20, 120      # the whole sandbox run is stopped at 180 s
 
@@ -265,7 +266,7 @@ def look(which: str, personas, report: dict, base: str, data_dir: str, out: dict
         out['why'] = 'not everything could be read: ' + ', '.join(sorted(set(left)))
     elif len([1 for k, _p in told.values() if k != 'name']) < len([1 for k, _p in people.values() if k != 'name']):
         out['why'] = "one of the details the plan sent is also the site's own content"
-    elif which == NOT_SHOWN and out['own_links_left_out']:
+    elif out['own_links_left_out']:
         out['why'] = 'a link that looks like one visitor\'s own was not looked at'
     else:
         out['why'] = ''

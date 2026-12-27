@@ -17,14 +17,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_detail_is_found_however_it_is_written"
    ],
    "expect_failed": [
-    "test_a_detail_is_found_however_it_is_written",
-    "test_a_page_that_never_ends_costs_seconds_and_not_the_verdict",
-    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing",
-    "test_no_value_and_no_name_from_the_site_reaches_the_record",
-    "test_the_kind_of_a_file_and_never_its_name"
+    "test_a_detail_is_found_however_it_is_written"
    ]
   },
   {
@@ -38,11 +34,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_list_every_visitor_can_read_is_found_when_the_details_are_kept_not_shown"
    ],
    "expect_failed": [
-    "test_a_list_every_visitor_can_read_is_found_when_the_details_are_kept_not_shown",
-    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
+    "test_a_list_every_visitor_can_read_is_found_when_the_details_are_kept_not_shown"
    ]
   },
   {
@@ -56,13 +51,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_details_stored_against_the_decision_are_written_down_and_stop_nothing"
    ],
    "expect_failed": [
-    "test_a_page_that_never_ends_costs_seconds_and_not_the_verdict",
-    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not",
-    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing",
-    "test_no_value_and_no_name_from_the_site_reaches_the_record"
+    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing"
    ]
   },
   {
@@ -76,7 +68,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_look_that_breaks_changes_nothing"
    ],
    "expect_failed": [
     "test_a_look_that_breaks_changes_nothing"
@@ -93,7 +85,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_look_that_breaks_changes_nothing"
    ],
    "expect_failed": [
     "test_a_look_that_breaks_changes_nothing"
@@ -110,7 +102,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_what_could_not_be_judged_is_said_and_never_called_clean"
    ],
    "expect_failed": [
     "test_what_could_not_be_judged_is_said_and_never_called_clean"
@@ -127,7 +119,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_what_could_not_be_judged_is_said_and_never_called_clean"
    ],
    "expect_failed": [
     "test_what_could_not_be_judged_is_said_and_never_called_clean"
@@ -144,11 +136,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_look_that_breaks_changes_nothing"
    ],
    "expect_failed": [
-    "test_a_look_that_breaks_changes_nothing",
-    "test_what_could_not_be_judged_is_said_and_never_called_clean"
+    "test_a_look_that_breaks_changes_nothing"
    ]
   },
   {
@@ -162,11 +153,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_every_limit_that_is_reached_is_said"
    ],
    "expect_failed": [
-    "test_every_limit_that_is_reached_is_said",
-    "test_what_could_not_be_judged_is_said_and_never_called_clean"
+    "test_every_limit_that_is_reached_is_said"
    ]
   },
   {
@@ -180,7 +170,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_only_the_lines_the_platform_writes_decide"
    ],
    "expect_failed": [
     "test_only_the_lines_the_platform_writes_decide"
@@ -197,7 +187,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_only_the_lines_the_platform_writes_decide"
    ],
    "expect_failed": [
     "test_only_the_lines_the_platform_writes_decide"
@@ -214,7 +204,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_failing_site_is_not_looked_at_and_its_log_is_the_repairers"
    ],
    "expect_failed": [
     "test_a_failing_site_is_not_looked_at_and_its_log_is_the_repairers"
@@ -231,7 +221,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_page_that_never_ends_costs_seconds_and_not_the_verdict"
    ],
    "expect_failed": [
     "test_a_page_that_never_ends_costs_seconds_and_not_the_verdict"
@@ -248,13 +238,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_detail_is_found_however_it_is_written"
    ],
    "expect_failed": [
-    "test_a_detail_is_found_however_it_is_written",
-    "test_details_stored_against_the_decision_are_written_down_and_stop_nothing",
-    "test_no_value_and_no_name_from_the_site_reaches_the_record",
-    "test_the_kind_of_a_file_and_never_its_name"
+    "test_a_detail_is_found_however_it_is_written"
    ]
   },
   {
@@ -268,11 +255,10 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_detail_is_found_however_it_is_written"
    ],
    "expect_failed": [
-    "test_a_detail_is_found_however_it_is_written",
-    "test_the_kind_of_a_file_and_never_its_name"
+    "test_a_detail_is_found_however_it_is_written"
    ]
   },
   {
@@ -286,7 +272,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
    ],
    "expect_failed": [
     "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
@@ -303,7 +289,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
    ],
    "expect_failed": [
     "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
@@ -320,7 +306,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
    ],
    "expect_failed": [
     "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
@@ -337,7 +323,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_look_that_never_returns_is_left_behind"
    ],
    "expect_failed": [
     "test_a_look_that_never_returns_is_left_behind"
@@ -354,7 +340,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_every_limit_that_is_reached_is_said"
    ],
    "expect_failed": [
     "test_every_limit_that_is_reached_is_said"
@@ -371,7 +357,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_every_limit_that_is_reached_is_said"
    ],
    "expect_failed": [
     "test_every_limit_that_is_reached_is_said"
@@ -388,7 +374,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_every_limit_that_is_reached_is_said"
    ],
    "expect_failed": [
     "test_every_limit_that_is_reached_is_said"
@@ -405,7 +391,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_every_limit_that_is_reached_is_said"
    ],
    "expect_failed": [
     "test_every_limit_that_is_reached_is_said"
@@ -422,7 +408,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_every_limit_that_is_reached_is_said"
    ],
    "expect_failed": [
     "test_every_limit_that_is_reached_is_said"
@@ -434,15 +420,15 @@
    "mutations": [
     {
      "file": "omni_prod/privacy_report.py",
-     "old": "    elif which == NOT_SHOWN and out['own_links_left_out']:",
+     "old": "    elif out['own_links_left_out']:",
      "new": "    elif False:"
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_which_addresses_are_one_persons_own"
    ],
    "expect_failed": [
-    "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
+    "test_which_addresses_are_one_persons_own"
    ]
   },
   {
@@ -456,7 +442,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
    ],
    "expect_failed": [
     "test_a_public_link_is_looked_at_and_a_visitors_own_link_is_not"
@@ -473,7 +459,7 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_the_kind_of_a_file_and_never_its_name"
    ],
    "expect_failed": [
     "test_the_kind_of_a_file_and_never_its_name"
@@ -490,10 +476,27 @@
     }
    ],
    "targets": [
-    "tests/test_privacy_report.py"
+    "tests/test_privacy_report.py::TheReport::test_a_look_that_never_returns_is_left_behind"
    ],
    "expect_failed": [
     "test_a_look_that_never_returns_is_left_behind"
+   ]
+  },
+  {
+   "id": "PR29",
+   "what": "a link nobody can guess is read as a public page",
+   "mutations": [
+    {
+     "file": "omni_prod/privacy_report.py",
+     "old": "_UNGUESSABLE.search(path) or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_privacy_report.py::TheReport::test_which_addresses_are_one_persons_own"
+   ],
+   "expect_failed": [
+    "test_which_addresses_are_one_persons_own"
    ]
   }
  ]

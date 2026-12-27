@@ -219,6 +219,18 @@ class TheReport(unittest.TestCase):
             self.assertEqual(found['status'], 'NOT_CHECKED', (why, found))
             self.assertIn(why, found['why'])
 
+    def test_which_addresses_are_one_persons_own(self):
+        def left(path):
+            steps = [{'id': 'g', 'method': 'GET', 'path': path}]
+            return PR._places([{'id': 'v', 'steps': steps}], {('v', 'g'): {'request': 'GET ' + path}}, {})[1]
+        for path in ('/owner/S3cr3tLink', '/owner/9f8e7d6c5b4a3f21', '/r/3f2b8c1e-9d4a-4b7c-8e21-5a6f7b8c9d0e', '/owner?adminKey=a1', '/my?bookingCode=48',
+                     '/owner?pwd=abc', '/owner?pin=48', '/x?access_token=q'):
+            self.assertEqual(left(path), 1, path)
+        for path in ('/bookings-2026', '/workshop-summer25', '/list?keyword=cut', '/list?postcode=61', '/list?author=all', '/day/20261228', '/facade'):
+            self.assertEqual(left(path), 0, path)
+        found = self.small([{'id': 'k', 'method': 'GET', 'path': '/show?key=abc'}])        # nothing is to be kept, and a link was not looked at
+        self.assertEqual((found['status'], found['own_links_left_out']), ('NOT_CHECKED', 1))
+
     def test_a_look_that_never_returns_is_left_behind(self):
         began = time.time()
         found = self.small(look=lambda *a: time.sleep(30), _SECONDS=-4)
