@@ -230,7 +230,7 @@ INVENTORY: tuple[ModelEntry, ...] = (
                'MiniMax H3', 'video', ('media.video.generate',), ('video_asset',), 'Venice video queue',
                'omni_prod/providers/venice_video.py', ('text', 'image', 'video'), LANG_HE_EN, None, None, False, False, False, False, True, False,
                ('VENICE_API_KEY1',), 'worker', S.CREDENTIAL_PRESENT, S.NOT_CONNECTED, S.UNVERIFIED, (DEPLOY_NOTICE,),
-               'commercial use not reviewed', _NO_SECRETS, 'never called live; a one-character trial for the owner only (2026-12-27), off unless '
+               'commercial use not reviewed', _NO_SECRETS, 'never called live; a trial on the characters of a game for the owner only (2026-12-27), off unless '
                'OMNI_MEDIA_PROVIDER_VIDEO=venice_video; priced per request by POST /video/quote', 'none'),
     ModelEntry('gemini', 'gemini-3-8-flash-lite-tts', 'gemini-3.8-flash-lite-tts', 'Gemini deprecations page (2026-10-11)',
                'Gemini TTS', 'audio', ('media.speech.generate',), ('voice_asset',), 'none (adapter not written)', '',

@@ -751,6 +751,22 @@ REPAIR_PICTURES = 5                  # pictures a repair round may still add (me
 MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap of one carried picture (not imported: that module needs the image libraries at import)
 
 
+def _trial_order(jobs: list, who, kinds: dict, trial, done) -> list:
+    """The motions a trial provider buys, in buying order: the hero's (`who`: `trial` first, also the ones his kind does not have, then the rest of his), then
+    everybody else's walk, everybody's run (nobody slides), and the rest."""
+    jobs = list(jobs)
+    if who is not None:
+        have = {j[3] for j in jobs if j[1] == who}
+        jobs += [('motion', who, kinds.get(who), m) for m in trial if m not in have and (who, m) not in done]
+
+    def key(j):
+        _what, role, kind, motion = j
+        if role == who:
+            return (0, trial.index(motion) if motion in trial else len(trial) + MV.rank(motion), 0, 0, motion)
+        return (1, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion), KIND_RANK.get(kind, 9), role)
+    return sorted(jobs, key=key)
+
+
 def _fit_in_room(jobs: list, room: int) -> tuple[list, list, int]:
     """The jobs, in the order given, that fit in `room` characters at their worst case; the first that does not fit and every job after it are left out (a lower priority never takes the place of a higher one)."""
     kept, used = [], 0
@@ -822,7 +838,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     rep = art.report
     rep.setdefault('motions', []), rep.setdefault('motions_failed', []), rep.setdefault('live', []), rep.setdefault('live_failed', [])
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
-    trial = getattr(getattr(studio, 'provider', None), 'trial_motions', None)          # a trial provider (providers/venice_video): one character, these motions, no stage loop
+    trial = getattr(getattr(studio, 'provider', None), 'trial_motions', None)          # a trial provider (providers/venice_video): the hero's motions first, then the others', no stage loop
     if trial:
         seconds_character = studio.provider.clip_seconds
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
@@ -868,7 +884,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     jobs = [j for j in jobs if ((j[1], j[3]) if j[0] == 'motion' else ('stage', j[1])) not in art.video_done]        # a motion or a loop of an earlier round is never asked again
     if trial:
         who = 'hero' if 'hero' in sources else min(sources, key=lambda r: (KIND_RANK.get(kinds.get(r), 9), r), default=None)
-        jobs = [('motion', who, kinds.get(who), m) for m in trial if who is not None and (who, m) not in art.video_done]
+        loops = [j[1] for j in jobs if j[0] == 'live']
+        if loops:
+            rep['video']['backgrounds_not_asked'] = {'stages': loops, 'reason': 'the Venice trial buys no moving background: the model takes no end frame'}
+        jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done)
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
                                  'end_frame': 'not sent: the model is not documented to take one'}
@@ -881,7 +900,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def own_words(role, kind, motion) -> str | None:
         """The words of this motion that are this character's (its move, a person's base motion), or None: the genre's."""
         mine = MV.describe(rep, role, motion, genre) or (ALIVE_DESCRIBE.get(motion) if MV.is_alive(rep, role) and kind not in MOTIONS else None)
-        if trial:
+        if trial and motion in trial:
             mine = mine or MV.DESCRIBE.get(motion)          # "run" and the two strikes, for a character nobody declared a person
         return mine
 
@@ -957,6 +976,21 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         short = any(size_of(j) <= room for j in left_out)          # a clip of higher priority left out for room: nothing later is bought; one that could never fit keeps nothing from the others
         more, over, also = _fit_in_room([] if short else last, room - held - used - clip_room(have + jobs))
         jobs, left_out, used = have + jobs + more, left_out + over + (last if short else []), held + used + also
+    if trial:          # the money buys in the order of the jobs: what it does not reach is said, each clip with why, and nothing of lower priority is bought in its place
+        reasons = {j: 'no room left in the files of the game' for j in left_out}
+        price = studio.provider.clip_price.usd_per_second * seconds_character
+        clips_left, usd_left = studio.provider.journal.video_left()
+        can, buy = max(0, min(clips_left, int(usd_left // price))), []
+        for j in jobs:
+            if paid(j):
+                buy.append(j)
+            elif can > 0:
+                buy.append(j)
+                can -= 1
+            else:
+                left_out.append(j)
+                reasons[j] = f'the video cap of the build ({studio.provider.trial_limits[1]} USD, {studio.provider.trial_limits[0]} clips of {price} USD)'
+        jobs = buy
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if genre == 'fight':
         rep['video']['after_refusal'] = AFTER_REFUSAL

@@ -1,4 +1,4 @@
-"""The Venice video trial (the owner 2026-12-27: MiniMax through Venice, one character on green). The real provider, client,
+"""The Venice video trial (the owner 2026-12-27: MiniMax through Venice, characters on green, up to 3 USD a build). The real provider, client,
 journal, registry and video step; only the HTTP exchange is faked (`urlopen`). No live call, no spend.
 What this cannot prove: that the live service answers the same way, or that the green stays clean."""
 import io
@@ -114,15 +114,16 @@ def test_a_rejected_queue_request_fails_loudly_is_not_repeated_and_counts_nothin
 
 def test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts():
     v, inner, store = Venice(price='0.30'), Durable(), MemoryArtifactStore()
-    for n in range(3):
+    for n in range(10):
         clip(desk(v, inner=inner, store=store), role=f'c{n}')
-    got = failed(desk(v, inner=inner, store=store), role='c3')
-    assert got.code == 'cap' and '1.00 USD' in got.reason and len(v.queued()) == 3
+    got = failed(desk(v, inner=inner, store=store), role='c10')
+    assert got.code == 'cap' and '3.00 USD' in got.reason and len(v.queued()) == 10
     v, inner, store = Venice(price='0.01'), Durable(), MemoryArtifactStore()
     for n in range(VV.TRIAL_MAX_CLIPS):
         clip(desk(v, inner=inner, store=store), role=f'c{n}')
     got = failed(desk(v, inner=inner, store=store), role='one-more')
-    assert got.code == 'cap' and '5 video clips' in got.reason and len(v.queued()) == 5
+    assert got.code == 'cap' and '20 video clips' in got.reason and len(v.queued()) == 20
+    assert VV.TRIAL_MAX_CLIPS == 20 and VV.TRIAL_MAX_USD == Decimal('3.00')          # the count follows the money at the list price of 0.15
 
 
 def test_no_price_means_nothing_is_queued():
@@ -158,10 +159,10 @@ def test_the_default_stays_google_and_an_unknown_name_raises():
         desk(Venice(), env={**google, 'OMNI_MEDIA_PROVIDER_VIDEO': 'venice-video'})
 
 
-def sprite():
+def sprite(colour=(180, 40, 40, 255)):
     from PIL import Image, ImageDraw
     im = Image.new('RGBA', (300, 500), (0, 0, 0, 0))
-    ImageDraw.Draw(im).rectangle((80, 40, 220, 480), fill=(180, 40, 40, 255))
+    ImageDraw.Draw(im).rectangle((80, 40, 220, 480), fill=colour)
     out = io.BytesIO()
     im.save(out, format='PNG')
     return out.getvalue()
@@ -170,29 +171,64 @@ def sprite():
 class Art:
     def __init__(self):
         self.sprites = {'hero': 'h.png', 'enemy': 'e.png'}
-        self.files = {'h.png': (sprite(), 'image/png'), 'e.png': (sprite(), 'image/png'), 's.png': (png('blue'), 'image/png')}
+        self.files = {'h.png': (sprite(), 'image/png'), 'e.png': (sprite((40, 40, 180, 255)), 'image/png'), 's.png': (png('blue'), 'image/png')}
         self.stages, self.hero, self.photo_path, self.look, self.english, self.roster = ['s.png'], None, None, None, 'a fight', None
         self.report = {'roles': [{'role': 'enemy', 'kind': 'enemy'}, {'role': 'hero', 'kind': 'hero'}]}
         self.motions, self.live, self.video_done, self.video_seconds, self.video_rate_waited = {}, {}, set(), 0.0, 0.0
 
 
-@pytest.mark.parametrize('genre', ['action', 'fight'])
-def test_the_video_step_asks_one_character_his_five_motions_and_no_stage_loop(genre, monkeypatch):
-    """The clip of the fixture is no figure on green, so its cutting fails: what is checked is what was asked and paid."""
-    v, art = Venice(), Art()
+def step(v, art, monkeypatch, *, genre='action', studio=None, **kw):
+    """The real video step; the clip of the fixture is no figure on green, so its cutting fails: what is checked is what was asked and paid."""
     monkeypatch.setattr(GM, '_ffmpeg_version', lambda exe: 'test')
     monkeypatch.setattr(GM, '_ffmpeg', lambda: 'ffmpeg')
-    GM.draw_videos(desk(v), art, looks={'hero': 'a fighter'}, genre=genre, backgrounds=['flags move'], shows_person=False, chars_limit=50_000_000)
+    GM.draw_videos(studio or desk(v), art, looks={'hero': 'a fighter'}, genre=genre, shows_person=False, chars_limit=50_000_000, **kw)
+    return art.report['video']
+
+
+@pytest.mark.parametrize('genre', ['action', 'fight'])
+def test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop(genre, monkeypatch):
+    v, art = Venice(), Art()
+    rep = step(v, art, monkeypatch, genre=genre, backgrounds=['flags move'])
     prompts = [q['prompt'] for q in v.queued()]
-    assert len(prompts) == 5 and all(len(p) <= VV.MAX_PROMPT_CHARS for p in prompts)
-    assert len(set(prompts)) == 5
-    for said in ('runs fast in place',) + (('walks in place', 'punch', 'kicks', 'stands and breathes') if genre == 'action' else ()):          # a fight keeps its genre's own words
-        assert sum(said in p for p in prompts) == 1, said
+    wanted = len(GM.MV.wanted(art.report, 'enemy', 'enemy', genre)) + len(set(VV.TRIAL_MOTIONS) | set(GM.MV.wanted(art.report, 'hero', 'hero', genre)))
+    assert len(prompts) == wanted and all(len(p) <= VV.MAX_PROMPT_CHARS for p in prompts)
+    assert any('runs fast in place' in p for p in prompts)
+    if genre == 'action':
+        assert wanted == 12
+        for said in ('runs fast in place', 'punch', 'kicks'):          # the trial's own words stay the hero's (a fight keeps its genre's)
+            assert sum(said in p for p in prompts) == 1, said
     assert all('end_image_url' not in q for q in v.queued())
-    rep = art.report['video']
-    assert rep['trial']['character'] == 'hero' and rep['trial']['max_usd'] == '1.00' and rep['seconds_character'] == 5
-    assert rep['quoted_usd'] == '0.75' and rep['clips'] == 5 and rep['build_spent_usd'] == '0.75'
-    assert {x['role'] for x in art.report['motions_failed']} == {'hero'} and not art.report['live_failed']
+    assert rep['trial']['character'] == 'hero' and rep['trial']['max_usd'] == '3.00' and rep['trial']['max_clips'] == 20 and rep['seconds_character'] == 5
+    assert rep['clips'] == wanted and Decimal(rep['build_spent_usd']) == Decimal('0.15') * wanted and 'not_asked' not in rep
+    assert rep['backgrounds_not_asked']['stages'] == [0] and not art.report['live_failed']
+
+
+def crowd():
+    art = Art()
+    for n in range(1, 6):
+        role = f'e{n}'
+        art.sprites[role] = f'{role}.png'
+        art.files[f'{role}.png'] = (sprite((n * 40, 100, 30, 255)), 'image/png')
+        art.report['roles'].append({'role': role, 'kind': 'enemy'})
+    del art.sprites['enemy']
+    return art
+
+
+def test_the_money_buys_the_hero_first_then_walks_and_says_what_it_did_not_buy(monkeypatch):
+    v, art, inner, store = Venice(), crowd(), Durable(), MemoryArtifactStore()
+    asked = []
+    monkeypatch.setattr(GM, 'make_clip', lambda studio, *, role, **kw: (asked.append(role), GV.make_clip(studio, role=role, **kw))[1])
+    rep = step(v, art, monkeypatch, studio=desk(v, inner=inner, store=store), parallel=1)
+    hero = ['walk', 'run', 'strike-a', 'strike-b', 'idle', 'hit', 'jump', 'win']
+    assert asked == [f'hero-{m}' for m in hero] + [f'e{n}-walk' for n in range(1, 6)] + [f'e{n}-hit' for n in range(1, 6)] + ['e1-attack', 'e2-attack']
+    assert len(v.queued()) == 20 and rep['build_spent_usd'] == '3.00'
+    left = {(x['role'], x['motion']) for x in rep['not_asked']}
+    assert left == {(f'e{n}', 'attack') for n in (3, 4, 5)} | {(f'e{n}', 'idle') for n in range(1, 6)}
+    assert all('3.00 USD' in x['reason'] for x in rep['not_asked']) and rep['not_asked_reason'].startswith('8 clip(s) were not asked: the video cap')
+    before = len(v.seen)          # a later round of the same build: the journal holds the money, nothing more is bought
+    art.video_done = set()
+    rep = step(v, art, monkeypatch, studio=desk(v, inner=inner, store=store))
+    assert len(v.queued()) == 20 and not [s for s in v.seen[before:] if s[1] == API + '/video/quote'] and len(rep['not_asked']) == 8
 
 
 def test_the_step_deadline_bounds_the_socket_and_an_unknown_resolution_raises():

@@ -514,6 +514,12 @@ class BuildBudgetJournal:
             raise ValueError('a video limit needs a positive number of clips and of dollars')
         self.video_limits = (clips, usd)
 
+    def video_left(self) -> tuple:
+        """(clips, USD) the video limit (limit_video) still allows, counted from the journal."""
+        clips, most = self.video_limits
+        mine = [k for k in self.inner.keys_with_prefix(self.prefix) if k.startswith(self.video_prefix)]
+        return clips - len(mine), most - sum((Decimal(k.rpartition(self.MARK)[2]) for k in mine), Decimal('0'))
+
     def _video_room(self, keys, usd: Decimal) -> None:
         clips, most = self.video_limits
         mine = [k for k in keys if k.startswith(self.video_prefix)]

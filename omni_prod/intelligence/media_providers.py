@@ -26,7 +26,7 @@ ENV_FLAG = {'song': 'OMNI_MEDIA_PROVIDER_SONG', 'video': 'OMNI_MEDIA_PROVIDER_VI
 # The providers the production code may register. Adding a name here is the owner's decision (google_video, google_music: 2026-12-22), and the
 # provider matrix validator then requires an inventory entry for it (matrix.validate).
 PRODUCTION_PROVIDERS: tuple[str, ...] = ('google_video', 'google_music')
-PRODUCTION_PROVIDERS += ('venice_video',)          # the owner 2026-12-27: MiniMax through Venice, a one-character trial
+PRODUCTION_PROVIDERS += ('venice_video',)          # the owner 2026-12-27: MiniMax through Venice, a trial on the characters of a game
 
 
 class MediaProviderNotConfigured(RuntimeError):

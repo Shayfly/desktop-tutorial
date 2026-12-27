@@ -1,4 +1,4 @@
-"""Venice video (minimax-h3-max-turbo-image-to-video) behind `media.video.generate`: a TRIAL for one character of a game.
+"""Venice video (minimax-h3-max-turbo-image-to-video) behind `media.video.generate`: a TRIAL on the characters of a game.
 
 The owner 2026-12-27: MiniMax video through Venice, a small trial on one character on green screen. Chosen only by
 OMNI_MEDIA_PROVIDER_VIDEO=venice_video (game_video.open_studio); the default deployment stays google_video, and the owner-only
@@ -26,10 +26,12 @@ NAME = 'venice_video'
 MODEL = 'minimax-h3-max-turbo-image-to-video'
 RESOLUTION, API_RESOLUTION, SECONDS = '480p', '480P', 5          # the lowest resolution and the shortest clip of the model
 MAX_PROMPT_CHARS = 2500                                          # Venice's default limit of a prompt
-# The trial: ONE character, these motions, and both caps are counted from the durable journal (all attempts of a build together).
+# The trial: the hero's motions first (these, then the rest of his), then the other characters', and both caps are counted from the durable
+# journal (all attempts of a build together).
 TRIAL_MOTIONS = ('walk', 'run', 'strike-a', 'strike-b', 'idle')
-TRIAL_MAX_CLIPS = 5
-TRIAL_MAX_USD = Decimal('1.00')                                  # the list price is 0.15 USD a clip: 0.75 for the five
+USD_PER_SECOND = Decimal('0.03')                                 # the list price: 0.15 USD a clip of 5 seconds (the live quote is what is charged against the cap)
+TRIAL_MAX_USD = Decimal('3.00')                                  # the owner 2026-12-27: up to 3 USD a build
+TRIAL_MAX_CLIPS = int(TRIAL_MAX_USD // (USD_PER_SECOND * SECONDS))          # the number of clips follows the money: 20
 QUOTE_TIMEOUT, QUEUE_TIMEOUT, RETRIEVE_TIMEOUT = 60, 120, 120
 # the queue answers that say nothing was created: the request was rejected before a job existed
 REFUSED_AT_QUEUE = (400, 401, 402, 403, 404, 413, 415, 422, 429)
@@ -45,7 +47,7 @@ class VeniceVideoProvider(GoogleVideoProvider):
     sides = {RESOLUTION: 480}
     trial_motions = TRIAL_MOTIONS
     trial_limits = (TRIAL_MAX_CLIPS, TRIAL_MAX_USD)
-    clip_price = VideoPrice(Decimal('0.03'), 'https://api.venice.ai/api/v1/video/quote', '2026-12-27', True)
+    clip_price = VideoPrice(USD_PER_SECOND, 'https://api.venice.ai/api/v1/video/quote', '2026-12-27', True)
 
     def __init__(self, env, *, journal, artifact_store, urlopen=None, sleep=None):
         self.env = dict(env)

@@ -31,6 +31,7 @@ def cut(monkeypatch):
 def build(store, build_id, *, env=ENV, picture=None, look='a fighter'):
     """One build of its own journal over the shared object store."""
     v, art = Venice(), Art()
+    art.sprites = {'hero': 'h.png'}          # one character: what is checked here is what is taken and what is bought
     if picture is not None:
         art.files['h.png'] = (picture, 'image/png')
     journal = GV.budget_journal(Durable(), build_id=build_id, env=env, picture_cap=40)
@@ -42,13 +43,13 @@ def build(store, build_id, *, env=ENV, picture=None, look='a fighter'):
 def test_the_next_build_of_the_same_picture_buys_nothing_and_says_so():
     store = MemoryArtifactStore()
     v, art = build(store, 'b1')
-    assert len(v.queued()) == 5 and 'library_hits' not in art.report['video']
+    assert len(v.queued()) == 8 and 'library_hits' not in art.report['video']
     v, art = build(store, 'b2')
     assert not v.seen          # not even a quote
     rep = art.report['video']
-    assert rep['quoted_usd'] == '0' and Decimal(rep['build_spent_usd']) == 0 and set(art.motions['hero']) == {'walk', 'run', 'strike-a', 'strike-b', 'idle'}
+    assert rep['quoted_usd'] == '0' and Decimal(rep['build_spent_usd']) == 0 and set(art.motions['hero']) == {'walk', 'run', 'strike-a', 'strike-b', 'idle', 'hit', 'jump', 'win'}
     hits = rep['library_hits']
-    assert len(hits) == 5 and {h['matched_by'] for h in hits} == {'picture'} and {h['provider'] for h in hits} == {'venice_video'} and hits[0]['paid_usd'] == '0.15'
+    assert len(hits) == 8 and {h['matched_by'] for h in hits} == {'picture'} and {h['provider'] for h in hits} == {'venice_video'} and hits[0]['paid_usd'] == '0.15'
     mine = [k for k in store.objects if 'motion-library' in k]
     assert mine and all(k.startswith(f'tenants/{OWNER_ACCOUNT_ID}/motion-library/') for k in mine)
     assert any(k.endswith('.png') and store.objects[k] == sprite() for k in mine) and any(k.endswith('.mp4') and store.objects[k] == OK for k in mine)
@@ -62,12 +63,12 @@ def test_another_picture_is_bought_unless_the_name_switch_is_on():
     store = MemoryArtifactStore()
     build(store, 'b1')
     v, art = build(store, 'b2', picture=other_picture())
-    assert len(v.queued()) == 5 and 'library_hits' not in art.report['video']
+    assert len(v.queued()) == 8 and 'library_hits' not in art.report['video']
     by_name = {**ENV, MATCH_ENV: 'name'}
     v, art = build(store, 'b3', env=by_name, picture=sprite() + b'\x00\x00')
     assert not v.seen and {h['matched_by'] for h in art.report['video']['library_hits']} == {'name'}
     v, _ = build(store, 'b4', env=by_name, picture=sprite() + b'\x00\x00', look='another fighter')
-    assert len(v.queued()) == 5
+    assert len(v.queued()) == 8
     with pytest.raises(ValueError, match=MATCH_ENV):
         build(store, 'b5', env={**ENV, MATCH_ENV: 'yes'})
 
@@ -78,7 +79,7 @@ def test_a_clip_that_was_refused_is_not_kept(cut):
     build(store, 'b1')
     cut.clear()
     v, art = build(store, 'b2')
-    assert len(v.queued()) == 1 and len(art.report['video']['library_hits']) == 4
+    assert len(v.queued()) == 1 and len(art.report['video']['library_hits']) == 7
 
 
 def test_a_library_that_cannot_be_read_buys_nothing():
@@ -88,7 +89,7 @@ def test_a_library_that_cannot_be_read_buys_nothing():
                 raise OSError('storage is down')
             return super().get_bytes(key)
     v, art = build(Broken(), 'b1')
-    assert not v.queued() and len(art.report['motions_failed']) == 5
+    assert not v.queued() and len(art.report['motions_failed']) == 8
     assert all('nothing was bought' in x['reason'] for x in art.report['motions_failed'])
 
 

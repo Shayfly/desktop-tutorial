@@ -30,10 +30,38 @@
   },
   {
    "id": "VV4",
-   "what": "the trial asks every character and the stage loops",
+   "what": "the trial asks its stage loops and does not add the hero's own motions",
    "mutations": [{"file": "omni_prod/game_motion.py", "old": "    if trial:\n        who = 'hero'", "new": "    if False:\n        who = 'hero'"}],
    "targets": ["tests/test_venice_video.py"],
-   "expect_failed": ["test_the_video_step_asks_one_character_his_five_motions_and_no_stage_loop[action]", "test_the_video_step_asks_one_character_his_five_motions_and_no_stage_loop[fight]"]
+   "expect_failed": ["test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop[action]", "test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop[fight]"]
+  },
+  {
+   "id": "VV5",
+   "what": "the money does not plan the purchases: what is not bought is not said",
+   "mutations": [{"file": "omni_prod/game_motion.py", "old": "            elif can > 0:", "new": "            elif True:"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_money_buys_the_hero_first_then_walks_and_says_what_it_did_not_buy"]
+  },
+  {
+   "id": "VV6",
+   "what": "the others' walks do not come before the rest of their motions",
+   "mutations": [{"file": "omni_prod/game_motion.py", "old": "return (1, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion)", "new": "return (1, 2, MV.rank(motion)"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_money_buys_the_hero_first_then_walks_and_says_what_it_did_not_buy"]
+  },
+  {
+   "id": "VV7",
+   "what": "the video cap of a build stays at 1 USD",
+   "mutations": [{"file": "omni_prod/providers/venice_video.py", "old": "TRIAL_MAX_USD = Decimal('3.00')", "new": "TRIAL_MAX_USD = Decimal('1.00')"}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts"]
+  },
+  {
+   "id": "VV8",
+   "what": "the moving backgrounds that were not bought are not said",
+   "mutations": [{"file": "omni_prod/game_motion.py", "old": "            rep['video']['backgrounds_not_asked'] =", "new": "            _unsaid ="}],
+   "targets": ["tests/test_venice_video.py"],
+   "expect_failed": ["test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop[action]", "test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop[fight]"]
   }
  ]
 }

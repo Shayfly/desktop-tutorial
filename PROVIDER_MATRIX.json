@@ -1462,7 +1462,7 @@
    "commercial_plan": "unknown plan",
    "commercial_usage_constraints": "commercial use not reviewed",
    "security_constraints": "secret references only; customer screenshots never sent to third-party AI; prompts carry no secrets",
-   "known_limitations": "never called live; a one-character trial for the owner only (2026-12-27), off unless OMNI_MEDIA_PROVIDER_VIDEO=venice_video; priced per request by POST /video/quote",
+   "known_limitations": "never called live; a trial on the characters of a game for the owner only (2026-12-27), off unless OMNI_MEDIA_PROVIDER_VIDEO=venice_video; priced per request by POST /video/quote",
    "fallback_eligibility": "none",
    "in_worker_catalog": false,
    "catalog_quality": null,
