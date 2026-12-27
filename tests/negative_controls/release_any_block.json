@@ -62,25 +62,6 @@
    ]
   },
   {
-   "id": "NC4",
-   "what": "the free ways of saying it (\"תעשה מה שאתה יכול\") are not read as a release",
-   "mutations": [
-    {
-     "file": "omni_prod/conversation/chat_removal.py",
-     "old": "release = bool(blocked) and bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text))",
-     "new": "release = bool(blocked) and bool(RELEASE.fullmatch(text))"
-    }
-   ],
-   "targets": [
-    "tests/test_release_any_block.py::EveryKeyHasAnExitOrAReason::test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
-    "tests/test_release_any_block.py::TheSentences::test_every_way_of_saying_it_releases_all_that_blocks"
-   ],
-   "expect_failed": [
-    "test_every_key_is_released_while_it_blocks_or_is_on_the_short_list_with_its_reason",
-    "test_every_way_of_saying_it_releases_all_that_blocks"
-   ]
-  },
-  {
    "id": "NC6",
    "what": "a block on the customer's credit counts as a part that can be released",
    "mutations": [
@@ -237,10 +218,12 @@
     }
    ],
    "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less",
     "tests/test_release_any_block.py::TheSentences::test_a_question_a_wish_for_the_part_or_another_change_releases_nothing"
    ],
    "expect_failed": [
-    "test_a_question_a_wish_for_the_part_or_another_change_releases_nothing"
+    "test_a_question_a_wish_for_the_part_or_another_change_releases_nothing",
+    "test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
    ]
   },
   {
@@ -1005,11 +988,11 @@
    ],
    "targets": [
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_the_one_table_holds"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader"
    ],
    "expect_failed": [
     "test_a_pointing_word_releases_only_the_list_the_previous_turn_stored",
-    "test_the_one_table_holds"
+    "test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader"
    ]
   },
   {
@@ -1368,9 +1351,11 @@
     }
    ],
    "targets": [
-    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+    "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "tests/test_release_any_block.py::TheReaderOfWholeSentencesAlone::test_every_sentence_the_owner_wrote_about_scheduled_work"
    ],
    "expect_failed": [
+    "test_every_sentence_the_owner_wrote_about_scheduled_work",
     "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
    ]
   },
@@ -1461,9 +1446,11 @@
     }
    ],
    "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader",
     "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_row_4_a_kept_part_that_needs_a_released_one_holds_the_release_and_the_question_says_so"
    ],
    "expect_failed": [
+    "test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader",
     "test_row_4_a_kept_part_that_needs_a_released_one_holds_the_release_and_the_question_says_so"
    ]
   },
@@ -1799,11 +1786,11 @@
    ],
    "targets": [
     "tests/test_release_any_block.py::OnTheRealChat::test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
-    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_everything_main_releases_today_is_still_released"
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
    ],
    "expect_failed": [
-    "test_everything_main_releases_today_is_still_released",
-    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list"
+    "test_the_block_message_stores_its_list_and_a_pointing_form_right_after_it_releases_exactly_that_list",
+    "test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
    ]
   },
   {
@@ -1840,6 +1827,74 @@
    ],
    "expect_failed": [
     "test_after_the_question_only_a_yes_a_name_of_its_list_or_a_whole_order_releases"
+   ]
+  },
+  {
+   "id": "NC162",
+   "what": "with nothing stored the fallback reads the widened words of this change (\"תסיר את זה\", \"cancel it\" take the lobby)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    release = not old and bool(blocked) and bool(",
+     "new": "    release = bool(blocked) and bool("
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
+   ],
+   "expect_failed": [
+    "test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
+   ]
+  },
+  {
+   "id": "NC163",
+   "what": "with nothing stored the fallback reads the message without what is said around it (\"תוריד את זה ותתחיל\")",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "    text = said if old else text\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
+   ],
+   "expect_failed": [
+    "test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
+   ]
+  },
+  {
+   "id": "NC164",
+   "what": "\"בלי הכל\", which main releases by, is silence",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/chat_removal.py",
+     "old": "        if _DECL_ALL.fullmatch(text) and not old:",
+     "new": "        if _DECL_ALL.fullmatch(text):"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
+   ],
+   "expect_failed": [
+    "test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less"
+   ]
+  },
+  {
+   "id": "NC165",
+   "what": "after a stored release question a pointing form reaches the older reader (\"לא צריך\" keeps the payment and takes the lobby)",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "pointable=False, only=[] if offer and asked else None)",
+     "new": "pointable=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_release_any_block.py::TheModelReadsTheMeaning::test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader"
+   ],
+   "expect_failed": [
+    "test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader"
    ]
   }
  ]
