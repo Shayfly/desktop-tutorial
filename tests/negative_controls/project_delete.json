@@ -328,8 +328,8 @@
    "mutations": [
     {
      "file": "omni_prod/project_lifecycle.py",
-     "old": "                              _close_previews(cur, owner_id, project_id)),",
-     "new": "                              None),"
+     "old": "(_close_open_jobs(cur, owner_id, project_id), _close_previews(cur, owner_id, project_id)),",
+     "new": "(_close_open_jobs(cur, owner_id, project_id), None),"
     }
    ],
    "targets": [

@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/project_lifecycle.py",
  "deleted_sha256": "8f34121234d6f9a2b79b8462eb43f24c3d55d8ab090013311ca2836893d1517b",
- "reason": "Three lines replaced: the import also brings AccountService; _returning_update takes a before(cur) step run in the same transaction (soft_delete locks the project and its open jobs there); and soft_delete's also() closes the previews besides taking the site down.",
+ "reason": "Two lines replaced: the import also brings AccountService, and _returning_update takes a before(cur) step run in the same transaction, in which soft_delete locks the project and its open jobs and closes its previews.",
  "pr": "claude/delete-projects",
  "author": "claude",
  "reviewer": "pending",

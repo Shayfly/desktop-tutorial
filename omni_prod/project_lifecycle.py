@@ -376,9 +376,9 @@ class PostgresProjectLifecycleRepository:
         return self._returning_update(
             "UPDATE creator_projects SET archived_at=NULL,deleted_at=COALESCE(deleted_at,%s),retention_until=COALESCE(retention_until,%s),tombstone_reason=COALESCE(tombstone_reason,%s),updated_at=CASE WHEN deleted_at IS NULL THEN %s ELSE updated_at END WHERE id=%s AND owner_id=%s RETURNING id,owner_id,title,created_at,updated_at,archived_at,deleted_at,retention_until,tombstone_reason",
             (deleted_at, retention_until, reason, updated_at, project_id, owner_id),
-            also=lambda cur: (site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it
-                              _close_previews(cur, owner_id, project_id)),
-            before=lambda cur: _close_open_jobs(cur, owner_id, project_id),
+            also=lambda cur: site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it
+            # its previews close in the same transaction: the key is (owner, project), so another owner's call matches none
+            before=lambda cur: (_close_open_jobs(cur, owner_id, project_id), _close_previews(cur, owner_id, project_id)),
         )
 
     def restore_deleted(self, owner_id: str, project_id: str, now: str) -> ProjectState | None:
