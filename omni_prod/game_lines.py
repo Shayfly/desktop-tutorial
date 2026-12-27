@@ -126,6 +126,13 @@ VIDEO_LIVE = {'he': 'סרטוני תנועה: {received} מתוך {planned} נמ
 # the build-level sentence of a Venice trial without its key: first in the live note (its language) and in the build summary (English)
 NO_CHARACTER_KEY = {'he': 'אין סרטוני דמויות: חסר VENICE_API_KEY1.', 'en': 'no character video: VENICE_API_KEY1 is missing.',
                     'ar': 'لا مقاطع فيديو للشخصيات: VENICE_API_KEY1 مفقود.'}
+# the same, when clips paid before (the motion library) are in the game all the same: only new ones are missing
+NO_NEW_CHARACTER_KEY = {'he': 'אין סרטוני דמויות חדשים: חסר VENICE_API_KEY1.', 'en': 'no new character video: VENICE_API_KEY1 is missing.',
+                        'ar': 'لا مقاطع فيديو جديدة للشخصيات: VENICE_API_KEY1 مفقود.'}
+
+
+def no_key_line(art, lang: str) -> str:
+    return (NO_NEW_CHARACTER_KEY if any(art.motions.values()) else NO_CHARACTER_KEY)[lang]
 
 
 def video_live_line(outcome, lang: str) -> str:

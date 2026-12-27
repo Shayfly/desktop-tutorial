@@ -386,3 +386,16 @@ def test_the_pictures_money_counts_a_background_still_to_come_at_googles_price()
     left = R.money_left(studio, LY.KEPT_PICTURES)
     loop = R.clip_usd(studio.loops, LY.CLIP_SECONDS[1])
     assert loop and LY._pictures_affordable(None, studio, report) == int((left - loop) // studio.provider.journal.picture_usd)
+
+
+def test_with_clips_from_the_library_the_missing_key_costs_only_the_new_ones():
+    from types import SimpleNamespace
+
+    from omni_prod.game_free import builder as B
+    art = Art()
+    art.report['video'] = {'character_key_missing': True}
+    art.motions = {'hero': {'walk': {}}}
+    assert B._art_warning(SimpleNamespace(art=art, backgrounds_asked=[], code='')).startswith('no new character video: VENICE_API_KEY1 is missing.')
+    said = []
+    B._say_videos(SimpleNamespace(art=art, backgrounds_asked=[], lang='en'), lambda level, line: said.append(line))
+    assert said and said[0].startswith('no new character video:'), said

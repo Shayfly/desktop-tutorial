@@ -342,7 +342,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        text = f\"{NO_CHARACTER_KEY['en']} {text}\".strip()\n",
+     "old": "        text = f\"{no_key_line(art, 'en')} {text}\".strip()\n",
      "new": "        pass\n"
     }
    ],
@@ -359,7 +359,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "        line = f'{NO_CHARACTER_KEY[lang]} {line}'\n",
+     "old": "        line = f'{no_key_line(state.art, lang)} {line}'\n",
      "new": "        pass\n"
     }
    ],
@@ -419,6 +419,23 @@
    ],
    "expect_failed": [
     "test_venice_refusing_every_character_leaves_the_money_for_every_background"
+   ]
+  },
+  {
+   "id": "GB25",
+   "what": "the build says no character video when clips paid before are in the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_lines.py",
+     "old": "(NO_NEW_CHARACTER_KEY if any(art.motions.values()) else NO_CHARACTER_KEY)[lang]",
+     "new": "NO_CHARACTER_KEY[lang]"
+    }
+   ],
+   "targets": [
+    "tests/test_google_backgrounds.py::test_with_clips_from_the_library_the_missing_key_costs_only_the_new_ones"
+   ],
+   "expect_failed": [
+    "test_with_clips_from_the_library_the_missing_key_costs_only_the_new_ones"
    ]
   }
  ]
