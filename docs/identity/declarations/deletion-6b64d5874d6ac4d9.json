@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_nightly_selftest.py",
+ "deleted_sha256": "4ceb46b6e2c41f9363b0a8fc6d2ab2a9b047a4ab6f35f1d46d747580f46759ba",
+ "reason": "new run_platform_build signature; a failed project creation is now a $0 failed result instead of a raise; the preview fake now answers in the shape of the two build routes. The owner's words (2026-12-26) were \"מעולה שתהיה חינמית\", in answer to the proposal that the nightly run is free, removes the projects it created, and a paid build runs only when he presses. The paid notice no longer carries project=<title>, so that expected part is gone. The gate-order assertion changed too: the workflow test now looks for the gate before '\"$BUILD\" --kind' instead of before the literal 'platform-build', since the subcommand is a variable now.",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

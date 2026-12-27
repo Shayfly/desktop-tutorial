@@ -761,6 +761,22 @@ def _model_failure(interp) -> tuple[str, str]:
                                                                        'model not used'))), '')
 
 
+# Why a turn got no model answer, as a closed code: the nightly smoke check prints it in a public log, so never the note's
+# own text (it can carry the provider's words). The first marker found in the note wins; refused / cut / garbled are kinds.
+MODEL_FAILURE_NOTES = (('model reply not available in time', 'not_in_time'), ('model reply not available', 'provider_error'),
+                       ('model unavailable', 'model_exception'), ('not taken by the worker', 'not_taken'),
+                       ('intake queue unavailable', 'queue_unavailable'), ('quote', 'quote_refused'),
+                       ('budget', 'budget_exhausted'), ('turn cap', 'turn_cap'), ('model not used', 'not_used'))
+MODEL_FAILURE_CODES = frozenset({'refused', 'cut', 'garbled', 'no_note'} | {code for _, code in MODEL_FAILURE_NOTES})
+
+
+def model_failure_code(interp) -> str:
+    kind, note = _model_failure(interp)
+    if kind != 'unavailable':
+        return kind
+    return next((code for marker, code in MODEL_FAILURE_NOTES if marker in note), 'no_note')
+
+
 def _short(field_: str, lang: str) -> str:
     q = d.BY_ID.get(field_)
     name = SHORT[_L(lang)].get(field_)
@@ -2759,6 +2775,7 @@ class ConversationSupervisor:
             fail_kind, fail_note = _model_failure(interp)
             turn.reply, turn.questions = T[{'refused': 'model_refused', 'cut': 'model_cut', 'garbled': 'model_garbled'}
                                            .get(fail_kind, 'model_unavailable')], []
+            turn.interpretation = {**(turn.interpretation or {}), 'model_failure': model_failure_code(interp)}
             if turn.gaps and turn.gaps.get('question'):
                 # the question was not put to the customer: the stored turn must not say it was (`gap_field`, read by
                 # _replayed_spec), or the next message is taken as the answer to it and the field is settled by default
@@ -3173,6 +3190,7 @@ class ConversationSupervisor:
         log.error('INTAKE_MODEL_FALLBACK led=1 project=%s kind=%s reservation=%s attempts=%s note=%s', project_id, kind,
                   getattr(interp, 'reservation_id', None), 1 + len(getattr(interp, 'led_attempts', None) or ()), note)
         turn.interpretation = {**(turn.interpretation or {}), 'led': {'failed': kind, 'question': False, 'progress': False}}
+        turn.interpretation['model_failure'] = model_failure_code(interp)
         turn.brief_row = row
         return turn
 

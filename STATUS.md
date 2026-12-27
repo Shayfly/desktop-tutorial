@@ -5,6 +5,13 @@
 - UNSIGNED: `docs/identity/declarations/deletion-c6e55a8124e9c66e.json` (reviewer pending).
 - VERIFIED LOCALLY (changed files' tests, not the full suite): `tests/test_skill_notes.py` 26/26 (worker job, production chain with review); spec `skill_notes` 25/25, `skill_checks` 30/30, `codegen_tools` 69/69. Flag unset and off give the same hash of prompts, spend and evidence as main c72f3472 on one scripted build.
 - NOT VERIFIED: a real model (no paid call), whether a writer acts on the findings, production, CI. No check is calibrated to repair (`repairs: False`). The flag is not set in write-env.sh.
+# 2026-12-27 - The scheduled nightly self-test is free, and it approves the spec (Claude Code; branch `claude/nightly-free-run`; the owner's words "מעולה שתהיה חינמית")
+
+- WHAT: `claude/nightly-free` and #1041 as one change. The schedule walks every planned kind to an approved plan with no build and no paid call; paid builds need a manual dispatch; one `approve_spec` (`canon_ack` only after CANON_INCOMPLETE).
+- VERIFIED LOCALLY: the real app on PostgreSQL, all 10 kinds reach an approved plan in the free walk, no connection outside the machine, no new row in the build, reservation, outbox, usage or media tables (`tests/test_nightly_spec_approval_pg.py` 7/7; `tests/test_nightly_free.py` 40/40); controls `nightly_free` 41/41, `nightly_spec_approval` 6/6 (pg).
+- NOT VERIFIED: production, CI, the worker host, the deployed `.env` flags beyond those `write-env.sh` writes. Until a release updates the worker image, the scheduled run fails on the unknown subcommands (nothing is built or paid).
+- STILL COSTS MONEY ON A SCHEDULE: `auto-repair.yml` (every 3 hours, owner's Anthropic key, USD 3 reserved a run, USD 100 total cap for both agents).
+- DECLARATIONS: unsigned (`reviewer: pending`).
 
 # 2026-12-26 - Deleting projects in the workspace (Claude Code; branch `claude/delete-projects`, base 7f03ffd6; the owner's request of 2026-12-26; a new task to upgrade what the customer sees)
 

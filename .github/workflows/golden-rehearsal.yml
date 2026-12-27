@@ -7,15 +7,18 @@ name: Golden build rehearsal
 # outcome as annotations. Push trigger: registers the workflow once.
 #
 # 2026-11-29 (the owner: "no Sentry. Instead, an automatic self-test"): the job `nightly-selftest` below runs one real
-# build of the platform on the owner's account once a day (2026-11-30, see DECISIONS.md), no longer the rehearsal engine, for one build kind (the daily cap of $3 funds one; the kind rotates) derived from the output_profile registry, under a hard daily cap
-# (omni_prod/nightly_selftest.py). It is the one scheduled run; the dispatch of one prompt is unchanged.
+# build of the platform on the owner's account once a day (2026-11-30, see DECISIONS.md), no longer the rehearsal engine.
+# 2026-12-26 (the owner: "מעולה שתהיה חינמית"): the SCHEDULED run is free -- tonight's kinds are checked up to an approved
+# plan, with no build and no paid call. Paid builds (daily cap $3, $2 a build) run only when the job is dispatched by hand.
+# Both remove the projects they created (omni_prod/nightly_selftest.py). It is the one scheduled run; the dispatch of one
+# prompt is unchanged.
 on:
   schedule:
     - cron: '23 1 * * *'                    # 01:23 UTC = 17:23/18:23 Pacific, outside 06:00-09:00 Pacific, off the hour
   workflow_dispatch:
     inputs:
       nightly_selftest:
-        description: "Empty = rehearse the one prompt below; run = the nightly self-test (one real build, daily cap $3) now"
+        description: "Empty = rehearse the one prompt below; run = the PAID self-test now (real builds, daily cap $3). The nightly schedule is free"
         required: false
         default: ""
       prompt:
@@ -83,11 +86,19 @@ jobs:
           set +e -uo pipefail               # every exit code below is taken explicitly; +e: Actions runs `bash -e`, which killed the loop at a failed build before record and finish (2026-12-05)
           SRC="$GITHUB_WORKSPACE/selftest-src"                  # the nested checkout; the workspace root and its .env are never touched
           STATE="$RUNNER_TEMP/selftest"; rm -rf "$STATE"; mkdir -p "$STATE"
+          echo "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" > "$STATE/run.id"        # the removal step acts only on this run's files
+          # Who pays is decided by how the run started, nothing else (the owner, 2026-12-26). The free run has its own
+          # subcommands, which a worker image older than them refuses instead of running the paid ones.
+          case "$GITHUB_EVENT_NAME" in
+            schedule) FREE=(--free); SMOKE=free-smoke; BUILD=platform-check; SMOKE_ROUTE=() ;;
+            workflow_dispatch) FREE=(); SMOKE=smoke; BUILD=platform-build; SMOKE_ROUTE=(-e OMNI_INTAKE_VIA_WORKER=1) ;;
+            *) echo "::error title=selftest::unknown event '$GITHUB_EVENT_NAME'; nothing was started"; exit 1 ;;
+          esac
           # The python of the self-test (briefs, cap, results) is stdlib only: the host's, else the pinned slim image.
           if command -v python3 >/dev/null; then PYRUN=(python3); else
             PYRUN=(docker run --rm -e GITHUB_REPOSITORY -e GITHUB_TOKEN -v "$SRC:/w" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /w python:3.11-slim python); fi
           st() { ( cd "$SRC" && "${PYRUN[@]}" -m omni_prod.nightly_selftest "$@" ); }
-          st plan --state "$STATE" > "$STATE/plan.out" && prc=0 || prc=$?
+          st plan "${FREE[@]}" --state "$STATE" > "$STATE/plan.out" && prc=0 || prc=$?
           cat "$STATE/plan.out"
           if [ "$prc" -ne 0 ]; then echo "::error title=selftest::the plan failed; no build was started"; exit 1; fi
           n=$(tail -n1 "$STATE/plan.out"); . "$STATE/limits.env" || { echo "::error title=selftest::the plan left no limits; no build was started"; exit 1; }
@@ -99,17 +110,19 @@ jobs:
           # address every other workflow uses. Passed with -e to both containers, so the same address is in the smoke and the build.
           PUBLIC_BASE_URL=$(grep -m1 '^OMNI_PUBLIC_BASE_URL=' .env | cut -d= -f2- | tr -d "\"'")
           PUBLIC_BASE_ENV="OMNI_PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://148aiv28.vercel.app}"
-          # Free smoke checks first (no build; one cheap conversation turn): one mark and one Hebrew reason per check.
+          # Smoke checks first (no build; the pressed run makes one cheap conversation turn, the free run none): one mark and
+          # one Hebrew reason per check.
           SANDBOX_HEALTH=$(docker compose exec -T worker python -c "import urllib.request;print(urllib.request.urlopen('http://sandbox-runner:8010/health',timeout=5).status)" 2>/dev/null) || SANDBOX_HEALTH=down
           docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1
-          timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e OMNI_INTAKE_VIA_WORKER=1 -e "$PUBLIC_BASE_ENV" -e SANDBOX_HEALTH="$SANDBOX_HEALTH" \
-            --name "selftest-smoke-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest smoke 2>&1 \
-            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_SMOKE |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/smoke.out"
+          timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres "${SMOKE_ROUTE[@]}" -e "$PUBLIC_BASE_ENV" -e SANDBOX_HEALTH="$SANDBOX_HEALTH" -e SELFTEST_EVENT="$GITHUB_EVENT_NAME" \
+            --name "selftest-smoke-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest "$SMOKE" 2>&1 \
+            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_SMOKE |NIGHTLY_PROJECT |Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.|.*No module named)' --line-buffered > "$STATE/smoke.out"
           src=${PIPESTATUS[0]}
           [ "$src" -eq 124 ] && docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1      # timeout kills the client, not the container
           st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
           for i in $(seq 1 "$n"); do
             kind=$(cat "$STATE/$i.kind") && [ -n "$kind" ] || { echo "::error title=selftest::build $i has no kind; nothing more is started"; overall=1; break; }
+            if [ "$BUILD" = platform-build ]; then                 # money is involved only in the pressed run
             st gate --state "$STATE" && grc=0 || grc=$?
             if [ "$grc" -eq 4 ]; then break; fi                    # builds ran and the budget no longer covers another: planned, not a failure
             if [ "$grc" -ne 0 ]; then overall=1; break; fi          # the cap with nothing built (3) or a ledger that cannot be read (1): stop spending
@@ -117,6 +130,7 @@ jobs:
             # container starts, `record` replaces it with the real cost, and the artifact upload below runs even then. If the
             # entry cannot be written, nothing is spent.
             st provisional --state "$STATE" --kind "$kind" --index "$i" --run-id "$GITHUB_RUN_ID" || { overall=1; break; }
+            fi
             docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             # The build is made INSIDE the platform, as the owner (the owner 2026-11-30: "1 תבנה את זה בתוך הפלטפורמה", "2 אני
             # איתך"), the way postdeploy-checks.yml runs its paid stage: the worker image, its .env, the production database
@@ -128,17 +142,51 @@ jobs:
             # worker follows the quote (worker_tasks.quote_owner_unlimited): the $2 budget, the quoted capability ceiling and the
             # worker's own call limit apply to this build, not the 25 and 400 of the owner's safety bounds. Nothing here changes
             # any normal session of the owner, and no account is added to any exemption.
-            timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e "$PUBLIC_BASE_ENV" -e OMNI_NIGHTLY_SELFTEST=1 \
+            timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e "$PUBLIC_BASE_ENV" -e OMNI_NIGHTLY_SELFTEST=1 -e SELFTEST_EVENT="$GITHUB_EVENT_NAME" \
               --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
-              "$IMG" python -m omni_prod.nightly_selftest platform-build --kind "$kind" 2>&1 \
-              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep -E '^(::|NIGHTLY_BUILD |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/$i.out"
+              "$IMG" python -m omni_prod.nightly_selftest "$BUILD" --kind "$kind" 2>&1 \
+              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_BUILD |NIGHTLY_PROJECT |Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.|.*No module named)' --line-buffered > "$STATE/$i.out"
             rc=${PIPESTATUS[0]}
             [ "$rc" -eq 124 ] && docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
-            st record --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1
+            st record "${FREE[@]}" --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1
           done
           st finish --state "$STATE" && frc=0 || frc=$?
           [ "$frc" -ne 0 ] && overall=1
           exit $overall
+
+      # The projects this run created are removed by their ids, also when the step above failed, timed out or was
+      # cancelled. A project a pressed run really built stays.
+      - name: Remove the projects this run created
+        if: always()
+        timeout-minutes: 8
+        working-directory: ${{ github.workspace }}
+        run: |
+          set +e -uo pipefail
+          SRC="$GITHUB_WORKSPACE/selftest-src"
+          STATE="$RUNNER_TEMP/selftest"
+          if [ "$(cat "$STATE/run.id" 2>/dev/null)" != "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]; then
+            echo "::notice title=selftest removal::○ הבדיקה לא התחילה בריצה הזו, אין מה למחוק."; exit 0; fi
+          if command -v python3 >/dev/null; then PYRUN=(python3); else
+            PYRUN=(docker run --rm -v "$SRC:/w" -v "$RUNNER_TEMP:$RUNNER_TEMP" -w /w python:3.11-slim python); fi
+          st() { ( cd "$SRC" && "${PYRUN[@]}" -m omni_prod.nightly_selftest "$@" ); }
+          docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" "selftest-${GITHUB_RUN_ID}-1" "selftest-${GITHUB_RUN_ID}-2" "selftest-${GITHUB_RUN_ID}-3" >/dev/null 2>&1
+          ids=$(st remove-list --state "$STATE") || { echo "::error title=selftest removal::✗ לא ניתן לקרוא אילו פרויקטים נוצרו בריצה הזו"; exit 1; }
+          : > "$STATE/removed.txt"
+          if [ -n "$ids" ]; then
+            args=(); for id in $ids; do args+=(--id "$id"); done
+            cd /home/omni/actions-runner/_work/desktop-tutorial/desktop-tutorial/infra/worker-host
+            IMG=$(docker inspect --format '{{.Image}}' "$(docker compose ps -q worker)")
+            if [ -n "$IMG" ]; then
+              timeout 300 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres \
+                --name "selftest-remove-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest remove-projects "${args[@]}" 2>&1 \
+                | sed -u -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep --line-buffered -E '^(::|NIGHTLY_REMOVED |NIGHTLY_NOT_REMOVED |NIGHTLY_KEPT |Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.|.*No module named)' > "$STATE/removed.txt"
+              # the log is public: of a crash only the header, our own file:line and the exception class, never its text
+              grep -E '^(::|Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.)' "$STATE/removed.txt" \
+                | sed -E -e 's/^Traceback.*/Traceback (most recent call last)/' -e 's/^ +File "[^"]*(omni_prod\/[A-Za-z0-9_\/]+\.py)", line ([0-9]+).*/  \1:\2/' \
+                  -e 's/^(([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)|psycopg\.errors\.[A-Za-z0-9_]+)\b.*/\1/'
+            fi
+          fi
+          st remove-record --state "$STATE" --output "$STATE/removed.txt"
 
       - uses: actions/upload-artifact@v6
         if: always()

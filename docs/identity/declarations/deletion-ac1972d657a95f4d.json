@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_nightly_selftest_base_url.py",
+ "deleted_sha256": "5be500a723ee7c31e4b82630d92ca15002b986f461ad89b62df9c20fa0aab445",
+ "reason": "the container commands are variables now; the model route is pinned to the pressed smoke only and pinned absent from the free one The refusal is now recognised in the cause by its annotation title; the variable name in its text is no longer published.",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

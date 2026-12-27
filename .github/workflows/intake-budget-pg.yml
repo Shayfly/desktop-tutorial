@@ -117,6 +117,7 @@ jobs:
             tests/test_game_free_sprites_cap_pg.py \
             tests/test_rate_limits_pg.py \
             tests/test_direction_sketch_money_pg.py \
+            tests/test_nightly_spec_approval_pg.py \
             tests/test_a2_live_search_pg.py \
             tests/test_direction_sketch_funding_pg.py \
             tests/test_media_infra_pg.py \
