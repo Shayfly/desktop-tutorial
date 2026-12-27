@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "tests/negative_controls/tenant_isolation_check.json",
  "deleted_sha256": "1a76175ae31e6a3fdbb3d9e58a52880036a3f442166f5f0317b5eb91243552a4",
- "reason": "the anchors of the controls follow the changed lines, and one control is added",
+ "reason": "the anchors of the controls follow the changed lines (NC15 in its new place: a page that goes on changing), and four controls are added",
  "pr": "E07 stages 3-6",
  "author": "claude",
  "reviewer": "pending",
