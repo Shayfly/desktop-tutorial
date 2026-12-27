@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_google_video.py",
+ "deleted_sha256": "3c04ef3594ea972096152f197d2fe9f13d9a5b492920c67f69a988c1097bb76c",
+ "reason": "The host now writes venice_video: the tests assert the exact Venice provider class, its 20 clips and 3 USD limits, and the way back to google_video.",
+ "pr": "bundle-flags",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending"
+}
