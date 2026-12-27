@@ -6,6 +6,23 @@
  ],
  "controls": [
   {
+   "id": "SH53",
+   "what": "the scripted provider gives a sheet the next answer of any sheet, so the order of the threads decides the test",
+   "mutations": [
+    {
+     "file": "tests/test_game_free_sheets.py",
+     "old": "            a = self.answers[action].pop(0)\n",
+     "new": "            a = next(said for said in self.answers.values() if said).pop(0)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_sheets.py::test_the_order_in_which_the_two_sheets_ask_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_the_order_in_which_the_two_sheets_ask_changes_nothing"
+   ]
+  },
+  {
    "id": "SH1",
    "what": "the feet of the four frames may be anywhere",
    "mutations": [
