@@ -467,6 +467,7 @@
   "tests/test_m49_lifecycle.py": 0.01,
   "tests/test_m49_sandbox_security.py": 0.01,
   "tests/test_m4_acceptance.py": 436.1,
+  "tests/test_m4_acceptance_w2.py": 218.0,
   "tests/test_m4_modification_engine.py": 0.01,
   "tests/test_m4_worker.py": 0.02,
   "tests/test_m4d1_atomic_accept.py": 0.01,

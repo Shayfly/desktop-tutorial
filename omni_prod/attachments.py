@@ -86,20 +86,13 @@ def dimensions(data: bytes, mime: str) -> tuple[int, int]:
                 i += 2 + seg
             raise ValueError('no SOF marker')
         if mime == 'image/webp':
-            chunk = data[12:16]
-            if chunk == b'VP8X':
-                w = 1 + int.from_bytes(data[24:27], 'little')
-                h = 1 + int.from_bytes(data[27:30], 'little')
-                return w, h
-            if chunk == b'VP8L':
-                b = data[21:25]
-                w = 1 + (((b[1] & 0x3F) << 8) | b[0])
-                h = 1 + (((b[3] & 0x0F) << 10) | (b[2] << 2) | ((b[1] & 0xC0) >> 6))
-                return w, h
-            if chunk == b'VP8 ':
-                w, h = struct.unpack('<HH', data[26:30])
-                return w & 0x3FFF, h & 0x3FFF
-            raise ValueError('unknown WebP chunk')
+            # One WebP reader for the platform (2026-12-21, W10 after #846): providers.image_provider._webp_size, which also checks the
+            # VP8 start code and the VP8L signature and gives no size for a header cut short (this copy read a size from either).
+            from .providers.image_provider import _webp_size
+            w, h = _webp_size(data)
+            if w is None:
+                raise ValueError('unreadable WebP header (cut short, an unknown first chunk, or a wrong signature)')
+            return w, h
     except (struct.error, IndexError, ValueError) as exc:
         raise AttachmentError('unreadable_image', f'the image header could not be read ({exc})') from exc
     raise AttachmentError('unsupported_type', 'only PNG, JPEG and WebP images are accepted')

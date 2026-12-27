@@ -1359,20 +1359,31 @@ def _tokens(compound: str) -> list[str]:
     return out
 
 
+_PSEUDO_NAME = re.compile(r"""(\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\[(?:"[^"]*"|'[^']*'|[^\]"'])*\])|::?[A-Za-z-][\w-]*""")
+
+
+def _lower_pseudo_name(token: str) -> str:
+    """A pseudo-class or pseudo-element token with every pseudo NAME in lower case, nested ones too, and the rest as written:
+    `:NOT(.X:HOVER)` is `:not(.X:hover)` (the names are case-insensitive in CSS; a class name, a string and an attribute are not)."""
+    if not token.startswith(':'):
+        return token
+    return _PSEUDO_NAME.sub(lambda m: m.group(1) or m.group(0).lower(), token)
+
+
 def _simple_selectors(selector: str) -> tuple[set[str], set[str]]:
     """(the simple selectors, the pseudo-elements) of the last compound of a selector: `.card .btn.big:hover` is
     ({.btn, .big, :hover}, {}). Pseudo-classes and pseudo-elements are case-insensitive (`:AFTER` is `:after`); class names are not."""
     pieces = _split_top(selector, ' \t\n>+~')
     last = pieces[-1] if pieces else ''
-    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}
+    items = {_lower_pseudo_name(t) for t in _tokens(last)}
     elements = {':' + i if i in _LEGACY_PSEUDO_ELEMENTS else i for i in items if i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS}
     return {i for i in items if not (i.startswith('::') or i in _LEGACY_PSEUDO_ELEMENTS)}, elements
 
 
 # KNOWN LIMITS of the selector reader (round-2 review of #848; stated, not fixed, since the measure only informs): a backslash escape is
 # not consumed (`.a\\.b` reads as `.a` and `.b`, `.md\\:x` as a pseudo-class); an escaped quote inside an attribute value ends the quote;
-# tag names are compared in the case written (`BUTTON.btn` does not cover `button.btn:hover`); the arguments of a pseudo-class are
-# compared in the case written (`:NOT(.X)` is not `:not(.x)`); `[data-direction="flat"i]` with no space before the flag is not read as a
+# tag names are compared in the case written (`BUTTON.btn` does not cover `button.btn:hover`); the NAME of a pseudo-class is lower-cased
+# but its arguments are compared in the case written (`:NOT(.X)` reads as `:not(.X)`, which is not `:not(.x)`); `[data-direction="flat"i]` with no space before the flag is not read as a
 # direction; `_NOT` removes one level of nesting; `.nav :is(a, button):hover` is not covered by `.nav a, .nav button`.
 def _names_for(named: str, selector: str) -> bool:
     """Does a property named for `named` reach the elements `selector` styles: the same pseudo-element, and every simple selector of
@@ -1563,6 +1574,22 @@ def measure_crew(css: str, pages: dict[str, str]) -> list[dict]:
     return out
 
 
+# Checks that judge a page. With no page they return [] without having looked at anything, which is not a pass.
+_PAGE_CHECKS = (_styled_page, _rtl_for_hebrew, _time_ranges_isolated, _placeholder_copy, _invented_contact,
+                _images_without_alt, _unlabelled_inputs)
+
+
+# Of those, the ones that skip a file without <html: a template fragment is no page to them, so it is not a look either.
+_DOCUMENT_CHECKS = (_styled_page, _rtl_for_hebrew, _time_ranges_isolated)
+
+
+def _has_page(check, repository: dict, context: dict) -> bool:
+    """Is there anything this check would look at?"""
+    return any('<html' in text.lower() or (check not in _DOCUMENT_CHECKS
+                                           and re.search(r'<(?:body|main|div|section|form|input|img|p|h1)\b', text, re.I))
+               for text in _pages(repository, context).values())
+
+
 def checklist_for_review() -> list[dict]:
     return [{'skill': s.key, 'checks': list(s.checklist)} for s in skills_for(ROLE_REVIEWER)]
 
@@ -1582,8 +1609,9 @@ def static_findings(repository: dict, context: dict | None = None, *,
             found = [dataclasses.replace(f, probe=check.__name__) for f in check(repository, context)]
             out.extend(found)
             if evidence is not None:
+                looked = bool(found) or check not in _PAGE_CHECKS or _has_page(check, repository, context)
                 checks.append({'probe': check.__name__,
-                               'status': 'FINDINGS' if found else 'NO_FINDINGS',
+                               'status': 'FINDINGS' if found else 'NO_FINDINGS' if looked else 'NOT_JUDGED',
                                'findings': len(found),
                                'blocking': sum(f.severity == 'blocking' for f in found)})
         if skill.owner_checks and context.get('skill_checks'):
@@ -1594,11 +1622,21 @@ def static_findings(repository: dict, context: dict | None = None, *,
             elif evidence is not None:              # nothing was judged: the reasons are kept and the skill is not called executed
                 evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': records})
                 continue
+        if evidence is not None and skill.static_checks and all(c['status'] == 'NOT_JUDGED' for c in checks):
+            evidence.append({**skill.ref(), 'status': 'NO_STATIC_CHECKS', 'checks': checks})   # no page to look at: nothing ran
+            continue
         if evidence is not None:
             evidence.append({**skill.ref(), 'status': 'STATIC_CHECKS_COMPLETED' if checks else 'NO_STATIC_CHECKS',
                              'checks': checks})
     return out
 
 
-def applied_skills() -> list[dict]:
+def registered_skills() -> list[dict]:
+    """Every skill whose guidance exists. It says nothing about a run: see applied_skills."""
     return [s.ref() for s in WEB_SKILLS]
+
+
+def applied_skills(execution: list[dict]) -> list[dict]:
+    """The skills one review round ran (law 4): the round's own `skill_execution` records whose checks completed."""
+    from .skill_effect import completed
+    return [{'key': r['key'], 'version': r['version']} for r in execution if completed(r)]

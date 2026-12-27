@@ -1106,6 +1106,12 @@ class PlanBoundRecorder(BuildAgentRecorder):
             res = checks.get(check)
             if res in ('PASS', 'FAIL'):
                 self._close(stage, res == 'PASS', {'release_check': check, 'status': res, **self._decided(stage, res == 'PASS')})
+        for stage in ('rtl', 'app_states', 'data'):   # members of the team (planning/team.py): their check's own result
+            if stage in self.by_stage:
+                from ..planning.team import checked
+                ok, said = checked(stage, ev)
+                if ok is not None:
+                    self._close(stage, ok, {'said': said[:300], **self._decided(stage, ok, said)})
         settlement = ev.get('economics_settlement') or {}
         if settlement:
             basis = (settlement.get('cost_basis') or {}).get('llm') or ''
@@ -1130,7 +1136,10 @@ class PlanBoundRecorder(BuildAgentRecorder):
         for stage, tid in self.by_stage.items():
             st = self._last_state(tid)
             if st in ('PENDING', 'READY'):
-                self._move(tid, 'CANCELLED', {'note': 'not needed' if stage == 'repair' else f'not reached (build {status})'})
+                note = 'not needed' if stage == 'repair' else f'not reached (build {status})'
+                if ready and stage in ('rtl', 'app_states', 'data'):      # a member of the team: nothing waits for its check
+                    note = 'its check did not judge this version'
+                self._move(tid, 'CANCELLED', {'note': note})
             elif st == 'BLOCKED':
                 self._move(tid, 'CANCELLED', {'note': f'blocked; build {status}'})
             elif st in ('RUNNING', 'REPAIRING', 'VERIFYING'):
@@ -1176,6 +1185,10 @@ def task_report(rows) -> list[dict]:
     return out
 
 
+NO_TEAM = ('the driven plan has no team member: the product needs none, or the plan was made where OMNI_PLAN_DRIVEN was not '
+           'on for this account (the API reads its own environment, not the worker\'s)')
+
+
 def plan_evidence(recorder) -> dict:
     """{'plan_execution': ...} for a build of an account the flag is on for; {} on every other build."""
     if getattr(recorder, 'not_driven', None):
@@ -1185,7 +1198,11 @@ def plan_evidence(recorder) -> dict:
     recorder._safe(recorder._flush)
     rows = recorder._safe(recorder.rt.tasks, recorder.run_id) if recorder.run_id else None
     missing = recorder.unrecorded()
+    from ..planning.contracts import CONTRACTS
+    # the API chose the team where IT reads the flag, this worker drives where it reads its own: a mismatch is not silent
+    alone = recorder.by_stage and not any(CONTRACTS[s].optional for s in recorder.by_stage if s in CONTRACTS)
     return {'plan_execution': {'driven': True, 'plan_id': recorder.plan_id, 'run_id': recorder.run_id,
+                               **({'team': NO_TEAM} if alone else {}),
                                'violation': recorder.violation,
                                **({'unrecorded': missing} if missing else {}), 'outside_plan_usd': recorder.outside_plan,
                                'note': 'as of the end of the engine; the release tasks close after it, in agent_tasks',
