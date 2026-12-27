@@ -606,7 +606,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "|החל[פי]|",
+     "old": "|החל[פיף]|",
      "new": "|החלפ|"
     }
    ],
@@ -640,7 +640,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "            out += _claims([text], canon, frozenset() if item else counts)\n",
+     "old": "            out += _claims([text], canon, frozenset() if item else _counted_steps(text, counts))\n",
      "new": "            out += _claims([text], canon)\n"
     }
    ],
@@ -649,6 +649,40 @@
    ],
    "expect_failed": [
     "test_a_section_may_count_and_number_its_own_items"
+   ]
+  },
+  {
+   "id": "FP40",
+   "what": "any number equal to a list length may be said beside it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            said.setdefault(m.value, []).append(bool(m.after) and _STEP_WORD.fullmatch(m.after[0]) is not None)\n",
+     "new": "            said.setdefault(m.value, []).append(True)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_a_section_may_count_and_number_its_own_items"
+   ]
+  },
+  {
+   "id": "FP41",
+   "what": "a replace with a final pe is not a replace",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "|החל[פיף]|",
+     "new": "|החל[פי]|"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_an_email_is_changed_however_the_owner_words_it"
    ]
   }
  ]

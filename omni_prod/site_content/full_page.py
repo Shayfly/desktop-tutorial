@@ -32,6 +32,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse
 
 from . import legal as LEGAL
+from . import numbers as N
 
 _LOG = logging.getLogger(__name__)
 REASON = 'owner_full_page'
@@ -333,9 +334,22 @@ def _claims(texts, canon: dict, implied: frozenset = frozenset()) -> list[str]:
 _STEP = re.compile(r'(שלב\s*)(\d{1,2})(?![\d,.%])')
 
 
+_STEP_WORD = re.compile(r'ה?(?:שלבים|שלב|צעדים|צעד)')
+
+
+def _counted_steps(text: str, counts: frozenset) -> frozenset:
+    """The counts the text says of steps and of nothing else: "שלושה שלבים", never "3 שנות ותק" or "30%"."""
+    said: dict = {}
+    for m in N.mentions(text):
+        if m.value in counts:
+            said.setdefault(m.value, []).append(bool(m.after) and _STEP_WORD.fullmatch(m.after[0]) is not None)
+    return frozenset(value for value, steps in said.items() if all(steps))
+
+
 def _section_claims(page: _Page, canon: dict) -> list[str]:
     """The body's text, section by section, with what the library route takes as said by the page itself
-    (validate._implied): the number of a section's own items, outside the items, and its steps' numbering 1..k."""
+    (validate._implied), narrowed to steps: the number of a section's own items before a step word, outside the items,
+    and its steps' numbering 1..k."""
     out: list[str] = []
     for section in dict.fromkeys(s for s, _ in page.places):
         blocks = [(text, item) for text, (s, item) in zip(page.visible, page.places) if s == section]
@@ -345,7 +359,7 @@ def _section_claims(page: _Page, canon: dict) -> list[str]:
         for text, item in blocks:
             if steps > 1:
                 text = _STEP.sub(r'\1', text)
-            out += _claims([text], canon, frozenset() if item else counts)
+            out += _claims([text], canon, frozenset() if item else _counted_steps(text, counts))
     return out
 
 
@@ -767,7 +781,7 @@ def is_full_page(repository: dict) -> bool:
         return False
 
 
-_CHANGED = re.compile(r'שנ[הוי]|עדכ|החל[פי]|תחלי[פף]|במקום')
+_CHANGED = re.compile(r'שנ[הוי]|עדכ|החל[פיף]|תחלי[פף]|במקום')
 _PREFIXED = re.compile(r'(?<=[א-ת])[-־](?=[A-Za-z0-9._%+-]+@)')   # "ל-new@...": the Hebrew prefix is no part of the address
 _REMOVED = re.compile(r'הסר|הסיר|תסיר|מחק|תמחק|הורד|תוריד|בטל')
 _KINDS = (('money', _MONEY, ('מחיר',)), ('email', _EMAIL, ('מייל', 'דוא')),

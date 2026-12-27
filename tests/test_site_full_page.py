@@ -14,6 +14,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from decimal import Decimal
 from pathlib import Path
@@ -207,6 +208,11 @@ class TheGate(unittest.TestCase):
         for markup in ('<section><h2>שבעה שלבים</h2><ol><li>א</li><li>ב</li></ol></section>',
                        '<section><p>שלב 7</p></section>',
                        '<section><ol><li>שבעה לקוחות</li><li>ב</li></ol></section>',
+                       # a list of seven (or thirty) entitles the page to no other seven (or thirty)
+                       '<section><p>7 שנות ותק</p><ul>' + '<li>נושא</li>' * 7 + '</ul></section>',
+                       '<section><p>זכינו ב-7 פרסים</p><ul>' + '<li>נושא</li>' * 7 + '</ul></section>',
+                       '<section><p>30% הנחה</p><ul>' + '<li>נושא</li>' * 30 + '</ul></section>',
+                       '<section><p>7 שלבים ו-7 שנות ותק</p><ul>' + '<li>נושא</li>' * 7 + '</ul></section>',
                        '<p>שלושה שלבים</p><section><ol><li>א</li><li>ב</li><li>ג</li></ol></section>'):
             self.assertNotEqual(self.found(add(markup)), [], markup)
 
@@ -457,7 +463,7 @@ class TheModification(unittest.TestCase):
         core = ThePlatformsFiles().installed()
         spec = core.architect.create_spec(PROMPT)
         for said in ('שנו את המייל ל-new@cohen-law.co.il', 'שנו את המייל ל new@cohen-law.co.il',
-                     'החליפו את המייל: new@cohen-law.co.il', 'שנו את המייל לכתובת new@cohen-law.co.il'):
+                     'החליפו את המייל: new@cohen-law.co.il', 'החלף את המייל: new@cohen-law.co.il', 'שנו את המייל לכתובת new@cohen-law.co.il'):
             guarded = FP.guard_modification(SimpleNamespace(execute=lambda **k: None), repository=repo, followup=said,
                                             account_id=OWNER)
             page = repo['public/index.html'].replace('office@cohen-law.co.il', 'new@cohen-law.co.il')
@@ -685,6 +691,15 @@ class TheOwnersBuild(unittest.TestCase):
 
 
 @unittest.skipUnless(CHROMIUM, 'chromium is not installed')
+def until(page, expression: str, seconds: float = 15.0):
+    """Polled from here: wait_for_function evaluates a string inside the page, which the page's policy forbids."""
+    end = time.monotonic() + seconds
+    while not page.evaluate(expression):
+        if time.monotonic() > end:
+            raise AssertionError(f'never true in {seconds}s: {expression}')
+        page.wait_for_timeout(50)
+
+
 class TheGoodPageInABrowser(unittest.TestCase):
     """The fixture is a page the gate passes, in a real browser too, and a clicked text of it is found in one place of the
     source (visual editing)."""
@@ -723,13 +738,13 @@ class TheGoodPageInABrowser(unittest.TestCase):
             try:
                 page = browser.new_page()
                 page.goto(Path(tmp, 'p.html').as_uri())
-                page.wait_for_function('window.blocked.length >= 2', timeout=15000)
+                until(page, 'window.blocked.length >= 2')
                 self.assertEqual(page.evaluate('document.documentElement.dataset.ran'), 'yes')
                 self.assertIsNone(page.evaluate('document.documentElement.dataset.other ?? null'))
                 self.assertEqual({d.split('-')[0] for d in page.evaluate('blocked')}, {'script', 'img'})
                 page.evaluate('() => { const f = document.querySelector("form"); f.action = "https://evil.example/"; '
                               'f.submit() }')
-                page.wait_for_function('window.blocked.includes("form-action")', timeout=15000)
+                until(page, 'window.blocked.includes("form-action")')
             finally:
                 browser.close()
 
