@@ -38,8 +38,8 @@ The limits are the BUILD's, not a worker's: what was used is written with the bu
 worker that continues the build goes on from there (Session.save, install's `earlier`).
 A cancel, a deadline, a lost ledger or the build's own budget stop is never swallowed (verification_verdict).
 
-With OMNI_SKILL_CHECKS on (report or repair, the owner's account) every run also carries what the skills' checks found
-(skill_checks.for_version: file, line, what to fix) and the evidence records per skill what was found, cleared and stayed.
+With OMNI_SKILL_CHECKS on (the owner's account) every run is also judged by the skills' checks (skill_checks.for_version)
+and the evidence records per skill what was found, cleared and stayed. Only `repair` tells the writer (file, line, fix).
 
 Evidence: build_jobs.evidence_json.codegen_tools (every step, tool call and cost); absent when the flag is off.
 """
@@ -606,7 +606,8 @@ class Session:
             warnings, warning_count = _warnings(copies, getattr(browser, 'last_probe', None))
             # OMNI_SKILL_CHECKS (None when off): what the skills' checks find on this version, for the writer and the evidence
             checked = skill_checks.for_version(self.core.executor, repo, self.spec, chain,
-                                               getattr(getattr(self.core, 'repository_transform', None), 'redact_text', None) or (lambda t: t))
+                                               getattr(getattr(self.core, 'repository_transform', None), 'redact_text', None) or (lambda t: t),
+                                               next((v['skills'] for v in reversed(list(self.versions.values())) if v.get('skills')), None))
         except BaseException as exc:
             row.update(status='ERROR', detail=f'{type(exc).__name__}: {exc}'[:300])
             raise
