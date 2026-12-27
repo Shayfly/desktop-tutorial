@@ -11,8 +11,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/flag.py",
-     "old": "    return raw != 'off' and bool(is_owner)",
-     "new": "    return raw != 'off'"
+     "old": "        raise ValueError(f'OMNI_GAME_DEPTH must be one of {list(MODES)}, not {raw!r}')\n    return raw != 'off' and bool(is_owner)",
+     "new": "        raise ValueError(f'OMNI_GAME_DEPTH must be one of {list(MODES)}, not {raw!r}')\n    return raw != 'off'"
     }
    ],
    "targets": [
