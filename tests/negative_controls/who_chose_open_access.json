@@ -735,6 +735,23 @@
    "expect_failed": [
     "test_the_customers_own_choice_carries_the_same_advice"
    ]
+  },
+  {
+   "id": "WC40",
+   "what": "the advice does nothing for a customer who chose it themselves",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if kept != 'yes':\n            return row, None\n        asked = ",
+     "new": "        if kept != 'yes' or (row.brief.fields.get('access_scope') or {}).get('source') == 'answer':\n            return row, None\n        asked = "
+    }
+   ],
+   "targets": [
+    "tests/test_who_chose_open_access.py"
+   ],
+   "expect_failed": [
+    "test_the_advice_works_after_the_customers_own_choice"
+   ]
   }
  ]
 }

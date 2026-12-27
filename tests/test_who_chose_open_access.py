@@ -176,6 +176,17 @@ class TheAdviceWorks(Chat):
             self.assertIn(say, told)
             self.assertTrue(told.endswith({'he': 'עדיין לא זמינה', 'ar': 'غير متاح بعد', 'en': 'not available yet'}[lang]), told)
 
+    def test_the_advice_works_after_the_customers_own_choice(self):
+        for lang, say in SAY.items():
+            for answer, kept in ((YES[lang], 'no'), ({'he': 'לא', 'ar': 'لا', 'en': 'no'}[lang], 'yes')):
+                self.talk(LIST, 'כן')
+                self.sup.turn(project_id='p', account_id='a', lang=lang, message='', answers={'access_scope': 'internal_link'})
+                self.assertEqual((self.field('access_scope').get('value'), self.field('access_scope').get('source')), ('internal_link', 'answer'))
+                self.sup.turn(project_id='p', account_id='a', lang=lang, message=say)
+                self.asks(self.sup.store.messages_for('p', limit=500)[-1], lang)
+                self.sup.turn(project_id='p', account_id='a', lang=lang, message=answer)
+                self.assertEqual(self.kept(), kept, (lang, answer))
+
     def test_no_advice_sends_the_customer_to_a_sign_in_that_blocks_the_build(self):
         for item in NOT_CHOSEN:
             self.assertIn('התחברות', FW.words(item, 'he')['next'])
