@@ -207,7 +207,7 @@ def _check_repair_rounds(max_repair_rounds) -> None:
 
 def run_free_repair(*, spec: ProductSpec, repository: dict[str, str], assessment: ChangeAssessment,
                      followup: str, repairer, executor: Executor,
-                     max_repair_rounds: int = 3) -> tuple[dict[str, str], int, ExecutionReport, str]:
+                     max_repair_rounds: int = 3, platform_files=None) -> tuple[dict[str, str], int, ExecutionReport, str]:
     """The system_bug/missing_requirement repair loop, shared by
     `ModifierEngine.modify()` and `modification_engine.CandidateModificationEngine`.
 
@@ -257,6 +257,8 @@ def run_free_repair(*, spec: ProductSpec, repository: dict[str, str], assessment
             stop_reason = 'no_progress_empty_patch'       # Brain 2 point 4: its own label
             break
         candidate, plan_lost = plan_floor.enforce(apply_patch(repo, patch), floor, repo)
+        if platform_files is not None:
+            candidate = platform_files(candidate, spec)
         fingerprint = _fingerprint(candidate)
         if fingerprint in seen:
             stop_reason = ('no_progress_repository_unchanged' if candidate == repo

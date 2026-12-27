@@ -122,7 +122,8 @@ class CandidateModificationEngine:
 
     def __init__(self, *, classifier, repairer, executor: Executor, evolver,
                  quality_fn, security_fn, rights_engine, min_quality: int = 80,
-                 max_repair_rounds: int = 3, shot_records=None):
+                 max_repair_rounds: int = 3, shot_records=None,
+                 platform_files=None):
         if max_repair_rounds < 0:
             raise ValueError('max_repair_rounds cannot be negative')
         self.classifier = classifier
@@ -135,11 +136,16 @@ class CandidateModificationEngine:
         self.min_quality = min_quality
         self.max_repair_rounds = max_repair_rounds
         self.shot_records = shot_records      # (project id, fingerprint) -> the server's stored round record, or None
+        # (candidate, spec) -> the candidate with the platform's own files (site_content/full_page.py), or None
+        self.platform_files = platform_files
+
+    def _platform(self, repository: dict, spec) -> dict:
+        return repository if self.platform_files is None else self.platform_files(repository, spec)
 
     def _evolve_and_verify(self, *, spec: ProductSpec, repository: dict[str, str],
                             followup: str) -> tuple[dict[str, str], ProductSpec, int, ExecutionReport]:
         new_spec, patch = self.evolver.evolve(spec=spec, repo_summary=repo_summary(repository), followup=followup)
-        repo = apply_patch(dict(repository), patch)
+        repo = self._platform(apply_patch(dict(repository), patch), new_spec)
         report = self.executor.execute(repository=repo, spec=new_spec)
         failures = [f.__dict__ for f in report.failures]
         rounds = 0
@@ -150,7 +156,7 @@ class CandidateModificationEngine:
         while failures and rounds < self.max_repair_rounds:
             rounds += 1
             repair_patch = self.repairer.repair(spec=new_spec, repo_summary=repo_summary(repo), failures=failures)
-            repo = apply_patch(repo, repair_patch)
+            repo = self._platform(apply_patch(repo, repair_patch), new_spec)
             report = self.executor.execute(repository=repo, spec=new_spec)
             failures = [f.__dict__ for f in report.failures]
         return repo, new_spec, rounds, report
@@ -213,7 +219,7 @@ class CandidateModificationEngine:
         except SF.ShotReadFailed as exc:
             return self._refused(assessment, spec, repository, f'{exc.code}: the stored fix no longer applies to this version'
                                  if exc.code == 'edit_not_applicable' else f'{exc.code}: {exc.detail[:200]}')
-        candidate = {**repository, **{path: fix.new_work[path] for path in fix.paths}}
+        candidate = self._platform({**repository, **{path: fix.new_work[path] for path in fix.paths}}, spec)
         report = self.executor.execute(repository=candidate, spec=spec)
         gates = self._evaluate_gates(report=report, spec=spec, repository=candidate, followup=followup,
                                      target_markets=target_markets, rights_evidence=rights_evidence)
@@ -268,6 +274,7 @@ class CandidateModificationEngine:
             candidate_repo, rounds, report, _stop_reason = run_free_repair(
                 spec=spec, repository=repository, assessment=assessment, followup=followup,
                 repairer=self.repairer, executor=self.executor, max_repair_rounds=self.max_repair_rounds,
+                platform_files=self.platform_files,
             )
             # M4B: free repair fixes the *implementation* of an existing,
             # already-accepted requirement; it never changes what the product

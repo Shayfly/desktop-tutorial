@@ -91,11 +91,11 @@
   },
   {
    "id": "FP6",
-   "what": "the gate lets invented numbers through",
+   "what": "no text is held to the copy validator",
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    out += _invented(page.visible + page.said, canon)\n",
+     "old": "    out += _claims(dict.fromkeys(texts), canon)\n",
      "new": ""
     }
    ],
@@ -103,7 +103,8 @@
     "tests/test_site_full_page.py::TheGate"
    ],
    "expect_failed": [
-    "test_no_number_money_percent_year_or_count_the_customer_never_wrote"
+    "test_no_number_money_percent_year_or_count_the_customer_never_wrote",
+    "test_every_text_is_held_to_the_librarys_copy_validator"
    ]
   },
   {
@@ -112,7 +113,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        if mail not in canon['emails'] and not",
+     "old": "        if mail not in said_by_customer.lower() and not",
      "new": "        if False and not"
     }
    ],
@@ -142,19 +143,20 @@
   },
   {
    "id": "FP9",
-   "what": "a script may send data out",
+   "what": "a script may load, send, open or navigate",
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        found = _NETWORK.search(code)\n",
-     "new": "        found = None\n"
+     "old": "        for rule in _SCRIPT_RULES:\n",
+     "new": "        for rule in ():\n"
     }
    ],
    "targets": [
     "tests/test_site_full_page.py::TheGate"
    ],
    "expect_failed": [
-    "test_no_network_code_frames_eval_or_javascript_urls"
+    "test_no_network_code_frames_eval_or_javascript_urls",
+    "test_no_script_or_attribute_that_loads_sends_opens_or_navigates"
    ]
   },
   {
@@ -256,7 +258,8 @@
     "tests/test_site_full_page.py::TheModification"
    ],
    "expect_failed": [
-    "test_the_workers_modification_job_applies_the_gate"
+    "test_the_workers_modification_job_applies_the_gate",
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
    ]
   },
   {
@@ -332,6 +335,231 @@
    ],
    "expect_failed": [
     "test_off_unset_another_account_and_no_crew_are_the_library_route_as_before"
+   ]
+  },
+  {
+   "id": "FP22",
+   "what": "the stored page carries no policy",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        out[R.PAGE] = _with_csp(html)\n",
+     "new": "        out[R.PAGE] = html\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheBrowsersPolicy"
+   ],
+   "expect_failed": [
+    "test_a_stored_page_carries_the_policy_and_the_gate_requires_it"
+   ]
+  },
+  {
+   "id": "FP23",
+   "what": "the gate does not require the policy",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if policies != [csp_of(html)] or page.script_before_policy:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheBrowsersPolicy"
+   ],
+   "expect_failed": [
+    "test_a_stored_page_carries_the_policy_and_the_gate_requires_it"
+   ]
+  },
+  {
+   "id": "FP24",
+   "what": "the policy lets the form and pictures go anywhere",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            \"img-src 'self' data:; connect-src",
+     "new": "            \"img-src * data:; connect-src"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_the_policy_lets_the_pages_own_script_run_and_stops_what_the_gate_might_miss"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FP25",
+   "what": "a repeated attribute passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            self.broken.append(f'a <{tag}> element repeats an attribute')\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_script_or_attribute_that_loads_sends_opens_or_navigates"
+   ]
+  },
+  {
+   "id": "FP26",
+   "what": "the pictures of the product are not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            out += _svg_findings(path, text, canon)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheBrowsersPolicy"
+   ],
+   "expect_failed": [
+    "test_an_svg_of_the_product_is_judged_like_the_page"
+   ]
+  },
+  {
+   "id": "FP27",
+   "what": "a resource from outside passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "                    out.append(f'<{tag} {key}> loads from outside: {url[:80]}')\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_script_or_attribute_that_loads_sends_opens_or_navigates"
+   ]
+  },
+  {
+   "id": "FP28",
+   "what": "a change does not rewrite the platform files",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        return repository if self.platform_files is None else self.platform_files(repository, spec)\n",
+     "new": "        return repository\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP29",
+   "what": "an earlier approved change is forgotten",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "changes=[*(stored.get('changes') or ()), followup])\n",
+     "new": "changes=[followup])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP30",
+   "what": "the facts do not follow the change",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        spans = _changed_facts(facts['spans'], followup, extra, shown)\n",
+     "new": "        spans = facts['spans']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP31",
+   "what": "the model may rewrite the legal page in a change",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "R.SITE_JSON, LEGAL.LEGAL_PAGE, LEGAL.LEGAL_JSON)",
+     "new": "R.SITE_JSON, LEGAL.LEGAL_JSON)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP32",
+   "what": "a full page cannot be published",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'tests/test_site.py': R.TEST_SITE, R.SITE_JSON: MARKER_TEXT,",
+     "new": "'tests/test_site.py': R.TEST_SITE,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheSiteAsAProduct"
+   ],
+   "expect_failed": [
+    "test_it_can_be_published",
+    "test_the_part_ledger_knows_the_route"
+   ]
+  },
+  {
+   "id": "FP33",
+   "what": "the part ledger does not know the route",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "    if data['site_route'] not in (SITE_ROUTE, FULL_PAGE_ROUTE):\n",
+     "new": "    if data['site_route'] != SITE_ROUTE:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheSiteAsAProduct"
+   ],
+   "expect_failed": [
+    "test_the_part_ledger_knows_the_route"
+   ]
+  },
+  {
+   "id": "FP34",
+   "what": "a library build resumed with the flag newly on goes on",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if not stored:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::ThePlatformsFiles"
+   ],
+   "expect_failed": [
+    "test_a_library_build_resumed_with_the_flag_newly_on_raises_and_installs_nothing_half"
    ]
   }
  ]

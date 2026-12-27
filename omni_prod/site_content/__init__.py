@@ -695,9 +695,13 @@ def resume_crew(engine, spec, *, prompt: str | None = None) -> bool:
     restored = resume(engine, spec, prompt=prompt)
     from . import full_page
     core = getattr(engine, 'core', engine)
-    if any(r.id == full_page.REQUIREMENT for r in getattr(spec, 'requirements', None) or ()):
+    stored = any(r.id == full_page.REQUIREMENT for r in getattr(spec, 'requirements', None) or ())
+    if stored or 'full_page' in vars(core):
+        from .render import SiteRenderDefect
+        if not stored:
+            raise SiteRenderDefect('this run installs a full page build, but the stored spec is of another route '
+                                   '(OMNI_SITE_FULL_PAGE changed during the build): it cannot be resumed here')
         if 'full_page' not in vars(core):
-            from .render import SiteRenderDefect
             raise SiteRenderDefect('the stored spec is a full page build, but this run does not install one '
                                    '(OMNI_SITE_FULL_PAGE or the crew flags changed): its platform files cannot be kept')
         full_page.pin(core, spec)
