@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_moves.py",
+ "deleted_sha256": "d8ddd4eaa1f3725fe6e2e991f0d480b295bd77fd588a63822a77ea9cc4612c24",
+ "reason": "Lines changed for the 3 USD video cap, the character library and the motion catalogue (the owner 2026-12-27); no check is removed.",
+ "pr": "character library, Venice 3 USD, motion catalogue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}
