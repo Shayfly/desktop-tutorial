@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "58ad1f7ae55345b10d474126a2b5eee29f50c1d0f8b98e83eb21617eaeeb97ca",
+ "reason": "The shard count goes from 45 to 48 (the owner's approval of 2026-12-27): the lines that state the count are rewritten; no test or control is removed or loosened.",
+ "pr": "claude/shards-48",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed"
+}
