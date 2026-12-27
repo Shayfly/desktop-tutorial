@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_video.py",
+ "deleted_sha256": "ba46da52287b8951aaac62fb2a0a732a77995a867ab70d5c7585197f3a573773",
+ "reason": "The studio gets a motion library and the provider's name in the failure message; no check is removed.",
+ "pr": "bundle: Venice video trial and motion library",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed; the owner or a reviewer decides"
+}
