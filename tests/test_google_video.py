@@ -21,6 +21,7 @@ from omni_prod import game_video as GV
 from omni_prod.intelligence import media_providers as M
 from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.providers import google_video as V
+from omni_prod.providers.venice_video import VeniceVideoProvider
 from omni_prod.providers.image_provider import BuildBudgetJournal, CappedJournal, SubmissionCapReached
 from tests.test_game_free_art import GAME, OWNER, Durable, png, worker_engine
 from tests.test_media_provider_layer import assert_media_contract
@@ -483,7 +484,9 @@ def test_the_worker_host_writes_the_video_flag_and_its_provider_once_and_an_oper
     """The release of 2026-12-22/23 (the owner approved it): the real write-env.sh on a copy; compose does not override either name."""
     code, out, dotenv = write_env()
     assert code == 0, out
-    assert written(dotenv, 'OMNI_GAME_VIDEO') == ['owner'] and written(dotenv, 'OMNI_MEDIA_PROVIDER_VIDEO') == ['google_video']
+    assert written(dotenv, 'OMNI_GAME_VIDEO') == ['owner'] and written(dotenv, 'OMNI_MEDIA_PROVIDER_VIDEO') == ['venice_video']
+    code, out, dotenv_google = write_env(overrides='OMNI_MEDIA_PROVIDER_VIDEO=google_video')          # the way back
+    assert code == 0 and written(dotenv_google, 'OMNI_MEDIA_PROVIDER_VIDEO') == ['google_video'], out
     code, out, dotenv = write_env(overrides='OMNI_GAME_VIDEO=off')
     assert code == 0 and written(dotenv, 'OMNI_GAME_VIDEO') == ['off'], out
     compose = yaml.safe_load((ROOT / 'infra/worker-host/docker-compose.yml').read_text(encoding='utf-8'))['services']['worker']
@@ -492,7 +495,7 @@ def test_the_worker_host_writes_the_video_flag_and_its_provider_once_and_an_oper
 
 def host_env(monkeypatch):
     """Every name of the .env the real write-env.sh writes (with the GEMINI_API_KEY secret), as the worker container gets it."""
-    code, out, dotenv = write_env({'GEMINI_API_KEY': KEY})
+    code, out, dotenv = write_env({'GEMINI_API_KEY': KEY, 'VENICE_API_KEY1': KEY})
     assert code == 0, out
     env = dict(line.split('=', 1) for line in dotenv.splitlines() if '=' in line and not line.startswith('#'))
     from omni_prod import investor_app
@@ -505,7 +508,8 @@ def host_env(monkeypatch):
 def test_with_what_the_host_writes_the_owners_game_gets_a_video_studio(monkeypatch):
     env = host_env(monkeypatch)
     plan = worker_engine(monkeypatch, GAME, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
-    assert isinstance(plan.video.provider, V.GoogleVideoProvider) and plan.video.provider.journal.cap_usd == Decimal('20')
+    assert type(plan.video.provider) is VeniceVideoProvider and plan.video.provider.journal.cap_usd == Decimal('20')          # not the Google class it inherits from
+    assert plan.video.provider.journal.video_limits == (20, Decimal('3.00')) and plan.video.resolution == '480p'
 
 
 @pytest.mark.parametrize('request_', [NIGHTLY, dict(GAME, economics_quote=None), dict(GAME, economics_quote={'components': {}}), dict(GAME, economics_quote='unreadable')],

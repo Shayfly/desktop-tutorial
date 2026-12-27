@@ -181,7 +181,14 @@ grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # of the image block below and the provider chosen here (OMNI_MEDIA_PROVIDER_VIDEO, read by game_video.open_studio alone; site builds ask no clip). A value from
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
-grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=google_video" >> .env
+# The owner 2026-12-27 ("Venice ON with cap $3 per build for ALL video"): every clip of a game is asked of Venice (providers/venice_video.py: minimax-h3-max-turbo, 480p, 5 s)
+# in place of Google's video above; who gets video is still OMNI_GAME_VIDEO=owner. PAID: at most 3 USD and 20 clips a build (venice_video.TRIAL_MAX_USD, counted in the
+# durable journal before every request). No moving stage background (the model takes no end frame). It needs the VENICE_API_KEY1 secret. A value from WORKER_ENV or a
+# secret wins; OMNI_MEDIA_PROVIDER_VIDEO=google_video in WORKER_ENV_OVERRIDES and a redeploy goes back to Google.
+grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=venice_video" >> .env
+if grep -qx 'OMNI_MEDIA_PROVIDER_VIDEO=venice_video' .env && grep -qx 'OMNI_GAME_VIDEO=owner' .env && ! grep -q '^VENICE_API_KEY1=.' .env; then
+  echo "::warning title=video-provider::OMNI_MEDIA_PROVIDER_VIDEO is venice_video but VENICE_API_KEY1 is not set: the owner's game build FAILS where its video is opened. Add the GitHub secret VENICE_API_KEY1 and redeploy, or set OMNI_MEDIA_PROVIDER_VIDEO=google_video in WORKER_ENV_OVERRIDES."
+fi
 # The owner 2026-12-24: the game's clips are asked in 360p (about a third of the 720p price, an estimate; a clip is carried at 384 px at most). A value from
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO_RESOLUTION=720p in WORKER_ENV_OVERRIDES and a redeploy goes back.
 grep -q '^OMNI_GAME_VIDEO_RESOLUTION=.' .env || echo "OMNI_GAME_VIDEO_RESOLUTION=360p" >> .env
@@ -260,6 +267,17 @@ grep -q '^OMNI_BUILD_RESCUE=.' .env || echo "OMNI_BUILD_RESCUE=owner" >> .env
 # The owner 2026-12-14, of games ("צוות העיצוב יתחיל לעבוד על זה"): the crew's art director also briefs the 2D game builder
 # (omni_prod/site_content/crew_game.py), for the OWNER's account alone (it needs OMNI_SITE_CREW=owner too).
 grep -q '^OMNI_SITE_CREW_GAME=.' .env || echo "OMNI_SITE_CREW_GAME=owner" >> .env
+# The owner 2026-12-27 ("תחתום, תמזג, תפעיל את הכל"): five more upgrades on HIS account only. Each reader takes pricing.owner_account, the code default of each is off
+# and an unknown value raises. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+#   OMNI_BUSINESS_KIT         owner: users, organisations and permissions of an app come from the platform's tested file, and the build is checked for it (business_kit).
+#                             The web API reads it too, for a new contract's file storage; this file sets the worker only.
+#   OMNI_GAME_DRAWN_RETURN    owner: a game that still draws a world or a character with code goes back to its repairer once (one more model answer)
+#   OMNI_GAME_DEPTH           owner: two depth layers for every stage of a game (two pictures a stage, inside the caps of the build's art)
+#   OMNI_SITE_DESIGN_LANGUAGE owner: the art director also names the project's design language (it needs OMNI_SITE_CREW=owner above)
+#   OMNI_SKILL_CHECKS         report: the skills' checks are written into the build evidence; no repair is asked for (the value names no account: the code is owner only)
+for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do
+  grep -q "^${more%%=*}=." .env || echo "$more" >> .env
+done
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"

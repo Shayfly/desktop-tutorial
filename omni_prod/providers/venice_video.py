@@ -1,8 +1,8 @@
 """Venice video (minimax-h3-max-turbo-image-to-video) behind `media.video.generate`: a TRIAL on the characters of a game.
 
 The owner 2026-12-27: MiniMax video through Venice, a small trial on one character on green screen. Chosen only by
-OMNI_MEDIA_PROVIDER_VIDEO=venice_video (game_video.open_studio); the default deployment stays google_video, and the owner-only
-gate (OMNI_GAME_VIDEO=owner) is the same. The money, journal and storage rules are GoogleVideoProvider's; the network is the
+OMNI_MEDIA_PROVIDER_VIDEO=venice_video (game_video.open_studio), which infra/worker-host/write-env.sh writes unless an operator set
+it (the owner 2026-12-27: all video, up to 3 USD a build); the owner-only gate (OMNI_GAME_VIDEO=owner) is the same. The money, journal and storage rules are GoogleVideoProvider's; the network is the
 one Venice client (providers/venice.py, VENICE_API_KEY1).
 
 Read in Venice's documentation (docs.venice.ai, 2026-12-27), NOT verified by any live call: POST /video/quote, /video/queue,

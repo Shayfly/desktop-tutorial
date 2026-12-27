@@ -256,3 +256,19 @@ def test_everybodys_walk_and_run_come_before_the_heros_extra_moves():
     jobs = [job('hero', 'hero', m) for m in ('special', 'block', 'move-dive', 'hit', 'win')] + [job('friend', 'npc', m) for m in ('idle', 'walk', 'run')]
     got = [(j[1], j[3]) for j in GM._trial_order(jobs, 'hero', {'hero': 'hero'}, VV.TRIAL_MOTIONS, set())]
     assert got == [('hero', m) for m in (*VV.TRIAL_MOTIONS, 'hit', 'win')] + [('friend', 'walk'), ('friend', 'run')] + [('hero', m) for m in ('special', 'block', 'move-dive')] + [('friend', 'idle')]
+
+
+def test_when_every_venice_call_fails_the_video_step_returns_and_the_still_pictures_stay(monkeypatch):
+    """The owner 2026-12-27 turned Venice on for all video: an outage of Venice costs the clips, never the build."""
+    class Down(Venice):
+        def urlopen(self, req, timeout=None):
+            self.seen.append((req.get_method(), req.full_url, None, None))
+            raise OSError('down')
+
+    v, art = Down(), Art()
+    before = dict(art.files)
+    rep = step(v, art, monkeypatch)
+    failed_clips = art.report['motions_failed']
+    assert v.seen and all(s[1] == API + '/video/quote' for s in v.seen)          # no price: nothing is ever queued
+    assert failed_clips and all(x['reason'].startswith('no_price') for x in failed_clips)
+    assert art.files == before and not art.motions and Decimal(rep.get('build_spent_usd') or '0') == 0
