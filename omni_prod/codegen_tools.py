@@ -203,6 +203,7 @@ def _on_top(build_chain, chain) -> tuple[object, list, list[str]]:
             continue
         copy = object.__new__(type(wrapper))               # not copy.copy: a wrapper's __getattr__ asks its _inner
         vars(copy).update({**vars(wrapper), '_inner': chain})
+        vars(copy).pop('execute', None)                    # build_stages.time_checks: the build's own timed run, never the copy's
         if kind == 'PlatformIconsExecutor':                # its rows are the build's evidence
             copy._state = type(wrapper._state)(wrapper._state.platforms)
         if kind == 'AppleGateExecutor':                    # its static and render checks; the reviewers are paid calls

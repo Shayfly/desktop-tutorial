@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/font_range_upstream.json",
+ "deleted_sha256": "d50bafc5d54044672a011a1df088b72fce2f243aad08a45b8ff1563315beb26d",
+ "reason": "two controls quote the line with the waits, which changed; what they break is unchanged",
+ "pr": "e16-port-and-font-fetch",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

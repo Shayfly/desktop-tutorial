@@ -152,6 +152,15 @@ class PublishedReport(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertIn('tests: **PASS**', _publish(d, 'success', test_result='success', merged=_report(5)))
 
+    def test_w_passes_only_when_both_of_its_parts_ran(self):
+        one = '<testcase classname="tests.test_m4_acceptance.AcceptanceW" name="t"/>'
+        two = '<testcase classname="tests.test_m4_acceptance_w2.AcceptanceWSecondPart" name="t"/>'
+        skipped = two.replace('/>', '><skipped message="m"/></testcase>')
+        for cases, says in ((one + two, 'PASS'), (one, 'NOT RUN'), (one + skipped, 'NOT RUN'), ('', 'NOT RUN')):
+            with self.subTest(says=says, cases=cases), tempfile.TemporaryDirectory() as d:
+                text = _publish(d, 'success', test_result='success', merged=_report(5).replace('</testsuite>', cases + '</testsuite>'))
+                self.assertIn(f'- AcceptanceW: **{says}', text)
+
     def test_with_no_merged_report_it_says_only_what_is_known(self):
         with tempfile.TemporaryDirectory() as d:
             text = _publish(d, 'failure', shard_reports=(1, 2, 3, 4))

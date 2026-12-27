@@ -272,7 +272,9 @@ jobs:
           def note(t, m):
               print(f"::notice title={t}::" + str(m)[:3800].replace("%", "%25").replace("\n", "%0A"))
           note("verify replay", {k: r.get(k) for k in ("versions", "counts", "policy", "policy_agrees_with_chain", "float_overlap")})
-          note("verify replay results", "\n".join(json.dumps(x, ensure_ascii=False) for x in r["results"]))
+          # one notice per result row, never cut: a joined notice was cut at 3800 characters and showed 4 of 10 rows (2026-12-26)
+          for i, x in enumerate(r["results"], 1):
+              print(f"::notice title=verify replay result {i} of {len(r['results'])}::" + json.dumps(x, ensure_ascii=False).replace("%", "%25"))
           PY
 
       - name: Confirm replay completed with successful version evidence
