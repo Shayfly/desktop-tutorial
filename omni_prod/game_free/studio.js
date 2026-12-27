@@ -1026,13 +1026,18 @@
     function readTopInset() { var cs = getComputedStyle(topProbe); topInset = parseFloat(view.rot ? cs.paddingRight : cs.paddingTop) || 0; }      // a turned page's top edge is the screen's right one
     readTopInset();
     function hudRim(hl) { return UI ? hl.size * 0.22 : 0; }          // the rim of the frame of the score
-    function hudBand() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8 - Math.max(0, ((view.ch || 0) - BASE * view.s) / 2);      // only what of the buttons lies over the world: in a letterboxed window they sit in the bar above it
-      // (the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame))
-      return Math.max(hl.bottom + hudRim(hl) + hl.size * 0.3, chips / (view.s || 1)); }
+    function hudOwn() { var hl = hudLayout(); return hl.bottom + hudRim(hl) + hl.size * 0.3; }          // the score and the room under it, without the buttons
+    // only what of the buttons lies over the world: in a letterboxed window they sit in the bar above it (the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame))
+    function hudChips() { return Math.max(10, topInset) + 48 + 8 - Math.max(0, ((view.ch || 0) - BASE * view.s) / 2); }
+    function hudBand() { return Math.max(hudOwn(), hudChips() / (view.s || 1)); }
     // the two bars: under the score and the buttons, on the two sides of the screen. Their place is kept from the first frame, also while the picture of the frame is loading.
-    function barRow() { var size = hudLayout().size, rim = size * 0.3, y = hudBand() + rim, w = Math.min(g.W * 0.4, g.W / 2 - size * 1.2), h = size * 1.05;
+    function barRow(band) { var size = hudLayout().size, rim = size * 0.3, y = (band === undefined ? (hudAbove() ? hudOwn() : hudBand()) : band) + rim, w = Math.min(g.W * 0.4, g.W / 2 - size * 1.2), h = size * 1.05;
       return { y: y, w: w, h: h, rim: rim, x: [size * 0.35 + rim, g.W - size * 0.35 - rim - w], bottom: y + h + rim + size * 0.25 }; }
-    function hudTop() { return Math.min(Math.max(0, g.H - kitBottom - MIN_PLAY), Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())); }
+    // A window of another shape leaves an empty bar above the world (the workspace's phone preview, a split screen). Where the whole HUD (score, frame and bars) fits there, below the
+    // screen's own inset, it is drawn there and takes nothing from the game; on the world it took up to all of a small one (12 px left for play, measured 2026-12-25).
+    function hudTall() { var hl = hudLayout(); return UI && barOrder.length ? barRow(hudOwn()).bottom : hl.bottom + hudRim(hl); }
+    function hudAbove() { return (view.ch - g.H * view.s) / 2 >= hudTall() * view.s + topInset; }
+    function hudTop() { return Math.min(Math.max(0, g.H - kitBottom - MIN_PLAY), Math.ceil(hudAbove() ? Math.max(0, hudChips() / (view.s || 1)) : UI && barOrder.length ? barRow().bottom : hudBand())); }
     var barsDrawn = [];
     function drawBars(c) {
       barsDrawn = []; if (!UI || !barOrder.length) return; var q = barRow();
@@ -1043,7 +1048,7 @@
           c.save(); gfx.rrect(c, x, q.y, q.w, q.h, UI.bar.r * frameScale(UI.bar, q.w, q.h, q.rim)); c.clip(); part(1, 'rgba(6,10,22,0.8)'); part(pale, '#ffe9b0'); part(b.value, low ? '#ff3b3b' : b.color); c.restore(); drawFrame(c, 'bar', x, q.y, q.w, q.h, q.rim); }
         var said = framed ? b.label : b.label + ' ' + Math.ceil(b.value * 100) + '%'; c.save(); c.font = '700 100px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; var long = c.measureText(said).width / 100; c.restore();          // a long name is written smaller, never outside its bar
         gfx.text(c, said, i ? x + q.w - q.h * 0.5 : x + q.h * 0.5, q.y + q.h / 2, { size: Math.min(q.h * 0.72, (q.w - q.h) / long), align: i ? 'right' : 'left', color: '#ffffff', stroke: true });
-        barsDrawn.push({ key: key, label: b.label, value: b.value, pale: pale, framed: framed, x: vox + x * view.s, y: voy + q.y * view.s, w: q.w * view.s, h: q.h * view.s }); }); }
+        barsDrawn.push({ key: key, label: b.label, value: b.value, pale: pale, framed: framed, x: vox + x * view.s, y: voy + (q.y - (hudAbove() ? hudTall() : 0)) * view.s, w: q.w * view.s, h: q.h * view.s }); }); }
     // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
     var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
@@ -1059,7 +1064,7 @@
       } else {
       c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();
       c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore(); }
-      hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
+      hudBox = { x: vox + bx * view.s, y: voy + (by - (hudAbove() ? hudTall() : 0)) * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
       if (UI) drawFrame(c, 'panel', bx, by, bw, bh, hudRim(hl)); drawBars(c);
       hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });
       hl.thin.forEach(function (r, i) { var w = (hl.width - size * 0.4 * (hl.thin.length - 1)) / hl.thin.length, l = (rtl ? x0 - hl.width : x0) + i * (w + size * 0.4), t = size * 1.9;
@@ -1097,8 +1102,10 @@
       c.restore();
       flashes.forEach(function (f) { c.globalAlpha = f.a; c.fillStyle = f.c; c.fillRect(0, 0, g.W, g.H); }); c.globalAlpha = 1;
       if (def.drawUI) def.drawUI(g, c);
-      if (g.status !== 'title') drawHUD(c);
+      var above = g.status !== 'title' && hudAbove();
+      if (g.status !== 'title' && !above) drawHUD(c);
       c.restore();
+      if (above) { c.save(); c.translate(0, -hudTall()); drawHUD(c); c.restore(); }       // outside the world's clip: the bar above it
       drawnNow = findDrawnControls();
     }
     var last = performance.now(), acc = 0, frozen = false;

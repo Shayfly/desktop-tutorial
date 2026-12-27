@@ -111,6 +111,16 @@ class TheFramesAreThePicture(unittest.TestCase):
                         self.assertGreaterEqual(st['safe']['top'] * st['scale'], b['y'] + b['h'] + 3, 'g.safe.top is under the bars')
                     self.assertGreater(st['hud']['box']['x'], 1)
 
+    def test_in_a_tall_window_the_bars_go_above_the_world_with_the_score_and_nothing_of_the_world_is_kept(self):
+        with playing(game(BARS % (0.5, 0.5)), (390, 1000), touch=False) as page:
+            st = page.evaluate('() => window.__studio.stats()')
+            voy = page.evaluate('() => window.__studio.world().voy')
+            self.assertEqual(st['safe']['top'], 0)
+            for box in (*st['hud']['bars'], st['hud']['box']):
+                self.assertGreaterEqual(box['y'], 0)
+                self.assertLessEqual(box['y'] + box['h'], voy + 1, ('above the world', box, voy))
+            self.assertTrue(rim_above(page, st['hud']['bars'][0]), 'and the bar is really drawn there')
+
     def test_a_blow_leaves_a_pale_part_that_goes_and_a_low_bar_is_red(self):
         with playing(game()) as page:
             page.evaluate("() => window.__g.hud.bar('me', { label: 'Dan', value: 0.2, color: '#2e9bff' })")
