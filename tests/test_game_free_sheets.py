@@ -3,6 +3,7 @@ picture; code only cuts it (key_sheet) and checks every cell. Every picture here
 sheet's requirements, and whether the character stays the same from frame to frame (the owner sees that in his own build). The numbers are estimates, not measured on a real sheet.
 Mutations: tests/negative_controls/game_free_sheets.json."""
 import io
+import threading
 import types
 
 import pytest
@@ -87,27 +88,34 @@ def test_the_sheet_prompt_asks_four_frames_of_the_same_character_with_no_gear_an
 
 # ---- draw_sheets: the real _ask road, a provider that answers with the test's pictures ----------------------------------------------------------------------
 class SheetSays(GoogleSays):
-    """A provider stub with the connector's own shape (quote, submit, poll, collect); `answers` are what it returns, in order; an Exception in the list is raised by submit."""
+    """A provider stub with the connector's own shape (quote, submit, poll, collect). Every sheet has its own answers, in the order it asks; an Exception among them is raised by submit.
+    The sheets are asked in parallel threads: with one list for all of them, the second sheet could take the answer of the first one's retry (2026-12-27: 3 requests in place of 4)."""
 
-    def __init__(self, *answers):
+    def __init__(self, **answers):
         super().__init__()
-        self.answers, self.prompts, self.ratios = list(answers), [], []
+        self.answers, self.prompts, self.ratios = {a: list(said) for a, said in answers.items()}, [], []
+        self.asked, self.given, self.guard = [], {}, threading.Lock()
 
     def submit(self, req, idempotency_key):
-        self.submits += 1
-        self.prompts.append(req.constraints['prompt'])
-        self.ratios.append(req.constraints['aspect_ratio'])
-        a = self.answers.pop(0)
-        if isinstance(a, Exception):
-            raise a
-        self.last = a
-        return 'handle'
+        prompt = req.constraints['prompt']
+        action, = [a for a, frames in GA.SHEET_ACTIONS.items() if frames in prompt]          # exactly one sheet asks this
+        with self.guard:
+            self.submits += 1
+            handle = f'handle-{self.submits}'
+            self.asked.append(action)
+            self.prompts.append(prompt)
+            self.ratios.append(req.constraints['aspect_ratio'])
+            a = self.answers[action].pop(0)
+            if isinstance(a, Exception):
+                raise a
+            self.given[handle] = a
+        return handle
 
     def poll(self, handle):
         return types.SimpleNamespace(status='SUCCEEDED')
 
     def collect(self, handle):
-        return types.SimpleNamespace(payloads=[types.SimpleNamespace(data=self.last, mime_type='image/png')])
+        return types.SimpleNamespace(payloads=[types.SimpleNamespace(data=self.given[handle], mime_type='image/png')])
 
 
 def art_with(*roles):
@@ -128,7 +136,7 @@ GOOD = sheet_png()
 def test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy_nor_the_boss():
     art = art_with(('striker', 'hero'), ('goalie', 'enemy'), ('coach', 'boss'), ('ball', 'collectible'))
     assert GA.sheet_jobs(art) == [('striker', 'hero', 'walk'), ('striker', 'hero', 'action')]
-    p = SheetSays(*[GOOD] * 5)
+    p = SheetSays(walk=[GOOD] * 3, action=[GOOD] * 3)
     GA.draw_sheets(p, art, build_id='b1')
     assert p.submits == 2 and set(p.ratios) == {GA.SHEET_RATIO}
     assert sorted(art.sheets) == ['striker'] and sorted(art.sheets['striker']) == ['action', 'walk']          # no enemy, no boss, no collectible: the hero's two
@@ -137,7 +145,7 @@ def test_step_1_asks_the_hero_only_a_walk_sheet_and_an_action_sheet_not_an_enemy
     assert len(art.report['sheets']) == 2 and art.report['sheets_failed'] == []
     row = art.report['sheets'][0]
     assert row['grid'] == '2x2' and row['frames'] == 4 and row['foot_tolerance'] == GA.SHEET_FOOT_TOLERANCE and 'estimate' in row['basis']
-    assert all(GA.SHEET_ACTIONS[a] in pr for a, pr in zip(['walk', 'action'], p.prompts))
+    assert sorted(p.asked) == ['action', 'walk']                             # each sheet asked for its own frames, once
 
 
 def test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation():
@@ -145,13 +153,13 @@ def test_four_copies_of_one_picture_are_refused_not_paid_for_as_an_animation():
     with pytest.raises(GA.ArtError, match='the 4 frames are the same picture'):
         GA.key_sheet(sheet_png([same] * 4))
     art = art_with(('striker', 'hero'))
-    GA.draw_sheets(SheetSays(sheet_png([same] * 4), GOOD), art, build_id='b1')
+    GA.draw_sheets(SheetSays(walk=[sheet_png([same] * 4)], action=[GOOD]), art, build_id='b1')
     assert sorted(art.sheets['striker']) == ['action'] and [f['action'] for f in art.report['sheets_failed']] == ['walk'] and 'same picture' in art.report['sheets_failed'][0]['reason']
 
 
 def test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_lost():
     art = art_with(('striker', 'hero'))
-    p = SheetSays(sheet_png([(30, 20, 70, 90), None, (30, 20, 70, 90), (30, 20, 70, 90)]), GOOD)
+    p = SheetSays(walk=[sheet_png([(30, 20, 70, 90), None, (30, 20, 70, 90), (30, 20, 70, 90)])], action=[GOOD])
     GA.draw_sheets(p, art, build_id='b1')
     assert 'walk' not in art.sheets.get('striker', {}) and sorted(art.sheets['striker']) == ['action']          # the action sheet was good and is kept
     assert [f['action'] for f in art.report['sheets_failed']] == ['walk']
@@ -165,19 +173,41 @@ def test_a_sheet_with_a_bad_cell_is_thrown_away_whole_and_only_the_animation_is_
 def test_an_image_google_drew_nothing_for_is_asked_exactly_one_more_time_and_then_dropped():
     art = art_with(('striker', 'hero'))
     nothing = definite('Google returned no image: it stopped with finishReason (NO_IMAGE)')
-    p = SheetSays(nothing, GOOD, nothing, nothing)
+    p = SheetSays(walk=[nothing, GOOD], action=[nothing, nothing, GOOD])        # a third request of the action sheet would be answered, and seen
     GA.draw_sheets(p, art, build_id='b1')
     assert p.submits == 4                                                    # walk: refused, then the one retry succeeds; action: refused, the one retry refused too
+    assert sorted(p.asked) == ['action', 'action', 'walk', 'walk'] and p.answers['action'] == [GOOD]
     assert sorted(art.sheets['striker']) == ['walk']
     failed = art.report['sheets_failed']
     assert [f['action'] for f in failed] == ['action'] and 'after one retry' in failed[0]['reason']
+
+
+def test_the_order_in_which_the_two_sheets_ask_changes_nothing():
+    """The order that failed the test above on 2026-12-27, forced: the action sheet asks between the walk sheet's refusal and its one retry."""
+    other = threading.Event()
+
+    class InThatOrder(SheetSays):
+        def submit(self, req, idempotency_key):
+            if GA.SHEET_ACTIONS['walk'] in req.constraints['prompt'] and 'walk' in self.asked:
+                assert other.wait(10), 'the action sheet never asked'
+            try:
+                return super().submit(req, idempotency_key)
+            finally:
+                if 'action' in self.asked:
+                    other.set()
+    art = art_with(('striker', 'hero'))
+    nothing = definite('Google returned no image: it stopped with finishReason (NO_IMAGE)')
+    p = InThatOrder(walk=[nothing, GOOD], action=[nothing, nothing])
+    GA.draw_sheets(p, art, build_id='b1', parallel=2)
+    assert sorted(p.asked) == ['action', 'action', 'walk', 'walk'] and sorted(art.sheets['striker']) == ['walk']
+    assert [f['action'] for f in art.report['sheets_failed']] == ['action'] and 'after one retry' in art.report['sheets_failed'][0]['reason']
 
 
 def test_an_unknown_outcome_is_never_sent_twice_and_the_sheet_is_dropped():
     from omni_prod.providers.google_image import GoogleImageRefused
     unknown = GoogleImageRefused('Google image request failed (HTTP 503); whether it was charged is unknown', definite=False).as_capability_error()
     art = art_with(('striker', 'hero'))
-    p = SheetSays(unknown, GOOD)
+    p = SheetSays(walk=[unknown, GOOD], action=[GOOD])
     GA.draw_sheets(p, art, build_id='b1')
     assert p.submits == 2                                                    # one per sheet, none repeated
     assert sorted(art.sheets['striker']) == ['action'] and [f['action'] for f in art.report['sheets_failed']] == ['walk']
@@ -193,7 +223,7 @@ def test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice():
     art = art_with(('striker', 'hero'))
     art.extra = GA.MAX_IMAGES - 1                                            # room for exactly ONE picture
     nothing = definite('Google returned no image')
-    p = SheetSays(nothing, GOOD)
+    p = SheetSays(walk=[nothing, GOOD], action=[GOOD])
     GA.draw_sheets(p, art, build_id='b1', parallel=1)
     assert p.submits == 2 and sorted(art.sheets['striker']) == ['walk']      # the retry of the walk sheet used the walk sheet's own slot: the action sheet then found the cap full
     assert [f['action'] for f in art.report['sheets_failed']] == ['action'] and art.report['sheets_failed'][0]['asked'] is False
@@ -201,7 +231,7 @@ def test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice():
 
 def test_a_sheet_decided_in_an_earlier_round_is_not_asked_again():
     art = art_with(('striker', 'hero'))
-    p = SheetSays(GOOD, GOOD)
+    p = SheetSays(walk=[GOOD] * 2, action=[GOOD] * 2)
     GA.draw_sheets(p, art, build_id='b1')
     GA.draw_sheets(p, art, build_id='b1')
     assert p.submits == 2
