@@ -318,10 +318,10 @@ class S4TheFailureCauseIsKept(StateCase):
         self.assertIn(MODULE_LINE, cause)
         self.assertTrue(any(l.startswith('Traceback (most recent call last)') for l in cause))
         self.assertTrue(any(l.startswith('psycopg.OperationalError') for l in cause))
-        self.assertTrue(any('OMNI_PUBLIC_BASE_URL' in l for l in cause))
+        self.assertIn('error annotation: selftest', cause)
         self.assertFalse(any('noise' in l for l in cause))
         self.assertNotIn('Sup3rS3cretPw', ' '.join(cause))
-        self.assertIn('[REDACTED]', ' '.join(cause))
+        self.assertNotIn('refused', ' '.join(cause))
 
     def test_the_cause_reaches_result_json_and_the_log_of_a_recorded_failure(self):
         rc, text = self.record(1, CRASH, rc=1)
@@ -332,10 +332,10 @@ class S4TheFailureCauseIsKept(StateCase):
         self.assertIn(MODULE_LINE, built['cause'])
 
     def test_the_cause_is_bounded_to_the_last_lines_and_short_lines(self):
-        noisy = '\n'.join(f'ValueError: line {i} ' + 'x' * 500 for i in range(40))
+        noisy = '\n'.join(f'Line{i}Error: ' + 'x' * 500 for i in range(40)) + '\n' + 'N' * 500 + 'Error: y'
         cause = N.cause_lines(noisy)
         self.assertEqual(len(cause), N.MAX_CAUSE_LINES)
-        self.assertTrue(cause[-1].startswith('ValueError: line 39'))
+        self.assertEqual(cause[-2], 'Line39Error')
         self.assertTrue(all(len(l) <= N.MAX_CAUSE_LINE_CHARS for l in cause))
 
     def test_a_ready_build_carries_no_cause_and_a_payload_line_is_never_a_cause(self):

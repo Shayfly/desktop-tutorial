@@ -213,8 +213,8 @@
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "        if _CAUSE.match(line) or 'No module named' in line:",
-          "new": "        if _CAUSE.match(line):  # NEGATIVE CONTROL"
+          "old": "    if _MISSING_ALONE.fullmatch(line):                       # a module name and nothing else: a worker image without this module",
+          "new": "    if False:  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
@@ -232,7 +232,7 @@
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "            found.append(redact(line)[:MAX_CAUSE_LINE_CHARS])",
+          "old": "            found.append(redact(kept)[:MAX_CAUSE_LINE_CHARS])",
           "new": "            found.append(line[:MAX_CAUSE_LINE_CHARS])  # NEGATIVE CONTROL"
         }
       ],
@@ -249,8 +249,8 @@
       "mutations": [
         {
           "file": ".github/workflows/golden-rehearsal.yml",
-          "old": "[A-Za-z]+Error|.*No module named)' --line-buffered > \"$STATE/$i.out\"",
-          "new": "[A-Za-z]+Error)' --line-buffered > \"$STATE/$i.out\""
+          "old": "psycopg\\.errors\\.|.*No module named)' --line-buffered > \"$STATE/$i.out\"",
+          "new": "psycopg\\.errors\\.)' --line-buffered > \"$STATE/$i.out\""
         }
       ],
       "targets": [

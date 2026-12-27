@@ -175,7 +175,7 @@ class Results(unittest.TestCase):
 
     def test_the_notice_carries_status_cost_ids_and_the_link_to_open_it(self):
         line = N.notice_line(N.result_from_output('web_app', 1, out(ready_report()), 0, '77'))
-        for part in ('status=ready', 'cost_usd=0.8', 'build_id=bld_1', 'project_id=prj_1', 'project=בדיקה לילית – 30.11',
+        for part in ('status=ready', 'cost_usd=0.8', 'build_id=bld_1', 'project_id=prj_1',
                      'open=https://app.example'):
             self.assertIn(part, line)
 

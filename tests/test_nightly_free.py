@@ -4,6 +4,7 @@ On the real functions: the request gate inside the real HTTP client, the environ
 the real walk, and the workflow's own two scripts run by bash with a stand-in `docker`. No server, no model, no money.
 Mutations: tests/negative_controls/nightly_free.json."""
 import io
+import re
 import json
 import os
 import subprocess
@@ -495,6 +496,43 @@ class TheResultLinesInAPublicLog(unittest.TestCase):
         line = N.notice_line({**self.result('free'), 'error_code': self.TEXT})
         self.assertIn('(שגיאה unknown)', line)
         self.assertNotIn('db.internal', line)
+
+    def test_the_paid_notice_names_the_project_by_id_and_never_by_title(self):
+        line = N.notice_line({**self.result('paid'), 'project_title': 'title-of-the-project-7731', 'status': 'ready'})
+        self.assertIn('project_id=prj_abc ', line)
+        self.assertNotIn('title-of-the-project', line)
+
+    def test_a_crashed_build_leaves_class_and_our_frames_and_no_text(self):
+        crash = ('Traceback (most recent call last):\n'
+                 '  File "/app/omni_prod/worker_tasks.py", line 41, in run\n'
+                 '    connect(secretline_7731)\n'
+                 '  File "/usr/lib/python3/site-packages/psycopg/connection.py", line 9, in connect\n'
+                 f'psycopg.OperationalError: {self.TEXT}\n'
+                 f'psycopg.errors.UniqueViolation: {self.TEXT}\n'
+                 f'::error title=selftest::{self.TEXT}\n')
+        cause = N.cause_lines(crash)
+        self.assertEqual(cause, ['Traceback (most recent call last)', 'omni_prod/worker_tasks.py:41',
+                                 'psycopg.OperationalError', 'psycopg.errors.UniqueViolation', 'error annotation: selftest'])
+        self.assertNotIn('db.internal', ' '.join(N.cause_notices({'cause': cause})))
+
+    def test_the_workflow_filters_pass_the_frames_and_the_removal_log_drops_the_text(self):
+        import subprocess
+        from tests.test_nightly_selftest_review import nightly_script
+        crash = ('Traceback (most recent call last):\n  File "/app/omni_prod/x.py", line 3, in f\n    secretline_7731\n'
+                 f'psycopg.OperationalError: {self.TEXT}\n')
+        script = nightly_script()
+        for pattern in re.findall(r"grep -E '([^']+)'", script):          # the smoke filter and the build filter
+            kept = subprocess.run(['grep', '-E', pattern], input=crash, capture_output=True, text=True).stdout
+            self.assertIn('omni_prod/x.py', kept, pattern)
+            self.assertIn('psycopg.OperationalError', kept, pattern)
+        workflow = (Path(__file__).resolve().parents[1] / '.github/workflows/golden-rehearsal.yml').read_text()
+        start = workflow.index('# the log is public: of a crash only')
+        command = workflow[workflow.index('grep -E', start):workflow.index('\n            fi', start)]
+        with tempfile.TemporaryDirectory() as state:
+            Path(state, 'removed.txt').write_text(crash)
+            printed = subprocess.run(['bash', '-c', command], env={**os.environ, 'STATE': state}, capture_output=True,
+                                     text=True).stdout
+        self.assertEqual(printed.splitlines(), ['Traceback (most recent call last)', '  omni_prod/x.py:3', 'psycopg.OperationalError'])
 
     def test_a_removal_that_cannot_start_prints_the_class_only(self):
         with mock.patch.object(N, '_free_process'), mock.patch.object(pd, 'start_api', side_effect=RuntimeError(self.TEXT)), \

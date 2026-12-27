@@ -116,7 +116,7 @@ jobs:
           docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1
           timeout 600 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres "${SMOKE_ROUTE[@]}" -e "$PUBLIC_BASE_ENV" -e SANDBOX_HEALTH="$SANDBOX_HEALTH" -e SELFTEST_EVENT="$GITHUB_EVENT_NAME" \
             --name "selftest-smoke-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest "$SMOKE" 2>&1 \
-            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_SMOKE |NIGHTLY_PROJECT |Traceback|[A-Za-z]+Error|.*No module named)' --line-buffered > "$STATE/smoke.out"
+            | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_SMOKE |NIGHTLY_PROJECT |Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.|.*No module named)' --line-buffered > "$STATE/smoke.out"
           src=${PIPESTATUS[0]}
           [ "$src" -eq 124 ] && docker rm -f "selftest-smoke-${GITHUB_RUN_ID}" >/dev/null 2>&1      # timeout kills the client, not the container
           st smoke-record --state "$STATE" --output "$STATE/smoke.out" --rc "$src" || overall=1
@@ -145,7 +145,7 @@ jobs:
             timeout "$BUILD_TIMEOUT_SECONDS" docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres -e "$PUBLIC_BASE_ENV" -e OMNI_NIGHTLY_SELFTEST=1 -e SELFTEST_EVENT="$GITHUB_EVENT_NAME" \
               --name "selftest-${GITHUB_RUN_ID}-$i" -e SELFTEST_REQUEST="$(cat "$STATE/$i.request")" -e SELFTEST_ANSWERS="$(cat "$STATE/$i.answers")" \
               "$IMG" python -m omni_prod.nightly_selftest "$BUILD" --kind "$kind" 2>&1 \
-              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_BUILD |NIGHTLY_PROJECT |Traceback|[A-Za-z]+Error|.*No module named)' --line-buffered > "$STATE/$i.out"
+              | sed -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' -u | grep -E '^(::|NIGHTLY_BUILD |NIGHTLY_PROJECT |Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.|.*No module named)' --line-buffered > "$STATE/$i.out"
             rc=${PIPESTATUS[0]}
             [ "$rc" -eq 124 ] && docker rm -f "selftest-${GITHUB_RUN_ID}-$i" >/dev/null 2>&1
             st record "${FREE[@]}" --state "$STATE" --kind "$kind" --index "$i" --output "$STATE/$i.out" --rc "$rc" --run-id "$GITHUB_RUN_ID" || overall=1
@@ -179,8 +179,11 @@ jobs:
             if [ -n "$IMG" ]; then
               timeout 300 docker run --rm --network host --env-file .env -e OMNI_CREATOR_PERSISTENCE=postgres \
                 --name "selftest-remove-${GITHUB_RUN_ID}" "$IMG" python -m omni_prod.nightly_selftest remove-projects "${args[@]}" 2>&1 \
-                | sed -u -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep --line-buffered -E '^(::|NIGHTLY_REMOVED |NIGHTLY_NOT_REMOVED |NIGHTLY_KEPT |Traceback|[A-Za-z]+Error|.*No module named)' > "$STATE/removed.txt"
-              grep -E '^(::|Traceback|[A-Za-z]+Error)' "$STATE/removed.txt"
+                | sed -u -E 's/(AIza|sk-ant-|sk-)[0-9A-Za-z_-]{16,}/[redacted]/g' | grep --line-buffered -E '^(::|NIGHTLY_REMOVED |NIGHTLY_NOT_REMOVED |NIGHTLY_KEPT |Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.|.*No module named)' > "$STATE/removed.txt"
+              # the log is public: of a crash only the header, our own file:line and the exception class, never its text
+              grep -E '^(::|Traceback|  File "[^"]*omni_prod/|([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)\b|psycopg\.errors\.)' "$STATE/removed.txt" \
+                | sed -E -e 's/^Traceback.*/Traceback (most recent call last)/' -e 's/^ +File "[^"]*(omni_prod\/[A-Za-z0-9_\/]+\.py)", line ([0-9]+).*/  \1:\2/' \
+                  -e 's/^(([A-Za-z_][A-Za-z0-9_]*\.)*[A-Za-z_][A-Za-z0-9_]*(Error|Exception)|psycopg\.errors\.[A-Za-z0-9_]+)\b.*/\1/'
             fi
           fi
           st remove-record --state "$STATE" --output "$STATE/removed.txt"

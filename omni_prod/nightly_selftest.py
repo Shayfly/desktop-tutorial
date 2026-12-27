@@ -357,23 +357,43 @@ def parse_platform(text: str) -> dict | None:
 
 MAX_CAUSE_LINES = 12
 MAX_CAUSE_LINE_CHARS = 300
-_CAUSE = re.compile(r'(?:::(?:error|warning)\b|Traceback \(|[A-Za-z_][\w.]*(?:Error|Exception)\b)')
+# The log is public, so a cause line carries what diagnoses a crash and never an error's TEXT or a source line: a message can
+# hold a host, a user, a log tail or what a customer wrote.
+_CLASS = re.compile(r'((?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?:Error|Exception)|psycopg\.errors\.\w+)(?::|$)')
+_FRAME = re.compile(r'File "(?:[^"]*/)?((?:omni_prod|scripts)/[A-Za-z0-9_/]+\.py)", line (\d+)')
+_ANNOTATION = re.compile(r'::(error|warning) title=([A-Za-z0-9 _-]{1,40})::')
+_MISSING_ALONE = re.compile(r"(?:[\w/.-]*python[\d.]*: |ModuleNotFoundError: )?No module named '?[A-Za-z_][\w.]*'?")
+
+
+def _cause_of(line: str) -> str | None:
+    """The part of one output line that may be published, or None."""
+    if line.startswith('Traceback ('):
+        return 'Traceback (most recent call last)'
+    if frame := _FRAME.match(line):
+        return f'{frame[1]}:{frame[2]}'
+    if _MISSING_ALONE.fullmatch(line):                       # a module name and nothing else: a worker image without this module
+        return line
+    if note := _ANNOTATION.match(line):
+        return f'{note[1]} annotation: {note[2]}'
+    if cls := _CLASS.match(line):
+        return cls[1]
+    return None
 
 
 def cause_lines(text: str) -> list[str]:
-    """Why a container failed, from the filtered lines the workflow keeps of its output (`$i.out`, `smoke.out`): the error and
-    warning annotations, the traceback header and every `XxxError: ...` line, and any line saying `No module named` (a
-    worker image that predates this module). The payload lines are not causes. Every line is redacted and cut, the last
-    MAX_CAUSE_LINES are kept (a traceback ends with its cause). Before this the result said only `exit code 1 and no
-    payload`, and the cause was thrown away (review of #594, 2026-11-30)."""
+    """Why a container failed, from the filtered lines the workflow keeps of its output (`$i.out`, `smoke.out`): the
+    traceback header, the frames of our own code as file:line, each exception's class, the title of each error or warning
+    annotation, and a `No module named` line. Message text and source lines are dropped. The payload lines are not causes.
+    Every line is redacted and cut, the last MAX_CAUSE_LINES are kept (a traceback ends with its cause). Before this the
+    result said only `exit code 1 and no payload`, and the cause was thrown away (review of #594, 2026-11-30)."""
     from .secret_redaction import redact
     found = []
     for raw in (text or '').splitlines():
         line = raw.strip()
         if not line or line.startswith(('NIGHTLY_BUILD ', 'NIGHTLY_SMOKE ')):
             continue
-        if _CAUSE.match(line) or 'No module named' in line:
-            found.append(redact(line)[:MAX_CAUSE_LINE_CHARS])
+        if kept := _cause_of(line):
+            found.append(redact(kept)[:MAX_CAUSE_LINE_CHARS])
     return found[-MAX_CAUSE_LINES:]
 
 
@@ -486,7 +506,7 @@ def notice_line(result: dict) -> str:
     ok = result['status'] == READY
     body = (f"kind={result['kind']} status={result['status']} stage={result['stage']} error_code={result['error_code'] or '-'} "
             f"cost_usd={result['cost_usd'] if result['cost_known'] else 'unknown'} build_id={result['build_id']} "
-            f"project_id={result.get('project_id') or '-'} project={result.get('project_title') or '-'} "
+            f"project_id={result.get('project_id') or '-'} "
             f"open={result.get('link') or 'none'}")
     if not ok:
         body += f" step={_code(result.get('step'))} message=the error text is not written to the public log"

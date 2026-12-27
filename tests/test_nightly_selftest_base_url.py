@@ -67,7 +67,7 @@ class RefusedBeforeStartIsNotCharged(unittest.TestCase):
         self.assertEqual(r['cost_usd'], '0')
         self.assertTrue(r['cost_known'])
         self.assertEqual(N.charged(r), Decimal('0'))
-        self.assertIn('OMNI_PUBLIC_BASE_URL', r['message'] + ' '.join(r['cause']))
+        self.assertIn('error annotation: selftest not started', r['cause'])      # the refusal's title; its text stays out of the log
 
     def test_any_other_missing_payload_is_still_charged_the_whole_cap(self):
         for text in ('::error title=selftest::the build blew up\n', 'Traceback (most recent call last):\n', ''):
