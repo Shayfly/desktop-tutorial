@@ -239,6 +239,12 @@ def _drawn(state: FreeState) -> bool:
     return state.art is not None and bool(state.art.hero or state.art.stages or state.art.sprites)
 
 
+def _capped(state) -> bool:
+    """The build's video route is the capped one (venice_video): the only one with the motion catalogue, the wider set and its refusals."""
+    provider = getattr(getattr(state.art_plan, 'video', None), 'provider', None)
+    return bool(getattr(provider, 'trial_motions', None))
+
+
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
     if state.art_plan is None:
@@ -249,7 +255,7 @@ def _take_sprites(state: FreeState, data) -> None:
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
     if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
-        state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')]))          # photo_hero: game_studio_art.fit_answer
+        state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')], capped=_capped(state)))          # photo_hero: game_studio_art.fit_answer
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
@@ -727,7 +733,7 @@ def _sprite_note(state: FreeState) -> dict:
     if state.art and state.art.ui:
         note['bars'] = GP.NOTE
     if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
-        note['video'] = GM.model_note(None if _fight(state) is not None else CAT.set_of(state.request or ''))
+        note['video'] = GM.model_note(CAT.set_of(state.request or '') if _capped(state) and _fight(state) is None else None)
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
     fight = _fight(state)

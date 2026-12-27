@@ -249,3 +249,10 @@ def test_the_step_deadline_bounds_the_socket_and_an_unknown_resolution_raises():
         desk(v, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': good})
     with pytest.raises(ValueError, match='OMNI_GAME_VIDEO_RESOLUTION'):
         desk(v, env={**ENV, 'OMNI_GAME_VIDEO_RESOLUTION': '999p'})
+
+
+def test_everybodys_walk_and_run_come_before_the_heros_extra_moves():
+    job = lambda role, kind, motion: ('motion', role, kind, motion)          # noqa: E731
+    jobs = [job('hero', 'hero', m) for m in ('special', 'block', 'move-dive', 'hit', 'win')] + [job('friend', 'npc', m) for m in ('idle', 'walk', 'run')]
+    got = [(j[1], j[3]) for j in GM._trial_order(jobs, 'hero', {'hero': 'hero'}, VV.TRIAL_MOTIONS, set())]
+    assert got == [('hero', m) for m in (*VV.TRIAL_MOTIONS, 'hit', 'win')] + [('friend', 'walk'), ('friend', 'run')] + [('hero', m) for m in ('special', 'block', 'move-dive')] + [('friend', 'idle')]

@@ -753,8 +753,8 @@ MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap
 
 
 def _trial_order(jobs: list, who, kinds: dict, trial, done) -> list:
-    """The motions a trial provider buys, in buying order: the hero's (`who`: `trial` first, also the ones his kind does not have, then the rest of his), then
-    everybody else's walk, everybody's run (nobody slides), and the rest."""
+    """The motions a trial provider buys, in buying order: the hero's (`who`: `trial` first, also the ones his kind does not have, then the rest of his base ones),
+    then everybody else's walk and everybody's run (nobody slides), then the hero's extra moves (the wider set and his own moves), and the rest."""
     jobs = list(jobs)
     if who is not None:
         have = {j[3] for j in jobs if j[1] == who}
@@ -763,8 +763,9 @@ def _trial_order(jobs: list, who, kinds: dict, trial, done) -> list:
     def key(j):
         _what, role, kind, motion = j
         if role == who:
-            return (0, trial.index(motion) if motion in trial else len(trial) + MV.rank(motion), 0, 0, motion)
-        return (1, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion), KIND_RANK.get(kind, 9), role)
+            extra = motion not in trial and (motion.startswith(MV.MOVE_PREFIX) or (motion in MV.EXTRA and motion not in MOTIONS.get(kind, ())))
+            return (2 if extra else 0, trial.index(motion) if motion in trial else len(trial) + MV.rank(motion), 0, 0, motion)
+        return (1 if motion in ('walk', 'run') else 3, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion), KIND_RANK.get(kind, 9), role)
     return sorted(jobs, key=key)
 
 
@@ -844,7 +845,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         seconds_character = studio.provider.clip_seconds
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
-    if motion_set is not None and (motion_set != 'action' or trial):          # a game of no named kind gets the wider set only where the build's money is capped (the trial)
+    if motion_set is not None and trial:          # the catalogue and the wider set apply only where the build's money is capped (venice_video): every other route buys what it did
         rep['video']['motion_set'] = motion_set          # game_motion_catalog: a person of this kind of game gets only its motions (game_moves.wanted)
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
@@ -896,6 +897,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
                                  'end_frame': 'not sent: the model is not documented to take one'}
+    unread = {e['role'] for e in (rep.get('character_library') or {}).get('errors', []) if e.get('unread')}          # its kept picture could not be read: a new drawing's clips would be a second purchase
+    if any(j[0] == 'motion' and j[1] in unread for j in jobs):
+        jobs = [j for j in jobs if not (j[0] == 'motion' and j[1] in unread)]
+        rep['video']['character_unread'] = {'roles': sorted(unread), 'reason': 'the character library could not be read: no motion is bought again for a character that may be kept'}
     library = getattr(studio, 'library', None)          # clips paid for by any earlier build (game_motion_library)
     found: dict = {}
 
@@ -1364,18 +1369,26 @@ def parse_backgrounds(raw) -> list:
 
 
 def model_note(motion_set: str | None = None) -> dict:
-    """What the model is told when OMNI_GAME_VIDEO=owner."""
+    """What the model is told when OMNI_GAME_VIDEO=owner. `motion_set` is given only on the capped video route (venice_video): without it the words are the ones every other build is told."""
+    more = sets = plays = ''
+    also = 'a hero also "win", a boss "special"'
+    if motion_set is not None:
+        more = ('; a hero, enemy or boss also a heavy strike ("special"), a guard ("block") and a celebration ("win"). In a ball game the moves are usually "pass", "shoot", "tackle" and the keeper\'s '
+                '"dive". A move plays once and does not loop: there is no running dribble yet, do not declare one')
+        also = 'a hero, enemy or boss also "special" (a heavy strike), "block" and "win"'
+        sets = CAT.note(motion_set)
     return {'answer': ('Google also animates the game. Add "backgrounds" to your JSON: a list with one line per stage, in stage order, saying what MOVES in that stage\'s background picture '
                        '(a flag waving, a traffic light changing, people walking, steam rising, water, clouds) or null when nothing should. The camera never moves and the ground stays where it is.'),
             'characters': ('In EVERY sprite of a character add "human": true for a person or a human-like figure (two arms, two legs), false otherwise. A person gets these videos: idle, walk, run, punch, '
-                           'kick, jump, crouch, hit, fall, get-up; a hero, enemy or boss also a heavy strike ("special"), a guard ("block") and a celebration ("win"). In a ball game the moves are usually '
-                           '"pass", "shoot", "tackle" and the keeper\'s "dive". A move plays once and does not loop: there is no running dribble yet, do not declare one. Decide from the role the character has in the customer_request what else it must do and add "moves": [{"name": "dive", "what": '
+                           'kick, jump, crouch, hit, fall, get-up'
+                           f'{more}'
+                           '. Decide from the role the character has in the customer_request what else it must do and add "moves": [{"name": "dive", "what": '
                            f'"dives to the side with both hands to stop a ball"}}], at most {MV.MAX_MOVES} per character, only what the game really plays (name: one lowercase word, not one of the base names; '
-                           f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters).{CAT.note(motion_set)} Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
+                           f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters).{sets} Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
                            'or another look is another sprite. To a sprite that is not a person but moves its own body (an animal, a creature, a vehicle; not an object that only slides, falls or spins) add '
                            '"alive": true: it gets idle and walk videos. A move a later answer only renames keeps its video when you add "was": "<its old name>" to it.'),
             'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face, id}, fallback). state of a person: '
-                    '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero, enemy or boss also "special" (a heavy strike), "block" and "win". Not a person: hero '
+                    f'"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; {also}. Not a person: hero '
                     '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "idle" | "walk" | "attack" | "hit"; boss "idle" | "walk" | "attack" | "special" | "hit" | "fall"; npc "idle" | "walk"; a sprite marked "alive" "idle" | "walk". '
                     'Pass the state the GAME is in: "walk" or "run" WHENEVER the character moves over the ground (never move it in "idle"), and for every button the player presses the motion that '
                     'shows it. When one sprite is drawn for several players give each its own id in the options ({id: 3}). A motion with no video shows the standing picture. A character with motions '

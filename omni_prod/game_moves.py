@@ -37,7 +37,7 @@ DESCRIBE = {
 }
 
 
-def parse_characters(raw) -> dict:
+def parse_characters(raw, *, capped: bool = False) -> dict:
     """{role: {'human': bool, 'alive': True (not a person, moves its own body), 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
     out: dict = {}
     for item in raw if isinstance(raw, list) else []:
@@ -53,7 +53,7 @@ def parse_characters(raw) -> dict:
             name, what = (m.get('name'), m.get('what')) if isinstance(m, dict) else (None, None)
             if not isinstance(name, str) or not MOVE_NAME.fullmatch(name) or name in RESERVED or name in named:
                 refused.append(f'move {str(name)[:30]!r}: a move name is one new lowercase word of 2 to 16 letters, not a base motion')
-            elif CAT.needs_engine(name):
+            elif capped and CAT.needs_engine(name):
                 refused.append(f'move {name!r} is not made: it {CAT.needs_engine(name)}')
             elif not isinstance(what, str) or not WHAT_MIN <= len(what.strip()) <= WHAT_MAX:
                 refused.append(f'move {name!r}: "what" is {WHAT_MIN} to {WHAT_MAX} characters describing the movement')

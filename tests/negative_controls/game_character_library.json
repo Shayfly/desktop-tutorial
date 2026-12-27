@@ -22,13 +22,14 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
-    "test_the_next_build_of_the_same_character_is_not_drawn_and_carries_the_same_bytes",
-    "test_the_saved_motions_match_the_saved_character_so_the_next_build_pays_for_neither",
-    "test_a_cast_drawn_around_one_photos_hero_is_never_used_around_another",
+    "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[damaged]",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[entry]",
     "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[missing]",
-    "test_the_art_file_of_the_game_says_which_were_reused_and_which_drawn"
+    "test_the_art_file_of_the_game_says_which_were_reused_and_which_drawn",
+    "test_the_next_build_of_the_same_character_is_not_drawn_and_carries_the_same_bytes",
+    "test_the_saved_motions_match_the_saved_character_so_the_next_build_pays_for_neither",
+    "test_a_cast_drawn_around_another_hero_drawing_is_drawn_anew"
    ]
   },
   {
@@ -45,8 +46,7 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
-    "test_another_name_description_or_kind_is_drawn_anew[change0]",
-    "test_the_hero_of_a_photo_is_kept_for_that_photo_and_that_game_only"
+    "test_another_name_description_or_kind_is_drawn_anew[change0]"
    ]
   },
   {
@@ -68,19 +68,19 @@
   },
   {
    "id": "CH4",
-   "what": "the photo's digest is not part of the character",
+   "what": "a cast drawn around a photo is kept",
    "mutations": [
     {
-     "file": "omni_prod/game_motion_library.py",
-     "old": "if reference is not None else None, photo_sha]",
-     "new": "if reference is not None else None, None]"
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        if person:          # drawn around",
+     "new": "        if False:          # drawn around"
     }
    ],
    "targets": [
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
-    "test_the_hero_of_a_photo_is_kept_for_that_photo_and_that_game_only"
+    "test_no_drawing_made_from_a_photo_is_kept"
    ]
   },
   {
@@ -97,7 +97,7 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
-    "test_a_cast_drawn_around_one_photos_hero_is_never_used_around_another"
+    "test_a_cast_drawn_around_another_hero_drawing_is_drawn_anew"
    ]
   },
   {
@@ -106,8 +106,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion_library.py",
-     "old": "        if data is None or hashlib.sha256(data).hexdigest() != sha:\n            raise RuntimeError(f'the saved character picture",
-     "new": "        if data is None:\n            raise RuntimeError(f'the saved character picture"
+     "old": "        if data is None or hashlib.sha256(data).hexdigest() != sha:\n            raise Untrusted(f'the saved character picture",
+     "new": "        if data is None:\n            raise Untrusted(f'the saved character picture"
     }
    ],
    "targets": [
@@ -168,6 +168,40 @@
    ],
    "expect_failed": [
     "test_the_art_file_of_the_game_says_which_were_reused_and_which_drawn"
+   ]
+  },
+  {
+   "id": "CH10",
+   "what": "a storage that cannot be read is treated as a damaged entry: replaced and its motions bought again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "unread = not isinstance(exc, Untrusted)",
+     "new": "unread = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again"
+   ]
+  },
+  {
+   "id": "CH11",
+   "what": "motions are bought for a character whose kept picture could not be read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "if any(j[0] == 'motion' and j[1] in unread for j in jobs):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again"
    ]
   }
  ]

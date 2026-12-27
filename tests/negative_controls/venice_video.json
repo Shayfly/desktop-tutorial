@@ -45,7 +45,7 @@
   {
    "id": "VV6",
    "what": "the others' walks do not come before the rest of their motions",
-   "mutations": [{"file": "omni_prod/game_motion.py", "old": "return (1, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion)", "new": "return (1, 2, MV.rank(motion)"}],
+   "mutations": [{"file": "omni_prod/game_motion.py", "old": "return (1 if motion in ('walk', 'run') else 3, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion)", "new": "return (3, 2, MV.rank(motion)"}],
    "targets": ["tests/test_venice_video.py"],
    "expect_failed": ["test_everybody_elses_walk_and_run_come_before_their_standing"]
   },
@@ -62,6 +62,7 @@
    "mutations": [{"file": "omni_prod/game_motion.py", "old": "            rep['video']['backgrounds_not_asked'] =", "new": "            _unsaid ="}],
    "targets": ["tests/test_venice_video.py"],
    "expect_failed": ["test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop[action]", "test_the_video_step_asks_the_heros_motions_and_then_the_others_and_no_stage_loop[fight]"]
-  }
+  },
+  {"id": "VV9", "what": "the hero extra moves come before everybody walk and run", "mutations": [{"file": "omni_prod/game_motion.py", "old": "return (2 if extra else 0,", "new": "return (0,"}], "targets": ["tests/test_venice_video.py"], "expect_failed": ["test_everybodys_walk_and_run_come_before_the_heros_extra_moves"]}
  ]
 }

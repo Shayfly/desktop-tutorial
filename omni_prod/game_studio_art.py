@@ -870,8 +870,7 @@ def game_english(description: str, *, translate) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
-             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True,
-             characters=None) -> ArtResult:
+             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
@@ -926,22 +925,6 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             rep['failed'].append({'role': role, 'reason': why})
             _role(out, role, kind, reason=why)
             continue
-        key = None
-        if characters is not None and ph is not None:          # the cartoon of a photo: kept under this photo's digest and this game's own description
-            key = characters.key(kind=kind, name=role, description=description, style=hero_look, photo_sha=rep['photo']['sha256'])
-            with out.lock:
-                asked = role in _used(out, provider, build_id)
-            hit = None if asked else _saved_character(characters, out, role, key)
-            if hit is not None:
-                entry, data = hit
-                path = HERO_PATH.format(n='1', ext=EXT[entry['mime']])
-                out.files[path], out.hero = (data, entry['mime']), path
-                out.booked.pop(role, None)
-                rep['photo']['reason'] = 'the hero is a saved drawing of this very photo: the photo was not sent again'
-                rep['images'].append({'role': role, 'path': path, 'bytes': len(data), 'sha256': entry['sha256'], 'source': 'library'})
-                _role(out, role, kind, source=entry.get('provider') or _source(provider), path=path, note=SAVED_NOTE)
-                _library_note(out, 'reused', {'role': role, 'kind': kind, 'sha256': entry['sha256']})
-                continue
         if not _take_slot(out, provider, build_id, role):
             why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
             rep['failed'].append({'role': role, 'reason': why})
@@ -977,8 +960,6 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         rep['images'].append({**{k: v for k, v in note.items() if k not in ('requested', 'photo_request_made', 'stored')}, 'path': path, 'bytes': len(data),
                               'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
         _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
-        if key is not None:
-            _keep_character(characters, out, role, key, data, {'role': role, 'kind': kind, 'mime': mime, 'style': hero_look, 'provider': _source(provider)})
     _cost(out, provider, build_id)
     return out
 
@@ -1095,17 +1076,23 @@ def fallbacks(report: dict) -> list[dict]:
 def _saved_character(characters, art: ArtResult, role: str, key: str):
     """(entry, bytes) of the kept picture of this character, else None. One that is missing or damaged, or a library that cannot be read, is said on
     the report and the character is drawn."""
+    from .game_motion_library import Untrusted
     try:
         return characters.saved(key)
     except Exception as exc:        # noqa: BLE001 -- said, and the character is drawn: a picture is never taken on trust
-        _library_note(art, 'errors', {'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}: the character is drawn again'})
+        unread = not isinstance(exc, Untrusted)          # the storage did not answer: what is kept may be good, so it is not replaced and no clip is bought again
+        _library_note(art, 'errors', {'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}: the character is drawn again' + (', not kept, and its motions are not bought' if unread else ''),
+                                      **({'unread': True} if unread else {})})
         logging.getLogger(__name__).warning('GAME_CHARACTER_LIBRARY %s: %s', role, exc)
         return None
 
 
 def _keep_character(characters, art: ArtResult, role: str, key: str, data: bytes, facts: dict) -> None:
-    again = any(e['role'] == role for e in art.report.get('character_library', {}).get('errors', []))          # what could not be trusted is replaced
+    errors = [e for e in art.report.get('character_library', {}).get('errors', []) if e['role'] == role]
     _library_note(art, 'drawn', role)
+    if any(e.get('unread') for e in errors):
+        return
+    again = bool(errors)          # what could not be trusted is replaced
     try:
         characters.save(key, data, facts, again=again)
     except Exception as exc:        # noqa: BLE001 -- the picture is in the game whatever happens here; the loss is on the report
@@ -1267,8 +1254,9 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         if characters is None or kind not in MV.PEOPLE_KINDS:
             return False
         ref, person = reference_for(kind)
-        keys[role] = characters.key(kind=kind, name=role, description=s['look'], style=art.look, reference=ref[0] if ref else None,
-                                    photo_sha=(art.report.get('photo') or {}).get('sha256') if person else None)
+        if person:          # drawn around the cartoon of a real person: a drawing made from a photo is not kept
+            return False
+        keys[role] = characters.key(kind=kind, name=role, description=s['look'], style=art.look, reference=ref[0] if ref else None)
         with art.lock:
             if f'sprite-{role}' in _used(art, provider, build_id):          # this build asked for it already: its own picture is received
                 return False
@@ -1537,4 +1525,4 @@ def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[d
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str, char_room: int | None = None) -> ArtResult:
     return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
-                    char_room=char_room, characters=plan.characters, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
+                    char_room=char_room, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)

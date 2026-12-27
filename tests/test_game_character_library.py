@@ -1,7 +1,6 @@
 """Saved character drawings (the owner 2026-12-27: "שמירת ציור הדמות, תעשה, נתחיל לייצר דמויות ונשמור אותם במאגר"). The real sprite step, Google image
 provider, journal and object store, then the real video step over the same pictures; only the HTTP transports and the cutting of a clip are faked.
 What this cannot prove: that the model names and describes a character in the same words in another build (only the same words are the same character)."""
-import json
 import types
 
 import pytest
@@ -13,7 +12,7 @@ from omni_prod.game_motion_library import Characters
 from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.pricing import OWNER_ACCOUNT_ID
 from tests import test_game_free_art as FA
-from tests.test_game_free_sprites import CONSENT, ENV as ART_ENV, PHOTO, Durable, Transport, opaque, provider, sprite_png
+from tests.test_game_free_sprites import CONSENT, PHOTO, Durable, Transport, opaque, provider
 from tests.test_game_motion_library import cut          # noqa: F401 -- the autouse fixture: the clip of the fake is no figure on green
 from tests.test_venice_video import ENV as VIDEO_ENV, Venice
 
@@ -90,42 +89,44 @@ def test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced(damag
     assert not t.calls and book(art) == (['pilot'], [], [])
 
 
-def test_a_library_that_cannot_be_read_draws_and_says_so():
-    class Broken(MemoryArtifactStore):
+def test_a_library_that_cannot_be_read_draws_replaces_nothing_and_buys_no_motion_again():
+    class Flaky(MemoryArtifactStore):
+        down = False
+
         def get_bytes(self, key):
-            if 'character-library' in key:
+            if self.down and 'character-library' in key:
                 raise OSError('storage is down')
             return super().get_bytes(key)
-    t, art = draw(Broken(), 'b1', CAST[:1])
-    assert len(t.calls) == 1 and art.sprites['pilot'] and 'storage is down' in art.report['character_library']['errors'][0]['reason']
+    store = Flaky()
+    draw(store, 'b1', CAST[:2])
+    kept = dict(saved(store))
+    store.down = True
+    t, art = draw(store, 'b2', CAST[:2])
+    store.down = False
+    assert len(t.calls) == 2 and art.sprites['pilot'] and saved(store) == kept
+    errors = art.report['character_library']['errors']
+    assert [e['role'] for e in errors] == ['pilot', 'drone'] and all(e['unread'] and 'storage is down' in e['reason'] for e in errors)
+    v, art = animate(store, 'b2', art)
+    assert not v.queued() and art.report['video']['character_unread']['roles'] == ['drone', 'pilot']
 
 
-def photo_build(store, build_id, photo=PHOTO, description='a space courier game'):
-    t = Transport()
-    art = GA.generate(provider(t, store=store), build_id=build_id, description=description, translate=lambda s: s, photo=photo, consent=CONSENT,
-                      characters=Characters(store))
-    return t, art
-
-
-def test_the_hero_of_a_photo_is_kept_for_that_photo_and_that_game_only():
+def test_no_drawing_made_from_a_photo_is_kept():
+    """The photo's consent covers drawing the person for this game, not keeping the drawing: neither the hero of the photo nor a cast drawn around it."""
     store = MemoryArtifactStore()
-    t, first = photo_build(store, 'b1')
-    assert len(t.calls) == 1 + GA.STAGES and book(first) == ([], ['hero'], [])
-    t, art = photo_build(store, 'b2')
-    assert len(t.calls) == GA.STAGES and book(art) == (['hero'], [], [])
-    assert art.files[art.hero] == first.files[first.hero] and art.report['photo']['sent'] is False and 'not sent again' in art.report['photo']['reason']
-    assert art.report['photo']['sha256'] not in json.dumps(GA.public_report(art.report))
-    for n, other in enumerate(({'photo': (opaque('purple', (80, 80)), 'image/png')}, {'description': 'a football game'})):
-        t, art = photo_build(store, f'b{n + 3}', **other)
-        assert len(t.calls) == 1 + GA.STAGES and book(art) == ([], ['hero'], [])
+    for build_id in ('b1', 'b2'):          # the same photo again: drawn again
+        t = Transport()
+        art = GA.generate(provider(t, store=store), build_id=build_id, description='a space courier game', translate=lambda s: s, photo=PHOTO, consent=CONSENT)
+        GA.draw_sprites(provider(t, store=store), art, build_id=build_id, sprites=CAST[1:2], reference='player', consent=CONSENT, characters=Characters(store))
+        assert art.hero and len(t.calls) == 2 + GA.STAGES and not saved(store) and 'character_library' not in art.report, build_id
 
 
-def test_a_cast_drawn_around_one_photos_hero_is_never_used_around_another():
+def test_a_cast_drawn_around_another_hero_drawing_is_drawn_anew():
     store = MemoryArtifactStore()
     for build_id, colour, reused in (('b1', 'orange', []), ('b2', 'orange', ['drone']), ('b3', 'purple', [])):
         t = Transport()
-        art = GA.ArtResult(english='a space courier game')
-        art.files['h.png'], art.hero = (opaque(colour, (80, 80)), 'image/png'), 'h.png'
+        art = GA.ArtResult(english='a space courier game', report={'roles': [{'role': 'pilot', 'kind': 'hero', 'source': 'google'}]})
+        art.files['p.png'], art.sprites['pilot'] = (opaque(colour, (80, 80)), 'image/png'), 'p.png'
+        art.decided.add('pilot')
         GA.draw_sprites(provider(t, store=store), art, build_id=build_id, sprites=CAST[1:2], reference='player', consent=CONSENT, characters=Characters(store))
         assert book(art)[0] == reused and len(t.calls) == 1 - len(reused), build_id
 

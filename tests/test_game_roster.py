@@ -18,7 +18,6 @@ from PIL import Image
 
 from omni_prod import game_lines as LI
 from omni_prod import game_motion as GM
-from omni_prod import game_motion_catalog as CAT
 from omni_prod import game_roster as R
 from omni_prod import game_studio_art as GA
 from omni_prod import game_video as GV
@@ -105,8 +104,7 @@ def test_in_doubt_it_is_no_roster_and_the_model_is_told_exactly_what_it_was_told
     s.request, s.art = text, GA.ArtResult()
     told = B._sprite_note(s)
     s.request = 'a space courier game'
-    of_its_kind = json.dumps(CAT.note(CAT.set_of(text)), ensure_ascii=False)[1:-1]          # the one sentence that depends on the kind of game (game_motion_catalog)
-    assert json.dumps(told, ensure_ascii=False).replace(of_its_kind, '') == json.dumps(B._sprite_note(s), ensure_ascii=False) and 'fighting_game' not in told and B._fight(s) is None
+    assert told == B._sprite_note(s) and 'fighting_game' not in told and B._fight(s) is None
 
 
 def test_seven_motions_by_default_ten_by_the_parameter_and_no_other_number():
