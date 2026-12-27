@@ -15,6 +15,7 @@ from omni_prod.browser_probe import BROWSER_PROFILE
 from omni_prod.build_control import BuildCancelled
 from omni_prod.game_free import builder as B, drawn as D, drawn_return as DR, flag as F, picture_returns as X
 from omni_prod.verification_group import VerificationGroup
+from tests.sandbox_double import RealPolicySandbox, printed
 from tests.test_game_free_picture_returns import Model, Play, Threshold, V1, V2
 from tests.test_game_free_art import png
 
@@ -297,16 +298,12 @@ class NothingToAsk(Case):
 class TheSandbox(Case):
     def test_the_script_runs_in_the_sandbox_with_the_page_and_its_pictures_only(self):
         self.build([CLEAN])
-        calls = []
-
-        class Box:
-            def _run(self, files, argv, name, profile=None):
-                calls.append((files, argv, name, profile))
-                return {'returncode': 0, 'stdout': 'noise\n' + D.RESULT + json.dumps(seen(WORLD)) + '\n'}
+        box = RealPolicySandbox(printed('noise\n' + D.RESULT + json.dumps(seen(WORLD)) + '\n'))
         stage = self.engine.game_drawn_return
-        self.stage._sandbox = Box()
+        self.stage._sandbox = box
         self.assertEqual(stage._play(dict(self.passed.repository))['world'], WORLD)
-        files, argv, _, profile = calls[0]
+        (sent,) = box.requests
+        files, argv, profile = sent['repository'], sent['argv'], sent['profile']
         self.assertEqual(profile, BROWSER_PROFILE)
         self.assertEqual({p.split('/')[0] for p in files}, {'index.html', 'assets', '.omni'})
         script = files[argv[1]]

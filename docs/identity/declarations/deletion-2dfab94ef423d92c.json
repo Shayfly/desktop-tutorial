@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_m495_asset_evidence.py",
+ "deleted_sha256": "c1d90d2943547a402136512dde6b7f3de67e0c5f0fc99e41d3f9101b64197807",
+ "reason": "The creative records moved from assets/ to docs/creative/: only the paths changed (the part ledger also keeps reading the old ones).",
+ "pr": "creative records outside assets",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

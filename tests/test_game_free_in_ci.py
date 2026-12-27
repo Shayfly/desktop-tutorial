@@ -147,7 +147,7 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
 
     def test_the_generated_art_browser_controls_are_the_declared_ones(self):
         spec = json.loads((ROOT / 'tests' / 'negative_controls' / 'game_free_art.json').read_text(encoding='utf-8'))
-        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5'])
+        self.assertEqual([c['id'] for c in spec['controls'] if 'browser' in c.get('envs', ())], ['AB1', 'AB2', 'AB3', 'AB4', 'AB5', 'WC1', 'WC2', 'WC3', 'WC4', 'WC5', 'WC6', 'WC7'])
 
     def test_the_fighting_game_has_a_job_of_its_own(self):
         job = WORKFLOW['jobs']['game-roster']
@@ -158,15 +158,6 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertEqual((controls['env']['NC_ENV'], controls['env']['NC_SCOPE'], controls['run'].strip()), ('browser', 'declared', 'python scripts/run_negative_controls.py game_roster'))
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'])
 
-    def test_the_frames_have_a_job_of_their_own(self):
-        job = WORKFLOW['jobs']['game-frames']
-        steps = {s.get('name'): s for s in job['steps']}
-        self.assertEqual(steps['Frame tests']['run'].split()[-1], 'tests/test_game_free_frames_browser.py')
-        self.assertIn('sys.exit(1 if skipped or failed or not cases else 0)', steps['No test may be skipped']['run'])
-        controls = steps['Negative controls (browser, frames)']
-        self.assertEqual((controls['env']['NC_ENV'], controls['env']['NC_SCOPE'], controls['run'].strip()), ('browser', 'declared', 'python scripts/run_negative_controls.py game_free_frames'))
-        self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'])
-
     def test_what_is_drawn_with_code_has_a_job_of_its_own(self):
         job = WORKFLOW['jobs']['game-drawn']
         steps = {s.get('name'): s for s in job['steps']}
@@ -174,6 +165,15 @@ class TheFreeGamesArePlayedInCI(unittest.TestCase):
         self.assertIn('sys.exit(1 if skipped or failed or not cases else 0)', steps['No test may be skipped']['run'])
         controls = steps['Negative controls (browser, drawn in code)']
         self.assertEqual((controls['env']['NC_ENV'], controls['env']['NC_SCOPE'], controls['run'].strip()), ('browser', 'declared', 'python scripts/run_negative_controls.py game_free_drawn'))
+        self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'])
+
+    def test_the_frames_have_a_job_of_their_own(self):
+        job = WORKFLOW['jobs']['game-frames']
+        steps = {s.get('name'): s for s in job['steps']}
+        self.assertEqual(steps['Frame tests']['run'].split()[-1], 'tests/test_game_free_frames_browser.py')
+        self.assertIn('sys.exit(1 if skipped or failed or not cases else 0)', steps['No test may be skipped']['run'])
+        controls = steps['Negative controls (browser, frames)']
+        self.assertEqual((controls['env']['NC_ENV'], controls['env']['NC_SCOPE'], controls['run'].strip()), ('browser', 'declared', 'python scripts/run_negative_controls.py game_free_frames'))
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in job['steps']) + 1, job['timeout-minutes'])
 
     def test_the_playtest_has_a_job_of_its_own_and_game_frees_cap_is_unchanged(self):

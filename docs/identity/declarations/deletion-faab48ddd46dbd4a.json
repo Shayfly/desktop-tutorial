@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_controls_look_browser.py",
+ "deleted_sha256": "235da425354ca72b349db9ea6e1498a7f3ea6121e8def9a9757be5edb58e5268",
+ "reason": "Landscape only (owner 2026-12-24). Rects and pixels of a turned page are read in page coordinates; the assertions are unchanged.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

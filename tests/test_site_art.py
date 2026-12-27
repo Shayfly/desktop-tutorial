@@ -250,7 +250,7 @@ def test_a_site_that_already_has_a_main_picture_gets_no_second_hero():
     eng = engine(generated_images=[have])
     install(eng, lambda: make_provider(t))
     assert [i['role'] for i in eng.core.site_art['images']] == ['symbol', 'share'] and len(t.bodies) == 2
-    assert eng.core.generated_images == [have]
+    assert [i for i in eng.core.generated_images if i.purpose != SA.HEADER_SYMBOL_PURPOSE] == [have]      # no second hero (the header logo is another kind)
 
 
 def test_the_customers_no_pictures_is_respected():
@@ -795,10 +795,12 @@ def test_story_an_empty_story_section_gets_a_google_picture_placed_in_the_story_
     story = [i for i in eng.core.generated_images if i.requirement_id == SA.STORY_REQUIREMENT]
     assert len(story) == 1 and story[0].purpose == a4.STORY_PURPOSE and story[0].marker in out
     slots = a4.plan((), eng.core.generated_images)
-    assert {s['marker']: s['place'] for s in slots} == {eng.core.generated_images[0].marker: 'hero', story[0].marker: 'story'}
+    hero = [i for i in eng.core.generated_images if i.requirement_id == SA.HERO_REQUIREMENT]
+    logo = [i for i in eng.core.generated_images if i.requirement_id == 'site-art-header-logo']
+    assert {s['marker']: s['place'] for s in slots} == {hero[0].marker: 'hero', story[0].marker: 'story', logo[0].marker: 'icon'}
     assert t.bodies[-1]['generationConfig']['imageConfig']['aspectRatio'] == '4:3'
     placed, problems = Fx._images(slots, eng.core.generated_images)
-    assert not problems and set(placed) == {'hero', 'story'}               # the section library renders both slots
+    assert not problems and set(placed) == {'hero', 'story', 'icon'}       # the section library renders every slot: the header logo too (2026-12-25)
 
 
 def test_story_the_section_library_shows_the_story_picture_beside_the_about_text():
@@ -1272,7 +1274,7 @@ def test_pr4_the_real_worker_helper_reads_the_pool_of_the_build(monkeypatch):
 
 # ---- the build id crosses the worker seam (review of #843, 2026-12-21) ----------------------------------------------------------------
 # The real BuildGates.install on the worker's own chain; only site_art.install, the callee, is replaced to see what it was given.
-def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
+def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT, request_extra=None, attrs=None):
     import os
     from unittest import mock
     from omni_prod import worker_tasks as W
@@ -1286,6 +1288,8 @@ def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
     eng = SimpleNamespace(executor=base)
     if core_build_id is not None:
         eng.site_art_build_id = core_build_id
+    for k, v in (attrs or {}).items():                 # an id under another key (review of #856): the worker reads only site_art_build_id
+        setattr(eng, k, v)
     calls = []
 
     def seen(engine, **kw):
@@ -1295,7 +1299,7 @@ def _gates(core_build_id, user, env_extra, monkeypatch, prompt=PROMPT):
     env = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
     env.update(env_extra)
     with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(W, 'carries_own_pictures', lambda e: True):
-        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None},
+        W.install_build_gates(eng, build_prompt=prompt, prompt=prompt, request={'user_id': user, 'public_project_id': None, **(request_extra or {})},
                               attempt_pool=None, workspace=None, gateway=None)
     return eng, calls
 
@@ -1320,7 +1324,7 @@ def test_no_id_on_a_build_that_is_not_a_site_says_so_and_writes_no_fallback(monk
     assert [(s['role'], s['reason']) for s in eng.site_art['skipped']] == [(r, 'not a website or landing page') for r in SA.ROLES]
 
 
-@pytest.mark.parametrize('user, env_extra', [(CUSTOMER, ON), (OWNER, {})])
+@pytest.mark.parametrize('user, env_extra', [(CUSTOMER, ON), (OWNER, {}), (CUSTOMER, {'OMNI_SITE_ART': 'everyone'})])
 def test_no_id_for_a_customer_or_with_the_flag_off_changes_nothing(monkeypatch, user, env_extra):
     eng, calls = _gates(None, user, env_extra, monkeypatch)
     assert calls == [] and not hasattr(eng, 'site_art')                  # as on main: no report, no call
@@ -1337,3 +1341,57 @@ def test_the_missing_id_is_logged_for_the_operator(monkeypatch, caplog):
     with caplog.at_level(logging.WARNING, logger=SA._LOG.name):
         _gates(None, OWNER, ON, monkeypatch)
     assert [r.getMessage() for r in caplog.records if r.name == SA._LOG.name] == ['SITE_ART_FALLBACK build=None ' + SA.NO_BUILD_ID]
+
+
+
+# ---- the review of #856 (2026-12-25): four notes on the no-id path ----------------------------------------------------------------------
+def test_a_mistyped_flag_with_no_id_is_reported_and_the_build_goes_on(monkeypatch):
+    # With an id the owner's build stops on a mistyped flag (site_art_enabled raises); with none it went on before the guard, and still does.
+    eng, calls = _gates(None, OWNER, {'OMNI_SITE_ART': 'everyone'}, monkeypatch)
+    assert calls == []
+    assert [s['role'] for s in eng.site_art['skipped']] == list(SA.ROLES)
+    assert all('flag is unreadable' in s['reason'] and 'OMNI_SITE_ART' in s['reason'] for s in eng.site_art['skipped'])
+    assert 'fallbacks' not in eng.site_art
+
+
+def test_no_id_with_no_pictures_lists_the_hero_as_skipped_not_as_a_fallback(monkeypatch):
+    prompt = PROMPT.replace('A website for a family bakery', 'A website without pictures for a family bakery', 1)
+    assert prompt != PROMPT
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, prompt=prompt)
+    assert calls == []
+    fallen = [f['role'] for f in eng.site_art['fallbacks']]
+    assert 'hero' not in fallen and 'story' not in fallen
+    assert {'role': 'hero', 'reason': 'the customer asked for no pictures'} in eng.site_art['skipped']
+    assert all(f['reason'] == SA.NO_BUILD_ID for f in eng.site_art['fallbacks'])
+
+
+def test_a_game_build_with_no_id_reads_as_not_a_site(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, request_extra={'build_contract': {'output_family': 'game'}})
+    assert calls == [] and eng.site_art == {'skipped': [{'role': r, 'reason': 'not a website or landing page'} for r in SA.ROLES]}
+
+
+def test_an_id_under_another_key_is_no_id(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, attrs={'build_id': 'build-856', 'site_art_build': 'build-856'})
+    assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)
+
+
+
+def test_no_id_with_an_unreadable_brief_reports_every_role_and_why(monkeypatch):
+    # The review of #993: needs_for may raise (a malformed photo line in the brief); the no-id path then reports every role, with the reason.
+    def broken(core, *, prompt):
+        raise ValueError('a malformed photo line')
+    monkeypatch.setattr(SA, 'needs_for', broken)
+    eng, calls = _gates(None, OWNER, ON, monkeypatch)
+    assert calls == [] and [f['role'] for f in eng.site_art['fallbacks']] == list(SA.ROLES)
+    assert eng.site_art['needs'] == 'what the site lacks could not be read: ValueError: a malformed photo line'
+
+
+def test_no_id_with_no_pictures_says_the_items_too(monkeypatch):
+    prompt = PROMPT.replace('A website for a family bakery', 'A website without pictures for a family bakery', 1)
+    eng, _calls = _gates(None, OWNER, ON, monkeypatch, prompt=prompt)
+    assert {'role': 'items', 'reason': 'the customer asked for no pictures'} in eng.site_art['skipped']
+
+
+def test_an_id_under_site_art_build_is_no_id_either(monkeypatch):
+    eng, calls = _gates(None, OWNER, ON, monkeypatch, attrs={'site_art_build': 'build-993'})
+    assert calls == [] and [f['reason'] for f in eng.site_art['fallbacks']] == [SA.NO_BUILD_ID] * len(SA.ROLES)

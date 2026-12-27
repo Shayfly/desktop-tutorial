@@ -56,6 +56,7 @@ const given = []; const actionButtons = list => { given.push(list.map(a => a.typ
 const quickReplies = () => null, specCard = () => null, sketchCard = () => null, ensureSketch = () => {}, buildCard = () => null;
 const friendlyError = () => 'failed', openTab = () => {}, loadEarlier = () => {}, restoreConversation = () => {}, autoGrow = () => {};
 const pid = () => 'p1'; let olderBusy = false; const messageBody = text => String(text ?? ''), pickFocusKey = () => null, pickRestoreFocus = () => {};   // the line layout is not under test here
+const renderChatStatus = () => {};      // the status line of a message on its way has its own browser check (chat_progress_browser.cjs)
 '''
     body = '''
 renderChat();

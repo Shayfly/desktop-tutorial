@@ -1,0 +1,238 @@
+{
+ "pr": "flow-drawer-1",
+ "sha256": [
+  "tests/test_click_flow_drawer.py",
+  "omni_prod/click_flow.py"
+ ],
+ "controls": [
+  {
+   "id": "FD1",
+   "what": "a drawer mostly off the screen is not judged (the share on the screen is ignored)",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if inside < MENU_INSIDE:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_a_disclosure_that_names_no_menu_is_not_judged",
+    "test_a_drawer_mostly_off_the_screen_is_dead"
+   ]
+  },
+  {
+   "id": "FD2",
+   "what": "a side drawer at the left of a right-to-left page is not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if mobile and box.get('rtl') and side and abs(",
+     "new": "    if False and abs("
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_a_side_drawer_at_the_left_of_an_rtl_page_is_dead",
+    "test_the_judge_passes_the_width_of_the_viewport",
+    "test_the_side_rule_is_for_a_phones_width_only"
+   ]
+  },
+  {
+   "id": "FD3",
+   "what": "a left-to-right page is judged by the right edge too",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if mobile and box.get('rtl') and side and abs(",
+     "new": "    if mobile and side and abs("
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_ltr_and_a_dropdown_are_not_judged_by_their_side"
+   ]
+  },
+  {
+   "id": "FD4",
+   "what": "a dropdown under the header is taken for a side drawer",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    side = box.get('height', 0) >= 0.6 * box.get('vh', 0) and box.get('width', 0) < 0.9 * box.get('vw', 0)\n",
+     "new": "    side = True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_ltr_and_a_dropdown_are_not_judged_by_their_side"
+   ]
+  },
+  {
+   "id": "FD5",
+   "what": "a menu the click closed is judged as an open one",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if not isinstance(box, dict) or r.get('expanded_after') != 'true':",
+     "new": "    if not isinstance(box, dict):"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_a_closed_menu_or_no_measure_is_not_judged"
+   ]
+  },
+  {
+   "id": "FD6",
+   "what": "the judge never asks where the opened menu is",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "        off = menu_off_screen(r, mobile=viewport in VIEWPORTS and bool(VIEWPORTS[viewport][2]))",
+     "new": "        off = None"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_that_stays_off_the_screen_is_menu_dead_at_both_widths",
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_that_opens_on_the_left_of_an_rtl_page_is_menu_dead"
+   ],
+   "expect_failed": [
+    "test_a_drawer_that_stays_off_the_screen_is_menu_dead_at_both_widths",
+    "test_a_drawer_that_opens_on_the_left_of_an_rtl_page_is_menu_dead"
+   ]
+  },
+  {
+   "id": "FD7",
+   "what": "the probe does not measure the opened menu",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "  if (ctl && shown) { const vw",
+     "new": "  if (false) { const vw"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_that_stays_off_the_screen_is_menu_dead_at_both_widths",
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_that_opens_on_the_left_of_an_rtl_page_is_menu_dead"
+   ],
+   "expect_failed": [
+    "test_a_drawer_that_stays_off_the_screen_is_menu_dead_at_both_widths",
+    "test_a_drawer_that_opens_on_the_left_of_an_rtl_page_is_menu_dead"
+   ]
+  },
+  {
+   "id": "FD8",
+   "what": "the probe measures the menu mid-slide (its animation is not waited for)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "                    page.wait_for_function(CTL_SETTLE, arg=d[\"n\"], timeout=LIM[\"ctl_settle_ms\"])\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_that_slides_in_slowly_is_measured_where_it_stops_and_passes",
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_moved_by_its_wrapper_is_measured_where_it_stops_and_passes"
+   ],
+   "expect_failed": [
+    "test_a_drawer_that_slides_in_slowly_is_measured_where_it_stops_and_passes",
+    "test_a_drawer_moved_by_its_wrapper_is_measured_where_it_stops_and_passes"
+   ]
+  },
+  {
+   "id": "FD9",
+   "what": "the probe is not given the wait (the NameError of the first version: the wait fails and the menu is measured mid-slide)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "'max_output': MAX_OUTPUT, 'ctl_settle_ms': CTL_SETTLE_MS}",
+     "new": "'max_output': MAX_OUTPUT}"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_that_slides_in_slowly_is_measured_where_it_stops_and_passes"
+   ],
+   "expect_failed": [
+    "test_a_drawer_that_slides_in_slowly_is_measured_where_it_stops_and_passes"
+   ]
+  },
+  {
+   "id": "FD10",
+   "what": "the probe waits only for the animations inside the menu (a drawer moved by its wrapper is measured mid-slide)",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "&& (a.effect.target.contains(ctl) || ctl.contains(a.effect.target))); }",
+     "new": "&& ctl.contains(a.effect.target)); }"
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::DrawersInARealBrowser::test_a_drawer_moved_by_its_wrapper_is_measured_where_it_stops_and_passes"
+   ],
+   "expect_failed": [
+    "test_a_drawer_moved_by_its_wrapper_is_measured_where_it_stops_and_passes"
+   ]
+  },
+  {
+   "id": "FD11",
+   "what": "a disclosure that names no menu is judged as a menu",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if not MENU_NAME.search(' '.join(str(r.get(k) or '') for k in ('text', 'label', 'id', 'controls'))):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_a_disclosure_that_names_no_menu_is_not_judged"
+   ]
+  },
+  {
+   "id": "FD12",
+   "what": "the side rule is applied at a desktop width",
+   "mutations": [
+    {
+     "file": "omni_prod/click_flow.py",
+     "old": "    if mobile and box.get('rtl') and side and abs(",
+     "new": "    if box.get('rtl') and side and abs("
+    }
+   ],
+   "targets": [
+    "tests/test_click_flow_drawer.py::TheRule"
+   ],
+   "expect_failed": [
+    "test_the_judge_passes_the_width_of_the_viewport",
+    "test_the_side_rule_is_for_a_phones_width_only"
+   ]
+  }
+ ]
+}

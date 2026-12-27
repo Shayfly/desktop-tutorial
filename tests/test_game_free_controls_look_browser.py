@@ -65,13 +65,13 @@ def opened(controls, size, *, bg='#1a3a1a', lang='en'):
             browser.close()
 
 
-_RECTS = """() => {
+_RECTS = """() => { """ + P.PAGE_VIEW + """
   const vis = e => !e.closest('[hidden]') && getComputedStyle(e).display !== 'none';
-  const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
-  const controls = [...document.querySelectorAll('#touch .tb, .stick')].filter(vis).map(e => ({ name: e.getAttribute('aria-label') || e.className, ...box(e) }));
-  const chips = ['mute', 'pausebtn'].map(id => ({ name: id, ...box(document.getElementById(id)) }));
+  const at = e => { const r = box(e); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; };
+  const controls = [...document.querySelectorAll('#touch .tb, .stick')].filter(vis).map(e => ({ name: e.getAttribute('aria-label') || e.className, ...at(e) }));
+  const chips = ['mute', 'pausebtn'].map(id => ({ name: id, ...at(document.getElementById(id)) }));
   const hud = window.__studio.stats().hud.box;
-  return { controls, chips, hud, vw: innerWidth, vh: innerHeight };
+  return { controls, chips, hud, vw: IW, vh: IH };
 }"""
 _DIRS = """() => [...document.querySelectorAll('#touch .tb.dir')].map(e => { const s = getComputedStyle(e), b = getComputedStyle(e, '::before');
   return { name: e.getAttribute('aria-label'), text: e.textContent, fontSize: s.fontSize, content: b.content, clip: b.clipPath, transform: b.transform, w: b.width, h: b.height }; })"""
@@ -114,6 +114,8 @@ class TheControlsFitAndDoNotCollide(unittest.TestCase):
 def pixels(page, selector):
     el = page.query_selector(selector)
     im = Image.open(io.BytesIO(el.screenshot())).convert('RGB')
+    if page.evaluate(P._TURN) is not None:      # a turned page: undo the quarter turn, so the picture is read as the page draws it
+        im = im.rotate(90, expand=True)
     return im, im.load()
 
 

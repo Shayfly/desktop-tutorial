@@ -27,7 +27,8 @@ from .. import game_studio_art as GA
 from ..game_parts import NOTE
 from . import builder as B
 from .assemble import build_page
-from .prompt import FIX, SYSTEM
+from .assemble import KIT_RECORD, with_kit_record
+from .prompt import FIX, KEEP, SYSTEM
 
 KIND = 'game_edit'
 HISTORY_ENTRIES, HISTORY_CHARS = 10, 2000
@@ -70,6 +71,10 @@ def _files(state: B.FreeState, base: dict) -> dict[str, str]:
         notes['design_notes_history'] = history
     page = (B.unchecked_page(state.code) if state.rejection else
             build_page(state.code, title=state.title, lang=state.lang, photos=B.photo_paths(base), art=B.art_paths(base), max_chars=B.limits_for(state.owner)[0]))
+    if state.rejection:
+        notes.pop(KIT_RECORD, None)
+    else:
+        notes = with_kit_record(notes, roster=bool((B.art_paths(base) or {}).get('roster')))
     files = {B.PAGE_FILE: page, B.CODE_FILE: state.code, B.NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
     if B.ART_FILE in base:
         try:
@@ -112,7 +117,7 @@ class FreeEditGenerator:
 
     def generate(self, spec: ProductSpec) -> tuple:
         got = B._model(self.gateway, self.state, {'customer_request': self.state.request, 'change_request': self.followup, 'current_code': self.state.code,
-                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
+                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT + (KEEP if self.state.has_pictures else '') + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
         return _patch(self.state, self.base, got, whole=True)
 
 
@@ -126,7 +131,7 @@ class FreeEditRepairer:
             findings.insert(0, {'id': 'GAME_CODE_REFUSED', 'message': ('the checker refused your game code: ' + '; '.join(self.state.rejection))[:1400]})
         got = B._model(self.gateway, self.state, {'customer_request': self.state.request, 'change_request': self.followup, 'current_code': self.state.code,
                                                   'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'findings': findings,
-                                                  'instruction': FIX + ' This is still the one change in change_request: keep the rest of the game as it is. '
+                                                  'instruction': FIX + ' This is still the one change in change_request: keep the rest of the game as it is.' + (KEEP if self.state.has_pictures else '') + ' '
                                                   + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
         return _patch(self.state, self.base, got, whole=False)
 
@@ -170,6 +175,8 @@ class FreeGameEditEngine:
         if state.owner:          # a game of his that was built under a higher ceiling (OMNI_GAME_REPO_CHARS since turned off) stays editable
             from ..game_motion import RESERVE_CHARS
             engine.max_repo_chars = max(engine.max_repo_chars, sum(map(len, repository.values())) + RESERVE_CHARS)
+        pictures = B.art_paths(repository)
+        state.has_pictures = bool(pictures['hero'] or pictures['stages'] or pictures['sprites'])      # its writer is never taught to draw in code (builder._system)
         engine.game_state = state
         probe.core = engine
         self.executor, self.state = executor, state

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/crew_design_skills_2a.json",
+ "deleted_sha256": "6b5601fbb4253d59c5dd6f984e0be6ec483cfd00834c7b6c79856a3d2fb68bb9",
+ "reason": "Crew design skills follow-ups of the #848 review: 4 lines of main's crew_design_skills_2a.json replaced: the mutation target of NC45 and NC48 (the line they mutate is now the _lower_pseudo_name call) and the expected-failure lists of controls that now fail more tests (widened, none narrowed: checked against origin/main).",
+ "pr": "crew-design-skills-3",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

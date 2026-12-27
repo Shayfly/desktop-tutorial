@@ -33,6 +33,7 @@ import re
 from decimal import Decimal
 
 from .. import section_library as L
+from ..design_system import language_words
 from . import css_guard as G
 from .agents import SiteContentInvalid, _complete, attempt_cost
 
@@ -309,6 +310,7 @@ class PageDeveloper:
         # the design skills of this group (skills_runtime.Skill.kinds): data in the call, so SYSTEM stays one text for every call
         from ..skills_runtime import ROLE_PAGE_DEVELOPER, crew_guidance
         guidance, loaded = crew_guidance(ROLE_PAGE_DEVELOPER, group)
+        body.update(language_words(brief))        # the project's design language, in words: the token names do not say their values
         if loaded:
             body['design_skills'] = guidance.strip()
         self.skill_loads.append({'group': group, 'skills': [x['key'] for x in loaded]})
@@ -368,7 +370,7 @@ class PageDeveloper:
                   'evidence': str(f.get('evidence', ''))[:300]} for f in findings[:12]]
         p = self._need()
         user = json.dumps({'design_brief': {k: p['brief'][k] for k in ('idea', 'signature', 'palette', 'fonts', 'not') if k in p['brief']},
-                           'stylesheet': css, 'findings': asked, 'tokens': list(p['tokens']),
+                           **language_words(p['brief']), 'stylesheet': css, 'findings': asked, 'tokens': list(p['tokens']),
                            'shape': {'edits': [{'group': 'one of stylesheet', 'old': 'text that occurs exactly once', 'new': 'text'}]}},
                           ensure_ascii=False)
         self.rounds.append({'kind': 'revision', 'round': self.revisions, 'asked': [{'id': a['id'], 'message': a['message'][:120]} for a in asked]})
@@ -403,7 +405,7 @@ class PageDeveloper:
         p = self._need()
         asked = [{'group': f['group'], 'problem': str(f['problem'])[:300], 'change': str(f['change'])[:400]} for f in fixes]
         user = json.dumps({'design_brief': {k: p['brief'][k] for k in ('idea', 'signature', 'palette', 'fonts', 'not') if k in p['brief']},
-                           'stylesheet': css, 'reviewer_findings_data': asked, 'tokens': list(p['tokens']),
+                           **language_words(p['brief']), 'stylesheet': css, 'reviewer_findings_data': asked, 'tokens': list(p['tokens']),
                            'shape': {'edits': [{'group': 'one of stylesheet', 'old': 'text that occurs exactly once', 'new': 'text'}]}},
                           ensure_ascii=False)
         self.rounds.append({'kind': 'review_return', 'round': self.review_returns,
