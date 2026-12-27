@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "372798dacb4e540b2b0d1916fab50a898ef18dc310742758fc68ba72b5a85acd",
+ "reason": "Lines of the video step rewritten: the money plan takes each job's own price, unpaid character clips of a trial without its key leave the plan, the trial report carries Google's provider with price_verified, and the after-pool rule and truthful reasons are added.",
+ "pr": "claude/google-backgrounds (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+}
