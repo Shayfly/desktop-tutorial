@@ -5,7 +5,7 @@
  "reason": "replaced: module docstring, run_platform_build (free mode, spec approval, $0 before POST /builds), result and summary lines that must also accept a free pass, and the smoke start-up, removal start-up and failed-build result lines, which now print the step and error class, not the error text, and the cause lines and paid notice, which no longer carry message text or the project title (the log is public)",
  "pr": "nightly-free",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
