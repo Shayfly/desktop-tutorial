@@ -180,10 +180,11 @@ def test_an_image_google_drew_nothing_for_is_asked_exactly_one_more_time_and_the
     assert sorted(art.sheets['striker']) == ['walk']
     failed = art.report['sheets_failed']
     assert [f['action'] for f in failed] == ['action'] and 'after one retry' in failed[0]['reason']
+    assert failed[0]['reason'].count('Google returned no image') == 2         # both answers were the empty one: no fault of this double is taken for it
 
 
 def test_the_order_in_which_the_two_sheets_ask_changes_nothing():
-    """The order that failed the test above on 2026-12-27, forced: the action sheet asks between the walk sheet's refusal and its one retry."""
+    """The order that failed the test above on 2026-12-27, forced: the action sheet asks before the walk sheet's one retry."""
     other = threading.Event()
 
     class InThatOrder(SheetSays):
@@ -201,6 +202,7 @@ def test_the_order_in_which_the_two_sheets_ask_changes_nothing():
     GA.draw_sheets(p, art, build_id='b1', parallel=2)
     assert sorted(p.asked) == ['action', 'action', 'walk', 'walk'] and sorted(art.sheets['striker']) == ['walk']
     assert [f['action'] for f in art.report['sheets_failed']] == ['action'] and 'after one retry' in art.report['sheets_failed'][0]['reason']
+    assert art.report['sheets_failed'][0]['reason'].count('Google returned no image') == 2
 
 
 def test_an_unknown_outcome_is_never_sent_twice_and_the_sheet_is_dropped():
@@ -211,6 +213,7 @@ def test_an_unknown_outcome_is_never_sent_twice_and_the_sheet_is_dropped():
     GA.draw_sheets(p, art, build_id='b1')
     assert p.submits == 2                                                    # one per sheet, none repeated
     assert sorted(art.sheets['striker']) == ['action'] and [f['action'] for f in art.report['sheets_failed']] == ['walk']
+    assert 'whether it was charged is unknown' in art.report['sheets_failed'][0]['reason']
 
 
 def test_a_sheet_over_the_cap_is_not_asked_and_a_retry_is_not_counted_twice():
