@@ -1,0 +1,77 @@
+{
+ "pr": "venice-sound-sample",
+ "sha256": [
+  "tests/test_venice_sound_sample.py",
+  "scripts/venice_sound_sample.py"
+ ],
+ "controls": [
+  {
+   "id": "VS-A1",
+   "what": "the sample buys although the quotes are over the cap",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "if planned > CAP_USD:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_over_the_cap_nothing_is_bought"
+   ],
+   "expect_failed": [
+    "test_over_the_cap_nothing_is_bought"
+   ]
+  },
+  {
+   "id": "VS-A2",
+   "what": "a request with no answer is not counted as money that may be gone",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "        report['sent_quoted_usd'] = str(Decimal(report['sent_quoted_usd']) + quotes[name])",
+     "new": "        report['sent_quoted_usd'] = str(Decimal(report['sent_quoted_usd']) + (quotes[name] if name != 'punch' else 0))"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_a_lost_or_refused_request_is_never_sent_again_and_is_said"
+   ],
+   "expect_failed": [
+    "test_a_lost_or_refused_request_is_never_sent_again_and_is_said"
+   ]
+  },
+  {
+   "id": "VS-A3",
+   "what": "a second run pays again without its own text",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "and earlier_runs(env, github, workflow=WORKFLOW, paid_step=PAID_STEP)",
+     "new": "and False"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_a_second_run_needs_its_own_text_and_a_refused_one_does_not_count"
+   ],
+   "expect_failed": [
+    "test_a_second_run_needs_its_own_text_and_a_refused_one_does_not_count"
+   ]
+  },
+  {
+   "id": "VS-A4",
+   "what": "a model not sold for commercial use is asked",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "MUSIC = 'sonilo-v1-1-sound-effects', 'sonilo-v1-1-music'",
+     "new": "MUSIC = 'sonilo-v1-1-sound-effects', 'minimax-music-v26'"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_only_the_model_sold_for_commercial_use_is_asked"
+   ],
+   "expect_failed": [
+    "test_only_the_model_sold_for_commercial_use_is_asked"
+   ]
+  }
+ ]
+}
