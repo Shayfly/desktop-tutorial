@@ -2,7 +2,8 @@
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION: the Venice trial buys up to 3 USD (20 clips at 0.15) for every character, the hero first, and says what it did not buy; a drawn character is kept in the owner's object store and reused by a later build of the same character.
 - VERIFIED LOCALLY with fakes: `tests/test_venice_video.py`, `tests/test_game_motion_library.py`, `tests/test_game_character_library.py`. NOT VERIFIED: any live Venice or Google call; that the model words a character the same way in another build (only the same words are the same character).
-- NOT PUSHED; declarations and identity records unsigned (`reviewer: pending`).
+- IMPLEMENTED (same day, the owner: many motions by genre): `omni_prod/game_motion_catalog.py` lists per kind of game the base motions a declared person gets, the one-shot moves the model may pick (at most 3 a character) and what needs engine work (never bought); a hero, enemy or boss also gets a heavy strike, guard and celebration. Fighting games with a roster are unchanged. `tests/test_game_motion_catalog.py`.
+- NOT PUSHED; declarations and identity records unsigned (`reviewer: pending`). Declarations are anchored on #1027 (aae7741); the guard against origin/main passes on them only once #1027 is merged.
 # 2026-12-20 - Intake: the owner's 2D game "שליח הכוכבים" is told only what is true (Claude Code; branch `claude/star-courier-intake-fixes`, base main 97a96ed; a new task to upgrade the results the customer sees, own session)
 
 - FROM: the owner's real chat of 2026-12-20 (screenshots), the brief verbatim in `tests/test_star_courier_intake.py`.
