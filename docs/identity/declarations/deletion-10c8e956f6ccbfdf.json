@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "734b87f5f9549cc8bd12cd1fefcc00e66aa4ea5ecaca6b113ad4f14f393e9ab4",
+ "reason": "The video step gains the motion library and the capped Venice trial. On the default Google route too, a clip the library holds is taken instead of bought (the room and money filters and the time and rate refusals let it through), and a new clip that passed the cut is kept; nothing made from a photo is kept or looked up. A picture drawn with the photo is now asked as showing a person (its words and its consent follow), and the video request's consent starts with the video sentence. Off the Venice route and without a photo, the model's words, the accepted moves and the clips asked are unchanged; the fight branch is left only on the Venice trial.",
+ "pr": "claude/character-library (holds #1027)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}

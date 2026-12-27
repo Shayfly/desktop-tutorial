@@ -59,6 +59,7 @@ class Clip:
     sha256: str
     reused: bool                # True: paid for by an earlier request of this build, nothing was sent now
     problems: tuple[str, ...]   # asked against measured
+    library: dict | None = None     # taken from the motion library (game_motion_library): where it came from; nothing was asked or paid
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,7 @@ class Studio:
     resolution: str = DEFAULT_RESOLUTION        # of every clip that does not ask for another (video_resolution)
     sleep: object = time.sleep
     clock: object = time.monotonic
+    library: object = None          # game_motion_library.Library, or None: no clip is kept or looked for
 
 
 def video_mode(env=None) -> str:
@@ -95,6 +97,10 @@ def video_enabled(account_id, env=None) -> bool:
     return owner_account(account_id)
 
 
+VIDEO_CONSENT = ('For video: the cartoon made from the photo, and pictures drawn from it, are sent to an external video generation provider, to make video clips '
+                 'that animate the game\'s characters.')
+
+
 def video_prefix(build_id: str) -> str:
     return f'{build_id}:game-video:'
 
@@ -115,12 +121,22 @@ def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_befo
                               pictures_before=pictures_before, music_prefix=music_prefix(build_id))
 
 
-def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sleep=time.sleep) -> Studio:
+def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sleep=time.sleep, account_id: str | None = None) -> Studio:
     """The provider the deployment chose for video (OMNI_MEDIA_PROVIDER_VIDEO, intelligence/media_providers.resolve), or a loud error."""
     from .intelligence.media_providers import media_registry, resolve
     from .providers.google_video import GoogleVideoProvider
+    from .providers.venice_video import NAME as VENICE, RESOLUTION as venice_resolution, VeniceVideoProvider
+    from .game_motion_library import Library, match_mode
+    library = None if artifact_store is None or not account_id else Library(artifact_store, account_id=account_id, match=match_mode(env))          # a studio of no account keeps no library
+    if str(env.get('OMNI_MEDIA_PROVIDER_VIDEO', '')).strip() == VENICE:          # the trial (providers/venice_video.py); any other name: below, as ever
+        asked = str(env.get('OMNI_GAME_VIDEO_RESOLUTION') or '').strip().lower()
+        if asked and asked not in PRICES and asked != venice_resolution:          # the trial asks its own size; a value nothing knows still raises
+            raise ValueError(f'OMNI_GAME_VIDEO_RESOLUTION must be one of {[*PRICES, venice_resolution]}, not {asked!r}')
+        venice = VeniceVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)
+        journal.limit_video(*venice.trial_limits)
+        return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep, library=library)
     registry = media_registry([GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)])
-    return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep)
+    return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep, library=library)
 
 
 def _picture(value, label):
@@ -172,7 +188,7 @@ def _wait(studio: Studio, handle, wait_seconds=None, tick=None):
         if state is not None and state.status == 'SUCCEEDED':
             return
         if state is not None and state.terminal:
-            raise VideoError('failed', f'Google ended the {studio.provider.kind} as {state.error_code}: {state.error_message}')
+            raise VideoError('failed', f'{getattr(studio.provider, "vendor", "Google")} ended the {studio.provider.kind} as {state.error_code}: {state.error_message}')
         if studio.clock() >= end:
             raise VideoError('timeout', f'the {studio.provider.kind} was not ready after {limit:.0f} seconds; ask for the same role again to receive it (nothing is paid again)')
         studio.sleep(POLL_SECONDS)
@@ -188,7 +204,7 @@ def _collect_only(studio: Studio, handle):
     if state.status == 'SUCCEEDED':
         return
     if state.terminal:
-        raise VideoError('failed', f'Google ended the clip as {state.error_code}: {state.error_message}')
+        raise VideoError('failed', f'{getattr(studio.provider, "vendor", "Google")} ended the clip as {state.error_code}: {state.error_message}')
     raise VideoError('timeout', 'the clip is not ready yet; it is paid and in the build journal')
 
 
@@ -244,6 +260,8 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     if not isinstance(role, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', role):
         raise VideoError('input', f'a role is 1 to 64 lowercase letters, digits and dashes, not {role!r}')
     resolution = studio.resolution if resolution is None else resolution
+    if shows_person and str(consent or '').strip():          # the providers keep the first 300 characters beside a request: what a video request is for comes first
+        consent = f'{VIDEO_CONSENT} {consent}'
     constraints = {'prompt': description, 'first_frame': _picture(first_frame, 'the first frame'), 'seconds': seconds, 'resolution': resolution,
                    'aspect_ratio': aspect_ratio, 'references': [_picture(r, 'a reference image') for r in references],
                    'shows_person': shows_person, 'consent': consent}
@@ -254,6 +272,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     artifact = result.artifacts[0]
     facts, problems = artifact.metadata, []
     w, h, asked = facts['width'], facts['height'], RESOLUTIONS.get(resolution)
+    asked = asked or getattr(studio.provider, 'sides', {}).get(resolution)
     if type(seconds) is int and abs(facts['seconds'] - seconds) > 0.5:
         problems.append(f'{seconds} seconds were asked and the file has {facts["seconds"]}')
     if asked and abs(min(w, h) - asked) > asked * 0.05:         # smaller or larger
@@ -261,6 +280,7 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     if (w > h) != (aspect_ratio == '16:9'):
         problems.append(f'{aspect_ratio} was asked and the file is {w}x{h}')
     price = PRICES.get(resolution)
+    price = getattr(studio.provider, 'clip_price', price)
     return Clip(role=role, data=result.payloads[0].data, seconds=facts['seconds'], width=w, height=h, audio=facts['audio'], quoted_usd=quoted,
                 price_verified=bool(price and price.verified), price_source=price.source if price else '', request_id=handle.provider_task_id,
                 sha256=artifact.sha256, reused=reused, problems=tuple(problems))

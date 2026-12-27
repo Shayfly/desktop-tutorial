@@ -1531,6 +1531,89 @@
    "reviewer": "shai",
    "reviewed_at": "2026-12-27",
    "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
-  }
+  },
+    {
+      "id": "venice-video-trial-and-motion-library",
+      "kind": "source_only",
+      "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "added": [
+        "omni_prod/game_motion_library.py",
+        "omni_prod/providers/venice_video.py"
+      ],
+      "removed": [],
+      "changed": [
+        "omni_prod/game_motion.py",
+        "omni_prod/game_video.py",
+        "omni_prod/intelligence/media_providers.py",
+        "omni_prod/providers/image_provider.py",
+        "omni_prod/providers/venice.py"
+      ],
+      "data_changed": [
+        "PROVIDER_MATRIX.json"
+      ],
+      "content": {
+        "PROVIDER_MATRIX.json": "d96dabdf03b580dd4e15e6efe790609008587f664b3d509a80f254c06a125bd4",
+        "omni_prod/game_motion.py": "76aa4a44258dd759849aa44c17f01cfe6b63da7d074ac9d31dae38c1fedcb228",
+        "omni_prod/game_motion_library.py": "3ce5f2b91e3fe4b742102acd3d5b8099d2440ab3a17de8a10e7cda31374a6fdf",
+        "omni_prod/game_video.py": "4f14f34e659ebf98399eba657f9ed6162fef77a30c55a1463257d2ff811678b5",
+        "omni_prod/intelligence/media_providers.py": "dda4e18226f86e5b304eef5d6ce0bbccc050de9c769ad7fd75afc8d0d369b2fe",
+        "omni_prod/providers/image_provider.py": "71142abe7dd4633a8e54e4aa6dd35e5a28d9f1d8c6eb2c8359c15b626c433021",
+        "omni_prod/providers/venice.py": "be4356eba202913181f217ff9d32a18c7f2265662dd155d5bca9d9e9e1dad477",
+        "omni_prod/providers/venice_video.py": "e7cb5e4cbbb2fa08ca0f7e9e4bbc3c29257a17fe6689d9b120bfe94f66cdcfd6"
+      },
+      "reason": "A MiniMax video trial through Venice for one character of a game (off unless OMNI_MEDIA_PROVIDER_VIDEO=venice_video, owner account only), and a library of paid motion clips so the same clip is not bought twice (the owner 2026-12-27).",
+      "author": "claude-code",
+      "reviewer": "shai",
+      "reviewed_at": "2026-12-27",
+      "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+    },
+    {
+      "id": "character-library-and-venice-3usd",
+      "kind": "source_only",
+      "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+      "added": [
+        "omni_prod/game_motion_catalog.py",
+        "omni_prod/game_motion_library.py",
+        "omni_prod/providers/venice_video.py"
+      ],
+      "removed": [],
+      "changed": [
+        "omni_prod/game_free/builder.py",
+        "omni_prod/game_motion.py",
+        "omni_prod/game_moves.py",
+        "omni_prod/game_studio_art.py",
+        "omni_prod/game_video.py",
+        "omni_prod/intelligence/media_providers.py",
+        "omni_prod/providers/google_image.py",
+        "omni_prod/providers/image_provider.py",
+        "omni_prod/providers/venice.py",
+        "omni_prod/worker_tasks.py"
+      ],
+      "data_changed": [
+        "PROVIDER_MATRIX.json"
+      ],
+      "content": {
+        "PROVIDER_MATRIX.json": "84c03fb7de69b56a6639b2ca9b4a16330408a7f42452e382f2c193ddcc1d481d",
+        "omni_prod/game_free/builder.py": "57c637319550aa03cbe4a32afe8550c9f0a7233d3dbcb7a89fe10f7b51fd989c",
+        "omni_prod/game_motion.py": "c6286c465044aafb156d7dfe945126d297c2a16975c53c215b94e4b0da957346",
+        "omni_prod/game_motion_catalog.py": "aeef8ea3c5c1e75be7d1f247d2fa7a53d15f98bf9ee461505807a00eebbc56ff",
+        "omni_prod/game_motion_library.py": "237d1680c4920f8b0425dbaa0e0177d2237522ebad4d8be5f603d105587ab7d5",
+        "omni_prod/game_moves.py": "3a30cc7b5f4f5e105565f33317afc889497cfd988c846d368edecae4d9df5962",
+        "omni_prod/game_studio_art.py": "6899627e4e6b806309d415412f50326728e6ba1105de57dd42dd9fd3f28dde19",
+        "omni_prod/game_video.py": "cabc3d1d077b0694e1d9b2538a37cc6d2bb38df098322179146c9db8a1327226",
+        "omni_prod/intelligence/media_providers.py": "f5ddd35c63022976638ab488860a81c0ce6c32e53cdbe7719a6db927b40dac4b",
+        "omni_prod/providers/google_image.py": "82170a4f85c35345ea4c114aae0f485da9c6cb72b93e320257cbe63167ee446a",
+        "omni_prod/providers/image_provider.py": "faccc93c0ef1c450c55faca7689c5c9a1ecc0dd1814d7f26b6bccbab145ce439",
+        "omni_prod/providers/venice.py": "be4356eba202913181f217ff9d32a18c7f2265662dd155d5bca9d9e9e1dad477",
+        "omni_prod/providers/venice_video.py": "9fa4c82be9fa4a0386518d1d4d39d95ab55523849d011961720591c561798053",
+        "omni_prod/worker_tasks.py": "20f3beb584b356b01a03115c9eaa2f7b904fcc83173e5cfe65e4012f7d240331"
+      },
+      "reason": "This branch against main (it holds #1027). Off the flag-off path, so the digest is unchanged. At deploy, on the default Google video route too, two libraries start working for every build with video on (today the owner's account): paid motion clips that passed the cut are kept with the character picture, description, motion words, provider and price; drawn character pictures are kept with description, style and kind; a later build takes them instead of paying. Neither library keeps or looks up anything made from a photo; the build's own paid clips stay in its provider storage. A picture drawn with the photo is sent to the video provider as showing a person, only with the consent. The photo consent text now names video generation by an external provider. Only with OMNI_MEDIA_PROVIDER_VIDEO=venice_video: the Venice trial up to 3 USD a build over all characters and the motion catalogue by kind of game (the owner 2026-12-27).",
+      "author": "claude-code",
+      "reviewer": "pending",
+      "reviewed_at": "2026-12-27"
+    }
  ]
 }

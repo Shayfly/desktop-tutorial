@@ -37,6 +37,7 @@ import threading
 import time
 from decimal import Decimal
 
+from . import game_moves as MV
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
 from .outside_fault import outside
 
@@ -107,6 +108,7 @@ class ArtPlan:
     video_consent: str | None = None     # the recorded consent, only when the answer on the screen includes motion clips (photo_consent): without it no clip is asked of anything drawn from the photo
     photos_allowed: tuple | None = None  # the customer's pictures the game may carry, when one or more were left out of it (photo_consent.for_build); None: none was
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
+    characters: object = None            # game_motion_library.Characters: drawn characters kept for later builds; None unless the motion library is on for this build
 
 
 class ArtError(RuntimeError):
@@ -147,7 +149,8 @@ def consent_text(account_id, *, video: bool = False) -> str:
     return (f'the owner (account {account_id}) agreed on screen ({VERSION}: {"drawing and video clips" if video else "drawing only, no clips"}), this game only. The cartoon (not the photo) may be sent to the image provider as the reference '
             f'of the game\'s other pictures, including the pose series, up to {MAX_IMAGES} pictures per game. The photo itself is sent to make the cartoon hero: once in the preview (whether or not '
             f'you approve the cartoon afterwards; retrying the same preview does not send it again unless the provider refused or rate-limited that attempt), and once more in every build that '
-            f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects')
+            f'starts without an approved preview. By the settings the reference may also be used for the game\'s characters, enemies and objects. When video is on, the cartoon and pictures '
+            f'drawn from it may also be sent to an external video generation provider, which makes video clips that animate the game\'s characters')
 
 
 STYLE = ('polished 2D cartoon game art, one consistent set: thick clean dark outlines, soft cel shading, a bright saturated palette, '
@@ -745,6 +748,8 @@ def _ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio
         # the review of #842 (S2): an earlier attempt of this build already paid for this role. Its picture is used as it is, whatever request
         # made it (a new translation or look would make submit refuse the key): nothing is sent, nothing is quoted again, the report says so
         note['stored'] = True
+        without = getattr(provider, 'drawn_without_person', None)          # the request that made it may not be the one of now: what it sent is read from its own record
+        note['without_person'] = bool(callable(without) and without(handle))
         return _collect(provider, handle, role)
     constraints = {'prompt': prompt, 'aspect_ratio': ratio}
     if transparent:
@@ -1001,6 +1006,7 @@ def _size_cut(art: ArtResult, role: str, kind: str) -> str:
 # art: art_prefix), so a re-queued attempt or a zombie worker of the same build sees what the other one asked. A role already in the journal is reused,
 # never counted twice. A provider with no journal (a test double, another make) is counted in this process. The worker also wraps the journal in
 # image_provider.CappedJournal, which refuses the 21st key in the same database transaction that would write it (the race of two workers).
+SAVED_NOTE = 'a saved character: the picture kept by an earlier build, nothing asked or paid'
 STORED_NOTE = 'the picture an earlier attempt of this build paid for: reused, nothing asked or quoted again'
 
 
@@ -1076,8 +1082,100 @@ def fallbacks(report: dict) -> list[dict]:
     return [{'role': r['role'], 'kind': r.get('kind'), 'reason': r.get('reason')} for r in (report or {}).get('roles', []) if r.get('source') == 'fallback']
 
 
+LIBRARY_RETRY_S = (0.2, 1.0)          # a storage that did not answer is asked again this often before the character is called unread
+
+
+def _read_saved(characters, key: str):
+    """(the kept entry and bytes or None, the error or None). An entry that cannot be trusted is not asked again."""
+    from .game_motion_library import Untrusted
+    for wait_s in (*LIBRARY_RETRY_S, None):
+        try:
+            return characters.saved(key), None
+        except Untrusted as exc:
+            return None, exc
+        except Exception as exc:        # noqa: BLE001 -- returned to the caller, which says it
+            if wait_s is None:
+                return None, exc
+            time.sleep(wait_s)
+
+
+def _said(exc) -> str:
+    """What the report (and so .omni/*.json, served with the game) says of a library error: our own words or the error's type, never a storage's message."""
+    from .game_motion_library import Untrusted
+    return str(exc) if isinstance(exc, Untrusted) else type(exc).__name__
+
+
+def _saved_character(characters, art: ArtResult, role: str, key: str):
+    """(entry, bytes) of the kept picture of this character, else None. One that is missing or damaged, or a library that cannot be read, is said on
+    the report and the character is drawn."""
+    from .game_motion_library import Untrusted
+    hit, exc = _read_saved(characters, key)
+    if exc is not None:
+        unread = not isinstance(exc, Untrusted)          # the storage did not answer: what is kept may be good, so it is not replaced and no clip is bought again
+        _library_note(art, 'errors', {'role': role, 'reason': f'{_said(exc)}: the character is drawn again' + (', not kept, and its motions are not bought until the library is read' if unread else ''),
+                                      **({'unread': True, 'key': key} if unread else {})})
+        logging.getLogger(__name__).warning('GAME_CHARACTER_LIBRARY %s: %s', role, exc)
+    return hit
+
+
+def reread_characters(art: ArtResult, characters) -> None:
+    """Before the videos of every round: a character whose kept picture could not be read is asked again, so one failed read does not hold its motions for the
+    rest of the build and its continuations. Nothing kept: the new drawing is kept. The same picture, or another one that IS kept: the kept one is the
+    character (nothing was bought for the new drawing, its motions were held)."""
+    from .game_motion_library import Untrusted
+    if characters is None:          # no library for this build: nothing was read, so there is nothing to ask again
+        return
+    for e in (art.report.get('character_library') or {}).get('errors', []):
+        role, path = e['role'], art.sprites.get(e['role'])
+        if not e.get('unread') or path is None or art.motions.get(role):
+            continue
+        hit, exc = _read_saved(characters, e['key'])
+        if exc is not None and not isinstance(exc, Untrusted):
+            continue
+        data, mime = art.files[path]
+        e.pop('unread')
+        e['reason'] = 'the character library was read in a later round'
+        row = next((r for r in art.report.get('roles', []) if r['role'] == role), {})
+        if hit is None:
+            if row.get('from_photo'):
+                continue
+            try:
+                characters.save(e['key'], data, {'role': role, 'kind': row.get('kind'), 'mime': mime, 'style': art.look}, again=exc is not None)
+            except Exception as failed:        # noqa: BLE001 -- the picture is in the game whatever happens here
+                _library_note(art, 'errors', {'role': role, 'reason': f'{_said(failed)}: the character was not kept'})
+                logging.getLogger(__name__).error('GAME_CHARACTER_LIBRARY %s was not kept: %s', role, failed)
+        elif hit[0]['sha256'] != hashlib.sha256(data).hexdigest():
+            art.files[path] = (hit[1], hit[0]['mime'])
+            if 'from_photo' in row:
+                row['from_photo'] = False
+            drawn = art.report['character_library']['drawn']
+            drawn[:] = [r for r in drawn if r != role]
+            _library_note(art, 'reused', {'role': role, 'sha256': hit[0]['sha256']})
+
+
+def _keep_character(characters, art: ArtResult, role: str, key: str, data: bytes, facts: dict) -> None:
+    errors = [e for e in art.report.get('character_library', {}).get('errors', []) if e['role'] == role]
+    _library_note(art, 'drawn', role)
+    if any(e.get('unread') for e in errors):
+        return
+    again = bool(errors)          # what could not be trusted is replaced
+    try:
+        characters.save(key, data, facts, again=again)
+    except Exception as exc:        # noqa: BLE001 -- the picture is in the game whatever happens here; the loss is on the report
+        _library_note(art, 'errors', {'role': role, 'reason': f'{_said(exc)}: the character was not kept'})
+        logging.getLogger(__name__).error('GAME_CHARACTER_LIBRARY %s was not kept: %s', role, exc)
+
+
+def _library_note(art: ArtResult, what: str, entry) -> None:
+    """art.report['character_library']: {'reused': [...], 'drawn': [roles], 'errors': [...]}; only a build with the library has it."""
+    book = art.report.setdefault('character_library', {'reused': [], 'drawn': [], 'errors': []})
+    if entry not in book[what]:
+        book[what].append(entry)
+
+
 def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None,
-                 parallel: int = ART_PARALLEL, budget_s: float | None = None, drain_s: float = ART_DRAIN_S, progress=None, time_left=None) -> ArtResult:
+                 parallel: int = ART_PARALLEL, budget_s: float | None = None, drain_s: float = ART_DRAIN_S, progress=None, time_left=None,
+                 characters=None) -> ArtResult:
     """Ask the provider for every sprite the game named (parse_sprites) that this build has not decided yet: a TRANSPARENT picture each, in the game's one
     style, within MAX_IMAGES per build. At most `parallel` requests at a time, and within `budget_s` seconds of wall clock for this call: a role not done
     by then is drawn in code with that reason and is NOT decided, so a later round gets its picture from the journal if it landed (no second spend).
@@ -1138,6 +1236,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         if kind == 'hero' or (mode != 'player' and kind != 'pose'):      # a pose is always asked with the hero as reference, whatever the mode says
             return None, False
         heroes = [r['role'] for r in rep['roles'] if r.get('kind') == 'hero' and r['role'] in art.sprites]
+        heroes = [h for h in heroes if not any(r['role'] == h and r.get('from_photo') for r in rep['roles'])]          # a hero sprite that was read back and may show the person is no reference
         if heroes:
             return art.files[art.sprites[heroes[0]]], False
         return (art.files[art.hero], True) if art.hero else (None, False)
@@ -1195,6 +1294,16 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             return
         art.decided.add(role)
         art.booked.pop(f'sprite-{role}', None)          # from here its file (when it has one) is what is counted
+        if outcome == 'saved':
+            entry, data = value
+            path = SPRITE_PATH.format(role=role)
+            art.files[path], art.sprites[role] = (data, entry['mime']), path
+            rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': entry['sha256'], 'source': 'library'})
+            _role(art, role, kind, source=entry.get('provider') or _source(provider), path=path, note=SAVED_NOTE)
+            if art.hero:
+                rep['roles'][-1]['from_photo'] = False          # the library keeps nothing drawn from a photo
+            _library_note(art, 'reused', {'role': role, 'kind': kind, 'sha256': entry['sha256']})
+            return
         if outcome in ('cap', 'failed'):
             rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
             if outcome == 'failed':
@@ -1208,6 +1317,32 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {}), **({'from_photo': True} if note.get('person') else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+        # Was this picture drawn around the cartoon of a real person? What was is kept in no library (game_motion.draw_videos). A picture read back from
+        # storage answers by its own request's record, never by today's reference; unknown counts as drawn with the person.
+        of_photo = not note.get('without_person') if note.get('stored') else ref is not None and bool(art.hero) and ref[0] == art.files[art.hero][0]
+        if art.hero or of_photo:          # the mark stays with the picture also when this round has no photo (the hero was rejected between two attempts)
+            rep['roles'][-1]['from_photo'] = of_photo
+        if role in keys and not of_photo:
+            _keep_character(characters, art, role, keys[role], data, {'role': role, 'kind': kind, 'mime': mime, 'description': str(s['look'])[:2000], 'style': art.look, 'provider': _source(provider)})
+
+    keys: dict = {}          # role -> the key its picture is kept under (the library on, and a character)
+
+    def from_library(s) -> bool:          # the calling thread only, before anything is asked: a kept character takes no slot, no time and no money
+        role, kind = s['role'], s['kind']
+        if characters is None or kind not in MV.PEOPLE_KINDS:
+            return False
+        ref, person = reference_for(kind)
+        if person:          # drawn around the cartoon of a real person: a drawing made from a photo is not kept
+            return False
+        keys[role] = characters.key(kind=kind, name=role, description=s['look'], style=art.look, reference=ref[0] if ref else None)
+        with art.lock:
+            if f'sprite-{role}' in _used(art, provider, build_id):          # this build asked for it already: its own picture is received
+                return False
+        hit = _saved_character(characters, art, role, keys[role])
+        if hit is None:
+            return False
+        apply(s, 'saved', hit, {'role': role}, None)
+        return True
 
     heard = [time.monotonic()]
 
@@ -1224,6 +1359,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     heroes = [s for s in todo if s['kind'] == 'hero']
     rest = [s for s in todo if s['kind'] != 'hero']
     for batch in ([heroes, rest] if mode == 'player' or any(x['kind'] == 'pose' for x in rest) else [heroes + rest]):        # the hero first and alone when the others follow it
+        batch = [s for s in batch if not from_library(s)]
         if not batch:
             continue
         pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')
@@ -1466,7 +1602,7 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
 
 
 def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict], progress=None, time_left=None) -> ArtResult:
-    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent, progress=progress, time_left=time_left)
+    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent, progress=progress, time_left=time_left, characters=plan.characters)
     return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
 
 

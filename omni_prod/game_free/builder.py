@@ -30,6 +30,7 @@ from . import probe as P
 from .. import game_parts as GP
 from .. import game_studio_art as GA
 from .. import game_motion as GM
+from .. import game_motion_catalog as CAT
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..outside_fault import outside
@@ -239,6 +240,12 @@ def _drawn(state: FreeState) -> bool:
     return state.art is not None and bool(state.art.hero or state.art.stages or state.art.sprites)
 
 
+def _capped(state) -> bool:
+    """The build's video route is the capped one (venice_video): the only one with the motion catalogue, the wider set and its refusals."""
+    provider = getattr(getattr(state.art_plan, 'video', None), 'provider', None)
+    return bool(getattr(provider, 'trial_motions', None))
+
+
 def _take_sprites(state: FreeState, data) -> None:
     """The sprites of an accepted answer (only with an art plan; without one `sprites` is ignored, as on main)."""
     if state.art_plan is None:
@@ -249,7 +256,7 @@ def _take_sprites(state: FreeState, data) -> None:
     named = GA.parse_sprites(data.get('sprites'), _known_heroes(state), plan=True)[0]
     if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
-        state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')]))          # photo_hero: game_studio_art.fit_answer
+        state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')], capped=_capped(state)))          # photo_hero: game_studio_art.fit_answer
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
@@ -500,8 +507,9 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     from_photo = GA.drawn_from_photo(state.art)
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
+    GA.reread_characters(state.art, getattr(plan, 'characters', None))
     try:
-        GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), backgrounds=list(getattr(state, 'backgrounds', None) or []),
+        GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), motion_set=CAT.set_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: role in from_photo or (bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero')), consent=getattr(plan, 'video_consent', None), held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
                        collect_only=collect_only,
@@ -612,6 +620,8 @@ def art_file(state: FreeState) -> dict:
         out.update(GM.file_entries(state.art))
     if state.art.ui:
         out['ui'] = {'set': 'shared', 'parts': dict(state.art.ui)}
+    if rep.get('character_library'):                                                # only a build with the character library says which were reused and which drawn
+        out['character_library'] = rep['character_library']
     return out
 
 
@@ -726,7 +736,7 @@ def _sprite_note(state: FreeState) -> dict:
     if state.art and state.art.ui:
         note['bars'] = GP.NOTE
     if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
-        note['video'] = GM.model_note()
+        note['video'] = GM.model_note(CAT.set_of(state.request or '') if _capped(state) and _fight(state) is None else None)
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
     fight = _fight(state)

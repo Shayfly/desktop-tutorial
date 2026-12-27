@@ -1,0 +1,142 @@
+{
+ "pr": "game-motion-library",
+ "sha256": [
+  "tests/test_game_motion_library.py",
+  "omni_prod/game_motion_library.py",
+  "omni_prod/game_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "ML1",
+   "what": "the library is not looked in before buying",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                clip = held or ask(",
+     "new": "                clip = ask("
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": ["test_each_build_adds_the_motions_that_are_still_missing", 
+    "test_the_next_build_of_the_same_picture_buys_nothing_and_says_so",
+    "test_another_picture_is_bought_unless_the_name_switch_is_on",
+    "test_a_clip_that_was_refused_is_not_kept",
+    "test_a_move_asked_with_other_words_is_bought_not_taken",
+    "test_a_clip_paid_at_another_provider_is_not_polled_here"
+   ]
+  },
+  {
+   "id": "ML2",
+   "what": "the name switch is on by default",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "or 'picture').strip().lower()",
+     "new": "or 'name').strip().lower()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": [
+    "test_another_picture_is_bought_unless_the_name_switch_is_on"
+   ]
+  },
+  {
+   "id": "ML3",
+   "what": "a library that cannot be read is taken as empty and the clip is bought again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "                return None\n            raise\n",
+     "new": "                return None\n            return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": [
+    "test_a_library_that_cannot_be_read_buys_nothing"
+   ]
+  },
+  {
+   "id": "ML4",
+   "what": "the collection of paid clips asks the library before it is defined",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    library = getattr(studio, 'library', None)          # clips paid for",
+     "new": "    if collect_only is not None:\n        known(None)\n    library = getattr(studio, 'library', None)          # clips paid for"
+    }
+   ],
+   "targets": [
+    "tests/test_continue_collects_paid_videos.py"
+   ],
+   "expect_failed": [
+    "test_the_paid_clips_are_received_and_the_checked_version_with_them_is_delivered",
+    "test_a_failed_check_brings_back_the_version_that_was_checked",
+    "test_a_failed_check_is_in_the_evidence_and_not_in_the_live_log",
+    "test_a_defect_of_the_check_or_its_deadline_does_not_take_the_finished_game",
+    "test_the_owners_stop_is_not_swallowed",
+    "test_clips_that_are_still_not_ready_end_the_collection_at_its_limit",
+    "test_one_clip_that_came_is_used_without_the_other",
+    "test_a_stored_version_the_builder_does_not_write_is_delivered_as_it_is",
+    "test_the_paid_picture_review_does_not_run_on_this_check"
+   ]
+  },
+  {
+   "id": "ML5",
+   "what": "the words of the motion are not part of the key",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "\" \".join(words.split()).casefold().encode()",
+     "new": "b''.decode().encode()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": [
+    "test_a_move_asked_with_other_words_is_bought_not_taken",
+    "test_the_size_is_part_of_the_match_and_the_provider_is_not"
+   ]
+  },
+  {
+   "id": "ML6",
+   "what": "a role paid at another provider is asked of the one of now",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "return None if row is None or row.provider == studio.provider.name else row.provider",
+     "new": "return None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_paid_at_another_provider_is_not_polled_here"
+   ]
+  },
+  {
+   "id": "ML7",
+   "what": "a clip kept at the size of the provider that was paid is not found after the switch",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            if hit is None and other:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_paid_at_another_provider_is_not_polled_here"
+   ]
+  }
+ ]
+}
