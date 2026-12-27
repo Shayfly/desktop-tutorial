@@ -126,7 +126,7 @@ jobs:
   # heads (runs 52069755864, 52069783832). The cost table was stale (67 files, 671 s, unlisted); refreshed from main run
   # 52048160764 (3,559 s over 990 files) it plans 890 s a shard at four and 712 s at five. The 20-minute limit is unchanged.
   # 2026-12-27 (later, #1048): SIX shards. The combined branch measured 4,781 s (run 52166179961), and shard 3 of 5 was cancelled at 20 min with no
-  # test failed (run of head 21eb01a0). 328 s of it was a pause between made-up video cuts, gone in tests/conftest.py; with the table refreshed from that run six plan 742 s each.
+  # test failed (run of head 21eb01a0). 328 s of it was a pause between made-up video cuts, gone in tests/test_game_video_missing.py; with the table refreshed from that run six plan 742 s each.
   tests-shard:
     runs-on: ubuntu-latest
     timeout-minutes: 20

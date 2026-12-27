@@ -51,13 +51,3 @@ def _a_video_cut_lock_of_this_run(tmp_path_factory):
     with pytest.MonkeyPatch.context() as env:
         env.setenv('OMNI_VIDEO_CUT_LOCK_DIR', str(tmp_path_factory.mktemp('video-cut')))
         yield
-
-
-# The pause a build makes between two of its own cuts (GIVE_WAY_S, 0.05 s) is for ANOTHER process that waits. A test of the plan of a game
-# cuts thousands of made-up clips alone: two tests of tests/test_game_video_missing.py took 294 s of CI for it (2026-12-27). The lock itself
-# stays real everywhere, and its own test file keeps the pause.
-@pytest.fixture(autouse=True)
-def _no_pause_for_a_build_that_nobody_waits_for(request, monkeypatch):
-    if request.module.__name__.rpartition('.')[2] != 'test_video_cut_lock':
-        from omni_prod import video_cut_lock
-        monkeypatch.setattr(video_cut_lock, 'GIVE_WAY_S', 0.0)
