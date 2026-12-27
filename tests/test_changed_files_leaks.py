@@ -184,7 +184,7 @@ class Shapes(unittest.TestCase):
     def test_a_key_name_that_is_the_value_of_another(self):
         self.assertEqual(self.kinds(f'session_key = private_key = "{BODY}"'), {'key_name'})
         started = time.monotonic()
-        self.kinds('session_key=' * 7000)
+        self.kinds('session_key=' * 14_000)                              # without the length bound: about 15 s, not 4 (with 7000 a fast runner finished under 3)
         self.assertLess(time.monotonic() - started, 3)
 
     def test_the_word_password_excuses_a_named_sample_only(self):
