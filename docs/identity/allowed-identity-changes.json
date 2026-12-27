@@ -1581,46 +1581,7 @@
         "omni_prod/providers/venice_video.py": "9fa4c82be9fa4a0386518d1d4d39d95ab55523849d011961720591c561798053",
         "omni_prod/worker_tasks.py": "f334645288692fd52e29ea9fd74f1afff30108d0831162d5cc3a8662bcb161fc"
       },
-      "reason": "The source change of this branch against main (it holds #1027): the Venice video trial up to 3 USD a build over all characters, the library of paid motion clips and the saved character drawings; all off unless the owner's own video flags are on, the flag-off digest is unchanged (the owner 2026-12-27). It also holds, on the capped Venice route only, the motion catalogue by kind of game.",
-      "author": "claude-code",
-      "reviewer": "pending",
-      "reviewed_at": "2026-12-27"
-    },
-    {
-      "id": "character-library-and-venice-3usd-after-1027",
-      "kind": "source_only",
-      "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
-      "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
-      "added": [
-        "omni_prod/game_motion_catalog.py"
-      ],
-      "removed": [],
-      "changed": [
-        "omni_prod/game_free/builder.py",
-        "omni_prod/game_motion.py",
-        "omni_prod/game_motion_library.py",
-        "omni_prod/game_moves.py",
-        "omni_prod/game_studio_art.py",
-        "omni_prod/providers/image_provider.py",
-        "omni_prod/providers/venice_video.py",
-        "omni_prod/worker_tasks.py"
-      ],
-      "data_changed": [
-        "PROVIDER_MATRIX.json"
-      ],
-      "content": {
-        "PROVIDER_MATRIX.json": "84c03fb7de69b56a6639b2ca9b4a16330408a7f42452e382f2c193ddcc1d481d",
-        "omni_prod/game_free/builder.py": "ae1d88e0b79ba075356101237e5e719524bda5b3e21c831b250d7b89f666d8d3",
-        "omni_prod/game_motion.py": "966434168c63aa0e5af438b23a9abcb05b11aca0b6dbaf18978cd57e09b1b078",
-        "omni_prod/game_motion_catalog.py": "aeef8ea3c5c1e75be7d1f247d2fa7a53d15f98bf9ee461505807a00eebbc56ff",
-        "omni_prod/game_motion_library.py": "0ff872372b123cb816866426d89e51fd749cdfdce15a57d52376ab1d42eb0862",
-        "omni_prod/game_moves.py": "3a30cc7b5f4f5e105565f33317afc889497cfd988c846d368edecae4d9df5962",
-        "omni_prod/game_studio_art.py": "2a87bf0431448d35edec971ddf522ab2c9005b8ff84f662459e9ac424e2b2282",
-        "omni_prod/providers/image_provider.py": "faccc93c0ef1c450c55faca7689c5c9a1ecc0dd1814d7f26b6bccbab145ce439",
-        "omni_prod/providers/venice_video.py": "9fa4c82be9fa4a0386518d1d4d39d95ab55523849d011961720591c561798053",
-        "omni_prod/worker_tasks.py": "f334645288692fd52e29ea9fd74f1afff30108d0831162d5cc3a8662bcb161fc"
-      },
-      "reason": "The same work against #1027 alone (for when #1027 is merged first): Venice video up to 3 USD a build, the hero first then the others, and saved character drawings reused by a later build; owner account only, the flag-off digest is unchanged (the owner 2026-12-27). It also holds, on the capped Venice route only, the motion catalogue by kind of game.",
+      "reason": "This branch against main (it holds #1027). Off the flag-off path, so the digest is unchanged. At deploy, on the default Google video route too, two libraries start working for every build with video on (today the owner's account): paid motion clips that passed the cut are kept with the character picture, description, motion words, provider and price; drawn character pictures are kept with description, style and kind; a later build takes them instead of paying. Nothing made from a photo is kept. The photo consent text now names video generation by an external provider. Only with OMNI_MEDIA_PROVIDER_VIDEO=venice_video: the Venice trial up to 3 USD a build over all characters and the motion catalogue by kind of game (the owner 2026-12-27).",
       "author": "claude-code",
       "reviewer": "pending",
       "reviewed_at": "2026-12-27"
