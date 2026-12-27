@@ -26,6 +26,8 @@ CREATE = 'if self.path == "/api/tasks" and self.command == "POST": return self.o
 ONE = 'if one and self.command == "GET": return self.out(200, store.get("tasks", one.group(1)))'
 BESIDE = '        if self.path == "/health": return self.out(200, {"ok": True})\n'          # before anybody is asked to sign in
 
+STARTS = 'STARTS = os.environ["DATA_DIR"] + "/starts"\nopen(STARTS, "a").write("x")\n'          # how many times it was started
+
 
 def changed(*pairs, app=APP):
     for old, new in pairs:
@@ -307,9 +309,9 @@ class TheRunningProduct(unittest.TestCase):
         self.assertEqual({}, {n: c['detail'] for n, c in checks.items() if not c['passed']})
 
     def test_a_page_that_does_not_always_show_the_same_record_passes(self):
-        # n: the reads of the address since the last write
+        # n: the reads of the address since the last write. AGAIN: after the second stop, which is the one that is judged
         for when in ('n % 3 and not AGAIN', *(f'AGAIN or n % 14 == {k}' for k in range(9, 14)), 'AGAIN and n == 5'):
-            now_and_then = changed(('kit = Kit(', 'READS, AGAIN = [0], os.path.exists(os.environ["DATA_DIR"] + "/app.db")\nkit = Kit('), (LIST, LIST + (
+            now_and_then = changed(('kit = Kit(', STARTS + 'READS, AGAIN = [0], os.path.getsize(STARTS) > 2\nkit = Kit('), (LIST, LIST + (
                 '\n            if self.command != "GET": READS[0] = 0\n            if self.path == "/api/next":\n                READS[0] += 1; n = READS[0]\n'
                 '                return self.out(200, store.list("tasks")[:1] if ' + when + ' else [])')))
             with self.subTest(when), plan({'id': 'next', 'kind': 'data_read', 'method': 'GET', 'path': '/api/next', 'expect_status': 200}):
@@ -412,6 +414,7 @@ class TheRunningProduct(unittest.TestCase):
 
     def test_a_product_that_does_not_start_again_fails(self):
         self.fails('starts_again', 'did not answer again', changed(('kit = Kit(', 'if os.path.exists(os.path.join(os.environ["DATA_DIR"], "app.db")): raise SystemExit(1)\nkit = Kit(')))
+        self.fails('starts_again', 'did not answer again', changed(('kit = Kit(', STARTS + 'if os.path.getsize(STARTS) > 2: raise SystemExit(1)\nkit = Kit(')))
 
     def test_a_product_that_begins_with_empty_data_each_time_fails(self):
         self.fails('after_a_restart_list', 'is gone from the answer', changed(('kit = Kit(', '__import__("shutil").rmtree(os.environ["DATA_DIR"]); os.mkdir(os.environ["DATA_DIR"])\nkit = Kit(')))

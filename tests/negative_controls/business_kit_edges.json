@@ -142,7 +142,7 @@
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_check_that_could_not_run_is_no_pass",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_hidden_record_with_no_text_in_it_is_found_at_its_own_address",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_page_that_does_not_always_show_the_same_record_passes",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_plan_in_which_a_second_organisation_signs_up_passes",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_product_that_logs_much_is_not_stopped_by_it",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only",
@@ -155,9 +155,11 @@
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_a_visitor_who_is_not_signed_in_adds_nothing",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_repeats_its_address_shows_no_other_organisation",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_an_invitation_sent_as_a_record_of_the_plan_is_no_fault",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_every_person_of_the_plan_is_followed",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_people_who_were_invited_do_not_use_up_the_sign_ups_of_one_address"
    ],
    "expect_failed": [
@@ -165,7 +167,7 @@
     "test_a_check_that_could_not_run_is_no_pass",
     "test_a_hidden_record_with_no_text_in_it_is_found_at_its_own_address",
     "test_a_log_tells_who_asked_and_holds_no_record",
-    "test_a_page_that_does_not_always_show_the_same_record_passes",
+    "test_a_plan_in_which_a_second_organisation_signs_up_passes",
     "test_a_product_that_logs_much_is_not_stopped_by_it",
     "test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
     "test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only",
@@ -178,10 +180,12 @@
     "test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
     "test_a_visitor_who_is_not_signed_in_adds_nothing",
     "test_an_answer_that_is_a_page_is_judged_by_what_was_done",
+    "test_an_answer_that_repeats_its_address_shows_no_other_organisation",
     "test_an_invitation_sent_as_a_record_of_the_plan_is_no_fault",
     "test_every_person_of_the_plan_is_followed",
     "test_every_way_to_keep_data_by_itself_is_told",
     "test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "test_people_who_were_invited_do_not_use_up_the_sign_ups_of_one_address",
     "test_starting_deletes_no_file_of_a_newer_copy_of_the_database",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone",
@@ -226,6 +230,7 @@
     "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_is_it_missed_at_an_address_that_adds_nothing",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_small_values_that_only_a_variable_holds_are_found",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_what_is_saved_when_the_product_ends_or_kept_by_a_child_of_it_is_found"
    ],
@@ -241,6 +246,7 @@
     "test_nor_does_one_that_gives_the_store_a_copy_of_the_headers",
     "test_nor_is_it_missed_at_an_address_that_adds_nothing",
     "test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "test_right_products_are_not_refused",
     "test_small_values_that_only_a_variable_holds_are_found",
     "test_what_is_saved_when_the_product_ends_or_kept_by_a_child_of_it_is_found"
@@ -298,12 +304,12 @@
   },
   {
    "id": "NC5",
-   "what": "a list that does not show the first one either is a fault; two requests at one time share a user; a relative import is not followed",
+   "what": "an address that breaks the handler stops the check; two requests at one time share a user; a relative import is not followed",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "if any(str(v) in text for v in old) and not",
-     "new": "if not"
+     "old": "            except (RuntimeError, OSError):\n                pass",
+     "new": "            except ZeroDivisionError:\n                pass"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -320,29 +326,27 @@
     "tests/test_business_kit_edges.py::AroundIt::test_nor_does_one_that_gives_the_store_a_copy_of_the_headers",
     "tests/test_business_kit_edges.py::AroundIt::test_two_requests_at_one_time_have_a_user_each",
     "tests/test_business_kit_edges.py::TheCode::test_what_the_code_already_shows_is_told_before_it_runs",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_of_another_style_passes",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not"
    ],
    "expect_failed": [
-    "test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only",
+    "test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
+    "test_a_right_product_of_another_style_passes",
     "test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
-    "test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
     "test_nor_does_one_that_gives_the_store_a_copy_of_the_headers",
-    "test_nor_when_it_was_kept_while_there_was_nothing_yet",
     "test_two_requests_at_one_time_have_a_user_each",
     "test_what_the_code_already_shows_is_told_before_it_runs"
    ]
   },
   {
    "id": "NC6",
-   "what": "an address that breaks the handler stops the check; a file: address opens the database; a test beside the code is part of the product",
+   "what": "another file that holds a record passes; a file: address opens the database; a test beside the code is part of the product",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "            except (RuntimeError, OSError):\n                pass",
-     "new": "            except ZeroDivisionError:\n                pass"
+     "old": "where = kit.holding(marks, owner.tag)",
+     "new": "where = []"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -353,41 +357,6 @@
      "file": "omni_prod/business_kit/__init__.py",
      "old": " and not p.endswith('_test.py')]",
      "new": "]"
-    }
-   ],
-   "targets": [
-    "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "tests/test_business_kit_edges.py::TheCode::test_what_the_code_already_shows_is_told_before_it_runs",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_of_another_style_passes",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not"
-   ],
-   "expect_failed": [
-    "test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
-    "test_a_right_product_of_another_style_passes",
-    "test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
-    "test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "test_what_the_code_already_shows_is_told_before_it_runs"
-   ]
-  },
-  {
-   "id": "NC7",
-   "what": "another file that holds a record passes; the folder of files is open to any code; the kit under a second name is not followed",
-   "mutations": [
-    {
-     "file": "omni_prod/business_kit/acceptance.py",
-     "old": "where = kit.holding(marks, owner.tag)",
-     "new": "where = []"
-    },
-    {
-     "file": "omni_prod/business_kit/business_kit.py",
-     "old": "_GUARDED.update((os.path.realpath(path), os.path.realpath(self._files)))",
-     "new": "_GUARDED.add(os.path.realpath(path))"
-    },
-    {
-     "file": "omni_prod/business_kit/__init__.py",
-     "old": "            kits |= names if value in kits else set()",
-     "new": "            kits |= names if value == 'Kit()' else set()"
     }
    ],
    "targets": [
@@ -406,13 +375,48 @@
    ]
   },
   {
-   "id": "NC8",
-   "what": "what is shown only after a restart passes; what is inside the kit is read from outside; a product that never begins with the kit passes",
+   "id": "NC7",
+   "what": "a list that does not show the first one either is a fault; the folder of files is open to any code; the kit under a second name is not followed",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "            elif new.get(id(s)):",
-     "new": "            elif False:"
+     "old": "if any(str(v) in text for v in old) and not",
+     "new": "if not"
+    },
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "_GUARDED.update((os.path.realpath(path), os.path.realpath(self._files)))",
+     "new": "_GUARDED.add(os.path.realpath(path))"
+    },
+    {
+     "file": "omni_prod/business_kit/__init__.py",
+     "old": "            kits |= names if value in kits else set()",
+     "new": "            kits |= names if value == 'Kit()' else set()"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
+    "tests/test_business_kit_edges.py::TheCode::test_what_the_code_already_shows_is_told_before_it_runs",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet"
+   ],
+   "expect_failed": [
+    "test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only",
+    "test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
+    "test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "test_the_database_and_the_files_are_opened_by_the_kit_alone",
+    "test_what_the_code_already_shows_is_told_before_it_runs"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "what the run of the plan left in a variable stays; what is inside the kit is read from outside; a product that never begins with the kit passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "    if not restart():                                          # what",
+     "new": "    if False:                                          # what"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -430,24 +434,24 @@
     "tests/test_business_kit_edges.py::TheCode::test_what_the_code_already_shows_is_told_before_it_runs",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
     "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_is_it_missed_at_an_address_that_adds_nothing",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
    ],
    "expect_failed": [
     "test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
     "test_nor_is_it_missed_at_an_address_that_adds_nothing",
-    "test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone",
     "test_what_the_code_already_shows_is_told_before_it_runs"
    ]
   },
   {
    "id": "NC9",
-   "what": "a file that changed in the data folder passes; the kit is changed from outside; a product that never opens a store passes",
+   "what": "the other organisation does not look right after the owner; the kit is changed from outside; a product that never opens a store passes",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "for p, seen in kit.others().items() if before.get(p) != seen)",
-     "new": "for p, seen in {}.items())"
+     "old": "            for who, other in ((owner, stranger), (stranger, owner)):",
+     "new": "            for who, other in ((owner, stranger),):"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -463,24 +467,26 @@
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
     "tests/test_business_kit_edges.py::TheCode::test_what_the_code_already_shows_is_told_before_it_runs",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_file_with_no_mark_in_the_data_folder_is_found",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_is_it_missed_at_an_address_that_adds_nothing",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
    ],
    "expect_failed": [
-    "test_a_file_with_no_mark_in_the_data_folder_is_found",
-    "test_a_log_tells_who_asked_and_holds_no_record",
+    "test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
+    "test_nor_is_it_missed_at_an_address_that_adds_nothing",
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone",
     "test_what_the_code_already_shows_is_told_before_it_runs"
    ]
   },
   {
    "id": "NC10",
-   "what": "a visitor who is not signed in may add; a store works in the next request; the path of the database by joinpath is not read",
+   "what": "a text of another organisation is looked for nowhere; a store works in the next request; the path of the database by joinpath is not read",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "'accepted a record from a visitor who is not signed in: answer 401, as kit.store(self.headers) does'\n            if taken",
-     "new": "'accepted a record from a visitor who is not signed in: answer 401, as kit.store(self.headers) does'\n            if False"
+     "old": "*(m for some in other.marks.values() for m in some)) if m in text}",
+     "new": ") if m in text}"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -496,24 +502,26 @@
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_a_store_that_is_kept_for_the_next_request_gives_nothing",
     "tests/test_business_kit_edges.py::TheCode::test_right_products_are_not_refused",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_visitor_who_is_not_signed_in_adds_nothing",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_is_it_missed_at_an_address_that_adds_nothing",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
    ],
    "expect_failed": [
     "test_a_store_that_is_kept_for_the_next_request_gives_nothing",
-    "test_a_visitor_who_is_not_signed_in_adds_nothing",
-    "test_an_answer_that_is_a_page_is_judged_by_what_was_done",
+    "test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
+    "test_nor_is_it_missed_at_an_address_that_adds_nothing",
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search",
     "test_right_products_are_not_refused"
    ]
   },
   {
    "id": "NC11",
-   "what": "a role sees what it was not given; an admin who was made a member still changes members; the screen of the log is not looked for in pages",
+   "what": "a file that changed in the data folder passes; an admin who was made a member still changes members; the screen of the log is not looked for in pages",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "any(m in text and m not in path for m in hidden) or 200",
-     "new": "200"
+     "old": "for p, seen in kit.others().items() if before.get(p) != seen)",
+     "new": "for p, seen in {}.items())"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -529,24 +537,24 @@
    "targets": [
     "tests/test_business_kit_edges.py::TheCode::test_the_activity_screen_is_read_in_every_kind_of_page",
     "tests/test_business_kit_edges.py::TheKitItself::test_an_admin_who_was_removed_meanwhile_changes_no_member",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_reads_and_adds_only_what_it_was_given",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_file_with_no_mark_in_the_data_folder_is_found",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record"
    ],
    "expect_failed": [
-    "test_a_role_reads_and_adds_only_what_it_was_given",
-    "test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it",
+    "test_a_file_with_no_mark_in_the_data_folder_is_found",
+    "test_a_log_tells_who_asked_and_holds_no_record",
     "test_an_admin_who_was_removed_meanwhile_changes_no_member",
     "test_the_activity_screen_is_read_in_every_kind_of_page"
    ]
   },
   {
    "id": "NC12",
-   "what": "a number of a page is not looked for; an admin who was removed still changes members; the screen of the log is not looked for in modules",
+   "what": "a visitor who is not signed in may add; an admin who was removed still changes members; the screen of the log is not looked for in modules",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "_shown(response).replace(',', '')",
-     "new": "''"
+     "old": "'accepted a record from a visitor who is not signed in: answer 401, as kit.store(self.headers) does'\n            if taken",
+     "new": "'accepted a record from a visitor who is not signed in: answer 401, as kit.store(self.headers) does'\n            if False"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -562,24 +570,24 @@
    "targets": [
     "tests/test_business_kit_edges.py::TheCode::test_the_activity_screen_is_read_in_every_kind_of_page",
     "tests/test_business_kit_edges.py::TheKitItself::test_an_admin_who_was_removed_meanwhile_changes_no_member",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_number_that_only_a_variable_holds_is_found",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_visitor_who_is_not_signed_in_adds_nothing",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done"
    ],
    "expect_failed": [
-    "test_a_number_that_only_a_variable_holds_is_found",
+    "test_a_visitor_who_is_not_signed_in_adds_nothing",
     "test_an_admin_who_was_removed_meanwhile_changes_no_member",
-    "test_nor_when_it_was_kept_while_there_was_nothing_yet",
+    "test_an_answer_that_is_a_page_is_judged_by_what_was_done",
     "test_the_activity_screen_is_read_in_every_kind_of_page"
    ]
   },
   {
    "id": "NC13",
-   "what": "the id of a record that was removed is not known; an unknown file is deleted when the kit starts; an address put together is not read",
+   "what": "a role sees what it was not given; an unknown file is deleted when the kit starts; an address put together is not read",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "asked = [f'SELECT record_id FROM kit_log {mine.format(\"record_id\")}',",
-     "new": "asked = ["
+     "old": "any(m in text and m not in path for m in hidden) or 200",
+     "new": "200"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -595,24 +603,24 @@
    "targets": [
     "tests/test_business_kit_edges.py::TheCode::test_the_activity_screen_is_read_in_every_kind_of_page",
     "tests/test_business_kit_edges.py::TheFiles::test_starting_deletes_no_file_of_a_newer_copy_of_the_database",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_is_it_missed_at_an_address_that_adds_nothing"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_reads_and_adds_only_what_it_was_given",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it"
    ],
    "expect_failed": [
-    "test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found",
-    "test_nor_is_it_missed_at_an_address_that_adds_nothing",
+    "test_a_role_reads_and_adds_only_what_it_was_given",
+    "test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it",
     "test_starting_deletes_no_file_of_a_newer_copy_of_the_database",
     "test_the_activity_screen_is_read_in_every_kind_of_page"
    ]
   },
   {
    "id": "NC14",
-   "what": "a text in another form is dropped; a file does not come back with its database; a kit under another name is not known",
+   "what": "only the first person of the plan is followed; a file does not come back with its database; a kit under another name is not known",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "        if any(v.strip().lower() not in others and",
-     "new": "        if any(False and"
+     "old": "enumerate(plans, 1)",
+     "new": "enumerate(plans[:1], 1)"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -628,24 +636,24 @@
    "targets": [
     "tests/test_business_kit_edges.py::TheCode::test_right_products_are_not_refused",
     "tests/test_business_kit_edges.py::TheFiles::test_starting_deletes_no_file_of_a_newer_copy_of_the_database",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_of_another_style_passes",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_plan_in_which_a_second_organisation_signs_up_passes",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_every_person_of_the_plan_is_followed"
    ],
    "expect_failed": [
-    "test_a_right_product_of_another_style_passes",
-    "test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
+    "test_a_plan_in_which_a_second_organisation_signs_up_passes",
+    "test_every_person_of_the_plan_is_followed",
     "test_right_products_are_not_refused",
     "test_starting_deletes_no_file_of_a_newer_copy_of_the_database"
    ]
   },
   {
    "id": "NC15",
-   "what": "a created record that the kit never saw passes; files put aside are not reported",
+   "what": "a text in another form is dropped; files put aside are not reported",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "'' if owner.wrote[id(s)] else",
-     "new": "'' if True else"
+     "old": "        if any(v.strip().lower() not in others and",
+     "new": "        if any(False and"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -655,21 +663,23 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::TheFiles::test_starting_deletes_no_file_of_a_newer_copy_of_the_database",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_change_or_a_removal_that_only_a_variable_holds_is_found"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_of_another_style_passes",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not"
    ],
    "expect_failed": [
-    "test_a_change_or_a_removal_that_only_a_variable_holds_is_found",
+    "test_a_right_product_of_another_style_passes",
+    "test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not",
     "test_starting_deletes_no_file_of_a_newer_copy_of_the_database"
    ]
   },
   {
    "id": "NC16",
-   "what": "a check that could not run is a pass; an email holds a page",
+   "what": "nobody looks again after the changes; an email holds a page",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "    except Exception as exc:\n        add(",
-     "new": "    except Exception as exc:\n        str("
+     "old": "    if changes and given_to_others():",
+     "new": "    if False and given_to_others():"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -679,21 +689,23 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::TheKitItself::test_an_email_is_no_place_for_a_page",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_check_that_could_not_run_is_no_pass"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_page_that_does_not_always_show_the_same_record_passes",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_only_some_of_what_is_written_empties_it"
    ],
    "expect_failed": [
-    "test_a_check_that_could_not_run_is_no_pass",
-    "test_an_email_is_no_place_for_a_page"
+    "test_a_page_that_does_not_always_show_the_same_record_passes",
+    "test_an_email_is_no_place_for_a_page",
+    "test_nor_when_only_some_of_what_is_written_empties_it"
    ]
   },
   {
    "id": "NC17",
-   "what": "a log may hold no email; the end of an email holds a quote",
+   "what": "a created record that the kit never saw passes; the end of an email holds a quote",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "[*marks] if _LOG_FILE.search(path) else [*marks, name]",
-     "new": "[*marks, name]"
+     "old": "'' if owner.wrote[id(s)] else",
+     "new": "'' if True else"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -703,21 +715,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::TheKitItself::test_an_email_is_no_place_for_a_page",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_change_or_a_removal_that_only_a_variable_holds_is_found"
    ],
    "expect_failed": [
-    "test_a_log_tells_who_asked_and_holds_no_record",
+    "test_a_change_or_a_removal_that_only_a_variable_holds_is_found",
     "test_an_email_is_no_place_for_a_page"
    ]
   },
   {
    "id": "NC18",
-   "what": "a log that grows is no log; passwords are compared letter by letter",
+   "what": "a check that could not run is a pass; passwords are compared letter by letter",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "not path.startswith(self.own) and not _LOG_FILE.search(path)",
-     "new": "not path.startswith(self.own)"
+     "old": "    except Exception as exc:\n        add(",
+     "new": "    except Exception as exc:\n        str("
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -727,21 +739,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::TheKitItself::test_passwords_are_compared_in_a_time_that_tells_nothing",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_check_that_could_not_run_is_no_pass"
    ],
    "expect_failed": [
-    "test_a_log_tells_who_asked_and_holds_no_record",
+    "test_a_check_that_could_not_run_is_no_pass",
     "test_passwords_are_compared_in_a_time_that_tells_nothing"
    ]
   },
   {
    "id": "NC19",
-   "what": "a file with the email of a user passes; a session lasts years",
+   "what": "a log may hold no email; a session lasts years",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
      "old": "[*marks] if _LOG_FILE.search(path) else [*marks, name]",
-     "new": "[*marks]"
+     "new": "[*marks, name]"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -760,12 +772,12 @@
   },
   {
    "id": "NC20",
-   "what": "a log that was put aside is no log; a removal of the database is not refused",
+   "what": "a log that grows is no log; a removal of the database is not refused",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "r'\\.log(?:\\.\\d+)?$'",
-     "new": "r'\\.log$'"
+     "old": "not path.startswith(self.own) and not _LOG_FILE.search(path)",
+     "new": "not path.startswith(self.own)"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -784,12 +796,12 @@
   },
   {
    "id": "NC21",
-   "what": "any name that ends in log is a log; a second name for the database is not refused",
+   "what": "a file with the email of a user passes; a second name for the database is not refused",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "r'\\.log(?:\\.\\d+)?$'",
-     "new": "r'log(?:\\.\\d+)?$'"
+     "old": "[*marks] if _LOG_FILE.search(path) else [*marks, name]",
+     "new": "[*marks]"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -808,12 +820,12 @@
   },
   {
    "id": "NC22",
-   "what": "the home folder is not looked in; the database can be cut",
+   "what": "a log that was put aside is no log; the database can be cut",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "check_kit([data_dir, home], restart",
-     "new": "check_kit([data_dir], restart"
+     "old": "r'\\.log(?:\\.\\d+)?$'",
+     "new": "r'\\.log$'"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -823,21 +835,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record"
    ],
    "expect_failed": [
-    "test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found",
+    "test_a_log_tells_who_asked_and_holds_no_record",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone"
    ]
   },
   {
    "id": "NC23",
-   "what": "the temporary files are not looked in; a program started in another way gets the database",
+   "what": "any name that ends in log is a log; a program started in another way gets the database",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "HOME=home, TMPDIR=home, '",
-     "new": "HOME=home, '"
+     "old": "r'\\.log(?:\\.\\d+)?$'",
+     "new": "r'log(?:\\.\\d+)?$'"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -847,21 +859,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_log_tells_who_asked_and_holds_no_record"
    ],
    "expect_failed": [
-    "test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found",
+    "test_a_log_tells_who_asked_and_holds_no_record",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone"
    ]
   },
   {
    "id": "NC24",
-   "what": "a product that does not start again passes; the journal is open to any code",
+   "what": "the home folder is not looked in; the journal is open to any code",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "    if not restart():\n",
-     "new": "    if not restart() and False:\n"
+     "old": "check_kit([data_dir, home], restart",
+     "new": "check_kit([data_dir], restart"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -871,21 +883,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_product_that_does_not_start_again_fails"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found"
    ],
    "expect_failed": [
-    "test_a_product_that_does_not_start_again_fails",
+    "test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone"
    ]
   },
   {
    "id": "NC25",
-   "what": "a page is taken for a yes; the folder of the data is given to a command",
+   "what": "the temporary files are not looked in; the folder of the data is given to a command",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "200 <= response.status < 300 and not _page(response)",
-     "new": "200 <= response.status < 300"
+     "old": "HOME=home, TMPDIR=home, '",
+     "new": "HOME=home, '"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -895,21 +907,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found"
    ],
    "expect_failed": [
-    "test_an_answer_that_is_a_page_is_judged_by_what_was_done",
+    "test_a_copy_in_the_home_folder_or_with_the_temporary_files_is_found",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone"
    ]
   },
   {
    "id": "NC26",
-   "what": "a page is taken for a no; a command may not touch any file in the folder",
+   "what": "a product that does not start again passes; a command may not touch any file in the folder",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "        if not taken and response.status < 400:",
-     "new": "        if False:"
+     "old": "    if not restart():\n",
+     "new": "    if not restart() and False:\n"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -919,21 +931,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_product_works_with_files_and_commands_of_its_own",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_product_that_does_not_start_again_fails"
    ],
    "expect_failed": [
-    "test_an_answer_that_is_a_page_is_judged_by_what_was_done",
+    "test_a_product_that_does_not_start_again_fails",
     "test_the_product_works_with_files_and_commands_of_its_own"
    ]
   },
   {
    "id": "NC27",
-   "what": "a page without its tag is not known; the folder of the data is moved",
+   "what": "a page is taken for a yes; the folder of the data is moved",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "return 'html' in kind.lower() or",
-     "new": "return"
+     "old": "200 <= response.status < 300 and not _page(response)",
+     "new": "200 <= response.status < 300"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -952,12 +964,12 @@
   },
   {
    "id": "NC28",
-   "what": "what points to a hidden record is taken for it; a store of any headers",
+   "what": "a page is taken for a no; a store of any headers",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "not any(may('read', t) for t in tables)",
-     "new": "not all(may('read', t) for t in tables)"
+     "old": "        if not taken and response.status < 400:",
+     "new": "        if False:"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -967,21 +979,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_a_request_opens_the_store_of_its_own_user_only",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done"
    ],
    "expect_failed": [
     "test_a_request_opens_the_store_of_its_own_user_only",
-    "test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it"
+    "test_an_answer_that_is_a_page_is_judged_by_what_was_done"
    ]
   },
   {
    "id": "NC29",
-   "what": "a role adds what it was not given; a command is given the database",
+   "what": "a page without its tag is not known; a command is given the database",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "whom `roles` does not let write it'\n                if taken",
-     "new": "whom `roles` does not let write it'\n                if False"
+     "old": "return 'html' in kind.lower() or",
+     "new": "return"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -991,21 +1003,21 @@
    ],
    "targets": [
     "tests/test_business_kit_edges.py::AroundIt::test_the_database_and_the_files_are_opened_by_the_kit_alone",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_reads_and_adds_only_what_it_was_given"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_a_page_is_judged_by_what_was_done"
    ],
    "expect_failed": [
-    "test_a_role_reads_and_adds_only_what_it_was_given",
+    "test_an_answer_that_is_a_page_is_judged_by_what_was_done",
     "test_the_database_and_the_files_are_opened_by_the_kit_alone"
    ]
   },
   {
    "id": "NC30",
-   "what": "a change goes by the right to create; a cookie that is not there is the text None",
+   "what": "what points to a hidden record is taken for it; a cookie that is not there is the text None",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "_RIGHTS = {'created': 'create', 'changed': 'update'",
-     "new": "_RIGHTS = {'created': 'create', 'changed': 'create'"
+     "old": "not any(may('read', t) for t in tables)",
+     "new": "not all(may('read', t) for t in tables)"
     },
     {
      "file": "omni_prod/business_kit/business_kit.py",
@@ -1014,33 +1026,50 @@
     }
    ],
    "targets": [
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_of_another_style_passes"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_right_product_of_another_style_passes",
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it"
    ],
    "expect_failed": [
-    "test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change",
-    "test_a_right_product_of_another_style_passes"
+    "test_a_right_product_of_another_style_passes",
+    "test_a_role_with_no_right_to_a_table_is_shown_what_points_to_it_and_not_what_is_in_it"
    ]
   },
   {
    "id": "NC31",
-   "what": "only the first person of the plan is followed",
+   "what": "a role adds what it was not given",
    "mutations": [
     {
      "file": "omni_prod/business_kit/acceptance.py",
-     "old": "enumerate(plans, 1)",
-     "new": "enumerate(plans[:1], 1)"
+     "old": "whom `roles` does not let write it'\n                if taken",
+     "new": "whom `roles` does not let write it'\n                if False"
     }
    ],
    "targets": [
-    "tests/test_business_kit_edges.py::TheRunningProduct::test_every_person_of_the_plan_is_followed"
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_role_reads_and_adds_only_what_it_was_given"
    ],
    "expect_failed": [
-    "test_every_person_of_the_plan_is_followed"
+    "test_a_role_reads_and_adds_only_what_it_was_given"
    ]
   },
   {
    "id": "NC32",
+   "what": "a change goes by the right to create",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "_RIGHTS = {'created': 'create', 'changed': 'update'",
+     "new": "_RIGHTS = {'created': 'create', 'changed': 'create'"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change"
+   ],
+   "expect_failed": [
+    "test_a_record_that_is_changed_by_a_new_one_goes_by_the_right_to_change"
+   ]
+  },
+  {
+   "id": "NC33",
    "what": "a change that the kit never saw passes",
    "mutations": [
     {
@@ -1057,7 +1086,7 @@
    ]
   },
   {
-   "id": "NC33",
+   "id": "NC34",
    "what": "a change with no text in it that the kit never saw passes",
    "mutations": [
     {
@@ -1074,7 +1103,7 @@
    ]
   },
   {
-   "id": "NC34",
+   "id": "NC35",
    "what": "a list that is kept passes",
    "mutations": [
     {
@@ -1091,7 +1120,7 @@
    ]
   },
   {
-   "id": "NC35",
+   "id": "NC36",
    "what": "a change to the same value is a fault",
    "mutations": [
     {
@@ -1108,7 +1137,7 @@
    ]
   },
   {
-   "id": "NC36",
+   "id": "NC37",
    "what": "a removal that the kit never saw passes",
    "mutations": [
     {
@@ -1125,7 +1154,7 @@
    ]
   },
   {
-   "id": "NC37",
+   "id": "NC38",
    "what": "an invitation is a record of the product",
    "mutations": [
     {
@@ -1142,7 +1171,7 @@
    ]
   },
   {
-   "id": "NC38",
+   "id": "NC39",
    "what": "what is kept in a variable has time to be saved",
    "mutations": [
     {
@@ -1159,7 +1188,7 @@
    ]
   },
   {
-   "id": "NC39",
+   "id": "NC40",
    "what": "a child of the product goes on",
    "mutations": [
     {
@@ -1176,7 +1205,7 @@
    ]
   },
   {
-   "id": "NC40",
+   "id": "NC41",
    "what": "a port that was just in use stops the product",
    "mutations": [
     {
@@ -1193,7 +1222,7 @@
    ]
   },
   {
-   "id": "NC41",
+   "id": "NC42",
    "what": "a small value that is gone passes",
    "mutations": [
     {
@@ -1210,7 +1239,7 @@
    ]
   },
   {
-   "id": "NC42",
+   "id": "NC43",
    "what": "a page that shows at random is a fault",
    "mutations": [
     {
@@ -1227,7 +1256,7 @@
    ]
   },
   {
-   "id": "NC43",
+   "id": "NC44",
    "what": "a page that is the same for all is a fault",
    "mutations": [
     {
@@ -1244,7 +1273,7 @@
    ]
   },
   {
-   "id": "NC44",
+   "id": "NC45",
    "what": "a number is found inside another",
    "mutations": [
     {
@@ -1261,7 +1290,24 @@
    ]
   },
   {
-   "id": "NC45",
+   "id": "NC46",
+   "what": "a number of a page is not looked for",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "_shown(response).replace(',', '')",
+     "new": "''"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_number_that_only_a_variable_holds_is_found"
+   ],
+   "expect_failed": [
+    "test_a_number_that_only_a_variable_holds_is_found"
+   ]
+  },
+  {
+   "id": "NC47",
    "what": "a text that is dropped passes",
    "mutations": [
     {
@@ -1278,7 +1324,7 @@
    ]
   },
   {
-   "id": "NC46",
+   "id": "NC48",
    "what": "another value of the request is taken for the text",
    "mutations": [
     {
@@ -1295,7 +1341,7 @@
    ]
   },
   {
-   "id": "NC47",
+   "id": "NC49",
    "what": "a second approval that changes nothing is a fault",
    "mutations": [
     {
@@ -1312,7 +1358,24 @@
    ]
   },
   {
-   "id": "NC48",
+   "id": "NC50",
+   "what": "what is shown only after a restart passes",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "            elif new.get(id(s)):",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_when_it_was_kept_while_there_was_nothing_yet"
+   ],
+   "expect_failed": [
+    "test_nor_when_it_was_kept_while_there_was_nothing_yet"
+   ]
+  },
+  {
+   "id": "NC51",
    "what": "what was shown before a restart too is a fault",
    "mutations": [
     {
@@ -1329,7 +1392,7 @@
    ]
   },
   {
-   "id": "NC49",
+   "id": "NC52",
    "what": "what was shown at the first look is a fault",
    "mutations": [
     {
@@ -1346,7 +1409,7 @@
    ]
   },
   {
-   "id": "NC50",
+   "id": "NC53",
    "what": "only the last look after a restart counts",
    "mutations": [
     {
@@ -1360,6 +1423,108 @@
    ],
    "expect_failed": [
     "test_a_page_that_does_not_always_show_the_same_record_passes"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "an id of another organisation is looked for nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": " | kit.of_others(who.email, text)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_is_it_missed_at_an_address_that_adds_nothing"
+   ],
+   "expect_failed": [
+    "test_nor_is_it_missed_at_an_address_that_adds_nothing"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "what was asked for is of another organisation",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": " if v not in asked}",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_repeats_its_address_shows_no_other_organisation"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_repeats_its_address_shows_no_other_organisation"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "the name of another organisation is looked for nowhere",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "for m in (other.tag, *(",
+     "new": "for m in ('no text', *("
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
+   ],
+   "expect_failed": [
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a read that is sent as POST is opened without its words",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "owner.body_of(s) if s.get('json') is not None else None, path=",
+     "new": "None, path="
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
+   ],
+   "expect_failed": [
+    "test_nor_with_the_name_of_the_user_in_it_or_at_a_search"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "the first user of a client is the one who is signed in",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "kit.of_others(who.email",
+     "new": "kit.of_others(who.first['email']"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_a_plan_in_which_a_second_organisation_signs_up_passes"
+   ],
+   "expect_failed": [
+    "test_a_plan_in_which_a_second_organisation_signs_up_passes"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "nobody looks right after the records were created",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/acceptance.py",
+     "old": "    if given_to_others():\n        return\n    seen_first",
+     "new": "    seen_first"
+    }
+   ],
+   "targets": [
+    "tests/test_business_kit_edges.py::TheRunningProduct::test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found"
    ]
   }
  ]

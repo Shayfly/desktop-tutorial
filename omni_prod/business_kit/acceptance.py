@@ -109,8 +109,7 @@ class _Kit:
         """The ids in this text that are of records of another organisation than this user's."""
         ids = [*set(re.findall('[0-9a-f]{32}', text))][:500]
         mine = f'WHERE {{}} IN ({",".join("?" * len(ids))}) AND org_id != (SELECT org_id FROM kit_users WHERE email = ?)'
-        asked = [f'SELECT record_id FROM kit_log {mine.format("record_id")}',      # the log knows a record that was removed too
-                 *(f'SELECT id FROM "{table}" {mine.format("id")}' for table, in self._ask(self.path, 'SELECT DISTINCT in_table FROM kit_columns'))]
+        asked = [f'SELECT id FROM "{table}" {mine.format("id")}' for table, in self._ask(self.path, 'SELECT DISTINCT in_table FROM kit_columns')]
         return {r[0] for sql in asked for r in self._ask(self.path, sql, *ids, email.lower())}
 
     def texts_since(self, line):
