@@ -180,7 +180,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "        if spent + reserve > MAX_COST_USD:\n",
+     "old": "        if spent + reserve > self.limits.cost_usd:\n",
      "new": "        if False:\n"
     }
    ],
@@ -231,7 +231,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "        if self.runs >= MAX_RUNS:\n            return {'error': f'no runs",
+     "old": "        if self.runs >= self.limits.runs:\n            return {'error': f'no runs",
      "new": "        if False:\n            return {'error': f'no runs"
     }
    ],
@@ -299,7 +299,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "        if left - self.reserve_with_retries(action) < KEEP_FOR_THE_BUILD_USD:\n",
+     "old": "        if left - self.reserve_with_retries(action) < self.limits.keep_usd:\n",
      "new": "        if False:\n"
     }
    ],
@@ -809,7 +809,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "        return self.reserve(action) * (1 + self.gateway.transient_retries)\n",
+     "old": "        return self.reserve(action) * (1 if self.limits.compact else 1 + self.gateway.transient_retries)\n",
      "new": "        return self.reserve(action)\n"
     }
    ],
@@ -1030,7 +1030,7 @@
    "mutations": [
     {
      "file": "omni_prod/codegen_tools.py",
-     "old": "external_budget_usd)) - KEEP_FOR_THE_BUILD_USD)",
+     "old": "external_budget_usd)) - self.limits.keep_usd)",
      "new": "external_budget_usd)))"
     }
    ],
