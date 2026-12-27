@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_local_sandbox_port.py",
+ "deleted_sha256": "4b11dafae1109f726f163cc943b75a3d37713869250b63ac39153371d81a3656",
+ "reason": "Three lines written again: every run of the side by side test has an app with a name of its own, and the test asks for its own page. Nothing asked before is dropped (the three return codes are still compared).",
+ "pr": "claude/e09-side-by-side-port",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+}
