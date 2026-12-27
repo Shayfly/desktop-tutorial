@@ -128,6 +128,8 @@ class TheRunningProduct(unittest.TestCase):
             (ONE, 'if one and self.command == "GET": return self.out(200, {**store.get("tasks", one.group(1)), "points": POINTS.get(one.group(1), [])})'))
         with plan(create={'json': {'title': 'Call Avi', 'points': [7100, 8200.5]}}):
             self.fails('after_a_restart_one', '7100', app)
+        page = mock.Mock(text=lambda: '<td>1,250</td><td>90.5</td>', json=mock.Mock(side_effect=ValueError))
+        self.assertEqual([kit_acceptance._shows(page, v) for v in (1250, 90.5, 250, 125, 90, ('hours', 1250))], [True, True, False, False, False, False])
 
     def test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found(self):
         kept = 'if self.path == "/api/tasks":\n                key = {0}\n                if key not in KEPT: KEPT[key] = {1}\n                return self.out(200, KEPT[key])'
@@ -136,11 +138,12 @@ class TheRunningProduct(unittest.TestCase):
             self.fails(step, 'kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), (LIST, kept.format(key, rows))))
 
     def test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only(self):
-        only = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, store.list("tasks")[:1])'))
+        only = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, [r for r in store.list("tasks") if store.count("tasks") < 2])'))
+        there = changed((CREATE, 'if self.path == "/api/tasks" and self.command == "POST" and store.user["role"] == "owner" and store.count("tasks"): return self.out(200, body)\n            ' + CREATE))
         once = changed((CREATE, 'if self.path == "/api/tasks" and self.command == "POST" and store.count("tasks"): return self.out(409, {"error": "taken"})\n            ' + CREATE))
-        for app in (only, once):
+        for name, app in {'only': only, 'there': there, 'once': once}.items():
             result, _, _ = judge(app)
-            self.assertTrue(result.passed, result.failures)
+            self.assertTrue(result.passed, (name, result.failures))
 
     def test_a_change_or_a_removal_that_only_a_variable_holds_is_found(self):
         put = 'if one and self.command == "PUT": return self.out(200, store.update("tasks", one.group(1), body))'
@@ -421,6 +424,15 @@ class AroundIt(unittest.TestCase):
         app = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, rows(self.headers))'), ('http.server.ThreadingHTTPServer((', 'if __name__ == "__main__":\n    from lists import rows\n    http.server.ThreadingHTTPServer(('))
         self.serve(app, **{'lists.py': 'from app import kit\ndef rows(headers): return kit.store(headers).list("tasks")\n'})
         self.assertIn(b'secret of a', self.ask('GET', '/api/tasks', None, self.join('a'))[1])
+
+    def test_two_requests_at_one_time_have_a_user_each(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.serve(changed((BESIDE, BESIDE + '        if self.path == "/slow": time.sleep(0.5); return self.out(200, kit.store(self.headers).list("tasks"))\n'), ('class H(', 'import time\nclass H(')))
+        people = {n: self.join(n) for n in 'ab'}
+        with ThreadPoolExecutor(2) as pool:
+            said = dict(zip('ab', pool.map(lambda n: self.ask('GET', '/slow', None, people[n]), 'ab')))
+        for n in 'ab':
+            self.assertIn(b'secret of ' + n.encode(), said[n][1])
 
     def test_a_request_opens_the_store_of_its_own_user_only(self):
         self.serve(changed((BESIDE, BESIDE + '        if self.path == "/other": return self.out(200, kit.store({"Cookie": body["as"]}).list("tasks"))\n')))

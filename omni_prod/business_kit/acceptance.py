@@ -174,7 +174,7 @@ def _shows(response, value):
     except ValueError:
         if isinstance(value, tuple):
             return False
-        return bool(re.search(rf'(?<![\d.]){re.escape(str(value))}(?![\d])', _shown(response).replace(',', '')))
+        return bool(re.search(rf'(?<![\d.]){re.escape(str(value))}(?!\.?\d)', _shown(response).replace(',', '')))
 
 
 def _page(response):
@@ -319,10 +319,10 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         its = next((r for r in reads if id(r) in seen_first and path_of(r) == path_of(s)), None)
         old = {*owner.marks.get(id(s), ()), _record_id(owner.answers[id(s)][0])} - {None}
         response = owner.write(s)[0]
-        if its is None or response.status >= 300 or not owner.wrote[id(s)]:
-            continue                                           # the hour is taken, perhaps
+        if its is None:
+            continue
         new, now = {*owner.marks.get(id(s), ()), _record_id(response)} - {None} - old, look([its]).get(id(its))
-        if new and now is not None and now.status < 300:
+        if new and now is not None and now.status < 300:       # nothing new: the hour is taken, or the customer is there already
             text = _shown(now)
             if any(str(v) in text for v in old) and not any(str(v) in text for v in new):
                 add(f'{tag}new_in_{its["id"]}', f'a record was added after this list was read, and the list still does not show it: the answer was kept in '
