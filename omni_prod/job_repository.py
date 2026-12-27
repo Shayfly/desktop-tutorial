@@ -446,6 +446,11 @@ class PostgresBuildRepository:
                 return [{'seq': r[0], 'at': r[1].isoformat() if r[1] else None, 'kind': r[2], 'message': r[3]}
                         for r in cur.fetchall()]
 
+    def cancel_if_project_deleted(self, build_id: str) -> bool:
+        """The worker's check before the claim (project_lifecycle.cancel_if_project_deleted)."""
+        from .project_lifecycle import cancel_if_project_deleted
+        return cancel_if_project_deleted(self.pool, 'build', build_id)
+
     def request_cancel(self, build_id: str, internal_project_id: str, *, requested_by: str) -> str:
         """QUEUED -> CANCELLED at once; RUNNING -> flag the worker reads before
         its next step. Returns 'cancelled', 'cancel_requested' or the terminal

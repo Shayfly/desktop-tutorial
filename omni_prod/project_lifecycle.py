@@ -1,14 +1,19 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Callable, Protocol
+import logging
 import secrets
 
 from .account_tenant import AccountService, ProjectRecord
 from .db import DatabasePool
 from .job_repository import ABANDONED_AFTER
 from .site_publish import takedown as site_takedown
+
+
+_LOG = logging.getLogger(__name__)
 
 
 class ProjectLifecycleError(RuntimeError):
@@ -32,20 +37,112 @@ def hold_live_project(cur, *, owner_id: str, project_id: str) -> None:
         raise ProjectLifecycleError("project deleted")
 
 
-def _refuse_busy(cur, owner_id: str, project_id: str) -> None:
-    """Refused while a build or a change is running, or queued and not yet abandoned (job_repository.ABANDONED_AFTER: the
-    same age at which the janitor stops re-sending it). Runs after the project row is locked."""
+class _OnConnection:
+    """A "pool" of one connection that is already in a transaction, so the build and change repositories' own stop requests
+    run INSIDE the deletion (or claim) transaction: their `conn.transaction()` becomes a savepoint of it."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    @contextmanager
+    def connection(self):
+        yield self._conn
+
+
+def _cancel(conn, kind: str, job_id: str, key: str, requested_by: str) -> None:
+    """The existing stop request of a queued job (the cancel routes' own), on this transaction."""
+    from .build_control import ModificationJobs
+    from .job_repository import PostgresBuildRepository
+    jobs = (PostgresBuildRepository if kind == 'build' else ModificationJobs)(_OnConnection(conn))
+    jobs.request_cancel(job_id, key, requested_by=requested_by)
+
+
+_OPEN_JOBS = (
+    ('build', "SELECT id, status = 'queued' AND created_at <= now() - %s FROM build_jobs "
+              "WHERE project_id=%s AND status IN ('queued','running') ORDER BY id FOR UPDATE"),
+    ('change', "SELECT id, status = 'QUEUED' AND created_at <= now() - %s FROM modification_requests "
+               "WHERE project_id=%s AND status IN ('QUEUED','RUNNING') ORDER BY id FOR UPDATE"),
+)
+
+
+def _close_open_jobs(cur, owner_id: str, project_id: str) -> None:
+    """Runs after the project row is locked, and locks every open job of the project (a worker's claim waits). A build or
+    change that is running, or queued and young, refuses the deletion. One queued longer than ABANDONED_AFTER is stopped
+    here, in the deletion's transaction: it is still claimable (the outbox and a recovery both keep it QUEUED), so left
+    alone it would run for a deleted project, and its reservation would never end."""
     row = cur.execute("SELECT deleted_at FROM creator_projects WHERE id=%s AND owner_id=%s FOR UPDATE",
                       (project_id, owner_id)).fetchone()
     if row is None or row[0] is not None:
         return                                   # not the owner's, or already deleted: nothing to protect
     key = AccountService.internal_project_key(owner_id=owner_id, project_id=project_id)
-    cur.execute(
-        "SELECT EXISTS (SELECT 1 FROM build_jobs WHERE project_id=%s AND (status='running' OR (status='queued' AND created_at > now() - %s))) "
-        "OR EXISTS (SELECT 1 FROM modification_requests WHERE project_id=%s AND (status='RUNNING' OR (status='QUEUED' AND created_at > now() - %s)))",
-        (key, ABANDONED_AFTER, key, ABANDONED_AFTER))
-    if cur.fetchone()[0]:
-        raise ProjectBusyError("project has a build or change in progress")
+    abandoned = []
+    for kind, sql in _OPEN_JOBS:
+        for job_id, stale in cur.execute(sql, (ABANDONED_AFTER, key)).fetchall():
+            if not stale:
+                raise ProjectBusyError("project has a build or change in progress")
+            abandoned.append((kind, job_id))
+    for kind, job_id in abandoned:
+        _cancel(cur.connection, kind, job_id, key, owner_id)
+
+
+def _close_previews(cur, owner_id: str, project_id: str) -> None:
+    """A deleted project's previews stop serving at once: private, every access token revoked, STOPPED (the router drops
+    the route; the access check of a PUBLIC link closes within its few seconds of cache). Undo does not bring them back."""
+    from .preview_repository import PostgresPreviewRepository
+    key = AccountService.internal_project_key(owner_id=owner_id, project_id=project_id)
+    ids = [r[0] for r in cur.execute("UPDATE project_previews SET access_mode='PRIVATE' WHERE project_id=%s RETURNING id",
+                                     (key,)).fetchall()]
+    cur.execute("UPDATE preview_access_tokens SET revoked_at=now() WHERE preview_id = ANY(%s) AND revoked_at IS NULL", (ids,))
+    previews = PostgresPreviewRepository(_OnConnection(cur.connection))
+    for preview_id in ids:
+        previews.request_stop(preview_id, key)
+
+
+def after_deletion(pool, subscriptions, *, owner_id: str, project_id: str) -> list[tuple[str, str | None]]:
+    """What follows the committed deletion (safe to repeat): the reservations of the jobs it cancelled are released by the
+    cancel routes' own release() (if this fails, the janitor's reconciler finds the CANCELLED job). Returns the stopped
+    previews whose runtime still has to be cleaned up, as (preview id, host)."""
+    key = AccountService.internal_project_key(owner_id=owner_id, project_id=project_id)
+    with pool.connection() as conn:
+        held = conn.execute(
+            "SELECT r.build_id FROM credit_reservations r WHERE r.status='RESERVED' AND ("
+            "EXISTS (SELECT 1 FROM build_jobs b WHERE b.id=r.build_id AND b.project_id=%s AND b.status='cancelled') OR "
+            "EXISTS (SELECT 1 FROM modification_requests m WHERE m.id=r.build_id AND m.project_id=%s AND m.status='CANCELLED'))",
+            (key, key)).fetchall()
+        previews = conn.execute("SELECT id, runtime_host FROM project_previews WHERE project_id=%s AND status='STOPPED' "
+                                "AND cleaned_at IS NULL", (key,)).fetchall()
+    for (build_id,) in held:
+        try:
+            subscriptions.release(build_id=build_id)
+        except Exception:
+            _LOG.error('deleted project %s: reservation %s was not released', project_id, build_id, exc_info=True)
+    return [(r[0], r[1]) for r in previews]
+
+
+_QUEUED_OWNER = {
+    'build': "SELECT r.user_id, j.project_id FROM build_jobs j JOIN build_requests r ON r.build_id=j.id "
+             "WHERE j.id=%s AND j.status='queued'",
+    'change': "SELECT user_id, project_id FROM modification_requests WHERE id=%s AND status='QUEUED'",
+}
+
+
+def cancel_if_project_deleted(pool, kind: str, job_id: str) -> bool:
+    """The worker's check before it claims a queued job: True when the job's project is deleted; the job is then
+    CANCELLED here and the caller releases its reservation. (A deletion that commits after this check either cancels the
+    job itself or is refused because the job is running.)"""
+    with pool.connection() as conn:
+        with conn.transaction():
+            row = conn.execute(_QUEUED_OWNER[kind], (job_id,)).fetchone()
+            if row is None:
+                return False
+            owner_id, key = row[0], row[1]
+            deleted = conn.execute("SELECT id FROM creator_projects WHERE owner_id=%s AND deleted_at IS NOT NULL",
+                                   (owner_id,)).fetchall()
+            if not any(AccountService.internal_project_key(owner_id=owner_id, project_id=r[0]) == key for r in deleted):
+                return False
+            _cancel(conn, kind, job_id, key, 'system:project_deleted')
+    _LOG.warning('%s %s: not run, its project is deleted', kind, job_id)
+    return True
 
 
 def _utc_now() -> datetime:
@@ -264,8 +361,9 @@ class PostgresProjectLifecycleRepository:
         return self._returning_update(
             "UPDATE creator_projects SET archived_at=NULL,deleted_at=COALESCE(deleted_at,%s),retention_until=COALESCE(retention_until,%s),tombstone_reason=COALESCE(tombstone_reason,%s),updated_at=CASE WHEN deleted_at IS NULL THEN %s ELSE updated_at END WHERE id=%s AND owner_id=%s RETURNING id,owner_id,title,created_at,updated_at,archived_at,deleted_at,retention_until,tombstone_reason",
             (deleted_at, retention_until, reason, updated_at, project_id, owner_id),
-            also=lambda cur: site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it
-            before=lambda cur: _refuse_busy(cur, owner_id, project_id),
+            also=lambda cur: (site_takedown.for_project(cur, project_id),   # a deleted project's published site goes down with it
+                              _close_previews(cur, owner_id, project_id)),
+            before=lambda cur: _close_open_jobs(cur, owner_id, project_id),
         )
 
     def restore_deleted(self, owner_id: str, project_id: str, now: str) -> ProjectState | None:

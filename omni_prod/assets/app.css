@@ -1095,7 +1095,8 @@ label.pickRow>span{color:inherit;font-size:1rem;margin:0}
 .pickBar button,#deleteDialog button,.deleteNotice button{min-height:44px;min-width:44px}
 #deleteDialog{max-height:calc(100dvh - 24px);overflow:auto}
 #deleteDialog li{overflow-wrap:anywhere}
-.deleteNotice{position:fixed;z-index:60;inset-block-start:max(8px,env(safe-area-inset-top));inset-inline:8px;max-width:34rem;max-height:45dvh;overflow:auto;margin-inline:auto;
+/* above the phone's open menu (.sidebar, 80): a deletion from the project menu leaves it open, with "Undo" under it */
+.deleteNotice{position:fixed;z-index:90;inset-block-start:max(8px,env(safe-area-inset-top));inset-inline:8px;max-width:34rem;max-height:45dvh;overflow:auto;margin-inline:auto;
   padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 8px 24px rgb(0 0 0/.25);overflow-wrap:anywhere}
 .workspaceDialog>.deleteNotice{position:sticky;inset-inline:0;box-shadow:none;margin-block-start:8px;background:var(--v-rail-input);color:var(--v-rail-fg)}
 .deleteNotice[hidden]{display:none}

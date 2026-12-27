@@ -29,7 +29,7 @@ if not DATABASE_URL:
 
 NEW_KEYS = ['selectProjects', 'selectDone', 'selectAllShown', 'deleteSelected', 'deleteRow', 'deleteNamed', 'confirmOne',
             'confirmMany', 'confirmMore', 'confirmHidden', 'confirmGone', 'confirmSite', 'confirmUndo', 'keepProjects',
-            'confirmDeleteYes', 'deletingProjects', 'deletedOne', 'deletedMany', 'notDeleted', 'deleteBusy', 'undoDelete',
+            'confirmDeleteYes', 'deletingProjects', 'unconfirmed', 'deletedOne', 'deletedMany', 'notDeleted', 'deleteBusy', 'undoDelete',
             'restoring', 'restoredProjects', 'notRestored']
 
 
@@ -292,6 +292,33 @@ def test_deleting_the_open_project_from_its_menu_moves_to_a_new_project(browser,
     late = [r for r in phone.requests[after:] if pid in r[1]]
     assert late == [], late
     assert phone.listed() == {'אחר'} and not phone.overflow()
+    assert page.locator('#workspaceView.sb-open').count() == 1, 'the phone menu is still open: Undo is tapped over it'
+    page.locator('#undoDeleteBtn').tap()                    # a real tap: it fails if the menu covers the button
+    phone.notice('הוחזרו: 1')
+    assert phone.listed() == {'אחר', 'פתוח'}
+    phone.close()
+
+
+def test_a_lost_answer_is_checked_before_anything_is_said(browser, server):
+    phone = Phone(browser, server, ['אבד', 'לא ידוע'])
+    page = phone.page
+
+    def carried_out_then_dropped(route):
+        route.fetch()
+        route.abort()
+
+    page.route(f'**/api/v28/projects/{phone.ids["אבד"]}', carried_out_then_dropped)
+    page.route(f'**/api/v28/projects/{phone.ids["לא ידוע"]}', lambda r: r.abort())
+    page.route(f'**/api/v28/projects/{phone.ids["לא ידוע"]}/state', lambda r: r.abort())
+    phone.open_all()
+    phone.row_delete('אבד').tap()
+    page.locator('#deleteYes').tap()
+    said = phone.notice('פרויקט אחד נמחק')
+    assert 'לא נמחקו' not in said and phone.rows() == ['לא ידוע'], said
+    phone.row_delete('לא ידוע').tap()
+    page.locator('#deleteYes').tap()
+    said = phone.notice('לא הצלחנו לוודא')
+    assert 'לא נמחקו' not in said and phone.rows() == ['לא ידוע'], said
     phone.close()
 
 

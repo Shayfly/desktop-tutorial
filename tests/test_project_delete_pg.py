@@ -155,13 +155,174 @@ def test_a_project_with_a_change_in_progress_is_not_deleted(status):
     assert _row(pid)[0] is None
 
 
-@pytest.mark.parametrize('status,hours_old', [('ready', 0), ('failed', 0), ('cancelled', 0), ('queued', 7)])
+@pytest.mark.parametrize('status,hours_old', [('ready', 0), ('failed', 0), ('cancelled', 0)])
 def test_a_finished_or_abandoned_build_does_not_keep_the_project(status, hours_old):
     a = Owner()
     pid = a.project()
     _build(a.key(pid), status, hours_old)
     assert a.delete(pid).status_code == 202
     assert _row(pid)[0] is not None
+
+
+def _admitted(a: 'Owner', kind: str) -> tuple[str, str, str]:
+    """A job admitted by the real route (its credits RESERVED, nothing enqueued: Redis is unreachable)."""
+    pid = a.project()
+    with IA._v28_pool.connection() as conn:                        # a change needs a paid plan
+        conn.execute("UPDATE creator_subscriptions SET plan_code = 'pro' WHERE user_id = %s", (a.id,))
+    if kind == 'build':                                            # the admission's own writes, without its approval steps
+        from omni_prod.job_repository import PostgresBuildRepository
+        jobs, job_id = PostgresBuildRepository(IA._v28_pool), f'bld_{uuid.uuid4().hex}'
+        with IA._v28_pool.connection() as conn:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    hold_live_project(cur, owner_id=a.id, project_id=pid)
+                    assert IA._v28.subscriptions.reserve(cur, build_id=job_id, user_id=a.id, project_id=a.key(pid),
+                                                         cost_class='standard', credits=40).allowed
+                    jobs.create_request(cur, build_id=job_id, user_id=a.id, internal_project_id=a.key(pid),
+                                        prompt='Build a landing page for a bakery', public_project_id=pid,
+                                        target_markets=('IL',), branding_visible=None, white_label_name=None,
+                                        rights_evidence=[])
+                    jobs.create_with_cursor(cur, build_id=job_id, project_id=a.key(pid), version_id='pending', evidence_json={})
+        return pid, job_id, 'build_jobs'
+    version_id = _change(a, a.key(pid), '')
+    r = a.client.post(f'/api/v28/projects/{pid}/versions/{version_id}/modifications', json={'followup': 'make the title blue'})
+    assert r.status_code in (200, 202), r.text
+    return pid, r.json()['modification_id'], 'modification_requests'
+
+
+def _money(a: 'Owner', job_id: str) -> tuple:
+    with IA._v28_pool.connection() as conn:
+        reservation = conn.execute('SELECT status, credits_reserved FROM credit_reservations WHERE build_id = %s',
+                                   (job_id,)).fetchone()
+        used = conn.execute('SELECT credits_used FROM creator_subscriptions WHERE user_id = %s', (a.id,)).fetchone()[0]
+    return reservation[0], reservation[1], used
+
+
+def _status(table: str, job_id: str) -> str:
+    with IA._v28_pool.connection() as conn:
+        return conn.execute(f'SELECT status FROM {table} WHERE id = %s', (job_id,)).fetchone()[0].upper()
+
+
+@pytest.mark.parametrize('kind', ['build', 'change'])
+def test_a_job_queued_too_long_is_cancelled_by_the_deletion_and_its_credits_return(kind):
+    a = Owner()
+    pid, job_id, table = _admitted(a, kind)
+    state, credits, used = _money(a, job_id)
+    assert state == 'RESERVED' and credits > 0 and used == credits
+    with IA._v28_pool.connection() as conn:
+        conn.execute(f"UPDATE {table} SET created_at = now() - interval '7 hours' WHERE id = %s", (job_id,))
+    r = a.delete(pid)
+    assert r.status_code == 202, r.text
+    assert _status(table, job_id) == 'CANCELLED'
+    assert _money(a, job_id) == ('RELEASED', credits, 0)
+
+
+def test_a_deletion_waits_for_a_claim_of_an_old_queued_build_and_then_refuses():
+    """The worker is claiming it at that very moment: the deletion must see it running, not cancel what has started."""
+    a = Owner()
+    pid, job_id, table = _admitted(a, 'build')
+    with IA._v28_pool.connection() as conn:
+        conn.execute("UPDATE build_jobs SET created_at = now() - interval '7 hours' WHERE id = %s", (job_id,))
+    outcome: list = []
+
+    def delete():
+        outcome.append(a.delete(pid).status_code)
+
+    with IA._v28_pool.connection() as conn:
+        with conn.transaction():
+            conn.execute("UPDATE build_jobs SET status = 'running' WHERE id = %s AND status = 'queued'", (job_id,))
+            worker = threading.Thread(target=delete)
+            worker.start()
+            time.sleep(1.0)
+    worker.join(30)
+    assert outcome == [409], outcome
+    assert _row(pid)[0] is None and _money(a, job_id)[0] == 'RESERVED'
+
+
+def _run_worker(kind: str, job_id: str):
+    from omni_prod import worker_tasks as W
+
+    def never(*_a, **_k):
+        raise AssertionError('the worker ran a job of a deleted project')
+
+    if kind == 'build':
+        from omni_prod.job_repository import PostgresBuildRepository
+        return W._run_live_build_job(job_id, jobs=PostgresBuildRepository(IA._v28_pool), platform=IA._v28,
+                                     workspace=IA._v28.engine.workspace, components_factory=never, quality_fn=never,
+                                     security_fn=never)
+    from omni_prod.modification_repository import PostgresModificationRepository
+    return W._run_modification_job(job_id, jobs=PostgresModificationRepository(IA._v28_pool), spec_repo=None,
+                                   workspace=IA._v28.engine.workspace, subscriptions=IA._v28.subscriptions,
+                                   components_factory=never, quality_fn=never, security_fn=never, rights_engine=None,
+                                   preflight=never)
+
+
+@pytest.mark.parametrize('kind', ['build', 'change'])
+def test_the_worker_does_not_claim_a_job_of_a_deleted_project(kind):
+    """A project deleted while its job stayed queued (as the deletion before 2026-12-26 left it)."""
+    a = Owner()
+    pid, job_id, table = _admitted(a, kind)
+    credits = _money(a, job_id)[1]
+    with IA._v28_pool.connection() as conn:
+        conn.execute("UPDATE creator_projects SET deleted_at = now(), retention_until = now() + interval '30 days' "
+                     "WHERE id = %s", (pid,))
+    assert _run_worker(kind, job_id) is None
+    assert _status(table, job_id) == 'CANCELLED'
+    assert _money(a, job_id) == ('RELEASED', credits, 0)
+
+
+def test_a_deleted_project_has_no_public_preview_left(monkeypatch):
+    from omni_prod.preview_access import PreviewAccess
+    from omni_prod.preview_repository import PostgresPreviewRepository
+    a = Owner()
+    pid = a.project()
+    preview_id = 'pv_' + uuid.uuid4().hex
+    previews = PostgresPreviewRepository(IA._v28_pool)
+    previews.create(preview_id, a.key(pid), 'ver_x', 3600)
+    assert previews.mark_running(preview_id, url='http://preview.test/')
+    access = PreviewAccess(IA._v28_pool)
+    access.set_mode(preview_id, 'PUBLIC')
+    token, _ = access.issue(preview_id, kind='owner', issued_to=a.id)
+    assert PreviewAccess(IA._v28_pool).allows(preview_id, None)
+    enqueued = []
+    monkeypatch.setattr(IA, 'enqueue_build', lambda url, task, arg, **k: enqueued.append((task, arg)))
+    assert a.delete(pid).status_code == 202
+    assert not PreviewAccess(IA._v28_pool).allows(preview_id, None), 'the public link still opens'
+    assert not PreviewAccess(IA._v28_pool).allows(preview_id, token)
+    assert previews.get(preview_id, a.key(pid))['status'] == 'STOPPED'
+    assert enqueued == [('omni_prod.worker_tasks.stop_preview_task', preview_id)]
+    assert a.undelete(pid).status_code == 200                       # undo brings the project back, not the preview
+    assert previews.get(preview_id, a.key(pid))['status'] == 'STOPPED'
+    assert not PreviewAccess(IA._v28_pool).allows(preview_id, None)
+
+
+def test_a_second_tab_on_a_deleted_project_is_told_so_and_never_gets_a_server_error():
+    a = Owner()
+    pid = a.project()
+    assert a.delete(pid).status_code == 202
+    tab = TestClient(IA.app, raise_server_exceptions=False)
+    tab.headers['Authorization'] = 'Bearer ' + a.token
+    answers = {}
+    for route in IA.app.routes:
+        path = getattr(route, 'path', '')
+        if '{project_id}' not in path or not path.startswith('/api/'):
+            continue
+        if path.endswith('/undelete'):
+            continue
+        url = path.replace('{project_id}', pid)
+        url = __import__('re').sub(r'\{[^}]+\}', 'x', url)
+        for method in sorted(route.methods - {'HEAD', 'OPTIONS'}):
+            if method == 'DELETE' and path == '/api/v28/projects/{project_id}':
+                continue
+            answers[f'{method} {path}'] = tab.request(method, url, json={} if method != 'GET' else None)
+    broken = {k: v.status_code for k, v in answers.items() if v.status_code == 500}
+    assert broken == {}, broken
+    for name in ('builds/latest', 'conversation', 'history', 'export'):
+        r = answers[f'GET /api/v28/projects/{{project_id}}/{name}']
+        assert r.status_code == 410 and r.json()['detail']['error'] == 'project_gone', (name, r.status_code, r.text)
+        assert r.json()['detail']['message'] == 'הפרויקט הזה נמחק.'
+    r = tab.get(f'/api/v28/projects/{pid}/history?lang=en')
+    assert r.json()['detail']['message'] == 'This project was deleted.', r.text
 
 
 def test_a_deletion_waits_for_a_build_being_admitted_and_then_refuses():

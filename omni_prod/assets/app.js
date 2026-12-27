@@ -953,10 +953,11 @@ Object.assign(T.he, {
   selectProjects: 'בחירה', selectDone: 'סיום בחירה', selectAllShown: 'לבחור את כל מה שמוצג', deleteSelected: 'מחיקה ({n} נבחרו)',
   deleteRow: 'מחיקה', deleteNamed: 'מחיקת הפרויקט "{t}"', confirmOne: 'למחוק פרויקט אחד?', confirmMany: 'למחוק {n} פרויקטים?',
   confirmMore: 'ועוד {n}', confirmHidden: '{n} מהנבחרים לא מוצגים כרגע בגלל החיפוש או הסינון.', confirmGone: 'מה שנמחק יוסר מהרשימה.',
-  confirmSite: 'אם פרסמתם אתר מפרויקט כזה, האתר יפסיק לעבוד.', confirmUndo: 'מיד אחרי המחיקה אפשר ללחוץ על "ביטול".', keepProjects: 'לא, להשאיר',
+  confirmSite: 'אם פרסמתם אתר מפרויקט כזה, האתר יפסיק לעבוד. גם קישור תצוגה ששיתפתם ייסגר.', confirmUndo: 'מיד אחרי המחיקה אפשר ללחוץ על "ביטול".', keepProjects: 'לא, להשאיר',
   confirmDeleteYes: 'כן, למחוק', deletingProjects: 'מוחקים…', deletedOne: 'פרויקט אחד נמחק.', deletedMany: '{n} פרויקטים נמחקו.',
   notDeleted: 'לא נמחקו: {list}', deleteBusy: 'עוד בבנייה, אפשר למחוק כשתסתיים', undoDelete: 'ביטול', restoring: 'מחזירים…',
   restoredProjects: 'הוחזרו: {n}. אתר שפורסם צריך לפרסם מחדש.', notRestored: 'לא הוחזרו: {list}',
+  unconfirmed: 'לא הצלחנו לוודא מה קרה ל: {list}. רעננו את הדף ובדקו.',
   workspaceDomainsNote: 'אפשר לפתוח תצוגה פרטית ולהוריד את התוצר. חיבור דומיין ציבורי יופיע כשהאפשרות תהיה זמינה.',
   workspaceTemplateList: [
     ['אתר לעסק', 'אני רוצה אתר לעסק שלי עם תיאור השירותים ודרך נוחה לפנות אליי מהנייד.'],
@@ -977,10 +978,11 @@ Object.assign(T.en, {
   selectProjects: 'Select', selectDone: 'Done selecting', selectAllShown: 'Select all that are shown', deleteSelected: 'Delete ({n} selected)',
   deleteRow: 'Delete', deleteNamed: 'Delete the project "{t}"', confirmOne: 'Delete 1 project?', confirmMany: 'Delete {n} projects?',
   confirmMore: 'and {n} more', confirmHidden: '{n} of the selected are hidden by the search or the filter right now.', confirmGone: 'What you delete leaves your list.',
-  confirmSite: 'A site you published from it stops working.', confirmUndo: 'Right after deleting you can press "Undo".', keepProjects: 'No, keep them',
+  confirmSite: 'A site you published from it stops working. A preview link you shared is closed too.', confirmUndo: 'Right after deleting you can press "Undo".', keepProjects: 'No, keep them',
   confirmDeleteYes: 'Yes, delete', deletingProjects: 'Deleting…', deletedOne: '1 project deleted.', deletedMany: '{n} projects deleted.',
   notDeleted: 'Not deleted: {list}', deleteBusy: 'Still building. You can delete it when it finishes', undoDelete: 'Undo', restoring: 'Bringing back…',
   restoredProjects: 'Brought back: {n}. A published site has to be published again.', notRestored: 'Not brought back: {list}',
+  unconfirmed: 'We could not check what happened to: {list}. Reload the page to see.',
   workspaceDomainsNote: 'Open a private preview or download your work. Custom domains will appear here when available.',
   workspaceTemplateList: [
     ['Business website', 'I want a website for my business that explains my services and makes it easy to reach me from a phone.'],
@@ -1026,10 +1028,11 @@ Object.assign(T.ar, {
   selectProjects: 'تحديد', selectDone: 'إنهاء التحديد', selectAllShown: 'تحديد كل ما هو معروض', deleteSelected: 'حذف ({n} محددة)',
   deleteRow: 'حذف', deleteNamed: 'حذف المشروع "{t}"', confirmOne: 'حذف مشروع واحد؟', confirmMany: 'حذف {n} من المشاريع؟',
   confirmMore: 'و{n} أخرى', confirmHidden: '{n} من المحددة غير معروضة الآن بسبب البحث أو التصفية.', confirmGone: 'ما تحذفونه يختفي من القائمة.',
-  confirmSite: 'إذا نشرتم موقعًا من مشروع كهذا فسيتوقف الموقع عن العمل.', confirmUndo: 'بعد الحذف مباشرة يمكنكم الضغط على "تراجع".', keepProjects: 'لا، أبقوها',
+  confirmSite: 'إذا نشرتم موقعًا من مشروع كهذا فسيتوقف الموقع عن العمل. ويُغلق أيضًا رابط المعاينة الذي شاركتموه.', confirmUndo: 'بعد الحذف مباشرة يمكنكم الضغط على "تراجع".', keepProjects: 'لا، أبقوها',
   confirmDeleteYes: 'نعم، احذفوا', deletingProjects: 'جارٍ الحذف…', deletedOne: 'حُذف مشروع واحد.', deletedMany: 'حُذفت {n} من المشاريع.',
   notDeleted: 'لم تُحذف: {list}', deleteBusy: 'ما زال قيد البناء، يمكن حذفه عند انتهائه', undoDelete: 'تراجع', restoring: 'جارٍ الإرجاع…',
   restoredProjects: 'أُرجعت: {n}. يجب نشر الموقع المنشور من جديد.', notRestored: 'لم تُرجع: {list}',
+  unconfirmed: 'تعذّر التأكد مما حدث لـ: {list}. أعيدوا تحميل الصفحة للتحقق.',
   workspaceDomainsNote: "يمكنكم فتح معاينة خاصة وتنزيل عملكم. سيظهر ربط اسم نطاق عام عندما يصبح هذا الخيار متاحًا.",
   workspaceTemplateList: [["موقع لنشاط تجاري","أريد موقعًا لنشاطي التجاري مع وصف للخدمات وطريقة مريحة للتواصل معي من الهاتف."],["صفحة هبوط","أريد صفحة هبوط تقدّم العرض وتتيح ترك البيانات."],["كتالوج","أريد كتالوجًا واضحًا مع فئات وصور وطريقة للسؤال عن منتج."]],
 });
@@ -1213,6 +1216,10 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
   }
   return data;
 }
+// A second tab on a deleted project (2026-12-26): the server's 410, said in the screen's language.
+T.he.serverSaid.project_gone = 'הפרויקט הזה נמחק.';
+T.en.serverSaid.project_gone = 'This project was deleted.';
+T.ar.serverSaid.project_gone = 'تم حذف هذا المشروع.';
 function explain(err) {
   if (!(err instanceof ApiError)) return String(err && err.message || err);
   const msg = err.message || '';
@@ -1716,21 +1723,41 @@ function showDeleteNotice(text, canUndo) {
 }
 function hideDeleteNotice() { $('deleteNotice').hidden = true; undoable = []; }
 // At most DELETIONS_AT_ONCE requests at a time; every answer is counted.
-async function eachProject(targets, request) {
+// A request that got no usable answer (the connection dropped, or the server failed) may still have been carried out:
+// the project's state is read again before anything is said about it. '' when it cannot be read either.
+const unanswered = e => e.status === 0 || e.status >= 500;
+async function stateNow(p) {
+  try { return (await api(`/api/v28/projects/${encodeURIComponent(p.id)}/state`)).state || ''; }
+  catch { return ''; }
+}
+// `reached` is the state a carried-out request leaves; `after` runs for every project that is in it.
+async function eachProject(targets, request, reached, after) {
   const queue = [...targets], done = [], failed = [];
   const worker = async () => {
     for (let p = queue.shift(); p; p = queue.shift()) {
-      try { await request(p); done.push(p); }
+      try { await request(p); }
       catch (e) {
-        const busy = e.status === 409 && e.detail && e.detail.error === 'project_busy';
-        failed.push({ ...p, why: busy ? t('deleteBusy') : explain(e) });
+        const now = unanswered(e) ? await stateNow(p) : null;
+        if (now !== reached) {
+          const busy = e.status === 409 && e.detail && e.detail.error === 'project_busy';
+          failed.push({ ...p, unknown: now === '', why: busy ? t('deleteBusy') : explain(e) });
+          continue;
+        }
       }
+      if (after) await after(p);
+      done.push(p);
     }
   };
   await Promise.all(Array.from({ length: DELETIONS_AT_ONCE }, worker));
   return { done, failed };
 }
 const failedList = failed => failed.map(p => `${nameOf(p)} (${p.why})`).join(', ');
+// What is known not to have happened, and apart from it what nobody could check.
+function saidFailures(failed, key) {
+  const known = failed.filter(p => !p.unknown), unknown = failed.filter(p => p.unknown);
+  return [known.length ? fill(key, { list: failedList(known) }) : '',
+          unknown.length ? fill('unconfirmed', { list: unknown.map(nameOf).join(', ') }) : ''].filter(Boolean);
+}
 function redrawProjects() {
   renderProjects();
   if ($('workspaceDialog').open && $('workspaceProjectList')) renderProjectCatalogue();
@@ -1747,16 +1774,14 @@ async function deleteProjects(targets) {
   deleting = true; undoable = [];
   renderPickBar();
   showDeleteNotice(t('deletingProjects'), false);
-  const result = await eachProject(targets, async p => {
-    await api(`/api/v28/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
-    await forgetProject(p.id);
-  });
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}`, { method: 'DELETE' }),
+                                   'DELETED', p => forgetProject(p.id));
   deleting = false;
   if (!S.signedIn) return result;
   undoable = result.done;
   const said = [];
   if (result.done.length) said.push(result.done.length === 1 ? t('deletedOne') : fill('deletedMany', { n: result.done.length }));
-  if (result.failed.length) said.push(fill('notDeleted', { list: failedList(result.failed) }));
+  said.push(...saidFailures(result.failed, 'notDeleted'));
   redrawProjects();                                       // what failed is still listed and still selected
   showDeleteNotice(said.join(' '), undoable.length > 0);
   return result;
@@ -1770,7 +1795,8 @@ async function undoDeletion() {
   const targets = undoable;
   deleting = true; undoable = [];
   showDeleteNotice(t('restoring'), false);
-  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}/undelete`, { method: 'POST' }));
+  const result = await eachProject(targets, p => api(`/api/v28/projects/${encodeURIComponent(p.id)}/undelete`, { method: 'POST' }),
+                                   'ACTIVE');
   try {
     const d = await api('/api/v28/projects');
     S.projects = (d.projects || []).filter(p => !p.archived_at && p.status !== 'ARCHIVED');
@@ -1780,7 +1806,7 @@ async function undoDeletion() {
   undoable = result.failed.filter(p => p.id);             // what did not come back can be asked for again
   redrawProjects();
   const said = [fill('restoredProjects', { n: result.done.length })];
-  if (result.failed.length) said.push(fill('notRestored', { list: failedList(result.failed) }));
+  said.push(...saidFailures(result.failed, 'notRestored'));
   showDeleteNotice(said.join(' '), undoable.length > 0);
 }
 async function deleteOpenProject() {
