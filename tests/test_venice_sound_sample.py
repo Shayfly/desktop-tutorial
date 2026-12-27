@@ -1,10 +1,13 @@
 """The listening sample of Sonilo's sounds and music through Venice (scripts/venice_sound_sample.py): what it may spend, and what the owner gets."""
+import http.client
+import http.server
 import io
 import json
 import pathlib
+import threading
 from collections import Counter
 from decimal import Decimal
-from urllib import error
+from urllib import error, request
 
 import pytest
 import yaml
@@ -100,6 +103,92 @@ def test_a_lost_or_refused_request_is_never_sent_again_and_is_said(tmp_path):
     assert Decimal(report['sent_quoted_usd']) == Decimal('0.02') * len(S.PIECES)          # what may have been paid for is counted
     everything = '\n'.join(said) + (tmp_path / 'sample.json').read_text('utf-8') + (tmp_path / 'index.html').read_text('utf-8')
     assert KEY not in everything and not any('\n' in line for line in said)
+
+
+class Faulty(Venice):
+    """The first time a piece is asked for, the network does `fault`."""
+    def __init__(self, step, name, fault):
+        super().__init__()
+        self.step, self.name, self.fault = step, name, fault
+
+    def urlopen(self, req, timeout):
+        answer = super().urlopen(req, timeout)
+        body = json.loads(req.data)
+        if self.fault and req.full_url.endswith(self.step) and self.name in (body.get('queue_id'), next((n for n, p in S.PIECES.items() if p[3] == body.get('prompt')), None)):
+            fault, self.fault = self.fault, None
+            return fault(req, answer)
+        return answer
+
+
+def cut(req, answer):
+    raise http.client.IncompleteRead(b'x', 9)
+
+
+def short(req, answer):
+    answer.headers['Content-Length'] = '5000'
+    return answer
+
+
+def broken(req, answer):
+    raise error.HTTPError(req.full_url, 500, 'later', {}, io.BytesIO(b'{}'))
+
+
+@pytest.mark.parametrize('fault', [cut, short, broken])
+def test_reading_a_paid_sound_is_tried_again_after_a_cut_answer(tmp_path, fault):
+    venice = Faulty('retrieve', 'march', fault)
+    assert sample(venice, tmp_path) == 0 and venice.fault is None and venice.seen['queue'] == len(S.PIECES)
+
+
+def test_a_cut_answer_to_a_paid_request_does_not_lose_the_others(tmp_path):
+    assert sample(Faulty('queue', 'march', cut), tmp_path) == 1
+    report = json.loads((tmp_path / 'sample.json').read_text('utf-8'))
+    assert [f['name'] for f in report['failed']] == ['march'] and len(report['files']) == len(S.PIECES) - 1
+
+
+def test_the_id_of_a_paid_piece_is_on_disk_before_the_next_is_bought(tmp_path):
+    class Killed(Venice):
+        def urlopen(self, req, timeout):
+            if req.full_url.endswith('queue') and self.seen['queue'] == 3:
+                raise KeyboardInterrupt
+            return super().urlopen(req, timeout)
+    with pytest.raises(KeyboardInterrupt):
+        sample(Killed(), tmp_path)
+    assert sum('queue_id' in p for p in json.loads((tmp_path / 'sample.json').read_text('utf-8'))['pieces'].values()) == 3
+
+
+def test_a_paid_sound_of_an_unknown_type_is_kept(tmp_path):
+    class Odd(Venice):
+        def urlopen(self, req, timeout):
+            answer = super().urlopen(req, timeout)
+            if answer.headers['Content-Type'] == 'audio/mpeg':
+                answer.headers['Content-Type'] = 'application/octet-stream'
+            return answer
+    assert sample(Odd(), tmp_path) == 0 and len(list(tmp_path.glob('*.bin'))) == len(S.PIECES)
+
+
+def test_the_key_does_not_follow_a_redirect():
+    seen = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            seen.append(self.path)
+            self.send_response(302 if self.path == '/a' else 200)
+            self.send_header('Location', '/elsewhere')
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+    server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        opener = request.build_opener(request.ProxyHandler({}), S.NoRedirect)
+        with pytest.raises(error.HTTPError):
+            opener.open(f'http://127.0.0.1:{server.server_port}/a', timeout=5)
+    finally:
+        server.shutdown()
+    assert seen == ['/a']
+    assert any(isinstance(h, S.NoRedirect) for h in S.run.__kwdefaults__['urlopen'].__self__.handlers)          # and it is the one a real run uses
 
 
 def test_the_waiting_ends_and_names_what_did_not_come(tmp_path):

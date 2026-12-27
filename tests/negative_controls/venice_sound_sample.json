@@ -72,6 +72,75 @@
    "expect_failed": [
     "test_only_the_model_sold_for_commercial_use_is_asked"
    ]
+  },
+  {
+   "id": "VS-A5",
+   "what": "a cut answer while reading ends the run",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "            except (OSError, HTTPException):",
+     "new": "            except OSError:"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_reading_a_paid_sound_is_tried_again_after_a_cut_answer"
+   ],
+   "expect_failed": [
+    "test_reading_a_paid_sound_is_tried_again_after_a_cut_answer[cut]",
+    "test_reading_a_paid_sound_is_tried_again_after_a_cut_answer[short]"
+   ]
+  },
+  {
+   "id": "VS-A6",
+   "what": "a paid sound with an unknown type is thrown away",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "kind != 'application/json' and 0 <",
+     "new": "kind in EXTENSIONS and 0 <"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_a_paid_sound_of_an_unknown_type_is_kept"
+   ],
+   "expect_failed": [
+    "test_a_paid_sound_of_an_unknown_type_is_kept"
+   ]
+  },
+  {
+   "id": "VS-A7",
+   "what": "the key follows a redirect",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "urlopen=request.build_opener(NoRedirect).open",
+     "new": "urlopen=request.build_opener().open"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_the_key_does_not_follow_a_redirect"
+   ],
+   "expect_failed": [
+    "test_the_key_does_not_follow_a_redirect"
+   ]
+  },
+  {
+   "id": "VS-A8",
+   "what": "the ids are kept only after everything was bought",
+   "mutations": [
+    {
+     "file": "scripts/venice_sound_sample.py",
+     "old": "            save()          # at once",
+     "new": "            pass          # at once"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_sound_sample.py::test_the_id_of_a_paid_piece_is_on_disk_before_the_next_is_bought"
+   ],
+   "expect_failed": [
+    "test_the_id_of_a_paid_piece_is_on_disk_before_the_next_is_bought"
+   ]
   }
  ]
 }
