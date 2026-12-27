@@ -157,11 +157,11 @@ class CrewSpecArchitect:
 
         def check(candidate):
             return DB.validate(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
-                               profile=DB.CODE)
+                               profile=DB.CODE, language=director.language)
         record.update(locked_colours=locked, screens=fixed, rounds=director.rounds)
         payload = build_code_payload(sheet, start=start, locked=locked, script=script, screens=fixed)
         try:
-            brief = director.direct(payload, check=check)
+            brief = director.direct(payload, check=check, approved=approved)
         except Exception as exc:              # a refused brief, or the gateway's own error: the calls made are recorded
             record.update(status='failed', calls=director.calls,
                           **({'problems': exc.problems} if isinstance(exc, DesignBriefInvalid) else {'error': type(exc).__name__}))
@@ -178,6 +178,7 @@ class CrewSpecArchitect:
         record.update(status='applied', calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief),
                       contract=contract['fingerprint'], gate_relocked=relocked,
                       replaced={'contract': before['fingerprint'] if before else None, 'rules_block': False},
+                      **({'language_source': director.language_source} if director.language else {}),
                       **({'relock_skipped': skipped} if skipped else {}))
         if skipped:
             _LOG.warning('SITE_CREW_CODE_RELOCK_SKIPPED contract=%s: %s', contract['fingerprint'], skipped)
@@ -215,6 +216,7 @@ def install(engine, *, prompt: str, gateway) -> bool:
     recorded as not run, with its reason."""
     from ..attempt_ledger import TaskTaggedGateway
     from ..g_apple import BRIEF_MARK
+    from . import design_language_mode
     from .art_director import ArtDirector
     core = getattr(engine, 'core', engine)
     core.site_crew_code = record = {'builder': BUILDER, 'schema': DB.SCHEMA}
@@ -223,6 +225,7 @@ def install(engine, *, prompt: str, gateway) -> bool:
         _LOG.warning('SITE_CREW_CODE_NOT_RUN a raw request has no approved brief')
         return False
     director = ArtDirector(TaskTaggedGateway(gateway, 'architecture'), profile=DB.CODE)
+    director.language = design_language_mode() == 'owner'
     core.site_crew_prompt = prompt
     core.site_crew_director = director
     holders = [core] if engine is core else [core, engine]
@@ -278,7 +281,8 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
     from . import facts as Fx
     fixed = screens(approved)
     problems = DB.validate(stored, sheet=Fx.fact_sheet(approved), offered={n: 'required' for n in fixed} if fixed else None,
-                           script=_script(approved), fixed_order=fixed, locked=stated_colours(approved), profile=DB.CODE)
+                           script=_script(approved), fixed_order=fixed, locked=stated_colours(approved), profile=DB.CODE,
+                           language=True)
     if problems:
         record.update(status='failed', problems=problems, restored_from_spec=True, calls=calls)
         raise SiteRenderDefect(f'the design brief stored in the spec no longer validates: {problems[:3]}')

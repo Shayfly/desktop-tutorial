@@ -1,12 +1,6 @@
-# Browser tests and negative-control specs that NO workflow runs yet, each with the reason (#909 review, 2026-12-22).
-# v24-ci skips every browser test (no Chromium), so scripts/ci_test_coverage.py checks by name that a workflow lists each
-# browser test file (tests/<file>) and each spec with a `browser` control. A file here is a known gap, said out loud; an
-# entry without a reason, a stale one (the workflow now runs it) and a new unlisted browser file all fail the check.
-# Format: path  # reason. Found by measurement on main 0f6181a3 + #909; nobody has run these in CI since they were added.
-tests/test_window_approval.py  # imports sync_playwright and skips without it; no browser job lists it (found 2026-12-22, not yet wired)
-tests/negative_controls/game_free_world_art.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/game_hero_preview.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/game_quality.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/game_start_screen.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/probe_updated_message.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
-tests/negative_controls/rtl_latin_token.json  # browser controls, spec named in no workflow (found 2026-12-22, not yet wired)
+# Browser tests and negative-control specs that no workflow runs yet, each with the reason. Empty since #929 (2026-12-23):
+# every gap found by scripts/ci_test_coverage.py is wired into a browser-python job. The check reads the workflows as parsed YAML:
+# a test file counts when a `pytest` command of a step in a job that installs Chromium names it, and a spec counts when an argument
+# of scripts/run_negative_controls.py (read as a file-name prefix) is in such a step with NC_ENV=browser. A file listed here is a
+# known gap, said out loud; an entry without a reason, a stale one (a workflow now runs it) and a new unlisted browser file all fail.
+# Format: path  # reason

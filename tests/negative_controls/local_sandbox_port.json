@@ -1,0 +1,43 @@
+{
+ "pr": "local-sandbox-port",
+ "sha256": [
+  "tests/test_local_sandbox_port.py"
+ ],
+ "controls": [
+  {
+   "id": "LP1",
+   "what": "the local sandbox runs every app on the manifest's port 8000 again",
+   "mutations": [
+    {
+     "file": "tests/test_site_content_engine.py",
+     "old": "        use_a_free_port(tmp)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_local_sandbox_port.py"
+   ],
+   "expect_failed": [
+    "test_an_app_starts_while_port_8000_is_taken",
+    "test_runs_side_by_side_do_not_meet"
+   ]
+  },
+  {
+   "id": "LP2",
+   "what": "an impossible port in the manifest is replaced by a free one: the script's own refusal is hidden",
+   "mutations": [
+    {
+     "file": "tests/test_site_content_engine.py",
+     "old": "        if type(port) is int and 0 < port < 65536:",
+     "new": "        if 'port' in manifest:"
+    }
+   ],
+   "targets": [
+    "tests/test_local_sandbox_port.py"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_impossible_port_is_left_alone"
+   ]
+  }
+ ]
+}

@@ -30,7 +30,7 @@ GitHub [upstream run 38532585252](https://github.com/Shayfly/desktop-tutorial/ac
 - Full pytest, unittest, registry/no-inflation, hostile static, international, architecture/product intent and compose checks remain.
 - PostgreSQL/Redis/real Docker recovery and customer browser tests skip only when every changed path is a top-level Markdown file or Markdown beneath `docs/`.
 - Code, dependencies, SQL, Dockerfiles, workflow metadata, executable docs, unknown paths, renames/deletions and missing/unreadable diffs run heavy checks. Manual dispatch always runs heavy checks.
-- Existing required job IDs `pg` and `customer-ui` remain as final checks. They run with `always()` and fail unless classification succeeded and heavy tests succeeded, or classification explicitly established docs-only and the heavy job was skipped.
+- Existing required job IDs `pg` and `customer-ui` remain as final checks. They run with `!cancelled()` (`always()` until 2026-12-25) and fail unless classification succeeded and heavy tests succeeded, or classification explicitly established docs-only and the heavy job was skipped.
 - Stable integration pushes and PR validation are distinct checks; a PR sourced from an integration branch can intentionally run both.
 - Neon bootstrap keeps its existing infrastructure path filter. Repository branch protection cannot be inspected through this connection (403); no new top-level PR path filters were introduced.
 - CI concurrency is scoped to workflow plus PR number (or branch ref), not commit SHA or source branch name. New commits cancel obsolete CI; different PRs, including forks with matching branch names, stay separate.

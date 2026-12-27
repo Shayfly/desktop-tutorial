@@ -34,6 +34,7 @@ import re
 from decimal import Decimal
 
 from . import page_developer as PD
+from ..design_system import language_words
 from ..skills_runtime import ROLE_PAGE_REVIEWER, crew_guidance, measure_crew
 from .agents import SiteContentInvalid, _complete, attempt_cost
 
@@ -116,6 +117,7 @@ def build_payload(brief: dict, pages: dict[str, str], css: dict[str, str], disti
     return {
         'design_brief': {k: brief[k] for k in ('idea', 'quote', 'signature', 'palette', 'fonts', 'direction', 'layout',
                                                'hero_art', 'placement', 'not') if k in brief},
+        **language_words(brief),
         'section_goals': {s['key']: s['goal'] for s in brief.get('sections') or ()},
         'groups': list(groups), 'markup': markup,
         'stylesheet': {g: css.get(g, '') for g in groups},

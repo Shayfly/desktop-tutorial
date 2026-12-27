@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_ground.json",
+ "deleted_sha256": "aaf2f6177735a2d1bfb1e344c4092ceac089ed22896d40582f1710aa7430fcd8",
+ "reason": "GR24 follows the rewritten clause of the ground rule.",
+ "pr": "landscape-only",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

@@ -6,7 +6,7 @@ Signed by Michael 2026-11-11.
 |---|---|---|
 | Database | 148ai-db-v2 `main` (`OMNI_DATABASE_URL`) | its own Neon branch `preview/<git branch>` (`DB2_DATABASE_URL`), created **schema-only** (no customer rows, warehouse 110, 2026-11-29) by `neon-preview-branches.yml`; no branch → no database, never Production (#313) |
 | Build queue | Redis (`OMNI_REDIS_URL`) + the Oracle worker | the table `preview_build_queue` in the preview's own branch + `omni_prod.preview_queue_worker` when `OMNI_PREVIEW_TABLE_QUEUE=on` (warehouse 82, 2026-11-29); otherwise **none**: a build is closed at once as `preview_no_build_queue` — the customer reads "הבנייה לא רצה בגרסה הזאת — זו גרסת בדיקה בלי תור בנייה. הקרדיטים הוחזרו." — an environment outcome, not a product failure; credits released; `environment` recorded on the job |
-| Branch hygiene | — | deleted when its PR closes; daily alert over 50 (#314) |
+| Branch hygiene | — | the daily run of `neon-preview-branches.yml` lists preview branches older than 24 h with no open PR, and deletes them (at most 50 per step) only when the repository variable `NEON_PRUNE_APPLY` is `true` (never main, backup* or protected branches; nothing if the open-PR list is empty or names none of the preview branches; red if a delete fails); alert over 50 (#314). Delete-on-close and schema-only creation run on `pull_request_target`, which GitHub blocks on this public repository since 2026-12-02 |
 
 ## What the Preview smoke covers — and what it does NOT
 

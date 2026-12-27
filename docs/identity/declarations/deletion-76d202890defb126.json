@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_ci_test_coverage.py",
+ "deleted_sha256": "c63011fa093eb0b65c412dba884eb0338a58bfa90d8bc769363aa3175da60400",
+ "reason": "the tests of the text-based prefix reader are replaced by tests of the YAML reader (echo, NC_ENV=pg, if false, inline and step env, comments in a block, continuations); the prefix and comment tests are kept in the new form",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1aac8ae3 (2026-12-23)."
+}
