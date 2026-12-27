@@ -1,0 +1,353 @@
+{
+ "pr": "site-pictures-780",
+ "sha256": [
+  "omni_prod/web_rendition.py",
+  "omni_prod/generated_images.py",
+  "omni_prod/site_art.py",
+  "tests/test_picture_short_side.py",
+  "omni_prod/providers/google_image.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the place's long side alone sizes a picture again (no floor before encoding)",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    side = max(PLACE_SIDE[place], _floor_side(img.size, min_short))\n",
+     "new": "    side = PLACE_SIDE[place]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
+    "test_the_short_side_is_kept[source0-products-want0]",
+    "test_the_short_side_is_kept[source1-story-want1]",
+    "test_the_short_side_is_kept[source2-products-want2]"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the page fit makes a picture again without its floor",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "                      min_short=img.rendition.get('min_short', 0))",
+     "new": "                      min_short=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed",
+    "test_the_page_fit_keeps_the_floor",
+    "test_the_page_fit_says_how_far_over_the_floors_left_it"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a generated picture is collected without the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "                          min_short=0 if _kind(purposes.get(rid, 'image')) == 'icon' else MIN_SHORT_SIDE)",
+     "new": "                          min_short=0)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_a_collected_picture_has_the_floor_and_a_logo_does_not[hero/brand visual-source0-want0]",
+    "test_a_collected_picture_has_the_floor_and_a_logo_does_not[hero/brand visual-source2-want2]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a site art picture is made without the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    floor = 0 if place == 'icon' else MIN_SHORT_SIDE\n",
+     "new": "    floor = 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
+    "test_site_art_keeps_the_floor_and_leaves_the_symbol_small",
+    "test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces",
+    "test_site_art_steps_the_floor_down_and_never_repeats_a_conversion",
+    "test_site_art_still_holds_its_byte_bound"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a picture over the side bound goes through to check_image and is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": " or max(r['width'], r['height']) > MAX_ART_SIDE):\n",
+     "new": "):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_lowers_the_floor_only_as_far_as_the_side_bound_forces"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the floor has no top: a very wide picture is carried at any width",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    return min(MAX_FLOOR_SIDE, math.ceil(",
+     "new": "    return max(0, math.ceil("
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_floor_has_a_top_and_the_quality_is_measured_at_that_size"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the site-art fallback repeats the conversion that already failed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                if lower == floor:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_steps_the_floor_down_and_never_repeats_a_conversion"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a 2K picture is quoted at the 1K price",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "        if self._size(requirement) == '2K':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_one_setting_asks_2k_for_wide_pictures_only_and_quotes_its_price[2K-16:9-2K-0.0504]"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a 2K source is delivered at the place size, not at the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "        side = _floor_side(img.size, min_short)\n    sized",
+     "new": "        pass\n    sized"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_a_collected_picture_has_the_floor_and_a_logo_does_not[hero/brand visual-source0-want0]",
+    "test_the_short_side_is_kept[source4-hero-want4]"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the request asks 1K whatever the setting says",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "'imageSize': self._size_for(ratio, transparent),",
+     "new": "'imageSize': '1K',"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_request_to_google_carries_the_size_of_the_setting"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a transparent wide picture is asked in 2K",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "ratio in WIDE_RATIOS and not transparent else",
+     "new": "ratio in WIDE_RATIOS else"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_a_transparent_wide_picture_stays_1k_under_the_2k_setting"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "over budget the quality may go below 0.98 on a page picture",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    rungs += [(floor, t) for t in SOFTER if min_similarity <= t < THRESHOLD]\n",
+     "new": "    rungs += [(floor, t) for t in SOFTER]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_over_budget_neither_floor_is_crossed_and_the_picture_is_carried_heavier",
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "over budget the size may go below the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "for side in sorted({long, (long + floor) // 2, floor}, reverse=True)]",
+     "new": "for side in sorted({long, floor, floor // 2}, reverse=True)]"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_over_budget_neither_floor_is_crossed_and_the_picture_is_carried_heavier",
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
+    "test_site_art_still_holds_its_byte_bound",
+    "test_the_page_fit_keeps_the_floor",
+    "test_the_page_fit_says_how_far_over_the_floors_left_it"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the page no longer says how far over it is",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "        out.update(over_bytes=after - budget, held_at_floor=held)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed",
+    "test_the_page_fit_says_how_far_over_the_floors_left_it"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "site art may not give way in quality at 780",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "label=f'site-art-{role}', min_short=floor,\n                      min_similarity=SITE_ART_MIN_SIMILARITY)",
+     "new": "label=f'site-art-{role}', min_short=floor)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a site picture under its targets is not named in the report",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        note['below_target'] = _LAST.below\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_site_art_keeps_780_while_the_similarity_can_give_way_to_095",
+    "test_site_art_still_holds_its_byte_bound"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a site picture row no longer carries its size, similarity and bytes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    note['picture'] = _LAST.picture\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_every_site_picture_is_written_on_its_report_row_with_size_similarity_and_bytes"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the build warning no longer says the excess",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "    if out['warning'] and out.get('held_at_floor'):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_the_build_warning_says_how_far_over_and_how_many_pictures_stayed"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a page of site pictures over budget is reported as a failed fit again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_rendition.py",
+     "old": "    if total > budget and all(str(getattr(i, 'requirement_id', '')).startswith('site-art-') and not i.source for i in images):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_short_side.py"
+   ],
+   "expect_failed": [
+    "test_a_page_of_site_pictures_over_budget_is_recorded_as_not_refitted_not_as_a_failure"
+   ]
+  }
+ ]
+}

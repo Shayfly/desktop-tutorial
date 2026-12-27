@@ -24,6 +24,7 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
     def test_the_job_runs_the_tests_on_every_pull_request_and_a_skip_fails_it(self):
         self.assertIn('pull_request', WORKFLOW.get('on') or WORKFLOW.get(True))
         self.assertIn('tests/test_visual_motion.py', STEPS['Motion tests']['run'].split())
+        self.assertIn('tests/test_motion_first_click.py', STEPS['Motion tests']['run'].split())       # 2026-12-25: the first menu click
         guard = STEPS['No test may be skipped']
         self.assertEqual(guard['if'], 'always()')
         self.assertIn("ET.parse('motion.xml')", guard['run'])
@@ -34,6 +35,12 @@ class TheMotionChecksRunWhereASkipFails(unittest.TestCase):
                      'test_a_tween_that_runs_between_two_samples_is_caught_by_the_per_frame_watcher'):
             self.assertIn(name, guard['run'])
             self.assertIn(f'def {name}(', TESTS)
+        first = (ROOT / 'tests' / 'test_motion_first_click.py').read_text(encoding='utf-8')
+        for name in ('test_the_first_action_is_a_menu_link_and_the_page_lands_on_its_section', 'test_without_scrollend_the_quiet_time_keeps_the_first_click',
+                     'test_an_address_with_a_hash_opens_at_its_section_and_stays', 'test_the_back_button_after_a_link_returns_to_the_top',
+                     'test_a_click_before_the_page_has_loaded_lands_on_a_parallax_page'):
+            self.assertIn(name, guard['run'])
+            self.assertIn(f'def {name}(', first)
 
     def test_the_browser_controls_run_there_one_at_a_time(self):
         step = STEPS['Negative controls (browser)']

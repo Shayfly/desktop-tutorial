@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/section_library/vendor/manifest.json",
+ "deleted_sha256": "5386a4b8a25a3191c294b6a70a059a5d768f77a58c470834ab9694712b85dc60",
+ "reason": "PR #1002 (motion.js first menu click): motion.js's sha256 and bytes follow the edited file (open_resources.check() refuses a vendored file that differs from the manifest).",
+ "pr": "1002",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}
