@@ -214,6 +214,7 @@ def test_deleting_the_project_takes_the_site_down_and_unpublish_after_it_is_a_cl
         assert 400 <= r.status_code < 500, (r.status_code, r.text[:200])               # never a 500
         detail = r.json()['detail']
         assert detail['error'] == 'project_gone' and detail['message'] and detail['message_en'] and detail['message_ar']
+        assert 'its site is no longer live' in detail['message_en']            # the site's own words, not the general 410
     with IA._v28_pool.connection() as conn:                                            # and the site's own row says it is down
         state, live_id = conn.execute('SELECT state, live_release_id FROM published_sites WHERE name = %s', (name,)).fetchone()
     assert (state, live_id) == ('unpublished', None)

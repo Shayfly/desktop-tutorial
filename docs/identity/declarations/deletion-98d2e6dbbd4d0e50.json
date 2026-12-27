@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/kept_answer.py",
+ "deleted_sha256": "66b58dddb25856528cb0ef8f113a80405ca743c022d0437f1898ba9d7e2da0eb",
+ "reason": "the counting of #1014 is rewritten: only a fault of the game counts, once in a build, against the answer that was kept",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1026)"
+}

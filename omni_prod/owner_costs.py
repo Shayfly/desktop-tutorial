@@ -63,6 +63,27 @@ def stage_of(task_type: str | None, selection_reason: str | None) -> str:
     return _TASK_STAGE.get(str(task_type or ''), 'other')
 
 
+def build_time_report(pool, *, days: int = 14, scope: str = 'all', founder_ids: set[str] | frozenset = frozenset(),
+                      now: datetime | None = None) -> dict:
+    """How long builds take and how their model calls went (E13): metrics.timing_report over the builds created in the last
+    `days` days, for the owner's page. Read-only; `days` and `scope` mean what they mean in cost_report."""
+    from .metrics import timing_report
+    if scope not in ('all', 'owner'):
+        raise ValueError(f"scope must be 'all' or 'owner', not {scope!r}")
+    if isinstance(days, bool) or not isinstance(days, int) or not 1 <= days <= MAX_DAYS:
+        raise ValueError(f'days must be an integer 1..{MAX_DAYS}')
+    now = now or datetime.now(timezone.utc)
+    since = now - timedelta(days=days)
+    with pool.connection() as conn:
+        rows = conn.execute(
+            "SELECT bj.id, bj.status, bj.evidence_json->'stage_timing', bj.evidence_json->'model_calls' "
+            "FROM build_jobs bj LEFT JOIN build_requests br ON br.build_id = bj.id "
+            "WHERE bj.created_at >= %s AND bj.created_at < %s AND (%s OR br.user_id = ANY(%s)) ORDER BY bj.created_at",
+            (since, now, scope == 'all', sorted(str(x) for x in founder_ids))).fetchall()
+    return {'days': days, 'scope': scope, 'since': since.isoformat(), 'until': now.isoformat(),
+            **timing_report({'build': {'id': r[0], 'status': r[1]}, 'stage_timing': r[2], 'model_calls': r[3]} for r in rows)}
+
+
 def cost_report(pool, *, days: int = 14, scope: str = 'all', founder_ids: set[str] | frozenset = frozenset(),
                 now: datetime | None = None) -> dict:
     """The report for the last `days` days (by build creation time). scope 'all': every build (the company's cost);
@@ -473,6 +494,9 @@ INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('a2_grounding',)
 # 2026-12-17: the one reading of a picture the owner uploads (image_reading.py) is an action of its own, not a conversation turn
 ACTION_TYPES = ACTION_TYPES + ('image_reading',)
 INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('image_reading',)
+# 2026-12-24: a recording turned into words for the chat box (intake/voice.py) sends nothing, so it is not a turn either
+ACTION_TYPES = ACTION_TYPES + ('voice_transcribe',)
+INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('voice_transcribe',)
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 

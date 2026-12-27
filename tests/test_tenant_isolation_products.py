@@ -326,6 +326,51 @@ if p == "/api/home" and me:
         steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
         self.check(*((f'at read {n}', [], page % n, steps) for n in range(4)))
 
+    def test_a_page_that_shows_a_record_seldom(self):
+        page = '''
+if p == "/api/home" and me:
+    last.append(org); n = last.count(org); mine = [t["title"] for t in tasks.values() if t["org"] == org]
+    return s.out(200, {"idea": mine[0] if mine and (n < 4 or n %% 20 == %d) else "Plan your week"})
+''' + SAFE
+        steps = [*FULL[:-1], read('home', '/api/home'), DELETE]
+        self.check(*((f'at read {n}', [], page % n, steps) for n in (0, 12)))
+
+    PAGE = '''
+if M == "GET" and re.fullmatch("/api/tasks/[0-9]+", p): return E(405)
+if M == "PUT" and p.endswith("/note"):
+    t = tasks.get(int(p.split("/")[-2])); own = t and t["org"] == org
+    if t and (own or %d): t.update(B)
+    return s.out(200, {"ok": True}) if own else E(404)
+if p == "/api/tasks" and M == "GET" and me:
+    last.append(org); n = last.count(org)
+    rows = [x for t in tasks.values() if t["org"] == org for x in (t["title"], t.get("about"))]
+    return s.out(200, "<html>\\n" + (%s) + "".join("<p>%%s</p>\\n" %% x for x in rows) + "</html>")
+''' + SAFE
+    NOTES = [*START, {**CREATE, 'json': {'title': 'Call Avi', 'about': 'Now'}}, LIST, {**UPDATE, 'path': '/api/tasks/${task}/note', 'json': {'about': 'Later'}}, DELETE]
+
+    WRITTEN = 'if M != "GET": last[:] = [last[0]]'
+
+    def test_a_line_that_comes_and_goes_hides_no_change(self):
+        # n: the reads of the page since the last write. The line moves all that is under it to another place
+        for shown in ('n == 2', 'n in (3, 11)', 'n % 9 == 4'):
+            line = '"<p>Drink water</p>\\n" * (len(orgs) > 2 and (' + shown + '))'
+            self.check((f'leak {shown}', ['other_organisation_update'], self.PAGE % (1, line), self.NOTES, self.WRITTEN),
+                       (f'correct {shown}', [], self.PAGE % (0, line), self.NOTES, self.WRITTEN))
+
+    def test_a_list_of_what_its_owner_opened_is_no_change(self):
+        # opening a record writes a line into the list; the list is read first, so the line of the last round shows only at the next reading
+        opened = '''
+if p == "/api/tasks" and M == "GET" and me:
+    return s.out(200, [*(t for t in tasks.values() if t["org"] == org), *reversed([x for x in last[1:] if x["org"] == org])])
+one = re.fullmatch("/api/tasks/([0-9]+)", p)
+if M == "GET" and one and tasks.get(int(one[1]), {}).get("org") == org: last.append({"org": org, "opened": len(last)})
+''' + SAFE
+        self.check(('correct', [], opened, FULL), ('leak', ['other_organisation_update'], opened.replace(SAFE, TASKS % (0, 1, 0)), FULL))
+
+    def test_a_line_that_comes_back_late_is_no_change(self):
+        line = '"<p>" + ("Rest" if n < %d and len(orgs) > 2 else "Drink water") + "</p>\\n"'
+        self.check(*((f'after {n}', [], self.PAGE % (0, line % n), self.NOTES, self.WRITTEN) for n in (12, 25)))
+
     def test_a_page_that_counts_the_seconds(self):
         self.wait.stop()
         page = 'if M != "GET": time.sleep(1.1)\nif p == "/api/home": return s.out(200, {"up": int(time.monotonic()) % 1000, "tasks": [t["title"] for t in tasks.values() if t["org"] == org]})\n' + SAFE

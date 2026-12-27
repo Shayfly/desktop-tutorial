@@ -9,12 +9,17 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from . import game_motion_catalog as CAT
+
 BASE = ('idle', 'walk', 'run', 'strike-a', 'strike-b', 'jump', 'crouch', 'hit', 'fall', 'get-up')
 # the order clips are bought in when a person is in the game: the money and the room end somewhere, and what a game cannot do without comes first
 PRIORITY = ('idle', 'walk', 'run', 'strike-a', 'hit', 'strike-b', 'attack', 'fall', 'special', 'jump', 'block', 'win', 'crouch', 'get-up')
 SAID = {'strike-a': 'punch', 'strike-b': 'kick'}            # the names a game and a report use for the two strikes
 MOVE_PREFIX = 'move-'                                        # a role's own move is motion "move-<name>": its file name stays unambiguous
 MAX_MOVES = 3
+# The owner 2026-12-27: many motions. A person who can fight or be fought also gets a heavy strike, a guard and a celebration: the kit plays all three (studio.js MOTION_STATES,
+# physics.js PLAYS). They are bought after the hero's motions and everybody's walk and run, within the money of the build.
+EXTRA, EXTRA_KINDS = ('special', 'block', 'win'), ('hero', 'enemy', 'boss')
 MOVE_NAME = re.compile(r'[a-z]{2,16}')
 RESERVED = frozenset(BASE) | frozenset(SAID.values()) | {'attack', 'special', 'win', 'block', 'action', 'move'}
 WHAT_MIN, WHAT_MAX = 10, 160
@@ -28,10 +33,11 @@ DESCRIBE = {
     'crouch': 'bends the knees and crouches down low, and stays crouched',
     'fall': 'is knocked down and falls onto the ground, and stays lying there',
     'get-up': 'is knocked down, lies on the ground, then gets up again and ends in exactly the first standing pose',
+    'block': 'raises both arms in front of the face and the body in a tight guard and holds the guard',
 }
 
 
-def parse_characters(raw) -> dict:
+def parse_characters(raw, *, capped: bool = False) -> dict:
     """{role: {'human': bool, 'alive': True (not a person, moves its own body), 'moves': [{'name', 'what'}], 'refused': [reason]}} from the model's `sprites`: only the sprites that say "human" true or false."""
     out: dict = {}
     for item in raw if isinstance(raw, list) else []:
@@ -47,6 +53,8 @@ def parse_characters(raw) -> dict:
             name, what = (m.get('name'), m.get('what')) if isinstance(m, dict) else (None, None)
             if not isinstance(name, str) or not MOVE_NAME.fullmatch(name) or name in RESERVED or name in named:
                 refused.append(f'move {str(name)[:30]!r}: a move name is one new lowercase word of 2 to 16 letters, not a base motion')
+            elif capped and CAT.needs_engine(name):
+                refused.append(f'move {name!r} is not made: it {CAT.needs_engine(name)}')
             elif not isinstance(what, str) or not WHAT_MIN <= len(what.strip()) <= WHAT_MAX:
                 refused.append(f'move {name!r}: "what" is {WHAT_MIN} to {WHAT_MAX} characters describing the movement')
             elif len(moves) >= MAX_MOVES:
@@ -174,7 +182,14 @@ def wanted(report: dict, role: str, kind, genre: str) -> tuple:
     if kind not in PEOPLE_KINDS:
         return old
     more = tuple(m for m in old if m not in BASE and m != 'attack')
-    return BASE + more + tuple(MOVE_PREFIX + m['name'] for m in rec['moves'])
+    from .game_roster import GENRES
+    states = BASE + more
+    kind_of_game = (report.get('video') or {}).get('motion_set')          # game_motion_catalog: the build says it; this kind of game buys only its own
+    if genre not in GENRES and kind_of_game is not None:          # a fighting game with a roster has its own list (game_roster), asked about with the owner
+        if kind in EXTRA_KINDS:
+            states += tuple(m for m in EXTRA if m not in states)
+        states = tuple(m for m in states if m in CAT.GENRES[kind_of_game]['states'])
+    return states + tuple(MOVE_PREFIX + m['name'] for m in rec['moves'])
 
 
 def describe(report: dict, role: str, motion: str, genre: str = '') -> str | None:

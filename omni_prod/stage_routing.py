@@ -175,6 +175,15 @@ def quote_nightly_selftest(components) -> bool:
     return value
 
 
+def request_is_selftest(request) -> bool:
+    """True only on the self-test's own explicit marker, `nightly_selftest: True`, which the admission writes inside the
+    self-test's container and nowhere else. A request with no quote, or one that cannot be read, is an ORDINARY request:
+    what decides its art must not change because something is missing."""
+    quote = (request or {}).get('economics_quote')
+    components = quote.get('components') if isinstance(quote, Mapping) else None
+    return isinstance(components, Mapping) and components.get('nightly_selftest') is True
+
+
 def plan_for(account_id, components) -> StagePlan | None:
     """The plan this account's builds follow, or None (the normal routing). Raises on an unknown flag value."""
     # `components` is the build's admission quote components (request['economics_quote']['components']); the flag, the

@@ -118,7 +118,7 @@ def test_a_translation_the_worker_did_not_give_is_said_logged_and_no_picture_is_
     caplog.set_level(logging.ERROR)
     r = client.post(URL, json=HEBREW)
     assert r.status_code == 422 and r.json()['detail']['messages']['he'].startswith('שלב תרגום התיאור לא הצליח')
-    assert t.bodies == [] and store.objects == {}
+    assert t.bodies == [] and [k for k in store.objects if '/consent-' not in k] == []
     assert any(m.startswith('IMAGE_PROMPT_TRANSLATION_FAILED') and said in m for m in (rec.getMessage() for rec in caplog.records))
     assert all(HEBREW['description'] not in rec.getMessage() for rec in caplog.records)
     if case == 'late':

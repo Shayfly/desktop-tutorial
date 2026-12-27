@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "b29a828c35a60d6461fbe45fed0453e2862d69b089f4d50936deb823d1df18d1",
+ "reason": "Edited in place: the led keys gain 'release' (true, or the names to drop, added by the model in the call it already makes), carried by to_dict and merge. Nothing is removed from the interpretation.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

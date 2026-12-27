@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/golden-rehearsal.yml",
+ "deleted_sha256": "d890f4afdd5ed163d8ad0e03f53ad4ac174d237ac5d66c3ed4a7ed920a12fe45",
+ "reason": "the schedule runs free subcommands, the pressed run the paid ones; replaced header, input description, smoke and build command lines. The owner's words (2026-12-26) were \"מעולה שתהיה חינמית\", in answer to the proposal that the nightly run is free, removes the projects it created, and a paid build runs only when he presses. The output filters also pass our own frames and dotted exception classes, and the removal log prints no message text.",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

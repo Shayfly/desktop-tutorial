@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_hero_preview.py",
+ "deleted_sha256": "3d41a3ccb3cc6052fcab6750afc8bcd1758f95db56fced1bb476c4dc4352cb31",
+ "reason": "the tests answer the question about the photo first; one assertion is reversed on purpose: a rejected photo was still carried in the game and is now asserted out of it",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

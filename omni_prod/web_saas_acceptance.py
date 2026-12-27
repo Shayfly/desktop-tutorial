@@ -130,6 +130,11 @@ def acceptance_scope(build_contract: Mapping[str, Any] | None) -> tuple[tuple[st
         # data_delete required for a site that stores nothing, and the build failed "missing data_delete" with
         # every check passing. A content-only site has no records: nothing to create, change or delete.
         not_required += ['data_create', 'data_update', 'data_delete']
+    # the customer took back the keeping of people's details and nothing else is known to be stored (intake/keep_none): a step that saves, changes
+    # or deletes a record is not demanded. It is not "not required" either (those steps never run): a plan that has one is run and must pass.
+    if 'no_details_of_people_kept' in set(map(str, build_contract.get('defaults') or build_contract.get('defaults_applied') or ())):
+        waived = tuple(dict.fromkeys(not_required))
+        return tuple(k for k in WEB_SAAS_REQUIRED_KINDS if k not in waived and k not in ('data_create', 'data_update', 'data_delete')), waived
     waived = tuple(dict.fromkeys(not_required))
     return tuple(k for k in WEB_SAAS_REQUIRED_KINDS if k not in waived), waived
 

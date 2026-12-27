@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/test_site_auth_v2.py",
  "deleted_sha256": "c14c8009b1bb417a1cc7c6e8235d9e9be4eacbe4950439cd705c5c10567a406d",
- "reason": "The pinned digest of the pipeline moves with the identity record preview-looks-at-every-file-of-a-page. It is still one exact value.",
- "pr": "claude/e09-preview-all-files",
- "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+ "reason": "BASELINE_DIGEST follows the declared identity change contract-does-not-demand-what-was-withdrawn; the old value stays in the comment above it",
+ "pr": "1023",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
 }

@@ -49,6 +49,7 @@ import socket
 import time
 from decimal import Decimal
 
+from . import media_timing
 from .models import BuildStatus
 from .build_contract import BuildContract, BuildContractStatus
 from .capability_worker import CapabilityStageBlocked
@@ -739,7 +740,8 @@ def _aborted_review_evidence(engine) -> dict:
     rounds = [{'round': review['round'], 'skill_execution': review['skill_execution']}
               for review in reviews if review.get('skill_execution')]
     from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
-    returns = picture_returns_evidence(engine)
+    from .game_free.kept_answer import evidence as written_anew_evidence
+    returns = {**picture_returns_evidence(engine), **written_anew_evidence(engine)}
     if returns:
         return {**returns, **({'product_review_skill_execution': rounds} if rounds else {})}
     return {'product_review_skill_execution': rounds} if rounds else {}
@@ -1535,6 +1537,13 @@ def _fail_build_not_found(jobs, platform, build_id: str, exc: Exception) -> bool
     return marked
 
 
+def _project_deleted(jobs, job_id: str) -> bool:
+    """Before a claim: a queued job of a deleted project is cancelled by its repository and is not run. A repository
+    double without this check (the tests of the worker's stages) has no projects to ask about."""
+    check = getattr(jobs, 'cancel_if_project_deleted', None)
+    return callable(check) and check(job_id) == 'cancelled'
+
+
 def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_factory,
                         quality_fn, security_fn, min_quality: int = 80, preflight=None,
                         capability_stage=None, infrastructure_stage=None,
@@ -1551,6 +1560,9 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # worker cannot find fails LOUDLY: logged, marked FAILED where its job row exists, and the job raises.
         _fail_build_not_found(jobs, platform, build_id, exc)
         raise BuildNotFound(f'build {build_id} not found in this worker\'s database: {exc}') from exc
+    if _project_deleted(jobs, build_id):
+        platform.subscriptions.release(build_id=build_id)
+        return None
     if not jobs.transition(build_id=build_id, expected=BuildStatus.QUEUED, target=BuildStatus.RUNNING):
         # Duplicate delivery / already handled: an idempotent no-op that must NOT fail a build another delivery is
         # running -- but never silent.
@@ -1558,6 +1570,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                             'already handled -- nothing done', build_id)
         return None
     from .build_control import StageTimer
+    from .metrics import model_call_evidence
     stage_timer = StageTimer(jobs, build_id)            # E13: time per stage and the queue wait, evidence only
     beat = getattr(jobs, 'checkpoint', None)
     if callable(beat):  # crash recovery: the heartbeat starts at the claim
@@ -1609,6 +1622,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                else (claim or {}).get('checkpoint_build_id') or build_id)
         return {'recovery': recovery_evidence, 'checkpoint': last, 'checkpoint_build_id': checkpoint_build_id,
                 'stage_timing': stage_timer.evidence(partial=bool(recovery_evidence)),
+                'model_calls': model_call_evidence(gateway),       # E13: model time, attempts, cache; never raises
+                'media_calls': media_timing.evidence(gateway),     # E13: picture, clip and music time; never raises
                 'codegen_tools': build_checkpoint.codegen_tools_of(claim),
                 'checkpoint_errors': (checkpoints.errors or None) if checkpoints is not None else None}
     jobs = build_checkpoint.CarryEvidence(jobs, carried_evidence)
@@ -1654,6 +1669,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             synthetic_person_media=bool(brain.rights.required_disclosures),
         )
         engine, gateway = components_factory()
+        media_timing.watch(gateway, capability_stage)          # E13: time only
         # The content-document route (omni_prod/site_content; OMNI_SITE_LIBRARY, off by default): decided on every
         # build, logged and kept for the evidence; on the route it replaces the architect, generator and repairer --
         # before any install below wraps the architect.
@@ -1802,6 +1818,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         design_review_on = install_design_critic(engine, request, prompt)
         install_rejected_json_sink(gateway, workspace, build_id)
         set_acceptance_scope(engine, build_contract.to_dict() if build_contract is not None else None)
+        from .behavior_acceptance import bind_account
+        bind_account(getattr(engine, 'executor', None), request.get('user_id'))
         control.checkpoint()
         # #324 (Michael 2026-11-13): the plan's verified generated images go INTO the page -- with their purpose,
         # dimensions and an alt from the brief -- and the build is not accepted until each is visible with that alt.
@@ -1893,6 +1911,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         if loaded is not None:
             # loaded and checked before any paid call (above); the prompt is final only now
             build_checkpoint.check_prompt(recorded, build_prompt)
+            from .photo_consent import check_continued
+            check_continued(engine, loaded.resume)          # a saved version with a photo its owner has since refused is not delivered
             not_restored = build_checkpoint.restore_executors(engine, loaded.executors)
             if not new_rounds:
                 round_snapshots[:0] = loaded.round_snapshots      # the source build keeps its own list
@@ -2130,6 +2150,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'round_snapshots': round_snapshots,
             'kept_round': kept_round(engine, result),     # the round whose evidence the stage rows read
             **plan_evidence(agent_recorder),              # OMNI_PLAN_DRIVEN=owner: per task, who ran, what it made, what checked it
+            **_selftest_pictures_evidence(request),       # a self-test build asked for no site or game art: said here
             # offscreen.rewrite: every hiding rule the platform rewrote in the generated code ('path:line prop value')
             'offscreen_rewrites': list(getattr(getattr(engine, 'core', engine), 'offscreen_rewrites', None) or [])[:40],
         }
@@ -2250,6 +2271,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                            'site_route': _site_route_evidence(engine),
                            **plan_evidence(agent_recorder),
                            'site_art': _site_art_evidence(engine),
+                           **_selftest_pictures_evidence(request),
                            'request_cut': _request_cut_evidence(prompt),
                            'model_budget_binding': model_budget_binding, **memory_evidence, **_asked_again_evidence(attempt_pool, build_id)},
             actual_provider_cost_usd=actual_cost,
@@ -2288,6 +2310,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     _app_design = app_design_report(engine)                   # 2026-12-12: only when OMNI_WEBAPP_QUALITY let the build through
     if _app_design is not None:
         evidence['app_design'] = _app_design
+    from .business_kit import report as business_kit_report
+    _business_kit = business_kit_report(engine)               # E07 stage 3: only when OMNI_BUSINESS_KIT is on
+    if _business_kit is not None:
+        evidence['business_kit'] = _business_kit
     from .click_flow import report as click_flow_report
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .a4 import report as asset_plan_report
@@ -2301,6 +2327,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     rescue = build_rescue_evidence(engine)
     if rescue is not None:                                    # OMNI_BUILD_RESCUE=owner: what the platform fixed itself
         evidence['build_rescue'] = rescue
+    from .game_free.kept_answer import evidence as written_anew_evidence
+    evidence.update(written_anew_evidence(engine))            # a game whose code broke every try: the customer is told that the next one writes it anew
     from .web_rendition import report as image_weight_report
     evidence['image_weight'] = image_weight_report(engine)    # every image: both digests, bytes, format, size, similarity
     target = BuildStatus.READY if ready else BuildStatus.FAILED
@@ -2336,6 +2364,37 @@ def _review_is_nightly(request) -> bool:
         return True
 
 
+# Review of the free nightly run (2026-12-26): the $2 quote of a self-test build prices model calls and the capability planner's pictures, and
+# nothing of site or game art, which keep caps of their own (site_art.MAX_BUILD_USD 3.00, game_studio_art.MAX_BUILD_USD 1.50). So a self-test
+# build asks for none. It is recognised ONLY by its own marker (stage_routing.request_is_selftest): a request with no quote is ordinary here.
+SELFTEST_NO_PICTURES = 'nightly self-test build: its quote does not price site or game art, so none was asked and the build went on without it'
+
+
+def _selftest_pictures_evidence(request) -> dict:
+    """{'pictures_skipped': why} for a self-test build whose site or game would otherwise have had art; {} for every other build."""
+    from .stage_routing import request_is_selftest
+    try:
+        if not request_is_selftest(request):
+            return {}
+        account = (request or {}).get('user_id')
+        from .game_kit.builder import art_mode, is_game_build
+        if is_game_build(request):
+            from . import game_studio_art
+            from .game_free.flag import free_enabled
+            from .pricing import owner_account
+            if free_enabled(account):
+                wanted = game_studio_art.art_enabled(account)
+            else:
+                wanted = art_mode() == 'provider' or (art_mode() == 'owner' and owner_account(account))
+        else:
+            from . import site_art
+            wanted = site_art.site_art_enabled(account) and site_art.is_site(request.get('prompt') or '')
+    except Exception:  # noqa: BLE001 -- evidence never fails a build; a flag that cannot be read raises where the art is decided
+        logging.getLogger(__name__).warning('self-test picture evidence failed', exc_info=True)
+        return {}
+    return {'pictures_skipped': SELFTEST_NO_PICTURES} if wanted else {}
+
+
 def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: str | None = None):
     """The builder of the build's output profile (omni_prod/output_profile). A game (`canvas_game_v1`, S12.1) is built by the
     same AutonomousProductEngine with the game agents (omni_prod/game_kit/builder.py); every other build keeps `engine`
@@ -2344,6 +2403,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
     `picture_build_id`: the build whose pictures this one continues (build_checkpoint.picture_build); its own id when none."""
     pictures = picture_build_id or build_id
     from .game_kit.builder import art_mode, game_engine, is_game_build
+    from .stage_routing import request_is_selftest
     request = jobs.get_request(build_id)
     if not is_game_build(request):
         return engine
@@ -2369,7 +2429,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
         with_video = with_video and not _review_is_nightly(request)
         if with_video and not GA.art_enabled(request.get('user_id')):
             raise RuntimeError('OMNI_GAME_VIDEO=owner needs OMNI_GAME_FREE_ART=owner: a clip starts from a drawn picture')
-        if GA.art_enabled(request.get('user_id')):
+        if GA.art_enabled(request.get('user_id')) and not request_is_selftest(request):   # no art for the self-test: see SELFTEST_NO_PICTURES
             # ALL of the generated-art wiring is here, behind OMNI_GAME_FREE_ART=owner and the owner's account: with the flag off the free builder gets no photos and no
             # plan, the request reaches it unchanged and the website's main-image step runs as before (tests/test_game_free_art.py::TestFlagOffIsMain).
             from . import investor_app
@@ -2381,15 +2441,19 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
             # The binding carries the role the customer gave each picture: exactly one marked `person` is the one made into the hero; with none or several, which one
             # shows the person is not known, so none is sent (every picture is carried as g.photo(i), re-encoded) and the report says why.
             photo, note, defaulted = GA.pick_person(photos)
+            # The answer on the screen decides (photo_consent, 2026-12-27): no answer or a refusal, and neither the photo nor anything drawn from it is in the game.
+            from . import photo_consent
+            _pid, _given = str(request.get('public_project_id')), len(photos)
+            photos, photo, agreed, why_not = photo_consent.for_build(photos, photo, store=store, project_id=_pid)
+            if why_not:
+                note, defaulted = why_not, None
             ready = None
-            if photo is not None and store is not None:
-                from .game_hero_preview import approved_hero, is_rejected
+            if photo is not None:
+                from .game_hero_preview import approved_hero
                 import hashlib as _hl
-                _pid, _sha = str(request.get('public_project_id')), _hl.sha256(photo[0]).hexdigest()
-                if is_rejected(store, project_id=_pid, photo_sha=_sha):        # the owner saw the preview and did not want it: no hero is made from this picture
-                    photo, note, defaulted = None, 'the owner rejected the hero preview of this picture: none was sent and no hero was made', None
-                else:
-                    ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
+                _sha = _hl.sha256(photo[0]).hexdigest()
+                ready = approved_hero(store, project_id=_pid, photo_sha=_sha)   # the hero the owner approved: no second request
+            consent = GA.consent_text(request.get('user_id'), video=agreed == photo_consent.VIDEO) if photo else None
             from . import game_look_choice                       # the look the customer approved in the summary (no such line: the look their words ask for), for every picture of this game
             asked = game_look_choice.of_request(request.get('prompt') or '')
             look_notes = [asked.note]
@@ -2402,6 +2466,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                     look_notes.append('the look of the approved hero could not be read')
             from .image_prompt import gateway_translator
             from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider, continued_journal
+            from .game_motion_library import Characters
             # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
             # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of them.
             rows = continued_journal(PostgresSubmissionJournal(pool), build_id=build_id, picture_build_id=pictures, prefixes=(GA.art_prefix(pictures),))
@@ -2413,10 +2478,12 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                 raise RuntimeError('OMNI_GAME_FREE_ART=owner but no image provider is configured; refusing to fall back to code-drawn art')
             wins = game_look_choice.last_line_of_request(request.get('prompt') or '')          # words of another look that stayed in the request do not decide
             art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins), max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS, policy_goes_up=True), photo=photo,
-                                  consent=GA.consent_text(request.get('user_id')) if photo else None,
-                                  video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
+                                  consent=consent, video_consent=consent if agreed == photo_consent.VIDEO else None, photos_allowed=tuple(photos) if len(photos) < _given else None,
+                                  video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store, account_id=request.get('user_id')) if with_video else None,
+                                  characters=Characters(store, account_id=request['user_id']) if with_video and store is not None and request.get('user_id') else None,          # the gate of the motion library
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
+            media_timing.watch(gateway, provider, art_plan.video)          # E13: time only
         return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,
                                 photos=tuple(photos), art_plan=art_plan,
                                 owner=_owner_account(request.get('user_id')),         # the owner's account only: the 120,000-character ceiling and the larger answer (game_free.builder.limits_for)
@@ -2424,7 +2491,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                                 executor_wrapper=(lambda ex: RecordingExecutor(ex, recorder)) if recorder is not None else None,
                                 max_repair_rounds=int(os.getenv('OMNI_MAX_REPAIR_ROUNDS', '6')))
     source = None
-    mode = art_mode()
+    mode = 'procedural' if request_is_selftest(request) else art_mode()   # no provider art for the self-test (SELFTEST_NO_PICTURES)
     from .pricing import owner_account       # 'owner' (the owner 2026-12-14): provider art for his account, else procedural
     if mode == 'provider' or (mode == 'owner' and owner_account(request.get('user_id'))):
         from .game_kit.art import ProviderImageSource
@@ -2440,6 +2507,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
         if provider is None:       # OMNI_GAME_ART=provider asked for it: no provider configured is an error, never procedural art
             raise RuntimeError(f'OMNI_GAME_ART={mode} but no image provider is configured; refusing to fall back to procedural art')
         source = ProviderImageSource(provider, build_id=pictures, reuse_stored=pictures != build_id)
+        media_timing.watch(gateway, provider)          # E13: time only
     from .attempt_ledger import RecordingExecutor
     recorder = getattr(gateway, 'recorder', None)
     from .remote_sandbox import remote_executor_from_env
@@ -2653,6 +2721,11 @@ class BuildGates:
         from .game_kit.builder import is_game_build as _is_game_build
         install_app_design(engine, prompt=prompt, account_id=request.get('user_id'), is_game=_is_game_build(request))
         carry_app_design_rule(engine)
+        # E07 stage 3 (OMNI_BUSINESS_KIT, off by default: then nothing is installed): users, organisations and permissions of a
+        # business system come from a tested file of the platform, not from a new one in every build.
+        from .business_kit import install as install_business_kit
+        install_business_kit(engine, contract=request.get('build_contract'), account_id=request.get('user_id'),
+                             is_game=_is_game_build(request), history=lambda: workspace.history(request['internal_project_id']))
         # The owner 2026-12-20 ("גוגל יצייר את הכול"), his account only (OMNI_SITE_ART=owner): Google draws the hero a site lacks, the brand
         # symbol of a site with no logo kit and the share scene. Before the asset plan, so a generated hero is placed like any other. Any other
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
@@ -2661,10 +2734,14 @@ class BuildGates:
         if not _site_build:                                  # it decides itself: the owner, the flag on; an unreadable flag is reported, not raised (review of #856)
             site_art.no_build_id(engine, request, build_prompt)                      # the owner's build with no id: nothing is asked, and the evidence says why
         _own_build = getattr(getattr(engine, 'core', engine), 'site_art_own_build_id', None) or _site_build
+        from .stage_routing import request_is_selftest
+        if request_is_selftest(request):
+            _site_build = None            # no site pictures for the self-test (SELFTEST_NO_PICTURES)
         if _site_build and site_art.site_art_enabled(request.get('user_id')):
             from .image_prompt import gateway_translator as _site_translator
             from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider, continued_journal
             from . import investor_app as _site_app
+            _site_provider = media_timing.watched(gateway, _site_provider)          # E13: time only
             build_prompt = site_art.install(
                 engine, request=request, prompt=build_prompt, build_id=_site_build, translate=_site_translator(gateway),
                 provider_factory=lambda: _site_provider(os.environ, journal=continued_journal(
@@ -2882,6 +2959,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         request = jobs.get_request(modification_id)
     except KeyError:
         return None
+    if _project_deleted(jobs, modification_id):
+        subscriptions.release(build_id=modification_id)
+        return None
     if not jobs.transition_running(modification_id):
         return None  # duplicate delivery / already handled: idempotent no-op
 
@@ -2922,14 +3002,23 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             ) from exc
 
         classifier, repairer, evolver, executor, gateway = components_factory()
+        # the owner's full page (site_content/full_page.py): a change is judged by the same gate as the build
+        from .site_content.full_page import guard_modification, platform_files_of
+        executor = guard_modification(executor, repository=repository, followup=request['followup'],
+                                      account_id=request['user_id'])
+        platform_files = platform_files_of(executor)
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
         # Requirements-aware behavioural acceptance for the change too.
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
+        from .behavior_acceptance import bind_account
+        bind_account(executor, request.get('user_id'))
         acceptance_target = find_in_chain(executor, BehaviorAcceptanceExecutor)
         scope_pool = getattr(workspace, 'pool', None)
         if acceptance_target is not None and scope_pool is not None:
             acceptance_target.scope = contract_scope_for_version(scope_pool, project_id=project_id,
                                                                  version_id=source_version_id)
+        from .business_kit import guard_change             # E07 stage 3: a product with the kit keeps it whole and in use
+        executor = guard_change(executor, repository, history=lambda: workspace.history(project_id))
         # Autonomous completion §5: a change can be stopped and shows its live
         # log, like a build (heartbeat at every step boundary).
         control = None
@@ -2946,6 +3035,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine,
             min_quality=min_quality,
             shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
+            platform_files=platform_files,
         )
         # A free-form game gets the game's own road (game_free/edit.py) when OMNI_GAME_FREE_EDIT allows it; the factory answers None for everything
         # else (flag off, not a free game, a screenshot fix), and then the engine above is the one that runs, exactly as before.
@@ -3188,196 +3278,9 @@ def execute_modification_job(modification_id: str) -> None:
 # M3: real running preview
 # --------------------------------------------------------------------------
 
-def preview_runtime_host() -> str:
-    """Identity of this worker for host-scoped cleanup routing and for the
-    external router's upstream address. Set OMNI_PREVIEW_RUNTIME_HOST to a
-    name/IP the router can reach when it is not on this host."""
-    return os.getenv('OMNI_PREVIEW_RUNTIME_HOST', '').strip() or socket.gethostname()
-
-
-def preview_probe_host(bind_address: str) -> str:
-    explicit = os.getenv('OMNI_PREVIEW_PROBE_HOST', '').strip()
-    if explicit:
-        return explicit
-    return '127.0.0.1' if bind_address in {'0.0.0.0', '', '::'} else bind_address
-
-
-def _teardown(provider, repo, preview_id: str, started) -> list[str]:
-    """Best-effort removal of a container + its source dir. Returns errors
-    instead of raising so the caller can still record the real outcome."""
-    errors = []
-    try:
-        provider.stop(started.container_id)
-    except Exception as exc:
-        errors.append(f'docker rm: {exc}')
-    try:
-        provider.remove_workdir(started.workdir)
-    except Exception as exc:
-        errors.append(f'workdir: {exc}')
-    if not errors:
-        try:
-            repo.mark_cleaned(preview_id)
-        except Exception as exc:
-            errors.append(f'mark_cleaned: {exc}')
-    return errors
-
-
-def _run_preview_launch(preview_id: str, project_id: str, version_id: str, *, repo, provider,
-                        runtime_host: str, url_template: str | None, probe_host: str,
-                        probe_timeout: float = 30.0, probe_interval: float = 1.0,
-                        http_get=None, sleep=time.sleep, clock=time.monotonic,
-                        preflight=None, acceptance_runner=None, acceptance_contract=None,
-                        acceptance_personas=None) -> str:
-    """Returns the final status this task observed/wrote. RUNNING is written
-    in exactly one place -- after wait_until_healthy() succeeds -- and only
-    if the preview is still STARTING (not stopped by the user meanwhile)."""
-    from .preview_runtime import (HealthResult, NotPreviewable, PreviewBackendUnavailable,
-                                  external_preview_url, wait_until_healthy)
-
-    # Validate everything that doesn't need a container before starting one.
-    try:
-        if preflight is not None:
-            preflight()
-        url = external_preview_url(preview_id, url_template)
-    except PreviewBackendUnavailable as exc:
-        repo.mark_failed(preview_id, error=f'preview backend not configured: {exc}')
-        return 'FAILED'
-
-    try:
-        started = provider.start(preview_id=preview_id, project_id=project_id, version_id=version_id)
-    except NotPreviewable as exc:
-        repo.mark_failed(preview_id, error=str(exc), status='NOT_PREVIEWABLE')
-        return 'NOT_PREVIEWABLE'
-    except Exception as exc:
-        repo.mark_failed(preview_id, error=f'container start failed: {exc}')
-        raise
-
-    try:
-        if not repo.record_runtime(preview_id, container_id=started.container_id, runtime_host=runtime_host,
-                                   host_port=started.host_port, workdir=started.workdir,
-                                   data_storage='persistent' if getattr(started, 'data_dir', None) else 'temporary'):
-            _teardown(provider, repo, preview_id, started)  # stopped while starting
-            return 'STOPPED'
-
-        if started.host_port is None:
-            # Crashed before Docker published its port (see
-            # DockerPreviewProvider.start). Nothing to probe; report why.
-            _, exit_code = provider.is_running(started.container_id)
-            health = HealthResult(False, f'container exited before its port was published (exit code {exit_code})', 0)
-        else:
-            probe_url = f'http://{probe_host}:{started.host_port}{started.contract.health_path}'
-            health = wait_until_healthy(
-                url=probe_url, is_alive=lambda: provider.is_running(started.container_id),
-                timeout_seconds=probe_timeout, interval_seconds=probe_interval,
-                http_get=http_get, sleep=sleep, clock=clock,
-            )
-        if not health.ok:
-            try:
-                tail = provider.logs(started.container_id, tail=50)
-            except Exception as exc:
-                tail = f'(logs unavailable: {exc})'
-            errors = _teardown(provider, repo, preview_id, started)
-            message = f'health probe failed after {health.attempts} attempt(s): {health.detail}'
-            if errors:
-                message += f'\ncleanup errors: {"; ".join(errors)}'
-            message += f'\n--- container logs (tail) ---\n{tail[-2500:]}'
-            repo.mark_failed(preview_id, error=message)
-            return 'FAILED'
-
-        if not repo.mark_running(preview_id, url=url):
-            _teardown(provider, repo, preview_id, started)  # stopped during the probe
-            return 'STOPPED'
-
-        # M5 Task 11: process health and release readiness are deliberately
-        # separate. A RUNNING preview may remain inspectable even when
-        # behavioral acceptance fails; only a PASS report is release-eligible.
-        if acceptance_runner is not None:
-            from dataclasses import replace
-            from .web_saas_acceptance import AcceptanceReport
-
-            def _error_report(summary):
-                return AcceptanceReport(
-                    status='ERROR', release_eligible=False, summary=summary, checks=(),
-                    covered_acceptance_ids=(), missing_acceptance_ids=(),
-                    covered_kinds=(), missing_kinds=(), runtime_logs=None,
-                )
-
-            # Directive 2026-10-09 §13: when the product's data is persistent,
-            # the synthetic acceptance records must not land in it. The probes
-            # run against a scratch copy of the same version (no data mount),
-            # reached directly on the preview host, which is removed afterwards.
-            target, target_url, scratch, report = started, url, None, None
-            if getattr(provider, 'persistent_data', False):
-                try:
-                    sweep = getattr(provider, 'sweep_scratch', None)
-                    if callable(sweep):
-                        sweep()
-                    scratch = provider.start(preview_id=f'{preview_id}-qa', project_id=project_id,
-                                             version_id=version_id, persistent=False)
-                    if scratch.host_port is None:
-                        raise RuntimeError('the acceptance copy exited before its port was published')
-                    scratch_health = wait_until_healthy(
-                        url=f'http://{probe_host}:{scratch.host_port}{scratch.contract.health_path}',
-                        is_alive=lambda: provider.is_running(scratch.container_id),
-                        timeout_seconds=probe_timeout, interval_seconds=probe_interval,
-                        http_get=http_get, sleep=sleep, clock=clock,
-                    )
-                    if not scratch_health.ok:
-                        raise RuntimeError(f'the acceptance copy did not become healthy: {scratch_health.detail}')
-                    target, target_url = scratch, f'http://{probe_host}:{scratch.host_port}'
-                except Exception as exc:
-                    report = _error_report(f'acceptance copy could not start: {type(exc).__name__}: {exc}'[:500])
-            try:
-                if report is None:
-                    try:
-                        report = acceptance_runner.verify(
-                            {'id': preview_id, 'project_id': project_id, 'version_id': version_id,
-                             'status': 'RUNNING', 'preview_url': target_url},
-                            acceptance_contract, acceptance_personas or (),
-                        )
-                    except Exception as exc:
-                        report = _error_report(f'acceptance runner error: {type(exc).__name__}: {exc}')
-
-                    try:
-                        alive, exit_code = provider.is_running(target.container_id)
-                    except Exception:
-                        alive, exit_code = True, None  # do not invent a crash if Docker status is unavailable
-                    if not alive:
-                        try:
-                            tail = provider.logs(target.container_id, tail=100)
-                        except Exception as exc:
-                            tail = f'(logs unavailable: {exc})'
-                        report = replace(
-                            report, status='FAIL', release_eligible=False,
-                            summary=report.summary + f'; preview crashed during acceptance (exit code {exit_code})',
-                        ).with_runtime_logs(tail)
-                        try:
-                            repo.record_acceptance(preview_id, project_id, version_id, report)
-                        finally:
-                            crash_message = (f'preview crashed during behavioral acceptance (exit code {exit_code})'
-                                             f'\n--- container logs (tail) ---\n{tail[-2500:]}')
-                            repo.mark_crashed(preview_id, crash_message)
-                            _teardown(provider, repo, preview_id, started)
-                        return 'FAILED'
-
-                # Persist after checking liveness so a PASS can never be recorded
-                # for a process that died while the behavioral probes were running.
-                repo.record_acceptance(preview_id, project_id, version_id, report)
-            finally:
-                if scratch is not None:
-                    for step in (lambda: provider.stop(scratch.container_id),
-                                 lambda: provider.remove_workdir(scratch.workdir)):
-                        try:
-                            step()
-                        except Exception:
-                            logging.getLogger(__name__).warning('acceptance copy cleanup failed for %s', preview_id,
-                                                                exc_info=True)
-        return 'RUNNING'
-    except Exception as exc:
-        errors = _teardown(provider, repo, preview_id, started)
-        repo.mark_failed(preview_id, error=f'preview launch aborted: {exc}'
-                         + (f'; cleanup errors: {"; ".join(errors)}' if errors else ''))
-        raise
+from .preview_jobs import (  # noqa: E402,F401  the queue and the other modules read these names here
+    _run_preview_launch, _run_preview_stop, _teardown, execute_preview_launch, preview_probe_host, preview_runtime_host,
+    stop_preview_task)
 
 
 # The build contract that produced a version (directly, or through a chain of
@@ -3541,94 +3444,6 @@ def _modification_fix_marks_evidence(mode: str, *, modification_id: str, source_
     logging.getLogger(__name__).info('PROJECT_MEMORY_FIX_MARKS id=%s marks=%d criteria=%d', modification_id, len(marks),
                                      len(criteria))
     return {'fix_marks': {'marks': marks, 'criteria': criteria}}
-
-
-def execute_preview_launch(preview_id: str, project_id: str, version_id: str) -> None:
-    from .investor_app import _v28, _v28_pool
-    from .preview_repository import PostgresPreviewRepository
-    from .preview_runtime import (DockerPreviewProvider, NotPreviewable, ensure_durable_workspace,
-                                  parse_web_saas_acceptance_plan)
-    from .spec_repository import PostgresSpecRepository, SpecNotFound
-    from .web_saas_acceptance import WebSaaSAcceptanceRunner
-
-    if _v28_pool is None:
-        raise RuntimeError(
-            "execute_preview_launch requires OMNI_CREATOR_PERSISTENCE=postgres "
-            "in the worker process."
-        )
-    workspace = _v28.engine.workspace
-    provider = DockerPreviewProvider(workspace=workspace)
-
-    acceptance_runner = acceptance_contract = acceptance_personas = None
-    try:
-        version = workspace.get(project_id=project_id, version_id=version_id)
-        plan = parse_web_saas_acceptance_plan(version.repository())
-        if plan is not None:
-            acceptance_contract = PostgresSpecRepository(_v28_pool).get(version_id, project_id)
-            acceptance_personas = plan.personas
-            acceptance_runner = WebSaaSAcceptanceRunner(
-                required_kinds=plan.required_kinds,
-                build_contract=contract_scope_for_version(_v28_pool, project_id=project_id, version_id=version_id))
-    except NotPreviewable as exc:
-        PostgresPreviewRepository(_v28_pool).mark_failed(
-            preview_id, error=f'invalid behavioral acceptance plan: {exc}', status='NOT_PREVIEWABLE'
-        )
-        return
-    except (KeyError, SpecNotFound):
-        # Legacy/non-M4B versions can still be previewed, but cannot produce a
-        # false M5 acceptance PASS because no runner is configured.
-        acceptance_runner = acceptance_contract = acceptance_personas = None
-
-    _run_preview_launch(
-        preview_id, project_id, version_id,
-        repo=PostgresPreviewRepository(_v28_pool),
-        provider=provider,
-        runtime_host=preview_runtime_host(),
-        url_template=os.getenv('PREVIEW_DOMAIN_TEMPLATE'),
-        probe_host=preview_probe_host(provider.bind_address),
-        probe_timeout=float(os.getenv('OMNI_PREVIEW_HEALTH_TIMEOUT_SECONDS', '30')),
-        preflight=lambda: ensure_durable_workspace(workspace),
-        acceptance_runner=acceptance_runner, acceptance_contract=acceptance_contract,
-        acceptance_personas=acceptance_personas,
-    )
-
-
-def _run_preview_stop(preview_id: str, *, repo, provider, this_host: str) -> dict:
-    info = repo.get_runtime(preview_id)
-    if info is None:
-        return {'cleaned': False, 'reason': 'unknown preview'}
-    if info['status'] not in ('STOPPED', 'EXPIRED'):
-        # Never tear down a STARTING/RUNNING preview from a (stale or
-        # duplicate) cleanup job -- only the API's stop transition licenses it.
-        return {'cleaned': False, 'reason': f'status is {info["status"]}'}
-    if info.get('cleaned_at'):
-        return {'cleaned': True, 'reason': 'already cleaned'}
-    if info.get('runtime_host') and info['runtime_host'] != this_host:
-        # Wrong Docker daemon / wrong filesystem. Surfacing this as a job
-        # failure beats "cleaning" nothing and marking it clean.
-        raise RuntimeError(f'preview {preview_id} runs on {info["runtime_host"]}, this worker is {this_host}; '
-                           'the stop task must be consumed from that host\'s queue')
-    if info.get('container_id'):
-        provider.stop(info['container_id'])  # idempotent; raises on real docker failure
-    if info.get('workdir'):
-        provider.remove_workdir(info['workdir'])
-    repo.mark_cleaned(preview_id)
-    return {'cleaned': True, 'reason': 'container and workdir removed'}
-
-
-def stop_preview_task(preview_id: str) -> None:
-    from .investor_app import _v28, _v28_pool
-    from .preview_repository import PostgresPreviewRepository
-    from .preview_runtime import DockerPreviewProvider
-
-    if _v28_pool is None:
-        raise RuntimeError("stop_preview_task requires OMNI_CREATOR_PERSISTENCE=postgres in the worker process.")
-    _run_preview_stop(
-        preview_id,
-        repo=PostgresPreviewRepository(_v28_pool),
-        provider=DockerPreviewProvider(workspace=_v28.engine.workspace),
-        this_host=preview_runtime_host(),
-    )
 
 
 def execute_intake_interpretation(message: str) -> dict:

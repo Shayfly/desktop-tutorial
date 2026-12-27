@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_hero_translation_failure.py",
+ "deleted_sha256": "893ce5fc5a26297122a8b28733f5abb79e87b4e50d50238f568969f4a97b9327",
+ "reason": "the tests answer the question about the photo first; 'nothing stored' now leaves out the stored answer itself",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

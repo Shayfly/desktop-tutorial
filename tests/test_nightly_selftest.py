@@ -175,7 +175,7 @@ class Results(unittest.TestCase):
 
     def test_the_notice_carries_status_cost_ids_and_the_link_to_open_it(self):
         line = N.notice_line(N.result_from_output('web_app', 1, out(ready_report()), 0, '77'))
-        for part in ('status=ready', 'cost_usd=0.8', 'build_id=bld_1', 'project_id=prj_1', 'project=בדיקה לילית – 30.11',
+        for part in ('status=ready', 'cost_usd=0.8', 'build_id=bld_1', 'project_id=prj_1',
                      'open=https://app.example'):
             self.assertIn(part, line)
 
@@ -375,7 +375,7 @@ class Workflow(unittest.TestCase):
 
     def test_the_loop_checks_the_cap_before_each_build_and_fails_the_job(self):
         script = next(s['run'] for s in self.wf['jobs']['nightly-selftest']['steps'] if s.get('name') == NIGHTLY_STEP)
-        self.assertLess(script.index(' gate '), script.index('platform-build'))
+        self.assertLess(script.index(' gate '), script.index('"$BUILD" --kind'))
         self.assertLess(script.index(' smoke-record '), script.index(' gate '))        # the free checks run before any build
         self.assertRegex(script, r'exit \$overall')
         self.assertIn(' finish ', script)
@@ -482,7 +482,8 @@ class PlatformBuild(unittest.TestCase):
         result = N.run_platform_build(
             'web_app', {'request': 'בקשה', 'answers': {'login': 'none'}}, day=DAY, base_url=base, identity=ident, api=api,
             discover=lambda t, p, r, a: calls.append(('discover', a)) or (3, {}),
-            plan_build=lambda t, p, rev, r: calls.append(('build', rev)) or {'build_id': 'bld_9'},
+            approve_spec=lambda t, p: 3, plan_approve=lambda t, p, rev, r: calls.append(('plan', rev)) or {'plan': 'c1', 'approval': 'a1'},
+            start_build=lambda t, p, r, approved: calls.append(('build', approved['approval'])) or 'bld_9',
             reservation=lambda b: {'settled': cost, 'actual': None}, clock=lambda: clock[0], sleep=sleep, wait_seconds=100, poll_seconds=10)
         return result, calls
 
@@ -517,9 +518,10 @@ class PlatformBuild(unittest.TestCase):
         r, _ = self.run_build(cost=None)
         self.assertIsNone(r['cost_usd'])
 
-    def test_a_project_that_cannot_be_created_raises_and_revokes(self):
-        with self.assertRaises(N.SelftestError):
-            self.run_build(create_status=500)
+    def test_a_project_that_cannot_be_created_fails_at_no_cost_and_revokes(self):
+        r, calls = self.run_build(create_status=500)
+        self.assertEqual((r['status'], r['step'], r['cost_usd'], r['project_id']), (N.FAILED, 'create_project', '0', None))
+        self.assertEqual(calls[-1], ('logout', 'TOKEN'))
 
 
 class Smoke(unittest.TestCase):
@@ -535,6 +537,8 @@ class Smoke(unittest.TestCase):
             if path == '/api/v28/projects':
                 return 200, {'projects': [{'id': 'prj_s', 'title': 't'}]}
             if path.endswith('/builds/latest'):
+                return 200, {'build': {'build_id': 'bld_1', 'status': 'ready'}}
+            if path.endswith('/builds/bld_1'):
                 return 200, {'status': 'ready', 'result_version_id': 'ver_1'}
             return 404, {}
         base = dict(token='T', owner_id='usr_o', api=api, get_page=lambda p: (200, '<title>148AI</title>'),
@@ -567,7 +571,7 @@ class Smoke(unittest.TestCase):
         self.assertIs(r['ok'], False)
         S, p = self.probe()
         inner = p.api
-        p.api = lambda m, path, b=None, t=None: (404, {}) if path.endswith('/builds/latest') else inner(m, path, b, t)
+        p.api = lambda m, path, b=None, t=None: (200, {'build': None}) if path.endswith('/builds/latest') else inner(m, path, b, t)
         r = {x['name']: x for x in S.run_checks(p)}['לשונית התצוגה של הבנייה האחרונה']
         self.assertIsNone(r['ok'])
         self.assertEqual(r['mark'], S.SKIP)

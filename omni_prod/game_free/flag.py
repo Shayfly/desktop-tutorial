@@ -119,3 +119,24 @@ def clips_enabled(is_owner: bool, env=None) -> bool:
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_CLIPS must be one of {list(MODES)}, not {raw!r}')
     return raw == 'owner' and bool(is_owner)
+
+
+# OMNI_GAME_DRAWN_RETURN (the owner 2026-12-25: characters, arenas, pitches and worlds are pictures, never code): a game whose pictures are Google's and that still draws one of them with
+# code goes back to its repairer ONCE before delivery (game_free/drawn_return.py). `off` (default) or `owner`; any other value raises. It costs one more model answer, so it is
+# turned on only by the owner's word.
+def drawn_return_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_DRAWN_RETURN') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_DRAWN_RETURN must be one of {list(MODES)}, not {raw!r}')
+    return raw != 'off' and bool(is_owner)
+
+
+# OMNI_GAME_DEPTH (E10, 2.5D, 2026-12-25): every stage gets two more pictures, a middle and a near layer, that move at their own speeds (game_layers). `off` (default) or `owner`;
+# any other value raises. At the approved 0.0336 USD a picture, at most 10 pictures: 0.336 USD a game, inside the caps every picture is held to.
+def depth_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_DEPTH') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_DEPTH must be one of {list(MODES)}, not {raw!r}')
+    return raw != 'off' and bool(is_owner)

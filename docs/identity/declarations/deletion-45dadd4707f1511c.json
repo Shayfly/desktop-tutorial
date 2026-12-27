@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/build-file-split.md",
+ "deleted_sha256": "60181d7a3232da501f5ae29826b885fd214f0531894e4f8a8a3ed7051b4002ef",
+ "reason": "lines of the plan are rewritten as step 1 is built: its size, controls and patches, the sum of steps 1 to 5, the undefined-names check in rule 5, and that steps 0 and 1 are built",
+ "pr": "claude/e05-preview-jobs",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1025)"
+}

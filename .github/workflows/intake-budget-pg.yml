@@ -117,6 +117,7 @@ jobs:
             tests/test_game_free_sprites_cap_pg.py \
             tests/test_rate_limits_pg.py \
             tests/test_direction_sketch_money_pg.py \
+            tests/test_nightly_spec_approval_pg.py \
             tests/test_a2_live_search_pg.py \
             tests/test_direction_sketch_funding_pg.py \
             tests/test_media_infra_pg.py \
@@ -126,6 +127,7 @@ jobs:
             tests/test_media_reading_128_pg.py \
             tests/test_shot_fix_pg.py \
             tests/test_image_reading_pg.py \
+            tests/test_voice_transcribe_pg.py \
             tests/test_shot_fix_routes_pg.py \
             tests/test_crash_recovery_and_change_parity.py \
             tests/test_golden_mod_path_live_postgres.py \
@@ -143,6 +145,7 @@ jobs:
             tests/test_site_publish_migration_pg.py \
             tests/test_preview_build_queue_pg.py \
             tests/test_creator_profiles_pg.py \
+            tests/test_project_delete_pg.py \
             tests/test_project_memory_pg.py \
             tests/test_project_memory_m2_pg.py \
             tests/test_maintenance_live_postgres.py \

@@ -57,9 +57,12 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-12-26 (games-bundle-preview-reads-the-whole-page, declared in docs/identity/allowed-identity-changes.json, prepared for
 # the owner's signature): the preview check shipped to the sandbox (omni_prod/preview_smoke.py) reads a page, a script and a
 # stylesheet whole, and checks every picture a page names. Was 8dbd7594.
-# 2026-12-26 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
-# owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was cf746976.
-BASELINE_DIGEST = '77c452c618fe4d916764392b37c0ac37879f6946f2dd518218dbdd6c1d2a1a6a'
+# 2026-12-27 (contract-does-not-demand-what-was-withdrawn, declared in docs/identity/allowed-identity-changes.json, prepared for
+# the owner's signature): a customer who took back the keeping of people's details is not held to a step that saves, changes or
+# deletes a record (web_saas_acceptance.acceptance_scope). Was cf746976.
+# 2026-12-27 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
+# owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
+BASELINE_DIGEST = '96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07'
 
 
 def _digest(flag: str) -> str:
@@ -532,6 +535,8 @@ class SourceIdentity(unittest.TestCase):
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
                                                       'omni_prod/discovery.py',      # the approved prompt's Output type line, one line
+                                                      # 2026-12-26 (E07): feature_flags.owner_or_all, off by default, read once in each
+                                                      'omni_prod/business_kit/__init__.py', 'omni_prod/web_saas_tenant_isolation.py',
                                                       'omni_prod/planning/architect.py',   # 2026-12-24: OMNI_PLAN_DRIVEN, one import line
                                                       'omni_prod/app_design.py'})    # 2026-12-12: OMNI_WEBAPP_QUALITY, read once, in install()
         for one_line in ('omni_prod/output_profile/__init__.py', 'omni_prod/discovery.py', 'omni_prod/planning/architect.py'):

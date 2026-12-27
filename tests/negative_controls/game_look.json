@@ -1,7 +1,7 @@
 {
  "pr": "game-look",
  "sha256": {
-  "tests/test_game_look.py": "91c5ea80a843c77e31a986ccefe161ec031f9f50949fddbab637b3104cc2bd92"
+  "tests/test_game_look.py": "a5c98e79aa780eef82d875c0ea1da007b092a6208b9a5acf57904ac2c759cad7"
  },
  "controls": [
   {

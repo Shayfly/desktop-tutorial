@@ -1,0 +1,730 @@
+{
+ "pr": "game-free-drawn",
+ "sha256": [
+  "tests/test_game_free_drawn_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "DR1",
+   "what": "a filled path is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "  wrap('fill', function (c, a) { paint(",
+     "new": "  if (0) wrap('fill', function (c, a) { paint("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_world_drawn_with_code_is_seen_whatever_it_is_made_of"
+   ],
+   "expect_failed": [
+    "test_a_world_drawn_with_code_is_seen_whatever_it_is_made_of"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR2",
+   "what": "a picture does not cover what was drawn under it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "o.k === 'erase' || !ask(o) ? 'destination-out'",
+     "new": "false ? 'destination-out'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_is_no_world_and_no_character"
+   ],
+   "expect_failed": [
+    "test_what_is_no_world_and_no_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR3",
+   "what": "a drawing made off the screen counts as a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "im instanceof HTMLCanvasElement && im !== main.canvas; }",
+     "new": "im instanceof HTMLCanvasElement && im !== main.canvas || im instanceof OffscreenCanvas; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_world_drawn_with_code_is_seen_whatever_it_is_made_of"
+   ],
+   "expect_failed": [
+    "test_a_world_drawn_with_code_is_seen_whatever_it_is_made_of"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR4",
+   "what": "a night tint and a glow count as a world",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (kind === 'add' && !op.solid) return;",
+     "new": "if (false) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_is_no_world_and_no_character"
+   ],
+   "expect_failed": [
+    "test_what_is_no_world_and_no_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR5",
+   "what": "a panel with letters on it counts as a world",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "p.panel = true; }); return; } }); }",
+     "new": "p.panel = false; }); return; } }); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_is_no_world_and_no_character"
+   ],
+   "expect_failed": [
+    "test_what_is_no_world_and_no_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR6",
+   "what": "a flash of a moment is enough",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "HALF = 0.5;",
+     "new": "HALF = 0.02;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_is_no_world_and_no_character"
+   ],
+   "expect_failed": [
+    "test_what_is_no_world_and_no_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR7",
+   "what": "a hat on a picture is a character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": ">= 0.5 * w * h; }); })",
+     "new": ">= 50 * w * h; }); })"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_is_no_world_and_no_character"
+   ],
+   "expect_failed": [
+    "test_what_is_no_world_and_no_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR8",
+   "what": "shapes that touch without lying on each other are two groups",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "var gap = W * 0.004;",
+     "new": "var gap = -1;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_character_of_shapes_and_of_the_library"
+   ],
+   "expect_failed": [
+    "test_a_character_of_shapes_and_of_the_library"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR9",
+   "what": "the ground under the feet joins the character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "PIECE = 0.08, NEAR = 8;",
+     "new": "PIECE = 0.08, NEAR = 600;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_character_that_stands_on_a_ground_of_code_is_seen_beside_it"
+   ],
+   "expect_failed": [
+    "test_a_character_that_stands_on_a_ground_of_code_is_seen_beside_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR10",
+   "what": "the character of the library is not marked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "var was = lib; if (!was) {",
+     "new": "var was = lib; if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_character_of_shapes_and_of_the_library",
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_tree_of_the_library_is_scenery"
+   ],
+   "expect_failed": [
+    "test_a_character_of_shapes_and_of_the_library",
+    "test_a_tree_of_the_library_is_scenery"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR11",
+   "what": "the clip of the game is not followed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (o.k === 'clip') { c.clip.apply(c, o.a); return; }",
+     "new": "if (o.k === 'clip') return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_world_drawn_with_code_is_seen_whatever_it_is_made_of"
+   ],
+   "expect_failed": [
+    "test_a_world_drawn_with_code_is_seen_whatever_it_is_made_of"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR12",
+   "what": "the script of the sandbox prints nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "    print(RESULT + json.dumps(",
+     "new": "    str(RESULT + json.dumps("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::RealGames::test_the_script_of_the_sandbox_says_the_same"
+   ],
+   "expect_failed": [
+    "test_the_script_of_the_sandbox_says_the_same"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR13",
+   "what": "a character drawn as one shape is not looked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (one) out.single = one;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_one_shape_of_a_characters_size_is_said_and_is_not_called_a_character"
+   ],
+   "expect_failed": [
+    "test_one_shape_of_a_characters_size_is_said_and_is_not_called_a_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR14",
+   "what": "a hat on a picture is a single shape",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": ">= 0.5 * (a.x1 - a.x0) * W",
+     "new": "> 99 * (a.x1 - a.x0) * W"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_ball_a_hat_letters_and_a_card_are_no_single_shape"
+   ],
+   "expect_failed": [
+    "test_a_ball_a_hat_letters_and_a_card_are_no_single_shape"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR15",
+   "what": "a drawing made off the screen passes as a picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "function isPicture(im) { return ",
+     "new": "function isPicture(im) { return !(im instanceof HTMLImageElement) || "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_world_made_off_the_screen_is_no_picture"
+   ],
+   "expect_failed": [
+    "test_a_world_made_off_the_screen_is_no_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR16",
+   "what": "a dialog and a question are a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "letters(W, H), board",
+     "new": "board"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR17",
+   "what": "a wall of gems is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": ", board(W, H))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR18",
+   "what": "a dark night is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "!o.clear && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR19",
+   "what": "a black cave is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "!o.dark && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR20",
+   "what": "a well that does not reach the sides is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "a.x0 <= SURE_EDGE && a.x1 >= 1 - SURE_EDGE && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR21",
+   "what": "a band across the middle is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && (a.y0 <= SURE_EDGE || a.y1 >= 1 - SURE_EDGE)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR22",
+   "what": "a net of lines is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && a.share >= SURE_FULL * (a.x1 - a.x0) * (a.y1 - a.y0)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR23",
+   "what": "a thin strip is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "SURE_SHARE = 0.15",
+     "new": "SURE_SHARE = 0.05"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR24",
+   "what": "a trail of circles is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "round < ROUND * g.ops.length && ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR25",
+   "what": "a gauge is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " && !inside; }",
+     "new": "; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR26",
+   "what": "a car is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "SURE_TALL = 1.6",
+     "new": "SURE_TALL = 1.2"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR27",
+   "what": "a fighter that fills the screen is no character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "FIGURE_HIGH = 0.92",
+     "new": "FIGURE_HIGH = 0.7"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_fighter_that_fills_the_screen_is_a_character"
+   ],
+   "expect_failed": [
+    "test_a_fighter_that_fills_the_screen_is_a_character"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR28",
+   "what": "letters hide a background of code",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " < 0.9 * W * H) out.push(o)",
+     "new": ") out.push(o)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_letters_on_a_background_of_code_do_not_hide_it"
+   ],
+   "expect_failed": [
+    "test_letters_on_a_background_of_code_do_not_hide_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR29",
+   "what": "a game that ended at once counts as measured",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "MIN_LOOKS = 6",
+     "new": "MIN_LOOKS = 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_game_that_ends_at_once_is_not_measured"
+   ],
+   "expect_failed": [
+    "test_a_game_that_ends_at_once_is_not_measured"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR30",
+   "what": "what lies over the game is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "first < 0 ? [] : ops.slice(first)",
+     "new": "[]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR31",
+   "what": "a man of shapes beside a picture is a character for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (firstPicture(W) >= 0) return false;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR32",
+   "what": "a card on a zone of a quiz is a world for sure",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "if (firstPicture(W) >= 0) return; } });",
+     "new": "return; } });"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR33",
+   "what": "a zone is a world for sure while nobody is on the screen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "o.x1 - o.x0 >= 0.9 * W; })) return false;",
+     "new": "o.x1 - o.x0 >= 0.1 * W; })) return false;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "expect_failed": [
+    "test_what_may_be_something_else_is_found_and_never_sure"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR42",
+   "what": "the count of figures stops at four",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "n: people.total,",
+     "new": "n: people.length,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_every_figure_is_counted"
+   ],
+   "expect_failed": [
+    "test_every_figure_is_counted"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR43",
+   "what": "letters on a strip do not make it a bar",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": "return letters(W, H).some(function (o) { return common(o) > 0; }) || first",
+     "new": "return first"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_bar_is_told_from_a_floor"
+   ],
+   "expect_failed": [
+    "test_a_bar_is_told_from_a_floor"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "DR44",
+   "what": "a strip painted over the characters is a floor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn.py",
+     "old": " || first >= 0 && ops.slice(first).some(",
+     "new": " || false && ops.slice(first).some("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_browser.py::TheTable::test_a_bar_is_told_from_a_floor"
+   ],
+   "expect_failed": [
+    "test_a_bar_is_told_from_a_floor"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

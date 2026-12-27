@@ -1,7 +1,8 @@
 """Free smoke checks before the nightly builds (the owner, 2026-11-30, in the morning clarification).
 
 Each night, before any build: is the platform up for the owner? Six checks, each ONE line: a mark and a plain-Hebrew reason.
-They spend no model money except one cheap conversation turn, and they reuse the post-deploy pieces (the local API, the
+In a pressed (paid) run they spend no model money except one cheap conversation turn; in the free run that turn is
+"not checked" and nothing is spent (omni_prod.nightly_free). They reuse the post-deploy pieces (the local API, the
 RQ worker registration, the preview launch, the money ledger reads) instead of a second set of probes (law 9).
 
 A check returns (ok, reason): True = passed, False = failed, None = could not be judged tonight (nothing to check yet), which
@@ -32,6 +33,7 @@ class Probe:
     launch_preview: Callable  # (project_id, version_id) -> (view or None, error text)
     sql: Callable            # (query) -> rows
     founder_guards: Callable  # () -> list of failure texts (empty = the guards hold)
+    free: bool = False        # the free run: no check that needs a model (omni_prod.nightly_free)
 
 
 def _projects(p: Probe) -> list[dict]:
@@ -64,7 +66,19 @@ def _model_failure_text(text: str) -> str | None:
     return None
 
 
+def _model_failure_code(view) -> str | None:
+    """The closed code of why this turn got no model answer (supervisor.model_failure_code), None when the turn says none.
+    A value outside the closed set is printed as 'unknown_code', never as it arrived."""
+    from .conversation.supervisor import MODEL_FAILURE_CODES
+    code = (((view or {}).get('turn') or {}).get('interpretation') or {}).get('model_failure')
+    if code is None:
+        return None
+    return code if code in MODEL_FAILURE_CODES else 'unknown_code'
+
+
 def check_conversation(p: Probe):
+    if p.free:
+        return None, 'לא נבדק בריצה החינמית: תשובה בשיחה דורשת קריאה למודל בתשלום.'
     project = p.smoke_project()
     status, view = p.api('POST', f'/api/v28/projects/{project}/conversation?lang=he',
                          {'message': CONVERSATION_PROMPT}, p.token)
@@ -75,6 +89,10 @@ def check_conversation(p: Probe):
     if not text.strip():
         return False, 'השיחה לא החזירה תשובה.'
     failure = _model_failure_text(text)
+    code = _model_failure_code(view)
+    if code:
+        said = f': {text.strip()[:120]}' if failure else ''           # the platform's own line only, never a model's words
+        return False, f'השיחה לא קיבלה תשובה מהמודל ({failure or "model_failure"}, סוג: {code}){said}'
     if failure:
         # The product answered with its own "the model did not answer" line (supervisor T['model_*']): the check must say
         # that, not "not a numbered list" (2026-12-06: six nights read as a format failure while no model call was made).
@@ -93,14 +111,43 @@ def check_history(p: Probe):
 
 
 def check_preview_tab(p: Probe):
-    for project in _projects(p)[:15]:                                   # newest first
-        status, build = p.api('GET', f"/api/v28/projects/{project['id']}/builds/latest", None, p.token)
-        if status == 200 and str((build or {}).get('status', '')).lower() == 'ready' and build.get('result_version_id'):
-            view, err = p.launch_preview(project['id'], build['result_version_id'])
-            if view and view.get('status') == 'RUNNING' and view.get('preview_url'):
-                return True, f"לשונית התצוגה נפתחה לבנייה האחרונה ({project.get('title', '')})."
-            return False, f"לשונית התצוגה לא נפתחה לבנייה האחרונה ({project.get('title', '')}): {err or (view or {}).get('error_message') or (view or {}).get('status')}."
-    return None, 'אין עדיין בנייה מוצלחת בחשבון הבעלים, ולכן אין מה לפתוח בלשונית התצוגה.'
+    """The newest READY build among the 15 newest projects opens in the preview. The answers are the routes' own:
+    builds/latest is {'build': None | {'build_id', 'status'}} and carries no version; builds/{build_id} is the build
+    itself, with `result_version_id`. An answer that cannot be read is a failure; nothing to open is "not checked"."""
+    recent = _projects(p)[:15]                                          # newest first
+    for project in recent:
+        # The run's log is public: the project's id, the error class and the stage. Never the title, and never the
+        # preview's error text, which can carry the container's log tail.
+        def closed(error_class: str, stage: str):
+            return False, (f"לשונית התצוגה לא נפתחה לבנייה האחרונה (פרויקט {project['id']}, שגיאה {error_class}, "
+                           f'שלב {stage}).')
+        path = f"/api/v28/projects/{project['id']}/builds"
+        status, latest = p.api('GET', f'{path}/latest', None, p.token)
+        if status != 200:
+            return closed(f'http_{status}', 'build_latest')
+        if not isinstance(latest, dict) or 'build' not in latest:
+            return closed('unexpected_answer', 'build_latest')
+        build = latest['build']
+        if not build or str(build.get('status', '')).lower() != 'ready':
+            continue
+        status, details = p.api('GET', f"{path}/{build['build_id']}", None, p.token)
+        if status != 200:
+            return closed(f'http_{status}', 'build_status')
+        version = (details or {}).get('result_version_id')
+        if not version:
+            return closed('ready_without_version', 'build_status')
+        try:
+            view, err = p.launch_preview(project['id'], version)
+        except Exception as exc:
+            return closed(type(exc).__name__, 'launch')
+        if view and view.get('status') == 'RUNNING' and view.get('preview_url'):
+            return True, f"לשונית התצוגה נפתחה לבנייה האחרונה (פרויקט {project['id']})."
+        if view:
+            return closed(f"preview_{str(view.get('status') or 'unknown').lower()}", 'run')
+        refused = re.match(r'launch (\d{3}) ', err or '')
+        return closed(f'http_{refused.group(1)}', 'launch') if refused else closed('did_not_settle', 'wait')
+    return None, (f'לא נבדק: באף אחד מ-{len(recent)} הפרויקטים האחרונים הבנייה האחרונה לא הצליחה, ולכן אין מה לפתוח '
+                  'בלשונית התצוגה.')
 
 
 def check_worker_health(p: Probe):
@@ -158,7 +205,7 @@ def run_checks(p: Probe, checks=CHECKS) -> list[dict]:
         try:
             ok, reason = fn(p)
         except Exception as exc:
-            ok, reason = False, f'הבדיקה עצמה נכשלה ({type(exc).__name__}): {str(exc)[:200]}'
+            ok, reason = False, f'הבדיקה עצמה נכשלה ({type(exc).__name__}). פרטי השגיאה לא נכתבים ביומן הציבורי.'
         out.append({'name': name, 'ok': ok, 'mark': OK if ok else (SKIP if ok is None else FAIL), 'reason': reason})
     return out
 

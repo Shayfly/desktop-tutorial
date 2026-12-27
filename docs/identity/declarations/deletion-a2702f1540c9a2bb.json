@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_nightly_selftest_review.py",
+ "deleted_sha256": "138a3c3e657156e25e84b470a8ebd6f2a8fa5aeed4ad9e26fac6ec94a4a87b50",
+ "reason": "the container commands are variables now and run_platform_build takes the split spec approval, plan and build, so the lines that look for them are rewritten. Cause lines carry no message text now, so some assertions changed, not only moved: the expected variable name in the message became the annotation title; the assertion that the cause holds [REDACTED] became an assertion that the message text is absent; the bound test expects the class name alone instead of the start of the message.",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

@@ -322,10 +322,26 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #micBtn{grid-column:4;grid-row:5}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #chatSend{grid-column:5;grid-row:5}
 .composer.composerExpanded:has(#micBtn:not([hidden])){grid-template-rows:minmax(2rem,1fr) auto auto minmax(0,2rem) 44px}
-.composer.composerExpanded:has(#micBtn:not([hidden])) #voiceStatus{grid-column:1 / -1;grid-row:2;margin:0}
+.composer.composerExpanded #voiceBar{grid-column:1 / -1;grid-row:2}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #voiceNote{grid-column:1 / -1;grid-row:3;margin:0}
 .composer.composerExpanded:has(#micBtn:not([hidden])) #composerMsg{grid-row:4}
 .voiceLine{text-align:center;font-size:.8rem;margin:0 0 .25rem}
+/* what the microphone is doing, on the row beside it: under the box it was off the screen when the phone's keyboard was open */
+.voiceBar{display:flex;align-items:center;gap:.5rem;flex:1 1 100%;min-width:0;padding:.35rem .6rem;border-radius:12px;background:var(--sunk);color:var(--ink);font-size:.9rem;line-height:1.4}
+.voiceBar[hidden]{display:none}
+.voiceBar p{flex:1;min-width:0;margin:0}
+.voiceBar.failed{border:1px solid var(--bad,#b3261e)}
+.voiceClock:empty{display:none}
+.voiceClock{font-variant-numeric:tabular-nums}
+#voiceAct{flex-shrink:0;min-height:44px;border:1px solid var(--rule);background:var(--surface);color:var(--ink)}
+/* the phone's keyboard is open: the line, the microphone and the send button stay on the screen together */
+@media (max-height:480px){
+.composer.composer:has(#voiceBar:not([hidden])):not(.composerExpanded) #chatInput{min-height:44px;max-height:44px}
+.chat:has(#voiceBar:not([hidden]))>.thread{padding-block:4px}
+}
+.composer:has(#voiceBar:not([hidden])):not(.composerExpanded){flex-wrap:wrap}
+.composer:not(.composerExpanded) #voiceBar{order:-1}
+.composer:has(#voiceBar:not([hidden])):not(.composerExpanded) #chatInput{flex:1 1 0;min-width:0}
 .workspace[data-pane="versions"] .chat>.voiceLine{display:none}
 .chatStatus{margin:.35rem 0}
 .workspace[data-pane="versions"] .chat>.chatStatus{display:none}
@@ -1079,3 +1095,29 @@ main:focus{outline:none}
 .heroCard{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin-top:.6rem;padding:.75rem;border:1px solid var(--rule);border-radius:12px;background:var(--sunk)}
 .heroCard img.heroPreview{position:static;float:none;display:block;width:192px;max-width:100%;height:auto;border-radius:8px;background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
 .heroCard .actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.photoQuestion{display:flex;flex-direction:column;gap:.5rem;max-width:42rem}
+.photoQuestion p{margin:0}
+.photoQuestion .consentLabel{display:flex;align-items:flex-start;gap:.6rem;min-height:44px;cursor:pointer}
+.photoQuestion .consentBox{flex:none;width:22px;height:22px;margin:.1rem 0 0}
+
+/* Deleting projects (2026-12-26): every target is at least 44px, logical properties keep right-to-left correct. */
+.workspaceDialog .sbList li:has(>.rowDelete){display:flex;gap:4px;align-items:stretch}
+.sbList li:has(>.rowDelete)>button{flex:1;min-width:0}
+.workspaceDialog input.rowDelete{width:auto;min-width:44px;flex:none;cursor:pointer;color:var(--bad);border-color:transparent;background:transparent}
+.pickBar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+label.pickRow{display:flex;gap:10px;align-items:center;min-height:44px;margin:0;cursor:pointer}
+label.pickRow[hidden],.pickBar button[hidden]{display:none}
+.workspaceDialog label.pickRow input[type=checkbox]{width:24px;height:24px;min-height:24px;flex:none;padding:0}
+.pickText{display:grid;justify-items:start;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+/* the projects dialog is dark in both themes: the light theme's red and grey do not read on it */
+.pickBar,.workspaceDialog .sbList{--bad:#ffa19b;--slate:var(--v-rail-meta)}
+label.pickRow>span{color:inherit;font-size:1rem;margin:0}
+.pickBar button,#deleteDialog button,.deleteNotice button{min-height:44px;min-width:44px}
+#deleteDialog{max-height:calc(100dvh - 24px);overflow:auto}
+#deleteDialog li{overflow-wrap:anywhere}
+/* above the phone's open menu (.sidebar, 80): a deletion from the project menu leaves it open, with "Undo" under it */
+.deleteNotice{position:fixed;z-index:90;inset-block-start:max(8px,env(safe-area-inset-top));inset-inline:8px;max-width:34rem;max-height:45dvh;overflow:auto;margin-inline:auto;
+  padding:12px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 8px 24px rgb(0 0 0/.25);overflow-wrap:anywhere}
+.workspaceDialog>.deleteNotice{position:sticky;inset-inline:0;box-shadow:none;margin-block-start:8px;background:var(--v-rail-input);color:var(--v-rail-fg)}
+.deleteNotice[hidden]{display:none}
+.deleteNotice p{margin:0 0 8px}

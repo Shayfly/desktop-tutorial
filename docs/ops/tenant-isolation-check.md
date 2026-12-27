@@ -1,6 +1,6 @@
 # Two organisations in a built product (E07 stage 2)
 
-`OMNI_TENANT_ISOLATION_CHECK=off|on`, default `off`. Any other value fails the deploy check before the workers are drained.
+`OMNI_TENANT_ISOLATION_CHECK=off|owner|on`, default `off`. `owner` is the owner's account only, `on` is every account. Any other value fails the deploy check before the workers are drained.
 
 **What it does when on.** When the approved text asks for separate organisations ("כל ארגון רואה רק...", "multi-tenant"),
 the behavioural acceptance of every build goes on after the plan's own steps:
@@ -37,19 +37,23 @@ A product with no organisations in its approved text is not attacked; its report
   own in memory), when only that list shows the record.
 - An unusual address that the plan never names. The plan is written by the model.
 - Whether organisations were asked for is read from words in the approved text; an unusual wording is missed.
+- A change of another organisation in a field with no mark of its own, on a page where a line comes and goes at random and moves what is under it. In
+  runs of such a page (a tip in one of eight reads) this was found in 174 of 240; before the page was read again until it settles, in 28 of 80.
+- The same where the owner's own reading makes a list longer (what was opened, and when): from then on only the marks tell on that list.
 
 **Limits: these fail although nothing leaks.**
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
 - A name that was sent and is repeated in another form in an answer that was given ("no results for ב-Acme").
 - A page that lists who opened what and when: the reads of this check are added to it.
-- A page that shows one of many records at random, the owner's in fewer than about half of the reads.
+- A page that shows one of many records at random, the owner's in far fewer than one in eight of the reads. At one in eight none of 80 runs failed.
+  A line that is shown in 3 to 6 of a hundred reads fails a right product in about 4 of a hundred runs, as before this rule (a review measured it).
 - A number taken over all customers, such as "120 businesses use us", on a page its owner sees.
 - A page about a record that is public by design, such as a business's booking page.
 - A refused user who is sent elsewhere with a redirect, when the plan names that address.
 - A product that limits sign-ins by the address of the socket and not by `X-Forwarded-For`: this check adds two sign-ups and two sign-ins.
 
 **Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner, and up to
-nine more of a page that differs. It stops
+ninety more of a page that differs, and one of the others. It stops
 at 90 seconds, sign-ups included, or 150 seconds after the sandbox run it is part of began (that run has 180), and says so;
 the results of the plan are kept.
 
@@ -57,6 +61,10 @@ the results of the plan are kept.
 scan of `omni_prod/secret_scan.py`. It extends `omni_prod/web_saas_tenant_isolation.py` (the sender `nobody`); it does not
 start a second mechanism. It is not built here.
 
-**Turn on:** `OMNI_TENANT_ISOLATION_CHECK=on` in `WORKER_ENV_OVERRIDES`, then deploy the worker. **Turn off:** `off`, deploy.
+It also runs, whatever this flag says, in every product that holds the business kit (`docs/ops/business-kit.md`). With the flag on for an
+account, the daily replay judges the older versions of that account too: a product from before the flag that mixes organisations
+turns `postdeploy-checks` red.
+
+**Turn on:** `OMNI_TENANT_ISOLATION_CHECK=owner` (or `on`) in `WORKER_ENV_OVERRIDES`, then deploy the worker. **Turn off:** `off`, deploy.
 The model is not told about the rule before it writes the product (stage 3 does that), so with the flag on alone a leaking
 product is repaired in a repair round.

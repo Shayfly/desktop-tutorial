@@ -68,6 +68,8 @@ from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
+from .project_lifecycle import (ProjectBusyError, ProjectLifecycleError, RestoreExpiredError, after_deletion,
+                                hold_live_project)
 from .build_contract import BuildContractStatus
 from .build_contract_repository import MemoryBuildContractRepository, PostgresBuildContractRepository
 from .build_contract_repository import BuildContractNotFound
@@ -1816,6 +1818,8 @@ def v28_me(request: Request) -> dict:
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
         payload.update(_me_outputs(a.id))
+        from .intake import voice
+        payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
@@ -1848,6 +1852,16 @@ def v28_profile_put(req: V28ProfileRequest, request: Request) -> dict:
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {'profile': profile.to_dict()}
+
+@app.exception_handler(ProjectLifecycleError)
+def _project_gone(request: Request, exc: ProjectLifecycleError) -> JSONResponse:
+    """A second tab on a deleted project (2026-12-26): every route that resolves the project answers 410 in words, never a
+    500. Only deletion is answered here; anything else (an archived project) behaves as it did."""
+    if 'deleted' not in str(exc):
+        raise exc
+    words = {'message': 'הפרויקט הזה נמחק.', 'message_en': 'This project was deleted.', 'message_ar': 'تم حذف هذا المشروع.'}
+    said = words[{'he': 'message', 'en': 'message_en', 'ar': 'message_ar'}[_lang(request)]]
+    return JSONResponse({'detail': {'error': 'project_gone', **words, 'message': said}}, status_code=410)
 
 @app.exception_handler(ProfileNotReady)
 def _profile_not_ready(request: Request, exc: ProfileNotReady) -> JSONResponse:
@@ -2041,6 +2055,19 @@ def v28_unarchive_project(project_id: str, request: Request) -> dict:
     except RuntimeError as exc:
         raise HTTPException(409, str(exc)) from exc
 
+def _clean_up_previews(previews: list) -> None:
+    """The containers of a deleted project's stopped previews, on the host that runs each. The preview is already closed;
+    a cleanup that cannot be enqueued is logged, never an error of the deletion (which is committed)."""
+    redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
+    for preview_id, host in previews:
+        try:
+            enqueue_build(redis_url, "omni_prod.worker_tasks.stop_preview_task", preview_id,
+                          job_id=f'stop-{preview_id}-{uuid.uuid4().hex[:8]}',
+                          **({'queue_name': preview_host_queue(host)} if host else {}))
+        except Exception:
+            logging.getLogger(__name__).warning('preview %s of a deleted project: cleanup was not enqueued', preview_id,
+                                                exc_info=True)
+
 @app.delete('/api/v28/projects/{project_id}', status_code=202)
 def v28_delete_project(project_id: str, request: Request, reason: str = 'user_request') -> dict:
     try:
@@ -2049,9 +2076,29 @@ def v28_delete_project(project_id: str, request: Request, reason: str = 'user_re
         lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
         if lifecycle is None:
             raise HTTPException(503, 'durable project lifecycle requires PostgreSQL creator persistence')
-        return lifecycle.delete_project(owner_id=account.id, project_id=project_id, reason=reason).to_dict()
+        state = lifecycle.delete_project(owner_id=account.id, project_id=project_id, reason=reason).to_dict()
+        if _v28_pool is not None:
+            _clean_up_previews(after_deletion(_v28_pool, _v28.subscriptions, owner_id=account.id, project_id=project_id))
+        return state
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    except ProjectBusyError as exc:
+        raise HTTPException(409, detail={'error': 'project_busy', 'message': str(exc)}) from exc
+
+@app.post('/api/v28/projects/{project_id}/undelete')
+def v28_undelete_project(project_id: str, request: Request) -> dict:
+    """Undo a deletion (/restore is taken: it restores a version)."""
+    try:
+        token = _v28_bearer(request)
+        account = _v28.account(token)
+        lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
+        if lifecycle is None:
+            raise HTTPException(503, 'durable project lifecycle requires PostgreSQL creator persistence')
+        return lifecycle.restore_deleted_project(owner_id=account.id, project_id=project_id).to_dict()
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except RestoreExpiredError as exc:
+        raise HTTPException(410, detail={'error': 'restore_expired', 'message': str(exc)}) from exc
 
 @app.get('/api/v28/projects/{project_id}/state')
 def v28_project_state(project_id: str, request: Request) -> dict:
@@ -2834,6 +2881,14 @@ class V28HeroPreview(BaseModel):
 class V28HeroApprove(BaseModel):
     photo_sha256: str = Field(pattern='^[a-f0-9]{64}$')
     hero_sha256: str = Field(pattern='^[a-f0-9]{64}$')
+
+
+class V28PhotoConsent(BaseModel):
+    attachment_id: str = Field(min_length=4, max_length=80)
+    choice: str = Field(pattern='^(video|draw|none)$')
+    confirmed: bool = False
+    version: str = Field(max_length=20)
+    lang: str = Field(pattern='^(he|en|ar)$')
 
 
 class V28HeroReject(BaseModel):
@@ -3659,7 +3714,8 @@ def _mark_dismissible(preview: dict, brief, lang: str) -> None:
     from .build_readiness import display_name
     from .capability_registry import CapabilityRegistry
     rows = preview.get('capabilities') or []
-    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief))
+    blocking = CD.blocking(preview)     # what must stay while it works has the button too, while it blocks (the owner, 2026-12-24)
+    CD.row_flags(CapabilityRegistry(), rows, CD.dismissed_keys(brief), blocking)
     for r in rows:
         r['name'] = display_name(r['key'], lang)
         if str(r.get('purpose', '')).startswith(CD.DEPENDENCY_PURPOSE):      # the planner's English sentence is never shown to a customer
@@ -3668,7 +3724,7 @@ def _mark_dismissible(preview: dict, brief, lang: str) -> None:
         if g.get('key') and not g.get('words'):
             g['purpose'] = display_name(g['key'], lang)
     for i in preview.get('infrastructure') or []:      # 2026-12-24: an infrastructure kind only the request's words asked for has the same button
-        i['can_dismiss'] = bool(i.get('required') and CD.dismissible(i.get('kind')))
+        i['can_dismiss'] = bool(i.get('required') and CD.releasable(i.get('kind'), blocking))
         i['name'] = display_name(i['kind'], lang)
     preview['dismissed_capabilities'] = [{'key': k, 'name': display_name(k, lang)} for k in CD.dismissed_keys(brief)]
 
@@ -3700,7 +3756,7 @@ def _plan_admission(account_id: str, project_id: str, prompt: str, brief_row, re
         return quote
 
     preview = build_plan_preview(
-        architect=ProductArchitect(), repository=repository, project_id=project_id, prompt=prompt,
+        architect=ProductArchitect(account_id=account_id), repository=repository, project_id=project_id, prompt=prompt,
         economics=economics,
         authorize_quote=None if internal_qa else lambda quote: _v28.subscriptions.authorize(
             user_id=account_id, cost_class=build_class, credits=build_credits,
@@ -3792,10 +3848,13 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
 
     def refuse(status: int, code: str, **detail):
         return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
-    try:
-        CD.require_dismissible(req.key)
-    except CD.DismissalError as exc:
-        raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
+    def allowed(blocking=()):
+        try:
+            CD.require_dismissible(req.key, blocking)
+        except CD.DismissalError as exc:
+            raise refuse(422 if exc.code == 'unknown_capability' else 409, exc.code, **exc.detail) from exc
+    if not CD.recorded(req.key):                            # unknown, or not a feature: refused before anything is read
+        allowed()
     repo = _brief_repo()
     current = repo.latest(project_id)
     if current is None:
@@ -3824,14 +3883,24 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
         candidate = None                                    # already removed: the same answer again, no new revision
     else:
         # Is it in the plan, and would removing it take it out? (the planner, not a list of ours, answers)
+        blocking = ()
+        if not CD.dismissible(req.key):                     # it must stay while it works: it may go only while it blocks this very plan
+            try:
+                now = v28_build_contract_preview(project_id, V28PlanRequest(prompt=current.brief.prompt, brief_revision=current.revision), request)
+            except Exception:
+                logging.getLogger(__name__).warning('dismissal: the plan could not be read for %s', project_id, exc_info=True)
+                raise refuse(409, 'plan_refresh_failed', revision=current.revision) from None
+            blocking = CD.blocking(now)
+            allowed(blocking)
         plan_now = keys_of(current)
         if req.key not in plan_now:
             raise refuse(409, 'capability_not_in_plan')
         needed_by = CD.dependents_in(CapabilityRegistry(), plan_now, req.key)
         if needed_by:
             raise refuse(409, 'capability_still_needed', needed_by=needed_by)
-        candidate = CD.with_dismissed(current.brief, dismissed + [req.key])
-        if req.key in keys_of(BriefRowLike(current, candidate)):
+        candidate = CD.with_dismissed(current.brief, dismissed + [req.key], blocking=blocking)
+        built_in = req.key in CD.INFRASTRUCTURE and req.key in CD.WHEN_BLOCKING      # released, it is replaced by the one we do build: it stays as a row
+        if req.key in keys_of(BriefRowLike(current, candidate)) and not built_in:
             raise refuse(409, 'capability_still_needed', needed_by=[])
     if candidate is not None:
         try:
@@ -3895,7 +3964,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
         contracts = PostgresBuildContractRepository(_v28_pool)
         try:
             build_contract = _m5_resolve_build_contract(
-                repository=contracts, architect=ProductArchitect(), project_id=project_id,
+                repository=contracts, architect=ProductArchitect(account_id=account.id), project_id=project_id,
                 prompt=req.prompt, requested_contract_id=req.build_contract_id,
             )
         except M5BuildContractBlocked as exc:
@@ -3905,6 +3974,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 "contract_version": exc.contract.contract_version,
                 "unresolved_questions": [q.to_dict() for q in exc.contract.unresolved_questions],
             }) from exc
+        _require_photo_answer(build_contract.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
         plan = _v28.subscriptions.plan_for(account.id)
         from .pricing import m5_build_terms
         # CEO 2026-10-19: a build is reserved, budgeted and charged by its
@@ -3973,6 +4043,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             with _v28_pool.connection() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
+                        _hold_project(cur, account.id, project_id)   # no new build for a project deleted meanwhile
                         if caller_idempotency_key:
                             try:
                                 claimed, replay = jobs.claim_build_request_idempotency(
@@ -4314,6 +4385,8 @@ def v28_preview_launch(project_id: str, version_id: str, request: Request) -> di
     except HTTPException:
         raise
     except Exception as exc:
+        if isinstance(exc, ProjectLifecycleError) and 'deleted' in str(exc):
+            raise                                   # a deleted project: the 410 handler answers, not this 503
         import traceback
         frames = traceback.extract_tb(exc.__traceback__)[-4:]
         where = ' <- '.join(f'{os.path.basename(f.filename)}:{f.lineno}:{f.name}' for f in reversed(frames))
@@ -4483,6 +4556,12 @@ def _modification_error_words(d, request: Request):
     return d.error_message
 
 
+def _hold_project(cur, account_id: str, project_id: str) -> None:
+    try:
+        hold_live_project(cur, owner_id=account_id, project_id=project_id)
+    except ProjectLifecycleError as exc:
+        raise HTTPException(410, detail={'error': 'project_gone', 'message': str(exc)}) from exc
+
 def _modification_key(project_id: str, request: Request) -> str:
     token = _v28_bearer(request)
     try:
@@ -4558,6 +4637,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     with _v28_pool.connection() as conn:
         with conn.transaction():
             with conn.cursor() as cur:
+                _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
@@ -4750,6 +4830,45 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
     return public(row)
 
 
+@app.post('/api/v28/voice')
+async def v28_voice(request: Request, project_id: str = '', lang: str = 'he') -> dict:
+    """The words of one recording (the body is the audio), for the person to edit in the box. Nothing is sent to the conversation. The
+    account is the session's; a project must be its own, and none is needed before the first message creates one."""
+    import time
+    from starlette.concurrency import run_in_threadpool
+    from .intake import voice
+    began = time.monotonic()                                # the function's limit counts the upload too
+
+    def who():
+        if project_id:
+            return _owner(project_id, request)[0]
+        try:
+            return _v28.account(_v28_bearer(request))
+        except PermissionError as exc:
+            raise HTTPException(401, str(exc)) from exc
+    account = await run_in_threadpool(who)
+    if not voice.allowed(account.id):                       # an unknown OMNI_VOICE_TRANSCRIBE raises here
+        raise HTTPException(403, detail={'error': 'voice_not_enabled'})
+    data = bytearray()
+    try:
+        async for piece in request.stream():
+            data += piece
+            if len(data) > voice.MAX_BYTES:
+                raise voice.VoiceFailed('too_large')
+        reservations, enqueue = _sketch_reservations()      # the one reserved route of the intake worker, or (None, None)
+        if reservations is None:
+            raise voice.VoiceFailed('not_connected', 'no reservation service or queue on this host')
+        from .queueing import redis_connection
+        store = voice.Store(redis_connection(os.environ['OMNI_REDIS_URL'].strip()))
+        text = await run_in_threadpool(voice.transcribe, reservations, store, enqueue, account_id=account.id,
+                                       project_id=project_id or voice.NO_PROJECT, data=bytes(data), lang=lang,
+                                       wait=voice.WAIT_SECONDS - (time.monotonic() - began))
+    except voice.VoiceFailed as exc:
+        logging.getLogger(__name__).warning('VOICE_FAILED %s', exc)        # a code and a reservation id, never audio or words
+        raise HTTPException(exc.status, detail={'error': f'voice_{exc.code}'}) from exc
+    return {'text': text}
+
+
 def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = False):
     """An unexpected failure of the hero preview is a plain, controlled answer (502) and a log line with its type, never an unhandled 500 (production 2026-12-19).
     The sentence about money is true for the step: only the preview step asks the provider, and when its store write fails after Google answered the owner WAS
@@ -4761,11 +4880,24 @@ def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = Fal
 
 
 @app.get('/api/v28/projects/{project_id}/game-hero-preview')
-def v28_game_hero_status(project_id: str, request: Request) -> dict:
-    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)"""
+def v28_game_hero_status(project_id: str, request: Request, attachment_id: str | None = None) -> dict:
+    """Does THIS account get the hero preview? (OMNI_GAME_FREE_ART=owner and the owner's account; off for everyone else, so the card is not drawn.)
+    With an attachment: the question about that photo and the answer that holds today (photo_consent), so a page that is loaded again does not ask what was answered."""
     from . import game_studio_art as GA
     account, _ = _owner(project_id, request)
-    return {'enabled': GA.art_enabled(account.id)}
+    if not GA.art_enabled(account.id):
+        return {'enabled': False}
+    if attachment_id is None:
+        return {'enabled': True}
+    from . import game_hero_preview as HP
+    from . import photo_consent as PC
+    account, store = _hero_parts(project_id, request)
+    sha = _hero_photo(project_id, account, attachment_id)[2]
+    try:
+        choice, final = PC.choice_of(store, project_id=project_id, photo_sha=sha), HP.is_rejected(store, project_id=project_id, photo_sha=sha)
+    except Exception as exc:  # noqa: BLE001 -- an answer that cannot be read is said, never taken for "not asked"
+        raise _hero_unavailable(exc, 'answer read') from exc
+    return {'enabled': True, 'question': PC.question(), 'choice': choice, 'final': final}
 
 
 def _hero_parts(project_id: str, request: Request):
@@ -4777,6 +4909,71 @@ def _hero_parts(project_id: str, request: Request):
     if _v28_pool is None or store is None:
         raise HTTPException(503, detail={'error': 'hero_preview_unavailable', 'message': 'the hero preview needs PostgreSQL and durable object storage'})
     return account, store
+
+
+def _hero_photo(project_id: str, account, attachment_id: str) -> tuple:
+    """(row, bytes, digest) of the caller's own picture in this project. A missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)."""
+    import hashlib as _hashlib
+    from .media_store import _absent
+    repo = _attachments()
+    try:
+        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=attachment_id)
+        data = repo.read(row)
+    except Exception as exc:  # noqa: BLE001
+        if _absent(exc):
+            raise HTTPException(404, 'attachment not found') from exc
+        raise _hero_unavailable(exc, 'picture read') from exc
+    return row, data, _hashlib.sha256(data).hexdigest()
+
+
+def _photo_consent_needed(attachment_id: str) -> HTTPException:
+    from . import photo_consent as PC
+    return HTTPException(409, detail={'error': 'photo_consent_needed', 'attachment_id': attachment_id, 'message': PC.NEEDED['en'], 'messages': PC.NEEDED})
+
+
+def _stop_build_with_photo(key: str, account_id: str, photo_sha: str) -> str | None:
+    """The answer about a photo now allows less than before: a build of this project that is queued or running with this photo is stopped (the worker read the answer when it started). None: there is
+    none; 'cancelled' / 'cancel_requested': stopped at once / at its next step; 'not_stopped': it could not be stopped, and the screen says so (the answer itself is kept)."""
+    try:
+        jobs = PostgresBuildRepository(_v28_pool)
+        active = jobs.latest_for_project(key)
+        if not active or active.get('status') not in ('queued', 'running'):
+            return None
+        asked = jobs.get_request(active['build_id'])
+        if photo_sha not in str(asked.get('prompt') or '') or not _draws_photos((asked.get('build_contract') or {}).get('output_family'), account_id):
+            return None                                 # another photo, or not a game: a website draws no character and makes no clips
+        outcome = jobs.request_cancel(active['build_id'], key, requested_by=str(account_id))
+    except Exception:  # noqa: BLE001 -- the answer is already kept; what failed is said on the screen
+        logging.getLogger(__name__).exception('PHOTO_CONSENT_BUILD_NOT_STOPPED')
+        return 'not_stopped'
+    if outcome == 'cancelled':
+        try:
+            _v28.subscriptions.release(build_id=active['build_id'])
+        except Exception:  # noqa: BLE001 -- the build IS stopped; its reservation is still held, and the log says so
+            logging.getLogger(__name__).exception('PHOTO_CONSENT_RESERVATION_NOT_RELEASED build=%s', active['build_id'])
+    return outcome if outcome in ('cancelled', 'cancel_requested') else None
+
+
+def _draws_photos(output_family, account_id: str) -> bool:
+    """Is this a free-form game with generated pictures: the only product that draws a character from a photo?"""
+    from . import game_studio_art as GA
+    from .game_free.flag import free_enabled
+    return output_family == 'game' and free_enabled(account_id) and GA.art_enabled(account_id)
+
+
+def _require_photo_answer(prompt: str, *, project_id: str, account_id: str, build_contract) -> None:
+    """`prompt` is the build contract's: the lines that bind the pictures are there, and not in the text the screen sends.
+    A free-form game of the owner with a photo that would become the hero is not started before the question about that photo was answered (photo_consent). The worker checks again and, with no
+    answer, uses nothing of the photo; this only keeps the owner from paying for a game without the character they meant to have."""
+    from . import photo_consent as PC
+    if not _draws_photos(getattr(build_contract, 'output_family', ''), account_id):
+        return
+    try:
+        waiting = PC.waiting_photo(prompt, store=getattr(_v28.engine.workspace, 'storage', None), project_id=project_id)
+    except Exception as exc:  # noqa: BLE001 -- an answer that cannot be read does not start a build
+        raise _hero_unavailable(exc, 'answer read') from exc
+    if waiting is not None:
+        raise _photo_consent_needed(waiting)
 
 
 _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',
@@ -4827,21 +5024,13 @@ def _hero_translator(rule: str, max_tokens: int):
 def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request) -> dict:
     """The owner's cartoon hero from his own picture, alone (one image request), BEFORE the price and the approval. Kept per photo: asking again costs nothing."""
     import base64 as _b64
-    import hashlib as _hashlib
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
     from .image_prompt import ImagePromptError
+    from .photo_consent import ConsentNeeded
     from .providers.image_provider import PostgresSubmissionJournal, build_image_provider
     account, store = _hero_parts(project_id, request)
-    repo = _attachments()
-    from .media_store import _absent
-    try:
-        row = repo.get(project_id=project_id, account_id=account.id, attachment_id=req.attachment_id)
-        data = repo.read(row)
-    except Exception as exc:  # noqa: BLE001 -- a missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)
-        if _absent(exc):
-            raise HTTPException(404, 'attachment not found') from exc
-        raise _hero_unavailable(exc, 'picture read') from exc
+    row, data, sha = _hero_photo(project_id, account, req.attachment_id)
     provider = build_image_provider(os.environ, journal=PostgresSubmissionJournal(_v28_pool), artifact_store=store)
     if provider is None:
         raise HTTPException(503, detail={'error': 'no_image_provider', 'message': 'no image provider is configured; no hero preview is made'})
@@ -4850,8 +5039,10 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     wins = _hero_last_line(project_id, req.description)
     try:
         out = HP.preview(GLC.closing(provider, wins), store=store, translate=_hero_translator(GLC.translator_rule(wins), max_tokens=GLC.GAME_TRANSLATION_TOKENS), account_id=account.id, project_id=project_id,
-                         build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
+                         build_id=f'preview-{project_id}-{sha[:16]}', description=GA.art_description(req.description), photo=(data, row['mime']), role=req.role,
                          look=look, look_note=look_note)
+    except ConsentNeeded as exc:
+        raise _photo_consent_needed(req.attachment_id) from exc
     except (GA.ArtError, ImagePromptError) as exc:
         detail = {'error': 'hero_preview_failed', 'message': str(exc)[:400]}
         if getattr(exc, 'translation_failed', False):      # the model call failed (its cause is logged once, at the translation point): the owner gets a sentence
@@ -4860,6 +5051,24 @@ def v28_game_hero_preview(project_id: str, req: V28HeroPreview, request: Request
     except Exception as exc:  # noqa: BLE001 -- an unexpected failure is said plainly (502), not left as an unhandled 500
         raise _hero_unavailable(exc, 'preview', may_have_charged=True) from exc
     return {**{k: out[k] for k in ('hero_sha256', 'photo_sha256', 'quote_usd', 'reused', 'note')}, 'image_base64': _b64.b64encode(out['hero_png']).decode('ascii')}
+
+
+@app.post('/api/v28/projects/{project_id}/game-hero-preview/consent')
+def v28_photo_consent(project_id: str, req: V28PhotoConsent, request: Request) -> dict:
+    """The owner's answer to the question about a photo of a person (photo_consent), given on the screen before the photo is sent anywhere to be drawn."""
+    from . import game_studio_art as GA
+    from . import photo_consent as PC
+    account, store = _hero_parts(project_id, request)
+    _row, _data, sha = _hero_photo(project_id, account, req.attachment_id)
+    try:
+        before = PC.choice_of(store, project_id=project_id, photo_sha=sha) if req.choice != PC.VIDEO else None
+        kept = PC.record(store, project_id=project_id, photo_sha=sha, account_id=account.id, choice=req.choice, confirmed=req.confirmed, version=req.version, lang=req.lang)
+    except GA.ArtError as exc:
+        said = getattr(exc, 'messages', None)
+        raise HTTPException(409, detail={'error': 'photo_consent_refused', 'message': str(exc)[:400], **({'messages': said} if said else {})}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _hero_unavailable(exc, 'answer') from exc
+    return {**kept, 'build': _stop_build_with_photo(_owner(project_id, request)[1], account.id, sha) if PC.narrower(before, kept['choice']) else None}
 
 
 @app.post('/api/v28/projects/{project_id}/game-hero-preview/approve')
@@ -4879,13 +5088,14 @@ def v28_game_hero_approve(project_id: str, req: V28HeroApprove, request: Request
 def v28_game_hero_reject(project_id: str, req: V28HeroReject, request: Request) -> dict:
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
-    _account, store = _hero_parts(project_id, request)
+    account, store = _hero_parts(project_id, request)
     try:
-        return HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
+        kept = HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
     except GA.ArtError as exc:
         raise HTTPException(409, detail={'error': 'hero_rejection_refused', 'message': str(exc)[:400]}) from exc
     except Exception as exc:  # noqa: BLE001
         raise _hero_unavailable(exc, 'rejection') from exc
+    return {**kept, 'build': _stop_build_with_photo(_owner(project_id, request)[1], account.id, req.photo_sha256)}
 
 
 @app.get('/api/v28/projects/{project_id}/attachments')

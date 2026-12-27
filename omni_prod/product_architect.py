@@ -309,7 +309,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         # when the request (or the approved brief) says there is no sign-in.
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
-        "scheduled_http": bool(_schedule_words(low)) and "scheduled_http" not in dismissed,
+        "scheduled_http": bool(_schedule_words(low)),       # what the customer released leaves below, with every other released kind
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
                      or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
@@ -318,11 +318,23 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
     for managed in MANAGED_WEB_SAAS_V1.requirements:
         if not needed[managed.kind]:
             continue
-        if managed.kind in embedded and not managed_db:
-            out.append(embedded[managed.kind])
-        else:
+        released = managed.kind in dismissed                # the customer released it while it blocked (capability_dismissal.WHEN_BLOCKING)
+        if managed.kind in embedded and (not managed_db or released):
+            out.append(embedded[managed.kind])              # "build what you can": the one we do build, inside the product itself
+        elif not released:
             out.append(managed)
     return tuple(out)
+
+
+# What the contract may not ask for once the customer released the kind that carries it: the contract kept `email` after "תשחרר" released
+# sending out, the prompt said "do not build outbound email", and the build was asked for an integration step it was told not to build
+# (review of #979, blocker 1).
+_RELEASED_WITH = {"outbound": ("email", "messaging", "webhook"), "object_storage": ("storage",)}
+
+
+def _without_released(integrations, dismissed) -> tuple[str, ...]:
+    gone = {i for kind in dismissed or () for i in _RELEASED_WITH.get(kind, ())}
+    return tuple(i for i in integrations if i not in gone)
 
 
 def scheduled_words(text: str | None) -> list[str]:
@@ -425,7 +437,9 @@ class ProductArchitect:
         capability_registry: CapabilityRegistry | None = None,
         skills_registry: MasterSkillsRegistry | None = None,
         agents_registry: MasterAgentsRegistry | None = None,
+        account_id: str | None = None,
     ) -> None:
+        self.account_id = account_id                       # whose contract it is; read only by a flag that is on for one account
         self.capabilities = capability_registry or CapabilityRegistry()
         self.skills = skills_registry or build_canonical_skills_registry(self.capabilities)
         self.agents = agents_registry or build_canonical_agents_registry(self.skills)
@@ -509,10 +523,16 @@ class ProductArchitect:
             # "No sign-in" is honoured: one kind of user, no roles or sessions.
             roles, role_defaults = ("user",), ["no_login_single_user"]
         strong = P.strong_cues(intent)
+        # the customer took back the keeping of people's details: the contract may not demand it (intake/keep_none)
+        from .intake import keep_none as KN
+        withdrawn, known = KN.withdrawn_in(prompt), True
+        if withdrawn and P.read_decision(clean).persistence == P.NONE:
+            strong = KN.other_cues(intent)           # their "stores nothing" is not contradicted by words about people's details
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
         dismissed_infra = infrastructure_from_prompt(prompt)                 # the customer's own removal of a kind only their words asked for
+        pre_integrations = _without_released(pre_integrations, dismissed_infra)
         pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined,
                                           dismissed=dismissed_infra)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
@@ -535,17 +555,28 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
+        if withdrawn:
+            operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
+        integrations_found = _without_released(integrations_found, dismissed_infra)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)
+        from .business_kit import files_in_product                # E07 stage 5: the same requirements unless OMNI_BUSINESS_KIT is on
+        infrastructure = files_in_product(infrastructure, {"prompt": clean, "user_roles": roles, "defaults": role_defaults}, self.account_id)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
+        if any(r.kind == "object_storage" for r in infrastructure):           # the self-contained profile has no such kind
+            profile = MANAGED_WEB_SAAS_V1
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required)
+        if withdrawn:
+            stores = P.read_decision(clean).persistence == P.RECORDS
+            left, known = KN.data_left(resolved.data_requirements, intent, stores)
+            floor_spec = KN.floor_without_people(floor_spec, known)
 
         model_spec = None
         if self.architect_agent is not None:
@@ -573,6 +604,8 @@ class ProductArchitect:
         data_requirements = resolved.data_requirements
         integrations = integrations_found
         questions = self._material_questions(intent, data_requirements, approved=clean)
+        if withdrawn and resolved.persistence == P.RECORDS:
+            data_requirements = left
         if resolved.source == P.KEYWORD and resolved.persistence == P.NONE:
             # 8.2 backstop: nothing in the request stores data and the customer has not decided. Discovery should have
             # asked; if a contract still gets here it is not READY -- the same two choices, never a silent default.
@@ -600,6 +633,8 @@ class ProductArchitect:
         status = BuildContractStatus.NEEDS_CLARIFICATION if questions else BuildContractStatus.READY
         static_default = ["static_content_site"] if content_only else []
         defaults = tuple(role_defaults + static_default + [profile.key, "vercel_release_target"])
+        if not known:
+            defaults += (KN.NOT_KEPT_DEFAULT,)
         security = tuple(s for s in (
             "tenant_isolation",
             "least_privilege_rbac",

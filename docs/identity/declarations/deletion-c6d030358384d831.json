@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/tenant_isolation_check.json",
+ "deleted_sha256": "1a76175ae31e6a3fdbb3d9e58a52880036a3f442166f5f0317b5eb91243552a4",
+ "reason": "the anchors of the controls follow the changed lines (NC15 in its new place: a page that goes on changing), and four controls are added",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
+}

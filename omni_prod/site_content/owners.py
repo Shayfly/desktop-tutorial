@@ -42,6 +42,9 @@ OWNER = {
     'DESIGN-BRIEF': 'platform',
     'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
     'DESIGN-BRIEF-GAME': 'platform',               # the game builder's own (crew_game.REQUIREMENT)
+    # the owner's full page builds (full_page.py): the developer's page and the rules it is told
+    'FULL-PAGE-RULES': 'platform',
+    'gate-FULL_PAGE': 'content',
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)
@@ -102,6 +105,9 @@ OWNER = {
     'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
     'APP-DESIGN': 'platform',
+    # app builds only (omni_prod/business_kit, flag OMNI_BUSINESS_KIT): the requirement and its static checks
+    'BUSINESS-KIT': 'platform',
+    'business-kit:': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',
@@ -119,12 +125,14 @@ OWNER = {
     'TEST_EDIT_REVERTED': 'advisory',
     'REPAIR_PLAN_WEAKENED': 'advisory',
     'GAME-PICTURE': 'advisory',            # a free game's picture finding, handed to its repairer after every check passed (game_free/picture_returns.py); never on this route
+    'GAME-DRAWN': 'advisory',              # what a free game with pictures still draws with code, handed to its repairer after every check passed (game_free/drawn_return.py); never on this route
     'TOOLS_SECURITY_SCAN': 'advisory',        # codegen_tools: a note to the code writer, never raised by the chain
 }
 # A layer's check that crashed, said nothing, contradicted itself or judged nothing (verification_group,
 # verification_verdict): the check did not judge the copy, so the platform owns it.
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')
 PREFIXES = tuple(k for k in OWNER if k.endswith('-'))
+PREFIXES += ('business-kit:',)
 
 # REVIEW static findings, in order (skills_runtime._invented_contact and the other static checks). 'customer' holds
 # only when the approved prompt lists that fact as missing from the customer (fact_canon.needs_customer_input);

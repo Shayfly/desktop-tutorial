@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "f092727c3b8733657b9e7f95eed0e3ef343fb73fa3ab6561766ba2bc3dafbf07",
+ "reason": "two art decisions gained the check of the self-test's own marker: its quote prices no site or game art (reviews of c5dd3bb0 and aecf0169)",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

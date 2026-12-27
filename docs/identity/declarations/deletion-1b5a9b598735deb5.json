@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.css",
+ "deleted_sha256": "2691ec59e58d1ac5c45e75dce0b97836fcb7bd9c69160706728cb5e5172937a3",
+ "reason": "One layout rule of the microphone's line is replaced: the line moves into the composer (#voiceBar), so the phone keyboard no longer hides it.",
+ "pr": "none yet (branch claude/mic-server-transcribe)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he wrote \"כן, תחתום על רשומות המיקרופון\" in answer to the question whether to sign the 5 microphone records of PR #948 in his name (\"shai\") and merge when all checks are green"
+}

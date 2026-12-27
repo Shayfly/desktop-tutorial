@@ -1,6 +1,6 @@
 """Two organisations in the product that was built: one must not reach the records of the other (E07 stage 2).
 
-OMNI_TENANT_ISOLATION_CHECK = off | on, default off; any other value raises. Off, the acceptance runner, its script and
+OMNI_TENANT_ISOLATION_CHECK = off | owner | on, default off (`owner`: the owner's account only); any other value raises. Off, the acceptance runner, its script and
 its configuration are byte for byte what they were. On, and when the approved text asks for separate organisations, the
 behavioural acceptance goes on after the plan's own steps: it opens two organisations through the product's own sign-up
 step, creates in both the records the plan creates, and tries from the second, knowing the ids, to list, read, change and
@@ -20,7 +20,6 @@ except NameError:  # pragma: no cover - normal import
                                       _resolve, json, re, replace)
 
 import datetime
-import os
 import secrets
 import time
 from types import SimpleNamespace
@@ -53,11 +52,9 @@ _WITHOUT = re.compile(
     r'workspaces)|multi[- ]?\w+\s+is\s+not\s+(?:needed|required)', re.I)
 
 
-def tenant_check_enabled() -> bool:
-    value = (os.getenv(TENANT_FLAG) or 'off').strip().lower()
-    if value not in ('off', 'on'):
-        raise ValueError(f"{TENANT_FLAG} must be 'off' or 'on', not {value!r}")
-    return value == 'on'
+def tenant_check_enabled(account_id=None) -> bool:
+    from .feature_flags import owner_or_all
+    return owner_or_all(TENANT_FLAG, account_id)
 
 
 def organisations_required(build_contract) -> bool:
@@ -76,6 +73,12 @@ def ship(runner_source: str, script: str) -> tuple[str, str]:
     end = 'cfg["personas"]).to_dict()'
     if script.count(end) != 1:
         raise RuntimeError('the acceptance script changed: the two-organisation check has no place to run')
+    # A product that logs each request fills a pipe that nobody reads, and stops: its output goes to a file.
+    for old, new in (('stdout=subprocess.PIPE', 'stdout=log'), ('p.communicate(timeout=3)[0] or b""', '(p.wait(timeout=3), log.seek(0), log.read())[2]'),
+                     ('p = subprocess.Popen(', 'log = tempfile.TemporaryFile()\np = subprocess.Popen(')):
+        if script.count(old) != 1:
+            raise RuntimeError('the acceptance script changed: the output of the product has no place to go')
+        script = script.replace(old, new)
     return (runner_source + '\n\n' + Path(__file__).read_text(encoding='utf-8'),
             script.replace(end, 'cfg["personas"])\n    report = mod.check_organisations(runner, report, '
                                 '"http://127.0.0.1:%d" % port, cfg["personas"]).to_dict()'))
@@ -86,7 +89,7 @@ _SIGNUP = re.compile(r'sign-?_?up|register|registration', re.I)
 _LOGOUT = re.compile(r'log-?_?out|sign-?_?out', re.I)
 _EMAIL = re.compile(r'[^@\s]+@[^@\s]+\.[^@\s]+')
 _ORG_PATH = re.compile(r'/(?:orgs?|organi[sz]ations?|workspaces?|companies|company|tenants?|business(?:es)?|teams?)/?$', re.I)
-_KEEP_KEY = re.compile(r'pass|pwd|role|type|plan|tier|lang|locale|currency|country|zone|date|token|code|terms|accept|confirm', re.I)
+_KEEP_KEY = re.compile(r'pass|pwd|role|type|plan|tier|lang|locale|currency|country|zone|date|token|code|terms|accept|confirm|invit', re.I)
 _NAME_KEY = re.compile(r'(?:^|_)(?:org|organi[sz]ation|company|tenant|workspace|business|firm)(?:_?name)?$|'
                        r'^(?:user|username|user_name|login|login_name|handle|slug|subdomain)$', re.I)
 _USER_KEY = re.compile(r'user_?name|login(?:_name)?|handle', re.I)
@@ -203,7 +206,7 @@ class _Organisation:
         self.end, self.ids = end, set()
         self.base_url, self.transport, self.timeout = base_url, type(runner.transport)(), runner.timeout_seconds
         self.variables, self.names, self.tag, self.marker = {}, {}, _letters(8), 'zq' + _letters(6)
-        self.address = '203.0.113.%d' % (1 + secrets.randbelow(250))   # for a product that limits sign-ins by it
+        self.address = '10.%d.%d.%d' % (*secrets.token_bytes(2), 1 + secrets.randbelow(250))   # its own, for a product that limits sign-ins by it
 
     def secret(self, name):
         """Does this captured value open the record to whoever has it? Then the other organisation has no way to know it."""
@@ -454,27 +457,40 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
 
     def changed():
         """The views of the owner that are not what they were. One that differs is read again: a value that goes on changing
-        with nobody writing (a tip of the day) is not a record. A mark of the owner that does not come back in six more reads
+        with nobody writing (a tip of the day) is not a record. A mark of the owner that does not come back in thirty more reads
         is a change in any case, and so is a record of the other organisation that came, with its marker."""
         now, out = look(owner, views), []
         for s in views:
-            for _ in range(6):                                 # a page that picks at random shows it in one of them
+            for _ in range(30):                                # a page that picks at random shows it in one of them
                 if id(s) not in now or not lost(s, now) or 2 in lost(s, now):
                     break
                 missing, seen_again = lost(s, now), look(owner, [s])
                 if id(s) in seen_again:                        # what came back is a page that shows one record at a time
                     rotating[id(s)] |= missing - lost(s, seen_again)
-                    differs(s, now[id(s)][1], seen_again[id(s)][1])
-            if id(s) in now and lost(s, now):
+            if id(s) not in now or lost(s, now):
                 out.append(s)
                 continue
-            for again in range(4):
-                if id(s) in now and _same(told(s, before[id(s)]), told(s, now[id(s)][1])):
-                    break
-                seen_again = look(owner, [s]) if again < 3 else {}
-                if id(s) in now and id(s) in seen_again:
-                    differs(s, now[id(s)][1], seen_again[id(s)][1])
-            else:
+            was, again = before[id(s)], [now[id(s)][1]]
+
+            def alike(a, b):
+                return _same(told(s, a), told(s, b))
+
+            def read_until(it, seen):
+                while not alike(it, seen[-1]) and len(seen) <= 30:
+                    seen += [content for _, content in look(owner, [s]).values()] or [{}]
+                return alike(it, seen[-1])
+            if read_until(was, again):                         # a record that was changed does not come back by itself
+                continue
+            new = max(again, key=lambda a: sum(alike(a, b) for b in again))
+            if sum(alike(new, b) for b in again) <= 15:
+                for content in again[1:4]:                     # not more: each value called unstable can hide a change
+                    differs(s, again[0], content)
+            else:                                              # it stays what it is, and that is new
+                look(owner, views)                             # unless the owner's own reading of the other pages does it: a list of what was opened
+                if not read_until(new, later := [{}]):
+                    for content in (new, later[-1], was):      # its own reading makes it longer: only the marks tell here
+                        differs(s, again[0], content)
+            if not alike(was, again[0]):
                 out.append(s)
         return out
 

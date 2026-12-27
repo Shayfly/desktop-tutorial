@@ -27,6 +27,8 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from decimal import Decimal
+from urllib.error import HTTPError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 VENICE_CONFIG = {'provider': 'venice', 'base_url': 'https://api.venice.ai/api/v1', 'key_env': 'VENICE_API_KEY1'}
 
@@ -209,6 +211,35 @@ def _urllib_transport(method, url, headers, body, timeout):
             return e.code, {}
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None          # the key is never carried to another address
+
+
+MAX_MEDIA_BYTES = 128 * 1024 * 1024
+
+
+def media_transport(method, url, headers, body, timeout, *, urlopen=None):
+    """(status, answer) of ONE exchange of a media job: the parsed JSON object, or the raw bytes of a `video/*` answer."""
+    req = Request(url, data=None if body is None else json.dumps(body).encode(), method=method, headers=headers)
+    if urlopen is None:
+        urlopen = build_opener(_NoRedirect()).open if 'Authorization' in headers else build_opener().open
+    try:
+        with urlopen(req, timeout=timeout) as r:
+            status, kind, raw = r.status, str(r.headers.get('Content-Type') or ''), r.read(MAX_MEDIA_BYTES + 1)
+    except HTTPError as e:
+        status, kind, raw = e.code, '', e.read(64 * 1024)
+    if status < 300 and kind.lower().startswith('video/'):
+        if len(raw) > MAX_MEDIA_BYTES:
+            raise OSError(f'the answer is over {MAX_MEDIA_BYTES} bytes')
+        return status, raw
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = {}
+    return status, data if isinstance(data, dict) else {}
+
+
 class VeniceClient:
     RETRYABLE = (429, 500, 502, 503, 504)
 
@@ -251,6 +282,15 @@ class VeniceClient:
             if attempt < self.retries:
                 self.sleep(min(2 ** attempt, 8))
         raise VeniceUnavailable(f'Venice unavailable after {self.retries + 1} attempts ({last})')
+
+    def media(self, method: str, url: str, body=None, *, timeout: float, urlopen=None, auth: bool = True):
+        """ONE exchange of a video job, never repeated here (a repeated queue request is paid again): (status, JSON object or
+        video bytes). `url` is a path of the API, or with `auth=False` the https address a job handed out. A transport failure
+        raises OSError: whether the request arrived is then unknown."""
+        if not auth and not url.startswith('https://'):
+            raise VeniceError('a delivery address of Venice must be https')
+        headers = self._headers() if auth else {}
+        return media_transport(method, VENICE_CONFIG['base_url'] + url if auth else url, headers, body, timeout, urlopen=urlopen)
 
     def models(self) -> list[VeniceModel]:
         data = self._request('GET', '/models?type=text')

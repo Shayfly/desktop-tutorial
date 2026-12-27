@@ -251,9 +251,10 @@ def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
         # brief line only -- validate_decisions/read_approved rebuild every model decision without this flag).
         if decision.get("customer") is True and status == "not_required":
             from .build_readiness import excludable
-            from .capability_dismissal import DECISIONS
-            # a key the customer removed with the plan screen's button (capability_dismissal), or one they build without
-            if excludable(str(key)) or (decision.get("dismissed") is True and DECISIONS.get(str(key), (False,))[0]):
+            from .capability_dismissal import recorded
+            # a key the customer removed with the plan screen's button (capability_dismissal), or one they build without. A key released
+            # while it blocked is one of them (capability_dismissal.recorded): the record held it and the plan brought it back
+            if excludable(str(key)) or (decision.get("dismissed") is True and recorded(str(key))):
                 out[key] = status
             continue
         if key not in SUPPORTED or status not in ("required", "not_required"):

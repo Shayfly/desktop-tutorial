@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nightly_selftest_base_url.json",
+ "deleted_sha256": "26fb32134b26ec6f4c1f4424e6550dbe12adb136dc6801378d283f7a6dd7f272",
+ "reason": "B6 mutates the model route where it moved (the pressed run only) and names the renamed test",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}
