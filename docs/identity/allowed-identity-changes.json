@@ -1515,9 +1515,9 @@
     ],
     "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) reads a page, a script and a stylesheet whole instead of their first 200000 bytes, and checks every picture a page names instead of the first 50. A game's page had grown past that length and a missing picture named after it passed. What the check asks of a page is the same; it asks it of all of the page, so a fault it used to miss now fails. The first 200000 bytes are read exactly as before. After them it stops for a server that never stops sending (25 MB in all), is too slow (20 seconds in all) or goes silent; then what came is checked and the evidence says what was not read. That script is the only thing that moves the flag-off digest; the other paths are the rest of this bundle (#976, #1004 and #1010), which leave it as it was.",
     "author": "claude",
-    "reviewer": "pending",
-    "reviewed_at": "2026-12-26",
-    "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-27",
+    "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
   }
  ]
 }

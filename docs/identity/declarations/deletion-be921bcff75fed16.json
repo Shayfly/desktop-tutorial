@@ -5,7 +5,7 @@
  "reason": "Landscape only (owner 2026-12-24): the three tap points move to where the cards and the button are on the turned page. And the fight video check is served by the preview's own server: the helper opened() gains live=True, so its signature, its page address and its closing lines change; every assertion stays.",
  "pr": "1021",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }

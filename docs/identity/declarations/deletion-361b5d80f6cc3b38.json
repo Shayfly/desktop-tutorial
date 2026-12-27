@@ -5,7 +5,7 @@
  "reason": "one number: the control NC3 quotes the line with the new count (992 instead of 891); what it breaks and what must catch it are unchanged",
  "pr": "bundle-2026-12-26-next",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "NOT SIGNED. The date is the day the record was prepared; it waits for the owner's signature."
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }
