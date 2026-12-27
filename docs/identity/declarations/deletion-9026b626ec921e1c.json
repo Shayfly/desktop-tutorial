@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "2229c8e534cfab6d3bab01cfdcda7e8bf8182b30d48b0a4f2271d7f7bda0d932",
+ "reason": "The Venice trial asks every character in a buying order and no longer one character; the trial's own words stay for its five motions; no check is removed.",
+ "pr": "Venice 3 USD a build and saved character drawings",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed"
+}

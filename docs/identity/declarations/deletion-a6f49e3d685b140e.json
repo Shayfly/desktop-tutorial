@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_venice_video.py",
+ "deleted_sha256": "64941e80d1338af0274596154d0bd6a87134532d649d523e3556b183fa69b88e",
+ "reason": "The assertions of the one-character, 1 USD trial are replaced by assertions of the 3 USD caps, the buying order and the report of what was not bought.",
+ "pr": "Venice 3 USD a build and saved character drawings",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed"
+}

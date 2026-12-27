@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/venice_video.py",
+ "deleted_sha256": "cc2203314bfbfa52bc3f53486ef99b1fea060986786cce6fc5f1876904dc755b",
+ "reason": "The trial caps change from 5 clips and 1 USD to 3 USD and the 20 clips that money buys (the owner 2026-12-27); both caps are still enforced from the journal.",
+ "pr": "Venice 3 USD a build and saved character drawings",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed"
+}

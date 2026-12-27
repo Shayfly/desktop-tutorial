@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_motion_library.py",
+ "deleted_sha256": "73f7ffbb95e3cde2fed6988854c37ec2aa44224e923318d5573032cf990c43c4",
+ "reason": "The library tests draw one character, who now has eight motions instead of five; every assertion is kept with the new counts.",
+ "pr": "Venice 3 USD a build and saved character drawings",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed"
+}
