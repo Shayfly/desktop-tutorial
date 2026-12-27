@@ -37,6 +37,7 @@ import threading
 import time
 from decimal import Decimal
 
+from . import game_moves as MV
 from .image_prompt import IMAGE_CAPABILITY, NEGATIVE, english_for
 
 ART_MODES = ('off', 'owner')
@@ -104,6 +105,7 @@ class ArtPlan:
     look: str | None = None              # the look the customer asked for (game_look.LOOKS), for every picture of the game; None: STYLE, as always
     look_note: str | None = None         # what the report says about the look (two looks asked, an approved hero drawn in another one)
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
+    characters: object = None            # game_motion_library.Characters: drawn characters kept for later builds; None unless the motion library is on for this build
 
 
 class ArtError(RuntimeError):
@@ -868,7 +870,8 @@ def game_english(description: str, *, translate) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
-             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True) -> ArtResult:
+             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True,
+             characters=None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
@@ -923,6 +926,22 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
             rep['failed'].append({'role': role, 'reason': why})
             _role(out, role, kind, reason=why)
             continue
+        key = None
+        if characters is not None and ph is not None:          # the cartoon of a photo: kept under this photo's digest and this game's own description
+            key = characters.key(kind=kind, name=role, description=description, style=hero_look, photo_sha=rep['photo']['sha256'])
+            with out.lock:
+                asked = role in _used(out, provider, build_id)
+            hit = None if asked else _saved_character(characters, out, role, key)
+            if hit is not None:
+                entry, data = hit
+                path = HERO_PATH.format(n='1', ext=EXT[entry['mime']])
+                out.files[path], out.hero = (data, entry['mime']), path
+                out.booked.pop(role, None)
+                rep['photo']['reason'] = 'the hero is a saved drawing of this very photo: the photo was not sent again'
+                rep['images'].append({'role': role, 'path': path, 'bytes': len(data), 'sha256': entry['sha256'], 'source': 'library'})
+                _role(out, role, kind, source=entry.get('provider') or _source(provider), path=path, note=SAVED_NOTE)
+                _library_note(out, 'reused', {'role': role, 'kind': kind, 'sha256': entry['sha256']})
+                continue
         if not _take_slot(out, provider, build_id, role):
             why = f'over the cap of {MAX_IMAGES} generated pictures per game: not asked'
             rep['failed'].append({'role': role, 'reason': why})
@@ -958,6 +977,8 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
         rep['images'].append({**{k: v for k, v in note.items() if k not in ('requested', 'photo_request_made', 'stored')}, 'path': path, 'bytes': len(data),
                               'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider'})
         _role(out, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+        if key is not None:
+            _keep_character(characters, out, role, key, data, {'role': role, 'kind': kind, 'mime': mime, 'style': hero_look, 'provider': _source(provider)})
     _cost(out, provider, build_id)
     return out
 
@@ -995,6 +1016,7 @@ def _size_cut(art: ArtResult, role: str, kind: str) -> str:
 # art: art_prefix), so a re-queued attempt or a zombie worker of the same build sees what the other one asked. A role already in the journal is reused,
 # never counted twice. A provider with no journal (a test double, another make) is counted in this process. The worker also wraps the journal in
 # image_provider.CappedJournal, which refuses the 21st key in the same database transaction that would write it (the race of two workers).
+SAVED_NOTE = 'a saved character: the picture kept by an earlier build, nothing asked or paid'
 STORED_NOTE = 'the picture an earlier attempt of this build paid for: reused, nothing asked or quoted again'
 
 
@@ -1070,8 +1092,37 @@ def fallbacks(report: dict) -> list[dict]:
     return [{'role': r['role'], 'kind': r.get('kind'), 'reason': r.get('reason')} for r in (report or {}).get('roles', []) if r.get('source') == 'fallback']
 
 
+def _saved_character(characters, art: ArtResult, role: str, key: str):
+    """(entry, bytes) of the kept picture of this character, else None. One that is missing or damaged, or a library that cannot be read, is said on
+    the report and the character is drawn."""
+    try:
+        return characters.saved(key)
+    except Exception as exc:        # noqa: BLE001 -- said, and the character is drawn: a picture is never taken on trust
+        _library_note(art, 'errors', {'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}: the character is drawn again'})
+        logging.getLogger(__name__).warning('GAME_CHARACTER_LIBRARY %s: %s', role, exc)
+        return None
+
+
+def _keep_character(characters, art: ArtResult, role: str, key: str, data: bytes, facts: dict) -> None:
+    again = any(e['role'] == role for e in art.report.get('character_library', {}).get('errors', []))          # what could not be trusted is replaced
+    _library_note(art, 'drawn', role)
+    try:
+        characters.save(key, data, facts, again=again)
+    except Exception as exc:        # noqa: BLE001 -- the picture is in the game whatever happens here; the loss is on the report
+        _library_note(art, 'errors', {'role': role, 'reason': f'{type(exc).__name__}: {str(exc)[:200]}: the character was not kept'})
+        logging.getLogger(__name__).error('GAME_CHARACTER_LIBRARY %s was not kept: %s', role, exc)
+
+
+def _library_note(art: ArtResult, what: str, entry) -> None:
+    """art.report['character_library']: {'reused': [...], 'drawn': [roles], 'errors': [...]}; only a build with the library has it."""
+    book = art.report.setdefault('character_library', {'reused': [], 'drawn': [], 'errors': []})
+    if entry not in book[what]:
+        book[what].append(entry)
+
+
 def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict], reference: str | None = None, consent: str | None = None,
-                 parallel: int = ART_PARALLEL, budget_s: float | None = None, drain_s: float = ART_DRAIN_S, progress=None, time_left=None) -> ArtResult:
+                 parallel: int = ART_PARALLEL, budget_s: float | None = None, drain_s: float = ART_DRAIN_S, progress=None, time_left=None,
+                 characters=None) -> ArtResult:
     """Ask the provider for every sprite the game named (parse_sprites) that this build has not decided yet: a TRANSPARENT picture each, in the game's one
     style, within MAX_IMAGES per build. At most `parallel` requests at a time, and within `budget_s` seconds of wall clock for this call: a role not done
     by then is drawn in code with that reason and is NOT decided, so a later round gets its picture from the journal if it landed (no second spend).
@@ -1186,6 +1237,14 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
             return
         art.decided.add(role)
         art.booked.pop(f'sprite-{role}', None)          # from here its file (when it has one) is what is counted
+        if outcome == 'saved':
+            entry, data = value
+            path = SPRITE_PATH.format(role=role)
+            art.files[path], art.sprites[role] = (data, entry['mime']), path
+            rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': entry['sha256'], 'source': 'library'})
+            _role(art, role, kind, source=entry.get('provider') or _source(provider), path=path, note=SAVED_NOTE)
+            _library_note(art, 'reused', {'role': role, 'kind': kind, 'sha256': entry['sha256']})
+            return
         if outcome in ('cap', 'failed'):
             rep['failed'].append({'role': role, 'reason': value, **({'quote': note['quote']} if 'quote' in note else {})})
             if outcome == 'failed':
@@ -1198,6 +1257,26 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
         rep['images'].append({'role': role, 'kind': kind, 'path': path, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'source': 'provider',
                               **({'quote': note['quote']} if 'quote' in note else {}), **({'reference': 'hero'} if ref is not None else {})})
         _role(art, role, kind, source=_source(provider), path=path, quoted=note.get('quote'), note=STORED_NOTE if note.get('stored') else None)
+        if role in keys:
+            _keep_character(characters, art, role, keys[role], data, {'role': role, 'kind': kind, 'mime': mime, 'description': str(s['look'])[:2000], 'style': art.look, 'provider': _source(provider)})
+
+    keys: dict = {}          # role -> the key its picture is kept under (the library on, and a character)
+
+    def from_library(s) -> bool:          # the calling thread only, before anything is asked: a kept character takes no slot, no time and no money
+        role, kind = s['role'], s['kind']
+        if characters is None or kind not in MV.PEOPLE_KINDS:
+            return False
+        ref, person = reference_for(kind)
+        keys[role] = characters.key(kind=kind, name=role, description=s['look'], style=art.look, reference=ref[0] if ref else None,
+                                    photo_sha=(art.report.get('photo') or {}).get('sha256') if person else None)
+        with art.lock:
+            if f'sprite-{role}' in _used(art, provider, build_id):          # this build asked for it already: its own picture is received
+                return False
+        hit = _saved_character(characters, art, role, keys[role])
+        if hit is None:
+            return False
+        apply(s, 'saved', hit, {'role': role}, None)
+        return True
 
     heard = [time.monotonic()]
 
@@ -1214,6 +1293,7 @@ def draw_sprites(provider, art: ArtResult, *, build_id: str, sprites: list[dict]
     heroes = [s for s in todo if s['kind'] == 'hero']
     rest = [s for s in todo if s['kind'] != 'hero']
     for batch in ([heroes, rest] if mode == 'player' or any(x['kind'] == 'pose' for x in rest) else [heroes + rest]):        # the hero first and alone when the others follow it
+        batch = [s for s in batch if not from_library(s)]
         if not batch:
             continue
         pool = ThreadPoolExecutor(max_workers=parallel, thread_name_prefix='game-art')
@@ -1451,10 +1531,10 @@ def draw_sheets(provider, art: ArtResult, *, build_id: str, parallel: int = ART_
 
 
 def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[dict], progress=None, time_left=None) -> ArtResult:
-    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent, progress=progress, time_left=time_left)
+    draw_sprites(plan.provider, art, build_id=build_id, sprites=sprites, consent=plan.consent, progress=progress, time_left=time_left, characters=plan.characters)
     return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
 
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str, char_room: int | None = None) -> ArtResult:
     return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
-                    char_room=char_room, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
+                    char_room=char_room, characters=plan.characters, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)

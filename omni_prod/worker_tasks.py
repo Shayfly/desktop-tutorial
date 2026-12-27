@@ -2402,6 +2402,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
                     look_notes.append('the look of the approved hero could not be read')
             from .image_prompt import gateway_translator
             from .providers.image_provider import CappedJournal, PostgresSubmissionJournal, build_image_provider, continued_journal
+            from .game_motion_library import Characters
             # the owner's pictures of one game (MAX_IMAGES, 40 since 2026-12-21) are counted per BUILD in the durable journal (the review of #842, S1): the key past the cap of this build's art is refused
             # in the same database transaction that would write it, whichever attempt or worker asks. The hero approved in the preview is one of them.
             rows = continued_journal(PostgresSubmissionJournal(pool), build_id=build_id, picture_build_id=pictures, prefixes=(GA.art_prefix(pictures),))
@@ -2415,6 +2416,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
             art_plan = GA.ArtPlan(provider=game_look_choice.closing(provider, wins), translate=gateway_translator(gateway, game_look_choice.translator_rule(wins), max_tokens=game_look_choice.GAME_TRANSLATION_TOKENS, policy_goes_up=True), photo=photo,
                                   consent=GA.consent_text(request.get('user_id')) if photo else None,
                                   video=GV.open_studio(pictures, env=os.environ, journal=journal, artifact_store=store) if with_video else None,
+                                  characters=Characters(store) if with_video and store is not None else None,          # the gate of the motion library
                                   look=asked.look, look_note='; '.join(n for n in look_notes if n) or None,
                                   photo_note=note or defaulted, ready_hero=ready)
         return free_game_engine(gateway, build_id=build_id, picture_build_id=pictures, sandbox=remote_executor_from_env(), verification=free_chain,

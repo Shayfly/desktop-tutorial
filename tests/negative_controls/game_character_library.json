@@ -1,0 +1,168 @@
+{
+ "pr": "game-character-library",
+ "sha256": [
+  "tests/test_game_character_library.py",
+  "omni_prod/game_motion_library.py",
+  "omni_prod/game_studio_art.py",
+  "omni_prod/worker_tasks.py",
+  "omni_prod/game_free/builder.py"
+ ],
+ "controls": [
+  {
+   "id": "CH1",
+   "what": "a saved character is never taken: it is drawn and paid again, and its clips with it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        hit = _saved_character(characters, art, role, keys[role])\n",
+     "new": "        hit = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_next_build_of_the_same_character_is_not_drawn_and_carries_the_same_bytes",
+    "test_the_saved_motions_match_the_saved_character_so_the_next_build_pays_for_neither"
+   ]
+  },
+  {
+   "id": "CH2",
+   "what": "another description is taken for the same character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "for x in (kind, name, description, style)]",
+     "new": "for x in (kind, name, '', style)]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_another_name_description_or_kind_is_drawn_anew[change0]"
+   ]
+  },
+  {
+   "id": "CH3",
+   "what": "another art style is taken for the same character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "for x in (kind, name, description, style)]",
+     "new": "for x in (kind, name, description, '')]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_another_art_style_is_drawn_anew"
+   ]
+  },
+  {
+   "id": "CH4",
+   "what": "the photo's digest is not part of the character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "if reference is not None else None, photo_sha]",
+     "new": "if reference is not None else None, None]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_hero_of_a_photo_is_kept_for_that_photo_and_that_game_only"
+   ]
+  },
+  {
+   "id": "CH5",
+   "what": "the hero picture a cast was drawn around is not part of the character",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "hashlib.sha256(reference).hexdigest() if reference is not None else None",
+     "new": "None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_cast_drawn_around_one_photos_hero_is_never_used_around_another"
+   ]
+  },
+  {
+   "id": "CH6",
+   "what": "a damaged stored picture is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "        if data is None or hashlib.sha256(data).hexdigest() != sha:\n            raise RuntimeError(f'the saved character picture",
+     "new": "        if data is None:\n            raise RuntimeError(f'the saved character picture"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[damaged]"
+   ]
+  },
+  {
+   "id": "CH7",
+   "what": "a picture that could not be trusted is never replaced",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_library.py",
+     "old": "        if newest is not None and not again:",
+     "new": "        if newest is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[missing]",
+    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[damaged]",
+    "test_a_picture_that_cannot_be_trusted_is_drawn_again_said_and_replaced[entry]"
+   ]
+  },
+  {
+   "id": "CH8",
+   "what": "the library is opened without the motion library's gate",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "characters=Characters(store) if with_video and store is not None else None",
+     "new": "characters=Characters(store) if store is not None else None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_opens_the_library_only_with_the_motion_library[off-False]"
+   ]
+  },
+  {
+   "id": "CH9",
+   "what": "the art file does not say which characters were reused",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        out['character_library'] = rep['character_library']",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "test_the_art_file_of_the_game_says_which_were_reused_and_which_drawn"
+   ]
+  }
+ ]
+}

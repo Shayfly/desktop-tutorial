@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import unicodedata
 
 from .media_store import _absent
 from .artifact_keys import media_key_prefix
@@ -75,3 +76,61 @@ class Library:
         entry = json.dumps({**facts, 'sha256': sha, 'character_sha256': drawn, 'role': role, 'description': str(description or '')[:2000], 'motion': motion, 'size': size, 'words': words[:2000]}).encode()
         for _how, name in self._names(picture, role, description, motion, size, words):          # both entries, so the switch finds what was kept before it was turned on
             self._put(name, entry)
+
+
+class Characters(Library):
+    """The drawn characters, kept so a later build of the same character is not drawn and paid again, and so the clips bought for it still match (the
+    picture bytes are the same). The owner 2026-12-27: "שמירת ציור הדמות, תעשה". Same store, same owner-only prefix and gate as the motion library.
+
+    The SAME character: the same kind, the same name and description (case and spacing aside), the same art style, and, when a picture was sent with
+    the request (the hero's cartoon as a reference, the customer's photo), the same bytes of it. A character of a photo is never taken for another
+    photo. Anything else differs and is drawn anew. A picture that is missing or damaged is not taken: it is drawn again and said."""
+
+    def __init__(self, store) -> None:
+        super().__init__(store)
+        self.root = self.root.replace('motion-library/', 'character-library/')
+
+    @staticmethod
+    def key(*, kind: str, name: str, description: str, style: str | None, reference: bytes | None = None, photo_sha: str | None = None) -> str:
+        said = [' '.join(unicodedata.normalize('NFKC', str(x or '')).split()).casefold() for x in (kind, name, description, style)]
+        pictures = [hashlib.sha256(reference).hexdigest() if reference is not None else None, photo_sha]
+        return hashlib.sha256(json.dumps(said + pictures).encode()).hexdigest()
+
+    GENERATIONS = 5          # the store never overwrites: a picture that cannot be trusted is followed by the next entry of its character, this many at most
+
+    def _entry(self, key: str):
+        """(the number of entries kept under `key`, the newest one's bytes or None)."""
+        newest = None
+        for n in range(self.GENERATIONS):
+            raw = self._get(f'entries/{key}-{n}.json')
+            if raw is None:
+                return n, newest
+            newest = raw
+        return self.GENERATIONS, newest
+
+    def saved(self, key: str):
+        """(entry, the picture's bytes), None when no such character is kept, or RuntimeError when the newest one kept cannot be trusted."""
+        raw = self._entry(key)[1]
+        if raw is None:
+            return None
+        try:
+            entry = json.loads(raw)
+            sha, mime, name = entry['sha256'], entry['mime'], entry['picture']
+        except (ValueError, KeyError, TypeError) as exc:
+            raise RuntimeError(f'the saved character entry is damaged ({type(exc).__name__})') from None
+        data = self._get(name)
+        if data is None or hashlib.sha256(data).hexdigest() != sha:
+            raise RuntimeError(f'the saved character picture is {"missing" if data is None else "damaged"} ({str(sha)[:12]})')
+        return {**entry, 'mime': mime}, data
+
+    def save(self, key: str, data: bytes, facts: dict, *, again: bool = False) -> None:
+        """Keeps the picture under `key`. The first one kept stays; `again` adds one after an entry that could not be trusted."""
+        n, newest = self._entry(key)
+        if newest is not None and not again:
+            return
+        if n >= self.GENERATIONS:
+            raise RuntimeError(f'{self.GENERATIONS} entries of this character are already kept and none can be trusted')
+        sha = hashlib.sha256(data).hexdigest()
+        name = f'pictures/{key}-{n}-{sha}'
+        self._put(name, data)
+        self._put(f'entries/{key}-{n}.json', json.dumps({**facts, 'sha256': sha, 'picture': name}).encode())

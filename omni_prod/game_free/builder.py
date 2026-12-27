@@ -610,6 +610,8 @@ def art_file(state: FreeState) -> dict:
         out.update(GM.file_entries(state.art))
     if state.art.ui:
         out['ui'] = {'set': 'shared', 'parts': dict(state.art.ui)}
+    if rep.get('character_library'):                                                # only a build with the character library says which were reused and which drawn
+        out['character_library'] = rep['character_library']
     return out
 
 
