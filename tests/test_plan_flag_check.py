@@ -60,6 +60,17 @@ class ThePlanFlagCheck(unittest.TestCase):
                 self.assertTrue(line.startswith('::error title=code tools flag::OMNI_CODEGEN_TOOLS is neither'), line)
                 self.assertNotIn(value, line)
 
+    def test_the_compact_tools_flag_is_read_too(self):
+        for value, said in (('off', 'is off'), ('owner', 'is owner')):
+            code, out, _ = check(f'OMNI_CODEGEN_TOOLS_COMPACT={value}')
+            self.assertEqual(code, 0, out)
+            self.assertIn(f'PASS OMNI_CODEGEN_TOOLS_COMPACT {said}', out)
+        code, out, _ = check('OMNI_CODEGEN_TOOLS_COMPACT=secretlooking-value')
+        [line] = out.splitlines()
+        self.assertEqual((code, line.startswith('::error title=compact code tools flag::OMNI_CODEGEN_TOOLS_COMPACT is neither')),
+                         (1, True), out)
+        self.assertNotIn('secretlooking-value', line)
+
     def test_the_organisations_flag_is_read_too(self):
         for value, said in (('off', 'is off'), ('on', 'is on'), ('owner', "is owner: the owner's account only")):
             code, out, _ = check(f'OMNI_TENANT_ISOLATION_CHECK={value}')

@@ -391,6 +391,16 @@ def build_rescue(account_id) -> bool:
     return raw == 'owner' and owner_account(account_id)
 
 
+def codegen_tools_compact(account_id) -> bool:
+    """OMNI_CODEGEN_TOOLS_COMPACT: 'off' (the default) or 'owner'. 'owner' gives the code writer's tools a smaller loop on a
+    build of 3 USD or less, where the full loop never starts (codegen_tools.limits_for), on the owner's account only. It turns
+    nothing on by itself: codegen_tools decides that. Any other value raises: no silent default."""
+    compact = os.getenv('OMNI_CODEGEN_TOOLS_COMPACT', 'off').strip()
+    if compact not in ('off', 'owner'):
+        raise ValueError(f"OMNI_CODEGEN_TOOLS_COMPACT must be 'off' or 'owner', not {compact!r}")
+    return compact == 'owner' and owner_account(account_id)
+
+
 def codegen_tools(account_id) -> bool:
     """OMNI_CODEGEN_TOOLS: 'off' (the default) or 'owner'. 'owner' lets the agent that writes the code run its first version,
     read the errors, look at its screenshots and edit it before the gates (codegen_tools.py), on the owner's account only

@@ -38,6 +38,11 @@ The limits are the BUILD's, not a worker's: what was used is written with the bu
 worker that continues the build goes on from there (Session.save, install's `earlier`).
 A cancel, a deadline, a lost ledger or the build's own budget stop is never swallowed (verification_verdict).
 
+COMPACT (OMNI_CODEGEN_TOOLS_COMPACT=owner, default off, and only on a build whose whole budget is COMPACT_BUDGET_USD or less):
+under such a budget the 5 USD kept above is more than the build has, so no tool ever started. The loop is shorter (COMPACT_*),
+its limit and what it keeps are shares of the build's budget, and only the first ranked route is reserved, for one try.
+The per-request ceiling is the same and still refuses what does not fit. The record says mode 'compact'.
+
 With OMNI_SKILL_CHECKS on (the owner's account) every run is also judged by the skills' checks (skill_checks.for_version)
 and the evidence records per skill what was found, cleared and stayed. Only `repair` tells the writer (file, line, fix).
 
@@ -52,6 +57,7 @@ import time
 from collections.abc import Mapping
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import NamedTuple
 
 from . import skill_checks
 from .agentic_repair import ACTION_SCHEMA, AgenticRepairAgent, _one
@@ -76,6 +82,14 @@ RESERVE_INPUT_BYTES = 20_000       # the prompt a call is priced with before it 
 KEEP_FOR_THE_BUILD_USD = Decimal('5.00')
 KEEP_FOR_THE_BUILD_CALLS = 40
 STEP_MAX_TOKENS = 16_000
+# The compact mode (docs/design/codegen-tools.md, "A build of 3 USD or less"). The numbers are the author's estimates.
+COMPACT_BUDGET_USD = Decimal('3.00')   # a build whose whole budget is this or less takes the compact mode, when it is on
+COMPACT_COST_SHARE = Decimal('0.20')   # of the build's budget: the stage's own limit
+COMPACT_KEEP_SHARE = Decimal('0.45')   # of the build's budget: kept for the repair and the reviews, never above the 5.00
+COMPACT_MAX_STEPS = 4
+COMPACT_MAX_RUNS = 2
+COMPACT_MAX_LOOKS = 1
+COMPACT_STEP_MAX_TOKENS = 8_000       # what a step asks for; a model's own catalogue floor still raises it
 LOOK_MAX_TOKENS = 3_000
 MAX_LOOK_FINDINGS = 6
 MAX_QUESTION_CHARS = 400
@@ -293,13 +307,43 @@ class StageMoney(Exception):
     """The next request could pass this stage's own money limit: it was not sent. The stage ends; the build goes on."""
 
 
+class Limits(NamedTuple):
+    """The limits of one build's stage: the constants above, or the compact mode's for a build of little money."""
+    steps: int
+    runs: int
+    looks: int
+    step_tokens: int
+    cost_usd: Decimal          # the stage's own money limit
+    keep_usd: Decimal          # of the build's budget, which no call here may touch
+    compact: bool
+
+
+def build_budget_usd(gateway) -> Decimal:
+    """The model budget of the WHOLE build. A build that continues had its earlier workers' spend taken off the gateway's
+    budget (build_checkpoint.carry_budget); it is added back, so a large build that is nearly spent stays a large build."""
+    prior = getattr(gateway, 'prior_metered', None) or {}
+    return Decimal(str(gateway.policy.external_budget_usd)) + sum(
+        (Decimal(str(prior.get(k) or 0)) for k in ('metered_usd', 'unknown_exposure_usd')), Decimal('0'))
+
+
+def limits_for(gateway, compact: bool) -> Limits:
+    """`compact`: the flag is on for this account; the build takes the mode only when its budget is small too."""
+    budget = build_budget_usd(gateway) if compact else None
+    if budget is None or budget > COMPACT_BUDGET_USD:
+        return Limits(MAX_STEPS, MAX_RUNS, MAX_LOOKS, STEP_MAX_TOKENS, MAX_COST_USD, KEEP_FOR_THE_BUILD_USD, False)
+    cent = Decimal('0.01')
+    return Limits(COMPACT_MAX_STEPS, COMPACT_MAX_RUNS, COMPACT_MAX_LOOKS, COMPACT_STEP_MAX_TOKENS,
+                  (budget * COMPACT_COST_SHARE).quantize(cent),
+                  min(KEEP_FOR_THE_BUILD_USD, (budget * COMPACT_KEEP_SHARE).quantize(cent)), True)
+
+
 class Metered:
     """A task's gateway that measures every call from the router's own attempt records, whether it answered or failed, and
     keeps the control exception the loop's `except Exception` would otherwise turn into a trace line."""
 
-    def __init__(self, inner, role: str, calls: list, clock, *, gateway, ceiling):
+    def __init__(self, inner, role: str, calls: list, clock, *, gateway, ceiling, limits: Limits):
         self._inner, self._role, self._calls, self._clock = inner, role, calls, clock
-        self._gateway, self._ceiling = gateway, ceiling
+        self._gateway, self._ceiling, self._limits = gateway, ceiling, limits
         self.control_error: BaseException | None = None
 
     def __getattr__(self, item):
@@ -316,8 +360,8 @@ class Metered:
         except control_exceptions() as exc:
             # the ceiling is always below the build's own budget, so a refused budget is this stage's, not the build's
             if isinstance(exc, ModelPolicyViolation) and 'budget exceeded' in str(exc):
-                raise StageMoney(f'money: the next request of a {self._role} could pass the limit of {MAX_COST_USD} USD or the '
-                                 f'{KEEP_FOR_THE_BUILD_USD} USD kept for the build: it was not sent') from exc
+                raise StageMoney(f'money: the next request of a {self._role} could pass the limit of {self._limits.cost_usd} USD or the '
+                                 f'{self._limits.keep_usd} USD kept for the build: it was not sent') from exc
             self.control_error = exc
             raise
         finally:
@@ -332,11 +376,11 @@ class ToolWriter(AgenticRepairAgent):
 
     def __init__(self, session: 'Session'):
         super().__init__(session.steps, fallback=SimpleNamespace(repair=lambda **_: ()))
-        self.max_steps = MAX_STEPS - session.earlier['steps']         # the base clamps the repairer's rounds to 10
+        self.max_steps = session.limits.steps - session.earlier['steps']      # the base clamps the repairer's rounds to 10
         self.session = session
 
     def _step_kwargs(self) -> dict:
-        return {'system': TOOLS_SYSTEM, 'schema': TOOLS_SCHEMA, 'max_tokens': STEP_MAX_TOKENS, 'exact_cap': True}
+        return {'system': TOOLS_SYSTEM, 'schema': TOOLS_SCHEMA, 'max_tokens': self.session.limits.step_tokens, 'exact_cap': True}
 
     def _stop_before_step(self, step: int, work: dict) -> bool:
         self.session.step, self.session.work = step, work
@@ -376,15 +420,23 @@ class Session:
     """One build's tool stage: the working copy, the versions that were run, the money, the time and the evidence."""
 
     def __init__(self, *, core, gateway, control, prompt: str, report: dict, chain_factory, clock,
-                 security_scan, earlier: dict | None = None):
+                 security_scan, earlier: dict | None = None, compact: bool = False):
         from .attempt_ledger import TaskTaggedGateway
         self.security_scan = security_scan
         self.core, self.control, self.prompt, self.report, self._clock = core, control, prompt, report, clock
         self.chain_factory = chain_factory
         self.calls: list[dict] = []                 # every model call of this stage, measured
         self.gateway = gateway
-        self.steps = Metered(TaskTaggedGateway(gateway, 'codegen'), 'step', self.calls, clock, gateway=gateway, ceiling=self.ceiling)
-        self.eyes = Metered(TaskTaggedGateway(gateway, 'review'), 'look', self.calls, clock, gateway=gateway, ceiling=self.ceiling)
+        limits = self.limits = limits_for(gateway, compact)
+        if limits.compact:
+            report.update(mode='compact', limits={
+                **report.get('limits', {}), 'steps': limits.steps, 'runs': limits.runs, 'looks': limits.looks,
+                'cost_usd': str(limits.cost_usd), 'kept_usd': str(limits.keep_usd), 'step_max_tokens': limits.step_tokens,
+                'build_budget_usd': str(build_budget_usd(gateway))})
+        self.steps = Metered(TaskTaggedGateway(gateway, 'codegen'), 'step', self.calls, clock, gateway=gateway, ceiling=self.ceiling,
+                             limits=limits)
+        self.eyes = Metered(TaskTaggedGateway(gateway, 'review'), 'look', self.calls, clock, gateway=gateway, ceiling=self.ceiling,
+                            limits=limits)
         used = (earlier or {}).get('used') or {}     # what the build's earlier workers used of these limits
         self.earlier = {'cost_usd': Decimal(str(used.get('cost_usd', '0'))) + Decimal(str(used.get('in_flight_usd', '0'))),
                         'seconds': float(used.get('seconds', 0)), 'steps': int(used.get('steps', 0))}
@@ -425,13 +477,13 @@ class Session:
     def routes(self, action: str) -> list:
         """Every route the router may try for one such call (the ranked ones; a staged task has no others)."""
         from .vision_models import accepts_images
-        task, cap, images = ('review', LOOK_MAX_TOKENS, {'images': (b'', b'')}) if action == 'look' else ('codegen', STEP_MAX_TOKENS, {})
+        task, cap, images = ('review', LOOK_MAX_TOKENS, {'images': (b'', b'')}) if action == 'look' else ('codegen', self.limits.step_tokens, {})
         ranked = self.gateway.ranked_routes({'system': '', 'user': 'x' * RESERVE_INPUT_BYTES, 'max_tokens': cap,
                                              'exact_cap': True, **images}, task)
         routes = [route for route, _, _ in ranked if not images or accepts_images(route.endpoint.model)]
         if not self.gateway._staged(task):
             routes += [r for r in (self.gateway.primary, *self.gateway.fallback) if r is not None]
-        return routes
+        return routes[:1] if self.limits.compact else routes      # compact: the ceiling alone holds the other routes
 
     def reserve(self, action: str) -> Decimal:
         """What the next call is taken to cost when every route is tried and only the last one answers: each route at its
@@ -446,22 +498,23 @@ class Session:
 
     def reserve_with_retries(self, action: str) -> Decimal:
         """The same for money: an answer that breaks off is billed, and the router asks the same route again. This is what the
-        build's own remainder is held to; the stage's MAX_COST_USD is held to one try a route (`reserve`)."""
-        return self.reserve(action) * (1 + self.gateway.transient_retries)
+        build's own remainder is held to; the stage's MAX_COST_USD is held to one try a route (`reserve`). Compact: one try
+        here too, and the ceiling holds each retry, so what is kept is never touched."""
+        return self.reserve(action) * (1 if self.limits.compact else 1 + self.gateway.transient_retries)
 
     def ceiling(self) -> Decimal:
         """What the build's authorized spend may reach during the next call: this stage's own limit, and what is kept for
         the rest of the build. The router holds every request to it, retries and continuations included."""
         spent = Decimal(str(self.gateway.state.external_spend_usd))
-        return min(spent + MAX_COST_USD - self.spent(),
-                   Decimal(str(self.gateway.policy.external_budget_usd)) - KEEP_FOR_THE_BUILD_USD)
+        return min(spent + self.limits.cost_usd - self.spent(),
+                   Decimal(str(self.gateway.policy.external_budget_usd)) - self.limits.keep_usd)
 
     def no_build_budget(self, action: str) -> str:
         """Why no further call may start for the sake of the BUILD's own budget and call limit, or ''."""
         policy, state = self.gateway.policy, self.gateway.state
         left = Decimal(str(policy.external_budget_usd)) - Decimal(str(state.external_spend_usd))
-        if left - self.reserve_with_retries(action) < KEEP_FOR_THE_BUILD_USD:
-            return (f'build_budget: {left} USD are left of the build, and {KEEP_FOR_THE_BUILD_USD} USD are kept for the '
+        if left - self.reserve_with_retries(action) < self.limits.keep_usd:
+            return (f'build_budget: {left} USD are left of the build, and {self.limits.keep_usd} USD are kept for the '
                     'repair and the reviews after this stage')
         calls = policy.max_external_calls_per_build - (state.external_calls - state.continuation_calls)
         if calls - self.reserve_calls(action) < KEEP_FOR_THE_BUILD_CALLS:
@@ -480,8 +533,8 @@ class Session:
         if self.no_build_budget(action):
             return self.no_build_budget(action)
         spent, reserve = self.spent(), self.reserve(action)
-        if spent + reserve > MAX_COST_USD:
-            return f'money: {spent} USD spent and {reserve} USD kept for the next call pass the limit of {MAX_COST_USD} USD'
+        if spent + reserve > self.limits.cost_usd:
+            return f'money: {spent} USD spent and {reserve} USD kept for the next call pass the limit of {self.limits.cost_usd} USD'
         if self.ledger is not None and self.ledger.escalate:
             return f'test_value_fixed_twice: {self.ledger.escalate}'
         return ''
@@ -489,10 +542,10 @@ class Session:
     def cannot_begin(self) -> str:
         """Why the stage may not begin, or go on after an earlier worker, or ''. Its first run takes minutes of the sandbox and
         only a step after it makes it worth them: both must fit."""
-        if self.earlier['steps'] >= MAX_STEPS:
-            return f'steps: the earlier worker used all {MAX_STEPS}'
-        if self.runs >= MAX_RUNS:
-            return f'runs: the earlier worker used all {MAX_RUNS}'
+        if self.earlier['steps'] >= self.limits.steps:
+            return f'steps: the earlier worker used all {self.limits.steps}'
+        if self.runs >= self.limits.runs:
+            return f'runs: the earlier worker used all {self.limits.runs}'
         both = self.elapsed() + self.expected('run') + self.expected('step')
         if both > LOOP_SECONDS:
             return f'loop_time: a run and a step after it would end at {int(both)} s, the limit is {LOOP_SECONDS} s'
@@ -670,8 +723,8 @@ class Session:
                  'evidence': _both_ends(redact(f.evidence or ''))} for f in version['failures'][:_SHOWN_FAILURES]]
 
     def run_for_the_writer(self, work: dict) -> dict:
-        if self.runs >= MAX_RUNS:
-            return {'error': f'no runs left ({MAX_RUNS} used): submit, the platform runs your last edits once more'}
+        if self.runs >= self.limits.runs:
+            return {'error': f'no runs left ({self.limits.runs} used): submit, the platform runs your last edits once more'}
         why = self.cannot_start('run')
         if why:
             return {'error': f'the run did not start ({why}); submit now'}
@@ -682,21 +735,21 @@ class Session:
             reraise_control(exc)
             _LOG.error('CODEGEN_TOOLS_RUN_FAILED %s: %s', type(exc).__name__, exc)
             return {'error': f'the sandbox could not run this version ({type(exc).__name__}); nothing was checked',
-                    'runs_left': MAX_RUNS - self.runs}
+                    'runs_left': self.limits.runs - self.runs}
         return {'passed': not version['failures'], 'failures': self.told(version), 'layout_findings': version['layout'],
                 'layout_count': version['layout_count'], 'warnings': self.warned(version), 'warning_count': version['warning_count'],
                 'not_checked_here': version['not_run'],
                 'screenshots': sorted(version['shots']), 'is_best_so_far': version is self.best,
                 **skill_checks.for_writer(version.get('skills')),
-                'runs_left': MAX_RUNS - self.runs}
+                'runs_left': self.limits.runs - self.runs}
 
     # ------------------------------------------------------------------ look
     def look(self, work: dict, question: str) -> dict:
         from .autonomous_core import AutonomousProductEngine as Engine
         from .site_content.crew_review import WithImages, norm, product_text
         from .verification_verdict import reraise_control
-        if self.looks >= MAX_LOOKS:
-            return {'error': f'no looks left ({MAX_LOOKS} used)'}
+        if self.looks >= self.limits.looks:
+            return {'error': f'no looks left ({self.limits.looks} used)'}
         version = self.versions.get(Engine._fingerprint(self.product(work)))
         if version is None:
             return {'error': 'this version was not run yet: "run" takes its screenshots, then "look"'}
@@ -730,13 +783,13 @@ class Session:
                 return {'error': f'the look did not start ({exc}); submit now'}
             _LOG.error('CODEGEN_TOOLS_LOOK_FAILED %s: %s', type(exc).__name__, exc)
             return {'error': 'nobody could read the screenshots this time; do not assume anything about them',
-                    'looks_left': MAX_LOOKS - self.looks}
+                    'looks_left': self.limits.looks - self.looks}
         finally:
             made = self.calls[before:]
             row.update(cost_usd=str(sum((Decimal(c['cost_usd']) for c in made), Decimal('0'))),
                        seconds=round(sum(c['seconds'] for c in made), 1))
         row.update(status='OK', findings=result['findings'])
-        return {**result, 'looks_left': MAX_LOOKS - self.looks}
+        return {**result, 'looks_left': self.limits.looks - self.looks}
 
     # ------------------------------------------------------------------ the stage
     def refine(self, spec, initial):
@@ -812,7 +865,7 @@ class Session:
             failed = next((s['error'] for s in steps if 'error' in s), None)
             money = (failed or '').removeprefix('StageMoney: ')
             self.report['stop'] = 'submitted' if submitted else money if money != (failed or '') else (f'model: {failed}' if failed else
-                                                                 f'steps: {MAX_STEPS} used without a submit')
+                                                                 f'steps: {self.limits.steps} used without a submit')
             if not submitted:
                 _LOG.warning('CODEGEN_TOOLS_STOPPED %s; the best version that was run is kept', self.report['stop'])
         return {**({'status': 'RUNNING'} if running else {}), 'used': self.used(in_flight),
@@ -911,8 +964,9 @@ def install(engine, *, request, gateway, control, prompt: str, chain_factory=_pr
     recorded. On, for a build that cannot have the tools: NOT_RUN with the reason, in the log and the evidence.
     `earlier` is this stage's record in the checkpoint of a worker that died: its use counts against the same limits. A
     build that continues after the stage never generates again, and its record stays the earlier worker's."""
-    from .pricing import codegen_tools
+    from .pricing import codegen_tools, codegen_tools_compact
     request = request or {}
+    compact = codegen_tools_compact(request.get('user_id'))      # read first: an unknown value fails before a paid call
     if not codegen_tools(request.get('user_id')):
         return False
     core = getattr(engine, 'core', engine)
@@ -924,7 +978,7 @@ def install(engine, *, request, gateway, control, prompt: str, chain_factory=_pr
         return False
     core.generator = ToolUsingGenerator(core.generator, core=core, gateway=gateway, control=control, prompt=prompt,
                                         report=report, chain_factory=chain_factory, clock=clock, earlier=earlier,
-                                        security_scan=security_scan)
+                                        security_scan=security_scan, compact=compact)
     return True
 
 

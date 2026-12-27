@@ -117,6 +117,56 @@ product. Real run times are needed before the 900 s are decided.
 
 A cancel, the build's deadline and the build's own budget stop end the build as they do today.
 
+## A build of 3 USD or less (compact mode)
+
+`OMNI_CODEGEN_TOOLS_COMPACT` = `off` | `owner`, default off, any other value raises (`pricing.codegen_tools_compact`; the
+deploy check `plan_flag_check` reads it too). Nothing writes it into the worker's `.env`: turning it on is the owner's step.
+
+**Why.** The loop above keeps 5.00 USD of the build. A build whose whole budget is 3 USD or less never has that, so no tool
+starts: `NOT_RUN`, `build_budget:`.
+
+**When it applies.** Both flags are `owner`, the account is the owner's, and the model budget of the WHOLE build
+(`codegen_tools.build_budget_usd`) is 3.00 USD or less. For a build that continues, the spend of the earlier workers is added
+back, so a large build that is nearly spent is not taken for a small one. Above 3.00 USD, or with the flag off, nothing
+changes.
+
+| Limit (B = the build's budget) | Full | Compact | At B = 3.00 |
+|---|---|---|---|
+| Model steps | 12 | 4 | 4 |
+| Runs (the platform's first one included; the final run is extra) | 4 | 2 | 2 |
+| Looks | 3 | 1 | 1 |
+| Output a step asks for | 16,000 | 8,000 | 12,000 sent, see below |
+| The stage's own limit | 3.00 USD | 0.20 x B | 0.60 USD |
+| Kept of the build for the repair and the reviews | 5.00 USD | min(5.00, 0.45 x B) | 1.35 USD |
+| Reserved before a call | every route; the build's remainder also counts the retries | one try of the first ranked route | 0.32 USD a step |
+
+Time limits, the 40 calls kept and the guards are the same.
+
+**The 8,000 is raised for the first model.** `infra/worker-host/model-catalog.json` gives `claude-opus-5-6`, the first model of
+the code stage, a floor of 12,000 output tokens (`min_output_tokens`: thinking is billed inside `max_tokens`), and the one
+floor rule applies to a stated cap too. So a step on it asks for 12,000. Its reserve, with the 20,000-byte prompt
+(20,064 tokens), is 20,064 x 4 + 12,000 x 20 per million = 0.320 USD (0.240 without the floor). The fallbacks Opus 5.5 and
+Fable have no floor and get 8,000. So the mode starts no step below a budget of about 1.65 USD (0.20 x B must hold 0.320).
+
+**Only one try is reserved.** Three models with their retries do not fit 0.60 USD, or what is left above 1.35 USD. The
+per-request ceiling is unchanged: before EVERY request (a retry, another model, a continuation) the router adds what was
+spent to that request's own worst case and does not send it when the sum could pass 0.20 x B or touch the 0.45 x B kept.
+
+**How many steps really happen (an estimate, not measured).** The ceiling counts the prompt in bytes and the whole output
+cap. With a real prompt of about 40,000 bytes a step on Opus 5.6 is held at about 0.40 USD while it costs about 0.10 to
+0.20. So a stage of 0.60 USD gives about 2 or 3 steps, not always 4.
+
+**Cost.** At most 0.60 USD of model spend a build of 3 USD (the ceiling); estimated 0.30 to 0.50 USD. Basis: the prices
+below, a prompt of about 14,000 tokens growing, 2,000 to 4,000 output tokens a step, 2 or 3 steps and one look of about
+0.05 USD.
+
+**What is kept, against the repair after it.** 1.35 USD: the first repair round's model (Sonnet 5.6, 2/10 USD per million)
+asked for 32,000 tokens is held at about 0.32 USD and fits. Whether 1.35 USD also covers the later rounds and the model
+reviews of a real build is not measured. The full mode's estimate for them is larger (two repair rounds, one call held at
+about 0.80 and reviews of about 1.00).
+
+The evidence says `mode: compact`, with the limits and `build_budget_usd`. A record without `mode` is the full loop.
+
 ## Cost (an estimate, not a measurement)
 
 Prices of the code writer, checked against the catalog and `intelligence/prices.py` after #906 (USD per million tokens):
@@ -160,5 +210,7 @@ start the tools again; their record says `INTERRUPTED`. On a build that no plan 
 ## Not verified
 
 - No live model, sandbox server or browser ran this. The tests use the real job, engine, gateway and checks with a scripted model.
+- The compact mode: how much of a real 3 USD build is spent before this stage. It starts only while at least 1.67 USD are
+  left (1.35 kept and 0.32 reserved), so the architect and the first write must cost 1.33 USD or less.
 - Whether the tools improve real products, and what they cost, is known only after builds with the flag on.
 - Whether the vision model reads the screenshots well enough. An answer that quotes text the product does not have is refused.

@@ -17,6 +17,7 @@ import hashlib
 import io
 import json
 import os
+import pathlib
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
@@ -33,7 +34,7 @@ from omni_prod.build_control import BuildCancelled, BuildControl, BuildDeadline
 from omni_prod.build_control import install as install_build_control
 from omni_prod.model_policy import ModelUsePolicy
 from omni_prod.model_router import RoutingPolicy
-from omni_prod.pricing import OWNER_ACCOUNT_ID, codegen_tools
+from omni_prod.pricing import OWNER_ACCOUNT_ID, codegen_tools, codegen_tools_compact
 from omni_prod.provider_usage import ProviderUsage
 from omni_prod.routed_gateway import RoutedModelGateway
 from omni_prod.stage_routing import MEASUREMENT_PLAN, StagePlan
@@ -1101,13 +1102,16 @@ def repair_round_sha() -> str:
 class TheWorker(unittest.TestCase):
     """The production job installs the tools, and writes their evidence on success and on a failure exit."""
 
-    def run_worker(self, *steps, flag='owner', account=OWNER_ACCOUNT_ID, cancel=False, first=None, setup=None):
+    def run_worker(self, *steps, flag='owner', account=OWNER_ACCOUNT_ID, cancel=False, first=None, setup=None,
+                   compact=None, maximum='20.00'):
         Provider.script(*steps, first=first or product(bug=True))
         runner, h = Runner(), BuildHarness()
         clean = {k: v for k, v in os.environ.items() if not k.startswith('OMNI_')}
         env = {**clean, **SANDBOX, 'OMNI_RELEASE_POLICY': 'shadow', 'OMNI_STAGE_ROUTING': 'owner'}
         if flag is not None:
             env['OMNI_CODEGEN_TOOLS'] = flag
+        if compact is not None:
+            env['OMNI_CODEGEN_TOOLS_COMPACT'] = compact
         with mock.patch.dict(os.environ, env, clear=True), \
                 mock.patch('omni_prod.remote_sandbox.request.urlopen', runner):
             gw = gateway()
@@ -1119,7 +1123,7 @@ class TheWorker(unittest.TestCase):
                 repairer=AA.RepairAgent(TaskTaggedGateway(gw, 'repair')), executor=chain, max_repair_rounds=0)
             h.engine, h.gateway = engine, gw
             h.jobs.request = {**h.jobs.request, 'user_id': account,
-                              'economics_quote': {'components': {'llm_maximum_usd': '20.00'}}}
+                              'economics_quote': {'components': {'llm_maximum_usd': maximum}}}
             h.jobs.seconds_since_first_start = lambda build_id: 0.0
             h.jobs.cancel_requested = lambda build_id: cancel and 'step' in Provider.roles()
             if setup:
@@ -1248,6 +1252,17 @@ class TheWorker(unittest.TestCase):
         self.assertEqual(outcome, 'cancelled')
         self.assertEqual((ev['codegen_tools']['status'], len(ev['codegen_tools']['steps'])), ('STOPPED', 1))
 
+    def test_the_admitted_3_usd_budget_takes_the_compact_mode(self):
+        ev, _, _, _ = self.run_worker(FIX, RUN, SUBMIT, compact='owner', maximum='3.00')
+        self.assertEqual((ev['codegen_tools']['mode'], ev['codegen_tools']['status']), ('compact', 'IMPROVED'))
+        self.assertEqual(ev['codegen_tools']['limits']['build_budget_usd'], '3.00')
+
+    def test_an_unknown_compact_value_fails_before_a_paid_call(self):
+        with self.assertRaises(ValueError) as caught:
+            self.run_worker(compact='all')
+        self.assertIn('OMNI_CODEGEN_TOOLS_COMPACT', str(caught.exception))
+        self.assertEqual(Provider.log, [])
+
     def test_off_unset_and_another_account_leave_the_evidence_and_the_calls_alone(self):
         seen = []
         for kw in ({'flag': None}, {'flag': 'off'}):
@@ -1267,13 +1282,163 @@ class TheWorker(unittest.TestCase):
         self.assertEqual(Provider.log, [])
 
 
+def production_floors(gw) -> None:
+    """The test catalog with each model's own output floor, read from the catalog the worker host ships."""
+    path = pathlib.Path(CT.__file__).resolve().parents[1] / 'infra/worker-host/model-catalog.json'
+    floors = {m['name']: m.get('min_output_tokens', 0) for m in json.loads(path.read_text(encoding='utf-8'))}
+    gw.ranked = tuple(dataclasses.replace(m, min_output_tokens=floors[m.endpoint.name]) for m in gw.ranked)
+
+
+class ABuildOfThreeDollarsGetsTheCompactTools(Case):
+    """OMNI_CODEGEN_TOOLS_COMPACT=owner on a build of 3 USD or less: the real engine, gateway budget code and checks."""
+
+    def small(self, *steps, usd='3', compact='owner', before=None, **kw):
+        def bind(case):
+            case.gateway.bind_budget(Decimal(usd))
+            if before:
+                before(case)
+        flags = {} if compact is None else {'OMNI_CODEGEN_TOOLS_COMPACT': compact}
+        with mock.patch.dict(os.environ, flags):
+            return self.build(*steps, before=bind, **kw)
+
+    def spent_outside_the_repair(self) -> Decimal:
+        return sum((r.metered_cost_usd for r in self.gateway.recorder.records if r.kind == 'provider_call'
+                    and r.task_type != 'repair'), Decimal('0'))
+
+    def test_without_the_compact_mode_no_tool_starts(self):
+        for compact in (None, 'off'):
+            with self.subTest(compact=compact):
+                self.small(FIX, compact=compact, first=product(bug=False))
+                self.assertEqual(self.ev['status'], 'NOT_RUN')
+                self.assertTrue(self.ev['reason'].startswith('build_budget:'), self.ev['reason'])
+                self.assertIn('5.00 USD are kept', self.ev['reason'])
+                self.assertNotIn('mode', self.ev)
+
+    def test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode(self):
+        result = self.small(FIX, RUN, LOOK, SUBMIT, looks=[SEEN])
+        self.assertEqual((result.status, self.ev['status'], self.ev['mode']), ('ready', 'IMPROVED', 'compact'))
+        limits = self.ev['limits']
+        self.assertEqual({k: limits[k] for k in ('steps', 'runs', 'looks', 'cost_usd', 'kept_usd', 'step_max_tokens',
+                                                 'build_budget_usd')},
+                         {'steps': 4, 'runs': 2, 'looks': 1, 'cost_usd': '0.60', 'kept_usd': '1.35',
+                          'step_max_tokens': 8000, 'build_budget_usd': '3'})
+        self.assertEqual({c['max_tokens'] for c in Provider.sent('step')}, {8000})
+        self.assertEqual((len(Provider.sent('look')), self.ev['stop']), (1, 'submitted'))
+
+    def test_four_steps_two_runs_and_one_look(self):
+        edits = [edit(f'<td>booking {i}</td>', f'<td>Booking no {i}</td>') for i in (1, 2)]
+        search = {'action': 'search', 'pattern': 'nothing'}
+        with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            self.small(edits[0], RUN, edits[1], RUN, search, first=product(bug=False), tokens=(5_000, 500))
+        self.assertEqual(len(Provider.sent('step')), 4)
+        self.assertEqual([t['by'] for t in self.ev['tools']], ['platform', 'writer', 'final'])
+        self.assertTrue(self.ev['stop'].startswith('steps: 4'), self.ev['stop'])
+        self.assertIn('Booking no 2', self.result.repository['app.py'])
+        seen = {**SEEN, 'seen': {'desktop': ['booking 9'], 'mobile': ['Bookings']}, 'findings': []}
+        self.small(LOOK, edits[0], RUN, LOOK, first=product(bug=False), looks=[seen] * 2, tokens=(5_000, 500))
+        self.assertEqual((len(Provider.sent('look')), self.ev['looks']), (1, 1))
+
+    def test_the_stage_stops_at_its_limit_and_the_repair_after_it_still_runs(self):
+        breaks = edit('BUG = True', 'BUG = True  # tried')
+        search = {'action': 'search', 'pattern': 'nothing'}
+        with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            result = self.small(breaks, search, search, tokens=(20_000, 6_000), rounds=1)      # 0.20 USD a step
+        self.assertTrue(self.ev['stop'].startswith('money:'), self.ev['stop'])
+        self.assertIn('the limit of 0.60 USD', self.ev['stop'])
+        self.assertEqual(len(Provider.sent('step')), 2)
+        self.assertLessEqual(Decimal(self.ev['model_cost_usd']), Decimal('0.60'))
+        self.assertIn('repairer', Provider.roles())
+        self.assertGreaterEqual(Decimal('3') - self.spent_outside_the_repair(), Decimal('1.35'))
+        self.assertEqual((result.status, result.repair_rounds), ('ready', 1))
+
+    def test_the_per_request_ceiling_still_refuses_what_does_not_fit(self):
+        """One try of one route is reserved; billed retries and the other routes are held by the ceiling alone."""
+        def before(case):
+            case.gateway.transient_retries, case.gateway.sleep = 2, lambda seconds: None
+        broken = [ModelHTTPError('stream broke', status=503, served=True) for _ in range(9)]
+        with self.assertLogs('omni_prod.codegen_tools', 'WARNING'):
+            self.small({'action': 'search', 'pattern': 'x'}, *broken, tokens=(5_000, 8_000), before=before)   # 0.18 USD a try
+        tried = [r for r in self.gateway.recorder.records if 'transient retry' in (r.selection_reason or '')]
+        self.assertGreaterEqual(len(tried), 1)
+        self.assertLessEqual(Decimal(self.ev['model_cost_usd']), Decimal('0.60'))
+        self.assertGreater(Decimal(self.ev['model_cost_usd']), Decimal('0.30'))
+        self.assertIsNone(self.gateway.stage_ceiling_usd)
+
+    def test_only_one_try_of_the_first_route_is_reserved(self):
+        """With the router's 2 retries, one try (0.24) fits what is left above the 1.35 kept; three (0.72) would not."""
+        def before(case):
+            case.gateway.transient_retries = 2
+            case.gateway.state.external_spend_usd = Decimal('1.00')     # spec and first write of a real build, and more
+        self.small(SUBMIT, first=product(bug=False), before=before)
+        self.assertEqual((self.ev['status'], len(Provider.sent('step'))), ('KEPT_FIRST', 1))
+        gw = gateway()
+        gw.bind_budget(Decimal('3'))
+        session = CT.Session(core=None, gateway=gw, control=None, prompt='', report={}, chain_factory=None, clock=Clock(),
+                             security_scan=None, compact=True)
+        self.assertEqual([r.endpoint.name for r in session.routes('step')], ['anthropic-claude-opus-5-6'])
+        self.assertEqual(session.reserve('step'), Decimal('0.240256'))         # 20,064 x 4 + 8,000 x 20, per million
+        self.assertEqual(session.reserve_with_retries('step'), Decimal('0.240256'))
+        self.assertEqual(session.ceiling(), Decimal('0.60'))
+        gw.state.external_spend_usd = Decimal('1.40')
+        self.assertEqual(session.ceiling(), Decimal('1.65'))                   # the 1.35 kept is nearer than 1.40 + 0.60
+
+    def test_the_catalogs_own_floor_raises_the_8000(self):
+        """The shipped catalog gives the code writer's first model a floor of 12,000 output tokens: it is what a step costs."""
+        for usd, fits in (('3', True), ('1.65', True), ('1.60', False)):
+            with self.subTest(usd=usd):
+                gw = gateway()
+                production_floors(gw)
+                gw.bind_budget(Decimal(usd))
+                session = CT.Session(core=None, gateway=gw, control=None, prompt='', report={}, chain_factory=None,
+                                     clock=Clock(), security_scan=None, compact=True)
+                self.assertEqual(session.reserve('step'), Decimal('0.320256'))
+                self.assertIs(session.reserve('step') <= session.limits.cost_usd, fits)
+        self.small(FIX, RUN, SUBMIT, before=lambda case: production_floors(case.gateway))
+        self.assertEqual({c['max_tokens'] for c in Provider.sent('step')}, {12000})
+        self.assertEqual((self.result.status, self.ev['status']), ('ready', 'IMPROVED'))
+
+    def test_above_3_usd_and_with_a_large_budget_nothing_changes(self):
+        self.small(FIX, usd='3.01', first=product(bug=False))
+        self.assertEqual(self.ev['status'], 'NOT_RUN')
+        self.assertIn('5.00 USD are kept', self.ev['reason'])
+
+        def sent(compact):
+            self.small(FIX, RUN, LOOK, SUBMIT, usd='25', compact=compact, looks=[SEEN])
+            ev = {k: v for k, v in self.ev.items() if k not in ('seconds', 'used', 'tools', 'steps')}
+            return ([(c['role'], c['system'], c['user'], c['max_tokens']) for c in Provider.log], ev, self.result.repository)
+        self.assertEqual(sent('owner'), sent(None))
+
+    def test_a_large_build_that_continues_nearly_spent_stays_large(self):
+        from omni_prod.build_checkpoint import carry_budget
+        for total, spent, compact in (('25', '22.50', False), ('3', '1.20', True)):
+            with self.subTest(total=total):
+                gw = gateway()
+                gw.bind_budget(Decimal(total))
+                gw.prior_metered = {'calls': 4, 'metered_usd': Decimal(spent), 'unknown_calls': 0, 'unknown_exposure_usd': Decimal('0')}
+                carry_budget(gw, {'external_calls': 4, 'metered_usd': Decimal(spent)})
+                self.assertEqual(CT.build_budget_usd(gw), Decimal(total))
+                self.assertIs(CT.limits_for(gw, True).compact, compact)
+
+    def test_the_flag(self):
+        for value, expected in (('owner', True), ('off', False)):
+            with mock.patch.dict(os.environ, {'OMNI_CODEGEN_TOOLS_COMPACT': value}):
+                self.assertIs(codegen_tools_compact(OWNER_ACCOUNT_ID), expected)
+                self.assertIs(codegen_tools_compact('usr_someone_else'), False)
+        with mock.patch.dict(os.environ, clear=True):
+            self.assertIs(codegen_tools_compact(OWNER_ACCOUNT_ID), False)
+        for bad in ('all', '1', 'on', ''):
+            with mock.patch.dict(os.environ, {'OMNI_CODEGEN_TOOLS_COMPACT': bad}), self.assertRaises(ValueError, msg=bad):
+                codegen_tools_compact('usr_someone_else')
+
+
 class TheFlagIsTurnedOnInOnePlace(unittest.TestCase):
     def test_only_the_worker_host_turns_it_on(self):
         # The owner 2026-12-23: on for his account, in infra/worker-host/write-env.sh (tests/test_game_worker_host.py holds its value).
-        import pathlib
         root = pathlib.Path(CT.__file__).resolve().parents[1]
         for path in ('infra/worker-host/docker-compose.yml', '.github/workflows/deploy-worker.yml'):
             self.assertNotIn('OMNI_CODEGEN_TOOLS', (root / path).read_text(encoding='utf-8'), path)
+        # the compact mode is turned on nowhere: it is the owner's step
+        self.assertNotIn('OMNI_CODEGEN_TOOLS_COMPACT', (root / 'infra/worker-host/write-env.sh').read_text(encoding='utf-8'))
 
 
 if __name__ == '__main__':
