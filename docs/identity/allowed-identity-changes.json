@@ -1504,6 +1504,22 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-27",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system (better games and websites, the request text kept out of the public folder). Also on his instruction of 2026-12-27 in chat, \"כן, תחתום ותעלה לאתר\", to sign the bundle's 90 approvals. The record's file lists were completed after that answer for the same code (same to_digest): they had covered only the games part."
+  },
+  {
+   "id": "preview-looks-at-every-file-of-a-page",
+   "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+   "to_digest": "77c452c618fe4d916764392b37c0ac37879f6946f2dd518218dbdd6c1d2a1a6a",
+   "added": [],
+   "removed": [],
+   "changed": [
+    "omni_prod/preview_smoke.py"
+   ],
+   "data_changed": [],
+   "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) looks at every script and stylesheet a page names instead of the first six. A site of ours names up to 13, the fonts and icons first. A missing picture named in a seventh stylesheet passed, and a page whose controls are made by its seventh file was called a placeholder. The files after the sixth are read within the time and size limits the check already has, their waiting included; if either is spent the evidence says so. The server's output is read while it runs and its end is kept; before, a pipe nobody read stopped a server that wrote much. What the reviewers are given is the text of the first six files, as before.",
+   "author": "claude",
+   "reviewer": "pending",
+   "reviewed_at": "2026-12-27",
+   "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
   }
  ]
 }
