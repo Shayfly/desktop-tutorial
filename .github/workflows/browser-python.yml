@@ -1001,7 +1001,7 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_hero_preview game_free_world_art
+        run: python scripts/run_negative_controls.py game_hero_preview game_free_world_art photo_consent
 
   # Warehouse 70, review of #574 (2026-11-28): the screen of a failed change request is executed in real Chromium, for a
   # customer and for the owner's account (tests/test_modification_failure_screen.py), with the screen's browser-only

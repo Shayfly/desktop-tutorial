@@ -1321,7 +1321,7 @@ def public_report(report: dict) -> dict:
 
 def drawn_from_photo(art) -> set:
     """The roles whose picture shows the person of the customer's photo: the cartoon itself ('hero') and every picture that was drawn with it as its example."""
-    return ({'hero'} if art.hero else set()) | {i['role'] for i in (art.report or {}).get('images', []) if i.get('from_photo')}
+    return ({'hero'} if getattr(art, 'hero', None) else set()) | {i['role'] for i in (getattr(art, 'report', None) or {}).get('images', []) if i.get('from_photo')}
 
 
 def strip_bindings(prompt: str) -> str:
