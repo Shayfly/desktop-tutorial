@@ -357,6 +357,16 @@ if p == "/api/tasks" and M == "GET" and me:
             self.check((f'leak {shown}', ['other_organisation_update'], self.PAGE % (1, line), self.NOTES, self.WRITTEN),
                        (f'correct {shown}', [], self.PAGE % (0, line), self.NOTES, self.WRITTEN))
 
+    def test_a_list_of_what_its_owner_opened_is_no_change(self):
+        # opening a record writes a line into the list; the list is read first, so the line of the last round shows only at the next reading
+        opened = '''
+if p == "/api/tasks" and M == "GET" and me:
+    return s.out(200, [*(t for t in tasks.values() if t["org"] == org), *reversed([x for x in last[1:] if x["org"] == org])])
+one = re.fullmatch("/api/tasks/([0-9]+)", p)
+if M == "GET" and one and tasks.get(int(one[1]), {}).get("org") == org: last.append({"org": org, "opened": len(last)})
+''' + SAFE
+        self.check(('correct', [], opened, FULL), ('leak', ['other_organisation_update'], opened.replace(SAFE, TASKS % (0, 1, 0)), FULL))
+
     def test_a_line_that_comes_back_late_is_no_change(self):
         line = '"<p>" + ("Rest" if n < %d and len(orgs) > 2 else "Drink water") + "</p>\\n"'
         self.check(*((f'after {n}', [], self.PAGE % (0, line % n), self.NOTES, self.WRITTEN) for n in (12, 25)))

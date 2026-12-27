@@ -474,13 +474,22 @@ def _attack_user(runner, base_url, steps, checks, end, tag):
 
             def alike(a, b):
                 return _same(told(s, a), told(s, b))
-            while not alike(was, again[-1]) and len(again) <= 30:          # a record that was changed does not come back by itself
-                again += [content for _, content in look(owner, [s]).values()] or [{}]
-            if alike(was, again[-1]):
+
+            def read_until(it, seen):
+                while not alike(it, seen[-1]) and len(seen) <= 30:
+                    seen += [content for _, content in look(owner, [s]).values()] or [{}]
+                return alike(it, seen[-1])
+            if read_until(was, again):                         # a record that was changed does not come back by itself
                 continue
-            if max(sum(alike(a, b) for b in again) for a in again) <= 15:          # more: it stays what it is, and that is new
+            new = max(again, key=lambda a: sum(alike(a, b) for b in again))
+            if sum(alike(new, b) for b in again) <= 15:
                 for content in again[1:4]:                     # not more: each value called unstable can hide a change
                     differs(s, again[0], content)
+            else:                                              # it stays what it is, and that is new
+                look(owner, views)                             # unless the owner's own reading of the other pages does it: a list of what was opened
+                if not read_until(new, later := [{}]):
+                    for content in (new, later[-1], was):      # its own reading makes it longer: only the marks tell here
+                        differs(s, again[0], content)
             if not alike(was, again[0]):
                 out.append(s)
         return out

@@ -538,8 +538,8 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "                    differs(s, again[0], content)\n",
-     "new": "                    pass\n"
+     "old": "                    differs(s, again[0], content)\n            else:",
+     "new": "                    pass\n            else:"
     }
    ],
    "targets": [
@@ -728,8 +728,8 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "for a in again) <= 15:",
-     "new": "for a in again) <= 99:"
+     "old": "for b in again) <= 15:",
+     "new": "for b in again) <= 99:"
     }
    ],
    "targets": [
@@ -745,8 +745,8 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_tenant_isolation.py",
-     "old": "while not alike(was, again[-1]) and len(again) <= 30:",
-     "new": "while not alike(was, again[-1]) and len(again) <= 12:"
+     "old": "while not alike(it, seen[-1]) and len(seen) <= 30:",
+     "new": "while not alike(it, seen[-1]) and len(seen) <= 12:"
     }
    ],
    "targets": [
@@ -754,6 +754,23 @@
    ],
    "expect_failed": [
     "test_a_line_that_comes_back_late_is_no_change"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "what the reading of the owner writes itself is a change by another organisation",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_tenant_isolation.py",
+     "old": "if not read_until(new, later := [{}]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_tenant_isolation_products.py::CorrectOnesPass::test_a_list_of_what_its_owner_opened_is_no_change"
+   ],
+   "expect_failed": [
+    "test_a_list_of_what_its_owner_opened_is_no_change"
    ]
   }
  ]

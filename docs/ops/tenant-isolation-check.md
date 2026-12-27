@@ -38,7 +38,8 @@ A product with no organisations in its approved text is not attacked; its report
 - An unusual address that the plan never names. The plan is written by the model.
 - Whether organisations were asked for is read from words in the approved text; an unusual wording is missed.
 - A change of another organisation in a field with no mark of its own, on a page where a line comes and goes at random and moves what is under it. In
-  runs of such a page (a tip in one of eight reads) this was found in 178 of 240; before the page was read again until it settles, in 28 of 80.
+  runs of such a page (a tip in one of eight reads) this was found in 174 of 240; before the page was read again until it settles, in 28 of 80.
+- The same where the owner's own reading makes a list longer (what was opened, and when): from then on only the marks tell on that list.
 
 **Limits: these fail although nothing leaks.**
 - Sign-up is not open (an administrator opens the organisations). The reason says so.
@@ -51,7 +52,7 @@ A product with no organisations in its approved text is not attacked; its report
 - A product that limits sign-ins by the address of the socket and not by `X-Forwarded-For`: this check adds two sign-ups and two sign-ins.
 
 **Cost.** No model call. Two sign-ups, two runs of the plan's steps, and for every write one read of each page of the owner, and up to
-sixty more of a page that differs. It stops
+ninety more of a page that differs, and one of the others. It stops
 at 90 seconds, sign-ups included, or 150 seconds after the sandbox run it is part of began (that run has 180), and says so;
 the results of the plan are kept.
 

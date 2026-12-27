@@ -487,7 +487,7 @@
   "system_map.json": 28,
   "template_slot_is_missing_input.json": 5,
   "tenant_isolation.json": 12,
-  "tenant_isolation_check.json": 27,
+  "tenant_isolation_check.json": 28,
   "test_free_port.json": 1,
   "testimonials_one_rule.json": 2,
   "timed_unittest_order.json": 10,
