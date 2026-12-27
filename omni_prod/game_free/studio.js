@@ -623,8 +623,8 @@
     // Depth layers (omni_prod/game_layers.py, OMNI_GAME_DEPTH): ART.layers[i] = { mid, near } of stage i, or null. The stage's picture is the FAR layer. The mid one is drawn right over it, standing on
     // the far edge of the walkway, at a speed between the picture's and the world's; the near one is drawn over the game, along the bottom of the screen, faster than the world. A stage whose two pictures
     // are not both loaded is drawn flat, as without them. The game's code does nothing for it: Studio.art.backdrop calls g.depthMid, render() calls depthNear.
-    // The near layer never covers the game: `low` is the bottom of the lowest thing the game drew in this frame (pictures, texts, rectangles, filled and stroked paths; not the stage's own picture and
-    // not a wash over the whole screen). The layer starts under it, at once, stays there NEAR_HOLD steps and comes back up slowly (counted in steps, so a replay that draws on the same steps gives the same picture); it is
+    // The near layer never covers the game: `low` is the bottom of the lowest thing the game drew in this frame (pictures, texts, rectangles, filled and stroked paths, their shadows, putImageData;
+    // not the stage's own picture and not a see-through wash over the whole screen, or a fill the backdrop paints over). The layer starts under it, at once, stays there NEAR_HOLD steps and comes back up slowly (counted in steps, so a replay that draws on the same steps gives the same picture); it is
     // not drawn when less than NEAR_LEAST is left, and not over the kit's own screens (the choice of a fighter), which are not the game's drawing. A path given as a Path2D cannot be measured: no near
     // layer in that frame.
     var DEPTH_MID = 0.35, DEPTH_NEAR = 1.3, NEAR_LEAST = 0.02, NEAR_RISE = 0.25, NEAR_HOLD = 90, layers = (ART.layers || []).map(function (l) {
@@ -635,10 +635,21 @@
       for (var i = 0; i < 4; i++) { var x = i % 2 ? x1 : x0, y = i > 1 ? y1 : y0, sx = (m.a * x + m.c * y + m.e - screenM.e) / screenM.a, sy = (m.b * x + m.d * y + m.f - screenM.f) / screenM.d;
         if (!isFinite(sx + sy)) return; box[0] = Math.min(box[0], sx); box[1] = Math.min(box[1], sy); box[2] = Math.max(box[2], sx); box[3] = Math.max(box[3], sy); } }
     function depthBox() { return [Infinity, Infinity, -Infinity, -Infinity]; }
-    function depthTake(b, wash) {
+    function depthLand(b) {
       if (!(b[2] > 0 && b[0] < g.W && b[3] > 0 && b[1] < g.H)) return;                                             // off the screen, or nothing
-      if (wash && b[0] <= g.W * 0.01 && b[2] >= g.W * 0.99 && b[1] <= g.H * 0.01 && b[3] >= g.H * 0.99) return;    // a wash of colour over the whole screen is not a thing to stand clear of
       depthLow = Math.max(depthLow, b[3]); }
+    function depthShade(b) {        // grows box by the shadow the canvas casts: its offset and blur are pixels of the canvas, the transform does not turn or scale them
+      var dx = c2.shadowOffsetX, dy = c2.shadowOffsetY, r = c2.shadowBlur, a = Math.abs(screenM.a), d = Math.abs(screenM.d); if (!(dx || dy || r) || !alpha(c2.shadowColor)) return;
+      b[0] = Math.min(b[0], b[0] + (dx - r) / a); b[1] = Math.min(b[1], b[1] + (dy - r) / d); b[2] = Math.max(b[2], b[2] + (dx + r) / a); b[3] = Math.max(b[3], b[3] + (dy + r) / d); }
+    function depthTake(b, wash) {      // wash: a fill. Over the whole screen it is not a thing to stand clear of when the backdrop is still to come and paints over it, or when it is see-through
+      if (wash && (!depthNow || tint()) && b[0] <= g.W * 0.01 && b[2] >= g.W * 0.99 && b[1] <= g.H * 0.01 && b[3] >= g.H * 0.99) return;
+      depthShade(b); depthLand(b); }
+    function depthPut(a) {        // putImageData writes pixels of the canvas: no transform, no shadow; only its dirty rectangle, when one is given
+      var data = a[0]; if (!data) return; var x = 0, y = 0, w = data.width, h = data.height;
+      if (a.length > 3) { x = Math.trunc(a[3]); y = Math.trunc(a[4]); w = Math.trunc(a[5]); h = Math.trunc(a[6]); if (w < 0) { x += w; w = -w; } if (h < 0) { y += h; h = -h; }
+        if (x < 0) { w += x; x = 0; } if (y < 0) { h += y; y = 0; } w = Math.min(w, data.width - x); h = Math.min(h, data.height - y); }
+      if (!(w > 0 && h > 0)) return; var left = Math.trunc(a[1]) + x - screenM.e, top = Math.trunc(a[2]) + y - screenM.f;
+      depthLand([left / screenM.a, top / screenM.d, (left + w) / screenM.a, (top + h) / screenM.d]); }
     function depthPen() { var m = c2.getTransform(); return c2.lineWidth / 2 * Math.hypot(m.b, m.d) / Math.abs(screenM.d); }      // half of the line that is about to be drawn, on the screen
     function depthNote(x0, y0, x1, y1, wash, pen) { var b = depthBox(); depthReach(b, x0, y0, x1, y1); b[3] += pen || 0; depthTake(b, wash); }
     function strip(im, pan, y, w, h) {       // side by side across the screen: the picture, its mirror, and so on (as Studio.art.backdrop)
@@ -657,6 +668,7 @@
         var b = depthPath.slice(); if (pad) b[3] += depthPen(); depthTake(b, !pad); }; };
       var words = function (a, pen) { var m = c2.measureText(String(a[0])); depthNote(a[1] - m.actualBoundingBoxLeft, a[2] - m.actualBoundingBoxAscent, a[1] + m.actualBoundingBoxRight, a[2] + m.actualBoundingBoxDescent, false, pen); };
       watch('beginPath', function () { depthPath = null; });
+      watch('putImageData', depthPut);
       ['moveTo', 'lineTo', 'quadraticCurveTo', 'bezierCurveTo'].forEach(function (n) { watch(n, function (a) { for (var i = 0; i + 1 < a.length; i += 2) inPath(a[i], a[i + 1], a[i], a[i + 1]); }); });
       watch('arcTo', function (a) { inPath(a[0], a[1], a[2], a[3]); });
       ['rect', 'roundRect'].forEach(function (n) { watch(n, function (a) { inPath(a[0], a[1], a[0] + a[2], a[1] + a[3]); }); });

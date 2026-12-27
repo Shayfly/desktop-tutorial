@@ -730,6 +730,126 @@
    "expect_failed": [
     "test_a_journal_that_cannot_be_read_hides_no_stop_and_loses_no_layer"
    ]
+  },
+  {
+   "id": "GLY40",
+   "what": "pixels put on the screen are not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      watch('putImageData', depthPut);\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_pixels_put_low_on_the_screen_are_not_covered"
+   ],
+   "expect_failed": [
+    "test_pixels_put_low_on_the_screen_are_not_covered"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY41",
+   "what": "the dirty rectangle of putImageData is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (a.length > 3) {",
+     "new": "if (false) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_pixels_put_low_on_the_screen_are_not_covered"
+   ],
+   "expect_failed": [
+    "test_pixels_put_low_on_the_screen_are_not_covered"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY42",
+   "what": "an opaque panel over the whole screen is taken for a wash and painted over",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(!depthNow || tint())",
+     "new": "true"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_an_opaque_panel_over_the_whole_screen_after_the_backdrop_is_not_painted_over"
+   ],
+   "expect_failed": [
+    "test_an_opaque_panel_over_the_whole_screen_after_the_backdrop_is_not_painted_over"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY43",
+   "what": "a clear before the backdrop takes the layer away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "(!depthNow || tint())",
+     "new": "tint()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_a_clear_before_the_backdrop_and_a_dark_vignette_do_not_take_the_layer_away"
+   ],
+   "expect_failed": [
+    "test_a_clear_before_the_backdrop_and_a_dark_vignette_do_not_take_the_layer_away"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY44",
+   "what": "the shadow of a drawing is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "      depthShade(b); depthLand(b); }",
+     "new": "      depthLand(b); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_shadow_of_a_drawing_is_not_covered"
+   ],
+   "expect_failed": [
+    "test_the_shadow_of_a_drawing_is_not_covered"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "GLY45",
+   "what": "a shadow with no colour is counted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": " || !alpha(c2.shadowColor)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_the_shadow_of_a_drawing_is_not_covered"
+   ],
+   "expect_failed": [
+    "test_the_shadow_of_a_drawing_is_not_covered"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
