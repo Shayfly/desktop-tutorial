@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "ee1a8e7e6402a15797474016058b3a2f390a738401f262f8e42deaf663af0043",
+ "reason": "The sha256 of omni_prod/visual_qa.py follows the file; the probe was run again: exit 0, the same output.",
+ "pr": "1039",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waiting for the owner"
+}

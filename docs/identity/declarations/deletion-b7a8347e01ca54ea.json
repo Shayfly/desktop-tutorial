@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "eda035f6b02f25ed6ec34b9a3c6913360a676c57b6039bc24848522daaf7e2a1",
+ "reason": "The row of omni_prod/visual_qa.py follows the file; the probe was run again: exit 0, the same output.",
+ "pr": "1039",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waiting for the owner"
+}

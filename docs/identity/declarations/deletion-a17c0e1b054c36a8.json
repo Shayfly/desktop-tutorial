@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/modification_engine.py",
+ "deleted_sha256": "b5ce5498f00a5171eec023d1633a1df636319f5b792e61e440b59c0999a38dcf",
+ "reason": "Lines rewritten so that each candidate passes the platform's files hook before it is verified; with no hook (every build but the owner's full page) the candidate is unchanged.",
+ "pr": "1039",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waiting for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_part_ledger.py",
+ "deleted_sha256": "a4aa5b661a1baa93bc43fa0807879f997213e4a55265a8efadad267f62eac0d0",
+ "reason": "One assertion line rewritten: the error message now names both known routes. The check still requires the unknown value to raise.",
+ "pr": "1039",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waiting for the owner"
+}

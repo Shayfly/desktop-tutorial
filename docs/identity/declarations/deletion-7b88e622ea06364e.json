@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/modifier_engine.py",
+ "deleted_sha256": "8b10615899418746c819ad625422e5b0475deffaea69d5275d0deae30bf2d1d8",
+ "reason": "One signature line rewritten: run_free_repair gains the platform_files keyword, default None, so every other caller behaves as before.",
+ "pr": "1039",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed: waiting for the owner"
+}
