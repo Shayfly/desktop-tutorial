@@ -3088,7 +3088,8 @@ class ConversationSupervisor:
         if weighed.release and not weighed.named:
             return self._chat_removal(project_id, account_id, row, 'תשחרר', lang, only=weighed.release)
         # a sentence the reader of whole sentences knows is read by it first: it knows the request's own words ("בלי תזכורות")
-        first = self._chat_removal(project_id, account_id, row, message, lang, pointable=False)
+        # after a stored release question it reads names only: a pointing form there answers the question and nothing else
+        first = self._chat_removal(project_id, account_id, row, message, lang, pointable=False, only=[] if offer and asked else None)
         if first or weighed.release:
             return first or self._chat_removal(project_id, account_id, row, 'תשחרר', lang, named=weighed.release)
         if not weighed.ask:

@@ -1426,28 +1426,50 @@ class TheModelReadsTheMeaning(unittest.TestCase):
         got = self._talk(['תוריד את התשלום מהתפריט', 'לא, רק תוריד את התשלום מהתפריט'], {})
         self.assertEqual([g[1] for g in got], [[], []])
 
-    # Measured on main 190cd4fd with scratch code that calls main's chat_removal.read over every sentence of the one table and the pointing
-    # forms, with the lobby, the mail and the payment blocking: the sentences main releases by (each releases the lobby and only it).
-    MAIN_RELEASES = ('תבנה בלי זה', 'תבנה בלי', 'build without it', 'תוריד את זה', 'בלי זה', 'לא צריך', 'לא צריך את זה', 'תבנו בלי זה', 'תעדכן את הבקשה בלי', 'תבנה בלי ותעדכן', 'לא ביקשתי את זה', 'בלי', 'skip', 'remove', 'בלי לובי', 'בלי שידוך שחקנים', 'without it', 'i did not ask for this', 'תוותרו על זה', 'כן, בלי זה')
+    # Measured on main 190cd4fd with scratch code that calls main's chat_removal.read, with the lobby, the mail and the payment blocking, over
+    # every sentence of the one table, the pointing forms and MAIN_SILENT_TOO (246 sentences): the 24 main releases by (each releases the
+    # lobby and only it). By every other one of the 246 main releases nothing.
+    MAIN_RELEASES = ('תבנה בלי זה', 'תבנה בלי', 'build without it', 'תוריד את זה', 'בלי זה', 'לא צריך', 'לא צריך את זה', 'תבנו בלי זה', 'תעדכן את הבקשה בלי', 'תבנה בלי ותעדכן', 'לא ביקשתי את זה', 'בלי', 'skip', 'remove', 'בלי לובי', 'בלי שידוך שחקנים', 'without it', 'i did not ask for this', 'תוותרו על זה', 'כן, בלי זה', 'בלי הכל', 'לא צריך הכל', 'remove it', 'drop it')
+    MAIN_SILENT_TOO = ('תוריד הכל', 'תסיר את זה', 'תבטל את זה', "I don't need it", 'cancel it', 'לא צריך, תודה', 'תמחק הכל', 'תשחרר', 'תשחרר הכל', 'עזוב', 'forget it', 'תעשה מה שאתה יכול', 'לא רוצה את זה', 'בלי כל זה', 'without all of it', 'no need', 'לא חייב', 'וותר על זה', 'תוותר', 'תבטל', 'בטל', 'cancel', 'תסיר', 'תוריד')
 
-    def test_everything_main_releases_today_is_still_released(self):
-        """The review of c419bfda, 2: with a model text before the block line "בלי זה" and "לא צריך את זה" did nothing, where main releases.
-        The rule: what main lets go by these words keeps going, with or without a stored list; only the kinds this change made releasable
-        wait for a stored list or their name."""
+    def test_with_nothing_stored_a_pointing_form_takes_what_main_takes_not_more_and_not_less(self):
+        """The reviews of c419bfda (2) and of b9f3d316 (2). Less: with a model text before the block line "בלי זה" did nothing, where main
+        releases. More: the fallback read this change's widened words, and "תוריד הכל", "תסיר את זה", "cancel it" took the lobby after a
+        question about two pictures, where main takes nothing. With nothing stored the reader is main's own, by main's own patterns."""
         import tests.test_led_conversation as led
         lobby, keys = 'game.matchmaking', ['game.matchmaking', M, P]
-        self.assertGreaterEqual(len(self.MAIN_RELEASES), 20)
-        for said in self.MAIN_RELEASES:
+        self.assertEqual(len(self.MAIN_RELEASES), 24)
+        every = list(dict.fromkeys([r[0] for r in LED_TABLE] + list(ONLY_POINTS) + list(self.MAIN_SILENT_TOO) + list(self.MAIN_RELEASES)))
+        self.assertGreaterEqual(len(every), 240)
+        for said in every:
             got = CR.read(said, plan_keys=keys, blocked=keys, dismissed=[], own=keys, pointable=False)
-            self.assertEqual((got.action, got.keys), ('remove', [lobby]), said)          # the reader, with nothing stored: as on main
+            took = lobby in (got.keys if got is not None and got.action == 'remove' else [])
+            self.assertEqual(took, said in self.MAIN_RELEASES, said)                     # the lobby: exactly as on main, both ways
+            if said in self.MAIN_RELEASES:
+                self.assertEqual(got.keys, [lobby], said)                                # and nothing that only this change releases
         text_then_block = ('מה עם לובי?', led.reply('אפשר להוסיף גם לובי למשחק.'))         # a model text, no question mark, nothing stored
+        pictures = ('יש לי שתי תמונות', led.reply('איזו משתי התמונות לשים בראש העמוד?'))
         for said in self.MAIN_RELEASES:
             with self.subTest(said=said):
                 _turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said, blocked=(lobby, M), before=text_then_block)
                 self.assertEqual(dismissed, [lobby])                                     # the real turn: the lobby goes, the mail stays
+        for said in ('תוריד הכל', 'תסיר את זה', 'תבטל את זה', "I don't need it", 'cancel it', 'תמחק הכל'):
+            with self.subTest(after_pictures=said):
+                _turn, dismissed, _ctx = self._run(led.reply('הבנתי.'), said=said, blocked=(lobby, M), before=pictures)
+                self.assertEqual(dismissed, [])                                          # main takes nothing by these, and neither does this
         # the mail, which main never releases: the words the block line quotes are asked once, and said again they release it
         got = self._talk(['תבנה בלי', 'תבנה בלי'], {}, blocked=(M,))
         self.assertEqual((got[0][0], got[0][1], got[1][1]), (CR.ask_note([M], 'he'), [], [M]))
+
+    def test_after_a_stored_release_question_a_pointing_form_never_reaches_the_older_reader(self):
+        """The review of b9f3d316, 1: after a question about the payment alone, "לא צריך", "לא צריך, תודה" and "לא צריך את זה" kept the
+        payment and took the lobby (or the scheduled work): the older reader read the answer as its own pointing form."""
+        for other in ('game.matchmaking', 'scheduled_http'):
+            for answer in ('לא צריך', 'לא צריך, תודה', 'לא צריך את זה', 'לא', 'בלי זה', 'תבנה בלי'):
+                with self.subTest(other=other, answer=answer):
+                    got = self._talk(['תוציא את התשלום', answer], {}, blocked=(other, P))
+                    self.assertTrue(got[0][0].startswith(CR.ask_note([P], 'he')), got[0][0])
+                    self.assertNotIn(other, got[1][1])                                   # what the question did not name never leaves
 
     def test_the_rest_of_a_message_that_is_asked_about_is_said_not_to_be_in_the_request(self):
         """The review of 6f235d76, 5: "תוריד את התשלום ותוסיף גלריה" lost the gallery in silence, also after the yes."""

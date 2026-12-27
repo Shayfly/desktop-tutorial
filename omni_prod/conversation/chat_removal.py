@@ -542,7 +542,7 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
         kept = [k for k in blocked if _part(k).search(kept_tail.group('kept'))]
         text = kept_tail.group('head').strip()
     text = re.sub(r'\s+(?:בלבד|only)[.!\s]*$', '', text, flags=re.I)
-    text = _plain_removal(text)
+    said, text = text, _plain_removal(text)
     # the way back
     meant = _MEANT_ONLY.fullmatch(text)
     if meant and not (meant.group('what') or meant.group('what2')):
@@ -612,16 +612,20 @@ def read(message: str, *, plan_keys: list[str], blocked: list[str], dismissed: l
     if named:
         left, still = unresolved(named)
         return Reading('remove', named, left, still)
+    # nothing stored for the words to point at: main's own reading, by main's own patterns and of the whole message, of what main lets go.
+    # Not more and not less
+    old = not pointable and only is None
+    text = said if old else text
     strong = STRONG.fullmatch(text)
     strong = bool(strong and (strong.group('b') or strong.group('o'))) or bool(NOT_ASKED.fullmatch(text))
-    release = bool(blocked) and bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text))
+    release = not old and bool(blocked) and bool(RELEASE.fullmatch(text) or GO_ON.fullmatch(text))
     if strong or release or WHOLE.fullmatch(text):
-        if _DECL_ALL.fullmatch(text):
+        if _DECL_ALL.fullmatch(text) and not old:
             return None
         if not blocked:
             return Reading('nothing') if strong else None     # "skip", "remove": with nothing blocked it is not for this to answer
         roots = [k for k in can_go(blocked, present) if k not in kept]
-        if not pointable and only is None:      # nothing stored for it to point at: only what main lets go by these words still goes
+        if old:
             only = [k for k in roots if CD.dismissible(k)]
         if kept and only is None:
             only = roots
