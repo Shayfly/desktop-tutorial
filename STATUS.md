@@ -4,6 +4,12 @@
 - SERVER: DELETE refuses (409 `project_busy`) while a build or change is running, or queued for under 6 h. One queued longer is cancelled inside the deletion's transaction (the cancel routes' own request) and its reservation released; the worker also refuses to claim a queued job of a deleted project (cancels and releases). Build and change admission hold the project row (410 `project_gone` after a deletion). A deletion closes the project's previews (private, tokens revoked, stopped). Every project route answers a deleted project with 410 in words. New `POST /api/v28/projects/{id}/undelete` inside the 30 days. No schema change. Undo brings the project back; it does not bring back the published site, the previews or a cancelled job.
 - VERIFIED LOCALLY: `tests/test_project_delete_pg.py` 29/29 and `tests/test_project_delete_browser.py` 7/7 (real app, PostgreSQL, Chromium phone page); spec `project_delete` 15 pg and 8 browser controls; `tests/test_tenant_isolation_pg.py` and its registry.
 - NOT VERIFIED: production, an iPhone's Safari, CI. A preview launch already past its project check when the deletion commits can still create a preview (private by default).
+# 2026-12-27 - The owner's content sites can be written whole by the developer model (Claude Code; branch `claude/site-full-page`; a new task to upgrade the results the customer sees, own session)
+
+- WHAT: `OMNI_SITE_FULL_PAGE=off|owner` (default off, any other value raises; not in write-env.sh). Where the library route would take a one-page site of the owner's account, the code builder writes the page; the platform keeps the server, tests, manifest `full_page/1`, legal page and `gate-FULL_PAGE` (`omni_prod/site_content/full_page.py`).
+- ALSO: the crew review no longer ends `failed/schema` on a text that stands between a `<` and a `>` of code, or that a source keeps as `\uXXXX` (reproduced from code; not confirmed against production).
+- VERIFIED LOCALLY: `tests/test_site_full_page.py` (the owner's build READY through the real worker job and verification chain, models scripted), `tests/test_site_review_schema.py`; controls `site_full_page`, `site_review_schema`.
+- NOT VERIFIED: a real model build; how good a real model's page is.
 
 # 2026-12-20 - Intake: the owner's 2D game "שליח הכוכבים" is told only what is true (Claude Code; branch `claude/star-courier-intake-fixes`, base main 97a96ed; a new task to upgrade the results the customer sees, own session)
 
