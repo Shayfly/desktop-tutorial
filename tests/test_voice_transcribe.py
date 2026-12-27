@@ -132,6 +132,40 @@ class TheLength(unittest.TestCase):
             self.assertEqual((got.exception.code, said.called), ('not_connected', unread))
 
 
+class TheLengthOfACraftedFile(unittest.TestCase):
+    """A recording made by hand, not by a browser: read in time that grows with its size only, or not at all. Never an exception."""
+
+    @staticmethod
+    def box(kind, body):
+        return struct.pack('>I4s', len(body) + 8, kind) + body
+
+    def fragments(self, runs):
+        """moof/traf holding the trun boxes given, after a header that says 1,000 ticks a second."""
+        return (self.box(b'moov', self.box(b'mdhd', bytes(12) + struct.pack('>II', 1000, 0)))
+                + self.box(b'moof', self.box(b'traf', b''.join(runs))))
+
+    def test_runs_that_each_claim_the_rest_of_the_file_are_not_each_walked_to_its_end(self):
+        start, n = len(self.fragments([])), 1000
+        total = start + 16 * n                             # each run claims every byte after it as its samples
+        data = self.fragments([self.box(b'trun', struct.pack('>II', 0x100, (total - (start + 16 * i + 16)) // 4)) for i in range(n)])
+        self.assertEqual(len(data), total)
+        read = []
+
+        def unpack_from(*args):
+            read.append(1)
+            return struct.unpack_from(*args)
+        with mock.patch.object(L, 'struct', SimpleNamespace(unpack_from=unpack_from, unpack=struct.unpack, error=struct.error)):
+            found = L.seconds(data, 'audio/mp4')
+        self.assertIsNone(found)
+        self.assertLess(len(read), len(data))              # without the bound: about two million reads for these 16,000 bytes
+
+    def test_runs_whose_samples_are_inside_them_are_still_summed(self):
+        run = self.box(b'trun', struct.pack('>II', 0x300, 2) + struct.pack('>IIII', 1500, 7, 2500, 7))
+        self.assertEqual(L.seconds(self.fragments([run, run]), 'audio/mp4'), 8)
+        short = self.box(b'trun', struct.pack('>II', 0x300, 3) + struct.pack('>IIII', 1500, 7, 2500, 7))
+        self.assertIsNone(L.seconds(self.fragments([short, run]), 'audio/mp4'))     # three claimed, two inside
+
+
 class TheRoute(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(IA.app, raise_server_exceptions=False)

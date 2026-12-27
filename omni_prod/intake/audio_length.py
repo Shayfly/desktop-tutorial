@@ -37,6 +37,8 @@ def _mp4(data: bytes) -> float:
                 flags, count = int.from_bytes(data[body + 1:body + 4], 'big'), struct.unpack_from('>I', data, body + 4)[0]
                 first = body + 8 + 4 * bool(flags & 1) + 4 * bool(flags & 4)
                 step = 4 * bin(flags & 0xF00).count('1')
+                if flags & 0x100 and first + count * step > stop:     # the samples of one box are inside it: the walk stays linear
+                    raise ValueError('a run of samples longer than its box')
                 ticks += sum(struct.unpack_from('>I', data, first + i * step)[0] for i in range(count)) if flags & 0x100 else count * own
             at = stop
     return max(header, ticks / scale if scale else 0.0)
