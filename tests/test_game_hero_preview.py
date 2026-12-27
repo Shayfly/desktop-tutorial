@@ -24,7 +24,7 @@ SHA = hashlib.sha256(PHOTO[0]).hexdigest()
 def _answer(store, project, *photos):
     from omni_prod import photo_consent as PC
     for data in photos or (PHOTO[0],):
-        if HP._get(store, PC.answer_key(project, hashlib.sha256(data).hexdigest(), 1)) is None:
+        if PC.choice_of(store, project_id=project, photo_sha=hashlib.sha256(data).hexdigest()) is None:
             answered(store=store, project=project, photo=data)
 
 
@@ -195,6 +195,7 @@ def _client(monkeypatch, account=OWNER, flag='owner', attachment=True, ask=True)
     monkeypatch.setattr(IA, '_routed_gateway', lambda **k: SimpleNamespace(complete=lambda **kw: 'a karate game'))
     repo = SimpleNamespace(get=lambda **kw: {'mime': 'image/png'} if attachment else (_ for _ in ()).throw(KeyError('x')), read=lambda row: PHOTO[0])
     monkeypatch.setattr(IA, '_attachments', lambda: repo)
+    monkeypatch.setattr(IA, 'PostgresBuildRepository', lambda pool: SimpleNamespace(latest_for_project=lambda key: None))          # no build of this project is active
     return TestClient(IA.app), store, t
 
 
@@ -229,7 +230,7 @@ def test_the_owner_previews_then_approves_and_the_build_would_find_it(monkeypatc
 def test_the_owner_rejects_through_the_route_and_the_route_is_off_for_others(monkeypatch):
     client, store, t = _client(monkeypatch)
     got = client.post(URL, json=BODY).json()
-    assert client.post(URL + '/reject', json={'photo_sha256': got['photo_sha256']}).json() == {'rejected': True, 'photo_sha256': got['photo_sha256']}
+    assert client.post(URL + '/reject', json={'photo_sha256': got['photo_sha256']}).json() == {'rejected': True, 'photo_sha256': got['photo_sha256'], 'build': None}
     assert HP.is_rejected(store, project_id='prj_x', photo_sha=got['photo_sha256'])
     late = client.post(URL + '/approve', json={'photo_sha256': got['photo_sha256'], 'hero_sha256': got['hero_sha256']})
     assert late.status_code == 409

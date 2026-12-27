@@ -53,7 +53,7 @@ def test_an_answer_is_kept_with_the_words_the_photo_and_the_time_and_only_for_th
     store = MemoryArtifactStore()
     assert choice(store) is None
     say(store, 'video')
-    kept = json.loads(store.get_bytes(PC.answer_key(PROJECT, SHA, 1)))
+    kept = json.loads(store.get_bytes(PC.answer_key(PROJECT, SHA, 1, 'video')))
     assert kept['choice'] == 'video' and kept['confirmed'] is True and kept['version'] == 'v2' and kept['photo_sha256'] == SHA and kept['at'] and kept['words_sha256'] == PC._words_sha('he')
     assert choice(store) == 'video' and choice(store, project='prj_y') is None and choice(store, sha='0' * 64) is None
 
@@ -74,13 +74,13 @@ def test_the_last_answer_holds_and_every_earlier_one_stays_as_the_record():
     for c in ('video', 'none', 'draw'):
         say(store, c)
         assert choice(store) == c
-    assert [json.loads(store.get_bytes(PC.answer_key(PROJECT, SHA, n)))['choice'] for n in (1, 2, 3)] == ['video', 'none', 'draw']
+    assert [json.loads(store.get_bytes(PC.answer_key(PROJECT, SHA, n, c)))['choice'] for n, c in ((1, 'video'), (2, 'none'), (3, 'draw'))] == ['video', 'none', 'draw']
 
 
 def test_a_yes_to_older_words_is_no_answer_and_a_refusal_of_older_words_holds():
     for old, now in (('video', None), ('draw', None), ('none', 'none')):
         store = MemoryArtifactStore()
-        store.put_bytes(PC.answer_key(PROJECT, SHA, 1), json.dumps({'choice': old, 'confirmed': True, 'version': 'v1', 'photo_sha256': SHA}).encode())
+        store.put_bytes(PC.answer_key(PROJECT, SHA, 1, old), json.dumps({'choice': old, 'confirmed': True, 'version': 'v1', 'photo_sha256': SHA}).encode())
         assert choice(store) == now, old
 
 
@@ -93,11 +93,37 @@ def test_the_older_refusal_of_the_preview_card_is_a_refusal_and_no_yes_goes_over
 
 
 def test_an_answer_that_cannot_be_read_raises_and_is_not_taken_for_a_yes_or_for_no_answer():
-    for raw in (b'{"choice": "maybe"}', b'[]', json.dumps({'choice': 'video', 'confirmed': True, 'version': 'v2', 'photo_sha256': 'f' * 64}).encode()):
+    for raw in (b'{"choice": "maybe"}', b'[]', b'not json', json.dumps({'choice': 'none', 'photo_sha256': SHA}).encode(), json.dumps({'choice': 'video', 'confirmed': True, 'version': 'v2', 'photo_sha256': 'f' * 64}).encode()):
         store = MemoryArtifactStore()
-        store.put_bytes(PC.answer_key(PROJECT, SHA, 1), raw)
+        store.put_bytes(PC.answer_key(PROJECT, SHA, 1, 'video'), raw)
         with pytest.raises(GA.ArtError, match='not readable'):
             choice(store)
+
+
+def test_two_answers_of_the_same_moment_are_both_kept_and_the_stricter_holds():
+    class Overwrites(MemoryArtifactStore):                          # as the production store does (omni_prod/storage.py)
+        def put_bytes(self, key, data):
+            self.objects.pop(key, None)
+            return super().put_bytes(key, data)
+    for first, second, holds in (('none', 'video', 'none'), ('video', 'none', 'none'), ('video', 'draw', 'draw')):
+        store = Overwrites()
+        say(store, first)
+        late = store.objects.pop(PC.answer_key(PROJECT, SHA, 1, first))          # the second tab read the store before the first answer arrived
+        say(store, second)
+        store.objects[PC.answer_key(PROJECT, SHA, 1, first)] = late
+        assert choice(store) == holds and len(store.objects) == 2, (first, second)
+
+
+def test_the_limit_of_answers_never_stops_a_refusal(monkeypatch):
+    monkeypatch.setattr(PC, 'MAX_ANSWERS', 2)
+    store = MemoryArtifactStore()
+    say(store, 'video'), say(store, 'draw')
+    with pytest.raises(GA.ArtError, match='no more are taken'):
+        say(store, 'video')
+    say(store, 'none'), say(store, 'none')
+    assert choice(store) == 'none' and len(store.objects) == 3
+    with pytest.raises(GA.ArtError, match='no more are taken'):
+        say(store, 'draw')
 
 
 # ---- the preview -----------------------------------------------------------------------------------------------------------------------
@@ -256,12 +282,12 @@ def test_the_real_drawing_step_marks_what_was_drawn_with_the_person_as_its_examp
 
 
 # ---- a build that continues from a saved version --------------------------------------------------------------------------------------
-def saved(hero=True, photos=0, clips=False, from_photo=()):
+def saved(hero=True, photos=(), clips=False, from_photo=()):
     files = {'.omni/art.json': json.dumps({'roles': []}), '.omni/design.json': json.dumps({'generated_art': {'images': [{'role': r, 'from_photo': True} for r in from_photo]}})}
     if hero:
         files['assets/148ai-hero-1.png'] = envelope(PHOTO[0], 'image/png')
-    for i in range(photos):
-        files[f'assets/148ai-photo-{i + 1}.png'] = envelope(PHOTO[0], 'image/png')
+    for i, data in enumerate(photos):
+        files[f'assets/148ai-photo-{i + 1}.png'] = envelope(GA.strip_photo(data, 'image/png')[0], 'image/png')
     if clips:
         files['assets/m.png'] = envelope(PHOTO[0], 'image/png')
         files['.omni/art.json'] = json.dumps({'roles': [], 'video': {'genre': 'action'}, 'motions': [
@@ -281,9 +307,9 @@ def test_a_saved_version_with_what_the_owner_has_since_refused_is_not_continued(
     with pytest.raises(CheckpointUnusable, match='character drawn from a photo'):
         go_on(saved(hero=False), best=saved(), photo_note=PC.REFUSED)                    # the best version is delivered too
     with pytest.raises(CheckpointUnusable, match='carries a photo'):
-        go_on(saved(hero=False, photos=2), photos_allowed=1)
+        go_on(saved(hero=False, photos=(PHOTO[0], OTHER)), photos_allowed=(BALL,), photo_note=PC.REFUSED)
     with pytest.raises(CheckpointUnusable, match='carries a photo'):
-        go_on(saved(photos=1), photo=PHOTO, photos_allowed=1)         # the one carried is the hero's own, so the one in the version is the refused one
+        go_on(saved(hero=False, photos=(OTHER,)), photo=PHOTO, photos_allowed=(BOY,))          # as many pictures as are allowed, and not the same one
     with pytest.raises(CheckpointUnusable, match='motion clips'):
         go_on(saved(clips=True), photo=PHOTO)
     with pytest.raises(CheckpointUnusable, match='motion clips'):
@@ -293,8 +319,8 @@ def test_a_saved_version_with_what_the_owner_has_since_refused_is_not_continued(
 def test_a_saved_version_within_the_answer_goes_on():
     go_on(saved(clips=True), photo=PHOTO, video_consent='yes')
     go_on(saved(), photo=PHOTO)
-    go_on(saved(hero=False, photos=1), photos_allowed=1)
-    go_on(saved(hero=False, photos=2))
+    go_on(saved(hero=False, photos=(OTHER,)), photos_allowed=(BALL,))
+    go_on(saved(hero=False, photos=(PHOTO[0], OTHER)))
     go_on(None)
     PC.check_continued(SimpleNamespace(core=SimpleNamespace()), SimpleNamespace(repository=saved(), best_repository=None))          # not a free-form game with generated art
 
@@ -344,7 +370,7 @@ def test_the_screen_gets_the_question_answers_it_and_only_then_the_photo_is_sent
     for bad in (body(confirmed=False), body(version='v1')):
         assert c.post(URL + '/consent', json=bad).status_code == 409
     assert c.post(URL + '/consent', json=body(choice='maybe')).status_code == 422 and store.objects == {}
-    assert c.post(URL + '/consent', json=body(choice='draw')).json() == {'choice': 'draw', 'version': 'v2'}
+    assert c.post(URL + '/consent', json=body(choice='draw')).json() == {'choice': 'draw', 'version': 'v2', 'build': None}
     assert c.get(URL, params={'attachment_id': ATT}).json()['choice'] == 'draw'
     assert c.post(URL, json={'attachment_id': ATT, 'description': 'a game'}).status_code == 200 and len(t.bodies) == 1
 
@@ -356,23 +382,106 @@ def test_the_answer_route_is_the_owners_only_and_off_with_the_flag(monkeypatch):
         assert c.get(URL, params={'attachment_id': ATT}).json() == {'enabled': False}
 
 
-def test_a_build_of_a_game_is_stopped_before_anything_is_reserved_until_the_answer(monkeypatch):
+def built(monkeypatch, store, *, said=None, family='game', account=OWNER, kind='person'):
+    """The real build route with a brief that the real discovery wrote. The screen sends the brief's own words (`said`), which hold no picture; the contract holds the lines that bind them.
+    Returns 'reserved' when the route went on to the plan and the price, else the refusal's detail."""
     from fastapi import HTTPException
+    from omni_prod import discovery as D
     from omni_prod import investor_app as IA
-    _c, store, _t = client(monkeypatch)
-    monkeypatch.setenv('OMNI_GAME_FREE', 'owner')
-    ask = lambda family='game', account=OWNER: IA._require_photo_answer('a game ' + binding(sha=SHA), project_id=PROJECT, account_id=account, build_contract=SimpleNamespace(output_family=family))   # noqa: E731
-    with pytest.raises(HTTPException) as stop:
-        ask()
-    assert stop.value.status_code == 409 and stop.value.detail['attachment_id'] == 'att_' + 'a' * 32
-    ask(family='')
-    ask(account='usr_someone_else')
-    say(store, 'none')
-    ask()
-    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=SimpleNamespace(get_bytes=lambda k: 1 / 0)))), raising=False)
-    with pytest.raises(HTTPException) as stop:
-        ask()
-    assert stop.value.status_code == 502
-    import inspect
-    text = inspect.getsource(IA.v28_build_async)
-    assert 0 < text.index('_require_photo_answer(') < text.index('plan_for(') < text.index('claim_build_request_idempotency')
+
+    class Past(Exception):
+        pass
+
+    def past(*_a):
+        raise Past
+    for k, v in ON.items():
+        monkeypatch.setenv(k, v)
+    brief = D.Brief('a football game for my son', D.GUIDED, {}, [])
+    brief.assets['images'] = [{'id': 'att_' + 'a' * 32, 'sha256': SHA, 'use': 'as_is', 'place': 'hero', 'kind': kind, 'alt': 'my son'}]
+    monkeypatch.setattr(IA, '_require_durable_backend', lambda *a: None)
+    monkeypatch.setattr(IA, '_v28_bearer', lambda r: 't')
+    monkeypatch.setattr(IA, '_v28_pool', None, raising=False)
+    monkeypatch.setattr(IA, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store)), resolve_project_key=lambda **k: (SimpleNamespace(id=account), 'k'),
+                                                    subscriptions=SimpleNamespace(plan_for=past)), raising=False)
+    monkeypatch.setattr(IA, 'PostgresBuildContractRepository', lambda p: None)
+    monkeypatch.setattr(IA, '_m5_resolve_build_contract', lambda **k: SimpleNamespace(prompt=D.build_prompt(brief)[0], output_family=family, id='c'))
+    try:
+        IA.v28_build_async(PROJECT, IA.V27BuildRequest(prompt=said or brief.prompt, build_contract_id='c'), None)
+    except Past:
+        return 'reserved'
+    except HTTPException as exc:
+        return {'status': exc.status_code, **exc.detail}
+
+
+def test_the_build_route_stops_for_the_question_with_the_text_the_screen_really_sends(monkeypatch):
+    for said in (None, 'build'):
+        store = MemoryArtifactStore()
+        out = built(monkeypatch, store, said=said)
+        assert out['status'] == 409 and out['error'] == 'photo_consent_needed' and out['attachment_id'] == 'att_' + 'a' * 32 and set(out['messages']) == {'he', 'en', 'ar'}
+        say(store, 'none')
+        assert built(monkeypatch, store, said=said) == 'reserved'
+    assert built(monkeypatch, MemoryArtifactStore(), family='') == 'reserved'
+    assert built(monkeypatch, MemoryArtifactStore(), account='usr_someone_else') == 'reserved'
+    assert built(monkeypatch, MemoryArtifactStore(), kind='product') == 'reserved'
+    out = built(monkeypatch, SimpleNamespace(get_bytes=lambda k: 1 / 0))
+    assert out['status'] == 502
+
+
+class Builds:
+    """The build jobs of one project: the active one, and what was asked to stop."""
+
+    def __init__(self, status='running', prompt='a game ' + binding(sha=SHA), broken=False):
+        self.status, self.prompt, self.broken, self.stopped, self.released = status, prompt, broken, [], []
+
+    def latest_for_project(self, key):
+        if self.broken:
+            raise RuntimeError('database')
+        return {'build_id': 'bld_1', 'status': self.status}
+
+    def get_request(self, build_id):
+        return {'prompt': self.prompt}
+
+    def request_cancel(self, build_id, key, *, requested_by):
+        self.stopped.append((build_id, key, requested_by))
+        return 'cancelled' if self.status == 'queued' else 'cancel_requested'
+
+
+def answer_during(monkeypatch, builds, *choices, reject=False):
+    from omni_prod import investor_app as IA
+    c, store, _t = client(monkeypatch)
+    monkeypatch.setattr(IA, 'PostgresBuildRepository', lambda pool: builds)
+    monkeypatch.setattr(IA, '_owner', lambda project_id, request: (SimpleNamespace(id=OWNER), 'key_1'))
+    IA._v28.subscriptions = SimpleNamespace(release=lambda *, build_id: builds.released.append(build_id))
+    out = [c.post(URL + '/consent', json=body(choice=x)).json()['build'] for x in choices]
+    if reject:
+        out.append(c.post(URL + '/reject', json={'photo_sha256': SHA}).json()['build'])
+    return out, store
+
+
+def test_an_answer_that_allows_less_stops_the_build_that_runs_with_the_photo(monkeypatch):
+    for status, said in (('running', 'cancel_requested'), ('queued', 'cancelled')):
+        for choices in (('video', 'none'), ('video', 'draw'), ('draw', 'none')):
+            b = Builds(status)
+            assert answer_during(monkeypatch, b, *choices)[0] == [None, said] and b.stopped == [('bld_1', 'key_1', OWNER)] and b.released == (['bld_1'] if status == 'queued' else [])
+    b = Builds()
+    assert answer_during(monkeypatch, b, 'video', reject=True)[0] == [None, 'cancel_requested']          # the older button of the preview card too
+
+
+def test_a_build_is_not_stopped_for_an_answer_that_allows_as_much_or_for_another_photo_or_when_none_runs(monkeypatch):
+    for b, choices in ((Builds(), ('draw', 'video')), (Builds(), ('none', 'none')), (Builds(), ('none',)), (Builds(prompt='a game'), ('video', 'none')), (Builds('ready'), ('video', 'none'))):
+        assert answer_during(monkeypatch, b, *choices)[0] == [None] * len(choices) and b.stopped == []
+
+
+def test_a_build_that_could_not_be_stopped_is_said_and_the_answer_is_kept(monkeypatch):
+    out, store = answer_during(monkeypatch, Builds(broken=True), 'video', 'none')
+    assert out == [None, 'not_stopped'] and choice(store) == 'none'
+
+
+def test_the_older_refusal_is_final_and_its_reason_is_in_the_language_of_the_screen(monkeypatch):
+    c, store, _t = client(monkeypatch)
+    assert c.get(URL, params={'attachment_id': ATT}).json()['final'] is False
+    old = c.post(URL + '/consent', json=body(version='v1')).json()['detail']
+    HP.reject(store, project_id=PROJECT, photo_sha=SHA)
+    assert c.get(URL, params={'attachment_id': ATT}).json()['final'] is True
+    no = c.post(URL + '/consent', json=body()).json()['detail']
+    assert old['messages'] == PC.SAID['words'] and no['messages'] == PC.SAID['rejected'] and all(set(m) == {'he', 'en', 'ar'} for m in PC.SAID.values())

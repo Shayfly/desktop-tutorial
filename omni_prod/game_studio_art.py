@@ -104,7 +104,7 @@ class ArtPlan:
     look: str | None = None              # the look the customer asked for (game_look.LOOKS), for every picture of the game; None: STYLE, as always
     look_note: str | None = None         # what the report says about the look (two looks asked, an approved hero drawn in another one)
     video_consent: str | None = None     # the recorded consent, only when the answer on the screen includes motion clips (photo_consent): without it no clip is asked of anything drawn from the photo
-    photos_allowed: int | None = None    # how many of the customer's pictures the game may carry, when one or more were left out of it (photo_consent.for_build); None: none was
+    photos_allowed: tuple | None = None  # the customer's pictures the game may carry, when one or more were left out of it (photo_consent.for_build); None: none was
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
 
 

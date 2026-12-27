@@ -3913,7 +3913,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 "contract_version": exc.contract.contract_version,
                 "unresolved_questions": [q.to_dict() for q in exc.contract.unresolved_questions],
             }) from exc
-        _require_photo_answer(req.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
+        _require_photo_answer(build_contract.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
         plan = _v28.subscriptions.plan_for(account.id)
         from .pricing import m5_build_terms
         # CEO 2026-10-19: a build is reserved, budgeted and charged by its
@@ -4779,14 +4779,15 @@ def v28_game_hero_status(project_id: str, request: Request, attachment_id: str |
         return {'enabled': False}
     if attachment_id is None:
         return {'enabled': True}
+    from . import game_hero_preview as HP
     from . import photo_consent as PC
     account, store = _hero_parts(project_id, request)
     sha = _hero_photo(project_id, account, attachment_id)[2]
     try:
-        choice = PC.choice_of(store, project_id=project_id, photo_sha=sha)
+        choice, final = PC.choice_of(store, project_id=project_id, photo_sha=sha), HP.is_rejected(store, project_id=project_id, photo_sha=sha)
     except Exception as exc:  # noqa: BLE001 -- an answer that cannot be read is said, never taken for "not asked"
         raise _hero_unavailable(exc, 'answer read') from exc
-    return {'enabled': True, 'question': PC.question(), 'choice': choice}
+    return {'enabled': True, 'question': PC.question(), 'choice': choice, 'final': final}
 
 
 def _hero_parts(project_id: str, request: Request):
@@ -4820,8 +4821,26 @@ def _photo_consent_needed(attachment_id: str) -> HTTPException:
     return HTTPException(409, detail={'error': 'photo_consent_needed', 'attachment_id': attachment_id, 'message': PC.NEEDED['en'], 'messages': PC.NEEDED})
 
 
+def _stop_build_with_photo(key: str, account_id: str, photo_sha: str) -> str | None:
+    """The answer about a photo now allows less than before: a build of this project that is queued or running with this photo is stopped (the worker read the answer when it started). None: there is
+    none; 'cancelled' / 'cancel_requested': stopped at once / at its next step; 'not_stopped': it could not be stopped, and the screen says so (the answer itself is kept)."""
+    try:
+        jobs = PostgresBuildRepository(_v28_pool)
+        active = jobs.latest_for_project(key)
+        if not active or active.get('status') not in ('queued', 'running') or photo_sha not in str(jobs.get_request(active['build_id']).get('prompt') or ''):
+            return None
+        outcome = jobs.request_cancel(active['build_id'], key, requested_by=str(account_id))
+        if outcome == 'cancelled':
+            _v28.subscriptions.release(build_id=active['build_id'])
+        return outcome if outcome in ('cancelled', 'cancel_requested') else None
+    except Exception:  # noqa: BLE001 -- the answer is already kept; what failed is said on the screen
+        logging.getLogger(__name__).exception('PHOTO_CONSENT_BUILD_NOT_STOPPED')
+        return 'not_stopped'
+
+
 def _require_photo_answer(prompt: str, *, project_id: str, account_id: str, build_contract) -> None:
-    """A free-form game of the owner with a photo that would become the hero is not started before the question about that photo was answered (photo_consent). The worker checks again and, with no
+    """`prompt` is the build contract's: the lines that bind the pictures are there, and not in the text the screen sends.
+    A free-form game of the owner with a photo that would become the hero is not started before the question about that photo was answered (photo_consent). The worker checks again and, with no
     answer, uses nothing of the photo; this only keeps the owner from paying for a game without the character they meant to have."""
     from . import game_studio_art as GA
     from . import photo_consent as PC
@@ -4921,11 +4940,14 @@ def v28_photo_consent(project_id: str, req: V28PhotoConsent, request: Request) -
     account, store = _hero_parts(project_id, request)
     _row, _data, sha = _hero_photo(project_id, account, req.attachment_id)
     try:
-        return PC.record(store, project_id=project_id, photo_sha=sha, account_id=account.id, choice=req.choice, confirmed=req.confirmed, version=req.version, lang=req.lang)
+        before = PC.choice_of(store, project_id=project_id, photo_sha=sha) if req.choice != PC.VIDEO else None
+        kept = PC.record(store, project_id=project_id, photo_sha=sha, account_id=account.id, choice=req.choice, confirmed=req.confirmed, version=req.version, lang=req.lang)
     except GA.ArtError as exc:
-        raise HTTPException(409, detail={'error': 'photo_consent_refused', 'message': str(exc)[:400]}) from exc
+        said = getattr(exc, 'messages', None)
+        raise HTTPException(409, detail={'error': 'photo_consent_refused', 'message': str(exc)[:400], **({'messages': said} if said else {})}) from exc
     except Exception as exc:  # noqa: BLE001
         raise _hero_unavailable(exc, 'answer') from exc
+    return {**kept, 'build': _stop_build_with_photo(_owner(project_id, request)[1], account.id, sha) if PC.narrower(before, kept['choice']) else None}
 
 
 @app.post('/api/v28/projects/{project_id}/game-hero-preview/approve')
@@ -4945,13 +4967,14 @@ def v28_game_hero_approve(project_id: str, req: V28HeroApprove, request: Request
 def v28_game_hero_reject(project_id: str, req: V28HeroReject, request: Request) -> dict:
     from . import game_hero_preview as HP
     from . import game_studio_art as GA
-    _account, store = _hero_parts(project_id, request)
+    account, store = _hero_parts(project_id, request)
     try:
-        return HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
+        kept = HP.reject(store, project_id=project_id, photo_sha=req.photo_sha256)
     except GA.ArtError as exc:
         raise HTTPException(409, detail={'error': 'hero_rejection_refused', 'message': str(exc)[:400]}) from exc
     except Exception as exc:  # noqa: BLE001
         raise _hero_unavailable(exc, 'rejection') from exc
+    return {**kept, 'build': _stop_build_with_photo(_owner(project_id, request)[1], account.id, req.photo_sha256)}
 
 
 @app.get('/api/v28/projects/{project_id}/attachments')

@@ -5,7 +5,8 @@ Three answers: `video` (Google draws the character AND makes its motion clips), 
 does not enter the game). The words on the screen and the words kept with the answer come from here, so what was asked is what is recorded.
 
 Where an answer lives: the durable artifact store, beside the hero preview (game_hero_preview), under the project and the digest of the photo: an answer is for one photo
-in one game. No database change. Answers are only added (consent-1, consent-2, ...): the last one holds and the earlier ones stay as the record.
+in one game. No database change. Answers are only added (consent-1-video, consent-2-none, ...): the last one holds and the earlier ones stay as the record. The answer is in the name of the key,
+so two answers of the same moment do not overwrite one another; of the two the stricter holds.
 
 Everything fails closed: no answer, an answer to other words, or a refusal means that the photo is not sent and not used. An answer that cannot be read RAISES.
 The wording has not been read by a lawyer; it must be before anyone but the owner gets it."""
@@ -20,6 +21,7 @@ from .game_studio_art import ArtError
 VERSION = 'v2'          # of the words below: change it with them, and everybody is asked again (v1: the sentence the system wrote by itself, with no screen)
 VIDEO, DRAW, NONE = 'video', 'draw', 'none'
 CHOICES = (VIDEO, DRAW, NONE)
+STRICTEST_FIRST = (NONE, DRAW, VIDEO)
 MAX_ANSWERS = 200       # one photo in one game: past it a new answer is refused out loud
 
 QUESTION = {
@@ -50,7 +52,20 @@ NEEDED = {'he': 'לפני הבנייה צריך לענות על השאלה לג�
           'ar': 'قبل البناء، يرجى الإجابة عن السؤال المتعلق بالصورة التي أرفقتموها. لم يبدأ أي شيء ولم يُخصم أي مبلغ.'}
 
 UNANSWERED = 'the question about this photo was not answered: it was not sent, no hero was made from it and it is not in the game'
+# what the screen says when a yes is not taken (the server's sentence in the language of the screen)
+SAID = {'words': {'he': 'נוסח השאלה השתנה מאז שהדף נפתח. צריך לטעון את הדף מחדש ולענות שוב.', 'en': 'The words of the question changed since this page was opened. Load the page again and answer them.',
+                  'ar': 'تغيّر نص السؤال منذ فتح الصفحة. يرجى إعادة تحميل الصفحة والإجابة من جديد.'},
+        'rejected': {'he': 'הדמות מהתמונה הזאת נדחתה במשחק הזה, ולכן אי אפשר לאשר אותה שוב. אפשר לצרף את התמונה למשחק חדש.', 'en': 'The character of this photo was rejected in this game, so it cannot be allowed again. The photo can be attached to a new game.',
+                     'ar': 'رُفضت شخصية هذه الصورة في هذه اللعبة، لذلك لا يمكن الموافقة عليها مجددًا. يمكن إرفاق الصورة بلعبة جديدة.'}}
 REFUSED = 'the owner chose no character from this photo: it was not sent, no hero was made from it and it is not in the game'
+
+
+class AnswerNotTaken(ArtError):
+    """A yes that is not taken, with the sentence the screen shows (SAID)."""
+
+    def __init__(self, text: str, said: str):
+        super().__init__(text)
+        self.messages = SAID[said]
 
 
 class ConsentNeeded(ArtError):
@@ -65,22 +80,29 @@ def _words_sha(lang: str) -> str:
     return hashlib.sha256(json.dumps(QUESTION[lang], ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def answer_key(project_id: str, photo_sha: str, n: int) -> str:
-    return f'game-hero/{project_id}/{photo_sha}/consent-{n}.json'
+def answer_key(project_id: str, photo_sha: str, n: int, choice: str) -> str:
+    return f'game-hero/{project_id}/{photo_sha}/consent-{n}-{choice}.json'
 
 
 def _answers(store, project_id: str, photo_sha: str) -> tuple:
     """(how many answers there are, the last one or None)."""
     from .game_hero_preview import _get
     last = None
-    for n in range(1, MAX_ANSWERS + 1):
-        raw = _get(store, answer_key(project_id, photo_sha, n))
+    for n in range(1, MAX_ANSWERS + 2):                 # the one past the limit can only be a refusal (record)
+        raw = choice = None
+        for choice in STRICTEST_FIRST:
+            raw = _get(store, answer_key(project_id, photo_sha, n, choice))
+            if raw is not None:
+                break
         if raw is None:
             return n - 1, last
-        last = json.loads(raw)
-        if not isinstance(last, dict) or last.get('choice') not in CHOICES or last.get('photo_sha256') != photo_sha:
+        try:
+            last = json.loads(raw)
+        except ValueError:
+            last = None
+        if not isinstance(last, dict) or last.get('choice') != choice or last.get('photo_sha256') != photo_sha:
             raise ArtError(f'answer {n} about this photo is not readable: the photo is not used')
-    return MAX_ANSWERS, last
+    return MAX_ANSWERS + 1, last
 
 
 def choice_of(store, *, project_id: str, photo_sha: str) -> str | None:
@@ -108,16 +130,23 @@ def record(store, *, project_id: str, photo_sha: str, account_id: str, choice: s
         if confirmed is not True:
             raise ArtError('the box about the person in the photo was not ticked: nothing was recorded')
         if version != VERSION:
-            raise ArtError('the words of the question changed since this page was opened: load the page again and answer them')
+            raise AnswerNotTaken('the words of the question changed since this page was opened: load the page again and answer them', 'words')
         if is_rejected(store, project_id=project_id, photo_sha=photo_sha):
-            raise ArtError('the character of this photo was rejected: the photo is not used in this game')
-    n, _last = _answers(store, project_id, photo_sha)
-    if n >= MAX_ANSWERS:
+            raise AnswerNotTaken('the character of this photo was rejected: the photo is not used in this game', 'rejected')
+    n, last = _answers(store, project_id, photo_sha)
+    if n > MAX_ANSWERS and choice == NONE:                     # the refusal past the limit is already kept, and nothing can follow it
+        return {'choice': NONE, 'version': last['version']}
+    if n >= MAX_ANSWERS and choice != NONE:
         raise ArtError(f'{MAX_ANSWERS} answers were already recorded for this photo: no more are taken')
     kept = {'photo_sha256': photo_sha, 'choice': choice, 'confirmed': confirmed is True, 'version': version if choice == NONE else VERSION, 'lang': lang, 'words_sha256': _words_sha(lang),
             'account_id': str(account_id), 'at': (now or datetime.now(timezone.utc)).isoformat()}
-    store.put_bytes(answer_key(project_id, photo_sha, n + 1), json.dumps(kept, sort_keys=True).encode())
+    store.put_bytes(answer_key(project_id, photo_sha, n + 1, choice), json.dumps(kept, sort_keys=True).encode())
     return {'choice': choice, 'version': kept['version']}
+
+
+def narrower(before: str | None, now: str) -> bool:
+    """Does the new answer allow less than the one that held? A build that started with the older one is then stopped (investor_app)."""
+    return before in CHOICES and STRICTEST_FIRST.index(now) < STRICTEST_FIRST.index(before)
 
 
 def _sha(data: bytes) -> str:
@@ -152,11 +181,21 @@ def for_build(photos: list, photo: tuple | None, *, store, project_id: str) -> t
     return [p for p in photos if _sha(p[0]) not in out], photo, answer, why
 
 
+def _carried(repository: dict, paths) -> set:
+    from .build_checkpoint import CheckpointUnusable
+    from .repository_assets import AssetCarryError, decode
+    try:
+        return {_sha(decode(p, repository[p])) for p in paths}
+    except AssetCarryError as exc:
+        raise CheckpointUnusable(f'a picture of the saved version cannot be read: {exc}') from exc
+
+
 def check_continued(engine, resume) -> None:
     """A build that continues from a saved version: refused (CheckpointUnusable, said by name) when that version holds what today's answers do not allow. The saved version is delivered as it is when
     it already passed its checks, so this runs before anything else of the build."""
     from .build_checkpoint import CheckpointUnusable
     from .game_free.builder import art_paths, photo_paths
+    from .game_studio_art import strip_photo
     plan = getattr(vars(getattr(engine, 'core', engine)).get('game_state'), 'art_plan', None)
     if plan is None:
         return
@@ -169,8 +208,7 @@ def check_continued(engine, resume) -> None:
             raise CheckpointUnusable(f'the pictures of the saved version cannot be read: {exc}') from exc
         if art['hero'] and plan.photo is None:
             raise CheckpointUnusable('the saved version has the character drawn from a photo that may not be used: ' + (plan.photo_note or UNANSWERED))
-        # the picture that became the hero is not carried beside it (builder._kept_photos)
-        if plan.photos_allowed is not None and len(photo_paths(repository)) > plan.photos_allowed - (1 if art['hero'] else 0):
+        if plan.photos_allowed is not None and _carried(repository, photo_paths(repository)) - {_sha(strip_photo(p[0], p[1])[0]) for p in plan.photos_allowed}:
             raise CheckpointUnusable('the saved version carries a photo that may not be used: ' + (plan.photo_note or REFUSED))
         try:
             images = ((json.loads(repository.get('.omni/design.json') or '{}').get('generated_art') or {}).get('images')) or []

@@ -50,7 +50,7 @@ def _launch(p):
     return p.chromium.launch(**kw)
 
 
-def _open(browser, *, enabled=True, preview_status=200, choice='video', lang='en', width=1100, refuse=None, build_waits=False):
+def _open(browser, *, enabled=True, preview_status=200, choice='video', lang='en', width=1100, refuse=None, stopped=None):
     page = browser.new_page(viewport={'width': width, 'height': 900}, device_scale_factor=2 if SHOT else 1)
     page.add_init_script(f"try {{ localStorage.setItem('148ai_lang', '{lang}'); }} catch (e) {{}}")
     seen = {'preview': 0, 'approve': [], 'reject': [], 'consent': [], 'choice': choice}
@@ -75,14 +75,14 @@ def _open(browser, *, enabled=True, preview_status=200, choice='video', lang='en
         if path.endswith('/builds/latest'):
             return j({'build': None})
         if path.endswith('/game-hero-preview') and route.request.method == 'GET':
-            return j({'enabled': True, 'question': PC.question(), 'choice': seen['choice']} if enabled else {'enabled': False})
+            return j({'enabled': True, 'question': PC.question(), 'choice': seen['choice'], 'final': False} if enabled else {'enabled': False})
         if path.endswith('/game-hero-preview/consent'):
             sent = json.loads(route.request.post_data)
             seen['consent'].append(sent)
             if refuse:
                 return j({'detail': {'error': 'photo_consent_refused', 'message': refuse}}, 409)
             seen['choice'] = sent['choice']
-            return j({'choice': sent['choice'], 'version': PC.VERSION})
+            return j({'choice': sent['choice'], 'version': PC.VERSION, 'build': stopped})
         if path.endswith('/game-hero-preview') and route.request.method == 'POST':
             seen['preview'] += 1
             return j(SHOWN, 200) if preview_status == 200 else j({'detail': {'error': 'hero_preview_failed', 'message': 'the provider ended hero as FAILED'}}, preview_status)
@@ -164,7 +164,9 @@ class TheHeroCard(unittest.TestCase):
     def test_the_question_comes_first_the_box_starts_empty_and_only_a_refusal_needs_no_tick(self):
         page, seen = _open(self.browser, choice=None)
         card = page.locator('.heroCard')
+        page.get_by_role('button', name='Show the cartoon character').click()          # the question opens when the character is asked for
         card.locator('.photoQuestion').wait_for()
+        self.assertEqual(seen['preview'], 0)
         for line in PC.QUESTION['en']['lines']:
             self.assertIn(line, card.inner_text())
         self.assertEqual(page.get_by_role('button', name='Show the cartoon character').count(), 0)
@@ -202,6 +204,7 @@ class TheHeroCard(unittest.TestCase):
     def test_an_answer_the_server_did_not_take_is_said_and_the_question_stays(self):
         page, seen = _open(self.browser, choice=None, refuse='the words changed')
         card = page.locator('.heroCard')
+        page.get_by_role('button', name='Show the cartoon character').click()
         card.locator('input[type=checkbox]').check()
         card.locator('[data-choice=video]').click()
         card.locator('[role=alert]').wait_for()
@@ -213,6 +216,7 @@ class TheHeroCard(unittest.TestCase):
         for lang in ('he', 'ar'):
             page, _seen = _open(self.browser, choice=None, lang=lang, width=390)
             card = page.locator('.heroCard')
+            card.locator('button').click()
             card.locator('.photoQuestion').wait_for()
             self.assertIn(PC.QUESTION[lang]['box'], card.inner_text())
             self.assertTrue(page.evaluate("() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.photoQuestion button')].every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.height >= 40; })"))
@@ -220,24 +224,70 @@ class TheHeroCard(unittest.TestCase):
                 card.screenshot(path=str(Path(SHOT) / f'question-{lang}.png'))
             page.close()
 
-    def test_a_build_the_server_stopped_for_the_answer_shows_the_question_beside_the_approval(self):
-        page, seen = _open(self.browser, choice=None)
-        page.locator('.photoQuestion').wait_for()
-        page.evaluate("""async (needed) => {
+    def _stopped_build(self, page, earlier):
+        """The owner presses the approval; the server stops it for the question. `earlier`: the build that is on the screen already (None: none)."""
+        page.locator('.heroCard').wait_for()
+        page.evaluate("""async ([needed, earlier]) => {
+            S.build = earlier;
             S.plan = { can_build: true, build_contract_id: 'c1', blockers: [], capabilities: [], infrastructure: [], product: { title: 'Game', summary: 's', user_roles: [], data_requirements: [], required_integrations: [] }, dismissed_capabilities: [], clarification_questions: [], phases: [], requirements: [], unavailable_requirements: [] };
             const real = api; window.requestBriefPlan = async () => {};
-            api = async (path, o) => { if (path.endsWith('/builds') && o && o.method === 'POST') throw new ApiError(409, { error: 'photo_consent_needed', attachment_id: 'att_' + '1'.repeat(32), messages: needed }); return real(path, o); };
+            api = async (path, o) => { if (path.endsWith('/builds') && o && o.method === 'POST') { window.sent = (window.sent || 0) + 1;
+                if (window.sent === 1) throw new ApiError(409, { error: 'photo_consent_needed', attachment_id: 'att_' + '1'.repeat(32), messages: needed }); throw new ApiError(400, { error: 'x', message: 'later' }); } return real(path, o); };
             await startBuild();
-        }""", PC.NEEDED)
-        page.wait_for_function("() => S.photoWaiting && photoWaitingCard(S.photoWaiting.id)")
+        }""", [PC.NEEDED, earlier])
+        plan = page.locator('#planPanel .heroCard')
+        plan.wait_for()
         self.assertEqual(page.evaluate('() => S.buildAdmissionError'), PC.NEEDED['en'])
-        plan = page.locator('.heroCard', has_text='After you answer, press the build approval again.')
-        plan.locator('input[type=checkbox]').check()
-        plan.locator('[data-choice=video]').click()
+        self.assertIn('After you answer, press the build approval again.', plan.inner_text())
+        return plan
+
+    def test_a_build_the_server_stopped_for_the_answer_shows_the_question_beside_the_approval(self):
+        for earlier in (None, {'id': 'b0', 'status': 'failed', 'evidence': {}}, {'id': 'b0', 'status': 'ready', 'evidence': {}}):          # also with an earlier build on the screen
+            with self.subTest(earlier=earlier):
+                page, seen = _open(self.browser, choice=None)
+                plan = self._stopped_build(page, earlier)
+                plan.locator('input[type=checkbox]').check()
+                plan.locator('[data-choice=video]').click()
+                page.wait_for_function('() => S.photoWaiting === null')
+                self.assertEqual(page.evaluate('() => S.buildAdmissionError'), '')
+                self.assertEqual(page.locator('#planPanel .heroCard').count(), 0)
+                self.assertEqual([x['choice'] for x in seen['consent']], ['video'])
+                page.close()
+
+    def test_an_answer_under_the_message_also_takes_the_question_away_from_the_approval(self):
+        page, _seen = _open(self.browser, choice=None)
+        self._stopped_build(page, None)
+        chat = page.locator('#chat .heroCard') if page.locator('#chat .heroCard').count() else page.locator('.heroCard').first
+        page.evaluate("() => { heroState['att_' + '1'.repeat(32)].asking = true; renderChat(); openTab('chat'); }")
+        chat.locator('[data-choice=none]').evaluate('b => b.click()')
         page.wait_for_function('() => S.photoWaiting === null')
-        self.assertEqual(page.evaluate('() => S.buildAdmissionError'), '')
-        self.assertEqual([x['choice'] for x in seen['consent']], ['video'])
+        self.assertEqual(page.locator('#planPanel .heroCard').count(), 0)
         page.close()
+
+    def test_a_build_that_was_stopped_by_the_answer_is_said(self):
+        for stopped, line in (('cancel_requested', 'is being stopped'), ('not_stopped', 'could not be stopped')):
+            page, _seen = _open(self.browser, choice='video', stopped=stopped)
+            page.locator('.heroCard').wait_for()
+            page.evaluate("() => { S.build = { id: 'b1', status: 'running', evidence: {} }; }")
+            page.get_by_role('button', name='Change the answer').click()
+            page.get_by_text('A build is running now.').wait_for()
+            page.locator('.heroCard [data-choice=none]').click()
+            page.locator('.heroCard [role=alert]', has_text=line).wait_for()
+            page.close()
+
+    def test_a_question_that_could_not_be_read_is_silent_for_everybody_and_said_with_a_retry_to_the_owner(self):
+        for owner in (False, True):
+            page, _seen = _open(self.browser, enabled=False)
+            page.wait_for_selector('.bubble.customer')
+            page.evaluate("""(owner) => { heroOwner = owner; for (const k of Object.keys(heroState)) delete heroState[k];
+                const real = api; window.left = 1; api = async (path, o) => { if (path.includes('/game-hero-preview?') && window.left-- > 0) throw new ApiError(500, { message: 'broken' }); return real(path, o); }; renderChat(); }""", owner)
+            page.wait_for_function("() => Object.values(heroState).some(s => s.status === 'unread')")
+            page.wait_for_timeout(200)
+            self.assertEqual(page.locator('.heroCard').count(), 1 if owner else 0)
+            if owner:
+                page.locator('.heroCard button').click()
+                page.wait_for_function("() => Object.values(heroState).some(s => s.status === 'off')")          # asked again, and this server says: not for this account
+            page.close()
 
 
 if __name__ == '__main__':
