@@ -4360,6 +4360,8 @@ def v28_preview_launch(project_id: str, version_id: str, request: Request) -> di
     except HTTPException:
         raise
     except Exception as exc:
+        if isinstance(exc, ProjectLifecycleError) and 'deleted' in str(exc):
+            raise                                   # a deleted project: the 410 handler answers, not this 503
         import traceback
         frames = traceback.extract_tb(exc.__traceback__)[-4:]
         where = ' <- '.join(f'{os.path.basename(f.filename)}:{f.lineno}:{f.name}' for f in reversed(frames))

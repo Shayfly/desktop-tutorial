@@ -446,7 +446,7 @@ class PostgresBuildRepository:
                 return [{'seq': r[0], 'at': r[1].isoformat() if r[1] else None, 'kind': r[2], 'message': r[3]}
                         for r in cur.fetchall()]
 
-    def cancel_if_project_deleted(self, build_id: str) -> bool:
+    def cancel_if_project_deleted(self, build_id: str) -> str | None:
         """The worker's check before the claim (project_lifecycle.cancel_if_project_deleted)."""
         from .project_lifecycle import cancel_if_project_deleted
         return cancel_if_project_deleted(self.pool, 'build', build_id)

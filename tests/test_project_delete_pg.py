@@ -271,6 +271,47 @@ def test_the_worker_does_not_claim_a_job_of_a_deleted_project(kind):
     assert _money(a, job_id) == ('RELEASED', credits, 0)
 
 
+@pytest.mark.parametrize('kind', ['build', 'change'])
+@pytest.mark.parametrize('undone,claimed', [(True, True), (True, False), (False, True)],
+                         ids=['undo-and-claim', 'undo', 'claim'])
+def test_the_workers_check_sees_what_committed_while_it_looked(kind, undone, claimed):
+    """The worker reads "queued, deleted"; before it cancels, an undo and/or another delivery's claim commits. Held here
+    as open transactions: the check's first reads see the old rows, and it must look again under the locks."""
+    a = Owner()
+    pid, job_id, table = _admitted(a, kind)
+    with IA._v28_pool.connection() as conn:
+        conn.execute("UPDATE creator_projects SET deleted_at = now(), retention_until = now() + interval '30 days' "
+                     "WHERE id = %s", (pid,))
+    from omni_prod.project_lifecycle import cancel_if_project_deleted
+    outcome: list = []
+    worker = threading.Thread(target=lambda: outcome.append(cancel_if_project_deleted(IA._v28_pool, kind, job_id)))
+    with IA._v28_pool.connection() as conn:
+        with conn.transaction():
+            if undone:
+                conn.execute("UPDATE creator_projects SET deleted_at = NULL, retention_until = NULL WHERE id = %s", (pid,))
+            if claimed:
+                running = 'running' if kind == 'build' else 'RUNNING'
+                conn.execute(f"UPDATE {table} SET status = %s WHERE id = %s", (running, job_id))
+            worker.start()
+            time.sleep(1.0)
+    worker.join(30)
+    assert outcome == [None], outcome
+    assert _status(table, job_id) == ('RUNNING' if claimed else 'QUEUED')
+    assert _money(a, job_id)[0] == 'RESERVED'
+    with IA._v28_pool.connection() as conn:
+        assert conn.execute(f'SELECT cancel_requested_at FROM {table} WHERE id = %s', (job_id,)).fetchone()[0] is None, \
+            'a stop was requested'
+
+
+def test_a_preview_launch_on_a_deleted_project_says_it_is_gone(monkeypatch):
+    monkeypatch.setenv('PREVIEW_DOMAIN_TEMPLATE', 'https://{preview_id}.preview.example.test')
+    a = Owner()
+    pid = a.project()
+    assert a.delete(pid).status_code == 202
+    r = a.client.post(f'/api/v28/projects/{pid}/versions/ver_x/previews')
+    assert r.status_code == 410 and r.json()['detail']['error'] == 'project_gone', (r.status_code, r.text)
+
+
 def test_a_deleted_project_has_no_public_preview_left(monkeypatch):
     from omni_prod.preview_access import PreviewAccess
     from omni_prod.preview_repository import PostgresPreviewRepository

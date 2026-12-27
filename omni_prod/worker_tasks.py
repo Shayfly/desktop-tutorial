@@ -1539,7 +1539,7 @@ def _project_deleted(jobs, job_id: str) -> bool:
     """Before a claim: a queued job of a deleted project is cancelled by its repository and is not run. A repository
     double without this check (the tests of the worker's stages) has no projects to ask about."""
     check = getattr(jobs, 'cancel_if_project_deleted', None)
-    return callable(check) and check(job_id) is True
+    return callable(check) and check(job_id) == 'cancelled'
 
 
 def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_factory,

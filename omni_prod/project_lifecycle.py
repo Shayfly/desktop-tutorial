@@ -49,12 +49,12 @@ class _OnConnection:
         yield self._conn
 
 
-def _cancel(conn, kind: str, job_id: str, key: str, requested_by: str) -> None:
+def _cancel(conn, kind: str, job_id: str, key: str, requested_by: str) -> str:
     """The existing stop request of a queued job (the cancel routes' own), on this transaction."""
     from .build_control import ModificationJobs
     from .job_repository import PostgresBuildRepository
     jobs = (PostgresBuildRepository if kind == 'build' else ModificationJobs)(_OnConnection(conn))
-    jobs.request_cancel(job_id, key, requested_by=requested_by)
+    return jobs.request_cancel(job_id, key, requested_by=requested_by)
 
 
 _OPEN_JOBS = (
@@ -125,24 +125,39 @@ _QUEUED_OWNER = {
     'change': "SELECT user_id, project_id FROM modification_requests WHERE id=%s AND status='QUEUED'",
 }
 
+_LOCKED_STATUS = {
+    'build': "SELECT status FROM build_jobs WHERE id=%s FOR UPDATE",
+    'change': "SELECT status FROM modification_requests WHERE id=%s FOR UPDATE",
+}
 
-def cancel_if_project_deleted(pool, kind: str, job_id: str) -> bool:
-    """The worker's check before it claims a queued job: True when the job's project is deleted; the job is then
-    CANCELLED here and the caller releases its reservation. (A deletion that commits after this check either cancels the
-    job itself or is refused because the job is running.)"""
+
+def cancel_if_project_deleted(pool, kind: str, job_id: str) -> str | None:
+    """The worker's check before it claims a queued job. 'cancelled': the job's project is deleted and the job was
+    cancelled here, so the caller releases its reservation. None: nothing was done. Both answers are read under locks,
+    in the deletion's own order (project, then job): an undo or another delivery's claim that commits first is seen, and
+    a job that is no longer queued is left alone (never asked to stop). (A deletion that commits after this check either
+    cancels the job itself or is refused because the job is running.)"""
     with pool.connection() as conn:
         with conn.transaction():
             row = conn.execute(_QUEUED_OWNER[kind], (job_id,)).fetchone()
             if row is None:
-                return False
+                return None
             owner_id, key = row[0], row[1]
-            deleted = conn.execute("SELECT id FROM creator_projects WHERE owner_id=%s AND deleted_at IS NOT NULL",
-                                   (owner_id,)).fetchall()
-            if not any(AccountService.internal_project_key(owner_id=owner_id, project_id=r[0]) == key for r in deleted):
-                return False
-            _cancel(conn, kind, job_id, key, 'system:project_deleted')
+            projects = conn.execute("SELECT id FROM creator_projects WHERE owner_id=%s", (owner_id,)).fetchall()
+            project_id = next((r[0] for r in projects
+                               if AccountService.internal_project_key(owner_id=owner_id, project_id=r[0]) == key), None)
+            if project_id is None:
+                return None
+            project = conn.execute("SELECT deleted_at FROM creator_projects WHERE id=%s FOR SHARE",
+                                   (project_id,)).fetchone()
+            if project is None or project[0] is None:
+                return None
+            status = conn.execute(_LOCKED_STATUS[kind], (job_id,)).fetchone()
+            if status is None or status[0].lower() != 'queued':
+                return None
+            outcome = _cancel(conn, kind, job_id, key, 'system:project_deleted')
     _LOG.warning('%s %s: not run, its project is deleted', kind, job_id)
-    return True
+    return outcome
 
 
 def _utc_now() -> datetime:

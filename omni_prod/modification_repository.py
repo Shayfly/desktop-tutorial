@@ -191,7 +191,7 @@ class PostgresModificationRepository:
                 'target_markets': tuple(target_markets or ('US', 'EU', 'IL')),
                 'rights_evidence': list(rights_evidence or [])}
 
-    def cancel_if_project_deleted(self, modification_id: str) -> bool:
+    def cancel_if_project_deleted(self, modification_id: str) -> str | None:
         """The worker's check before the claim (project_lifecycle.cancel_if_project_deleted)."""
         from .project_lifecycle import cancel_if_project_deleted
         return cancel_if_project_deleted(self.pool, 'change', modification_id)

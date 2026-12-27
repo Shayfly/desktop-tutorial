@@ -356,6 +356,7 @@
     "tests/test_project_delete_pg.py"
    ],
    "expect_failed": [
+    "test_a_preview_launch_on_a_deleted_project_says_it_is_gone",
     "test_a_second_tab_on_a_deleted_project_is_told_so_and_never_gets_a_server_error"
    ]
   },
@@ -417,6 +418,68 @@
    ],
    "expect_failed": [
     "test_a_lost_answer_is_checked_before_anything_is_said"
+   ]
+  },
+  {
+   "id": "S13",
+   "what": "the worker's check does not look at the job again under its lock, so it asks a running build to stop",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/project_lifecycle.py",
+     "old": "if status is None or status[0].lower() != 'queued':",
+     "new": "if status is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_project_delete_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_check_sees_what_committed_while_it_looked[claim-build]",
+    "test_the_workers_check_sees_what_committed_while_it_looked[claim-change]"
+   ]
+  },
+  {
+   "id": "S14",
+   "what": "the worker's check reads the project without a lock, so it cancels a job of a project just restored",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/project_lifecycle.py",
+     "old": "\"SELECT deleted_at FROM creator_projects WHERE id=%s FOR SHARE\",",
+     "new": "\"SELECT deleted_at FROM creator_projects WHERE id=%s\","
+    }
+   ],
+   "targets": [
+    "tests/test_project_delete_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_check_sees_what_committed_while_it_looked[undo-build]",
+    "test_the_workers_check_sees_what_committed_while_it_looked[undo-change]"
+   ]
+  },
+  {
+   "id": "S15",
+   "what": "a preview launch on a deleted project answers 503",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "            raise                                   # a deleted project: the 410 handler answers, not this 503\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_project_delete_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_preview_launch_on_a_deleted_project_says_it_is_gone"
    ]
   }
  ]
