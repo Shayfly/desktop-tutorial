@@ -7,7 +7,8 @@
   "omni_prod/worker_tasks.py",
   "omni_prod/game_free/builder.py",
   "omni_prod/game_motion.py",
-  "omni_prod/providers/google_image.py"
+  "omni_prod/providers/google_image.py",
+  "omni_prod/game_video.py"
  ],
  "controls": [
   {
@@ -635,7 +636,7 @@
    "what": "the video sentence of the consent does not come first",
    "mutations": [
     {
-     "file": "omni_prod/game_motion.py",
+     "file": "omni_prod/game_video.py",
      "old": "consent = f'{VIDEO_CONSENT} {consent}'",
      "new": "consent = f'{consent} {VIDEO_CONSENT}'"
     }
@@ -663,6 +664,23 @@
    ],
    "expect_failed": [
     "test_a_library_read_later_does_not_keep_a_picture_that_may_show_the_person"
+   ]
+  },
+  {
+   "id": "CH37",
+   "what": "a read-back picture that was drawn without a person is not kept",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/google_image.py",
+     "old": "return bool(manifest) and not ({'reference_sha256', 'reference_consent'} & set(manifest))",
+     "new": "return False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_character_library.py"
+   ],
+   "expect_failed": [
+    "tests/test_game_character_library.py::test_a_picture_read_back_whose_request_sent_no_person_is_kept"
    ]
   }
  ]

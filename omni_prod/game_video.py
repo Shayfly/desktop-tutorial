@@ -97,6 +97,10 @@ def video_enabled(account_id, env=None) -> bool:
     return owner_account(account_id)
 
 
+VIDEO_CONSENT = ('For video: the cartoon made from the photo, and pictures drawn from it, are sent to an external video generation provider, to make video clips '
+                 'that animate the game\'s characters.')
+
+
 def video_prefix(build_id: str) -> str:
     return f'{build_id}:game-video:'
 
@@ -256,6 +260,8 @@ def make_clip(studio: Studio, *, role: str, first_frame, description: str, secon
     if not isinstance(role, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', role):
         raise VideoError('input', f'a role is 1 to 64 lowercase letters, digits and dashes, not {role!r}')
     resolution = studio.resolution if resolution is None else resolution
+    if shows_person and str(consent or '').strip():          # the providers keep the first 300 characters beside a request: what a video request is for comes first
+        consent = f'{VIDEO_CONSENT} {consent}'
     constraints = {'prompt': description, 'first_frame': _picture(first_frame, 'the first frame'), 'seconds': seconds, 'resolution': resolution,
                    'aspect_ratio': aspect_ratio, 'references': [_picture(r, 'a reference image') for r in references],
                    'shows_person': shows_person, 'consent': consent}

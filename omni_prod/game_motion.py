@@ -822,10 +822,6 @@ def _has_paid(studio, role: str) -> bool:
         return False
 
 
-VIDEO_CONSENT = ('For video: the cartoon made from the photo, and pictures drawn from it, are sent to an external video generation provider, to make video clips '
-                 'that animate the game\'s characters.')
-
-
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
                 chars_limit: int | None = None, before_asking=None, collect_only: float | None = None, clips: bool = False, motion_set: str | None = None) -> None:
@@ -918,8 +914,6 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
     said_person = person
     person = lambda role, kind: said_person(role, kind) or (kind != 'stage' and from_photo(role))          # noqa: E731 -- the flag and the words: a cast drawn around the person shows the person
-    if consent:          # the providers keep the first 300 characters beside a request: what a video request is for comes first
-        consent = f'{VIDEO_CONSENT} {consent}'
 
     def look_of(role) -> str:
         return str(looks.get(role) or '')

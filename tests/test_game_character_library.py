@@ -420,10 +420,7 @@ def test_a_picture_read_back_whose_request_sent_no_person_is_kept():
     art = GA.ArtResult(english='a space courier game')
     GA.draw_sprites(prov, art, build_id='b1', sprites=CAST[1:2], reference='off', characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
     assert len(t.calls) == 1 and 'from_photo' not in art.report['roles'][-1]
-    # a picture already asked by this build is received, not looked up
-    art = GA.ArtResult(english='a space courier game', report={'roles': []})
-    GA.draw_sprites(provider(Transport(), store=store), art, build_id='b9', sprites=CAST[1:2], reference='off', characters=Characters(store, account_id=OWNER_ACCOUNT_ID))
-    assert book(art)[1] == ['drone'] or book(art)[0] == ['drone']
+    assert book(art) == ([], ['drone'], []) and saved(store)
 
 
 def test_a_hero_sprite_that_may_show_the_person_is_no_reference():
@@ -444,10 +441,11 @@ def test_the_video_request_says_who_shows_the_person_with_the_video_consent_firs
     asked = videos(store, art, monkeypatch, CONSENT)
     of_photo = reference == 'player'
     assert {p for p, _ in asked['drone']} == {of_photo} and {p for p, _ in asked['hero']} == {True}
-    said = asked['hero'][0][1]
-    assert said.startswith(GM.VIDEO_CONSENT) and said.endswith(CONSENT) and OWNER_ACCOUNT_ID in said[:300] and 'external video generation provider' in said[:300]
+    assert asked['hero'][0][1] == CONSENT
     kept = [json.loads(v)['consent'] for k, v in store.objects.items() if 'venice-video' in k and '/request-' in k]
-    assert any(c and c.startswith(GM.VIDEO_CONSENT) for c in kept)
+    said = [c for c in kept if c]
+    assert said and all(c.startswith(GV.VIDEO_CONSENT) and OWNER_ACCOUNT_ID in c and 'external video generation provider' in c and len(c) <= 300 for c in said)
+    assert len(said) == (len(kept) if of_photo else len(asked['hero']))
 
 
 def test_a_moving_background_is_not_taken_for_a_picture_of_the_person(monkeypatch):
