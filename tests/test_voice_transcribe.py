@@ -102,6 +102,20 @@ class TheCall(unittest.TestCase):
         self.assertEqual(V.quote().amount_usd, Decimal('0.0990'))      # both forms of the longest recording
 
 
+class TheDaysBudget(unittest.TestCase):
+    def test_every_voice_reservation_counts_against_two_dollars_a_day_and_nothing_else_does(self):
+        from omni_prod.intake import budget as B
+        caps = B.Caps(project_usd=V.PROJECT_USD, daily_usd=B.OWNER_INTAKE_SAFETY_USD)
+        voice = B.scopes_for('usr_1', 'prj_1', B.PRODUCTION, None, caps, V.PURPOSE)
+        self.assertIn(('daily:voice', 'daily', Decimal('2')), voice)
+        self.assertIn(('daily:global', 'daily', Decimal('50')), voice)
+        self.assertIn(('voice:usr_1:prj_1', 'project', V.PROJECT_USD), voice)
+        for purpose in set(B.PURPOSES) - {V.PURPOSE}:
+            self.assertNotIn('daily:voice', [s for s, _, _ in B.scopes_for('usr_1', 'prj_1', B.PRODUCTION, None, caps, purpose)])
+        refusal = B.BudgetExceeded('daily:voice', Decimal('2'), Decimal('2'), Decimal('0.099'))
+        self.assertEqual(refusal.kind, 'daily')                    # the words the customer reads: voiceErrDay
+
+
 class TheLength(unittest.TestCase):
     """Real files (tests/fixtures/voice_lengths.json), as a file and as a recorder writes it: no length in the header."""
 

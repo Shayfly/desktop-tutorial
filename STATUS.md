@@ -3,7 +3,8 @@
 - ROOT CAUSES (`omni_prod/intake/audio_length.py`): an MP4 `trun` could claim samples far past its own box, so each of many boxes walked to the end of the file (64 KB took 2.8 s, 4x at each doubling); a WebM TimecodeScale or cluster Timestamp of any width made a number too large for the final multiply (OverflowError, a 500).
 - FIX: the samples of a run must be inside its box; an EBML whole number over 8 bytes is unread. Both answer None, as any other unreadable file. A 4 MB crafted MP4 now answers in under 1 ms.
 - VERIFIED LOCALLY (changed files' tests, not the full suite): `tests/test_voice_transcribe.py` 21/21 (5 of the new ones failed before the fix); spec `voice_transcribe` 14/14 (VT12-VT14 new); deletion, weakening and changed-files guards exit 0.
-- NOT VERIFIED: CI, production, `tests/test_voice_transcribe_pg.py` (unchanged). The flag is not turned on by this change.
+- DAILY CAP (the owner, 2026-12-27, "2$ per day"): every voice reservation now also counts against `daily:voice`, $2 in a rolling 24 h over all accounts and projects, taken before the provider is called; refusal `cap_daily`. No schema change. A call of unknown cost holds its $0.099 until reconciled, however old. `tests/test_voice_transcribe_pg.py` 23/23 on a local PostgreSQL and Redis; specs 17/17 and 15/15 (pg).
+- NOT VERIFIED: CI, production. The flag is not turned on by this change. UNSIGNED: the deletion declaration for the one replaced line in `omni_prod/intake/budget.py` (reviewer pending).
 
 # 2026-12-27 - The skills' checks reach the code writer (Claude Code; branch `claude/skill-notes-writer`, base main c72f3472; owner's V10 plan track 1; a new task to upgrade the results the customer sees, own session)
 
