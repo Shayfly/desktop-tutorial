@@ -13,19 +13,23 @@ import socket
 import subprocess
 import sys
 import time
+import unittest
 import urllib.request
 import uuid
 from pathlib import Path
 
 import pytest
 
-sync_api = pytest.importorskip('playwright.sync_api')
+try:
+    from playwright import sync_api
+except ImportError:          # v24-ci installs no Python playwright; unittest and pytest both read SkipTest as a skip
+    raise unittest.SkipTest('needs Python playwright')
 
 ROOT = Path(__file__).resolve().parents[1]
 DATABASE_URL = os.environ.get('M4D2_DATABASE_URL', '')
 SHOTS = os.environ.get('PROJECT_DELETE_SHOTS', '')
 if not DATABASE_URL:
-    pytest.skip('needs PostgreSQL (M4D2_DATABASE_URL), migrated with python -m omni_prod.migrate', allow_module_level=True)
+    raise unittest.SkipTest('needs PostgreSQL (M4D2_DATABASE_URL), migrated with python -m omni_prod.migrate')
 
 NEW_KEYS = ['selectProjects', 'selectDone', 'selectAllShown', 'deleteSelected', 'deleteRow', 'deleteNamed', 'confirmOne',
             'confirmMany', 'confirmMore', 'confirmHidden', 'confirmGone', 'confirmSite', 'confirmUndo', 'keepProjects',
