@@ -680,7 +680,7 @@
     "tests/test_game_character_library.py"
    ],
    "expect_failed": [
-    "tests/test_game_character_library.py::test_a_picture_read_back_whose_request_sent_no_person_is_kept"
+    "test_a_picture_read_back_whose_request_sent_no_person_is_kept"
    ]
   }
  ]
