@@ -200,7 +200,7 @@ class _Client(_Organisation):
     def __init__(self, runner, base_url, end, kit, like=None, signed=True):
         super().__init__(runner, base_url, end)
         self.kit, self.signed, self.wrote, self.answers, self.marks = kit, signed, {}, {}, {}
-        self.plain, self.lost, self.sent, self.besides, self.first = {}, {}, set(), set(), None
+        self.lost, self.sent, self.besides, self.first = {}, set(), set(), None
         if like:                                               # says what that one said, in its own name
             self.variables, self.names = dict(like.variables), dict(like.names)
 
@@ -210,7 +210,6 @@ class _Client(_Organisation):
         self.lost[id(step)] = marked and self.wrote[id(step)] and self.text_lost()
         if marked:
             self.marks.setdefault(id(step), []).append(self.marker)
-            self.plain[id(step)] = {v.removesuffix(' ' + self.marker) for _, _, v in _leaves(self.body) if isinstance(v, str) and v.endswith(self.marker)}
         return response, sent, marked
 
     def send(self, step, body=None, **how):
@@ -329,52 +328,39 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         """{step: answer} before it, when each address shows after it what it showed; or None."""
         was = {i: a for i, a in look(reads).items() if 200 <= a.status < 300}
         showed = {i: {v for v in owner.sent | ids if _shows(a, v)} for i, a in was.items()}
+        signs = ids | {m for some in owner.marks.values() for m in some}
+        new = {i: {m for m in signs if not _shows(a, m)} for i, a in was.items()}      # what no look before it shows, and each one after it
         for _ in range(5):                                         # a page that shows one record at random: only what each look shows
-            for i, a in look([s for s in reads if showed.get(id(s))]).items():
-                showed[i] = {v for v in showed[i] if _shows(a, v)}
+            for i, a in look([s for s in reads if id(s) in was]).items():
+                showed[i], new[i] = {v for v in showed[i] if _shows(a, v)}, {m for m in new[i] if not _shows(a, m)}
         if not restart():
             add(f'{tag}starts_again', 'the product was stopped and did not answer again on its own data within 20 seconds: its log tells why')
             return None
         for _ in range(5):
-            asked = [s for s in reads if showed.get(id(s)) or id(s) in doubts]
+            asked = [s for s in reads if showed.get(id(s)) or new.get(id(s))]
             now = look(asked)
             for i in map(id, asked):
+                new[i] = {m for m in new.get(i, ()) if i in now and now[i].status < 300 and _shows(now[i], m)}
                 showed[i] = {v for v in showed.get(i, ()) if i not in now or not _shows(now[i], v)}
-                if i in now and shows_plan(now[i]):
-                    doubts.pop(i, None)
         for s in reads:
             if showed.get(id(s)):
                 add(f'{tag}after_a_restart_{s["id"]}', f'the product was stopped and started, and {sorted(showed[id(s)], key=str)[:3]} is gone from the answer: it '
                     'was in a variable. Keep it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`', '', *owner.answers[id(s)])
-        return None if any(showed.values()) else was
+            elif new.get(id(s)):
+                add(f'{tag}was_kept_{s["id"]}', f'the product was stopped and started, and only then shows {sorted(new[id(s)])[:2]}, which was saved long before: an earlier '
+                    'answer was kept in a variable, where it is old and may be given to another organisation. Read the records with '
+                    'kit.store(self.headers) in each request', '', *owner.answers[id(s)])
+        return None if any(showed.values()) or any(new.values()) else was
 
     # ---- an answer that is kept for the next one who asks shows another organisation, or an old list
     def path_of(s):
         return owner.path_of(s, owner.variables, owner.names).split('?')[0].rstrip('/')
 
-    def shows_plan(answer):
-        """The texts of the plan in it, of a record that this organisation has with a mark, when no such mark is there."""
-        text = _shown(answer)
-        return {v for c in creates if not any(str(m) in text for m in {*owner.marks.get(id(c), ()), _record_id(said[id(c)][1])} - {None})
-                for v in owner.plain.get(id(c), ()) if len(v) >= 3 and v in text}
-
-    def of_others(s, seen, *answer):
-        add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
-            'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *answer)
-
-    seen_first, doubts = look(reads), {}
+    seen_first = look(reads)
     for s in (s for s in reads if id(s) in seen_first and seen_first[id(s)].status < 300):
         if seen := kit.of_others(owner.first['email'], seen_first[id(s)].text()):
-            of_others(s, seen, *owner.answers[id(s)])
-            return
-        if seen := shows_plan(seen_first[id(s)]):              # of another organisation, or of the product itself: a suggestion, a category
-            doubts[id(s)] = s, seen, *owner.answers[id(s)]
-    if doubts:                                                 # what was kept in a variable is gone when it starts again, and this one asks first
-        if stopped_and_started() is None:
-            return
-        for doubt in doubts.values():
-            of_others(*doubt)
-        if doubts:
+            add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
+                'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *owner.answers[id(s)])
             return
     for s in creates:
         its = next((r for r in reads if id(r) in seen_first and path_of(r) == path_of(s)), None)

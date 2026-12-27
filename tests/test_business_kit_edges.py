@@ -133,7 +133,7 @@ class TheRunningProduct(unittest.TestCase):
 
     def test_an_answer_that_is_kept_for_the_next_one_who_asks_is_found(self):
         kept = 'if self.path == "/api/tasks":\n                key = {0}\n                if key not in KEPT: KEPT[key] = {1}\n                return self.out(200, KEPT[key])'
-        for key, rows, step in (('self.path', 'store.list("tasks")', 'others_list'), ('self.path', '[r["title"] for r in store.list("tasks")]', 'others_list'),
+        for key, rows, step in (('self.path', 'store.list("tasks")', 'others_list'), ('self.path', '[r["title"] for r in store.list("tasks")]', 'was_kept_list'),
                                 ('store.user["org_id"]', 'store.list("tasks")', 'new_in_list')):
             self.fails(step, 'kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), (LIST, kept.format(key, rows))))
 
@@ -144,11 +144,28 @@ class TheRunningProduct(unittest.TestCase):
                 '        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)\n    def handle_any(self):')
         stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
         rows = 'store.list("tasks")'
-        for what, answer, says in (('[{"id": t["id"]} for t in store.list("tasks")]', 'self.out(200, KEPT["all"])', 'which another organisation saved'),
-                                   ('{"open": 1, "latest": "Latest: " + store.list("tasks")[0]["title"]}', 'self.out(200, KEPT["all"])', "'Call Avi'"),
-                                   (rows, page, "'Call Avi'")):
+        for what, answer, step in (('[{"id": t["id"]} for t in store.list("tasks")]', 'self.out(200, KEPT["all"])', 'others_stats'),
+                                   ('{"open": 1, "latest": "Latest: " + store.list("tasks")[0]["title"]}', 'self.out(200, KEPT["all"])', 'was_kept_stats'),
+                                   (rows, page, 'was_kept_stats')):
             with plan(stats, before='one'):
-                self.fails('others_stats', says, changed(('class H(', 'KEPT = {}\nclass H('), html, (kept[0], kept[1].replace('= {}\n', '= ' + what + '\n').replace('return {}', 'return ' + answer))))
+                self.fails(step, 'answer was kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), html, (kept[0], kept[1].replace('= {}\n', '= ' + what + '\n').replace('return {}', 'return ' + answer))))
+
+    def test_nor_when_it_was_kept_while_there_was_nothing_yet(self):
+        html = ('    def handle_any(self):', '    def page(self, text):\n        b = text.encode(); self.send_response(200); self.send_header("Content-Type", "text/html")\n'
+                '        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)\n    def handle_any(self):')
+        early = {'kind': 'data_read', 'method': 'GET', 'expect_status': 200}
+        for path, what, answer in (('/api/tasks', 'store.list("tasks")', 'self.out(200, {0})'),
+                                   ('/api/stats', '{"latest": [t["title"] for t in store.list("tasks")]}', 'self.out(200, {0})'),
+                                   ('/tasks', 'store.list("tasks")', 'self.page("<h1>Tasks</h1>" + "".join("<p>" + t["title"] + "</p>" for t in {0}))')):
+            put = 'if self.path == "' + path + '" and self.command == "GET":\n                {}\n                return ' + answer.replace('{0}', '{}')
+            steps = plan({**early, 'id': 'early', 'path': path}, before='create')
+            for minute in ('', ' or time.time() - KEPT["at"] > 60'):
+                kept = put.format('if "all" not in KEPT' + minute + ': KEPT.update(all=' + what + ', at=time.time())', 'KEPT["all"]')
+                with steps:
+                    self.fails('was_kept_early', 'kept in a variable', changed(('class H(', 'import time\nKEPT = {}\nclass H('), html, (LIST, kept + '\n            ' + LIST)))
+            with plan({**early, 'id': 'early', 'path': path}, before='create'):
+                result, _, _ = judge(changed(html, (LIST, put.format('pass', what) + '\n            ' + LIST)))
+            self.assertTrue(result.passed, (path, result.failures))
 
     def test_a_text_of_the_plan_that_is_the_products_own_is_no_other_organisation(self):
         stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
