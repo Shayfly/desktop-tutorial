@@ -122,7 +122,12 @@ class ReturnFailed(RuntimeError):
 
 
 # ---- the wrong-answer guard ------------------------------------------------------------------------------------------
-_TAG = re.compile(r'<[^>]*>')
+# A tag as HTML writes one: a name, then only attributes. `<[^>]*>` also matched from any `<` of code to the next `>`
+# (`i<n;i++){...};x=()=>`) and removed the visible texts in between, so a text the reviewer truly read in a picture was
+# refused as SEEN_NOT_ON_PAGE and the review failed with `schema`.
+_TAG = re.compile(r'<!--.*?-->|<!doctype[^<>]*>|</?[A-Za-z][\w:-]*(?:\s+[^\s"\'=<>`/]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?>',
+                  re.I | re.S)
+_ESCAPED = re.compile(r'\\u([0-9a-cA-CefEF][0-9a-fA-F]{3})')          # not the surrogates (d800-dfff)
 
 
 def norm(text) -> str:
@@ -141,7 +146,7 @@ def product_text(repository: dict) -> str:
             continue
         piece = content[:SOURCE_CHARS - total]
         total += len(piece)
-        parts.append(norm(piece))
+        parts.append(norm(_ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), piece)))     # Hebrew a script keeps as \uXXXX
     return ' ' + ' '.join(parts) + ' '
 
 
