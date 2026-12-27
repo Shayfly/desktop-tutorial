@@ -1,0 +1,232 @@
+{
+ "pr": "skill-notes",
+ "sha256": [
+  "tests/test_skill_notes.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "The checks run for the writer with the flag off.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    if review is None or not review.skill_checks:\n        return None",
+     "new": "    if review is None:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_review_with_the_mode_off_checks_nothing",
+    "test_prompts_spend_and_evidence_are_those_of_a_build_without_the_checks"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A run's result carries no finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "                **skill_checks.for_writer(version.get('skills')),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_run_the_writer_asks_for_carries_them_and_what_stayed_is_recorded"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "The platform's first run tells the writer nothing.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            **skills,\n            'acceptance_id': 'FIRST_RUN',",
+     "new": "            'acceptance_id': 'FIRST_RUN',"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_the_platforms_run_carries_file_line_and_fix_and_the_writers_fix_is_recorded_as_cleared"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "A check that judged nothing clears what was found.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "            if record.get('status') not in _JUDGED:\n                unjudged += gone\n                continue\n            now, listed = record['findings'],",
+     "new": "            now, listed = record.get('findings', 0),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_check_that_stops_judging_clears_nothing"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "Versions after the delivered one are counted.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    until = checked[:next(i for i, v in enumerate(checked) if v is delivered) + 1]",
+     "new": "    until = checked"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_of_a_later_version_that_was_not_delivered_is_not_counted"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "The effect is judged on the last version run, not the delivered one.",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "skill_checks.writer_evidence(list(self.versions.values()), self.best),",
+     "new": "skill_checks.writer_evidence(list(self.versions.values()), list(self.versions.values())[-1] if self.versions else None),"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_fix_in_a_version_that_is_not_delivered_is_no_effect"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "A finding that only moved is a second finding.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "    return finding['probe'], finding['file'], re.sub(r':\\d+', '', finding['problem'])",
+     "new": "    return finding['probe'], finding['file'], finding['problem']"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_that_only_moved_is_not_cleared",
+    "test_one_of_two_fixed_is_cleared_and_the_other_stays"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "A skill nothing judged is recorded clean.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "CHECKS_RAN_CLEAN if any(r['status'] in _JUDGED for r in records.values()) else GUIDANCE_ONLY)",
+     "new": "CHECKS_RAN_CLEAN)"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_skill_that_could_not_be_judged_is_not_recorded_as_passed",
+    "test_checks_that_break_are_said_and_lose_no_run"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "What is sent to the writer has no bound.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "checked['findings'][:MAX_WRITER_FINDINGS]]",
+     "new": "checked['findings']]"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_what_is_sent_is_bounded_and_what_is_left_out_is_counted"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "A finding is told unredacted.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "'problem': redact(f.problem)[:MAX_WRITER_CHARS], 'fix': redact(f.fix)[:MAX_WRITER_CHARS]",
+     "new": "'problem': f.problem[:MAX_WRITER_CHARS], 'fix': f.fix[:MAX_WRITER_CHARS]"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_secret_in_a_finding_is_redacted_before_the_writer_reads_it"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "Checks that break end the run.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": "        _LOG.exception('SKILL_CHECKS_FOR_WRITER_FAILED')",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_checks_that_break_are_said_and_lose_no_run"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "The pages the run served are not judged.",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "        if isinstance(pages, dict):\n            ctx['rendered_pages'] = pages\n        return ctx\n\n    def _spend",
+     "new": "        return ctx\n\n    def _spend"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_request_checks_judge_the_pages_the_run_served"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "A cut list clears what may still be there.",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_checks.py",
+     "old": " if now <= listed else []",
+     "new": " if True else []"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_notes.py"
+   ],
+   "expect_failed": [
+    "test_a_finding_that_fell_off_a_cut_list_is_not_cleared"
+   ]
+  }
+ ]
+}

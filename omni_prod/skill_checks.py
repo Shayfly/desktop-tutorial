@@ -810,6 +810,120 @@ def _excluded_integration_on_page(repository: dict, context: dict) -> list:
     return out
 
 
+# -------------------------------------------------------------------------------------- the code writer's `run` (codegen_tools)
+# The same checks on every version the writer runs, so it can fix what they find while it works. No model call. Nothing here
+# fails a run or ranks a version: the findings are told and recorded. With the flag off every function returns None or {}.
+
+MAX_WRITER_FINDINGS = 10        # told to the writer per run; what is left out is counted
+MAX_WRITER_CHARS = 300          # of a path, a problem and a fix each
+MAX_RECORDED = 20               # rows per list of one skill in the evidence
+WRITER_NOTE = ('Found by checks that only read the code; they do not fail a run and can be wrong. Check each against the '
+               'request, fix the real ones at that file and line ("fix" says how), never remove what the customer asked for, '
+               'then run again.')
+_JUDGED = ('FINDINGS', 'NO_FINDINGS')
+
+
+def for_version(executor, repository: dict, spec, chain, redact) -> dict | None:
+    """The owner's checks on one version the writer ran. None when this build does not run them. `executor` is the build's
+    own chain (its review holds the mode), `chain` the fresh one this run used (its preview holds the pages served)."""
+    from .behavior_acceptance import find_in_chain
+    from .product_review import ProductReviewExecutor
+    review = find_in_chain(executor, ProductReviewExecutor)
+    if review is None or not review.skill_checks:
+        return None
+    out = {'findings': [], 'records': []}
+    try:
+        from .preview_smoke import PreviewReadyExecutor
+        from .skills_runtime import WEB_SKILLS
+        preview = find_in_chain(chain, PreviewReadyExecutor)
+        context = review.skill_context(spec, getattr(preview, 'last_pages', None))
+        for skill in WEB_SKILLS:
+            if not skill.owner_checks:
+                continue
+            found, records = run(skill, repository, context)
+            out['records'] += [{**r, 'skill': skill.key} for r in records]
+            for f in found:
+                path, _, line = f.file.rpartition(':')
+                path, line = (path, int(line)) if path and line.isdigit() else (f.file, None)
+                out['findings'].append({'skill': skill.key, 'probe': f.probe, 'file': path[:MAX_WRITER_CHARS], 'line': line,
+                                        'problem': redact(f.problem)[:MAX_WRITER_CHARS], 'fix': redact(f.fix)[:MAX_WRITER_CHARS]})
+    except Exception as exc:                        # the checks are an addition: a run is never lost to them
+        from .verification_verdict import reraise_control
+        reraise_control(exc)
+        _LOG.exception('SKILL_CHECKS_FOR_WRITER_FAILED')
+        out['error'] = f'{type(exc).__name__}: {exc}'[:300]
+    return out
+
+
+def found_count(checked: dict) -> int:
+    """How many findings the checks made, before any list was cut."""
+    return sum(r['findings'] for r in checked['records'])
+
+
+def for_writer(checked: dict | None) -> dict:
+    """What a run's result carries of them; nothing when there is nothing to fix."""
+    if not checked or not checked['findings']:
+        return {}
+    shown = [{k: f[k] for k in ('skill', 'file', 'line', 'problem', 'fix')} for f in checked['findings'][:MAX_WRITER_FINDINGS]]
+    omitted = found_count(checked) - len(shown)
+    return {'skill_findings': shown, 'skill_findings_note': WRITER_NOTE, **({'skill_findings_omitted': omitted} if omitted else {})}
+
+
+def _same(finding: dict) -> tuple:
+    """One finding across versions: lines move with every edit, so they are no part of it."""
+    return finding['probe'], finding['file'], re.sub(r':\d+', '', finding['problem'])
+
+
+def writer_evidence(versions: list, delivered: dict | None) -> dict:
+    """{'skill_findings': per skill: found, cleared (the effect), stayed} over the versions in the order they were run, judged
+    on the DELIVERED one; {} when no version was checked.
+
+    A finding is `cleared` only when an earlier run made it, the delivered version's run judged the same check, and that
+    check now makes fewer findings: a check that did not judge clears nothing. A finding of a version that was not
+    delivered changed nothing and is not counted. A skill none of whose checks judged the delivered version is
+    GUIDANCE_ONLY with the reasons, never clean. The words are skill_effect's."""
+    checked = [v for v in versions if v.get('skills')]
+    if not checked or delivered is None or not delivered.get('skills'):
+        return {}
+    from .skill_effect import CHECKS_RAN_CLEAN, FINDING_CLEARED, FINDING_OPEN, GUIDANCE_ONLY
+    from .skills_runtime import WEB_SKILLS
+    until = checked[:next(i for i, v in enumerate(checked) if v is delivered) + 1]
+    final = delivered['skills']
+    skills = {}
+    for skill in (s for s in WEB_SKILLS if s.owner_checks):
+        seen: dict = {}                             # finding -> its row as first made
+        most: dict = {}                             # probe -> the most one run made
+        for version in until:
+            for f in version['skills']['findings']:
+                if f['skill'] == skill.key:
+                    seen.setdefault(_same(f), {k: f[k] for k in ('probe', 'file', 'line', 'problem')})
+            for r in version['skills']['records']:
+                if r['skill'] == skill.key:
+                    most[r['probe']] = max(most.get(r['probe'], 0), r['findings'])
+        records = {r['probe']: r for r in final['records'] if r['skill'] == skill.key}
+        stayed = [{k: f[k] for k in ('probe', 'file', 'line', 'problem')} for f in final['findings'] if f['skill'] == skill.key]
+        kept = {_same(f) for f in final['findings']}
+        cleared, unjudged = [], []
+        for probe in sorted({key[0] for key in seen}):
+            gone = [row for key, row in seen.items() if key[0] == probe and key not in kept]
+            record = records.get(probe) or {}
+            if record.get('status') not in _JUDGED:
+                unjudged += gone
+                continue
+            now, listed = record['findings'], sum(1 for row in stayed if row['probe'] == probe)
+            # a cut list cannot say what is gone; with findings left, only as many went as the count fell
+            cleared += gone if not now else gone[:max(0, most[probe] - now)] if now <= listed else []
+        not_judged = [{'probe': p, 'status': r['status'], 'reason': r.get('reason', '')}
+                      for p, r in records.items() if r['status'] not in _JUDGED]
+        status = (FINDING_OPEN if stayed or unjudged else FINDING_CLEARED if cleared else
+                  CHECKS_RAN_CLEAN if any(r['status'] in _JUDGED for r in records.values()) else GUIDANCE_ONLY)
+        skills[skill.key] = {'status': status, 'found': list(seen.values())[:MAX_RECORDED], 'cleared': cleared[:MAX_RECORDED],
+                             'stayed': stayed[:MAX_RECORDED], 'not_judged': not_judged,
+                             **({'unjudged_in_delivered': unjudged[:MAX_RECORDED]} if unjudged else {})}
+    error = next((v['skills']['error'] for v in checked if v['skills'].get('error')), None)
+    return {'skill_findings': {'version': delivered['version'][:12], 'skills': skills, **({'error': error} if error else {})}}
+
+
 UI_STATES = (_message_never_returns, _second_send_open, _data_states_missing)
 ERROR_RESILIENCE = (_server_error_exposed, _failed_request_silent, _failed_answer_shown, _request_can_drop)
 REQUEST_FIDELITY = (_excluded_sign_in_page, _excluded_sign_in_route, _page_in_another_language, _excluded_integration_on_page)
