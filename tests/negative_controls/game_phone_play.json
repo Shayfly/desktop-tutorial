@@ -828,8 +828,8 @@
    "mutations": [
     {
      "file": "omni_prod/gate_replay.py",
-     "old": "        stage.as_built = True ",
-     "new": "        stage.as_built = False "
+     "old": "        stage.recorded_kit = True ",
+     "new": "        stage.recorded_kit = False "
     }
    ],
    "targets": [

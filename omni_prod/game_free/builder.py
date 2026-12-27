@@ -903,7 +903,6 @@ class FreeProbeExecutor(GameProbeExecutor):
     """free_probe as the engine's verification step: the game stage of the production chain, as GameProbeExecutor is for the four kinds
     (attach, check, the time budget and the NOT_RUN rule are inherited). Only what is played and how the page is compared differ."""
 
-    as_built = False          # True in the replay of a delivered version (gate_replay): its page is judged with the value of OMNI_GAME_PHONE_PLAY it was built with, whatever the flag says today
     recorded_kit = False       # the daily replay only (gate_replay): the STORED page is played, held to the kit its own build recorded
 
     def execute(self, *, repository: dict, spec: ProductSpec) -> ExecutionReport:
@@ -915,7 +914,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=PHONE_MARK in page_in_repo if self.as_built else _phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=_phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
@@ -926,7 +925,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             page = page_in_repo
         elif core(page_in_repo) is None or core(page_in_repo) != core(page):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
-        elif (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):          # never in a replay of a stored version (as_built, recorded_kit)
+        elif (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):          # never in the daily replay: recorded_kit plays the stored page, whatever the flag says today
             return failed('index.html was assembled with the other value of OMNI_GAME_PHONE_PLAY: it is not the page that game.js assembles now')
         elif art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
