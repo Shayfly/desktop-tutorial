@@ -143,6 +143,7 @@ jobs:
             tests/test_site_publish_migration_pg.py \
             tests/test_preview_build_queue_pg.py \
             tests/test_creator_profiles_pg.py \
+            tests/test_project_delete_pg.py \
             tests/test_project_memory_pg.py \
             tests/test_project_memory_m2_pg.py \
             tests/test_maintenance_live_postgres.py \

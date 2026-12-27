@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_project_delete_browser.py",
+ "line_sha256": "2fbc05e8ddd45c62ea5a2c16e714d79027c24bb410cd62ed5456b646a98479aa",
+ "count": 1,
+ "reason": "A new test file: it skips only on a machine with no Playwright or no PostgreSQL; its CI job fails on any skip. Nothing existing is skipped.",
+ "pr": "claude/delete-projects",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+}

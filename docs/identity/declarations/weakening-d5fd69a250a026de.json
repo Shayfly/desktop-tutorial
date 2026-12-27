@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_project_delete_pg.py",
+ "line_sha256": "bae0063b7e58b61f317e01771dde9e25ea729641abcb5ff7017a0671a97784d2",
+ "count": 1,
+ "reason": "A new test file: it skips only without PostgreSQL; the pg job that runs it fails on a skip. Nothing existing is skipped.",
+ "pr": "claude/delete-projects",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+}
