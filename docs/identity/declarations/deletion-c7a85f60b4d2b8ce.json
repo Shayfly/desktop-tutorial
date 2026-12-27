@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/led_reads_attachments.json",
+ "deleted_sha256": "b8a4e4c1f02f6627fc25a6cc7d2d67800a7a64467800aad0759c48de38fb2d51",
+ "reason": "The control that reverts the led prompt version is re-anchored to the new version line (9-led-d); the mutation and what it proves are the same.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "pending: prepared by the author (Claude Code), not signed. The orchestrator signs after a separate reviewer agent checks that the declaration is exact and true."
+}

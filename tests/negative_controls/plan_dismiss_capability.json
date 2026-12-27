@@ -66,7 +66,7 @@
    "mutations": [
     {
      "file": "omni_prod/capability_dismissal.py",
-     "old": "    if not decided[0]:\n",
+     "old": "    if not decided[0] and not releasable(key, blocking):\n",
      "new": "    if False:  # NEGATIVE CONTROL\n"
     }
    ],
@@ -75,6 +75,7 @@
     "tests/test_capability_dismissal_plan.py"
    ],
    "expect_failed": [
+    "test_a_line_the_customer_typed_is_never_read_as_a_dismissal",
     "test_a_protected_capability_is_refused_out_loud_and_nothing_is_written",
     "test_what_must_stay_stays"
    ]
@@ -196,7 +197,7 @@
     },
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        if req.key in keys_of(BriefRowLike(current, candidate)):\n",
+     "old": "        if req.key in keys_of(BriefRowLike(current, candidate)) and not built_in:\n",
      "new": "        if False:  # NEGATIVE CONTROL\n"
     }
    ],
@@ -275,6 +276,7 @@
    ],
    "expect_failed": [
     "test_a_named_removal_removes_only_that_capability",
+    "test_a_part_that_must_stay_while_it_works_is_removed_while_it_blocks",
     "test_what_goes_with_a_removable_item_is_not_reported_as_one_that_must_stay"
    ]
   },
@@ -284,7 +286,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/chat_removal.py",
-     "old": "candidates = [k for k in present if CD.dismissible(k) and k not in dismissed]",
+     "old": "candidates = [k for k in present if CD.releasable(k, blocked) and k not in dismissed]",
      "new": "candidates = [k for k in present if k not in dismissed]  # NEGATIVE CONTROL"
     }
    ],
@@ -292,8 +294,8 @@
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
-    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
-    "test_a_protected_part_that_blocks_is_named_as_staying_and_never_removed"
+    "test_a_part_that_must_stay_while_it_works_is_removed_while_it_blocks",
+    "test_what_is_not_a_feature_is_never_removed_and_the_chat_says_so"
    ]
   },
   {
@@ -319,7 +321,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "brief=CD.with_dismissed(row.brief, keys),\n                                   expected_revision=row.revision)",
+     "old": "brief=CD.with_dismissed(row.brief, keys, blocking=blocked),\n                                   expected_revision=row.revision)",
      "new": "brief=row.brief,\n                                   expected_revision=row.revision)  # NEGATIVE CONTROL"
     }
    ],
@@ -329,6 +331,7 @@
    "expect_failed": [
     "test_a_later_edit_in_the_chat_keeps_what_was_removed_and_the_spec_says_it",
     "test_a_named_removal_removes_only_that_capability",
+    "test_a_payment_is_given_up_by_the_answer_to_its_own_question_never_by_the_removal",
     "test_a_question_about_the_way_back_does_not_bring_anything_back",
     "test_build_without_it_removes_what_blocks_and_the_price_appears",
     "test_chat_and_button_share_one_record_and_one_way_back",
@@ -336,11 +339,10 @@
     "test_the_same_in_english_and_latin_script",
     "test_the_way_back_brings_back_only_what_was_named",
     "test_the_way_back_in_the_chat",
-    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
+    "test_the_way_back_of_one_of_two_removed_by_the_button_leaves_the_other_removed",
+    "test_what_must_stay_while_it_works_goes_while_it_blocks_and_the_chat_names_it",
     "test_what_was_removed_is_listed_among_what_is_not_built",
-    "test_without_a_name_it_removes_exactly_what_blocks_now",
-    "test_a_payment_is_given_up_by_the_answer_to_its_own_question_never_by_the_removal",
-    "test_the_way_back_of_one_of_two_removed_by_the_button_leaves_the_other_removed"
+    "test_without_a_name_it_removes_exactly_what_blocks_now"
    ]
   },
   {
@@ -357,10 +359,12 @@
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
+    "test_a_named_removal_removes_only_that_capability",
+    "test_a_part_that_must_stay_while_it_works_is_removed_while_it_blocks",
     "test_build_without_it_removes_what_blocks_and_the_price_appears",
     "test_the_same_in_english_and_latin_script",
-    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
-    "test_a_named_removal_removes_only_that_capability"
+    "test_what_is_not_a_feature_is_never_removed_and_the_chat_says_so",
+    "test_what_must_stay_while_it_works_goes_while_it_blocks_and_the_chat_names_it"
    ]
   },
   {
@@ -495,9 +499,8 @@
     "tests/test_capability_dismissal_chat.py"
    ],
    "expect_failed": [
-    "test_what_must_stay_is_not_removed_in_the_chat_either_and_the_chat_says_so",
-    "test_a_named_removal_removes_only_that_capability",
-    "test_a_protected_part_that_blocks_is_named_as_staying_and_never_removed"
+    "test_a_part_that_must_stay_while_it_works_is_removed_while_it_blocks",
+    "test_what_is_not_a_feature_is_never_removed_and_the_chat_says_so"
    ]
   },
   {
@@ -558,7 +561,7 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]",
+     "old": "    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief) if k not in _CD.BUILT_IN]",
      "new": "    pass  # NEGATIVE CONTROL"
     }
    ],

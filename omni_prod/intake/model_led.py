@@ -136,6 +136,16 @@ LED_SYSTEM = LED_SYSTEM + (
     'looked: say what it shows, and use it when the customer points at it ("like this", "in this style"); never ask what is in a picture you have a reading of; '
     'never claim to see more than the reading says. With "not_read", say plainly you could not read it and ask for a few words about it; never pretend.')
 LED_PROMPT_VERSION = 'intake-prompt/9-led-c'          # rule 10 (attachments) was added to the led text
+# The owner, 2026-12-24: "אם בצ'אט אני אומר לו לשחרר, אז הוא משחרר ... יש מלא אופציות, זה כאילו שיחה חופשית ... תעשה מה שאתה יכול לעשות, ותבנה איך
+# שאתה יכול, זה גם אותו דבר". Rule 11: the model says only THAT the message means it (one boolean in the call it already makes, no second call);
+# what leaves the plan is decided by capability_dismissal, never by the model.
+LED_SYSTEM = LED_SYSTEM + (
+    ' 11. RELEASE: context.led.blocking (when present) names the parts that are not built here yet and hold the build. Add "release": true when the '
+    'CURRENT message means, in any words, slang or typos, in any language: go on without them, drop or cancel what holds, build what you can. "release": '
+    'false when it asks about them, wants them kept or built, or changes something else. When the customer drops some and keeps others, "release" is the '
+    'list of the dropped names, copied exactly from context.led.blocking. The app then removes them and says which; your reply must not say they are '
+    'still required. Omit the key when context.led.blocking is absent.')
+LED_PROMPT_VERSION = 'intake-prompt/9-led-d'          # rule 11 (release by meaning) was added to the led text
 
 ATTACH_MAX = 3                       # pictures given to the model in one turn (the rest are listed as not_read: over_limit)
 ATTACH_LISTED = 20                   # = attachments.MAX_PER_MESSAGE: the most a message can carry
