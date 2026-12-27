@@ -228,7 +228,7 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
             for m, d in by.items():
                 d['clip'] = {'path': f'assets/148ai-clip-{role}-{m}.mp4', 'box': [0, 0, 1, 1], 's': 1.0}
                 files[d['clip']['path']] = clip
-        with opened(page_of(code(easy=True), art=art), files, size=(844, 390), phone=True) as (pg, errors, asked):
+        with opened(page_of(code(easy=True), art=art), files, size=(844, 390), phone=True, live=True) as (pg, errors, asked):
             self.assertLessEqual(pg.evaluate('() => window.__studio.clips().total'), 1)          # nothing of the other seven with the page: at most the idle of the fighter under the cursor
             pg.click('#screen-btn')
             until(pg, 'choose')

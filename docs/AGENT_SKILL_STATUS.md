@@ -253,6 +253,8 @@ Skills in the §9 catalog (137): VERIFIED 5, STALE 31, TESTED 17, IMPLEMENTED 7,
 
 ## Runtime prompt skills (web)
 
+CONNECTED needs stored builds that show the skill ran and changed the result: its checks completed in 3 builds or more and at least one finding was cleared (docs/design/agents-skills-single-source.md, section 4.2). With fewer builds the row stays IMPLEMENTED, or STALE where an older run id exists, whatever those builds cleared. This document is generated without a record of builds, so no skill here is CONNECTED: not proven, not broken.
+
 | Skill | Kind | Status | Wiring | Verification | Evidence | Remaining gap |
 |---|---|---|---|---|---|---|
 | skill.request_fidelity@2 | INSTRUCTION | STALE | injected into: architect, generator, repair, evolution, reviewer | STALE — was verified for: guidance injected; model review found no blocking issue at dbd1232; code changed since: omni_prod/skills_runtime.py | golden-rehearsal run 37841459920 — skills_applied recorded in the build; QA review against their checklists, 0 blocking | the plan view still lists "login and sessions" from ProductArchitect for a "no login" request |
@@ -261,20 +263,20 @@ Skills in the §9 catalog (137): VERIFIED 5, STALE 31, TESTED 17, IMPLEMENTED 7,
 | skill.text_locale@1 | INSTRUCTION + VALIDATOR | STALE | injected into: generator, repair, evolution, reviewer | STALE — was verified for: guidance injected; model review found no blocking issue at dbd1232; code changed since: omni_prod/skills_runtime.py | golden-rehearsal run 37841459920 — skills_applied recorded in the build; QA review against their checklists, 0 blocking | — |
 | skill.data_integrity@1 | INSTRUCTION + VALIDATOR | STALE | injected into: architect, generator, repair, evolution, reviewer | STALE — was verified for: guidance injected; model review found no blocking issue at dbd1232; code changed since: omni_prod/skills_runtime.py | golden-rehearsal run 37841459920 — skills_applied recorded in the build; QA review against their checklists, 0 blocking | no conflict/404 probe against the running app yet |
 | skill.visual_design@1 | INSTRUCTION + VALIDATOR | STALE | injected into: generator, repair, evolution, reviewer | STALE — was verified for: CSS heuristic passed; model review 0 blocking at 727af63; code changed since: omni_prod/skills_runtime.py | golden-rehearsal run 37858017258 — library prompt: ready, quality 86, design static check passed, review 0 blocking | checked by a CSS heuristic and code review, not by looking at a screenshot (directive §11: not a design approval); not yet seen by the founder in a preview |
-| skill.spec_precision@1 | INSTRUCTION | CONNECTED | injected into: architect, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.acceptance_plan@1 | INSTRUCTION | CONNECTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
-| skill.test_design@1 | INSTRUCTION | CONNECTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
-| skill.repair_method@1 | INSTRUCTION | CONNECTED | injected into: repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
-| skill.security_basics@1 | INSTRUCTION + VALIDATOR | CONNECTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.api_design@1 | INSTRUCTION | CONNECTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.data_model@1 | INSTRUCTION | CONNECTED | injected into: architect, generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
-| skill.error_resilience@1 | INSTRUCTION | CONNECTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
-| skill.accessibility@1 | INSTRUCTION + VALIDATOR | CONNECTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.performance_basics@1 | INSTRUCTION | CONNECTED | injected into: generator, repair, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.copy_quality@1 | INSTRUCTION + VALIDATOR | CONNECTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.landing_conversion@1 | INSTRUCTION | CONNECTED | injected into: architect, generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.game_2d@1 | INSTRUCTION | CONNECTED | injected into: architect, generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
-| skill.code_structure@1 | INSTRUCTION | CONNECTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
+| skill.spec_precision@1 | INSTRUCTION | IMPLEMENTED | injected into: architect, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.acceptance_plan@1 | INSTRUCTION | IMPLEMENTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
+| skill.test_design@1 | INSTRUCTION | IMPLEMENTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
+| skill.repair_method@1 | INSTRUCTION | IMPLEMENTED | injected into: repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
+| skill.security_basics@1 | INSTRUCTION + VALIDATOR | IMPLEMENTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.api_design@1 | INSTRUCTION | IMPLEMENTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.data_model@1 | INSTRUCTION | IMPLEMENTED | injected into: architect, generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
+| skill.error_resilience@1 | INSTRUCTION | IMPLEMENTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
+| skill.accessibility@1 | INSTRUCTION + VALIDATOR | IMPLEMENTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.performance_basics@1 | INSTRUCTION | IMPLEMENTED | injected into: generator, repair, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.copy_quality@1 | INSTRUCTION + VALIDATOR | IMPLEMENTED | injected into: generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.landing_conversion@1 | INSTRUCTION | IMPLEMENTED | injected into: architect, generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.game_2d@1 | INSTRUCTION | IMPLEMENTED | injected into: architect, generator, repair, evolution, reviewer | none | tests/test_skills_runtime_and_review.py | — |
+| skill.code_structure@1 | INSTRUCTION | IMPLEMENTED | injected into: generator, repair, evolution | none | tests/test_skills_runtime_and_review.py | — |
 
 ## Mismatches found
 

@@ -143,8 +143,8 @@ def test_from_the_plan_the_model_writes_again_and_the_same_fighters_cost_nothing
 
 
 def test_from_the_plan_more_fighters_pay_only_for_the_new_ones_and_a_round_that_does_not_fit_is_left_out(game):
-    """What happens TODAY when the second writing of the game names more fighters than the first: nothing is paid twice, but the 20 USD no longer hold a whole round of 9, so the 8 last motions
-    that were paid for stay out of the game (the fighters stay equal). Written down here and closed by saving the accepted answer (a separate pull request)."""
+    """What happens when the second writing of the game names more fighters than the first: nothing is paid twice, and although the 20 USD no longer hold a whole round of 9, every motion that
+    was already paid for is in the game (the new fighter has one motion less than the others)."""
     nine = FIGHT_GAME.replace('], {onFight', ", {role: 'fighter-9', name: 'F8'}], {onFight")
     extra = {**fight_answer(code=nine), 'sprites': [*fight_answer()['sprites'], {'role': 'fighter-9', 'kind': 'hero', 'look': 'one more'}]}
     game.make(game.state('first'))
@@ -152,7 +152,7 @@ def test_from_the_plan_more_fighters_pay_only_for_the_new_ones_and_a_round_that_
     second = game.state('second', request='משחק מכות')
     roster, motions = on_page(game.make(second, extra))
     assert roster == [*ROLES, 'fighter-9'] and game.bought() == (paid + 6, drawn + 1)
-    assert {len(m) for m in motions.values()} == {6} and all('spend cap' in x['reason'] for x in second.art.report['video']['not_asked'])
+    assert {len(m) for r, m in motions.items() if r != 'fighter-9'} == {7} and len(motions['fighter-9']) == 6 and all('spend cap' in x['reason'] for x in second.art.report['video']['not_asked'])
 
 
 def test_a_first_answer_that_was_refused_leaves_the_question_open(game):

@@ -1,0 +1,130 @@
+{
+ "pr": "skill-map",
+ "sha256": [
+  "tests/test_skill_map.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "A skill with no code is recommended for a grant now.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "    return 'grant when built', primary, ''\n",
+     "new": "    return 'grant', primary, ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_granted_before_it_is_built_or_unblocked",
+    "test_remove_needs_a_twin_that_has_code"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "A blocked skill is recommended for a grant now.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "    if row['status'] == BLOCKED:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_granted_before_it_is_built_or_unblocked"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "A skill is dropped for a twin that has no code either.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "[o['skill_key'] for o in twins if o['status'] != NOT_IMPLEMENTED]",
+     "new": "[o['skill_key'] for o in twins]"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_remove_needs_a_twin_that_has_code"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "A move to the skill's own verifier is not said.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "        if agent == row['verifier_agent']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_a_move_to_the_verifier_says_so"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "A kind guessed from the name is shown as read from the catalog.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "            return kind, 'name'\n",
+     "new": "            return kind, 'catalog'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_a_kind_guessed_from_a_name_says_so"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "Two skills without code count as the same code.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "        if r['implementation_location']:\n            same_code",
+     "new": "        if True:\n            same_code"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_same_code_is_the_whole_implementation_and_never_the_skill_itself"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "A skill only another agent holds gets a second grant instead of a move.",
+   "mutations": [
+    {
+     "file": "omni_prod/agent_os/audit.py",
+     "old": "        return 'move', agent, note\n",
+     "new": "        return 'grant', primary, note\n"
+    }
+   ],
+   "targets": [
+    "tests/test_skill_map.py"
+   ],
+   "expect_failed": [
+    "test_a_move_to_the_verifier_says_so",
+    "test_a_skill_of_another_agent_moves_to_the_narrowest_holder",
+    "test_exactly_the_skills_whose_primary_agent_lacks_them_get_advice"
+   ]
+  }
+ ]
+}
