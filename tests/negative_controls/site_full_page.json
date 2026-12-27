@@ -490,7 +490,8 @@
     "tests/test_site_full_page.py::TheModification"
    ],
    "expect_failed": [
-    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else",
+    "test_an_email_is_changed_however_the_owner_words_it"
    ]
   },
   {
@@ -560,6 +561,94 @@
    ],
    "expect_failed": [
     "test_a_library_build_resumed_with_the_flag_newly_on_raises_and_installs_nothing_half"
+   ]
+  },
+  {
+   "id": "FP35",
+   "what": "the policy stops the redirect of wa.me",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "form-action https://wa.me https://api.whatsapp.com\")",
+     "new": "form-action https://wa.me\")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_the_form_reaches_whatsapp_through_its_redirect"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FP36",
+   "what": "a Hebrew prefix is read as part of the new e-mail",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    followup = _PREFIXED.sub(' ', followup or '')\n",
+     "new": "    followup = followup or ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  },
+  {
+   "id": "FP37",
+   "what": "a replace worded as החליפו is not a replace",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "|החל[פי]|",
+     "new": "|החלפ|"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  },
+  {
+   "id": "FP38",
+   "what": "a repair that changes nothing is offered",
+   "mutations": [
+    {
+     "file": "omni_prod/modifier_engine.py",
+     "old": "                candidate = repo\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_changes_nothing_stays_failed"
+   ]
+  },
+  {
+   "id": "FP39",
+   "what": "a section may not count its own items",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            out += _claims([text], canon, frozenset() if item else counts)\n",
+     "new": "            out += _claims([text], canon)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_a_section_may_count_and_number_its_own_items"
    ]
   }
  ]

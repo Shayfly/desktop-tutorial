@@ -49,7 +49,7 @@ GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com')
 MAX_FINDINGS = 20
 
 _HEBREW = re.compile(r'[א-ת]')
-_EMAIL = re.compile(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
+_EMAIL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 _IMAGE_NAME = re.compile(r'\.(?:png|jpe?g|webp|gif|svg)$', re.I)
 # the page's scripts neither load, send, open nor navigate anything. The CSP (csp_of) is what stops the browser; these
 # name the same thing to the developer, and catch navigation, which a CSP does not stop
@@ -124,6 +124,12 @@ class _Page(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.tags: list[tuple[str, dict]] = []
         self.visible: list[str] = []            # the body's text, one entry per block
+        self.places: list[tuple[int, bool]] = []    # per entry of visible: its <section>, and whether it is a list item
+        self.items: dict[int, list[int]] = {}   # per section: the sizes of its lists, then its <h3> count
+        self.headed: dict[int, int] = {}
+        self._sections, self._section = [0], 0
+        self._lists: list[list[int]] = []
+        self._li = 0
         self.said: list[str] = []               # everything else a visitor or a search engine reads
         self.scripts: list[str] = []
         self.inline_scripts: list[str] = []     # the text of every <script> with no src, as the browser hashes it
@@ -146,6 +152,7 @@ class _Page(HTMLParser):
         self._block = []
         if text:
             self.visible.append(text)
+            self.places.append((self._sections[-1], self._li > 0))
 
     def handle_starttag(self, tag, attrs):
         if len({k.lower() for k, _ in attrs}) != len(attrs):
@@ -158,6 +165,17 @@ class _Page(HTMLParser):
                 self._block.append(' ')
             else:
                 self._flush()
+        if tag == 'section':
+            self._section += 1
+            self._sections.append(self._section)
+        elif tag in ('ul', 'ol'):
+            self._lists.append([0])
+        elif tag == 'li':
+            self._li += 1
+            if self._lists:
+                self._lists[-1][0] += 1
+        elif tag == 'h3':
+            self.headed[self._sections[-1]] = self.headed.get(self._sections[-1], 0) + 1
         if tag == 'svg':
             self._svg += 1
         elif self._svg and tag in ('script', 'foreignobject'):
@@ -201,6 +219,12 @@ class _Page(HTMLParser):
     def handle_endtag(self, tag):
         if tag not in _INLINE and tag != 'a':
             self._flush()
+        if tag == 'section' and len(self._sections) > 1:
+            self._sections.pop()
+        elif tag in ('ul', 'ol') and self._lists:
+            self.items.setdefault(self._sections[-1], []).append(self._lists.pop()[0])
+        elif tag == 'li' and self._li:
+            self._li -= 1
         if tag == 'svg' and self._svg:
             self._svg -= 1
         if tag == 'script' and self._inside and self._inside[-1] in ('script', 'data', 'src'):
@@ -250,7 +274,8 @@ def csp_of(html: str) -> str:
     return ("default-src 'none'; script-src " + ' '.join(["'self'", *dict.fromkeys(hashes)]) + "; "
             "style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; "
             "img-src 'self' data:; connect-src 'none'; media-src 'none'; frame-src 'none'; object-src 'none'; "
-            "base-uri 'none'; form-action https://wa.me")
+            # wa.me answers a form with a redirect to api.whatsapp.com, and form-action holds for the redirect too
+            "base-uri 'none'; form-action https://wa.me https://api.whatsapp.com")
 
 
 def _with_csp(html: str) -> str:
@@ -291,7 +316,7 @@ def _masked(text: str, canon: dict) -> str:
     return re.sub(rf'©\s*{year}|{year}\s*©', ' ', out)
 
 
-def _claims(texts, canon: dict) -> list[str]:
+def _claims(texts, canon: dict, implied: frozenset = frozenset()) -> list[str]:
     """Each text against the library's own copy validator (validate._text_problems), claims blocking."""
     from . import validate as V
     sheet, _ = sheet_of(canon)
@@ -299,9 +324,28 @@ def _claims(texts, canon: dict) -> list[str]:
     for text in texts:
         if _ENUMERATOR.match(text):
             continue
-        for problem in V._text_problems('page', _masked(text, canon), sheet, 'block'):
+        for problem in V._text_problems('page', _masked(text, canon), sheet, 'block', implied=implied):
             if problem.code != 'NOT_HEBREW':
                 out.append(f'the page says {" ".join(text.split())[:80]!r}: {problem.why} ({problem.code})')
+    return out
+
+
+_STEP = re.compile(r'(שלב\s*)(\d{1,2})(?![\d,.%])')
+
+
+def _section_claims(page: _Page, canon: dict) -> list[str]:
+    """The body's text, section by section, with what the library route takes as said by the page itself
+    (validate._implied): the number of a section's own items, outside the items, and its steps' numbering 1..k."""
+    out: list[str] = []
+    for section in dict.fromkeys(s for s, _ in page.places):
+        blocks = [(text, item) for text, (s, item) in zip(page.visible, page.places) if s == section]
+        numbers = {int(m.group(2)) for text, _ in blocks for m in _STEP.finditer(text)}
+        steps = len(numbers) if numbers == set(range(1, len(numbers) + 1)) else 0
+        counts = frozenset(str(n) for n in [*page.items.get(section, ()), page.headed.get(section, 0), steps] if n > 1)
+        for text, item in blocks:
+            if steps > 1:
+                text = _STEP.sub(r'\1', text)
+            out += _claims([text], canon, frozenset() if item else counts)
     return out
 
 
@@ -350,7 +394,8 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
     if letters < MIN_HEBREW_LETTERS:
         out.append(f'the body holds {letters} Hebrew letters of text without JavaScript; the content must be in the HTML, '
                    f'not written by a script (at least {MIN_HEBREW_LETTERS})')
-    texts = page.visible + page.said
+    texts = list(page.said)
+    out += _section_claims(page, canon)
     for block in page.data_blocks:
         try:
             texts += list(_data_values(json.loads(block)))
@@ -722,7 +767,8 @@ def is_full_page(repository: dict) -> bool:
         return False
 
 
-_CHANGED = re.compile(r'שנ[הוי]|עדכ|החלפ|תחליפ|במקום')
+_CHANGED = re.compile(r'שנ[הוי]|עדכ|החל[פי]|תחלי[פף]|במקום')
+_PREFIXED = re.compile(r'(?<=[א-ת])[-־](?=[A-Za-z0-9._%+-]+@)')   # "ל-new@...": the Hebrew prefix is no part of the address
 _REMOVED = re.compile(r'הסר|הסיר|תסיר|מחק|תמחק|הורד|תוריד|בטל')
 _KINDS = (('money', _MONEY, ('מחיר',)), ('email', _EMAIL, ('מייל', 'דוא')),
           ('hours', re.compile(r'\d{1,2}:\d{2}'), ('שעות',)), ('phone', _PHONE, ('טלפון', 'וואטסאפ', 'נייד', 'מספר')),
@@ -775,7 +821,7 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     except (KeyError, ValueError) as exc:
         raise R.SiteRenderDefect(f'{CANON_JSON}, {R.FACTS_JSON} or the manifest is missing or unreadable: the page cannot '
                                  'be judged') from exc
-    followup = followup or ''
+    followup = _PREFIXED.sub(' ', followup or '')
     canon = canon_of(stored['prompt'], wa=_new_wa(None, followup, stored.get('wa')), year=stored.get('year'),
                      domain=stored.get('domain'), changes=[*(stored.get('changes') or ()), followup])
     canon['legal_inputs'] = stored.get('legal_inputs')

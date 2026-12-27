@@ -259,6 +259,10 @@ def run_free_repair(*, spec: ProductSpec, repository: dict[str, str], assessment
         candidate, plan_lost = plan_floor.enforce(apply_patch(repo, patch), floor, repo)
         if platform_files is not None:
             candidate = platform_files(candidate, spec)
+            # the platform's files follow the request whatever the developer answered: an answer that changes nothing else
+            # is no change, as without the hook
+            if candidate == platform_files(dict(repo), spec):
+                candidate = repo
         fingerprint = _fingerprint(candidate)
         if fingerprint in seen:
             stop_reason = ('no_progress_repository_unchanged' if candidate == repo

@@ -199,6 +199,17 @@ class TheGate(unittest.TestCase):
             self.assertNotEqual(self.found(add(markup)), [], markup)
         self.assertNotEqual(self.found(PAGE.replace('</head>', '<meta property="og:description" content="5000 לקוחות"></head>')), [])
 
+    def test_a_section_may_count_and_number_its_own_items(self):
+        steps = ''.join(f'<li><span>שלב {n}</span> שיחה</li>' for n in (1, 2, 3))
+        self.assertEqual(self.found(add(f'<section><h2>שלושה שלבים</h2><ol>{steps}</ol></section>')), [])
+        cards = ''.join(f'<div><p>שלב {n}</p><h3>שיחה</h3></div>' for n in (1, 2, 3))
+        self.assertEqual(self.found(add(f'<section><h2>שלושה שלבים</h2>{cards}</section>')), [])
+        for markup in ('<section><h2>שבעה שלבים</h2><ol><li>א</li><li>ב</li></ol></section>',
+                       '<section><p>שלב 7</p></section>',
+                       '<section><ol><li>שבעה לקוחות</li><li>ב</li></ol></section>',
+                       '<p>שלושה שלבים</p><section><ol><li>א</li><li>ב</li><li>ג</li></ol></section>'):
+            self.assertNotEqual(self.found(add(markup)), [], markup)
+
     def test_no_network_code_frames_eval_or_javascript_urls(self):
         for code in ('fetch("/x")', 'new XMLHttpRequest()', 'navigator.sendBeacon("/x")', 'new WebSocket("wss://x")',
                      'eval("1")', 'new Function("return 1")', 'import("./x.js")'):
@@ -295,7 +306,7 @@ class TheBrowsersPolicy(unittest.TestCase):
         import base64, hashlib
         digest = base64.b64encode(hashlib.sha256('document.title="כהן"'.encode()).digest()).decode()
         self.assertIn(f"script-src 'self' 'sha256-{digest}'; ", stored)
-        self.assertIn("form-action https://wa.me", stored)
+        self.assertIn("form-action https://wa.me https://api.whatsapp.com", stored)
         self.assertLess(stored.index('Content-Security-Policy'), stored.index('<script'))
         canon_now = json.loads(repo[FP.CANON_JSON])
         self.assertEqual(FP.check(repo, canon_now), [])
@@ -440,6 +451,41 @@ class TheModification(unittest.TestCase):
         no_form = change(later, 'הסירו את הטופס', lambda p: p[:p.index('<form')] + p[p.index('</form>') + 7:])
         self.assertFalse(json.loads(no_form['content/legal.json'])['collects']['form'])
         self.assertTrue(json.loads(first['content/legal.json'])['collects']['form'])
+
+    def test_an_email_is_changed_however_the_owner_words_it(self):
+        repo = self.repo()
+        core = ThePlatformsFiles().installed()
+        spec = core.architect.create_spec(PROMPT)
+        for said in ('שנו את המייל ל-new@cohen-law.co.il', 'שנו את המייל ל new@cohen-law.co.il',
+                     'החליפו את המייל: new@cohen-law.co.il', 'שנו את המייל לכתובת new@cohen-law.co.il'):
+            guarded = FP.guard_modification(SimpleNamespace(execute=lambda **k: None), repository=repo, followup=said,
+                                            account_id=OWNER)
+            page = repo['public/index.html'].replace('office@cohen-law.co.il', 'new@cohen-law.co.il')
+            changed = FP.platform_files_of(guarded)({**repo, 'public/index.html': page}, spec)
+            spans = json.loads(changed[R.FACTS_JSON])['spans']
+            self.assertEqual([s for s in spans if '@' in s], ['new@cohen-law.co.il'], said)
+            self.assertEqual(FP.check(changed, json.loads(changed[FP.CANON_JSON])), [], said)
+
+    def test_a_repair_that_changes_nothing_stays_failed(self):
+        from omni_prod.autonomous_core import ExecutionReport
+        from omni_prod.modification_engine import CandidateModificationEngine
+        from omni_prod.repository_patch import parse_patch
+        repo = self.repo()
+        core = ThePlatformsFiles().installed()
+        spec = core.architect.create_spec(PROMPT)
+        passes = SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), ''))
+        guarded = FP.guard_modification(passes, repository=repo, followup='הכותרת לא עובדת', account_id=OWNER)
+        verdict = SimpleNamespace(category='system_bug', acceptance_ids=(spec.acceptance[0].id,), reason='x',
+                                  billable=False)
+        same = parse_patch({'files': [{'path': 'public/index.html', 'content': repo['public/index.html']}]})
+        engine = CandidateModificationEngine(
+            classifier=SimpleNamespace(classify=lambda **k: verdict), repairer=SimpleNamespace(repair=lambda **k: same),
+            executor=passes, evolver=None, quality_fn=None, security_fn=None, rights_engine=None,
+            platform_files=FP.platform_files_of(guarded))
+        engine._evaluate_gates = lambda **k: SimpleNamespace(passed=True)
+        outcome = engine.propose(spec=spec, repository=repo, followup='הכותרת לא עובדת')
+        self.assertEqual(outcome.status, 'failed')
+        self.assertEqual(outcome.candidate_repository, repo)
 
     def test_a_fact_leaves_only_when_the_change_is_about_it(self):
         spans = ['03-5551234', '250 ₪']
@@ -686,6 +732,60 @@ class TheGoodPageInABrowser(unittest.TestCase):
                 page.wait_for_function('window.blocked.includes("form-action")', timeout=15000)
             finally:
                 browser.close()
+
+    def test_the_form_reaches_whatsapp_through_its_redirect(self):
+        """wa.me answers with a redirect to api.whatsapp.com; both are stood in for on this machine."""
+        import http.server
+        import ssl
+        import threading
+        from playwright.sync_api import sync_playwright
+        core = ThePlatformsFiles().installed()
+        core.architect.create_spec(PROMPT)
+        html = core.repository_transform({'public/index.html': PAGE})['public/index.html'].encode('utf-8')
+        seen = []
+
+        class Stand(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                host = self.headers.get('Host', '').split(':')[0]
+                seen.append(host)
+                if host == 'wa.me':
+                    self.send_response(302)
+                    self.send_header('Location', 'https://api.whatsapp.com/send/?phone=1')
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html; charset=utf-8')
+                self.end_headers()
+                self.wfile.write(html if host == '127.0.0.1' else b'<title>arrived</title>')
+
+            def log_message(self, *a):
+                pass
+        with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
+            subprocess.run(['openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2', '-subj', '/CN=wa.me',
+                            '-keyout', f'{tmp}/k.pem', '-out', f'{tmp}/c.pem'], check=True, capture_output=True)
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(f'{tmp}/c.pem', f'{tmp}/k.pem')
+            secure = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Stand)
+            secure.socket = tls.wrap_socket(secure.socket, server_side=True)
+            plain = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Stand)
+            for server in (secure, plain):
+                threading.Thread(target=server.serve_forever, daemon=True).start()
+            port = secure.server_address[1]
+            browser = p.chromium.launch(executable_path=CHROMIUM, args=[
+                '--no-proxy-server', '--ignore-certificate-errors',
+                f'--host-resolver-rules=MAP wa.me:443 127.0.0.1:{port}, MAP api.whatsapp.com:443 127.0.0.1:{port}, '
+                'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+            try:
+                page = browser.new_context(ignore_https_errors=True).new_page()
+                page.goto(f'http://127.0.0.1:{plain.server_address[1]}/')
+                page.evaluate('() => { const f = document.querySelector("form"); f.noValidate = true; '
+                              'f.querySelector("button").click() }')
+                page.wait_for_url('https://api.whatsapp.com/**', timeout=15000)
+                self.assertEqual([h for h in seen if h != '127.0.0.1'][:2], ['wa.me', 'api.whatsapp.com'])
+            finally:
+                browser.close()
+                secure.shutdown()
+                plain.shutdown()
 
     def test_a_clicked_text_is_one_place_in_the_source(self):
         for tag, text in (('h1', 'מייצגים עובדים ומעסיקים בדיני עבודה מאז 2008'), ('h2', 'על המשרד'),
