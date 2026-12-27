@@ -334,6 +334,28 @@ async function main() {
     out.visualQaAudit = { pack: audPack.findings, plain: audPlain.findings, packText: audPack.text, packStates: audPack.states };
     check('visual_qa audit at its own moment (load + 1200 ms, no scroll): the pack page reports the same findings as the page without it', JSON.stringify(audPack.findings) === JSON.stringify(audPlain.findings), out.visualQaAudit);
     check('visual_qa audit moment: every number is read as its final text', audPack.text.join('|') === '1,500|3|98%|2008', audPack.text);
+    // Chromium sometimes reports no entry for a picture that arrives just after the first paint (2026-12-27: 10 of 520 loads on a loaded machine, with
+    // the pack and without it; it failed the job of #1026). Only a load whose largest paint is not the hero picture is made again, three loads at most.
+    const heroIsLargest = (l) => !!l && l.el === 'IMG.hero-img';
+    const largest = async (url, first) => { const loads = [first]; while (!heroIsLargest(loads[loads.length - 1]) && loads.length < 3) loads.push((await runAudit(url, false)).lcp); return loads; };
+    const sameHero = (x, y) => { const l = x[x.length - 1], m = y[y.length - 1]; return heroIsLargest(l) && heroIsLargest(m) && l.size === m.size; };
+    const packLoads = await largest(base + 'pack.html', audPack.lcp), plainLoads = await largest(base + 'plain.html', audPlain.lcp);
+    out.lcpLoads = { pack: packLoads, plain: plainLoads };
+    check('LCP: the hero picture is the largest paint of both pages, at the same size, within three loads', sameHero(packLoads, plainLoads), out.lcpLoads);
+    audPack.lcp = packLoads[packLoads.length - 1]; audPlain.lcp = plainLoads[plainLoads.length - 1];
+    // loading again must not hide a fault of the page: a picture that is never painted fails after three loads, one of another size fails at once,
+    // and one lost entry is forgiven
+    const style = (css) => ['</head>', `<style>${css}</style></head>`];
+    out.lcpPlanted = {};
+    mutation.active = style('.hero-bg .hero-img{opacity:0 !important}');
+    const lost = (await runAudit(base + 'pack.html', false)).lcp, never = out.lcpPlanted.never = await largest(base + 'pack.html', lost);
+    mutation.active = style('.hero-bg .hero-img{width:50% !important}');
+    const smaller = out.lcpPlanted.smaller = await largest(base + 'pack.html', (await runAudit(base + 'pack.html', false)).lcp);
+    mutation.active = null;
+    const once = out.lcpPlanted.once = await largest(base + 'pack.html', lost);
+    check('planted fault: the hero picture is never painted -> LCP must fail after three loads', never.length === 3 && !sameHero(never, plainLoads) && !sameHero(never, never), never);   // missing on both pages alike fails too
+    check('planted fault: the hero picture is painted at another size -> LCP must fail', heroIsLargest(smaller[smaller.length - 1]) && !sameHero(smaller, plainLoads), smaller);
+    check('one load without the entry of the picture is made again and passes', !heroIsLargest(once[0]) && once.length > 1 && sameHero(once, plainLoads), once);
     out.lcp = { pack: audPack.lcp, plain: audPlain.lcp };
     check('LCP: the same element and size with and without the pack (the zoom does not change what is painted largest)', audPack.lcp && audPlain.lcp && audPack.lcp.el === audPlain.lcp.el && audPack.lcp.size === audPlain.lcp.size, out.lcp);
     // the zoom stays inside its clipping box: the box never moves or resizes, and it clips (overflow hidden + clip-path)
