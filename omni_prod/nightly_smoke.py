@@ -66,6 +66,16 @@ def _model_failure_text(text: str) -> str | None:
     return None
 
 
+def _model_failure_code(view) -> str | None:
+    """The closed code of why this turn got no model answer (supervisor.model_failure_code), None when the turn says none.
+    A value outside the closed set is printed as 'unknown_code', never as it arrived."""
+    from .conversation.supervisor import MODEL_FAILURE_CODES
+    code = (((view or {}).get('turn') or {}).get('interpretation') or {}).get('model_failure')
+    if code is None:
+        return None
+    return code if code in MODEL_FAILURE_CODES else 'unknown_code'
+
+
 def check_conversation(p: Probe):
     if p.free:
         return None, 'לא נבדק בריצה החינמית: תשובה בשיחה דורשת קריאה למודל בתשלום.'
@@ -79,6 +89,10 @@ def check_conversation(p: Probe):
     if not text.strip():
         return False, 'השיחה לא החזירה תשובה.'
     failure = _model_failure_text(text)
+    code = _model_failure_code(view)
+    if code:
+        said = f': {text.strip()[:120]}' if failure else ''           # the platform's own line only, never a model's words
+        return False, f'השיחה לא קיבלה תשובה מהמודל ({failure or "model_failure"}, סוג: {code}){said}'
     if failure:
         # The product answered with its own "the model did not answer" line (supervisor T['model_*']): the check must say
         # that, not "not a numbered list" (2026-12-06: six nights read as a format failure while no model call was made).

@@ -278,23 +278,29 @@ def run_discovery(token, project_id, prompt, known: dict | None = None) -> tuple
 
 
 def approve_spec(token, project_id) -> int:
-    """Gate 1, the owner's "yes, that is right", through its own route: without it every project made on the two-gate
-    flow is refused at the plan approval with spec_not_approved. A default recorded by the approval itself changes the
-    spec, so the newest fingerprint is read again, at most three times. Returns the revision that was approved: the
-    approval itself may save a new one (the facts the customer gave up), and a plan for the older one is refused."""
-    reply = None
+    """Gate 1 through its own route: a project on the two-gate flow (every new project) gets no plan without it. Only for
+    a throwaway project this tooling created: when the route answers that facts are missing (CANON_INCOMPLETE), the next
+    attempt sends `canon_ack` and builds without them. The newest spec is read before each of at most three attempts.
+    Returns the approved revision, which the approval itself may have moved. A refusal raises, in closed codes only."""
+    canon_ack = False
     for _ in range(3):
         status, view = api('GET', f'/api/v28/projects/{project_id}/discovery?lang=he', None, token)
         if status != 200:
-            raise RuntimeError(f'spec read {status} {view}')
+            raise RuntimeError(f'spec read {status}')
         status, reply = api('POST', f'/api/v28/projects/{project_id}/spec-approval?lang=he',
-                            {'brief_fingerprint': view['brief']['fingerprint'], 'canon_ack': True,
+                            {'brief_fingerprint': view['brief']['fingerprint'], 'canon_ack': canon_ack,
                              'request_key': uuid.uuid4().hex}, token)
         if status != 200:
-            raise RuntimeError(f'spec approval {status} {reply}')
-        if (reply.get('turn') or {}).get('plan_id'):
+            detail = reply.get('detail') if isinstance(reply, dict) else None
+            raise RuntimeError(f"spec approval {status} {detail.get('error') if isinstance(detail, dict) else ''}")
+        turn = reply.get('turn') or {}
+        if turn.get('plan_id'):                        # a plan is saved only for a spec that was approved and verified
             return reply['discovery']['brief']['revision']
-    raise RuntimeError(f"spec not approved: {str((reply.get('turn') or {}).get('reply'))[:400]}")
+        canon_ack = canon_ack or any(a.get('type') == 'approve_spec' and (a.get('canon') or {}).get('status') == 'CANON_INCOMPLETE'
+                                     for a in turn.get('actions') or [])
+    meta = turn.get('interpretation') or {}
+    raise RuntimeError(f"spec not approved: actions={[a.get('type') for a in turn.get('actions') or []]} "
+                       f"gate1_held={meta.get('gate1_held')} verifier_accepted={(meta.get('verification') or {}).get('accepted')}")
 
 
 def plan_and_approve(token, project_id, revision, prompt) -> dict:
@@ -324,6 +330,7 @@ def start_build(token, project_id, prompt, approved: dict) -> str:
 
 
 def plan_and_build(token, project_id, revision, prompt) -> dict:
+    revision = approve_spec(token, project_id)
     approved = plan_and_approve(token, project_id, revision, prompt)
     return {'build_id': start_build(token, project_id, prompt, approved), **approved}
 

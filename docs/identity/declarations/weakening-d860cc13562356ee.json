@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_nightly_spec_approval_pg.py",
+ "line_sha256": "deae60c629549294f63e1445eaa8eb24f55d340187b2bf091e47dbddb92a04d8",
+ "count": 1,
+ "reason": "the new PostgreSQL test skips without a database or when it cannot be reached, like every PostgreSQL test file; in intake-budget-pg, which has one, a skip in an isolated file fails the job",
+ "pr": "1041",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}

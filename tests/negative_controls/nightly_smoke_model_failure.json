@@ -1,0 +1,60 @@
+{
+ "pr": "nightly-smoke-model-failure",
+ "sha256": [
+  "tests/test_nightly_smoke_model_failure.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a code outside the closed set is printed as it arrived",
+   "mutations": [
+    {
+     "file": "omni_prod/nightly_smoke.py",
+     "old": "    return code if code in MODEL_FAILURE_CODES else 'unknown_code'\n",
+     "new": "    return code\n"
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_smoke_model_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_value_outside_the_closed_set_is_never_printed"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the reply's text is quoted even when it is not the platform's own line",
+   "mutations": [
+    {
+     "file": "omni_prod/nightly_smoke.py",
+     "old": "        said = f': {text.strip()[:120]}' if failure else ''",
+     "new": "        said = f': {text.strip()[:120]}'"
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_smoke_model_failure.py"
+   ],
+   "expect_failed": [
+    "test_a_reply_that_is_not_the_platforms_own_line_is_not_quoted"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "an answer that did not come in time is not told apart from other failures",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "(('model reply not available in time', 'not_in_time'), ",
+     "new": "("
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_smoke_model_failure.py"
+   ],
+   "expect_failed": [
+    "test_every_note_of_the_worker_route_has_its_code",
+    "test_a_reply_that_is_not_the_platforms_own_line_is_not_quoted"
+   ]
+  }
+ ]
+}
