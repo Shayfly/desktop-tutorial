@@ -24,12 +24,13 @@ Three lines, each for what the one before cannot see. All three run in every pro
    `kit.handle(self)` gets no store.
 3. **The acceptance uses the product as a client and reads the disk** (`omni_prod/business_kit/acceptance.py`), after the two-organisation
    check, which also runs in each of these products:
-   - every record that is created leaves a line in the kit's log;
+   - every record that is created leaves a line in the kit's log, and the text that was sent is in it. When neither the text is there nor another text
+     that nobody sent (a cut, a key, a slug, an encrypted form), it was dropped and the product fails;
    - no other file in `DATA_DIR` changes (but `*.log` and `*.log.1`), and none there, beside the code, in the home folder or with the
      temporary files holds what was created. A log may tell of a user; it may not hold the text of a record. A counter of visits or a
      cache in a file of its own fails;
-   - no answer holds an id of another organisation's record, and no list shows the plan's texts without one of its own: an answer kept
-     for the next one who asks. A record that is added after a list was read is in that list;
+   - no answer holds an id of another organisation's record, and no address goes on showing the plan's texts without a mark of its
+     own until the product starts again: an answer kept for the next one who asks. (A suggestion of the product itself is there after the start too.) A record that is added after a list was read is in that list;
    - each change and each removal of the plan leaves a line in the kit's log;
    - the product is stopped with no time to save, with every process it started, and started on the same data: each address shows what it showed. A list that only a variable holds,
      such as the lines of an order, is found here;
@@ -145,10 +146,10 @@ That was before uploads were kept on the disk until their turn; it was not measu
 - **All of this stops mistakes, not code written to hide.** Python has no walls inside one process.
 - **A product with staff permissions and a form for visitors who do not sign in** cannot keep that form's records: the kit keeps records of
   signed-in users only, and the acceptance refuses a product that says it kept them. Such a request fails its build while the flag is on.
-- **What the acceptance cannot see:** an address that is not in the plan and is not the usual one of a record; a value that was sent, is
-  kept in a variable and is shown nowhere; a number under 100 or a yes/no in a page (in JSON it is found by its name); an answer kept for less time than the check takes between two organisations; a copy of records that
+- **What the acceptance cannot see:** an address that is not in the plan and is not the usual one of a record; a text that is
+  dropped while the kit writes another text of the product's own (a status), or beside another field of the same record; a number under 100 or a yes/no in a page (in JSON it is found by its name); an answer kept for less time than the check takes between two organisations; a copy of records that
   stays in memory beside the kit and is shown to nobody else; what is sent to another server.
-- **A page that shows one record at random** can fail the two-organisation check now and then: once in 7 runs of one such product.
+- **A page that shows one record at random** can fail the two-organisation check now and then: twice in 26 runs of one such product.
 - **A path of the database that is made inside a function**, or comes from another file, cannot be read from the code: the product is
   refused and told to write it in the call of `Kit`.
 - **A build of an existing project stops** when its newest version cannot be read from the storage: nothing would show that its records fit.
