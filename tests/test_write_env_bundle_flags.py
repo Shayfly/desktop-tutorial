@@ -11,7 +11,7 @@ import yaml
 
 from tests.test_write_env_dedicated_secrets import HOST, run, values
 
-DEFAULTS = {'OMNI_MEDIA_PROVIDER_VIDEO': 'venice_video', 'OMNI_BUSINESS_KIT': 'owner', 'OMNI_GAME_DRAWN_RETURN': 'owner',
+DEFAULTS = {'OMNI_MEDIA_PROVIDER_VIDEO': 'venice_video', 'OMNI_GAME_DRAWN_RETURN': 'owner',
             'OMNI_GAME_DEPTH': 'owner', 'OMNI_SITE_DESIGN_LANGUAGE': 'owner', 'OMNI_SKILL_CHECKS': 'report'}
 OTHER_VALUE = {'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}          # every other flag: off
 OWNER, OTHER = 'usr_GCWlMxENgr9vpwph', 'usr_someone_else'
@@ -45,11 +45,10 @@ class TheDefaults(unittest.TestCase):
     def test_each_written_value_reaches_the_owner_and_no_other_account(self):
         _out, dotenv = written()
         host = {n: values(dotenv, n)[0] for n in DEFAULTS}
-        from omni_prod import business_kit, skill_checks
+        from omni_prod import skill_checks
         from omni_prod.game_free import flag
         from omni_prod.site_content import crew_code_on, crew_on, design_language_mode
         with mock.patch.dict('os.environ', {**host, 'OMNI_SITE_CREW': 'owner', 'OMNI_SITE_CREW_CODE': 'owner'}):
-            self.assertEqual((business_kit.enabled(OWNER), business_kit.enabled(OTHER), business_kit.enabled(None)), (True, False, False))
             self.assertEqual((skill_checks.mode(OWNER), skill_checks.mode(OTHER), skill_checks.mode(None)), ('report', 'off', 'off'))
             self.assertEqual((flag.drawn_return_enabled(True), flag.drawn_return_enabled(False)), (True, False))
             # the design language is read only where the crew is installed, and the crew is the owner's alone
@@ -57,12 +56,9 @@ class TheDefaults(unittest.TestCase):
             self.assertEqual((crew_on(OWNER), crew_on(OTHER), crew_code_on(OWNER), crew_code_on(OTHER)), (True, False, True, False))
             self.assertEqual((flag.depth_enabled(True), flag.depth_enabled(False)), (True, False))
 
-    def test_the_deploy_check_accepts_what_the_host_writes(self):
-        _out, dotenv = written()
-        from omni_prod import plan_flag_check
-        with mock.patch.dict('os.environ', {'OMNI_BUSINESS_KIT': values(dotenv, 'OMNI_BUSINESS_KIT')[0]}), mock.patch('builtins.print') as said:
-            self.assertEqual(plan_flag_check.main(), 0)
-        self.assertIn("PASS OMNI_BUSINESS_KIT is owner: the owner's account only", said.call_args[0][0])
+    def test_the_business_kit_stays_off(self):
+        """Its check can stop a build: the owner approved the list of 2026-12-27 without it."""
+        self.assertEqual(values(written()[1], 'OMNI_BUSINESS_KIT'), [])
 
 
 class VeniceCannotStopTheBuildSilently(unittest.TestCase):

@@ -9,21 +9,19 @@
  "controls": [
   {
    "id": "BF1",
-   "what": "the worker host no longer writes OMNI_BUSINESS_KIT=owner",
+   "what": "the worker host turns the business kit on for the owner",
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
-     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
     }
    ],
    "targets": [
     "tests/test_write_env_bundle_flags.py"
    ],
    "expect_failed": [
-    "test_each_written_value_reaches_the_owner_and_no_other_account",
-    "test_every_new_default_is_written_once",
-    "test_the_deploy_check_accepts_what_the_host_writes"
+    "test_the_business_kit_stays_off"
    ]
   },
   {
@@ -32,8 +30,8 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
-     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
     }
    ],
    "targets": [
@@ -50,8 +48,8 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
-     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
     }
    ],
    "targets": [
@@ -68,8 +66,8 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
-     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SKILL_CHECKS=report; do"
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SKILL_CHECKS=report; do"
     }
    ],
    "targets": [
@@ -86,8 +84,8 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
-     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner; do"
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner; do"
     }
    ],
    "targets": [
@@ -100,11 +98,11 @@
   },
   {
    "id": "BF6",
-   "what": "the worker host writes OMNI_BUSINESS_KIT=on, every account",
+   "what": "the worker host turns the business kit on for every account",
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
      "new": "for more in OMNI_BUSINESS_KIT=on OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
     }
    ],
@@ -112,9 +110,7 @@
     "tests/test_write_env_bundle_flags.py"
    ],
    "expect_failed": [
-    "test_each_written_value_reaches_the_owner_and_no_other_account",
-    "test_every_new_default_is_written_once",
-    "test_the_deploy_check_accepts_what_the_host_writes"
+    "test_the_business_kit_stays_off"
    ]
   },
   {
@@ -123,8 +119,8 @@
    "mutations": [
     {
      "file": "infra/worker-host/write-env.sh",
-     "old": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
-     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=repair; do"
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=repair; do"
     }
    ],
    "targets": [

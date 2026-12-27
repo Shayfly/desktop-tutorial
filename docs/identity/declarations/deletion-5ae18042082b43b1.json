@@ -5,7 +5,7 @@
  "reason": "The pinned digest of the pipeline moves with the identity record preview-looks-at-every-file-of-a-page (from 95c2ba32). It is still one exact value.",
  "pr": "claude/e09-preview-all-files",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }

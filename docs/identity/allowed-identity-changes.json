@@ -1668,9 +1668,9 @@
     "data_changed": [],
     "reason": "The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) looks at every script and stylesheet a page names instead of the first six. A site of ours names up to 13, the fonts and icons first. A missing picture named in a seventh stylesheet passed, and a page whose controls are made by its seventh file was called a placeholder. The files after the sixth are read within the time and size limits the check already has, their waiting included; if either is spent the evidence says so. The server's output is read while it runs and its end is kept; before, a pipe nobody read stopped a server that wrote much. What the reviewers are given is the text of the first six files, as before.",
     "author": "claude",
-    "reviewer": "pending",
+    "reviewer": "shai",
     "reviewed_at": "2026-12-27",
-    "signature_note": "UNSIGNED: prepared by Claude Code for the owner's signature"
+    "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
    }
  ]
 }

@@ -5,7 +5,7 @@
  "reason": "The host now writes venice_video: the tests assert the exact Venice provider class, its 20 clips and 3 USD limits, and the way back to google_video.",
  "pr": "bundle-flags",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }

@@ -5,7 +5,7 @@
  "reason": "Depth layers: depthTake is split into depthLand and depthTake so that putImageData, canvas shadows and see-through washes are handled; two comment lines rewritten to say so. No behaviour removed with the flag off.",
  "pr": "claude/bundle-depthfix",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "pending"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
