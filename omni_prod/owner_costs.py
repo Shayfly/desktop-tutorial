@@ -473,6 +473,9 @@ INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('a2_grounding',)
 # 2026-12-17: the one reading of a picture the owner uploads (image_reading.py) is an action of its own, not a conversation turn
 ACTION_TYPES = ACTION_TYPES + ('image_reading',)
 INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('image_reading',)
+# 2026-12-24: a recording turned into words for the chat box (intake/voice.py) sends nothing, so it is not a turn either
+ACTION_TYPES = ACTION_TYPES + ('voice_transcribe',)
+INTAKE_TASK_ACTIONS = INTAKE_TASK_ACTIONS + ('voice_transcribe',)
 _MEASURED_BUILD_BASIS = ('ACTUAL', 'COMPUTED_FROM_USAGE')
 
 

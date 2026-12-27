@@ -30,6 +30,7 @@ INTAKE_QUEUE = 'omni-intake'
 
 
 RESERVED_TASKS = ('conversation', 'conversation_complex', 'direction_sketch', 'screenshot_fix', 'image_reading')   # S6.3; warehouse 124; 2026-12-17
+RESERVED_TASKS = RESERVED_TASKS + ('voice_transcribe',)   # 2026-12-24: the microphone (intake/voice.py)
 IMAGE_TASKS = ('screenshot_fix', 'image_reading')      # the tasks that carry the one image they were quoted for
 
 
@@ -168,6 +169,9 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
     except ValueError as exc:   # never call a task the quote did not price
         svc.release(r.id, reason=str(exc)[:200])
         return {'ok': False, 'error': 'reserved task mismatch', 'state': B.RELEASED}
+    if task == 'voice_transcribe':         # audio in, words out: its own call and its own delivery, the same reservation
+        from . import voice
+        return voice.execute(svc, r, payload)
     if task == 'screenshot_fix':
         # I-b (review of 51591f5): the API may be on while this host is off; a read that this host's own change worker could not
         # apply is not paid for. The reason's prefix is what the reader maps to "not connected" (shot_fix.ReservedShotReader).

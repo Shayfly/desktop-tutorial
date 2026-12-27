@@ -197,8 +197,12 @@
         <button type="button" class="ghost icon expandComposerBtn" id="chatExpand" data-i18n-label="expandWriting" aria-controls="chatInput" aria-pressed="false"><span aria-hidden="true">↗</span></button>
         <button type="button" class="ghost icon micBtn" id="micBtn" data-i18n-label="voiceButton" aria-controls="chatInput" aria-pressed="false" hidden><span aria-hidden="true">🎤</span></button>
         <button type="submit" id="chatSend" data-i18n-label="send"><span aria-hidden="true">↑</span></button>
+        <div class="voiceBar" id="voiceBar" hidden>
+          <p id="voiceStatus" role="status"></p>
+          <span class="voiceClock" id="voiceClock" dir="ltr" aria-hidden="true"></span>
+          <button type="button" class="ghost" id="voiceAct" hidden></button>
+        </div>
       </form>
-      <p class="hint voiceLine" id="voiceStatus" role="status" hidden></p>
       <p class="hint voiceLine" id="voiceNote" data-i18n="voicePrivacy" hidden></p>
       <p class="hint composerHint" data-i18n="planHint">שום בנייה ושום חיוב לא מתחילים לפני שתאשרו סיכום ועלות.</p>
       <p class="hint chatCount" id="chatCount" role="status" hidden></p>
