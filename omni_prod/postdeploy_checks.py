@@ -272,7 +272,34 @@ def run_discovery(token, project_id, prompt, known: dict | None = None) -> tuple
     raise RuntimeError('discovery did not complete')
 
 
+def approve_spec(token, project_id) -> int:
+    """Gate 1 through its own route: a project on the two-gate flow (every new project) gets no plan without it. Only for
+    a throwaway project this tooling created: when the route answers that facts are missing (CANON_INCOMPLETE), the next
+    attempt sends `canon_ack` and builds without them. The newest spec is read before each of at most three attempts.
+    Returns the approved revision, which the approval itself may have moved. A refusal raises, in closed codes only."""
+    canon_ack = False
+    for _ in range(3):
+        status, view = api('GET', f'/api/v28/projects/{project_id}/discovery?lang=he', None, token)
+        if status != 200:
+            raise RuntimeError(f'spec read {status}')
+        status, reply = api('POST', f'/api/v28/projects/{project_id}/spec-approval?lang=he',
+                            {'brief_fingerprint': view['brief']['fingerprint'], 'canon_ack': canon_ack,
+                             'request_key': uuid.uuid4().hex}, token)
+        if status != 200:
+            detail = reply.get('detail') if isinstance(reply, dict) else None
+            raise RuntimeError(f"spec approval {status} {detail.get('error') if isinstance(detail, dict) else ''}")
+        turn = reply.get('turn') or {}
+        if turn.get('plan_id'):                        # a plan is saved only for a spec that was approved and verified
+            return reply['discovery']['brief']['revision']
+        canon_ack = canon_ack or any(a.get('type') == 'approve_spec' and (a.get('canon') or {}).get('status') == 'CANON_INCOMPLETE'
+                                     for a in turn.get('actions') or [])
+    meta = turn.get('interpretation') or {}
+    raise RuntimeError(f"spec not approved: actions={[a.get('type') for a in turn.get('actions') or []]} "
+                       f"gate1_held={meta.get('gate1_held')} verifier_accepted={(meta.get('verification') or {}).get('accepted')}")
+
+
 def plan_and_build(token, project_id, revision, prompt) -> dict:
+    revision = approve_spec(token, project_id)
     status, plan = api('POST', f'/api/v28/projects/{project_id}/build-contracts',
                        {'prompt': prompt, 'brief_revision': revision}, token)
     if status != 200 or not plan.get('can_build'):

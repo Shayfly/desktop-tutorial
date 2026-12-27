@@ -1,0 +1,70 @@
+{
+ "pr": "nightly-spec-approval",
+ "sha256": [
+  "tests/test_nightly_spec_approval_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the plan is asked for without the spec approval, as before 2026-12-27 (can_build false, spec_not_approved)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    revision = approve_spec(token, project_id)\n",
+     "new": "    pass  # NEGATIVE CONTROL: no spec approval\n"
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_missing_facts_is_ticked_only_after_the_route_asks",
+    "test_a_plain_brief_is_approved_without_the_canon_tick_and_the_build_is_queued",
+    "test_a_refused_approval_raises_and_asks_for_no_plan"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the canon tick the route asks for is never sent",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "        canon_ack = canon_ack or any(",
+     "new": "        canon_ack = False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_missing_facts_is_ticked_only_after_the_route_asks"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a refused approval is passed over in silence",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    raise RuntimeError(f\"spec not approved: ",
+     "new": "    return view['brief']['revision']\n    raise RuntimeError(f\"spec not approved: "
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_approval_raises_and_asks_for_no_plan"
+   ]
+  }
+ ]
+}
