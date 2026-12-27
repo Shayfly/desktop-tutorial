@@ -57,7 +57,10 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # 2026-12-26 (games-bundle-preview-reads-the-whole-page, declared in docs/identity/allowed-identity-changes.json, prepared for
 # the owner's signature): the preview check shipped to the sandbox (omni_prod/preview_smoke.py) reads a page, a script and a
 # stylesheet whole, and checks every picture a page names. Was 8dbd7594.
-BASELINE_DIGEST = 'cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1'
+# 2026-12-27 (contract-does-not-demand-what-was-withdrawn, declared in docs/identity/allowed-identity-changes.json, prepared for
+# the owner's signature): a customer who took back the keeping of people's details is not held to a step that saves, changes or
+# deletes a record (web_saas_acceptance.acceptance_scope). Was cf746976.
+BASELINE_DIGEST = '95c2ba3282a7af383b08ab5c27dda7f78fac25627a764562e4d968c1fb6bd15b'
 
 
 def _digest(flag: str) -> str:
