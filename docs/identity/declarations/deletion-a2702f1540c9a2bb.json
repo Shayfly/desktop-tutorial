@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_nightly_selftest_review.py",
+ "deleted_sha256": "138a3c3e657156e25e84b470a8ebd6f2a8fa5aeed4ad9e26fac6ec94a4a87b50",
+ "reason": "the container commands are variables now and run_platform_build takes the split plan and build; same assertions Cause lines carry no message text now: the assertions that expected the text expect the class or annotation title and expect the text absent.",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "pending: not signed; written by Claude Code for the owner's signature"
+}
