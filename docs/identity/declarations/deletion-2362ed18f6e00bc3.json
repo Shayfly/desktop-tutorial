@@ -5,7 +5,7 @@
  "reason": "bundle-2026-12-26-games: Two changes in one bundle, each reviewed on its own pull request. claude/e09-game-frames: Lines of the score written again so that the kit can put them in a frame Google drew. Without frames the score is drawn with the same numbers as before. || #976: One line of the kit's public object written again with Studio.foes beside Studio.actor. || landscape-only: Landscape only (owner 2026-12-24). The turn-your-screen notice, the fit-to-screen button and the portrait world are removed: a turned phone is turned by the kit, a tall window shows the wide world. The play room gets a floor. The floor of a stage meets the buttons (g.stageLift, one helper lays the band), g.ground is added, and a long header on a phone is one line.",
  "pr": "bundle-2026-12-26-games + landscape-only",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-26",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
 }
