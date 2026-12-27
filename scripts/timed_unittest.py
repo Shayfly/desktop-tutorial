@@ -18,6 +18,7 @@ longest first, a module the table does not list FIRST (a new module is unknown, 
 the queue order of the workers decides when a slow module starts, and a 53 s module that starts at second 520 of 570 is the one
 the deadline names (tests.test_led_conversation, the last module of three failed shards, 2026-12-21). The order is printed as
 `MODULE_ORDER <n> modules; unknown first: k; first: a, b, c`. A table that cannot be read raises; the deadline is not moved.
+A module in which unittest finds no test (pytest-style functions only) runs nothing here: it is named, `MODULE_NO_TESTS <name>`.
 Otherwise the output ends like unittest's: `Ran N tests`, then `OK` or `FAILED (...)`, and the exit code is 0 or 1."""
 from __future__ import annotations
 
@@ -54,6 +55,8 @@ def _worker(index, todo, events, current):
         began = time.perf_counter()
         try:
             stream = io.StringIO()
+            if not unittest.defaultTestLoader.loadTestsFromName(name).countTestCases():
+                events.put(('empty', index, name))
             res = unittest.TextTestRunner(stream=stream, verbosity=0).run(unittest.defaultTestLoader.loadTestsFromName(name))
             ok = res.wasSuccessful()
             current.value = b''
@@ -110,6 +113,8 @@ def run_parallel(args) -> int:
             continue
         if event[0] == 'done':
             finished_workers.add(event[1])
+        elif event[0] == 'empty':
+            print(f'MODULE_NO_TESTS {event[2]}', file=sys.stderr, flush=True)
         else:
             _, i, name, secs, n_run, n_fail, n_err, text = event
             seconds[name] = secs
@@ -169,6 +174,8 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.modules:
         current['name'], current['since'] = name, time.perf_counter()
         suite = unittest.defaultTestLoader.loadTestsFromName(name)
+        if not suite.countTestCases():
+            print(f'MODULE_NO_TESTS {name}', file=sys.stderr, flush=True)
         suite(result)
         seconds[name] = time.perf_counter() - current['since']
         print(f'MODULE_SECONDS {name} {seconds[name]:.1f}', file=sys.stderr, flush=True)

@@ -172,7 +172,7 @@ class M495GoldenAcceptanceTests(unittest.TestCase):
         self.assertEqual(provider.submit_count, len(external_rows))
         self.assertEqual(len(store.objects), len(external_rows))
 
-        manifest = json.loads(CreativeDirector().repository_files(creative, capability_evidence=final)['assets/148ai-asset-manifest.json'])
+        manifest = json.loads(CreativeDirector().repository_files(creative, capability_evidence=final)['docs/creative/148ai-asset-manifest.json'])
         materialized = manifest['capability_materializations']
         self.assertEqual(len(materialized), len(external_rows))
         self.assertTrue(all(item['cost_truth'] == 'ACTUAL' for item in materialized))

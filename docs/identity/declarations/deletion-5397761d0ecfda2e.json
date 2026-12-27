@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_empty_interface_message.py",
+ "deleted_sha256": "c40e7b0405e49273138520a7aade013de5d503cf69a564b6555832706c390d35",
+ "reason": "uses the shared double with the real request policy instead of the fake imported from another test file; no assertion changes",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #982)"
+}

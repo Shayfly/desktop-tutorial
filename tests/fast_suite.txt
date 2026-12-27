@@ -26,7 +26,7 @@
 #   takes under 13 s here (about 20 s on the CI runner, under its 30 s budget with room for its variance).
 # Result: 187 files; together 1476 passed, 600 subtests passed, 11.5 s (one pytest process).
 # A file is added or removed only by re-measuring, never by name.
-# Re-measured by Claude: whenever tests/ grows by 100 test files since this date (891 here), or when
+# Re-measured by Claude: whenever tests/ grows by 100 test files since this date (992 here), or when
 # scripts/test_fast.sh fails its 30 s budget -- whichever comes first.
 # Re-measured 2026-11-30 on the bundle of eight branches (686 test files): the list is unchanged; scripts/test_fast.sh ran
 # it in 12.3 s (827 passed, 11 skipped), inside the 30 s budget. Checked again with site-structure merged: 11.4 s, the
@@ -46,6 +46,11 @@
 # Result: 127 files; together 907 passed, 11 skipped, 286 subtests passed, 12.10 s by pytest's own clock (12.71 s wall, the slower
 # probe); 208 dropped by the cap (they still run in the full suite). The load of the container was not controlled (other agents may
 # have been running); a slower measurement only shortens the list, which is the safe direction.
+# Re-measured 2026-12-26 on the bundle of the games and sites branches (992 test files; 101 new since 891) by Claude: same method, only
+# the new files could change the list. Of the 101, 53 touch the environment and 2 name fastapi|psycopg|boto3|botocore|TestClient
+# (dropped); of the 46 left, each run ALONE, 17 took under 2000 ms with exit 0. The list by itself already took 16.3 s here (over the 13 s
+# cap on this machine, with other work running), and 20.7 s with the 17, so none was added: they still run in the full suite.
+# The list is unchanged: 127 files, 923 passed, 11 skipped, 286 subtests passed, inside the 30 s budget.
 tests/test_amateur_cost_class_lock.py
 tests/test_backup_restore.py
 tests/test_browser_probe_no_result.py

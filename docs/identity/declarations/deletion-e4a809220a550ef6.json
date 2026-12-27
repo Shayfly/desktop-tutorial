@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art_room.py",
+ "deleted_sha256": "783b6462d74f5dce99cb3b47c6f56aa546ebe6b45a59b0bb94ae529f897b9b7b",
+ "reason": "Expected clip counts go from 42 to 46: the hero drawn from a photo is a person and gets the person set. A reviewer should check the number.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
+}

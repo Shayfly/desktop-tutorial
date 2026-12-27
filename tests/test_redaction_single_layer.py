@@ -133,6 +133,142 @@ class StripeAndSlackShapes(unittest.TestCase):
             self.assertEqual(scan[kind].flags, secret_redaction.STRIPE_KEY.flags, kind)      # no re.I: sk_LIVE_ is not a key
 
 
+class QuotedNamesAndTheKeyFamily(unittest.TestCase):
+    VALUE = 'Made' + 'Up7value' + 'q2Rk9'                          # built, never a literal
+    SHAPES = ['{"password": "%s"}', '{"db.password":"%s","port":5432}', "{'client_secret': '%s'}", '{"access_token" : "%s"}',
+              'body={\\"api_key\\": \\"%s\\"}', '{"password": "%s', 'OMNI_SECRET_KEY=%s', 'signing-key: %s', 'RSA_PRIVATE_KEY=%s next',
+              '{"SECRET_KEY": "%s"}', '{"password": "two words %s"}', '{"password": "a\\"b %s"}',
+              '{"passwd": "%s"}', 'PASSWD=%s', '{"authorization": "Bearer %s"}', "{'cookie': 'sid=%s'}", 'VENICE_API_KEY2=%s',
+              '{"API_KEY2": "%s"}', 'SECRET_KEY_BASE=%s', 'MASTER_KEY="ab cd %s"', 'PASSWD="it\'s %s"', '{"password": "the password is %s"}'] + [
+              name + '_KEY=%s' for name in ('SECRET', 'PRIVATE', 'SIGNING', 'ENCRYPTION', 'SESSION', 'SERVICE', 'MASTER', 'AUTH',
+                                            'SERVICE_ROLE', 'ADMIN', 'ANON', 'REVIEW')]
+    # ordinary log and evidence lines: not one character may change
+    ORDINARY = ['{"tokens": 1234, "max_tokens": 8000, "token": null, "password": true}', '{"token_count": "12", "passwords": "none"}',
+                'primary_key=customer_id cache_key=abc idempotency_key: build-1', '{"key": "value", "keyboard": "he", "status": "ok"}',
+                'input_tokens=512 output_tokens=77', 'the secret key is read from the environment', '{"password": ""}',
+                'BUILD_DONE build=bld_4f3b3514edd34776 rounds=3 cost_usd=0.41', '{"has_password": false, "id": "prj_1"}',
+                '10:20:30 GET /api/v28/projects/prj_1/export 200 in 41 ms', 'KeyError: "monkey"',
+                'OMNI_S3_SECRET_KEY: ok', 'SESSION_KEY=missing', 'GATE_WARN gate=G6 secrets_private_key:PRIVATE_KEY_IN_SOURCE@index.html',
+                "t(showing ? 'hidePassword' : 'showPassword')", '{"forgot_password": "Forgot your password?"}',
+                "AssertionError: {'password': 'Password must be at least 8 characters'} != {'password': 'Choose a longer password'}"]
+
+    def test_the_value_is_removed_and_the_rest_stays(self):
+        for shape in self.SHAPES:
+            out = redact(shape % self.VALUE)
+            self.assertNotIn(self.VALUE, out, shape)
+            self.assertIn('[REDACTED]', out, shape)
+        self.assertEqual(redact('{"db.password":"%s","port":5432}' % self.VALUE), '{"db.password":"[REDACTED]","port":5432}')
+
+    def test_json_stays_json(self):
+        """At every depth, whatever the value holds: a quote first, inside or last, and backslashes."""
+        import json
+        for value in (self.VALUE, self.VALUE + '"' + self.VALUE, '"' + self.VALUE, self.VALUE + '"', self.VALUE + '\\', '\\"' + self.VALUE,
+                      "it's " + self.VALUE, self.VALUE + '\n' + self.VALUE):
+            text = json.dumps({'a': 1, 'password': value, 'n': 2, 'z': 'kept'})
+            for depth in range(4):
+                out = redact(text)
+                self.assertNotIn(self.VALUE, out, (depth, value))
+                for _ in range(depth):
+                    out = json.loads(out)
+                self.assertEqual(json.loads(out), {'a': 1, 'password': '[REDACTED]', 'n': 2, 'z': 'kept'}, (depth, value))
+                text = json.dumps(text)
+
+    def test_a_name_inside_a_json_string_keeps_the_json(self):
+        import json
+        line = json.dumps({'msg': 'SIGNING_KEY=' + self.VALUE, 'n': 2})
+        self.assertEqual(json.loads(redact(line)), {'msg': 'SIGNING_KEY=[REDACTED]', 'n': 2})
+
+    def test_a_name_at_the_end_of_a_json_string_keeps_the_json(self):
+        import json
+        for msg in ('"token":', "SESSION_KEY':", 'MASTER_KEY=', "bad SESSION_KEY='" + self.VALUE, 'MASTER_KEY="' + self.VALUE + '"'):
+            line = json.dumps({'msg': msg, 'n': '= long enough to be a value', 'z': 'kept'})
+            out = redact(line)
+            self.assertNotIn(self.VALUE, out)
+            self.assertEqual((json.loads(out)['n'], json.loads(out)['z']), ('= long enough to be a value', 'kept'), msg)
+
+    def test_every_way_a_named_value_is_written(self):
+        """Container x name x value x nesting: the value never stays, whole JSON stays JSON, a second pass changes nothing."""
+        import json
+        v = self.VALUE
+        values = (v, "it's " + v, 'a"b ' + v, v + '"', v + "'", "'" + v, 'ab\\' + v, v + '\\', 'a\\"b' + v, "a\\'b" + v, '{' + v,
+                  json.dumps({'kty': 'oct', 'k': v, 'alg': 'x'}), json.dumps(['old', v]), 'prefs={"a":"1","b":"2"}; sid=' + v,
+                  "ab'}" + v, "p://u:ab'," + v + '@h/d')
+        texts = {'json': lambda n, x: json.dumps({'a': 1, n: x, 'z': 'kept'}), 'repr': lambda n, x: str({'a': 1, n: x, 'z': 'kept'}),
+                 'error': lambda n, x: repr(ValueError(str({n: x}))), 'shell': lambda n, x: f'export {n}={x!r}',
+                 'double': lambda n, x: n + '="' + x.replace('\\', '\\\\').replace('"', '\\"') + '" next'}
+        nest = {'none': str, 'json': lambda x: json.dumps({'msg': x, 'n': 'x'}), 'repr': repr, 'repr in json': lambda x: json.dumps([repr(x)]),
+                'json in json': lambda x: json.dumps({'m': json.dumps({'msg': x, 'n': 'x'}), 'q': 3}), 'cut': lambda x: json.dumps({'t': x[:-3], 'n': 1})}
+        for value in values:
+            for text, write in texts.items():
+                for name in (('SECRET_KEY', 'PASSWD') if text in ('shell', 'double') else ('db.password', 'SECRET_KEY', 'Authorization')):
+                    for how, wrap in nest.items():
+                        line = wrap(write(name, value))
+                        out = redact(line)
+                        self.assertNotIn(v, out, (value, text, how))
+                        self.assertEqual(redact(out), out, (value, text, how))
+                        # four encodings, or a cut right after a backslash: removed, but not whole JSON
+                        broken = (text, how) == ('error', 'repr in json') or how == 'cut' and out.endswith('\\", "n": 1}')
+                        if how not in ('none', 'repr') and not broken:
+                            json.loads(out)
+
+    def test_a_second_value_on_the_line(self):
+        import json
+        first = 'SERVICE_KEY="C:\\\\keys\\\\"'
+        for between in (' ', ' && export ', '; ', ' -e ', '\n', '\nexport '):
+            line = first + between + f'PASSWD="{self.VALUE}"'
+            for text in (line, repr(line), json.dumps(line)):
+                self.assertNotIn(self.VALUE, redact(text), text)
+        for line in ("{'SERVICE_KEY': 'C:\\\\keys\\\\', 'password': \"it's %s\"}", '{service_key: "C:\\\\k\\\\", passwd: "%s"}'):
+            for text in (line % self.VALUE, repr(line % self.VALUE)):
+                self.assertNotIn(self.VALUE, redact(text), text)
+
+    def test_a_cut_assignment_at_the_end_keeps_the_json(self):
+        import json
+        self.assertEqual(json.loads(redact(json.dumps("bad SESSION_KEY='" + self.VALUE))), "bad SESSION_KEY='[REDACTED]")
+
+    def test_a_cut_value_in_a_list_keeps_the_next_item(self):
+        import json
+        out = redact(json.dumps([json.dumps({'password': self.VALUE})[:-4], 'kept']))
+        self.assertEqual(json.loads(out), ['{"password": "[REDACTED]', 'kept'])
+
+    def test_what_a_form_says_stays(self):
+        for text in ('Password must be between 8 and 64 characters', 'Password must be 8-64 characters', "Passwords don't match",
+                     "Password can't be empty", 'Your token has expired', 'This password is too common',
+                     'Password must contain at least 1 number and 1 symbol'):
+            line = '{"password": "%s"}' % text
+            self.assertEqual(redact(line), line)
+
+    def test_a_value_is_not_taken_for_a_message(self):
+        """Only a sentence a form says about the field stays: not a passphrase, not `the password is ...`."""
+        for value in ('tulip mango river stone key 42', 'secret-tulip-mango-river-stone-42', 'the password is ' + 'QwRtYpSd' + 'FgHjKl',
+                      'my secret pin is 48 21 07', 'password must be 482 107', 'enter token 482-107', 'the key is empty tulip mango river', 'password must be a1b2c3', 'password must be ' + 'qwrtypsd' * 2,
+                      'you must be tulip mango river', 'key ' + 'tulip mango river stone ' * 3 + 'x'):
+            for name in ('password', 'client_secret'):
+                self.assertEqual(redact('{"%s": "%s"}' % (name, value)), '{"%s": "[REDACTED]"}' % name, value)
+
+    def test_a_url_under_a_key_name_is_removed_whole(self):
+        self.assertEqual(redact('MASTER_KEY=postgres://app:Ab1,' + self.VALUE + '@h/db next'), 'MASTER_KEY=[REDACTED] next')
+
+    def test_eight_characters_is_a_value(self):
+        self.assertEqual((redact('MASTER_KEY=' + 'a1' * 4), redact('MASTER_KEY=' + 'a' * 7)), ('MASTER_KEY=[REDACTED]', 'MASTER_KEY=' + 'a' * 7))
+
+    def test_an_ordinary_line_is_unchanged(self):
+        for line in self.ORDINARY:
+            self.assertEqual(redact(line), line)
+
+    def test_twice_is_once(self):
+        for shape in self.SHAPES:
+            once = redact(shape % self.VALUE)
+            self.assertEqual(redact(once), once, shape)
+
+    def test_a_long_line_is_read_quickly(self):
+        import time
+        started = time.monotonic()
+        for unit in ('a1b2c3', '\\', '"', '"a', '{"password":', 'secret_key', '{"password": "', '{"password": "a ', 'MASTER_KEY="\\'):
+            redact(unit * (200_000 // len(unit)))
+        self.assertLess(time.monotonic() - started, 10)
+
+
 class EveryLoggerGoesThroughIt(unittest.TestCase):
     def setUp(self):
         self.factory = logging.getLogRecordFactory()

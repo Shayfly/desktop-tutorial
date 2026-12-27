@@ -131,9 +131,20 @@ class TheLibrary(unittest.TestCase):
             # Wait for a drawn frame, take the earliest start of an animation as the start of the entrance, then
             # wait until the clock is 300ms past it. A step that stays hidden, or an entrance longer than 300ms,
             # is still read as faded; the wait is bounded and raises when the clock does not run.
+            # An animation the browser has not started yet is `pending` and has no start time. On a loaded runner all four
+            # hero animations were still pending after the two frames (CI job 160018476780, 2026-12-25), the count began
+            # from "now" and the hero was read too early. So wait until none is pending.
+            if getattr(self, 'late_start', False):
+                pg.evaluate("""() => { let n = 0; const hold = () => {
+                    document.getAnimations().forEach(a => { a.cancel(); a.play(); });
+                    if (++n < 12) requestAnimationFrame(hold); }; hold(); }""")
             faded = pg.evaluate("""async () => {
                 const frame = () => new Promise(r => requestAnimationFrame(r));
                 await frame(); await frame();
+                for (let i = 0; document.getAnimations().some(a => a.pending); i++) {
+                    if (i > 600) throw new Error('an animation of the page never started');
+                    await frame();
+                }
                 const starts = document.getAnimations().map(a => a.startTime).filter(t => t !== null);
                 const t0 = starts.length ? Math.min(...starts) : document.timeline.currentTime;
                 for (let i = 0; document.timeline.currentTime < t0 + 300; i++) {
@@ -145,6 +156,13 @@ class TheLibrary(unittest.TestCase):
                     .map(el => el.tagName + '.' + el.className).slice(0, 5); }""")
             b.close()
         self.assertEqual(faded, [])
+
+    def test_the_render_check_waits_for_animations_that_start_late(self):
+        # The same check on a page whose animations have no start time for the first 12 frames (cancel and play start them again),
+        # as on the loaded runner. A test of its own: play() also starts an animation the page keeps paused, so the check above
+        # must read the page untouched.
+        self.late_start = True
+        self.test_the_render_check_sees_every_element_settled_after_300ms()
 
 
 class ImagesTeamAndTestimonials(unittest.TestCase):

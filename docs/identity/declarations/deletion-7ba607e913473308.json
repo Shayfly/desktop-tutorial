@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_roster.py",
+ "deleted_sha256": "95710c258ebcc07765036a3922e34a8701d258d905f4310d1a978f65db57a1c4",
+ "reason": "The fighting plan buys run with the core rounds and jump, crouch and get-up after the arenas; the fighter report follows each fighter's own list.",
+ "pr": "957",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
+}

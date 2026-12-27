@@ -146,9 +146,70 @@ class TheBrowserRule(unittest.TestCase):
         self.assertIn('click_flow_brand_new.json has a browser control', found)      # an argument longer than the name is no prefix of it
         self.assertIn('click_flow_port_squatter.json has a browser control', found)
 
-    def test_only_the_arguments_of_the_runner_count_as_prefixes(self):
-        text = 'run: echo game_look\n        run: NC_SCOPE=declared python scripts/run_negative_controls.py game_kit game_rider  # game_quality\n'
-        self.assertEqual(C.runner_prefixes(text), {'game_kit', 'game_rider'})
+    def test_only_the_arguments_of_a_browser_step_of_the_runner_count_as_prefixes(self):
+        wf = self.root / '.github' / 'workflows'
+        for f in wf.glob('*.yml'):
+            f.unlink()
+        (wf / 'one.yml').write_text('''name: one
+env:
+  NC_ENV: pg
+jobs:
+  a:
+    steps:
+      - run: python -m playwright install --with-deps chromium
+      - run: echo python scripts/run_negative_controls.py echoed_spec
+      - env: {NC_ENV: browser}
+        run: python scripts/run_negative_controls.py env_spec1 env_spec2  # commented_spec
+      - run: NC_ENV=browser NC_SCOPE=declared python scripts/run_negative_controls.py inline_spec; a=$?
+      - run: python scripts/run_negative_controls.py workflow_env_pg_spec
+      - env: {NC_ENV: browser}
+        if: false
+        run: python scripts/run_negative_controls.py off_spec
+      - env: {NC_ENV: browser}
+        run: |
+          python scripts/run_negative_controls.py \\
+            continued_spec
+          python scripts/run_negative_controls.py block_spec  # commented_block
+          echo tests/test_in_echo_browser.py
+          python -m pytest -q tests/test_real_browser.py tests/test_two.py tests/test_node_id.py::TheClass::test_one --ignore tests/test_ignored_a.py --ignore=tests/test_ignored_b.py --deselect tests/test_deselected.py
+          if true; then echo python scripts/run_negative_controls.py then_echo_spec; fi
+  off:
+    if: false
+    steps:
+      - run: python -m playwright install chromium
+      - env: {NC_ENV: browser}
+        run: python scripts/run_negative_controls.py off_job_spec; python -m pytest tests/test_off_job.py
+  no_chromium:
+    steps:
+      - env: {NC_ENV: browser}
+        run: python scripts/run_negative_controls.py no_chromium_spec; python -m pytest tests/test_no_chromium.py
+''')
+        files, prefixes = C.browser_runs(self.root)
+        self.assertEqual(prefixes, {'env_spec1', 'env_spec2', 'inline_spec', 'continued_spec', 'block_spec'})
+        self.assertEqual(files, {'tests/test_real_browser.py', 'tests/test_two.py', 'tests/test_node_id.py'})
+
+    def test_a_spec_only_an_echo_or_a_pg_step_names_is_not_run(self):
+        wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
+        text = wf.read_text()
+        old = 'run: python scripts/run_negative_controls.py game_free_hud game_free_controls_look game_free_hud_line game_free_rotate_zoom game_free_poses'
+        self.assertEqual(text.count(old), 1)
+        self.assertEqual(C.browser_problems(self.root), [])
+        for new in ('run: echo ' + old[5:], 'run: NC_ENV=pg ' + old[5:]):
+            wf.write_text(text.replace(old, new))
+            found = ' '.join(C.browser_problems(self.root))
+            self.assertIn('game_free_poses.json has a browser control', found, new)
+            self.assertIn('game_free_hud.json has a browser control', found, new)
+
+    def test_a_file_that_looks_for_a_chromium_the_way_the_browser_tests_do_needs_a_browser(self):
+        # #929 review: test_game_runtime.py, test_browser_probe.py and test_g_apple_render.py say `import playwright` and look for
+        # the OMNI chromium variable or the browser flag flag, not the sync API, and ran in no job for that reason
+        for name, body in (('test_new_a.py', 'try:\n    import ' + 'playwright  # noqa: F401\nexcept ImportError:\n    pass\n'),
+                           ('test_new_b.py', "HAVE_" + "BROWSER = False\n"),
+                           ('test_new_c.py', "import os\nX = os.environ.get('OMNI_" + "CHROMIUM')\n")):
+            (self.root / 'tests' / name).write_text(body)
+            self.assertIn(f'tests/{name} needs a browser', ' '.join(C.browser_problems(self.root)), name)
+        (self.root / 'tests' / 'test_new_d.py').write_text('"""mentions playwright and Chromium in words only"""\n')
+        self.assertNotIn('test_new_d.py', ' '.join(C.browser_problems(self.root)))
 
     def test_a_workflow_that_only_comments_the_file_does_not_run_it(self):
         wf = self.root / '.github' / 'workflows' / 'browser-python.yml'
