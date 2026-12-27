@@ -30,6 +30,7 @@ from . import probe as P
 from .. import game_parts as GP
 from .. import game_studio_art as GA
 from .. import game_motion as GM
+from .. import game_motion_catalog as CAT
 from .. import game_moves as MV
 from .. import game_roster as R
 from ..game_lines import VIDEO_LIVE, customer_lines, no_kind, outcome_sentence, unanimated, video_live_line, video_outcome
@@ -499,7 +500,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     try:
-        GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), backgrounds=list(getattr(state, 'backgrounds', None) or []),
+        GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), motion_set=CAT.set_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero'), consent=plan.consent, held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
                        before_asking=lambda: _name_the_game(state),
                        collect_only=collect_only,
@@ -726,7 +727,7 @@ def _sprite_note(state: FreeState) -> dict:
     if state.art and state.art.ui:
         note['bars'] = GP.NOTE
     if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
-        note['video'] = GM.model_note()
+        note['video'] = GM.model_note(None if _fight(state) is not None else CAT.set_of(state.request or ''))
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
     fight = _fight(state)

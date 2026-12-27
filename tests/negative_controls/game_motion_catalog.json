@@ -1,0 +1,101 @@
+{
+ "pr": "game-motion-catalog",
+ "sha256": [
+  "tests/test_game_motion_catalog.py",
+  "omni_prod/game_motion_catalog.py",
+  "omni_prod/game_moves.py",
+  "omni_prod/game_motion.py"
+ ],
+ "controls": [
+  {
+   "id": "MS1",
+   "what": "a kind of game no longer limits what a person gets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "states = tuple(m for m in states if m in CAT.GENRES[kind_of_game]['states'])",
+     "new": "states = tuple(states)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_game_of_a_kind_buys_only_that_kinds_motions"
+   ]
+  },
+  {
+   "id": "MS2",
+   "what": "a move the kit cannot play is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "elif CAT.needs_engine(name):",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_move_the_kit_cannot_play_is_not_bought_and_is_said"
+   ]
+  },
+  {
+   "id": "MS3",
+   "what": "the trial buys its hero motions whatever the kind of game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'])",
+     "new": "trial = tuple(trial)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_the_venice_step_of_a_platformer_buys_no_kick_for_its_hero"
+   ]
+  },
+  {
+   "id": "MS4",
+   "what": "a person who fights gets no heavy strike, guard or celebration",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "        if kind in EXTRA_KINDS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_a_person_who_fights_also_gets_a_heavy_strike_a_guard_and_a_celebration_and_the_kit_plays_every_motion"
+   ]
+  },
+  {
+   "id": "MS5",
+   "what": "the model is not told the moves of its kind of game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "{CAT.note(motion_set)} Every",
+     "new": " Every"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py"
+   ],
+   "expect_failed": [
+    "test_the_model_that_writes_the_game_is_told_the_moves_of_its_kind_and_the_build_passes_the_kind_on"
+   ]
+  }
+ ]
+}

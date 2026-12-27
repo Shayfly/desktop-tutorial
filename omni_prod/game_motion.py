@@ -23,6 +23,7 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import game_motion_catalog as CAT
 from . import game_moves as MV
 from . import game_roster as R
 from .game_video import Clip, VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
@@ -821,7 +822,7 @@ def _has_paid(studio, role: str) -> bool:
 
 def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds: list | None = None, seconds_character: int = 3, seconds_background: int = 8, parallel: int = 3,
                 budget_s: float = 1800.0, shows_person=None, consent: str | None = None, held_chars: int = 0, progress=None, time_left=None, stop=None,
-                chars_limit: int | None = None, before_asking=None, collect_only: float | None = None, clips: bool = False) -> None:
+                chars_limit: int | None = None, before_asking=None, collect_only: float | None = None, clips: bool = False, motion_set: str | None = None) -> None:
     """Ask game_video.make_clip for every motion of every character that has a picture (hero: MOTIONS['hero'], enemy: ['enemy'], boss: ['boss']; every hero, also when there are two, and the
     cartoon of the customer's photo, g.hero(), as the role 'hero') and one live loop per stage picture (`backgrounds`: what moves in each, from the model, None = that stage has no loop), cut
     each MP4 (make_motion / make_live_background) and put the results on `art` (art.motions, art.live, art.files). A motion or a loop that is refused, whose request fails or that is not back
@@ -843,6 +844,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         seconds_character = studio.provider.clip_seconds
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
+    if motion_set is not None:
+        rep['video']['motion_set'] = motion_set          # game_motion_catalog: a person of this kind of game gets only its motions (game_moves.wanted)
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
     if before.get('library_hits'):
@@ -887,6 +890,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         loops = [j[1] for j in jobs if j[0] == 'live']
         if loops:
             rep['video']['backgrounds_not_asked'] = {'stages': loops, 'reason': 'the Venice trial buys no moving background: the model takes no end frame'}
+        if motion_set is not None and genre not in R.GENRES and who is not None and MV.is_person(rep, who):          # the hero is not bought a motion his kind of game has no use for
+            trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'])
         jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done)
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
@@ -1358,18 +1363,19 @@ def parse_backgrounds(raw) -> list:
     return [(x.strip()[:200] if isinstance(x, str) and x.strip() else None) for x in raw[:5]]
 
 
-def model_note() -> dict:
+def model_note(motion_set: str | None = None) -> dict:
     """What the model is told when OMNI_GAME_VIDEO=owner."""
     return {'answer': ('Google also animates the game. Add "backgrounds" to your JSON: a list with one line per stage, in stage order, saying what MOVES in that stage\'s background picture '
                        '(a flag waving, a traffic light changing, people walking, steam rising, water, clouds) or null when nothing should. The camera never moves and the ground stays where it is.'),
             'characters': ('In EVERY sprite of a character add "human": true for a person or a human-like figure (two arms, two legs), false otherwise. A person gets these videos: idle, walk, run, punch, '
-                           'kick, jump, crouch, hit, fall, get-up. Decide from the role the character has in the customer_request what else it must do and add "moves": [{"name": "dive", "what": '
+                           'kick, jump, crouch, hit, fall, get-up; a hero, enemy or boss also a heavy strike ("special"), a guard ("block") and a celebration ("win"). In a ball game the moves are usually '
+                           '"pass", "shoot", "tackle" and the keeper\'s "dive". A move plays once and does not loop: there is no running dribble yet, do not declare one. Decide from the role the character has in the customer_request what else it must do and add "moves": [{"name": "dive", "what": '
                            f'"dives to the side with both hands to stop a ball"}}], at most {MV.MAX_MOVES} per character, only what the game really plays (name: one lowercase word, not one of the base names; '
-                           f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters). Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
+                           f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters).{CAT.note(motion_set)} Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
                            'or another look is another sprite. To a sprite that is not a person but moves its own body (an animal, a creature, a vehicle; not an object that only slides, falls or spins) add '
                            '"alive": true: it gets idle and walk videos. A move a later answer only renames keeps its video when you add "was": "<its old name>" to it.'),
             'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face, id}, fallback). state of a person: '
-                    '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero also "win", a boss "special". Not a person: hero '
+                    '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero, enemy or boss also "special" (a heavy strike), "block" and "win". Not a person: hero '
                     '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "idle" | "walk" | "attack" | "hit"; boss "idle" | "walk" | "attack" | "special" | "hit" | "fall"; npc "idle" | "walk"; a sprite marked "alive" "idle" | "walk". '
                     'Pass the state the GAME is in: "walk" or "run" WHENEVER the character moves over the ground (never move it in "idle"), and for every button the player presses the motion that '
                     'shows it. When one sprite is drawn for several players give each its own id in the options ({id: 3}). A motion with no video shows the standing picture. A character with motions '

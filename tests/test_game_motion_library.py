@@ -152,3 +152,18 @@ def test_a_clip_paid_at_another_provider_is_not_polled_here():
             assert {'walk', 'idle'} <= set(art.motions['hero'])
         else:
             assert 'paid at venice_video' in failed['walk'] and ('hero', 'walk') not in art.video_done
+
+
+def test_each_build_adds_the_motions_that_are_still_missing():
+    """The owner 2026-12-27: the saved clips accumulate. The first build buys 20 of 28 motions (3 USD); the next takes them and buys the 8 that are left."""
+    from tests.test_venice_video import crowd
+    store = MemoryArtifactStore()
+    bought = []
+    for build_id in ('b1', 'b2'):
+        v, art = Venice(), crowd()
+        journal = GV.budget_journal(Durable(), build_id=build_id, env=ENV, picture_cap=40)
+        studio = GV.open_studio(build_id, env=ENV, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None)
+        GM.draw_videos(studio, art, looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000, parallel=1)
+        bought.append(len(v.queued()))
+    assert bought == [20, 8] and len(art.report['video']['library_hits']) == 20 and 'not_asked' not in art.report['video']
+    assert sum(len(m) for m in art.motions.values()) == 28
