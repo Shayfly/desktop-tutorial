@@ -5,7 +5,7 @@
  "reason": "open_studio gains the build's account id (a studio of no account keeps no library) and opens the motion library on the Google route too, so it works there from the deploy. The two failure messages name the provider instead of saying Google. A clip asked with a person now carries the consent with the video sentence first. No check is removed.",
  "pr": "claude/character-library (holds #1027)",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
