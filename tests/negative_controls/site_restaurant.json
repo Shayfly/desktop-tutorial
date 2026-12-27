@@ -303,15 +303,15 @@
   },
   {
    "id": "SR17",
-   "what": "the chevron is drawn with logical borders (it points sideways in right-to-left)",
+   "what": "the chevron takes the direction of the page (its logical borders then point sideways in right-to-left)",
    "envs": [
     "browser"
    ],
    "mutations": [
     {
      "file": "omni_prod/section_library/library.css",
-     "old": "border-right: 2px solid currentColor;\n  border-bottom: 2px solid currentColor;",
-     "new": "border-inline-end: 2px solid currentColor;\n  border-block-end: 2px solid currentColor;"
+     "old": "content: \"\"; direction: ltr; flex: none; width: .65rem;",
+     "new": "content: \"\"; flex: none; width: .65rem;"
     }
    ],
    "targets": [

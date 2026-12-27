@@ -21,11 +21,11 @@ Studio.game({
   draw(g, c) {},              // draw the world with the 2D context c, in world units, camera applied. Never change the game here.
   drawUI(g, c) {},            // optional: draw over the world in screen units (no camera, no shake)
   onEnd(g, won) {},           // optional
-  relayout(g, prev) {}        // optional: the screen turned in a play; move what you stored to the new g.W x g.H
+  relayout(g, prev) {}        // optional: the world changed its width in a play; move what you stored to the new g.W x g.H
 });
 
-THE SCREEN. The canvas always fills the whole screen, on a computer and on a phone held either way. The world is g.W x g.H units and CHANGES with the screen:
-landscape is ~600 units tall and 800-1500 wide, portrait is 450 wide and 700-1500 tall. Lay everything out from g.W and g.H (and again each frame; never
+THE SCREEN. Every game is built and drawn for LANDSCAPE only. The canvas fills the whole screen; on a phone held upright the kit shows the play already turned a quarter, so the world stays wide.
+The world is g.W x g.H units, ~600 units tall and 800-1500 wide on every phone and tablet. Lay everything out from g.W and g.H (and again each frame; never
 store a fixed 960x540). Keep what matters below g.safe.top and above g.H - g.safe.bottom: the top band is the HUD with the pause and sound buttons, the bottom one the on-screen controls on a phone.
 Spawn, move and remove everything the player must see, catch or dodge between those two lines (an asteroid that falls is gone at g.H - g.safe.bottom, never drawn under the stick or a button).
 HUD (score, lives, time, best) is drawn for you, on its own layer at the top, over everything you draw: put nothing of yours in that band.
@@ -34,12 +34,13 @@ Never draw those words on the canvas yourself, they land on the score and on the
 Two more things belong to the HUD, not to the play field: g.goal(0..1, 'label') is how far the player is to the goal (the station, the finish line, the boss), drawn as a bar WITH its label;
 g.meter('action2', 0..1) is a charge, a cooldown or a turbo tank: a ring on that button on a phone, a labelled bar in the HUD on a computer. Never draw a bar, a meter or a button's name of your own on the play field.
 g.scale = screen pixels per unit. Text smaller than 14 screen pixels is unreadable: g.gfx.text sizes are in units.
-A PHONE THAT TURNS. A play that is running keeps the world it began in (the kit draws it whole, centred, smaller) and stops with a notice; the player chooses to carry on or to fit the screen, which begins the play again from init. So lay everything out from g.W and g.H in init.
-Optional: relayout(g, prev) in the definition, called once when the screen changes shape in a play (prev = {W, H} of the old layout), moves what you stored to the new g.W x g.H, in proportion to the playing area; a game that defines it is not stopped.
+A SCREEN THAT CHANGES SHAPE. A phone held upright shows the game already turned, so turning the phone changes nothing. A play that is running keeps the world it began in (the kit draws it whole and centred);
+nothing stops it and nothing is asked of the player. So lay everything out from g.W and g.H in init.
+Optional: relayout(g, prev) in the definition, called once when the world changes its width in a play (prev = {W, H} of the old layout), moves what you stored to the new g.W x g.H, in proportion to the playing area.
 Size a character as a share of the playing area, never as a fixed number: g.ofPlay(0.18) is 18% of g.play's height (of the screen between the HUD and the controls when g.play is not set yet).
 THE PLAYING AREA. Declare where the game is played: g.play = {x, y, w, h} in world units (the pitch, the arena, the board, the track), set in init and again in update, always computed from g.W and g.H.
 The browser measures it: it must cover at least 45% of the screen's area between g.safe.top and g.H - g.safe.bottom, and at least 30% of the whole screen, inside the canvas, on a computer, on a phone upright and on a phone sideways; a square board that spans the whole width (or the whole height) of the screen
-may cover less. Lay a pitch out TALL on a phone held upright (a wide strip across a tall screen leaves it empty): a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
+may cover less. Lay the pitch out wide: a narrow strip leaves the screen empty, and a pitch of a fixed 300x200 units, or a field a sixth of the screen wide with a sky around it, is refused.
 Size it from g.W and g.H (for example the whole width, from just under the HUD to g.H - g.safe.bottom).
 THE THINGS THE PLAYER MOVES. Declare them: g.track(obj) in init, for the player, the ball or the aim point (an object with numeric x and y; g.track(obj, ['x', 'y', 'power']) names other numeric fields).
 The browser then touches the on-screen stick and the buttons with a real finger and requires a declared object to move (the stick, and at least one direction button, by a few units), or for an action button the picture to change.
@@ -49,7 +50,7 @@ INPUT (the same object every step): input.x, input.y (-1..1, keys or stick), inp
 input.pointer = {x, y, down, justDown, justUp, dx, dy} in world units, input.swipe = {dx, dy, dir} on the step a swipe ended.
 Keys: arrows/WASD move, space/enter/Z = action, X/shift = action2. A game MUST be playable on a phone: give controls.buttons/move or controls.pointer.
 
-THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.state, g.status ('playing' | 'paused' | 'won' | 'lost'), g.time (seconds of play), g.steps, g.score, g.lives, g.best, g.isTouch, g.rtl,
+THE GAME OBJECT g: g.W g.H g.scale g.safe (top, bottom), g.ground (= g.H - g.safe.bottom: in a side view drawn by your code, the ground line under the feet; stand the hero on it and fill the ground below it down to g.H. With a generated stage picture the floor is in the picture: stand on g.groundY and paint no ground), g.state, g.status ('playing' | 'paused' | 'won' | 'lost'), g.time (seconds of play), g.steps, g.score, g.lives, g.best, g.isTouch, g.rtl,
   g.rand() 0..1 (the game's seeded random), g.randInt(a,b), g.pick(array), g.clamp(v,a,b), g.lerp(a,b,t), g.ease.out/in/inOut/outBack/outElastic/outBounce/linear,
   g.addScore(n, x, y) (adds and floats "+n"), g.hurt() (lose a life, shake, flash, sound; lose at 0), g.win(), g.lose(), g.stat('label', value) (a line on the end screen: set it as often as you like),
   LOOKS (never change the rules; they have their own random stream): g.burst(x, y, {n, color or [colors], speed, life, size, gravity, angle, spread, shape:'circle'|'square', glow}),

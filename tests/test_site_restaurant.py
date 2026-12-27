@@ -542,6 +542,8 @@ class TheRestaurantInARealBrowser(unittest.TestCase):
           const f = li.querySelector('.item-img'); const fr = f && f.getBoundingClientRect();
           return {left: Math.round(r.left), top: Math.round(r.top), width: r.width, gap: Math.max(n.left - p.right, p.left - n.right),
                   picture: fr ? fr.width : 0}; })"""
+        SMALL = """async () => { for (const img of document.querySelectorAll('.item-img img')) {
+          img.removeAttribute('loading'); img.src = 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="16" height="12"/>'; await img.decode(); } }"""
         for width, columns in ((1280, 3), (1180, 3), (1100, 2), (900, 2), (390, 1), (320, 1)):
             for direction, html in (('rtl', self.rtl), ('ltr', ltr(self.rtl))):
                 with self.subTest(width=width, direction=direction):
@@ -552,6 +554,10 @@ class TheRestaurantInARealBrowser(unittest.TestCase):
                     if columns > 1:
                         self.assertTrue(all(c['gap'] <= 48 for c in cards), cards)              # the price right after the name
                         self.assertTrue(all(c['picture'] >= 0.9 * c['width'] for c in cards), cards)   # the picture across the card
+                        # the same with a picture narrower than the card: how large the file is, or whether it has loaded yet, must not decide its width
+                        page.evaluate(SMALL)
+                        small = page.evaluate(CARDS)
+                        self.assertTrue(all(c['picture'] >= 0.9 * c['width'] for c in small), small)
 
     def test_a_menu_of_one_group_on_the_owner_s_account_is_cards_too(self):
         # the review of #999: one group is not folded, and its full-width rows left the price at the far end of the screen
