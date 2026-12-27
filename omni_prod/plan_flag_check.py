@@ -6,6 +6,7 @@ which nobody can read, so this runs in the new image with the new environment BE
 feature_flags.plan_driven. The value itself is never printed.
 
 OMNI_CODEGEN_TOOLS (pricing.codegen_tools) is read here too, for the same reason: every build reads it before it knows the account.
+OMNI_CODEGEN_TOOLS_COMPACT (pricing.codegen_tools_compact) too.
 OMNI_TENANT_ISOLATION_CHECK (web_saas_tenant_isolation) likewise: off or on.
 """
 from __future__ import annotations
@@ -15,9 +16,11 @@ import sys
 
 def main() -> int:
     from .feature_flags import plan_driven
-    from .pricing import OWNER_ACCOUNT_ID, codegen_tools
+    from .pricing import OWNER_ACCOUNT_ID, codegen_tools, codegen_tools_compact
     said, refused = [], []
     for title, name, read, on in (('plan flag', 'OMNI_PLAN_DRIVEN', plan_driven, "the plan drives the owner's builds"),
+                                  ('compact code tools flag', 'OMNI_CODEGEN_TOOLS_COMPACT', codegen_tools_compact,
+                                   "a small build's code writer gets the compact tools"),
                                   ('code tools flag', 'OMNI_CODEGEN_TOOLS', codegen_tools, "the owner's code writer gets its tools")):
         try:
             said.append(f'::notice title={title}::PASS {name} is ' + (f'owner: {on}' if read(OWNER_ACCOUNT_ID) else 'off'))

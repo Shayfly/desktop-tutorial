@@ -38,6 +38,7 @@
    "expect_failed": [
     "test_the_organisations_flag_is_read_too",
     "test_the_code_writers_tools_flag_is_read_too",
+    "test_the_compact_tools_flag_is_read_too",
     "test_two_unknown_values_are_both_named",
     "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"
    ]
@@ -57,6 +58,7 @@
    ],
    "expect_failed": [
     "test_the_code_writers_tools_flag_is_read_too",
+    "test_the_compact_tools_flag_is_read_too",
     "test_an_unknown_value_in_the_secret_stops_the_deploy_and_is_not_printed"
    ]
   },
@@ -75,6 +77,23 @@
    ],
    "expect_failed": [
     "test_the_deploy_runs_it_in_the_new_image_before_the_drain_and_nothing_softens_it"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the compact tools flag is not read before the drain",
+   "mutations": [
+    {
+     "file": "omni_prod/plan_flag_check.py",
+     "old": "('compact code tools flag', 'OMNI_CODEGEN_TOOLS_COMPACT', codegen_tools_compact,\n                                   \"a small build's code writer gets the compact tools\"),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_plan_flag_check.py"
+   ],
+   "expect_failed": [
+    "test_the_compact_tools_flag_is_read_too"
    ]
   }
  ]

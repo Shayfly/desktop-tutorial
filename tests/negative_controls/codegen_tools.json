@@ -1176,6 +1176,263 @@
    "expect_failed": [
     "test_what_its_lost_worker_used_of_the_tools_is_read_from_either_place"
    ]
+  },
+  {
+   "id": "CT70",
+   "what": "the compact mode keeps the 5.00 USD again",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "min(KEEP_FOR_THE_BUILD_USD, (budget * COMPACT_KEEP_SHARE).quantize(cent)), True)",
+     "new": "KEEP_FOR_THE_BUILD_USD, True)"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ],
+   "expect_failed": [
+    "test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ]
+  },
+  {
+   "id": "CT71",
+   "what": "the per-request ceiling is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        self._gateway.stage_ceiling_usd = self._ceiling()\n",
+     "new": "        self._gateway.stage_ceiling_usd = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_the_per_request_ceiling_still_refuses_what_does_not_fit"
+   ],
+   "expect_failed": [
+    "test_the_per_request_ceiling_still_refuses_what_does_not_fit"
+   ]
+  },
+  {
+   "id": "CT72",
+   "what": "compact reserves every route",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "        return routes[:1] if self.limits.compact else routes",
+     "new": "        return routes"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_only_one_try_of_the_first_route_is_reserved"
+   ],
+   "expect_failed": [
+    "test_only_one_try_of_the_first_route_is_reserved"
+   ]
+  },
+  {
+   "id": "CT73",
+   "what": "compact holds the remainder to the retries too",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "(1 if self.limits.compact else 1 + self.gateway.transient_retries)",
+     "new": "(1 + self.gateway.transient_retries)"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_only_one_try_of_the_first_route_is_reserved"
+   ],
+   "expect_failed": [
+    "test_only_one_try_of_the_first_route_is_reserved"
+   ]
+  },
+  {
+   "id": "CT74",
+   "what": "the compact mode reaches a build of any budget",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "    if budget is None or budget > COMPACT_BUDGET_USD:",
+     "new": "    if budget is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_above_3_usd_and_with_a_large_budget_nothing_changes",
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_a_large_build_that_continues_nearly_spent_stays_large"
+   ],
+   "expect_failed": [
+    "test_above_3_usd_and_with_a_large_budget_nothing_changes",
+    "test_a_large_build_that_continues_nearly_spent_stays_large"
+   ]
+  },
+  {
+   "id": "CT75",
+   "what": "a continued build is judged by what is left of it",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "(Decimal(str(prior.get(k) or 0)) for k in ('metered_usd', 'unknown_exposure_usd')), Decimal('0'))",
+     "new": "(Decimal('0') for k in ()), Decimal('0'))"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_a_large_build_that_continues_nearly_spent_stays_large"
+   ],
+   "expect_failed": [
+    "test_a_large_build_that_continues_nearly_spent_stays_large"
+   ]
+  },
+  {
+   "id": "CT76",
+   "what": "the default turns the compact mode on",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "os.getenv('OMNI_CODEGEN_TOOLS_COMPACT', 'off')",
+     "new": "os.getenv('OMNI_CODEGEN_TOOLS_COMPACT', 'owner')"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_the_flag"
+   ],
+   "expect_failed": [
+    "test_the_flag"
+   ]
+  },
+  {
+   "id": "CT77",
+   "what": "an unknown compact value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/pricing.py",
+     "old": "    if compact not in ('off', 'owner'):\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS_COMPACT",
+     "new": "    if False:\n        raise ValueError(f\"OMNI_CODEGEN_TOOLS_COMPACT"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_the_flag"
+   ],
+   "expect_failed": [
+    "test_the_flag"
+   ]
+  },
+  {
+   "id": "CT78",
+   "what": "the install drops the compact flag",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "security_scan=security_scan, compact=compact)",
+     "new": "security_scan=security_scan)"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::TheWorker::test_the_admitted_3_usd_budget_takes_the_compact_mode"
+   ],
+   "expect_failed": [
+    "test_the_admitted_3_usd_budget_takes_the_compact_mode"
+   ]
+  },
+  {
+   "id": "CT79",
+   "what": "a compact step asks for the full 16,000 tokens",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "'max_tokens': self.session.limits.step_tokens, 'exact_cap': True}",
+     "new": "'max_tokens': STEP_MAX_TOKENS, 'exact_cap': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ],
+   "expect_failed": [
+    "test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ]
+  },
+  {
+   "id": "CT80",
+   "what": "compact takes 12 steps",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "return Limits(COMPACT_MAX_STEPS, COMPACT_MAX_RUNS,",
+     "new": "return Limits(MAX_STEPS, COMPACT_MAX_RUNS,"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_four_steps_two_runs_and_one_look"
+   ],
+   "expect_failed": [
+    "test_four_steps_two_runs_and_one_look"
+   ]
+  },
+  {
+   "id": "CT81",
+   "what": "compact takes 4 runs",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "return Limits(COMPACT_MAX_STEPS, COMPACT_MAX_RUNS,",
+     "new": "return Limits(COMPACT_MAX_STEPS, MAX_RUNS,"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ],
+   "expect_failed": [
+    "test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ]
+  },
+  {
+   "id": "CT82",
+   "what": "compact takes 3 looks",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "COMPACT_MAX_LOOKS, COMPACT_STEP_MAX_TOKENS,",
+     "new": "MAX_LOOKS, COMPACT_STEP_MAX_TOKENS,"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_four_steps_two_runs_and_one_look"
+   ],
+   "expect_failed": [
+    "test_four_steps_two_runs_and_one_look"
+   ]
+  },
+  {
+   "id": "CT83",
+   "what": "compact's stage limit is the full 3.00",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "(budget * COMPACT_COST_SHARE).quantize(cent),",
+     "new": "MAX_COST_USD,"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_the_stage_stops_at_its_limit_and_the_repair_after_it_still_runs"
+   ],
+   "expect_failed": [
+    "test_the_stage_stops_at_its_limit_and_the_repair_after_it_still_runs"
+   ]
+  },
+  {
+   "id": "CT84",
+   "what": "the mode is not written to the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "report.update(mode='compact', limits={",
+     "new": "report.update(limits={"
+    }
+   ],
+   "targets": [
+    "tests/test_codegen_tools.py::ABuildOfThreeDollarsGetsTheCompactTools::test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ],
+   "expect_failed": [
+    "test_it_runs_looks_and_fixes_inside_its_limits_and_says_the_mode"
+   ]
   }
  ]
 }
