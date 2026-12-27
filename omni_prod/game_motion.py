@@ -966,15 +966,14 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         """Who makes this job's clip: with a trial, a moving background is made by its own provider and nothing else is; else the one studio makes all."""
         return side if side is not None and j[0] == 'live' else studio
 
-    def elsewhere(role_name, on=None) -> str | None:
-        """The provider that paid for this role of the build when it is not the one that would be asked now (`on`), else None: its id means nothing here."""
-        on = studio if on is None else on
-        journal = getattr(getattr(on, 'provider', None), 'journal', None)
-        if not callable(getattr(journal, 'find', None)) or not getattr(on.provider, 'name', None):          # a studio that keeps no rows
+    def elsewhere(role_name, studio=studio) -> str | None:
+        """The provider that paid for this role of the build when it is not the one that would be asked now (`studio`), else None: its id means nothing here."""
+        journal = getattr(getattr(studio, 'provider', None), 'journal', None)
+        if not callable(getattr(journal, 'find', None)) or not getattr(studio.provider, 'name', None):          # a studio that keeps no rows
             return None
         from .game_video import video_prefix
         row = journal.find(video_prefix(studio.build_id) + role_name)
-        return None if row is None or row.provider == on.provider.name else row.provider
+        return None if row is None or row.provider == studio.provider.name else row.provider
 
     def sizes_of(provider_name) -> tuple:
         """The sizes a clip of this provider can have been asked at."""
@@ -1044,9 +1043,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         buy = []
         for j in jobs:
             cost = price if j[0] == 'motion' else loop_price
+            can = min(clips_left, int(usd_left // cost))          # by this job's own price: a loop that does not fit keeps nothing from the cheaper clips of the characters after it
             if paid(j):
                 buy.append(j)
-            elif clips_left > 0 and cost <= usd_left:          # a loop that does not fit keeps nothing from the cheaper clips of the characters after it
+            elif can > 0:
                 buy.append(j)
                 clips_left, usd_left = clips_left - 1, usd_left - cost
             else:
