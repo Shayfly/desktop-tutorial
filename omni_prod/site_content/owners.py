@@ -119,6 +119,7 @@ OWNER = {
     'TEST_EDIT_REVERTED': 'advisory',
     'REPAIR_PLAN_WEAKENED': 'advisory',
     'GAME-PICTURE': 'advisory',            # a free game's picture finding, handed to its repairer after every check passed (game_free/picture_returns.py); never on this route
+    'GAME-DRAWN': 'advisory',              # what a free game with pictures still draws with code, handed to its repairer after every check passed (game_free/drawn_return.py); never on this route
     'TOOLS_SECURITY_SCAN': 'advisory',        # codegen_tools: a note to the code writer, never raised by the chain
 }
 # A layer's check that crashed, said nothing, contradicted itself or judged nothing (verification_group,

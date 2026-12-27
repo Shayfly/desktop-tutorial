@@ -1,0 +1,467 @@
+{
+ "pr": "game-free-drawn-return",
+ "sha256": [
+  "tests/test_game_free_drawn_return.py"
+ ],
+ "controls": [
+  {
+   "id": "DN1",
+   "what": "an unknown value of the flag is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "raise ValueError(f'OMNI_GAME_DRAWN_RETURN must be",
+     "new": "return bool(0) and ValueError(f'OMNI_GAME_DRAWN_RETURN must be"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::TheFlag::test_off_by_default_owner_only_and_a_bad_value_raises"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_a_bad_value_raises"
+   ]
+  },
+  {
+   "id": "DN2",
+   "what": "the flag is on by default",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "get('OMNI_GAME_DRAWN_RETURN') or 'off'",
+     "new": "get('OMNI_GAME_DRAWN_RETURN') or 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::TheFlag::test_without_the_flag_nothing_is_measured_and_the_same_result_comes_back"
+   ],
+   "expect_failed": [
+    "test_without_the_flag_nothing_is_measured_and_the_same_result_comes_back"
+   ]
+  },
+  {
+   "id": "DN3",
+   "what": "a revision that still draws the same with code is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "return '' if entry['fixed'] else 'what was returned is still drawn with code'",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_still_there_after_the_repair_is_delivered_as_it_was_and_said"
+   ],
+   "expect_failed": [
+    "test_still_there_after_the_repair_is_delivered_as_it_was_and_said"
+   ]
+  },
+  {
+   "id": "DN4",
+   "what": "a revision that draws something new with code is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "        if new:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_repair_that_adds_something_drawn_or_cannot_be_measured_is_not_taken"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_adds_something_drawn_or_cannot_be_measured_is_not_taken"
+   ]
+  },
+  {
+   "id": "DN5",
+   "what": "a repair is paid for when the game has no picture for it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "back = [f for f in look['findings'] if f['returnable']]",
+     "new": "back = list(look['findings'])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_no_repair_is_paid_for_without_a_picture_a_round_or_time"
+   ],
+   "expect_failed": [
+    "test_no_repair_is_paid_for_without_a_picture_a_round_or_time"
+   ]
+  },
+  {
+   "id": "DN6",
+   "what": "the customer is not told what stayed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "        if row and lines:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ],
+   "expect_failed": [
+    "test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ]
+  },
+  {
+   "id": "DN7",
+   "what": "a second repair is asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "            yield adopted[0], adopted[1]\n",
+     "new": "            yield adopted[0], adopted[1]\n            yield from self._versions(core, result, adopted[0], adopted[1])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ],
+   "expect_failed": [
+    "test_one_of_two_repaired_is_taken_and_the_other_is_said"
+   ]
+  },
+  {
+   "id": "DN8",
+   "what": "the owner's stop is swallowed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "            if not isinstance(exc, X._tolerated()):\n                reraise_control(exc)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_the_owners_stop_goes_up"
+   ],
+   "expect_failed": [
+    "test_the_owners_stop_goes_up"
+   ]
+  },
+  {
+   "id": "DN9",
+   "what": "the stage is never run by the worker's call",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/picture_returns.py",
+     "old": "    result = drawn_return.run(engine, result, resumed_stage=resumed_stage, recovered=recovered)  ",
+     "new": "    result = result  "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_world_in_code_goes_back_once_with_the_picture_to_use"
+   ],
+   "expect_failed": [
+    "test_a_world_in_code_goes_back_once_with_the_picture_to_use"
+   ]
+  },
+  {
+   "id": "DN10",
+   "what": "a game with a shape nobody can name is said to be clean",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "UNSURE if not look['findings'] and look['not_sure'] else CLEAN",
+     "new": "CLEAN"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_one_shape_that_may_be_a_character_is_said_not_repaired_and_not_called_clean"
+   ],
+   "expect_failed": [
+    "test_one_shape_that_may_be_a_character_is_said_not_repaired_and_not_called_clean"
+   ]
+  },
+  {
+   "id": "DN11",
+   "what": "the developer is handed its last answer, also when the engine threw it away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "        self._developer_has(repo)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_the_developer_is_handed_the_version_that_ships_not_its_last_answer"
+   ],
+   "expect_failed": [
+    "test_the_developer_is_handed_the_version_that_ships_not_its_last_answer"
+   ]
+  },
+  {
+   "id": "DN12",
+   "what": "the revision is not what is measured after a repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "candidate if passed else repo, repo ",
+     "new": "repo, repo "
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_world_in_code_goes_back_once_with_the_picture_to_use"
+   ],
+   "expect_failed": [
+    "test_a_world_in_code_goes_back_once_with_the_picture_to_use"
+   ]
+  },
+  {
+   "id": "DN13",
+   "what": "what the measure cannot name is sent back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": " and seen[k]['sure'] else None",
+     "new": " else None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_what_the_measure_cannot_name_is_never_sent_back"
+   ],
+   "expect_failed": [
+    "test_what_the_measure_cannot_name_is_never_sent_back"
+   ]
+  },
+  {
+   "id": "DN14",
+   "what": "a look is started when the build is almost out of time",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "left >= MIN_SECONDS_TO_LOOK else",
+     "new": "left >= 0 else"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::NothingToAsk::test_no_look_is_started_when_the_build_has_no_time_for_it"
+   ],
+   "expect_failed": [
+    "test_no_look_is_started_when_the_build_has_no_time_for_it"
+   ]
+  },
+  {
+   "id": "DN15",
+   "what": "what is said is about a version that does not ship",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "!= self.shipped:",
+     "new": "!= self.shipped and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::WhatShips::test_what_is_said_is_about_the_version_that_ships"
+   ],
+   "expect_failed": [
+    "test_what_is_said_is_about_the_version_that_ships"
+   ]
+  },
+  {
+   "id": "DN16",
+   "what": "a character that became one shape counts as repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "not in now | doubt]",
+     "new": "not in now]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_character_that_became_one_shape_is_not_repaired"
+   ],
+   "expect_failed": [
+    "test_a_character_that_became_one_shape_is_not_repaired"
+   ]
+  },
+  {
+   "id": "DN17",
+   "what": "a character that was hidden by the ground refuses a good repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "< self._paints(self.returned_from)",
+     "new": "< 0"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_character_that_the_ground_of_code_hid_is_no_new_drawing"
+   ],
+   "expect_failed": [
+    "test_a_character_that_the_ground_of_code_hid_is_no_new_drawing"
+   ]
+  },
+  {
+   "id": "DN18",
+   "what": "a world that only became smaller counts as repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "            out.add('world')\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_world_that_only_became_smaller_is_not_repaired"
+   ],
+   "expect_failed": [
+    "test_a_world_that_only_became_smaller_is_not_repaired"
+   ]
+  },
+  {
+   "id": "DN19",
+   "what": "a new world is taken for one that was hidden",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "new == {'character'} and 'world' in entry['fixed']",
+     "new": "new and entry['fixed']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_new_world_is_never_taken_for_one_that_was_hidden"
+   ],
+   "expect_failed": [
+    "test_a_new_world_is_never_taken_for_one_that_was_hidden"
+   ]
+  },
+  {
+   "id": "DN20",
+   "what": "a look that breaks after the game passed stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "            stage.kinds = []\n            stage._failed(exc)",
+     "new": "            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::WhatShips::test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up"
+   ],
+   "expect_failed": [
+    "test_a_look_that_breaks_never_stops_a_finished_game_and_the_owners_stop_goes_up"
+   ]
+  },
+  {
+   "id": "DN21",
+   "what": "a dialog elsewhere refuses a floor that was repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "inside >= 0.5 *",
+     "new": "inside >= 0 *"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ],
+   "expect_failed": [
+    "test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ]
+  },
+  {
+   "id": "DN22",
+   "what": "a sword that was there refuses a character that was repaired",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": " and c['count'] >= had['count']",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ],
+   "expect_failed": [
+    "test_a_good_repair_is_taken_when_something_else_nobody_can_name_was_there_all_along"
+   ]
+  },
+  {
+   "id": "DN23",
+   "what": "what is left of a character is not said of the version that ships",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "if k in still and k not in now",
+     "new": "if False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::WhatShips::test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships"
+   ],
+   "expect_failed": [
+    "test_a_character_that_became_one_shape_is_still_said_of_the_version_that_ships"
+   ]
+  },
+  {
+   "id": "DN25",
+   "what": "a floor cut to a strip is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "                self.kinds.append('world')\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "DN26",
+   "what": "a bar is said to be the floor",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "not w.get('bar') and ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ],
+   "expect_failed": [
+    "test_a_floor_cut_to_a_strip_is_taken_and_the_customer_is_told"
+   ]
+  },
+  {
+   "id": "DN27",
+   "what": "a crowded screen refuses a good repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "had['count'] <= CROWD and c['count']",
+     "new": "c['count']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_crowded_screen_refuses_no_repair"
+   ],
+   "expect_failed": [
+    "test_a_crowded_screen_refuses_no_repair"
+   ]
+  },
+  {
+   "id": "DN28",
+   "what": "one shape on a crowded screen refuses a good repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/drawn_return.py",
+     "old": "had['count'] <= CROWD and after.get('single')",
+     "new": "after.get('single')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_drawn_return.py::OneRepair::test_a_crowded_screen_refuses_no_repair"
+   ],
+   "expect_failed": [
+    "test_a_crowded_screen_refuses_no_repair"
+   ]
+  }
+ ]
+}
