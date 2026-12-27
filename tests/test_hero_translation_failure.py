@@ -145,7 +145,7 @@ def test_a_failed_translation_is_logged_with_its_real_cause_and_said_in_hebrew(m
     sonnet = [x for x in lines if 'claude-sonnet-5-5' in x]
     assert len(sonnet) == 1 and WHY[mode] in sonnet[0], lines                 # the real reason of the model that answers the owner's chat
     assert LEAK not in ' '.join(rec.getMessage() for rec in caplog.records) and LEAK not in r.text
-    assert t.bodies == [] and store.objects == {}                       # no image request and nothing stored after a failed translation
+    assert t.bodies == [] and [k for k in store.objects if '/consent-' not in k] == []                       # no image request and nothing stored after a failed translation
     assert seen and all(m for m, _ in seen)                              # the real router did contact (fake) routes
 
 

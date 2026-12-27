@@ -351,7 +351,7 @@ class NothingDefaultsSilently(unittest.TestCase):
             led = parts(decorate(odd))
         self.assertEqual(led, {'schema': '148ai.parts/1', 'complete': False,
                                'error': "LedgerError: unknown site_route 'section_library/2' in .omni/project.json "
-                                        "(known: 'section_library/1')"})
+                                        "(known: 'section_library/1', 'full_page/1')"})
         self.assertIn('PART_LEDGER complete=False', logged.output[0])
 
     def test_a_bare_repository_still_gets_a_ledger_that_says_what_is_missing(self):

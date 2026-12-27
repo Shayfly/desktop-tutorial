@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_local_sandbox_port.py",
+ "deleted_sha256": "4b11dafae1109f726f163cc943b75a3d37713869250b63ac39153371d81a3656",
+ "reason": "Three lines written again: every run of the side by side test has an app with a name of its own, and the test asks for its own page. Nothing asked before is dropped (the three return codes are still compared).",
+ "pr": "claude/e09-side-by-side-port",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+}

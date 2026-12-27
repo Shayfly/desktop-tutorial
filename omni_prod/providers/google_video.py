@@ -35,6 +35,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from urllib import error, parse, request
 
+from ..media_timing import mark
 from ..model_policy import SPEND_DISABLED, ModelPolicyViolation, external_spend_enabled
 from ..provider_contracts import (CapabilityArtifact, ProviderArtifactPayload, ProviderCapability, ProviderExecutionResult,
                                   ProviderQuote, ProviderTaskHandle, ProviderTaskState)
@@ -416,6 +417,7 @@ class GoogleVideoProvider:
             if not external_spend_enabled(self.env):
                 raise ModelPolicyViolation(SPEND_DISABLED)
             attempt += 1
+            mark(self, 'sent')
             try:
                 return self._json(self._send('POST', API + 'interactions', body=json.dumps(body).encode()))
             except error.HTTPError as exc:

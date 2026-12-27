@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/chat_removal.py",
+ "deleted_sha256": "a4d0622afdda4744ee639f15d36bb07ab159ea8c7ddb6d6217921032e5266ec6",
+ "reason": "Edited in place. The candidates of a removal are the keys releasable now (capability_dismissal.releasable with what blocks); candidate() and read() also read the release sentences that name nothing, which count only while something blocks; the name the chat shows is always read back; a managed service with a built-in version is said as released, not removed. The older reader of whole sentences (read) no longer reads a pointing form by itself when the caller says nothing was stored (pointable=False): a pointing form releases only the list the previous assistant turn stored, which weigh() reads (the orchestrator's design D1-D6 after the review of e166ec58), and candidate() no longer reads the free go-on forms or strips 'and start building' (the review of 6f235d76, 7: no test needed them; the release is read earlier in the turn). No name of a part and no sentence that names a part was taken out of the reader.",
+ "pr": "release-any-block",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

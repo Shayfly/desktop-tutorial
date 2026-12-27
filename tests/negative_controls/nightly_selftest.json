@@ -76,8 +76,8 @@
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "or any(b['status'] != READY for b in self.builds)",
-          "new": "or False  # NEGATIVE CONTROL"
+          "old": "return [b for b in self.builds if b['status'] != passed]",
+          "new": "return []  # NEGATIVE CONTROL"
         }
       ],
       "targets": [
@@ -113,8 +113,8 @@
       "mutations": [
         {
           "file": "omni_prod/nightly_selftest.py",
-          "old": "    ok = (payload is not None and rc == 0 and payload.get('status') == READY and not over",
-          "new": "    ok = (payload is not None and payload.get('status') == READY and not over  # NEGATIVE CONTROL"
+          "old": "    ok = (payload is not None and rc == 0 and payload.get('status') == wanted and not over",
+          "new": "    ok = (payload is not None and payload.get('status') == wanted and not over  # NEGATIVE CONTROL"
         }
       ],
       "targets": [

@@ -42,6 +42,9 @@ OWNER = {
     'DESIGN-BRIEF': 'platform',
     'DESIGN-BRIEF-CODE': 'platform',               # the code builder's own (crew_stage.REQUIREMENT)
     'DESIGN-BRIEF-GAME': 'platform',               # the game builder's own (crew_game.REQUIREMENT)
+    # the owner's full page builds (full_page.py): the developer's page and the rules it is told
+    'FULL-PAGE-RULES': 'platform',
+    'gate-FULL_PAGE': 'content',
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
     # the post-build group (investor_app._verification_executor)
@@ -102,6 +105,9 @@ OWNER = {
     'gate-FLOW-': 'platform',
     'APP-STATES': 'platform',
     'APP-DESIGN': 'platform',
+    # app builds only (omni_prod/business_kit, flag OMNI_BUSINESS_KIT): the requirement and its static checks
+    'BUSINESS-KIT': 'platform',
+    'business-kit:': 'platform',
     'window-': 'platform',
     'asset-plan': 'platform',
     'asset-marker': 'platform',
@@ -126,6 +132,7 @@ OWNER = {
 # verification_verdict): the check did not judge the copy, so the platform owns it.
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')
 PREFIXES = tuple(k for k in OWNER if k.endswith('-'))
+PREFIXES += ('business-kit:',)
 
 # REVIEW static findings, in order (skills_runtime._invented_contact and the other static checks). 'customer' holds
 # only when the approved prompt lists that fact as missing from the customer (fact_canon.needs_customer_input);

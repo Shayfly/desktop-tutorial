@@ -1,0 +1,93 @@
+{
+ "pr": "nightly-spec-approval",
+ "sha256": [
+  "tests/test_nightly_spec_approval_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the plan is asked for without the spec approval, as before 2026-12-27 (can_build false, spec_not_approved)",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    revision = approve_spec(token, project_id)\n",
+     "new": "    pass  # NEGATIVE CONTROL: no spec approval\n"
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_missing_facts_is_ticked_only_after_the_route_asks",
+    "test_a_plain_brief_is_approved_without_the_canon_tick_and_the_build_is_queued",
+    "test_a_refused_approval_raises_and_asks_for_no_plan"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the canon tick the route asks for is never sent",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "        canon_ack = canon_ack or any(",
+     "new": "        canon_ack = False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_with_missing_facts_is_ticked_only_after_the_route_asks"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a refused approval is passed over in silence",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/postdeploy_checks.py",
+     "old": "    raise RuntimeError(f\"spec not approved: ",
+     "new": "    return view['brief']['revision']\n    raise RuntimeError(f\"spec not approved: "
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_refused_approval_raises_and_asks_for_no_plan"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the turn without a model answer no longer records its code",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            turn.interpretation = {**(turn.interpretation or {}), 'model_failure': model_failure_code(interp)}\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_nightly_spec_approval_pg.py"
+   ],
+   "expect_failed": [
+    "test_no_worker_answers",
+    "test_the_queue_is_down"
+   ]
+  },
+  {"id": "NC5", "what": "on the real app, the scheduled walk goes on to start a build", "envs": ["pg"], "mutations": [{"file": "omni_prod/nightly_selftest.py", "old": "        if free:\n            out.update(status=PLANNED", "new": "        if False:\n            out.update(status=PLANNED"}], "targets": ["tests/test_nightly_spec_approval_pg.py"], "expect_failed": ["test_every_kind_reaches_an_approved_plan_with_no_paid_call"]},
+  {"id": "NC6", "what": "on the real app, the free gate does not let the spec approval through: no kind reaches a plan", "envs": ["pg"], "mutations": [{"file": "omni_prod/nightly_free.py", "old": "('POST', _PROJECT + r'/spec-approval'), ", "new": ""}], "targets": ["tests/test_nightly_spec_approval_pg.py"], "expect_failed": ["test_every_kind_reaches_an_approved_plan_with_no_paid_call"]}
+ ]
+}

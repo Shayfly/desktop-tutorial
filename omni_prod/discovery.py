@@ -1638,6 +1638,10 @@ def requirements_text(brief: Brief) -> str:
                        ('references', 'Visual references (inspiration only)')):
         if v.get(fld):
             lines.append(f'{label}: {_label(BY_ID[fld], v[fld], "en")}')
+    from .intake.keep_none import withdrawn_line
+    withdrawn = withdrawn_line(brief)          # right under the lines that repeat the request: the later decision wins
+    if withdrawn:
+        lines.append(withdrawn)
     if family == 'game':
         from .game_look_choice import line as _look_line
         look = _look_line(brief)                       # the look of the pictures the customer saw in the summary; none stored: no line, as before
@@ -1711,7 +1715,12 @@ def requirements_text(brief: Brief) -> str:
     from .capability_dismissal import dismissed_keys, prompt_line as _dismissed_line
     if _dismissed_line(brief):      # 2026-12-21: what the customer removed with "I did not ask for this" on the plan screen
         lines.append(_dismissed_line(brief))
-    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief)))
+    from .capability_dismissal import BUILT_IN as _built_in
+    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief) if k not in _built_in))
+    own_version = [k for k in dismissed_keys(brief) if k in _built_in]
+    if own_version:     # released while the managed service blocked: it is still built, inside the product itself
+        lines.append('Built inside the product itself, with no managed service (the customer released the managed one): '
+                     + ', '.join({'database': 'the database', 'auth_session': 'sign-in and sessions'}[k] for k in own_version) + '.')
     if removed:     # the customer's own words above stay as they wrote them; this says what they took out of them
         lines.append('Removed by the customer (do not build, show or mention): ' + ', '.join(removed) + '.')
     later = list(dict.fromkeys(display_name(k, 'en') for k in deferred_items(brief)))
@@ -1840,7 +1849,8 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
                    'حفظ البيانات على المدى الطويل — بيانات المعاينة مؤقتة')]
     from .build_readiness import display_name       # what the customer removed with "I did not ask for this" (plain words, no warning)
     from . import capability_dismissal as _CD
-    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]
+    # a released kind that is built inside the product is not "what is not built" (second review of #979, 1)
+    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief) if k not in _CD.BUILT_IN]
     assumptions = [x for g in sections.values() for x in g if x['source'] in ('delegated', 'default')]
     # Plain-language semantic review before approval. Do not expose internal
     # capability keys, model diagnostics or provider pricing to the customer.

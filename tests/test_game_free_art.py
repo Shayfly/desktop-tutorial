@@ -3,6 +3,7 @@ platform's one Google image seam. No paid call and no network: only the HTTP tra
 requirement, the consent rule, the fit to the page's weight and the page assembly are the real code."""
 import base64
 import contextlib
+import hashlib
 import io
 import json
 
@@ -316,8 +317,22 @@ class Jobs:
 GAME = {'user_id': OWNER, 'prompt': 'a football game', 'public_project_id': 'p1', 'output_kind': 'game'}
 
 
+def answered(choice='video', *, store=None, project='None', photo=PHOTO[0]):
+    """An artifact store in which the question about `photo` was answered on the screen (photo_consent), through the real recorder. 'None': the project of a request that names none."""
+    from omni_prod import photo_consent as PC
+    from omni_prod.memory_adapters import MemoryArtifactStore
+    store = store if store is not None else MemoryArtifactStore()
+    PC.record(store, project_id=project, photo_sha=hashlib.sha256(photo).hexdigest(), account_id=OWNER, choice=choice, confirmed=True, version=PC.VERSION, lang='he')
+    return store
+
+
 def worker_engine(monkeypatch, request, env, image_provider='unset', real_engine=False, photos=(((PHOTO[0], 'image/png', 'a boy', 'person')),)):
+    from types import SimpleNamespace
     from unittest import mock
+    from omni_prod import investor_app
+    if getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None) is None:          # a test that brings no store of its own: the question was answered
+        store = answered(project=str(request.get('public_project_id')))
+        monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store))), raising=False)
     from omni_prod import worker_tasks as W
     for k, v in env.items():
         monkeypatch.setenv(k, v)
@@ -362,9 +377,9 @@ def test_the_worker_records_the_owners_consent_only_with_a_photo(monkeypatch):
     monkeypatch.setattr(game_studio_art, 'strip_bindings', lambda p: p.replace('[IMAGE-BINDING]', ''))
     _, seen = worker_engine(monkeypatch, marked, {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}, image_provider=sentinel)
     plan = seen['art_plan']
-    assert plan.provider is sentinel and plan.photo[1] == 'image/png' and plan.consent == GA.consent_text(OWNER)
+    assert plan.provider is sentinel and plan.photo[1] == 'image/png' and plan.consent == GA.consent_text(OWNER, video=True) == plan.video_consent
     _, seen = worker_engine(monkeypatch, GAME, {'OMNI_GAME_FREE': 'owner', 'OMNI_GAME_FREE_ART': 'owner'}, image_provider=sentinel)
-    assert seen['art_plan'].photo is None and seen['art_plan'].consent is None
+    assert seen['art_plan'].photo is None and seen['art_plan'].consent is None and seen['art_plan'].video_consent is None
 
 
 BOUND = 'a game with Uploaded image 1 attachment: att_' + 'a' * 32 + '; sha256=' + 'b' * 64 + '; src="148ai-asset://upload/1"; placement: hero; role person: "a boy".'   # a real binding line of the platform's own format (uploaded_assets._IMAGE_BINDING)

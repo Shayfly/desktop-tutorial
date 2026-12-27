@@ -3,14 +3,14 @@
     python3 scripts/ci_shard_costs_refresh.py REPORT.xml [REPORT.xml ...] [--write]
     python3 scripts/ci_shard_costs_refresh.py --log REPORT.xml     (CI: one `CI-SHARD-COST <file> <seconds>` line per file)
     python3 scripts/ci_shard_costs_refresh.py --from-log JOB_LOG.txt [JOB_LOG.txt ...] [--write]
-        (rebuild the table from the job logs of the four tests-shard jobs of one run: the lines the step above printed)
+        (rebuild the table from the job logs of every tests-shard job of one run: the lines the step above printed)
 
 Seconds per test FILE = the sum of the `time` of its testcases. The reports are those of one full run of `pytest tests`
 (the merged `pytest-report.xml` artifact of a v24-ci run, or `--junitxml` of a local run on a runner of the same size).
 A report with no testcase raises; so does a testcase that maps to no file in the repository (in --log mode such a
 testcase, a module skipped at import time, is left out with a ::warning and counted). A flag that is not --write, --log
 or --from-log raises. Without --write the table is printed, never written. --from-log needs the logs of EVERY shard of
-one run (the `--ci-shard=I/N` line of each log): logs of three shards of four raise, so a table is never rebuilt from
+one run (the `--ci-shard=I/N` line of each log): logs of all shards but one raise, so a table is never rebuilt from
 a part of the suite. A line for a file that is no longer in the repository is left out and named on stderr."""
 import json
 import re
@@ -25,7 +25,7 @@ OUT = ROOT / 'scripts' / 'ci_shard_costs.json'
 NOTE = ('Measured seconds per test file (sum of the testcase times of one full `pytest tests` run), read by '
         'scripts/ci_shard_plugin.py to balance the tests-shard jobs by time instead of by file size. A file not listed '
         'is new and is weighed by its size at the table\'s median seconds per byte. Rebuild from a junit report: '
-        'python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write; or from the job logs of the four tests-shard jobs of one run: '
+        'python3 scripts/ci_shard_costs_refresh.py REPORT.xml --write; or from the job logs of every tests-shard job of one run: '
         'python3 scripts/ci_shard_costs_refresh.py --from-log LOG ... --write')
 
 

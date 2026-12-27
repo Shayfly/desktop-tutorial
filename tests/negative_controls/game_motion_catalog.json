@@ -1,0 +1,217 @@
+{
+ "pr": "game-motion-catalog",
+ "sha256": [
+  "tests/test_game_motion_catalog.py",
+  "omni_prod/game_motion_catalog.py",
+  "omni_prod/game_moves.py",
+  "omni_prod/game_motion.py",
+  "omni_prod/game_free/builder.py"
+ ],
+ "controls": [
+  {
+   "id": "MS1",
+   "what": "a kind of game no longer limits what a person gets",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "states = tuple(m for m in states if m in CAT.GENRES[kind_of_game]['states'])",
+     "new": "states = tuple(states)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_a_game_of_a_kind_buys_only_that_kinds_motions",
+    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply",
+    "test_the_venice_step_of_a_platformer_buys_no_kick_for_its_hero"
+   ]
+  },
+  {
+   "id": "MS2",
+   "what": "a move the kit cannot play is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "elif capped and CAT.needs_engine(name):",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_a_move_the_kit_cannot_play_is_not_bought_and_is_said",
+    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply"
+   ]
+  },
+  {
+   "id": "MS3",
+   "what": "the trial buys its hero motions whatever the kind of game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'])",
+     "new": "trial = tuple(trial)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply",
+    "test_the_venice_step_of_a_platformer_buys_no_kick_for_its_hero"
+   ]
+  },
+  {
+   "id": "MS4",
+   "what": "a person who fights gets no heavy strike, guard or celebration",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "        if kind in EXTRA_KINDS:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_a_person_who_fights_also_gets_a_heavy_strike_a_guard_and_a_celebration_and_the_kit_plays_every_motion",
+    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply"
+   ]
+  },
+  {
+   "id": "MS5",
+   "what": "the model is not told the moves of its kind of game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "sets = CAT.note(motion_set)",
+     "new": "sets = ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_the_model_that_writes_the_game_is_told_the_moves_of_its_kind"
+   ]
+  },
+  {
+   "id": "MS6",
+   "what": "the catalogue applies on a route that is not capped by money",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "if motion_set is not None and trial:",
+     "new": "if motion_set is not None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_outside_the_capped_route_the_words_the_moves_and_the_clips_are_those_of_the_base[None]",
+    "test_outside_the_capped_route_the_words_the_moves_and_the_clips_are_those_of_the_base[google_video]",
+    "test_the_catalogue_and_the_wider_set_apply_only_where_the_money_of_the_build_is_capped[action-False-None]",
+    "test_the_catalogue_and_the_wider_set_apply_only_where_the_money_of_the_build_is_capped[platformer-False-None]"
+   ]
+  },
+  {
+   "id": "MS7",
+   "what": "the model of an uncapped build is told the new words",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if _capped(state) and _fight(state) is None else None)",
+     "new": "if _fight(state) is None else None)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_outside_the_capped_route_the_words_the_moves_and_the_clips_are_those_of_the_base[None]",
+    "test_outside_the_capped_route_the_words_the_moves_and_the_clips_are_those_of_the_base[google_video]"
+   ]
+  },
+  {
+   "id": "MS8",
+   "what": "a move is refused on an uncapped route",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "elif capped and CAT.needs_engine(name):",
+     "new": "elif CAT.needs_engine(name):"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_outside_the_capped_route_the_words_the_moves_and_the_clips_are_those_of_the_base[None]",
+    "test_outside_the_capped_route_the_words_the_moves_and_the_clips_are_those_of_the_base[google_video]"
+   ]
+  },
+  {
+   "id": "MS9",
+   "what": "a Hebrew name is found inside another word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_catalog.py",
+     "old": "'|(?<![\u05d0-\u05ea])[\u05d5\u05d4\u05d1\u05dc\u05de\u05e9\u05db]{0,3}(?:' + hebrew + ')(?![\u05d0-\u05ea])'",
+     "new": "'|(?:' + hebrew + ')'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[\\u05de\\u05e9\\u05d7\\u05e7 \\u05e9\\u05de\\u05ea\\u05d0\\u05d9\\u05dd \\u05dc\\u05d9\\u05dc\\u05d3\\u05d9\\u05dd \\u05e2\\u05dd \\u05d3\\u05de\\u05d5\\u05ea \\u05de\\u05ea\\u05d0\\u05d9\\u05de\\u05d4-action]"
+   ]
+  },
+  {
+   "id": "MS10",
+   "what": "a denied kind of game is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_catalog.py",
+     "old": "any(not _NOT.search(text[:m.start()]) for m in row['words'].finditer(text))",
+     "new": "row['words'].search(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_catalog.py",
+    "tests/test_game_moves.py",
+    "tests/test_game_motion_route.py"
+   ],
+   "expect_failed": [
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[I don\\u2019t want a dance game-action]",
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[\\u05d0\\u05dc \\u05ea\\u05e2\\u05e9\\u05d4 \\u05de\\u05e9\\u05d7\\u05e7 \\u05e4\\u05dc\\u05d8\\u05e4\\u05d5\\u05e8\\u05de\\u05d4-action]",
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[\\u05d0\\u05e0\\u05d9 \\u05dc\\u05d0 \\u05e8\\u05d5\\u05e6\\u05d4 \\u05de\\u05e9\\u05d7\\u05e7 \\u05de\\u05e8\\u05d5\\u05e6\\u05d9\\u05dd \\u05d0\\u05dc\\u05d0 \\u05de\\u05e9\\u05d7\\u05e7 \\u05e8\\u05d9\\u05e7\\u05d5\\u05d3-dance]",
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[\\u05de\\u05e9\\u05d7\\u05e7 \\u05d1\\u05dc\\u05d9 \\u05d6\\u05d5\\u05de\\u05d1\\u05d9\\u05dd-action]",
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[a game with no zombies-action]",
+    "test_a_word_inside_another_word_or_a_denied_kind_is_not_the_games[a shop game without any zombies-action]"
+   ]
+  }
+ ]
+}

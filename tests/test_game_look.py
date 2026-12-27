@@ -351,7 +351,7 @@ def test_the_model_that_writes_the_game_is_told_the_look_and_nothing_when_there_
 
 
 def test_the_preview_of_a_realistic_game_is_the_cartoon_and_says_why():
-    store, t = MemoryArtifactStore(), FA.Transport()
+    store, t = FA.answered(project='prj_x'), FA.Transport()
     out = make(store, t, 'realistic-3d')
     assert t.bodies[0]['contents'][0]['parts'][0]['text'].split('\n')[0] == GA.style_anchor('a karate game') and 'the recorded consent is for a cartoon' in out['note']
     assert HP.other_look_note(store, project_id='prj_x', photo_sha=out['photo_sha256'], look='realistic-3d') is None          # not said twice: this is the look it should be in
@@ -387,7 +387,7 @@ def make(store, transport, look=None):
 
 
 def test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it():
-    store, t = MemoryArtifactStore(), FA.Transport()
+    store, t = FA.answered(project='prj_x'), FA.Transport()
     out = make(store, t, 'arcade-90s')
     assert GL.LOOKS['arcade-90s']['style'] in t.bodies[0]['contents'][0]['parts'][0]['text'] and out['note'] is None
     HP.approve(store, project_id='prj_x', photo_sha=out['photo_sha256'], hero_sha=out['hero_sha256'])
@@ -396,7 +396,7 @@ def test_the_preview_draws_the_hero_in_the_look_and_the_approval_finds_it():
 
 
 def test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said():
-    store, t = MemoryArtifactStore(), FA.Transport()
+    store, t = FA.answered(project='prj_x'), FA.Transport()
     make(store, t)
     again = make(store, t, 'arcade-90s')
     assert len(t.bodies) == 1 and again['reused'] is True and 'already drawn in the look usual' in again['note'] and 'the look arcade-90s' in again['note']
@@ -404,9 +404,10 @@ def test_a_kept_hero_in_another_look_is_not_paid_for_again_and_it_is_said():
 
 def test_the_worker_says_that_an_approved_hero_is_in_another_look(monkeypatch):
     from omni_prod import investor_app
-    store, t = MemoryArtifactStore(), FA.Transport()
+    store, t = FA.answered(project='prj_x'), FA.Transport()
     out = make(store, t)
     sha = out['photo_sha256']
+    FA.answered(store=store, project='p1')
     store.put_bytes(HP.approved_key('p1', sha), json.dumps({'photo_sha256': sha, 'hero_sha256': out['hero_sha256']}).encode())
     store.put_bytes(HP.hero_key('p1', sha), out['hero_png'])
     monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=store))), raising=False)
@@ -417,6 +418,7 @@ def test_the_worker_says_that_an_approved_hero_is_in_another_look(monkeypatch):
 def test_a_look_that_cannot_be_read_is_said_and_never_stops_the_build(monkeypatch, caplog):
     from omni_prod import investor_app
     monkeypatch.setattr(HP, 'is_rejected', lambda *a, **k: False)
+    monkeypatch.setattr('omni_prod.photo_consent.choice_of', lambda *a, **k: 'video')
     monkeypatch.setattr(HP, 'approved_hero', lambda *a, **k: (b'png', 'image/png'))
     monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(storage=object()))), raising=False)
     plan = plan_of(monkeypatch, 'משחק קרב בציור ארקייד של שנות ה-90 ' + FA.binding())

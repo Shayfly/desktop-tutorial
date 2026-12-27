@@ -196,6 +196,53 @@ jobs:
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
 
+  # OMNI_SITE_FULL_PAGE (2026-12-27): tests/test_site_full_page.py runs the owner's full-page build through the real worker job
+  # and verification chain, and reads the fixture page in Chromium. A job of its own, as hero-overlay is; a skip fails here.
+  # Locally (4 vCPU) the file took 140 to 245 s and the two browser-only controls about as long: the limits are estimates.
+  full-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the full page tests cannot run" python -m playwright install --with-deps chromium
+      - name: Full page tests
+        timeout-minutes: 10
+        run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('fullpage.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=full-page::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser, full page)
+        if: always()
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py site_full_page
+
   # site-crew PR 3 (2026-12-12): tests/test_site_crew_facts_browser.py opens the crew's page (real build, stub developer
   # stylesheet) in Chromium at 1440 and 390 px and asks that every fact stays visible. A job of its own, as hero-overlay is.
   # A skip fails here too.
@@ -704,6 +751,22 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_clips
+      # The depth layers of a stage (OMNI_GAME_DEPTH, tests/test_game_layers_browser.py): a skipped test fails the step.
+      - name: Depth layer tests
+        if: always()
+        timeout-minutes: 5
+        run: |
+          set -o pipefail
+          python -m pytest -q -rs tests/test_game_layers_browser.py | tee layers.txt
+          if grep -q skipped layers.txt; then echo "::error title=game-layers::a browser test was skipped"; exit 1; fi
+      - name: Negative controls (browser, depth layers)
+        if: always()
+        timeout-minutes: 8
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_layers
 
   # What a game with Google's pictures still draws with code (tests/test_game_free_drawn_browser.py and its browser controls). A job of its own, as game-roster is.
   game-drawn:
@@ -1047,7 +1110,68 @@ jobs:
           NC_ENV: browser
           NC_SCOPE: declared
           NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_hero_preview game_free_world_art
+        run: python scripts/run_negative_controls.py game_hero_preview game_free_world_art photo_consent
+
+  # Deleting projects (the owner, 2026-12-26): the flow on a phone-size touch page over the real app and a real PostgreSQL
+  # (tests/test_project_delete_browser.py), with its screen's controls. A job of its own: it needs a database and a browser.
+  # Locally the tests take about 20 s. A skip fails here too.
+  project-delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      M4D2_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the project deletion tests cannot run" python -m playwright install --with-deps chromium
+      - name: Apply repository migrations
+        timeout-minutes: 3
+        env:
+          OMNI_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+        run: python -m omni_prod.migrate
+      - name: Project deletion tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=projectdelete.xml tests/test_project_delete_browser.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('projectdelete.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=project-delete::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+        run: python scripts/run_negative_controls.py project_delete
 
   # Warehouse 70, review of #574 (2026-11-28): the screen of a failed change request is executed in real Chromium, for a
   # customer and for the owner's account (tests/test_modification_failure_screen.py), with the screen's browser-only

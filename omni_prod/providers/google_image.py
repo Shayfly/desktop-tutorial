@@ -30,6 +30,7 @@ from ..provider_contracts import (ProviderArtifactPayload, ProviderCapability,
 from ..model_discovery import DIRECT_IMAGE_MODELS
 from .image_provider import ProviderRateLimited
 from ..model_policy import ModelPolicyViolation, SPEND_DISABLED, external_spend_enabled
+from ..media_timing import mark, timed
 
 MODELS = frozenset(DIRECT_IMAGE_MODELS)
 MAX_BODY_BYTES = 32 * 1024 * 1024
@@ -291,6 +292,13 @@ class GoogleImageProvider:
     def _refuse_http(exc):
         """A non-429 HTTP answer. 4xx is a definite refusal (nothing created), except 408/425 (a timeout or too early: the
         request may have been taken), which stay ambiguous like a 5xx."""
+        if exc.code == 400:                                          # Google answers a bad key with 400 too: said apart, by its one fixed word and nothing else of the body
+            try:
+                bad_key = b'API_KEY_INVALID' in exc.read(65536)
+            except (OSError, http.client.HTTPException, AttributeError, ValueError):
+                bad_key = False
+            if bad_key:
+                raise GoogleImageRefused('Google refused the image request (HTTP 400, API_KEY_INVALID)', definite=True) from None
         if 400 <= exc.code < 500 and exc.code not in (408, 425):
             raise GoogleImageRefused('Google refused the image request (HTTP ' + str(exc.code) + ')', definite=True) from None
         raise GoogleImageRefused('Google image request failed (HTTP ' + str(exc.code) + '); whether it was charged '
@@ -319,6 +327,7 @@ class GoogleImageProvider:
                 raise PermissionError('a reference image that shows a person is sent to Google only with a recorded consent (constraints.reference_consent)')
         return ref['data'], mime, hashlib.sha256(data).hexdigest()
 
+    @timed                  # E13: the time of one picture, a rate-limit wait included
     def _generate(self, prompt, ratio, *, transparent=False, reference=None):
         if not external_spend_enabled(self.env):
             raise ModelPolicyViolation(SPEND_DISABLED)
@@ -345,6 +354,7 @@ class GoogleImageProvider:
         attempt, waited = 0, 0.0
         while True:
             attempt += 1
+            mark(self, 'sent')
             try:
                 with self.urlopen(req, timeout=180) as response:
                     raw = response.read(MAX_BODY_BYTES + 1)
@@ -480,6 +490,13 @@ class GoogleImageProvider:
         if not self._get('provider-results/google-image/' + task + '/manifest.json'):
             return None
         return ProviderTaskHandle(self.name, task, 'stored', idempotency_key)
+
+    def drawn_without_person(self, handle) -> bool:
+        """True only when the stored request behind `handle` shows that no picture of a real person was sent with it (the manifest names the reference
+        and the consent of every request that sent one). Nothing stored, nothing shown: False."""
+        self._check_handle(handle)
+        manifest = self._get('provider-results/google-image/' + handle.provider_task_id + '/manifest.json')
+        return bool(manifest) and not ({'reference_sha256', 'reference_consent'} & set(manifest))
 
     def _check_handle(self, handle):
         expected = hashlib.sha256((self.name + '\0' + handle.idempotency_key).encode()).hexdigest()

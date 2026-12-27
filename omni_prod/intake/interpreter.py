@@ -75,6 +75,9 @@ class Interpretation:
     asks: list = field(default_factory=list)          # item ids its reply asks about (checked against the open items by the supervisor)
     changes: list = field(default_factory=list)       # exact quotes of the customer's message that change the request
     game_look: dict | None = None                     # the look of a game's pictures the message asks for, with its quote (game_look_choice.valid)
+    # the owner, 2026-12-24 ("זה כאילו שיחה חופשית"): the model read the message as "go on without what holds the build". It decides nothing by
+    # itself: the supervisor then removes only what blocks and may be released (capability_dismissal), and says it by name
+    release: bool | list | None = None
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -87,7 +90,8 @@ class Interpretation:
                 **({'ready': self.ready} if self.ready is not None else {}),
                 **({'asks': list(self.asks)} if self.asks else {}),
                 **({'changes': list(self.changes)} if self.changes else {}),
-                **({'game_look': dict(self.game_look)} if self.game_look else {})}
+                **({'game_look': dict(self.game_look)} if self.game_look else {}),
+                **({'release': self.release} if self.release is not None else {})}
 
 
 def language_of(text: str) -> str:
@@ -119,6 +123,57 @@ _PUBLIC_WORDS = _terms('לקוחות', 'לקוח', 'הציבור', 'ציבור',
                        'אורחים', 'סועדים', 'תלמידים', 'הורים', 'customers', 'clients', 'the public', 'visitors', 'guests')
 _STAFF_WORDS = _terms('צוות', 'עובדים', 'עובדי', 'אנשי הצוות', 'מלצרים', 'מדריכים', 'staff', 'employees', 'my team',
                       'team members')
+
+# "do not keep personal details" as people write it (2026-12-26): only "לא לשמור פרטים אישיים" was read, in Hebrew; "אל תשמרו", "I don't want
+# to store personal details" and every Arabic wording changed nothing. Read only as a CHANGE of a recorded "yes" (then the conversation asks
+# one question about it, intake/keep_none.py), never as a rule of its own: before anything is recorded free text only proposes, as before. Not a question, and not a condition or a remainder ("בלי סיסמה", "אחרים").
+_KEEP_NONE = (
+    r'(?:(?<![\w\u0590-\u05ff])(?:(?:אל|ו?לא|שלא)\s+(?:תשמרו|תשמור|תשמרי|תאספו|תאסוף|נשמור|יישמרו|ישמרו|נשמרים|שומרים|לשמור|לאסוף)'
+    r'|(?:לא|אינני|איננו)\s+(?:רוצה|רוצים|צריך|צריכה|צריכים|מעוניין|מעוניינת|מעוניינים)\s+(?:לשמור|לאסוף|שתשמרו|שתשמור|שנשמור|שיישמרו|שישמרו)'
+    r'|(?:בלי|ללא)(?:\s+(?:לשמור|שמירת|איסוף))?'
+    r'|(?<!אל )(?<!לא )(?:תבטלו|תבטל|לבטל|תפסיקו|להפסיק)\s+(?:את\s+)?(?:לשמור|שמירת|השמירה\s+של))'
+    r'\s+(?:את\s+)?ה?(?:פרטים|נתונים|מידע)\s+(?:ה?(?:אישיים|אישי|מזהים)|של\s+(?:ה?לקוחות|ה?מבקרים|אנשים))(?![\w\u0590-\u05ff])'
+    r"|(?<![\w'])(?<!not )(?<!don't )(?<!never )(?:do\s?n[o']?t|never|stop)\s+(?:want\s+(?:you\s+)?to\s+|need\s+to\s+)?(?:keep|stor|sav|collect|retain)(?:e|ing)?\s+(?:any\s+|the\s+)?"
+    r"(?:(?:customers?|visitors?|users?|people)'?s?'?\s+)?personal\s+(?:details|data|information|info)\b"
+    r'|\b(?:no|without(?:\s+(?:storing|keeping|saving|collecting))?)\s+personal\s+(?:details|data|information|info)\b'
+    r'|(?<![\w])(?:(?:لا|عدم|بدون|بلا|من دون)\s+(?:(?:أريد|نريد)\s+)?(?:(?:تحفظوا|تحفظ|تجمعوا|نحفظ|تخزنوا|تخزن|حفظ|تخزين)\s+)?(?:أي\s+)?(?:ال)?(?:بيانات|معلومات|تفاصيل)\s+(?:ال)?شخصية)\b)')
+# what may still stand after the words without changing them; anything else ("others", "without a password", "needed in the header") is another sentence
+_KEEP_NONE_END = (r"(?:\s+(?:באתר|אצלכם|אצלנו|בכלל|יותר|בבקשה|תודה|של\s+(?:ה?לקוחות|ה?מבקרים|אנשים|אף אחד)|on the site|at all|any ?more|please|"
+                  r"of (?:the )?(?:customers|visitors|people|anyone)|في الموقع|من فضلكم|أبدا)){0,4}(?=\s{0,3}(?:$|[.,،;!\n:(\u2013\u2014]|-\s)|\s*$|\s+ו[\u0590-\u05ff]|\s+(?:and|و))")
+_KEEP_NONE_PART = (r'(?<![\w\u0590-\u05ff])(?:חוץ|מלבד|למעט|אלא|אם|(?:לא|מעולם לא)\s+(?:אמרתי|כתבתי|ביקשתי)|except|unless|if|but only|(?:never|not|didn\'t)\s+(?:said?|say|write|wrote|ask(?:ed)?)|إلا|باستثناء|إذا)(?![\w\u0590-\u05ff])|[?؟]')
+_WINDOW = 400                                  # how far around the words their sentence is read: a long message stays cheap
+
+
+def _plain_quotes(text: str) -> str:
+    return re.sub('[\u2019\u2018]', "'", text or '')
+
+
+def _hide_quotations(text: str) -> str:
+    return re.sub(r'"[^"\n]{0,300}"|«[^«»\n]{0,300}»|“[^“”\n]{0,300}”', lambda m: '_' * len(m.group(0)), text)
+
+
+def keep_none_span(text: str):
+    """(start, end) of the customer's own request to keep no personal details, or None. A quotation, a question, a condition, a remainder ("others",
+    "except the phone") and a sentence that says the opposite ("do not stop keeping") are not that request."""
+    text = _plain_quotes(text)
+    hidden = _hide_quotations(text)
+    for m in re.finditer(f'(?:{_KEEP_NONE}){_KEEP_NONE_END}', hidden, re.I):
+        before = re.split(r'[.!?؟;\n]', hidden[max(0, m.start() - _WINDOW):m.start()])[-1]
+        after = re.match(r'[^.!;?؟\n]*[?؟]?', hidden[m.end():m.end() + _WINDOW]).group(0)
+        sentence = before + m.group(0) + after
+        if not re.search(_KEEP_NONE_PART, sentence, re.I):
+            return m.start(), m.end()
+    return None
+
+
+def mentions_keep_none(text: str) -> bool:
+    """The older, wider reading ("no personal details, except the phone"): enough to ASK about the change, never to read an answer."""
+    hidden = _hide_quotations(_plain_quotes(text))
+    m = re.search(r'(?<![\w\u0590-\u05ff])(?:(?:בלי|ללא|לא לשמור)\s+(?:פרטים אישיים|פרטים מזהים)|no personal (?:data|details))', hidden, re.I)
+    if m is None or re.search(r'[?؟]', hidden[m.end():m.end() + _WINDOW].split('\n')[0]):
+        return False
+    return not re.search(r"(?:לא|never|not|didn't)\s+(?:אמרתי|כתבתי|ביקשתי|said?|say|wrote?|ask(?:ed)?)\s*$", hidden[max(0, m.start() - 40):m.start()], re.I)
+
 
 RULES: tuple[tuple[str, str, str, str], ...] = (
     (r'(בלי|ללא|לא צריך|אין צורך ב|לא צריכים|לא חייב)\s*-?\s*(התחברות|להתחבר|הרשמה|להירשם|סיסמה|סיסמאות|לוגין|משתמשים|חשבון|חשבונות)', 'login', 'none', HIGH),
@@ -599,7 +654,7 @@ _NOTICE = {
 }
 _TOP_KEYS = {'language', 'product_family', 'proposals', 'delegate_rest', 'requirements', 'reply', 'semantic_decisions',
              'is_request'}
-_LED_KEYS = {'ready', 'asks', 'changes'}          # read only inside a led turn; anywhere else they are an unknown key, as before
+_LED_KEYS = {'ready', 'asks', 'changes', 'release'}          # read only inside a led turn; anywhere else they are an unknown key, as before
 
 
 def _bound_applied(kind: str, note: str, lang: str, dropped: list, notices: list) -> None:
@@ -782,6 +837,13 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         if changes and len(quoted) < (len(changes) if isinstance(changes, list) else 1):
             dropped.append(f'changes: {len(changes) if isinstance(changes, list) else 1 } quoted, {len(quoted)} found in the message')
         led_fields = {'ready': ready, 'asks': [x for x in asks if isinstance(x, str)][:8], 'changes': quoted}
+        release = raw.get('release')
+        if isinstance(release, list) and 0 < len(release) <= 6 and all(isinstance(n, str) and 0 < len(n) <= 80 for n in release):
+            pass                                                        # the names of context.led.blocking the customer drops (the supervisor checks them)
+        elif release is not None and not isinstance(release, bool):
+            dropped.append(f'release {str(release)[:20]!r}')            # "true" as text releases nothing: read as not said
+            release = None
+        led_fields['release'] = release
         if look_on and raw.get('game_look') is not None:
             from .. import game_look_choice as GL
             led_fields['game_look'] = GL.valid(raw['game_look'], message)
@@ -804,7 +866,7 @@ def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost
                           interpreter, model.dropped, None if cost_usd is None else str(cost_usd), cost_state,
                           reservation_id, model.reply, model.semantic_decisions,
                           notices=list(base.notices) + [n for n in model.notices if n not in base.notices],
-                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes), game_look=model.game_look)
+                          is_request=model.is_request, ready=model.ready, asks=list(model.asks), changes=list(model.changes), game_look=model.game_look, release=model.release)
 
 
 class ModelInterpreter:

@@ -1,0 +1,77 @@
+{
+ "pr": "site-review-schema",
+ "sha256": [
+  "tests/test_site_review_schema.py"
+ ],
+ "controls": [
+  {
+   "id": "RS1",
+   "what": "code between < and > is eaten as markup (the review schema failure)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "_TAG = re.compile(r'<!doctype",
+     "new": "_TAG = re.compile(r'<[^>]*>|<!doctype"
+    }
+   ],
+   "targets": [
+    "tests/test_site_review_schema.py::TheSchemaFailureOfTheReview"
+   ],
+   "expect_failed": [
+    "test_code_is_not_eaten_as_markup_and_escaped_hebrew_is_text",
+    "test_a_long_run_of_unclosed_comments_is_read_in_one_pass"
+   ]
+  },
+  {
+   "id": "RS2",
+   "what": "escaped Hebrew in a source is not text",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        parts.append(norm(_ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), piece)))",
+     "new": "        parts.append(norm(piece))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_review_schema.py::TheSchemaFailureOfTheReview"
+   ],
+   "expect_failed": [
+    "test_code_is_not_eaten_as_markup_and_escaped_hebrew_is_text"
+   ]
+  },
+  {
+   "id": "RS3",
+   "what": "a quote only the older reading finds is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "        parts.append(norm(_without_angles(piece)))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_review_schema.py::TheSchemaFailureOfTheReview"
+   ],
+   "expect_failed": [
+    "test_a_quote_the_older_reading_found_is_still_found"
+   ]
+  },
+  {
+   "id": "RS4",
+   "what": "an unclosed comment is read quadratically",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "_TAG.sub(' ', _without_comments(str(text or '')))",
+     "new": "_TAG.sub(' ', re.sub(r'<!--.*?-->', ' ', str(text or ''), flags=re.S))"
+    }
+   ],
+   "targets": [
+    "tests/test_site_review_schema.py::TheSchemaFailureOfTheReview"
+   ],
+   "expect_failed": [
+    "test_a_long_run_of_unclosed_comments_is_read_in_one_pass"
+   ]
+  }
+ ]
+}

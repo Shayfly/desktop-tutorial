@@ -1,0 +1,25 @@
+{
+ "what": "three seconds of silence, made by ffmpeg (anullsrc, 48 kHz mono); *_recorder: written as a recorder does, with no length in the header",
+ "files": {
+  "mp4": {
+   "mime": "audio/mp4",
+   "zlib_base64": "eNrtVU9LAkEUf7urFiRhYBRhZKC3FLXYs7c6eIkoIrqszq6KM+62Mwp1iD12qVNfom8QdO1zdAvqU9ib3RVHhcD7Dvtj3rz3dt6feW8GAAqOuPf63GUAOsgZ0WDeSR0A1h3ftpF/zoglvnRoWeOOWase16v1WgP0WnNT2y2uJUiwCgDSp8x1x1hglI17BOaG8QOw8Q4ayG82tHmtxXUT/h06QOpO+NYA6VsxCG0ay7uhXYWnrW63ZBPBcS7YlIvZH3LfVPyv8ctI30KiyMhi7B8B6GZw+RkuKj1C/amEu6OhqnmBa3JmDQm1pY7xyvpDB4kcZ3OblkjELxDfdpQQsiOfFiPauOaiTZF+5IITRWeIt4C1FLYGudhVOUybEx6GFQRBGYUpnHea26HwALOTyaaRk956uvqGDFIaHgXk28KP0xPpyHRwEaYuPi54DlMWWtalrQJ611G8kXiJ5S2UPShRS750IZUgwYrIc9FxlTo7QuzxrkfkwncpjetTm0zCqmx3PZhJlKqE9ogI2T83zBbTPjpUmxovAt/yPKo2dqUf3RzlN+FKN/bx5bWmDYjvr4Pvb93E97f2B4VZmMs="
+  },
+  "mp4_recorder": {
+   "mime": "audio/mp4",
+   "zlib_base64": "eNrtVr1KBDEQnuyt2ogoKFoonqAgiHLnz2F5YGNhI6KF2uxddrnDze2RzB1qIVtYWPkePoOKjZW1jSB2go/hJO5idgVBsNyws9/MZJLMT0gCANMBnnXbKtoAcEAjUU1016sk34so6gNAKPotDplW+jDAzPfdWNYqL9fh1+bQgAeU3gnxx3hi1iz9MrvRsT+vy44Eb3vElAXPx3Ub6//+oxGWWzyUaY+Keh3bco9kvu11eOhrGzYo2p2AmFElMpPO8y/9NJd+YLk33JNhOeGfFDZCwguFils2HSqE9yMkBqPfrkLNV1yZksRxvECdLuFkfcJ0ztY1DZBmYOzq4B0GiWOUZhhvoESwbIzniMrynGTVtORxks9ziSabZmTJi6Lvn+rUojSYep4vUKPHUUd2KHxMI5yz000lkl63G9qDltuh0k4v3GCkF53hnhlsJt/x+kGtslKtrVQrFQD3mTavqYcIWlZO3TvaYKYeqPUObCZ63T/hJJFiwDHrsnuJUm+AklZfk/yajknQLbDAAgv8f3TiBHcFnXhvjj7rmnTWrVXprFsFp1IfYVPloYIK+gvRptoSgdQ36BISsuxDI3dlOy/MvLXoPpXpjb/1Cc3in9E="
+  },
+  "webm": {
+   "mime": "audio/webm",
+   "zlib_base64": "eNq11ttLFFEcwPEZdWbOzNAVioqiDHooaFmLxIJA111KaLNctYKidNVFyjK2LXoI9uimqyYh4kM3vCwRdhGsLGwLikrsoYcewnqICIqIirKI6MFoVov9+gd02IXvjzkze1g+D7PI9zrR7WmSquen8/0mszzfpfA0xI5VV9Z5mp3xpMxYEIiGVCW1THWO/9yRO/5kW+BKbF5Rf03gquydmuaXDux3phf+5Clnmlv6MBS42qB6psbFgaRzsUF8/DT1HGWX8r9W6lTXV40NNs7y5Puj7Vsqjtbkul05ua4ct3tHwfTZ2xLPvxSdvC11/HcDf0+3e0yq4cfxL2Vm9c7F3vHzUlk+dL4xcrAqLpWmpoK9xdvKAuWXG4OunvJkLOvRTaVRZrzp6JbqUDz/ff3kIyqr5OxgX2dxfSS8ubqiSlXz1Ghy8krqr5kIh3uC96Oh0bO+RLNva2Gx11fibZ5+uHB4LHi/LZg+Rmi0j7u7nN1BZ/faHGf3mmUHaisPOT8WGu31JeLespKC0qLird7mTrd7Q+qz1uV257knl7K08FZkU/Z7qSTapKJEhf12uOduLNEqlXlRYYzcmDmS6pXojejt6Gr0cXQ7uhc9hH6CfoUeT7eqoReiV6ML0GXoWvQJdAf6InoY/RT9Bv0j3Rkmegk6B+1D70LXoSW6C92Pvod+hn6H/pXuzBnobPQ6dBF6D/ow+iT6DPoa+gH6OfoDeiLdWXPQK9Dr0X50BTqCbkFfQA+iH6Nfoj+nW1PR8K/Bvwb/Gvxr8K/Bvwb/Gvxr8K/Bvwb/Gvzr8K/Dvw7/Ovzr8K/Dvw7/Ovzr8K/Dvw7/Ovzr8G/AvwH/Bvwb8G/AvwH/Bvwb8G/AvwH/Bvwb8G/Av4B/Af8C/gX8C/gX8C/gX8C/gH8B/wL+BfwL+Dfh34R/E/5N+Dfh34R/E/5N+Dfh34R/E/5N+Lfg34J/C/4t+Lfg34J/C/4t+Lfg34J/C/4t+Lfg34Z/G/5t+Lfh34Z/G/5t+Lfh3/7nv6ez15mGlakp0hdTnv7el3pp6UieviGV263Oy9F4g/roq8z8A3Snoqo="
+  },
+  "webm_recorder": {
+   "mime": "audio/webm",
+   "zlib_base64": "eNrt0l1IU2EYB/D3zIUL+0bDosi6qqix9WFdFGzHDTRaW21awaLc2ZyS1mKtDyg473bcRlNQTKgU3EejzCWELpQpLCpZ4KCgkKAoQdlNF31S3VRnm7C/3deVLxz4PZyH8z6c579W+y7Sx3opw34Xn89Uyn6hMtYtXLRZWlifWLZSSbmRtzO/82elruf8gC4RMA4IZTX9DcYYDeWr1abB02KV1iXaxGqV6bHdGHMzez4wJHcayX862anubJ164FnOqnR8+8H6Cw2VCrmyUq5UKI6q59fZmWcH5yY0T1HG+dQf7NCOTB7oKe2lZFO81+M6Y/VT4vWqT+oNtca6ex5OHqxLCNInw8RDJdOdfZSJ+1UZR+4TFitdwYW79A6Xs9pWb2WYvQyfyL3J/o/XTmeQS/L21C1txKc9VKXXaI9ofPMncjqHuGSAK4xhT4Wxu1vs5sTunUqxe0dFc5PlrHjZhqqHLtaQoSQSoITwspKZ0eCYELlGSRkvK54YWjaR9RbwfvBhsA18GdwODoHj4Gfgt+BPBTOLwGvA28FqcC24CXwV3AmOgkfBafA0+FvBksXg9WAlWAs+Dm4BU3A3uB88Dn4BngX/LLhoKXgjeDe4BnwCfA7cCr4Jvg9+NOdcqswZd9Gr7BYJbLQUvBm8D2wAW8GXwG3gIHgYnAK/AX+ELUrB5eBtYBXYBG4EXwF3gG+DR8CT4Pfgr7BFGXgdWAHWgI+Bm8E8+Dr4LngM/Bw8A/4Bm14CrgDvAleDzWAHWADfAMfASfDLvxJWPL6QsIWE/auERTPukigGLNgVykaM5CtXWCDpX6f+AApukww="
+  },
+  "ogg": {
+   "mime": "audio/ogg",
+   "zlib_base64": "eNrzT08PZmBigII76gWGIPruomprRmH/gtJij9TEFEZGC8aG3WAF/iDlDMjKGYE027oH5xntQMpDEtOLeYEiPollaWYGeoZmeoYGBiAlskCcmpecn5JaZAuUTAZKGhsCJY0UcjKT8oE6ISZDrQGbDHJVtMi+KCN2NlIBB/eTnQv2tHCwH9vMd2yUxE9C47ScER7yzED6fqWashEb6SE/GqgkBnyDERM84FmA9PedptNGA572Ac+ywxgR8KxAuoTv4GxGaDgCAEeFoKQ="
+  }
+ }
+}

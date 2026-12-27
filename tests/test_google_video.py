@@ -519,6 +519,9 @@ def test_the_nightly_self_test_buys_no_clip_on_the_owners_account(monkeypatch, r
     monkeypatch.setattr('omni_prod.providers.image_provider.CappedJournal', lambda *a, **k: journals.append(CappedJournal(*a, **k)) or journals[-1])
     assert GV.video_enabled(OWNER, env) is True                                                  # the flag IS on for this account
     plan = worker_engine(monkeypatch, request_, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
+    if request_ is NIGHTLY:                       # 2026-12-26: the self-test's own marker also means no drawn art: its quote prices none
+        assert plan is None and opened == [] and journals == []
+        return
     assert plan.video is None and opened == []
     assert (journals[-1].prefix, journals[-1].cap) == (GA.art_prefix('b1'), GA.MAX_IMAGES) and GA.build_cap(SimpleNamespace(journal=journals[-1])) == GA.MAX_BUILD_USD
 

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/plan_flag_check.py",
+ "deleted_sha256": "d95f12f38b90fc5bc8c83113f3dec77d933095dc4fa26a6690f0acad2972c27d",
+ "reason": "the check before a deploy knows the value owner and the second switch; it still refuses any other value",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
+}

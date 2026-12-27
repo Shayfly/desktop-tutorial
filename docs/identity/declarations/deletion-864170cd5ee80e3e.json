@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/nightly_smoke.py",
+ "deleted_sha256": "0e7d4ee4e8eb847d573509f540aa25784a93132ba312c8f236fa1f32cc5f31fc",
+ "reason": "the preview check reads the answers of the two build routes and says when it checked nothing; a check that raises prints its error class and a fixed sentence (the log is public); docstring: the free run makes no conversation turn",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}
