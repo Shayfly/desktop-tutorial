@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/builder.py",
+ "deleted_sha256": "02d3633a44973cbabd53d0267a15b35dd10ac26221e9de0103fc8c425dc75a6b",
+ "reason": "Three lines replaced: the import gains no_kind and unanimated; the warning of a game without art says when its version was made without video; the customer lines are told that, and are written also when there is no art.",
+ "pr": "961",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

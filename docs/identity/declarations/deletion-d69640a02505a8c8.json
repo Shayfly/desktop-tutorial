@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/g_apple/contract.py",
+ "deleted_sha256": "50d9ef47ddcbbe633a2283a7375f44cd754e927a2104ab32c08ba7a9e55ff27c",
+ "reason": "build() gains an optional design language; without it the tokens and the fingerprint are what they were",
+ "pr": "claude/e08-design-crew",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

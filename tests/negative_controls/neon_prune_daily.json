@@ -1,0 +1,337 @@
+{
+ "pr": "neon-prune-deletes",
+ "sha256": [
+  "tests/test_neon_prune_daily.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a locked Neon project is not retried: a long prune leaves branches behind",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if st != 423 or delay is None:\n            return st",
+     "new": "        if True:\n            return st"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_locked_project_is_retried_and_the_branch_is_deleted",
+    "test_the_retry_is_bounded_and_another_status_is_not_retried"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the prune has no time budget: the job is killed mid-way",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if before + _clock() - started + MAX_ONE_DELETE_SECONDS > PRUNE_TOTAL_SECONDS:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_the_prune_stops_in_time_and_says_how_many_are_left",
+    "test_the_time_of_the_earlier_steps_counts"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the daily run deletes without the owner setting the variable",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "          APPLY: ${{ github.event_name == 'schedule' && vars.NEON_PRUNE_APPLY || inputs.apply }}",
+     "new": "          APPLY: ${{ github.event_name == 'schedule' && 'true' || inputs.apply }}"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_the_daily_run_deletes_only_when_the_owner_set_the_variable"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a PR the list missed loses its database",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "            if pr_is_open_now(a.repo, b['name'][len(PREFIX):], gh_token):\n                print(f'::notice title=keep::",
+     "new": "            if False:\n                print(f'::notice title=keep::"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_pr_that_the_list_missed_keeps_its_database",
+    "test_an_answer_about_the_pr_that_is_not_a_list_keeps_the_branch"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an empty open-PR list deletes everything",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    if not open_refs:\n        return NO_OPEN_PRS\n",
+     "new": "    if False:\n        return NO_OPEN_PRS\n"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_an_empty_list_of_open_prs_deletes_nothing",
+    "test_the_schema_only_apply_deletes_nothing_on_an_empty_list"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "open PRs that match no preview branch delete everything",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        return NO_MATCH\n",
+     "new": "        return ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_dry_run_says_that_apply_would_refuse",
+    "test_open_prs_that_match_no_preview_branch_delete_nothing"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a backup name in another case or separator can be deleted",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    name = branch.get('name', '').lower().removeprefix(PREFIX)\n    return name in NEVER_DELETE_NAMES or name.startswith('backup')",
+     "new": "    name = branch.get('name', '').removeprefix(PREFIX)\n    return name in NEVER_DELETE_NAMES or name.startswith('backup-')"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_backup_names_in_any_case_or_separator_are_never_deleted_or_reset"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a failed delete leaves the run green",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    return 1 if failed else 0\n",
+     "new": "    return 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_about_the_pr_that_is_not_a_list_keeps_the_branch",
+    "test_one_failed_delete_does_not_end_the_prune_and_turns_the_run_red"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the schema-only apply trusts an open-PR list that names nothing",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    if a.apply and delete and why_not:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_the_schema_only_apply_deletes_nothing_on_an_empty_list"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "an already deleted branch turns the run red",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if st in (200, 202, 404):",
+     "new": "        if st in (200, 202):"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_branch_that_is_already_gone_is_not_a_failure"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "one run deletes everything at once",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if i >= a.max_delete:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_one_run_deletes_at_most_the_cap"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "closing one PR deletes the database another open PR uses",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        elif ref in open_refs:                         # --only too",
+     "new": "        elif only is None and ref in open_refs:        # --only too"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_closed_pr_whose_git_branch_has_another_open_pr_keeps_its_database"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a backup branch can be reset",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "                or never_delete_name(b)):\n",
+     "new": "                or False):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_backup_names_in_any_case_or_separator_are_never_deleted_or_reset"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the daily schema-only step applies: open PRs lose their database every day",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "          APPLY: ${{ inputs.apply }}\n        run: |\n          if [ \"$APPLY\" = \"true\" ]; then flag=--apply; else flag=; fi\n          python3 tools/neon_preview_branches.py --project \"$NEON_PROJECT\" --repo \"$GITHUB_REPOSITORY\" --check-schema-only",
+     "new": "          APPLY: ${{ github.event_name == 'schedule' && 'true' || inputs.apply }}\n        run: |\n          if [ \"$APPLY\" = \"true\" ]; then flag=--apply; else flag=; fi\n          python3 tools/neon_preview_branches.py --project \"$NEON_PROJECT\" --repo \"$GITHUB_REPOSITORY\" --check-schema-only"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_the_daily_schema_only_check_never_applies"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the time of the earlier steps is not counted",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        if before + _clock() - started + MAX_ONE_DELETE_SECONDS",
+     "new": "        if _clock() - started + MAX_ONE_DELETE_SECONDS"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_the_time_of_the_earlier_steps_counts"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "an unknown value of the variable is ignored in silence",
+   "mutations": [
+    {
+     "file": ".github/workflows/neon-preview-branches.yml",
+     "old": "*) echo \"::error title=prune::NEON_PRUNE_APPLY must be true or false\"; exit 1 ;;",
+     "new": "*) ;;"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_of_the_variable_fails_the_step"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the schema-only apply has no cap",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "        for b in delete[:a.max_delete]:",
+     "new": "        for b in delete:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_the_schema_only_apply_respects_the_cap_and_asks_about_each_pr"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a dry run promises deletions that apply refuses",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    if why_not:                                     # the list",
+     "new": "    if False:                                       # the list"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_dry_run_says_that_apply_would_refuse"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a negative cap deletes almost everything",
+   "mutations": [
+    {
+     "file": "tools/neon_preview_branches.py",
+     "old": "    if a.max_delete < 0:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_neon_prune_daily.py"
+   ],
+   "expect_failed": [
+    "test_a_negative_cap_is_refused"
+   ]
+  }
+ ]
+}

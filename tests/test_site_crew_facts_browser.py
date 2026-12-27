@@ -169,5 +169,94 @@ class EveryFactIsVisible(unittest.TestCase):
                     self.assertTrue(hidden, f'{name}: the browser check did not notice the {label}')
 
 
+# the size of the opening headline, the space above the second section, the corner and the shadow of the form, and what runs off the page
+LANGUAGE = """() => {
+  const px = (el, p) => parseFloat(getComputedStyle(el)[p]), form = document.querySelector('.form'), h1 = document.querySelector('h1');
+  const sections = [...document.querySelectorAll('.section')];
+  return {h1: px(h1, 'fontSize'), space: px(sections[0], 'paddingTop'), corner: px(form, 'borderTopLeftRadius'),
+          shadow: getComputedStyle(form).boxShadow !== 'none', dir: getComputedStyle(h1).direction,
+          overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth};
+}"""
+# the smaller side of everything a finger can press
+TARGETS = """() => [...document.querySelectorAll('a,button,input:not([type=hidden]),select,textarea,summary')]
+  .map(e => e.getBoundingClientRect()).filter(r => r.width && r.height).map(r => Math.min(r.width, r.height))"""
+SIZES = {'desktop': (1440, 900), 'tablet': (768, 1024), 'mobile': (390, 844)}
+
+
+class TheThreeDesignLanguages(unittest.TestCase):
+    """Track E08: three briefs and ONE stylesheet (tests/design_language_briefs.py), opened at three sizes. With the flag off the three
+    pages share their spaces, corners and shadows; with it they do not, and none of them runs off the screen."""
+
+    @classmethod
+    def setUpClass(cls):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:  # pragma: no cover
+            raise unittest.SkipTest('playwright is required to measure the three pages')
+        cls.sync_playwright = staticmethod(sync_playwright)
+
+    def measured(self, flag):
+        from tests import design_language_briefs as B
+        from tests.test_design_language import build as language_build
+        pages = {name: language_build(name, flag=flag)[2][R.PAGE] for name in B.REQUESTS}
+        out = {}
+        with self.sync_playwright() as p:
+            browser = p.chromium.launch()
+            for size, (w, h) in SIZES.items():
+                for name, html in pages.items():
+                    page = browser.new_page(viewport={'width': w, 'height': h})
+                    page.set_content(offline(html))
+                    page.wait_for_timeout(300)
+                    out[size, name] = page.evaluate(LANGUAGE)
+                    page.close()
+            browser.close()
+        return out
+
+    def test_three_briefs_measure_differently_at_every_size_and_none_overflows(self):
+        got = self.measured('owner')
+        for size in SIZES:
+            mine = {name: m for (s, name), m in got.items() if s == size}
+            self.assertEqual(len({m['h1'] for m in mine.values()}), 3, f'{size}: two briefs share a headline size: {mine}')
+            self.assertEqual(len({(m['h1'], m['space'], m['corner'], m['shadow']) for m in mine.values()}), 3)
+            self.assertEqual({m['corner'] for m in mine.values()}, {0, 20}, size)
+            self.assertEqual(sum(m['shadow'] for m in mine.values()), 1, size)
+            self.assertEqual({m['dir'] for m in mine.values()}, {'rtl'})
+            self.assertLessEqual(max(m['overflow'] for m in mine.values()), 0, f'{size}: a page runs off the screen')
+
+    def test_no_touch_target_gets_smaller_in_any_type_and_density(self):
+        """The size of a control depends on the type and the density only: all nine pairs, at three sizes, against the page with no
+        language. A target under 44px that is already so without a language is a finding of the visual check, not of this change."""
+        from omni_prod import design_system as DS
+        from tests import design_language_briefs as B
+        from tests.test_design_language import build as language_build
+        pages = {'plain': language_build(B.GYM, flag='off')[2][R.PAGE]}
+        for kind in DS.LANGUAGE['type']:
+            for density in DS.LANGUAGE['density']:
+                picks = {**B.LANGUAGES[B.GYM], 'type': kind, 'density': density}
+                pages[kind, density] = language_build(B.GYM, answer=[{**B.brief(B.GYM), 'language': picks}])[2][R.PAGE]
+        with self.sync_playwright() as p:
+            browser = p.chromium.launch()
+            for size, (w, h) in SIZES.items():
+                got = {}
+                for name, html in pages.items():
+                    page = browser.new_page(viewport={'width': w, 'height': h})
+                    page.set_content(offline(html))
+                    page.wait_for_timeout(100)
+                    got[name] = page.evaluate(TARGETS)
+                    page.close()
+                self.assertGreater(len(got['plain']), 10, f'{size}: the check is not looking')
+                for name, sides in got.items():
+                    self.assertEqual(len(sides), len(got['plain']))
+                    worse = [(a, b) for a, b in zip(sides, got['plain']) if a < 44 and a < b - 0.1]
+                    self.assertEqual(worse, [], f'{size} {name}: a target got smaller')
+            browser.close()
+
+    def test_with_the_flag_off_the_three_share_spaces_corners_and_shadows(self):
+        got = self.measured('off')
+        for size in SIZES:                     # not the headline: a hero layout of its own already picks another step on a narrow screen
+            mine = {(m['space'], m['corner'], m['shadow']) for (s, _), m in got.items() if s == size}
+            self.assertEqual(len(mine), 1, f'{size}: {mine}')
+
+
 if __name__ == '__main__':
     unittest.main()

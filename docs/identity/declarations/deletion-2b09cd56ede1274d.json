@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_web_rendition.py",
+ "deleted_sha256": "0992e09a272301b51f73410fdec1a6569a575eb359dc6d01910d525f7e40612d",
+ "reason": "Owner, said in chat 2026-12-24 (not in inbox/): website pictures of at least 780p. In test_web_rendition: one expected size of a 3:2 gallery picture changes from 1024x683 to 1170x780; every other assertion stays.",
+ "pr": "#959",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

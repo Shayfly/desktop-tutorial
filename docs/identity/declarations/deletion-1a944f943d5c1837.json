@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_preview_smoke.py",
+ "deleted_sha256": "2b423ef6b20b9ddea00263b3ee4cb75c1ffe2361ac82d217f67346ac82588a02",
+ "reason": "the fake _run that skipped the sandbox request policy is replaced by tests/sandbox_double.py (the real RemoteSandboxRepositoryExecutor._run); no assertion is removed, the recorded calls are read from the validated requests",
+ "pr": "e16-real-sandbox-doubles",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #982)"
+}

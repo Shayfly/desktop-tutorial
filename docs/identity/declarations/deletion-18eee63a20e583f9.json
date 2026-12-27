@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_font_pair_range_live.py",
+ "deleted_sha256": "e9db92029561a2db85cc03d99069429c741f4ed77d9c93db28b55d3abeef3bf9",
+ "reason": "the lines of fetch() that raise and its timeout line, and one import line, are replaced: the same error is raised, now after bounded retries when the server was busy (429, 5xx) or the connection failed; no assertion is removed",
+ "pr": "font-range-503",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #992)"
+}

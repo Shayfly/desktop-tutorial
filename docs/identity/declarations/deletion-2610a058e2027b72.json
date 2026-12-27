@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/phone_chat_browser.cjs",
+ "deleted_sha256": "f94b36cceacbee65f4b5ad9bc316b2325e95502f5c11215015d1654f266d195a",
+ "reason": "The mocked conversation answer and project list are rewritten so they can be delayed, fail, change the language and hold a created project, and a planted fault may now change visual-edit.js too. No check and no fault is removed.",
+ "pr": "claude/chat-confirm-fixes",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #724)"
+}

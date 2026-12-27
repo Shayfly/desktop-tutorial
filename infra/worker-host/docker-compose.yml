@@ -130,7 +130,7 @@ services:
         org.opencontainers.image.revision: ${OMNI_SOURCE_COMMIT:-unknown}
     restart: unless-stopped
     # Prototype cost experiment: backup relay/reconcile every 30m, not the primary enqueue path.
-    # Accepted risk: a failed immediate enqueue may wait up to 30m and fail explicitly.
+    # Accepted risk: a failed immediate enqueue may wait up to 30m (2h if nothing marked the activity) and fail explicitly.
     command: ["python", "-m", "omni_prod.intake.reservation_worker", "maintain", "--loop", "1800"]
     # PID 1 gets no default SIGTERM action: tini forwards the stop signal (exit 137 at the drain deadline, 2026-10-19).
     init: true
@@ -199,7 +199,7 @@ services:
     env_file: .env
     environment:
       OMNI_CREATOR_PERSISTENCE: postgres
-      # 30m sweep; revert to 60 on regression or stalled work.
+      # 30m sweep while there is work, OMNI_IDLE_SWEEP_SECONDS (2h) when idle (omni_prod/idle_gate.py).
       OMNI_MAINTENANCE_INTERVAL_SECONDS: "1800"
       TMPDIR: /var/lib/omni-preview/tmp
     network_mode: host
