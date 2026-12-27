@@ -37,6 +37,8 @@ def _mp4(data: bytes) -> float:
                 flags, count = int.from_bytes(data[body + 1:body + 4], 'big'), struct.unpack_from('>I', data, body + 4)[0]
                 first = body + 8 + 4 * bool(flags & 1) + 4 * bool(flags & 4)
                 step = 4 * bin(flags & 0xF00).count('1')
+                if flags & 0x100 and first + count * step > stop:     # the samples of one box are inside it: the walk stays linear
+                    raise ValueError('a run of samples longer than its box')
                 ticks += sum(struct.unpack_from('>I', data, first + i * step)[0] for i in range(count)) if flags & 0x100 else count * own
             at = stop
     return max(header, ticks / scale if scale else 0.0)
@@ -59,6 +61,8 @@ def _webm(data: bytes) -> float:
         if unknown:
             raise ValueError('an element without a length')
         body = data[at:at + size]
+        if kind in (0x2AD7B1, 0xE7) and size > 8:      # an EBML whole number has 8 bytes at most; a longer one overflows the sum
+            raise ValueError('a whole number too long')
         if kind == 0x2AD7B1:
             scale = int.from_bytes(body, 'big')
         elif kind == 0x4489:
