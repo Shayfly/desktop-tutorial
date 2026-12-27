@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_plan_flag_check.py",
+ "deleted_sha256": "ae116e4f611078afe7e61470e81044619b842971283e1d70b99f03abc4d8ad83",
+ "reason": "the same test with the value owner added to the values it accepts",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
+}

@@ -70,8 +70,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())",
-     "new": "Math.ceil(hudBand())"
+     "old": "UI && barOrder.length ? barRow().bottom : hudBand()",
+     "new": "hudBand()"
     }
    ],
    "targets": [
@@ -244,6 +244,7 @@
     "browser"
    ]
   },
-  {"id": "GF13", "what": "g.safe.top does not count the row of the bars", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())", "new": "Math.ceil(hudBand())"}], "targets": ["tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band"], "expect_failed": ["test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band"], "envs": ["browser"]}
+  {"id": "GF13", "what": "g.safe.top does not count the row of the bars", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "UI && barOrder.length ? barRow().bottom : hudBand()", "new": "hudBand()"}], "targets": ["tests/test_game_free_frames_browser.py::NothingIsDrawnInItsPlace::test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band"], "expect_failed": ["test_on_a_phone_held_upright_the_bars_are_in_the_turned_page_under_the_score_and_inside_the_band"], "envs": ["browser"]},
+  {"id": "GF14", "what": "the bars are not counted into the HUD above the world: they are drawn over the world", "mutations": [{"file": "omni_prod/game_free/studio.js", "old": "return UI && barOrder.length ? barRow(hudOwn()).bottom : hl.bottom + hudRim(hl);", "new": "return hl.bottom + hudRim(hl);"}], "targets": ["tests/test_game_free_frames_browser.py::TheFramesAreThePicture::test_in_a_tall_window_the_bars_go_above_the_world_with_the_score_and_nothing_of_the_world_is_kept"], "expect_failed": ["test_in_a_tall_window_the_bars_go_above_the_world_with_the_score_and_nothing_of_the_world_is_kept"], "envs": ["browser"]}
 ]
 }

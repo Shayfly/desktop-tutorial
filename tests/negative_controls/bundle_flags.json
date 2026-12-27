@@ -1,0 +1,204 @@
+{
+ "pr": "bundle-flags-2026-12-27",
+ "sha256": [
+  "tests/test_write_env_bundle_flags.py",
+  "infra/worker-host/write-env.sh",
+  "tests/test_venice_video.py",
+  "omni_prod/providers/venice_video.py"
+ ],
+ "controls": [
+  {
+   "id": "BF1",
+   "what": "the worker host turns the business kit on for the owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_BUSINESS_KIT=owner OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_the_business_kit_stays_off"
+   ]
+  },
+  {
+   "id": "BF2",
+   "what": "the worker host no longer writes OMNI_GAME_DRAWN_RETURN=owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_each_written_value_reaches_the_owner_and_no_other_account",
+    "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "BF3",
+   "what": "the worker host no longer writes OMNI_GAME_DEPTH=owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_each_written_value_reaches_the_owner_and_no_other_account",
+    "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "BF4",
+   "what": "the worker host no longer writes OMNI_SITE_DESIGN_LANGUAGE=owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SKILL_CHECKS=report; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_each_written_value_reaches_the_owner_and_no_other_account",
+    "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "BF5",
+   "what": "the worker host no longer writes OMNI_SKILL_CHECKS=report",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_each_written_value_reaches_the_owner_and_no_other_account",
+    "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "BF6",
+   "what": "the worker host turns the business kit on for every account",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_BUSINESS_KIT=on OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_the_business_kit_stays_off"
+   ]
+  },
+  {
+   "id": "BF7",
+   "what": "the worker host writes OMNI_SKILL_CHECKS=repair",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do",
+     "new": "for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=repair; do"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_each_written_value_reaches_the_owner_and_no_other_account",
+    "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "BF8",
+   "what": "a new default overwrites the value an operator set",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "  grep -q \"^${more%%=*}=.\" .env || echo \"$more\" >> .env\ndone",
+     "new": "  echo \"$more\" >> .env\ndone"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_a_value_from_worker_env_or_from_the_overrides_wins"
+   ]
+  },
+  {
+   "id": "BF9",
+   "what": "the video provider default overwrites an operator's google_video",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo",
+     "new": "echo"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_a_host_without_the_venice_key_is_warned_at_the_deploy",
+    "test_a_value_from_worker_env_or_from_the_overrides_wins"
+   ]
+  },
+  {
+   "id": "BF10",
+   "what": "the host says nothing when Venice is chosen and its key is missing",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"::warning title=video-provider::",
+     "new": "echo \"video-provider "
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_a_host_without_the_venice_key_is_warned_at_the_deploy"
+   ]
+  },
+  {
+   "id": "BF11",
+   "what": "a Venice that cannot be reached is no longer read as a missing price",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice_video.py",
+     "old": "except (OSError, ValueError, KeyError, InvalidOperation) as exc:",
+     "new": "except (ValueError, KeyError, InvalidOperation) as exc:"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_video.py::test_when_every_venice_call_fails_the_video_step_returns_and_the_still_pictures_stay"
+   ],
+   "expect_failed": [
+    "test_when_every_venice_call_fails_the_video_step_returns_and_the_still_pictures_stay"
+   ]
+  }
+ ]
+}

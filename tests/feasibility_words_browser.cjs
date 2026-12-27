@@ -65,12 +65,18 @@ async function run(browser, lang, width, app, options = {}) {
 }
 
 // the findings a person reads on the plan tab with the list of limitations closed
+const stray = [];      // text that stands on the panel outside any element
 async function openLimits(browser, app) {
   const out = [];
   await run(browser, 'he', 390, app, { look: async page => {
     await page.evaluate(() => { S.plan = { can_build: true }; renderArch(); openTab('plan'); });      // the plan may be approved
     await page.waitForSelector('#archPanel', { state: 'visible' });
+    const loose = () => page.locator('#archPanel').evaluate(n => [...n.childNodes].filter(c => c.nodeType === 3 && c.textContent.trim()).map(c => c.textContent));
+    stray.push(...await loose());
     out.push(...await page.locator('#archPanel > p.openLimit').evaluateAll(ns => ns.filter(n => n.checkVisibility()).map(n => n.textContent)));
+    await page.evaluate(() => { S.arch = { ...S.arch, feasibility: { ...S.arch.feasibility, findings: [] } }; renderArch(); });      // a plan with no limitation at all
+    if (await page.locator('#archPanel li').count()) throw new Error('the plan still lists a limitation');
+    stray.push(...await loose());
   } });
   return out;
 }
@@ -129,6 +135,17 @@ const watchdog = setTimeout(() => { console.error(`::error title=feasibility wor
     const ours = await open('platform', APP), theirs = await open('customer', APP);
     if (ours.length !== 1 || !ours[0].includes('אנחנו בחרנו בזה, לא אתם')) failures.push(`the platform's choice is not said in the open: ${JSON.stringify(ours)}`);
     if (theirs.length) failures.push(`the customer's own choice is said twice: ${JSON.stringify(theirs)}`);
+    // "null" stood at the bottom of the panel: replaceChildren writes a null as a word
+    const note = "t('interpreterNote')) : '');";
+    if (stray.length) failures.push(`loose text on the plan panel: ${JSON.stringify(stray)}`);
+    assert.equal(APP.split(note).length, 2, 'the end of the panel is in app.js exactly once');
+    const list = "` \u2014 ${x.alternative}` : '') : null)))) : '',";
+    assert.equal(APP.split(list).length, 2, 'the end of the list of limitations is in app.js exactly once');
+    for (const [was, back] of [[note, "t('interpreterNote')) : null);"], [list, list.replace(": '',", ': null,')]]) {
+      stray.length = 0;
+      await openLimits(browser, APP.replace(was, () => back));
+      if (!stray.length) failures.push(`with the null back the test still passes: it proves nothing (${back.slice(-30)})`);
+    }
     const hidden = 'limits.filter(x => x.shown)';
     assert.equal(APP.split(hidden).length, 2, 'the line that shows it is in app.js exactly once');
     if ((await open('platform', APP.replace(hidden, '[]'))).length) failures.push('without the line the test still passes: it proves nothing');

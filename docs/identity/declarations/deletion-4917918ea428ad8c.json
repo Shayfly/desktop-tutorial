@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/tenant_isolation_routes.json",
+ "deleted_sha256": "08327450897969cb7da4c1c04764163778a4874f849afd94553d1b29d50464d5",
+ "reason": "the status route now also takes an attachment id, declared as a child identifier",
+ "pr": "claude/photo-consent-screen",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

@@ -3,6 +3,8 @@ Mutations: tests/negative_controls/game_moves.json."""
 from __future__ import annotations
 
 import json
+import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -380,3 +382,19 @@ def test_signs_arrows_and_digits_tell_movements_apart_and_nothing_equals_nothing
 
 def test_a_name_matched_by_its_description_is_taken():
     assert names(after([('dive', DIVE)], [('leap', DIVE)], [('punt', PUNT, 'dive')])) == (['dive', 'punt'], {'leap': 'dive'})
+
+
+def test_a_person_who_fights_also_gets_a_heavy_strike_a_guard_and_a_celebration_and_the_kit_plays_every_motion():
+    """The owner 2026-12-27: many motions, only ones the game code can play."""
+    report = {'characters': MV.parse_characters([{'role': r, 'human': True} for r in ('hero', 'enemy', 'npc')]), 'video': {'motion_set': 'action'}}
+    for role, kind in (('hero', 'hero'), ('enemy', 'enemy'), ('enemy', 'boss')):
+        got = MV.wanted(report, role, kind, 'action')
+        assert {'special', 'block', 'win'} <= set(got) and len(got) == len(set(got))
+    assert not {'special', 'block', 'win'} & set(MV.wanted(report, 'npc', 'npc', 'action'))
+    studio = (Path(B.__file__).parent / 'studio.js').read_text(encoding='utf-8')
+    states = studio[studio.index('MOTION_STATES = {'):studio.index('};', studio.index('MOTION_STATES = {'))]
+    for motion in (*MV.BASE, *MV.EXTRA):
+        assert re.search(rf"(?<![\w-])'?{motion}'?: 1", states), motion
+    assert MV.describe(report, 'hero', 'block', 'action').startswith('raises both arms')
+    sport = MV.parse_characters([{'role': 'p', 'human': True, 'moves': [{'name': n, 'what': f'does a {n} with the ball'} for n in ('pass', 'shoot', 'tackle', 'dive')]}])
+    assert [m['name'] for m in sport['p']['moves']] == ['pass', 'shoot', 'tackle'] and len(sport['p']['refused']) == 1

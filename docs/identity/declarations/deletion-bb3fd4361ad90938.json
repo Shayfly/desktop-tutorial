@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/capability_planner.py",
+ "deleted_sha256": "f62b55095702c9355ec35955370d18c518858d340b9be8181bf05e18521bd5ca",
+ "reason": "Substring matches of the words for server and publish replaced by whole-word readers",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

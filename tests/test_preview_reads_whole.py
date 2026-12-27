@@ -3,6 +3,7 @@
 It read the first 200000 bytes of each. The kit of a game grew, the page of a game passed that length, and a picture named after it was never
 checked: a missing one passed. The real smoke runs here against the real server the game builder writes (the helpers of test_game_serve).
 """
+import time
 import unittest
 from unittest import mock
 
@@ -122,6 +123,83 @@ class ThePreviewReadsTheWholePage(unittest.TestCase):
         files['index.html'] = '<!doctype html><html><body><h1>Hi</h1><p>short</p><!-- <script>' + 'var a = 1; ' * 60 + '</script> --></body></html>'
         report, _ = self.smoke(files)
         self.assertTrue(report.passed, [f.message for f in report.failures])
+
+    LINKS = ''.join(f'<link rel="preload" href="font{n}.woff2">' for n in range(6))
+
+    def test_a_missing_picture_is_found_in_the_last_of_many_stylesheets(self):
+        for head in (''.join(f'<link rel="stylesheet" href="s{n}.css">' for n in range(1, 10)), self.LINKS + '<link rel="stylesheet" href="s9.css">'):
+            files = _free_repo({STAGE: WEBP, **{f's{n}.css': 'p { margin: 0 }' for n in range(1, 9)}, 's9.css': 'body { background: url(assets/148ai-stage-2.webp) }'})
+            files['index.html'] = files['index.html'].replace('</head>', head + '</head>', 1)
+            with self.subTest(head=head[:40]):
+                report, _ = self.smoke(files)
+                self.assertFalse(report.passed)
+                self.assertIn('assets/148ai-stage-2.webp is not in the work directory', report.failures[0].message)
+                report, _ = self.smoke({**files, 'assets/148ai-stage-2.webp': WEBP})
+                self.assertTrue(report.passed, [f.message for f in report.failures])
+
+    def test_a_page_whose_controls_are_made_by_its_seventh_file_is_not_a_placeholder(self):
+        files = _free_repo({'app.js': "document.body.appendChild(document.createElement('button')); // " + 'x' * 400})
+        files['index.html'] = f'<!doctype html><html><head>{self.LINKS}</head><body><script src="app.js"></script></body></html>'
+        report, ex = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(ex.last_pages['assets'], '')            # what the reviewers are given stays the first six files
+
+    def test_the_files_after_the_sixth_are_left_when_the_time_is_spent_and_the_evidence_says_so(self):
+        page = self.LONG.replace(b'<body>', b'<body>' + self.LINKS.encode() + b'<script src="a.js"></script><script src="b.js"></script>')
+        with mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 1}', 1)):
+            report, ex = self.smoke(self.served_by(page, "for _ in range(12): send(b'x'); time.sleep(1)", {'a.js': '1', 'b.js': '2'}))
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertEqual(ex.last_smoke['not_read_whole'][1:], ['a.js and the scripts and stylesheets after it were not read (the time or the size of the check was spent)'])
+
+    def test_late_files_that_come_slowly_take_the_time_of_the_check_and_no_more(self):
+        """2026-12-26: a page of twenty slow scripts, or whose seventh script drips, passed before every file was read; it must still pass, in time."""
+        slow = """
+class Slow(H):
+    def do_GET(self):
+        if self.path.startswith('/slow'):
+            time.sleep(1)
+        if self.path == '/drip.js':
+            self.send_response(200); self.end_headers()
+            try:
+                for _ in range(25):
+                    self.wfile.write(b'x'); self.wfile.flush(); time.sleep(1)
+            except OSError:
+                pass
+            return
+        super().do_GET()
+
+
+http.server.ThreadingHTTPServer(('0.0.0.0', int(os.environ.get('PORT', '8000'))), Slow).serve_forever()
+"""
+        for refs, left in ((''.join(f'<script src="slow{n}.js"></script>' for n in range(20)), 'slow'), ('<script src="drip.js"></script><script src="b.js"></script>', 'b.js')):
+            page = b'<!doctype html><html><body><button>go</button>' + (self.LINKS + refs).encode() + b'x' * 400
+            files = self.served_by(page, 'pass', {**{f'slow{n}.js': '1' for n in range(20)}, 'b.js': '2'})
+            files['app.py'] = files['app.py'].split('http.server.ThreadingHTTPServer')[0].rstrip() + '\n\n' + slow
+            with self.subTest(left=left), mock.patch.object(preview_smoke, '_SMOKE', preview_smoke._SMOKE.replace(f'"seconds": {preview_smoke.SMOKE_SECONDS}}}', '"seconds": 3}', 1)):
+                began = time.monotonic()
+                report, ex = self.smoke(files)
+                self.assertLess(time.monotonic() - began, 14)
+                self.assertTrue(report.passed, [f.message for f in report.failures])
+                self.assertRegex(ex.last_smoke['not_read_whole'][-1], '^' + left + r'.* after it were not read ')
+
+    def test_a_server_that_writes_a_line_for_each_of_many_files_still_answers(self):
+        """The server's output went to a pipe that nobody read: after 64 KB of it the server stopped, and a picture was said to be missing."""
+        page = '<!doctype html><html><body><button>go</button><img src="' + STAGE + '">' + ''.join(f'<script src="missing{n}.js"></script>' for n in range(400)) + 'x' * 400
+        files = self.served_by(page.encode(), 'pass', {STAGE: WEBP})
+        quiet = 'def log_message(self, *a):\n        pass\n'
+        self.assertIn(quiet, files['app.py'])
+        files['app.py'] = files['app.py'].replace(quiet, "extensions_map = {'.webp': 'image/webp', '': 'text/plain'}\n\n    def log_message(self, *a):\n        print('x' * 400, flush=True)\n", 1)
+        report, _ = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+
+    def test_a_server_that_never_stops_writing_is_checked_as_any_other(self):
+        flood = ("import sys, threading\n\n\ndef flood():\n    while True:\n        sys.stdout.write('x' * 1000000)\n\n\n"
+                 "threading.Thread(target=flood, daemon=True).start()\nhttp.server.ThreadingHTTPServer")
+        files = self.served_by(self.LONG, 'time.sleep(1)')
+        files['app.py'] = files['app.py'].replace('http.server.ThreadingHTTPServer', flood, 1)
+        report, ex = self.smoke(files)
+        self.assertTrue(report.passed, [f.message for f in report.failures])
+        self.assertTrue(ex.last_pages['/'].startswith('<!doctype html>'))
 
 
 if __name__ == '__main__':

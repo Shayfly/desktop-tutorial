@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_tenant_isolation_check.py",
+ "deleted_sha256": "54a8fc0c620285ed7f2960ca33685c9420548c21f93589a84bb40f616c5f6ee7",
+ "reason": "owner is a value of the switch now, so it left the list of values that are refused; the others are refused as before",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
+}

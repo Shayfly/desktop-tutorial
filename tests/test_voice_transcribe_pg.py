@@ -6,6 +6,7 @@ from __future__ import annotations
 import os
 import unittest
 import uuid
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest import mock
@@ -52,6 +53,8 @@ class PG(unittest.TestCase):
         for patcher in (mock.patch.dict(os.environ, ENV), mock.patch.object(V, '_post', self.provider)):
             patcher.start()
             self.addCleanup(patcher.stop)
+        with self.pool.connection() as conn:                # the day's voice budget is one for the whole database: each test starts its own
+            conn.execute("DELETE FROM intake_reservation_scopes WHERE scope = 'daily:voice'")
         self.project, self.calls, self.enqueued = f'prj_{uuid.uuid4().hex[:8]}', [], []
         self.answer = (200, {'text': WORDS, 'usage': {'type': 'duration', 'seconds': 120}})
         self.store = V.Store(self.redis)
@@ -218,6 +221,19 @@ class PG(unittest.TestCase):
             self.say()
             self.fails('cap', data=self.data + b'x')
         self.assertEqual(len(self.calls), 1)
+
+    def test_the_days_voice_budget_is_one_for_every_account_and_project_and_is_taken_before_the_call(self):
+        with mock.patch.object(B, 'VOICE_DAILY_USD', V.quote().amount_usd):
+            self.say()
+            self.fails('cap_daily', project_id=f'prj_{uuid.uuid4().hex[:8]}', data=self.data + b'x')
+            self.fails('cap_daily', project_id=V.NO_PROJECT, data=self.data + b'y')
+        self.assertEqual((len(self.calls), len(self.enqueued)), (1, 1))
+
+    def test_the_days_voice_budget_is_a_rolling_24_hours(self):
+        self.say()
+        later = lambda hours: B.ReservationService(self.pool, clock=datetime.now(timezone.utc) + timedelta(hours=hours))
+        self.assertEqual(later(23).counted('daily:voice'), Decimal('0.009'))
+        self.assertEqual(later(25).counted('daily:voice'), Decimal('0'))
 
     def test_what_is_not_a_recording_reserves_nothing(self):
         self.fails('unsupported_type', data=b'hello there, no audio')

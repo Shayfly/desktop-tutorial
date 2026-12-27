@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_approved_decisions_reach_contract.py",
+ "deleted_sha256": "15bc1c2f6a65eaece1e14ef0ab43fb497c26ac07ca638c8719bf59acdd41602b",
+ "reason": "Flower shop fingerprints re-pinned: its 'button' word no longer plans bookings; the assertions are unchanged",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

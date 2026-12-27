@@ -374,7 +374,8 @@ class TurningThePhone(unittest.TestCase):
         lines = ''.join(f"g.hud.line('{k}', 'a line of the game that is long, forty.'); " for k in 'abcd')
         code = game('lives: 3, timeLimit: 90, ').replace("update: function (g) { ", "update: function (g) { " + lines + "g.goal(0.5, 'to the finish'); "
                                                         "window.__room = Math.min(window.__room === undefined ? 1e9 : window.__room, g.H - g.safe.top - g.safe.bottom); new Array(Math.floor((g.H - g.safe.top - g.safe.bottom) / 60)); ")
-        for size, touch in ((PHONE, False), ((390, 400), True)):
+        # on the first two the HUD stands in the empty bar above the world (#1005); on the last two there is no such bar, and only the limit leaves the game its room
+        for size, touch in ((PHONE, False), ((390, 400), True), ((390, 500), False), ((320, 320), False)):
             with self.subTest(size=size, touch=touch), opened(code, size, touch=touch) as page:
                 page.wait_for_timeout(600)
                 self.assertGreaterEqual(page.evaluate('() => window.__room'), 120)

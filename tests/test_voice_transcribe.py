@@ -102,6 +102,20 @@ class TheCall(unittest.TestCase):
         self.assertEqual(V.quote().amount_usd, Decimal('0.0990'))      # both forms of the longest recording
 
 
+class TheDaysBudget(unittest.TestCase):
+    def test_every_voice_reservation_counts_against_two_dollars_a_day_and_nothing_else_does(self):
+        from omni_prod.intake import budget as B
+        caps = B.Caps(project_usd=V.PROJECT_USD, daily_usd=B.OWNER_INTAKE_SAFETY_USD)
+        voice = B.scopes_for('usr_1', 'prj_1', B.PRODUCTION, None, caps, V.PURPOSE)
+        self.assertIn(('daily:voice', 'daily', Decimal('2')), voice)
+        self.assertIn(('daily:global', 'daily', Decimal('50')), voice)
+        self.assertIn(('voice:usr_1:prj_1', 'project', V.PROJECT_USD), voice)
+        for purpose in set(B.PURPOSES) - {V.PURPOSE}:
+            self.assertNotIn('daily:voice', [s for s, _, _ in B.scopes_for('usr_1', 'prj_1', B.PRODUCTION, None, caps, purpose)])
+        refusal = B.BudgetExceeded('daily:voice', Decimal('2'), Decimal('2'), Decimal('0.099'))
+        self.assertEqual(refusal.kind, 'daily')                    # the words the customer reads: voiceErrDay
+
+
 class TheLength(unittest.TestCase):
     """Real files (tests/fixtures/voice_lengths.json), as a file and as a recorder writes it: no length in the header."""
 
@@ -130,6 +144,63 @@ class TheLength(unittest.TestCase):
             with mock.patch.object(V._LOG, 'warning') as said, self.assertRaises(V.VoiceFailed) as got:
                 V.transcribe(None, None, None, account_id='a', project_id='p', data=data, lang='he')
             self.assertEqual((got.exception.code, said.called), ('not_connected', unread))
+
+
+class TheLengthOfACraftedFile(unittest.TestCase):
+    """A recording made by hand, not by a browser: read in time that grows with its size only, or not at all. Never an exception."""
+
+    @staticmethod
+    def box(kind, body):
+        return struct.pack('>I4s', len(body) + 8, kind) + body
+
+    def fragments(self, runs):
+        """moof/traf holding the trun boxes given, after a header that says 1,000 ticks a second."""
+        return (self.box(b'moov', self.box(b'mdhd', bytes(12) + struct.pack('>II', 1000, 0)))
+                + self.box(b'moof', self.box(b'traf', b''.join(runs))))
+
+    def test_runs_that_each_claim_the_rest_of_the_file_are_not_each_walked_to_its_end(self):
+        start, n = len(self.fragments([])), 1000
+        total = start + 16 * n                             # each run claims every byte after it as its samples
+        data = self.fragments([self.box(b'trun', struct.pack('>II', 0x100, (total - (start + 16 * i + 16)) // 4)) for i in range(n)])
+        self.assertEqual(len(data), total)
+        read = []
+
+        def unpack_from(*args):
+            read.append(1)
+            return struct.unpack_from(*args)
+        with mock.patch.object(L, 'struct', SimpleNamespace(unpack_from=unpack_from, unpack=struct.unpack, error=struct.error)):
+            found = L.seconds(data, 'audio/mp4')
+        self.assertIsNone(found)
+        self.assertLess(len(read), len(data))              # without the bound: about two million reads for these 16,000 bytes
+
+    def test_runs_whose_samples_are_inside_them_are_still_summed(self):
+        run = self.box(b'trun', struct.pack('>II', 0x300, 2) + struct.pack('>IIII', 1500, 7, 2500, 7))
+        self.assertEqual(L.seconds(self.fragments([run, run]), 'audio/mp4'), 8)
+        short = self.box(b'trun', struct.pack('>II', 0x300, 3) + struct.pack('>IIII', 1500, 7, 2500, 7))
+        self.assertIsNone(L.seconds(self.fragments([short, run]), 'audio/mp4'))     # three claimed, two inside
+
+    @staticmethod
+    def element(kind, body):
+        return kind + (0x4000 | len(body)).to_bytes(2, 'big') + body
+
+    def webm(self, scale=(1_000_000).to_bytes(3, 'big'), cluster=(3000).to_bytes(2, 'big')):
+        return (self.element(b'\x1a\x45\xdf\xa3', b'') + b'\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff'
+                + self.element(b'\x15\x49\xa9\x66', self.element(b'\x2a\xd7\xb1', scale))
+                + self.element(b'\x1f\x43\xb6\x75', self.element(b'\xe7', cluster) + self.element(b'\xa3', b'\x81\x00\x00\x80')))
+
+    def test_a_time_scale_too_long_for_a_number_is_none(self):
+        self.assertEqual(L.seconds(self.webm(), 'audio/webm'), 3)
+        self.assertEqual(L.seconds(self.webm(scale=(1_000_000).to_bytes(8, 'big')), 'audio/webm'), 3)   # 8 bytes is a number
+        self.assertIsNone(L.seconds(self.webm(scale=b'\xff' * 200), 'audio/webm'))
+
+    def test_a_cluster_time_too_long_for_a_number_is_none(self):
+        self.assertIsNone(L.seconds(self.webm(cluster=b'\xff' * 200), 'audio/webm'))
+
+    def test_the_request_says_unread_instead_of_failing_on_such_a_file(self):
+        for data in (self.webm(scale=b'\xff' * 200), self.webm(cluster=b'\xff' * 200)):
+            with mock.patch.object(V._LOG, 'warning') as said, self.assertRaises(V.VoiceFailed) as got:
+                V.transcribe(None, None, None, account_id='a', project_id='p', data=data, lang='he')
+            self.assertEqual((got.exception.code, said.call_args.args[0].split()[0]), ('not_connected', 'VOICE_LENGTH_UNREAD'))
 
 
 class TheRoute(unittest.TestCase):

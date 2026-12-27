@@ -6,6 +6,8 @@ deselected by the same expression. Nothing else changes: with no -m, every test 
 """
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 _LIST = Path(__file__).resolve().parent / 'needs_env.txt'
 
@@ -39,3 +41,13 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if item.nodeid in NODE_IDS or item.nodeid.split('::')[0] in MODULES:
             item.add_marker(pytest.mark.needs_env)
+
+
+# E14 step 2: a build's video cuts hold a lock that every process of the machine sees (omni_prod/video_cut_lock.py). Two test runs on
+# one machine (local shards, the negative controls four at a time) would hold each other up and break the tests that measure time.
+# Every run has a lock of its own; tests/test_video_cut_lock.py gives its real processes one that they share.
+@pytest.fixture(scope='session', autouse=True)
+def _a_video_cut_lock_of_this_run(tmp_path_factory):
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv('OMNI_VIDEO_CUT_LOCK_DIR', str(tmp_path_factory.mktemp('video-cut')))
+        yield

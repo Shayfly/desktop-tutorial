@@ -216,9 +216,9 @@
    "what": "the build makes a hero from a picture whose preview the owner rejected",
    "mutations": [
     {
-     "file": "omni_prod/worker_tasks.py",
-     "old": "                if is_rejected(store, project_id=_pid, photo_sha=_sha):",
-     "new": "                if False:"
+     "file": "omni_prod/photo_consent.py",
+     "old": "    if is_rejected(store, project_id=project_id, photo_sha=photo_sha):\n        return NONE\n",
+     "new": ""
     }
    ],
    "targets": [
@@ -234,8 +234,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    _account, store = _hero_parts(project_id, request)\n    try:\n        return HP.reject(",
-     "new": "    store = _v28.engine.workspace.storage\n    try:\n        return HP.reject("
+     "old": "    account, store = _hero_parts(project_id, request)\n    try:\n        kept = HP.reject(",
+     "new": "    account, store = _owner(project_id, request)[0], _v28.engine.workspace.storage\n    try:\n        kept = HP.reject("
     }
    ],
    "targets": [
@@ -251,15 +251,16 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "  if (['unknown', 'checking', 'off'].includes(st.status)) return null;",
-     "new": ""
+     "old": "  if (['unknown', 'checking', 'off'].includes(st.status) || (!st.question && !heroOwner)) return null;",
+     "new": "  if (['unknown', 'checking'].includes(st.status)) return null;"
     }
    ],
    "targets": [
     "tests/test_game_hero_preview_browser.py::TheHeroCard"
    ],
    "expect_failed": [
-    "test_for_any_other_account_nothing_is_drawn"
+    "test_for_any_other_account_nothing_is_drawn",
+    "test_a_question_that_could_not_be_read_is_silent_for_everybody_and_said_with_a_retry_to_the_owner"
    ],
    "envs": [
     "browser"
@@ -311,7 +312,7 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }); st.status = 'rejected'; }",
+     "old": "try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }).then(r => { st.stopped = (r && r.build) || null; }); st.status = 'rejected'; }",
      "new": "try { st.status = 'rejected'; }"
     }
    ],
@@ -331,7 +332,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "build_id=f'preview-{project_id}-{_hashlib.sha256(data).hexdigest()[:16]}', description",
+     "old": "build_id=f'preview-{project_id}-{sha[:16]}', description",
      "new": "build_id=f'preview-{project_id}', description"
     }
    ],

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "97cc4f2db75d72d88eb057816deea0f264a8d3d1ce570729dfa46eaacdf55b2e",
+ "reason": "Combined branch of 2026-12-27, measured on the combined tree. claude/character-library (holds #1027): The video step gains the motion library and the capped Venice trial. On the default Google route too, a clip the library holds is taken instead of bought (the room and money filters and the time and rate refusals let it through), and a new clip that passed the cut is kept; nothing made from a photo is kept or looked up. A picture drawn with the photo is now asked as showing a person (its words and its consent follow), and the video request's consent starts with the video sentence. Off the Venice route and without a photo, the model's words, the accepted moves and the clips asked are unchanged; the fight branch is left only on the Venice trial. | e14-cut-lock: Four lines rewritten, nothing removed: the comment of _CUT_LOCK gains a sentence, the check before buying also catches an unusable server lock, and the two places that cut a clip take the server-wide lock beside the process's own. | claude/photo-consent-screen: the photo of a person is used only as far as the owner's answer on the screen goes (option A of #971)",
+ "pr": "bundle-2026-12-27",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and his 'כן' the same evening to merging the combined branch"
+}

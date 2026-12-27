@@ -6,18 +6,27 @@ which nobody can read, so this runs in the new image with the new environment BE
 feature_flags.plan_driven. The value itself is never printed.
 
 OMNI_CODEGEN_TOOLS (pricing.codegen_tools) is read here too, for the same reason: every build reads it before it knows the account.
-OMNI_TENANT_ISOLATION_CHECK (web_saas_tenant_isolation) likewise: off or on.
+OMNI_CODEGEN_TOOLS_COMPACT (pricing.codegen_tools_compact) too.
+OMNI_TENANT_ISOLATION_CHECK (web_saas_tenant_isolation) and OMNI_BUSINESS_KIT (business_kit) likewise: off, owner or on.
 """
 from __future__ import annotations
 
 import sys
 
 
+def _reach(read) -> str:
+    """Whom a flag of off | owner | on reaches, by its own reader."""
+    from .pricing import OWNER_ACCOUNT_ID
+    return 'on' if read(None) else "owner: the owner's account only" if read(OWNER_ACCOUNT_ID) else 'off'
+
+
 def main() -> int:
     from .feature_flags import plan_driven
-    from .pricing import OWNER_ACCOUNT_ID, codegen_tools
+    from .pricing import OWNER_ACCOUNT_ID, codegen_tools, codegen_tools_compact
     said, refused = [], []
     for title, name, read, on in (('plan flag', 'OMNI_PLAN_DRIVEN', plan_driven, "the plan drives the owner's builds"),
+                                  ('compact code tools flag', 'OMNI_CODEGEN_TOOLS_COMPACT', codegen_tools_compact,
+                                   "a small build's code writer gets the compact tools"),
                                   ('code tools flag', 'OMNI_CODEGEN_TOOLS', codegen_tools, "the owner's code writer gets its tools")):
         try:
             said.append(f'::notice title={title}::PASS {name} is ' + (f'owner: {on}' if read(OWNER_ACCOUNT_ID) else 'off'))
@@ -26,10 +35,16 @@ def main() -> int:
                            'it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
     from .web_saas_tenant_isolation import TENANT_FLAG, tenant_check_enabled
     try:
-        said.append(f'::notice title=organisations flag::PASS {TENANT_FLAG} is ' + ('on' if tenant_check_enabled() else 'off'))
+        said.append(f'::notice title=organisations flag::PASS {TENANT_FLAG} is ' + _reach(tenant_check_enabled))
     except ValueError:
-        refused.append(f"::error title=organisations flag::{TENANT_FLAG} is neither 'off' nor 'on': no build could pass its "
+        refused.append(f"::error title=organisations flag::{TENANT_FLAG} is none of 'off', 'owner' and 'on': no build could pass its "
                        'acceptance. Correct or remove it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
+    from .business_kit import FLAG as KIT_FLAG, enabled as kit_enabled
+    try:
+        said.append(f'::notice title=business kit flag::PASS {KIT_FLAG} is ' + _reach(kit_enabled))
+    except ValueError:
+        refused.append(f"::error title=business kit flag::{KIT_FLAG} is none of 'off', 'owner' and 'on': every build would fail. "
+                       'Correct or remove it in WORKER_ENV or WORKER_ENV_OVERRIDES and deploy again')
     print('\n'.join(refused or said))
     return 1 if refused else 0
 

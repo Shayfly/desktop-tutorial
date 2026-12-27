@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/unified_engine.py",
+ "deleted_sha256": "df08dea8c3462d67f191c4ddd0935ac8fa5f1065510c8e36f4041a21efdbbb33",
+ "reason": "Substring module fallbacks (queue, market, game, driver, payment) rewritten to whole words",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

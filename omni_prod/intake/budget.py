@@ -47,6 +47,9 @@ RESERVED, CLAIMED, EXECUTING, SETTLED, UNKNOWN, RELEASED = (
 CONFIRMED, CONFIRMED_ZERO, ESTIMATED, COST_UNKNOWN = 'CONFIRMED', 'CONFIRMED_ZERO', 'ESTIMATED', 'UNKNOWN'
 OPEN_STATES = (RESERVED, CLAIMED, EXECUTING, UNKNOWN)
 DAILY_SCOPE = 'daily:global'
+# The owner, 2026-12-27 ("2$ per day"): all voice transcription together, every account and project, in the same rolling 24 hours as
+# DAILY_SCOPE. A call of unknown cost keeps holding its quoted amount, however old, until it is reconciled.
+VOICE_DAILY_SCOPE, VOICE_DAILY_USD = 'daily:voice', Decimal('2')
 Q = Decimal('0.00000001')                      # NUMERIC(18, 8)
 DEFAULT_ALLOWED_MODELS = ('gemini-3.1-flash-lite', 'gemini-3.5-flash-lite')
 DEFAULT_CAMPAIGN_CAP = Decimal('10')            # Issue #12: acceptance-test campaign hard ceiling
@@ -85,6 +88,8 @@ class BudgetExceeded(LimitReached):
         # the daily scope is shared by every conversation and frees itself over 24 h; any other scope is this one's.
         # A refusal that only calls still in flight cause is not a closed conversation: 'busy' (D10 review)
         if self.scope == DAILY_SCOPE:
+            return 'daily'
+        if self.scope == VOICE_DAILY_SCOPE:
             return 'daily'
         return 'busy' if (self.counted - self.open_usd) + self.quote <= self.cap else 'budget'
 
@@ -340,6 +345,8 @@ def scopes_for(account_id: str, project_id: str, lane: str, campaign_id: str | N
         if campaign_id is not None or caps.daily_usd is None:
             raise ValueError('production lane needs a daily cap and no campaign')
         out = [(DAILY_SCOPE, 'daily', caps.daily_usd), (f'{purpose}:{account_id}:{project_id}', 'project', caps.project_usd)]
+        if purpose == 'voice':             # by the purpose, so that no voice call can be reserved without it
+            out.append((VOICE_DAILY_SCOPE, 'daily', VOICE_DAILY_USD))
     elif lane == CAMPAIGN:
         if not campaign_id or caps.campaign_usd is None:
             raise ValueError('campaign lane needs a campaign id and cap')
@@ -448,7 +455,7 @@ class ReservationService:
 
     def counted(self, scope: str, cur=None) -> Decimal:
         def run(c):
-            c.execute(_COUNTED, (scope, scope == DAILY_SCOPE, self.clock))
+            c.execute(_COUNTED, (scope, scope in (DAILY_SCOPE, VOICE_DAILY_SCOPE), self.clock))
             return Decimal(c.fetchone()[0])
         if cur is not None:
             return run(cur)

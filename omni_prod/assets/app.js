@@ -853,6 +853,9 @@ Object.assign(T.ar, {
 Object.assign(T.he, { heroTitle:'הדמות שלך, לפני הבנייה', heroAsk:'הצג את הדמות המצוירת', heroWorking:'מצייר את הדמות…', heroCost:'עלות התמונה (מקסימום מצוטט)', heroApprove:'אשר את הדמות',
   heroApproved:'הדמות אושרה. הבנייה תשתמש בה ולא תשלם עליה שוב.', heroReject:'לא מתאים, בלי דמות מהתמונה', heroRejected:'נדחתה. הבנייה לא תיצור דמות מהתמונה הזו.', heroReused:'התמונה כבר נשמרה, בלי עלות נוספת.',
   heroAlt:'הדמות המצוירת שנוצרה מהתמונה', heroFail:'לא נוצרה דמות:' });
+Object.assign(T.he, { consentYours:'התשובה שלכם לגבי התמונה:', consentChange:'שינוי התשובה', consentNone:'התמונה וכל מה שצויר ממנה לא ייכנסו למשחק.', consentThenBuild:'אחרי התשובה, לחצו שוב על אישור הבנייה.', consentStopped:'הבנייה שרצה עם התמונה נעצרת, כי התשובה החדשה לא מרשה אותה.', consentNotStopped:'התשובה נשמרה, אבל לא הצלחנו לעצור את הבנייה שרצה עם התמונה. עצרו אותה במסך הבנייה.', consentWillStop:'יש בנייה שרצה עכשיו. תשובה שמרשה פחות מהתשובה הקודמת תעצור אותה.' });
+Object.assign(T.en, { consentYours:'Your answer about the photo:', consentChange:'Change the answer', consentNone:'The photo and everything drawn from it stay out of the game.', consentThenBuild:'After you answer, press the build approval again.', consentStopped:'The build that runs with this photo is being stopped, because the new answer does not allow it.', consentNotStopped:'The answer was kept, but the build that runs with this photo could not be stopped. Stop it on the build screen.', consentWillStop:'A build is running now. An answer that allows less than the one before stops it.' });
+Object.assign(T.ar, { consentYours:'إجابتكم بشأن الصورة:', consentChange:'تغيير الإجابة', consentNone:'لن تدخل الصورة ولا أي شيء رُسم منها إلى اللعبة.', consentThenBuild:'بعد الإجابة، اضغطوا مرة أخرى على اعتماد البناء.', consentStopped:'يتم إيقاف البناء الجاري بهذه الصورة، لأن الإجابة الجديدة لا تسمح به.', consentNotStopped:'حُفظت الإجابة، لكن تعذّر إيقاف البناء الجاري بهذه الصورة. أوقفوه من شاشة البناء.', consentWillStop:'هناك بناء جارٍ الآن. الإجابة التي تسمح بأقل من الإجابة السابقة توقفه.' });
 Object.assign(T.en, { heroTitle:'Your character, before the build', heroAsk:'Show the cartoon character', heroWorking:'Drawing the character…', heroCost:'Picture cost (quoted maximum)', heroApprove:'Approve the character',
   heroApproved:'Approved. The build uses it and does not pay for it again.', heroReject:'Not right, no character from this photo', heroRejected:'Rejected. The build will make no character from this photo.', heroReused:'Already kept for this photo, no extra cost.',
   heroAlt:'The cartoon character made from the photo', heroFail:'No character was made:' });
@@ -1291,6 +1294,8 @@ function explain(err) {
   if (heroSaid && typeof heroSaid[S.lang] === 'string') return heroSaid[S.lang];
   // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
   // the screen shows its sentence in the screen's language, never the English one.
+  const unanswered = err.status === 409 && err.detail && ['photo_consent_needed', 'photo_consent_refused'].includes(err.detail.error) && err.detail.messages;
+  if (unanswered && typeof unanswered[S.lang] === 'string') return unanswered[S.lang];
   const unavailable = err.status === 503 && err.detail && err.detail.messages;
   if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
@@ -2369,6 +2374,7 @@ function proposalCard() {
     h('p', { class: 'msg', id: 'propMsg', role: 'alert' }))];
 }
 function renderPlan() {
+  if (S.photoWaiting && (heroState[S.photoWaiting.id] || {}).choice) { S.photoWaiting = null; S.buildAdmissionError = ''; }      // answered, here or under the message
   const panel = $('planPanel'); const p = S.plan;
   renderProjectReadiness();
   if (!p) { panel.hidden = true; return; }
@@ -2489,6 +2495,7 @@ function renderPlan() {
       if (S.disc) { beginBriefEdit(); }
       else $('chatInput').focus(); } }, requestEditLabel(p))));
   kids.push(h('p',{id:'planMsg',class:'msg',role:'alert'},S.buildAdmissionError||''));
+  if (S.photoWaiting && S.photoWaiting.project === pid()) { const q = photoWaitingCard(S.photoWaiting.id); if (q) kids.push(q); }
   panel.replaceChildren(...kids);
 }
 
@@ -2504,7 +2511,7 @@ async function startBuild() {
   // One click = one request; the server also returns the existing build for
   // an already-approved plan instead of starting a second one.
   buildStarting = true;
-  S.buildAdmissionError='';
+  S.buildAdmissionError=''; S.photoWaiting = null; for (const st of Object.values(heroState)) st.stopped = null;      // what was said about the build before is not about this one
   // Show approval progress immediately, without inventing a build ID or task.
   $('progressPanel').hidden = false;
   resetBuildPanel(); renderLog();
@@ -2545,10 +2552,13 @@ async function startBuild() {
       S.resumeForProjectId = null;
     }
     if (pid() !== buildProjectId) return;
-    if(!S.build){
+    const waiting = e.detail && e.detail.error === 'photo_consent_needed';      // the question is shown beside the approval also when an earlier build is on the screen
+    if(!S.build||waiting){
       S.buildAdmissionError=explain(e);
+      S.photoWaiting = waiting ? { project: buildProjectId, id: e.detail.attachment_id } : null;
+      if (S.photoWaiting) delete heroState[S.photoWaiting.id];      // what the server says now, not what this page remembers
       if(e.status===409)await requestBriefPlan(false);
-      $('progressPanel').hidden = true;
+      if(!S.build)$('progressPanel').hidden = true; else $('buildMsg').textContent=explain(e);
       renderPlan();renderTrack();openTab('plan');
     }else $('buildMsg').textContent=explain(e);
   } finally {
@@ -3718,6 +3728,7 @@ async function payForSketchWords(st, a) {
 // The owner's hero preview (owner 2026-12-18; omni_prod/game_hero_preview.py): under a message that carries ONE picture, only when the server says this account
 // gets it (OMNI_GAME_FREE_ART=owner, the owner's account); for everyone else nothing is drawn. One request, kept per photo: the build does not pay again.
 const heroState = {};
+let heroOwner = false;      // the server said once that this account gets the card: only then is a failure of the question shown
 // the hero comes on flat green (#00ff00); the game keys it out, so the card shows the figure the same way (a canvas copy, the stored picture is not touched)
 function keyOutGreen(ev) {
   const img = ev.target;
@@ -3731,14 +3742,68 @@ function keyOutGreen(ev) {
     img.dataset.keyed = '1'; img.src = c.toDataURL('image/png');
   } catch (e) { /* the picture stays as it came: the preview is still shown */ }
 }
-function heroCard(a, said) {
-  const st = heroState[a.id] || (heroState[a.id] = { status: 'unknown' });
+function heroStateOf(id) {
+  const st = heroState[id] || (heroState[id] = { status: 'unknown' });
   if (st.status === 'unknown') {
     st.status = 'checking';
-    api(`/api/v28/projects/${pid()}/game-hero-preview`).then(r => { st.status = r && r.enabled ? 'idle' : 'off'; renderChat(); }).catch(() => { st.status = 'off'; });
+    const again = () => { renderChat(); if (S.photoWaiting) renderPlan(); };
+    api(`/api/v28/projects/${pid()}/game-hero-preview?attachment_id=${encodeURIComponent(id)}`).then(r => {
+      st.status = r && r.enabled && r.question ? 'idle' : 'off'; st.question = r && r.question; st.choice = (r && r.choice) || null; st.final = Boolean(r && r.final); if (st.status === 'idle') heroOwner = true; again(); })
+      .catch(e => { st.status = e && e.status === 404 ? 'off' : 'unread'; st.error = explain(e); again(); });
   }
-  if (['unknown', 'checking', 'off'].includes(st.status)) return null;
+  return st;
+}
+// The question about a photo of a person (omni_prod/photo_consent.py): asked before the photo is sent to be drawn. The words, the box and the three answers are the server's, so what
+// was shown is what is recorded. The box is never ticked in advance, and without it only the refusal can be pressed.
+function photoQuestion(id, st, done) {
+  const q = st.question.text[S.lang] || st.question.text.en, box = h('input', { type: 'checkbox', class: 'consentBox' });
+  box.checked = st.ticked === true;      // the customer's own tick, kept when the conversation is drawn again; it starts empty and is dropped with every answer
+  const answer = async (choice) => {
+    for (const b of buttons) b.disabled = true;
+    try {
+      const r = await api(`/api/v28/projects/${pid()}/game-hero-preview/consent`, { method: 'POST',
+        body: { attachment_id: id, choice, confirmed: box.checked, version: st.question.version, lang: st.question.text[S.lang] ? S.lang : 'en' } });
+      st.choice = r.choice; st.error = null; st.ticked = false; if (!['shown', 'approved'].includes(st.status)) st.status = 'idle';
+      st.stopped = r.build || null;
+    } catch (e) { st.error = explain(e); }
+    done();
+  };
+  const buttons = ['video', 'draw', 'none'].map(c => h('button', { type: 'button', class: c === 'video' ? 'primary' : 'secondary', 'data-choice': c, disabled: c !== 'none' && !box.checked, onclick: () => answer(c) }, q.choices[c]));
+  box.addEventListener('change', () => { st.ticked = box.checked; for (const b of buttons.slice(0, 2)) b.disabled = !box.checked; });
+  return h('div', { class: 'photoQuestion' }, h('strong', {}, q.title), ...q.lines.map(x => h('p', {}, x)),
+    S.build && !isTerminal(S.build.status) ? h('p', { class: 'hint' }, t('consentWillStop')) : null,
+    h('label', { class: 'consentLabel' }, box, h('span', {}, q.box)),
+    st.error ? h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error) : null, h('div', { class: 'actions' }, buttons));
+}
+// the question could not be read: said, with a way to ask for it again (never silently missing)
+function heroUnread(id, st) {
+  return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error || ''),
+    h('button', { type: 'button', class: 'secondary', onclick: () => { delete heroState[id]; heroStateOf(id); renderChat(); if (S.photoWaiting) renderPlan(); } }, t('tryAgain')));
+}
+// the same question beside the build's approval, when the server stopped the build for it (the photo may be in a message with several pictures, which has no card)
+function photoWaitingCard(id) {
+  const st = heroStateOf(id);
+  if (!st.question && !st.error) return null;
+  if (!st.question) return heroUnread(id, st);
+  return h('section', { class: 'heroCard', 'aria-label': (st.question.text[S.lang] || st.question.text.en).title }, photoQuestion(id, st, () => {
+renderChat(); renderPlan(); }), h('p', { class: 'hint' }, t('consentThenBuild')));
+}
+function heroCard(a, said) {
+  const st = heroStateOf(a.id);
+  if (['unknown', 'checking', 'off'].includes(st.status) || (!st.question && !heroOwner)) return null;
+  if (!st.question) return heroUnread(a.id, st);
+  // the question opens when the owner asks for the character (or changes the answer), or when a build waits for it: a picture of a product in a website is not asked about by itself
+  if (st.status !== 'rejected' && !st.choice && !st.asking) return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, h('strong', {}, t('heroTitle')),
+    h('button', { type: 'button', class: 'secondary', onclick: () => { st.asking = true; renderChat(); } }, t('heroAsk')));
+  if (st.status !== 'rejected' && st.asking) return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, photoQuestion(a.id, st, () => { if (!st.error) st.asking = false; renderChat(); if (S.photoWaiting) renderPlan(); }));
   const kids = [h('strong', {}, t('heroTitle'))];
+  if (st.status !== 'rejected') kids.push(h('p', { class: 'hint' }, `${t('consentYours')} ${(st.question.text[S.lang] || st.question.text.en).choices[st.choice]}. `,
+    st.final ? null : h('button', { type: 'button', class: 'secondary consentChange', onclick: () => { st.asking = true; st.ticked = false; renderChat(); } }, t('consentChange'))));
+  if (st.stopped) kids.push(h('p', { role: 'alert', class: 'hint' }, t(st.stopped === 'not_stopped' ? 'consentNotStopped' : 'consentStopped')));
+  if (st.choice === 'none' && st.status !== 'rejected') {
+    kids.push(h('p', { role: 'status' }, t('consentNone')));
+    return h('section', { class: 'heroCard', 'aria-label': t('heroTitle') }, kids);
+  }
   const run = async () => {
     st.status = 'working'; st.error = null; renderChat();
     try { st.data = await api(`/api/v28/projects/${pid()}/game-hero-preview`, { method: 'POST', body: { attachment_id: a.id, description: String(said || '').slice(0, 2000) } }); st.status = 'shown'; }
@@ -3760,7 +3825,7 @@ function heroCard(a, said) {
       renderChat();
     } }, t('heroApprove')),
     h('button', { type: 'button', class: 'secondary', onclick: async () => {
-      try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }); st.status = 'rejected'; }
+      try { await api(`/api/v28/projects/${pid()}/game-hero-preview/reject`, { method: 'POST', body: { photo_sha256: st.data.photo_sha256 } }).then(r => { st.stopped = (r && r.build) || null; }); st.status = 'rejected'; }
       catch (e) { st.status = 'failed'; st.error = explain(e); }
       renderChat();
     } }, t('heroReject'))));
@@ -4300,9 +4365,9 @@ function renderArch() {
       // warehouse 132: a finding's item and reason are the platform's own English; only the owner's account sees them
       h('ul', {}, limits.map(x => h('li', {}, findingLabel(x),
         ownerView() ? h('details', {}, h('summary', {}, t('techDetails')),
-          `${x.item}: ${x.reason}`, x.alternative ? ` — ${x.alternative}` : '') : null)))) : null,
+          `${x.item}: ${x.reason}`, x.alternative ? ` — ${x.alternative}` : '') : null)))) : '',
     h('div', { class: 'layers' }, layers),
-    (S.chat && S.chat.interpreter === 'deterministic' && !ledChat()) ? h('p', { class: 'hint' }, t('interpreterNote')) : null);
+    (S.chat && S.chat.interpreter === 'deterministic' && !ledChat()) ? h('p', { class: 'hint' }, t('interpreterNote')) : '');
 }
 // 2026-11-14 (Michael b2): the plan refusal names the subscription's own reason (b.detail, the closed list of
 // build_readiness.PLAN_REASONS), never a generic line that contradicts it ('does not authorize variable cost').

@@ -21,6 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
+from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -198,8 +199,18 @@ _NO_LOGIN = re.compile(r"(בלי|ללא|אין צורך ב|לא צריך)\s*-?\s
                        r"sign-in:\s*none", re.I)
 
 
+_BRIEF_SIGN_IN = re.compile(r"Sign-in: (NONE\b|simple sign-in|users with different roles)")
+
+
 def no_login_requested(prompt: str) -> bool:
-    return bool(_NO_LOGIN.search(prompt or ''))
+    """The "Sign-in:" line of the LAST server-written brief block decides; without one, the customer's words. A sentence
+    about readers who need no account used to switch off the sign-in the brief recorded for the staff (2026-12-25)."""
+    text = " ".join((prompt or '').split())
+    markers = list(re.finditer(r"--- Approved project brief \(binding; fingerprint [a-f0-9]{16}\) ---", text))
+    line = _BRIEF_SIGN_IN.search(text, markers[-1].end()) if markers else None
+    if line:
+        return line.group(1) == "NONE"
+    return bool(_NO_LOGIN.search(prompt or '')) and not asks_sign_in(prompt or '')
 
 
 def _collects_visitor_contact_data(prompt: str) -> bool:
@@ -214,7 +225,7 @@ def _collects_visitor_contact_data(prompt: str) -> bool:
                "newsletter signup", "newsletter form", "signup form",
                "lead capture", "lead form", "contact form",
                "collect email", "collect phone", "collect leads")
-    return any(term in low for term in capture)
+    return any(term in low for term in capture) or lead_form(low)
 
 
 # A WhatsApp *link* (wa.me / "קישור לוואטסאפ" / "whatsapp button") is a plain hyperlink, not a messaging
@@ -309,7 +320,7 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
         # when the request (or the approved brief) says there is no sign-in.
         "auth_session": not (no_login_requested(prompt) if no_login is None else no_login),
         "object_storage": wants(_UPLOAD_TERMS) or "storage" in integration_keys,
-        "scheduled_http": bool(_schedule_words(low)) and "scheduled_http" not in dismissed,
+        "scheduled_http": bool(_schedule_words(low)),       # what the customer released leaves below, with every other released kind
         "outbound": (_requires_outbound_delivery(_without_declined_channels(prompt, declined), _without_declined_channels(lined, declined))
                      or still_sends_messages(prompt, declined) or bool({"email", "webhook"} & integration_keys)),
     }
@@ -318,11 +329,23 @@ def _infer_infrastructure(prompt: str, integrations, *, no_login: bool | None = 
     for managed in MANAGED_WEB_SAAS_V1.requirements:
         if not needed[managed.kind]:
             continue
-        if managed.kind in embedded and not managed_db:
-            out.append(embedded[managed.kind])
-        else:
+        released = managed.kind in dismissed                # the customer released it while it blocked (capability_dismissal.WHEN_BLOCKING)
+        if managed.kind in embedded and (not managed_db or released):
+            out.append(embedded[managed.kind])              # "build what you can": the one we do build, inside the product itself
+        elif not released:
             out.append(managed)
     return tuple(out)
+
+
+# What the contract may not ask for once the customer released the kind that carries it: the contract kept `email` after "תשחרר" released
+# sending out, the prompt said "do not build outbound email", and the build was asked for an integration step it was told not to build
+# (review of #979, blocker 1).
+_RELEASED_WITH = {"outbound": ("email", "messaging", "webhook"), "object_storage": ("storage",)}
+
+
+def _without_released(integrations, dismissed) -> tuple[str, ...]:
+    gone = {i for kind in dismissed or () for i in _RELEASED_WITH.get(kind, ())}
+    return tuple(i for i in integrations if i not in gone)
 
 
 def scheduled_words(text: str | None) -> list[str]:
@@ -425,7 +448,9 @@ class ProductArchitect:
         capability_registry: CapabilityRegistry | None = None,
         skills_registry: MasterSkillsRegistry | None = None,
         agents_registry: MasterAgentsRegistry | None = None,
+        account_id: str | None = None,
     ) -> None:
+        self.account_id = account_id                       # whose contract it is; read only by a flag that is on for one account
         self.capabilities = capability_registry or CapabilityRegistry()
         self.skills = skills_registry or build_canonical_skills_registry(self.capabilities)
         self.agents = agents_registry or build_canonical_agents_registry(self.skills)
@@ -512,12 +537,18 @@ class ProductArchitect:
         # the customer took back the keeping of people's details: the contract may not demand it (intake/keep_none)
         from .intake import keep_none as KN
         withdrawn, known = KN.withdrawn_in(prompt), True
-        if withdrawn and P.read_decision(clean).persistence == P.NONE:
+        stores_none = withdrawn and P.read_decision(clean).persistence == P.NONE
+        if stores_none:
             strong = KN.other_cues(intent)           # their "stores nothing" is not contradicted by words about people's details
+        # money taken elsewhere: `intent` no longer holds the refusal, so it is read from the prompt
+        elsewhere = paid_elsewhere(prompt)
+        if elsewhere and not stores_none and 'תשלום מחוץ לאתר' not in strong:
+            strong += ('תשלום מחוץ לאתר',)
         pre_integrations = _without_excluded(self._infer_integrations(intent, capability_plan, lined), semantic_decisions, intent)
         declined = [e["key"] for e in read_customer_exclusions(prompt)]      # the customer's own "build without it", never a model's guess
         from .capability_dismissal import infrastructure_from_prompt
         dismissed_infra = infrastructure_from_prompt(prompt)                 # the customer's own removal of a kind only their words asked for
+        pre_integrations = _without_released(pre_integrations, dismissed_infra)
         pre_infra = _infer_infrastructure(intent, pre_integrations, no_login=no_login_early, lined=lined, declined=declined,
                                           dismissed=dismissed_infra)
         # A game's persistence is the platform's own fact (discovery.requirements_text writes the "stores nothing" decision line for it:
@@ -530,7 +561,9 @@ class ProductArchitect:
         resolved = P.resolve(
             P.read_decision(clean, legacy_content_only=no_login_early and content_only_approved(clean)),
             strong=strong,
-            keyword_requirements=self._infer_data_requirements(intent, decision.plan.modules),
+            keyword_requirements=tuple(dict.fromkeys(self._infer_data_requirements(intent, decision.plan.modules)
+                                                       + (('customers',) if elsewhere else ())
+                                                       + (('orders',) if elsewhere and orders_taken(intent) else ()))),
             capabilities=P.storing_capabilities(roles=roles, infrastructure_kinds=[r.kind for r in pre_infra],
                                                 integrations=pre_integrations, strong=strong_for_storing))
         # Only a CUSTOMER decision makes a content-only site (never defaulted, never delegated -- the rule since
@@ -544,12 +577,17 @@ class ProductArchitect:
             operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
+        integrations_found = _without_released(integrations_found, dismissed_infra)
         infrastructure = _infer_infrastructure(
             intent, integrations_found,
             no_login=(no_login_early and not operator_login_required), lined=lined, declined=declined, dismissed=dismissed_infra)
+        from .business_kit import files_in_product                # E07 stage 5: the same requirements unless OMNI_BUSINESS_KIT is on
+        infrastructure = files_in_product(infrastructure, {"prompt": clean, "user_roles": roles, "defaults": role_defaults}, self.account_id)
         embedded_db = any(r.kind == "database" and r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
         profile = (SELF_CONTAINED_WEB_V1 if all(r.connection_mode == "SELF_CONTAINED" for r in infrastructure)
                    else MANAGED_WEB_SAAS_V1)
+        if any(r.kind == "object_storage" for r in infrastructure):           # the self-contained profile has no such kind
+            profile = MANAGED_WEB_SAAS_V1
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required)
@@ -821,13 +859,15 @@ class ProductArchitect:
             ("manager", ("manager", "מנהל")),
             ("agent", (" agent", "סוכן")),
             ("customer", ("customer", "client", "לקוח")),
-            ("driver", ("driver", "נהג")),
+            ("driver", ("driver",)),
             ("member", ("member", "team member", "עובד", "צוות")),
         )
         roles: list[str] = []
         for role, terms in role_terms:
-            if any(term in low for term in terms):
+            if any(term in low for term in terms) or (role == "driver" and has_exact_word(low, "driver")):
                 roles.append(role)
+        if technician_works(low):
+            roles.append("technician")
         defaults: list[str] = []
         if "admin" not in roles:
             roles.insert(0, "admin")
@@ -845,11 +885,11 @@ class ProductArchitect:
         vocabulary = (
             ("customers", ("customer", "customers", "client", "clients", "לקוח", "לקוחות")),
             ("bookings", ("booking", "bookings", "reservation", "reservations", "הזמנה", "הזמנות")),
-            ("leads", ("lead", "leads", "ליד", "לידים")),
+            ("leads", ("lead", "leads")),
             ("orders", ("order", "orders", "הזמנות מוצר")),
             ("products", ("product", "products", "מוצרים")),
             ("inventory", ("inventory", "stock", "מלאי")),
-            ("drivers", ("driver", "drivers", "נהג", "נהגים")),
+            ("drivers", ("driver", "drivers")),
             ("rides", ("ride", "rides", "trip", "trips", "נסיעה", "נסיעות")),
             ("messages", ("message", "messages", "chat", "הודעות")),
             ("invoices", ("invoice", "invoices", "חשבונית", "חשבוניות")),
@@ -857,6 +897,15 @@ class ProductArchitect:
         for name, terms in vocabulary:
             if any(term in low for term in terms):
                 result.append(name)
+        # Hebrew read as whole words: "ליד" is also "next to", "נהג" stands inside "התנהגות"
+        if has_hebrew_word(low, "לידים", "ליד חדש", "ליד שנכנס", "כל ליד") or has_lead(low) or lead_form(low):
+            result.append("leads")
+        if has_exact_word(low, "driver"):
+            result.append("drivers")
+        if technician_works(low):
+            result.append("jobs")
+        if "bookings" in result and shop_orders(low):
+            result = ["orders" if name == "bookings" else name for name in result]
         return tuple(dict.fromkeys(result))
 
     @staticmethod

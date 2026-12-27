@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_free_in_ci.py",
+ "deleted_sha256": "b4dfcbffd31e96831185af8729486e1ac3883e92bac4104e329b4fa4bc08ebdb",
+ "reason": "Combined branch of 2026-12-27, measured on the combined tree. the list of the HUD browser controls gains NCH50, NCH51 and NCH52 (#1005) in the same line; the browser file lists gain the two new files. Nothing leaves the lists",
+ "pr": "bundle-2026-12-27",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.', and his 'כן' the same evening to merging the combined branch"
+}

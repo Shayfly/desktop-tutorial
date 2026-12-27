@@ -24,6 +24,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
+from .intent_terms import asks_sign_in, only_the_owner_signs_in, readers_need_no_sign_in
 
 # the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
 # it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
@@ -467,6 +468,11 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
             hints[fld] = value
     if re.search(r'(לקוחות|ציבור)', prompt or '') and re.search(r'(צוות|עובדים|מנהל)', prompt or ''):
         hints['audience'] = 'both'
+    # 2026-12-25: a sign-in the request asks for is never closed as "none": under "you decide" the brief then told the
+    # builders to add no sign-in at all. The question is then asked, and _recommended pre-selects "simple".
+    if asks_sign_in(prompt or '') and not only_the_owner_signs_in(prompt or ''):
+        if (known.get('login') or {}).get('value') == 'none':
+            del known['login']
     known.update(_game_facts(prompt))
     palette = colour_palette(prompt)
     if palette:
@@ -904,6 +910,9 @@ def _game_screens(prompt: str, limit: int = 300) -> str:
 
 
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
+    # read from the request here, not stored as a hint: a stored one changes the fingerprint of every such brief
+    if q.field == 'login' and q.field not in hints and asks_sign_in(brief.prompt) and not only_the_owner_signs_in(brief.prompt):
+        return 'simple'
     if q.recommended == '__from_request__':
         if q.field == 'goal':                    # the first business sentence, never a pasted technical line
             from .intake.text_noise import first_sentence
@@ -1612,6 +1621,10 @@ def requirements_text(brief: Brief) -> str:
     lines.append('Sign-in: ' + {'none': 'NONE. Do not add login, sessions, users or roles.',
                                 'simple': 'simple sign-in, all users have the same rights.',
                                 'roles': 'users with different roles (e.g. admin and staff).'}.get(login, login))
+    if (login != 'none' and v.get('audience') in ('public', 'both') and asks_sign_in(brief.prompt)
+            and readers_need_no_sign_in(brief.prompt)):
+        lines.append('Access: sign-in is only for the people the request says sign in; everyone else uses the public pages '
+                     'without signing in. Stored records and personal data stay behind the sign-in.')
     if scope == 'internal_link':
         lines.append('Access: internal tool; only the owner gets the link (no public pages).')
     if scope == 'declared_default' and (brief.assets.get('lead_explicit') or {}).get('defaults', {}).get('access_scope'):
@@ -1715,7 +1728,12 @@ def requirements_text(brief: Brief) -> str:
     from .capability_dismissal import dismissed_keys, prompt_line as _dismissed_line
     if _dismissed_line(brief):      # 2026-12-21: what the customer removed with "I did not ask for this" on the plan screen
         lines.append(_dismissed_line(brief))
-    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief)))
+    from .capability_dismissal import BUILT_IN as _built_in
+    removed = list(dict.fromkeys(display_name(k, 'en') for k in customer_exclusions(brief) + dismissed_keys(brief) if k not in _built_in))
+    own_version = [k for k in dismissed_keys(brief) if k in _built_in]
+    if own_version:     # released while the managed service blocked: it is still built, inside the product itself
+        lines.append('Built inside the product itself, with no managed service (the customer released the managed one): '
+                     + ', '.join({'database': 'the database', 'auth_session': 'sign-in and sessions'}[k] for k in own_version) + '.')
     if removed:     # the customer's own words above stay as they wrote them; this says what they took out of them
         lines.append('Removed by the customer (do not build, show or mention): ' + ', '.join(removed) + '.')
     later = list(dict.fromkeys(display_name(k, 'en') for k in deferred_items(brief)))
@@ -1844,7 +1862,8 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
                    'حفظ البيانات على المدى الطويل — بيانات المعاينة مؤقتة')]
     from .build_readiness import display_name       # what the customer removed with "I did not ask for this" (plain words, no warning)
     from . import capability_dismissal as _CD
-    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief)]
+    # a released kind that is built inside the product is not "what is not built" (second review of #979, 1)
+    excluded += [L(*(display_name(k, lg) for lg in ('he', 'en', 'ar'))) for k in _CD.dismissed_keys(brief) if k not in _CD.BUILT_IN]
     assumptions = [x for g in sections.values() for x in g if x['source'] in ('delegated', 'default')]
     # Plain-language semantic review before approval. Do not expose internal
     # capability keys, model diagnostics or provider pricing to the customer.

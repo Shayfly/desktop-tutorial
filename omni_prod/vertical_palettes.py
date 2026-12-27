@@ -127,6 +127,13 @@ def construct_words(entry: dict) -> list:
 def construct_category(text: str) -> str | None:
     """The category whose word the brief uses in its construct state, followed by the noun it binds (the first in the text, the longest at a
     tie); None when there is none. Lends the palette only (nearest_category)."""
+    hit = _construct_hit(text)
+    return hit[2] if hit else None
+
+
+def _construct_hit(text: str) -> tuple | None:
+    """(position, -length, category) of the first construct form in the brief (the longest at a tie), or None: construct_category with
+    the place kept, so that nearest_category can weigh it against a near word."""
     t = (text or '').lower()
     hits = []
     for slug, entry in load()['categories'].items():
@@ -134,7 +141,7 @@ def construct_category(text: str) -> str | None:
             m = re.search(_CONSTRUCT_PRE + re.escape(word) + _CONSTRUCT_NEXT, t)     # the lookahead ends the word: a space or a maqaf
             if m:
                 hits.append((m.start(), -len(word), slug))
-    return min(hits)[2] if hits else None
+    return min(hits) if hits else None
 
 
 def category_of(text: str) -> str | None:
@@ -172,11 +179,13 @@ def nearest_category(text: str) -> tuple[str, float]:
     t = (text or '').lower()
     hits = [(m.start(), -len(word), slug) for slug, related in sorted((load().get('near') or {}).items())
             for word in related for m in [re.search(_PRE + re.escape(word.lower()) + _END, t)] if m]
-    if hits:                                       # a related word the data file names: near by declaration
-        return min(hits)[2], 0.9
-    construct = construct_category(text)           # a category word in its construct state (מסעדת דגים): near by grammar, after the declared words
-    if construct:
-        return construct, 0.85
+    # a category word in its construct state (מסעדת דגים): near by grammar; construct_category is the one switch of the rule
+    construct = _construct_hit(text) if construct_category(text) else None
+    if hits or construct:
+        # the first in the brief decides, near word or construct form (a side mention -- "מסעדת דגים ובר יין" -- does not beat the business
+        # the brief opens with); at the same place the longer wins, so a declared phrase beats the construct form inside it (מספרת כלבים)
+        first = min(hits + ([construct] if construct else []))
+        return first[2], (0.85 if first == construct else 0.9)
     words = set()
     for w in _WORD.findall((text or '').lower()):
         words.add(w)

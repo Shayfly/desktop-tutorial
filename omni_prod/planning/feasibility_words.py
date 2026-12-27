@@ -165,11 +165,11 @@ WORDS: dict[str, Entry] = {
          'You can go on like this and publish when the option opens')),
     'personal data without sign-in': Entry(
         ('פרטים אישיים יהיו גלויים לכל מי שיש לו את הקישור', 'בחרתם בזה במפורש',
-         'אם זה לא מה שרציתם, כתבו לי כאן שאתם צריכים התחברות'),
+         'אם זה לא מה שרציתם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'),
         ('ستكون البيانات الشخصية ظاهرة لكل من لديه الرابط', 'لقد اخترتم ذلك صراحة',
-         'إذا لم يكن هذا ما أردتموه فاكتبوا لي هنا أنكم تريدون تسجيل دخول'),
+         'إذا لم يكن هذا ما أردتموه فاكتبوا لي هنا: لا تحفظوا البيانات الشخصية. تسجيل الدخول غير متاح بعد'),
         ('Personal details will be visible to anyone who has the link', 'you chose this explicitly',
-         'If that is not what you wanted, write to me here that sign-in is needed')),
+         'If that is not what you wanted, write to me here: do not keep personal details. Sign-in is not available yet')),
     'personal data without sign-in, not chosen by the customer': Entry(
         ('פרטים אישיים יהיו גלויים לכל מי שיש לו את הקישור', 'אנחנו בחרנו בזה, לא אתם',
          'עדיין אין מסך שבו בעל האתר קורא מה המבקרים מילאו. אם זה לא מתאים לכם, כתבו לי כאן: לא לשמור פרטים אישיים. התחברות עדיין לא זמינה'),

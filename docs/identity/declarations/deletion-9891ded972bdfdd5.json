@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_skill_checks.py",
+ "deleted_sha256": "4022ef037156d05f7dee32ec900cb04129621b4ce91ba95a81596d9f2b8acce6",
+ "reason": "The owner turned the skill checks on as report: the test that nothing in the deployment names the flag is replaced by one that only write-env.sh does, with one line, and only report.",
+ "pr": "bundle-flags",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/families.py",
+ "deleted_sha256": "4c56850e245157f1ed4b5d314e9b23ca6673b220746c14127710c86c8ed8cc5d",
+ "reason": "The game rule reads the request without board games that are only sold; the line is rewritten",
+ "pr": "980",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

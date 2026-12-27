@@ -33,7 +33,7 @@ def docker_run(marker: str) -> str:
 
 class BaseUrlReachesTheBuildContainer(unittest.TestCase):
     def test_both_containers_get_the_platform_address_with_the_production_default(self):
-        for marker in ('nightly_selftest platform-build', 'nightly_selftest smoke'):
+        for marker in ('nightly_selftest "$BUILD"', 'nightly_selftest "$SMOKE"'):
             self.assertIn('-e "$PUBLIC_BASE_ENV"', docker_run(marker), marker)
         self.assertIn('PUBLIC_BASE_ENV="OMNI_PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-https://148aiv28.vercel.app}"', SCRIPT)
         self.assertLess(SCRIPT.index('PUBLIC_BASE_ENV='), SCRIPT.index('timeout 600 docker run'))
@@ -67,7 +67,7 @@ class RefusedBeforeStartIsNotCharged(unittest.TestCase):
         self.assertEqual(r['cost_usd'], '0')
         self.assertTrue(r['cost_known'])
         self.assertEqual(N.charged(r), Decimal('0'))
-        self.assertIn('OMNI_PUBLIC_BASE_URL', r['message'] + ' '.join(r['cause']))
+        self.assertIn('error annotation: selftest not started', r['cause'])      # the refusal's title; its text stays out of the log
 
     def test_any_other_missing_payload_is_still_charged_the_whole_cap(self):
         for text in ('::error title=selftest::the build blew up\n', 'Traceback (most recent call last):\n', ''):
@@ -96,9 +96,11 @@ class ConversationSmoke(unittest.TestCase):
         return S.Probe(token='T', owner_id='o', api=api, get_page=None, smoke_project=lambda: 'prj', build_workers=None,
                        sandbox_health='200', launch_preview=None, sql=None, founder_guards=None)
 
-    def test_the_smoke_container_has_a_model_route(self):
-        self.assertIn('-e OMNI_INTAKE_VIA_WORKER=1', docker_run('nightly_selftest smoke'))
-        self.assertNotIn('OMNI_INTAKE_VIA_WORKER', docker_run('nightly_selftest platform-build'))
+    def test_the_pressed_smoke_container_alone_has_a_model_route(self):
+        self.assertIn('SMOKE=smoke; BUILD=platform-build; SMOKE_ROUTE=(-e OMNI_INTAKE_VIA_WORKER=1)', SCRIPT)
+        self.assertIn('SMOKE=free-smoke; BUILD=platform-check; SMOKE_ROUTE=()', SCRIPT)
+        self.assertIn('"${SMOKE_ROUTE[@]}"', docker_run('nightly_selftest "$SMOKE"'))
+        self.assertNotIn('OMNI_INTAKE_VIA_WORKER', docker_run('nightly_selftest "$BUILD"'))
 
     def test_the_products_own_model_failure_line_is_named_as_such_in_both_languages(self):
         for lang in ('he', 'en'):

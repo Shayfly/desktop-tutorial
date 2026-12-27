@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_hud.json",
+ "deleted_sha256": "7cd388d6096cdc32d0fefdd752f1383cd3a4f349f60521288080e4a4350280e4",
+ "reason": "Lines rewritten while bringing #986, #994, #1007, #1005 and #980 into one branch: the merged form of this file",
+ "pr": "claude/bundle-older",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

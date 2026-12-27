@@ -101,7 +101,7 @@ def the_answer(code=MINIMAL, others=OTHERS, extra=()):
 def build(*answers, failures=0, journal=None, store=None):
     """The owner's free game through the engine; returns (engine, result, transport, runner)."""
     transport, runner = Transport(), _Runner(failures)
-    plan = GA.ArtPlan(provider(transport, journal=journal, store=store), lambda x: x, video='studio', ready_hero=(padded(hero_on_green(), GA.MAX_IMAGE_BYTES), 'image/png'))
+    plan = GA.ArtPlan(provider(transport, journal=journal, store=store), lambda x: x, video='studio', video_consent='agreed on the screen: drawing and clips', ready_hero=(padded(hero_on_green(), GA.MAX_IMAGE_BYTES), 'image/png'))
     sandbox = RemoteSandboxRepositoryExecutor(RemoteSandboxConfig('http://runner', 'x' * 32), urlopen=runner)
     engine = B.free_game_engine(Gateway(*answers), build_id='bld_1', owner=True, sandbox=sandbox, art_plan=plan,
                                 verification=lambda attach: attach(types.SimpleNamespace()))

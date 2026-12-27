@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nightly_selftest_review.json",
+ "deleted_sha256": "35c3576983223213b74687294047d6f4c95b1814dcc15684881fd761d1239295",
+ "reason": "R2c, R4d, R6b, R6c mutate the same workflow lines at their new text; same tests expected to fail R4b, R4c, R4d follow the new cause and filter lines; R4c now also expects the bound test.",
+ "pr": "nightly-free",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

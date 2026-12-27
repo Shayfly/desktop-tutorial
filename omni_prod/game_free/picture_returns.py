@@ -417,6 +417,7 @@ class PictureReturns(CR.ReviewStage):
         state = self.stage.state
         chain, game = CR._chain_state(core.executor), dict(vars(state))
         taken, labels = False, getattr(core, 'log_labels', None)
+        returns_before, mark = len(self.record['returns']), self._ledger_mark()
         try:
             state.picture_return = True
             if isinstance(labels, dict):
@@ -426,6 +427,10 @@ class PictureReturns(CR.ReviewStage):
             except CR.ReturnFailed as exc:
                 if isinstance(exc.__cause__, NewPictureRefused):
                     self.record['not_handled'] = [dict(f, why=str(exc.__cause__)[:300]) for f in agreed]
+                raise
+            except BaseException:          # a stop goes through _return before it writes the spend: it is written here (every other way out, _return writes it)
+                for paid in self.record['returns'][returns_before:]:
+                    paid.setdefault('spent', self._ledger_since(mark))
                 raise
             entry = self.record['returns'][-1]
             entry['findings'] = agreed
@@ -497,19 +502,25 @@ def install(engine, *, gateway, stage) -> None:
 
 def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = False):
     """The worker's call after engine.build. The same object back when the stage is not installed on this build."""
+    from . import drawn_return
+    result = drawn_return.run(engine, result, resumed_stage=resumed_stage, recovered=recovered)        # OMNI_GAME_DRAWN_RETURN: the same object back when it is not installed
     core = getattr(engine, 'core', engine)
     stage = getattr(core, 'game_picture_returns', None)
-    return stage.run(core, result, resumed_stage=resumed_stage, recovered=recovered) if isinstance(stage, PictureReturns) else result
+    result = stage.run(core, result, resumed_stage=resumed_stage, recovered=recovered) if isinstance(stage, PictureReturns) else result
+    drawn_return.say(engine, result)
+    return result
 
 
 def evidence(engine) -> dict:
     """{'game_picture_returns': ...} for the build's evidence; {} when the stage is not installed, so every other build's evidence is what it was."""
+    from . import drawn_return
+    drawn = drawn_return.evidence(engine)
     stage = getattr(getattr(engine, 'core', engine), 'game_picture_returns', None)
     if not isinstance(stage, PictureReturns):
-        return {}
+        return drawn
     out, reviewer = dict(stage.record), stage.reviewer
     spent = [r.get('spent') or {} for r in out['returns']]
     out['cost'] = {'reviewer_calls': reviewer.calls if reviewer else 0, 'reviewer_usd': str(reviewer.spent) if reviewer else '0',
                    'returns_metered_usd': str(sum((Decimal(s['metered_usd']) for s in spent if s.get('measured')), Decimal('0'))),
                    'returns_measured': all(s.get('measured') for s in spent)}
-    return {'game_picture_returns': out}
+    return {**drawn, 'game_picture_returns': out}
