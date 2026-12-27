@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "1efe03f304262d55ada0caa6fcee1fe0383456c558eb92b34f5e2bdcecb6b73d",
+ "reason": "Comment and deploy warning rewritten to what is now true: backgrounds are asked of Google, and a missing Venice key costs the character clips and no longer the build.",
+ "pr": "claude/google-backgrounds (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "Waits for the owner's signature; not signed by Claude Code. The owner asked for moving backgrounds through Google beside the Venice trial (2026-12-27)."
+}
