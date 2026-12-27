@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/ops/tenant-isolation-check.md",
+ "deleted_sha256": "dc6c9449f964abce187a97ce1304ca1e4ac4f624b5875c1546e071e36411a653",
+ "reason": "four lines are replaced: two on the values of the switch, which has the value owner too; the known limit on a page that shows one of many records at random, which now holds from far fewer than one in eight reads in place of half; and the number of extra reads of a page that differs, up to sixty in place of nine",
+ "pr": "E07 stages 3-6",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "NOT SIGNED: waits for the owner"
+}
