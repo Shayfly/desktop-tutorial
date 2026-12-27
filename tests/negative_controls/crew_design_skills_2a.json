@@ -100,6 +100,7 @@
     "test_micro_interactions_ask_the_page_not_the_design_layer_for_the_reduced_motion_rule",
     "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
     "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
+    "test_the_name_of_a_pseudo_class_is_lower_cased_and_its_arguments_are_not",
     "test_the_standard_reset_and_a_named_property_are_not_violations",
     "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
    ]
@@ -175,6 +176,7 @@
     "test_every_way_to_animate_every_property_is_flagged",
     "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
     "test_the_limit_of_the_last_compound_is_held_so_that_changing_it_is_a_decision",
+    "test_the_name_of_a_pseudo_class_is_lower_cased_and_its_arguments_are_not",
     "test_the_standard_reset_and_a_named_property_are_not_violations",
     "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
    ]
@@ -779,7 +781,9 @@
    ],
    "expect_failed": [
     "test_a_bracket_or_parenthesis_inside_a_quote_does_not_close_anything",
+    "test_a_finding_is_labelled_with_the_whole_first_selector_of_its_list",
     "test_a_rule_for_two_directions_at_once_applies_to_both",
+    "test_the_hebrew_rules_read_a_selector_list_with_a_comma_inside_parentheses",
     "test_what_is_inside_brackets_parentheses_and_quotes_is_not_a_separator"
    ]
   },
@@ -807,7 +811,7 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}",
+     "old": "    items = {_lower_pseudo_name(t) for t in _tokens(last)}",
      "new": "    items = set(_tokens(last))"
     }
    ],
@@ -815,8 +819,9 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not",
     "test_pseudo_elements_are_the_same_in_any_case_and_with_one_colon_or_two",
-    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not"
+    "test_the_name_of_a_pseudo_class_is_lower_cased_and_its_arguments_are_not"
    ]
   },
   {
@@ -859,7 +864,7 @@
    "mutations": [
     {
      "file": "omni_prod/skills_runtime.py",
-     "old": "    items = {t.lower() if t.startswith(':') else t for t in _tokens(last)}",
+     "old": "    items = {_lower_pseudo_name(t) for t in _tokens(last)}",
      "new": "    items = {t.lower() for t in _tokens(last)}"
     }
    ],
@@ -867,7 +872,8 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
-    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not"
+    "test_a_class_name_is_case_sensitive_but_a_pseudo_class_is_not",
+    "test_the_name_of_a_pseudo_class_is_lower_cased_and_its_arguments_are_not"
    ]
   },
   {
@@ -1022,6 +1028,7 @@
     "tests/test_crew_design_skills.py"
    ],
    "expect_failed": [
+    "test_the_hebrew_rules_read_a_selector_list_with_a_comma_inside_parentheses",
     "test_the_hierarchy_measure_cuts_a_selector_list_outside_parentheses_and_brackets_too"
    ]
   },

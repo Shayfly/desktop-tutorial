@@ -20,9 +20,9 @@
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
   var WORDS = {
-    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה', turned: 'המסך הסתובב', turnedText: 'המשחק נעול לכיוון שהתחיל בו. אפשר להמשיך כך, או להתאים אותו למסך (המשחק מתחיל מחדש).', fitScreen: 'התאם למסך', turnPhone: 'סובבו את הטלפון לרוחב', turnPhoneText: 'המשחק ימשיך לבד ברגע שהטלפון לרוחב.', upright: 'לשחק זקוף' },
-    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز', turned: 'تم تدوير الشاشة', turnedText: 'اللعبة مقفلة على الاتجاه الذي بدأت به. يمكنك المتابعة هكذا أو ملاءمتها للشاشة (تبدأ اللعبة من جديد).', fitScreen: 'ملاءمة الشاشة', turnPhone: 'أديروا الهاتف بالعرض', turnPhoneText: 'ستتابع اللعبة وحدها عندما يكون الهاتف بالعرض.', upright: 'اللعب عموديًا' },
-    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device', turned: 'The screen turned', turnedText: 'The game is locked to the way it started. Carry on like this, or fit it to the screen (the game starts over).', fitScreen: 'Fit to screen', turnPhone: 'Turn your phone sideways', turnPhoneText: 'The game carries on by itself once the phone is sideways.', upright: 'Play upright' } };
+    he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
+    ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز' },
+    en: { start: 'Start', again: 'Play again', resume: 'Resume', paused: 'Paused', score: 'Score', best: 'Best', lives: 'Lives', time: 'Time', mute: 'Mute', pause: 'Pause', newbest: 'New best!', notsaved: 'Progress is not saved on this device' } };
   var EASE = {
     linear: function (t) { return t; }, in: function (t) { return t * t; }, out: function (t) { return 1 - (1 - t) * (1 - t); },
     inOut: function (t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; },
@@ -170,7 +170,7 @@
     var ctl = Object.assign({ move: null, buttons: [], pointer: null }, def.controls || {});
     // PHONE PLAY (OMNI_GAME_PHONE_PLAY, the owner 2026-12-23): the page of such a build says so (assemble.py PHONE_BLOCK). Without it nothing below that asks PHONE changes anything.
     //  * every game with movement has ONE movement control on a phone, a stick at the left: 'lr' is a stick that slides sideways only (it never offers a direction that does nothing);
-    //  * a movement game on a phone is played sideways: held upright it asks for a turn, starts and carries on by itself when the phone is turned, and never shrinks the world.
+    //  * a movement game on a phone has a nearer world (420 units tall). A phone held upright shows it turned a quarter (fit, turnBody): no turn is asked of the player.
     var PHONE = window.__phone === true, moves = !!ctl.move, stickAxis = ctl.move === 'lr' ? 'x' : 'xy', PHONE_BASE = 420, PHONE_MAX_SIDE = 500;
     if (PHONE && moves) ctl.move = 'stick';
     // The directions the stick SHOWS: a control that does nothing is not offered. 'lr' has two. controls.ways names fewer than four for a stick in all directions. A fighting game with a roster has no drawn
@@ -183,9 +183,41 @@
     var canvas = document.getElementById('game'), c2 = canvas.getContext('2d'), ui = document.getElementById('ui');
     // How much of the world the game draws with code while generated art is on (the probe warns, never refuses; the canvas is wrapped only when the page carries generated art, so a game without it is unchanged): a fillRect covering at least WORLD_RECT_SHARE of the canvas, counted only inside the game's own draw().
     var codeDrawing = false, WORLD_RECT_SHARE = 0.08, worldCode = { bigRects: 0, largest: 0 }, rawFillRect = c2.fillRect;
+    // What counts is what is still SEEN of those fills when draw() ends (2026-12-25): the screen is a grid of MASK_W x MASK_H points, each knows whether a picture or a fill lies on top. A picture drawn over a fill takes its points,
+    // and only one that was really drawn and has no see-through part; a see-through fill (a night tint, a vignette, the glow of a lamp) leaves a point what it was. The parts still seen of all of them are added up.
+    // Not seen here: a floor drawn as a path (c.fill), and a picture cut by c.clip().
+    var MASK_W = 32, MASK_H = 18, TINT = 0.7, mask = null, fills = [], solid = typeof WeakMap === 'function' ? new WeakMap() : null, thin = solid && new WeakMap();
+    function maskPoints(x, y, w, h, by) {          // by: a fill's number, -1 a picture, 0 a see-through fill of the last number (only where nothing lies yet). Only the points under the drawing are looked at; the answer is how many
+      var m = c2.getTransform(), det = m.a * m.d - m.b * m.c, sx = MASK_W / canvas.width, sy = MASK_H / canvas.height, n = 0; if (!det || !isFinite(det + x + y + w + h)) return 0;
+      var xa = m.a * x + m.c * y + m.e, ya = m.b * x + m.d * y + m.f, xw = m.a * w, yw = m.b * w, xh = m.c * h, yh = m.d * h;
+      var left = Math.max(0, Math.ceil((xa + Math.min(0, xw) + Math.min(0, xh)) * sx - 0.5)), right = Math.min(MASK_W - 1, Math.floor((xa + Math.max(0, xw) + Math.max(0, xh)) * sx - 0.5));
+      var top = Math.max(0, Math.ceil((ya + Math.min(0, yw) + Math.min(0, yh)) * sy - 0.5)), low = Math.min(MASK_H - 1, Math.floor((ya + Math.max(0, yw) + Math.max(0, yh)) * sy - 0.5)), slant = m.b || m.c;
+      for (var r = top; r <= low; r++) for (var q = left; q <= right; q++) {
+        if (slant) { var px = (q + 0.5) / sx - m.e, py = (r + 0.5) / sy - m.f, u = (px * m.d - py * m.c) / det, v = (py * m.a - px * m.b) / det; if (u < Math.min(x, x + w) || u > Math.max(x, x + w) || v < Math.min(y, y + h) || v > Math.max(y, y + h)) continue; }
+        n += 1; var at = r * MASK_W + q; if (by) mask[at] = by; else if (!mask[at]) mask[at] = fills.length; }
+      return n; }
+    function alpha(style) { var a = /^rgba\(.*,\s*([\d.]+)\)$/.exec(style); return a ? +a[1] : 1; }          // the context gives every colour back as #rrggbb or rgba(r, g, b, a)
+    function tint() { var st = c2.fillStyle; return c2.globalCompositeOperation !== 'source-over' || (typeof st === 'string' ? c2.globalAlpha * alpha(st) < TINT : c2.globalAlpha < TINT || !!thin && thin.get(st) === true); }
+    function wholePicture(im) {          // no see-through part: looked at once, 16 x 16 points of it
+      if (!solid || typeof HTMLImageElement !== 'function' || !(im instanceof HTMLImageElement) || !im.complete || !im.naturalWidth) return false;
+      if (!solid.has(im)) { var ok = true, cv = document.createElement('canvas'), x; cv.width = cv.height = 16; try { x = cv.getContext('2d'); x.drawImage(im, 0, 0, 16, 16); var d = x.getImageData(0, 0, 16, 16).data; for (var i = 3; i < d.length; i += 4) if (d[i] < 250) ok = false; } catch (e) { ok = false; } solid.set(im, ok); }
+      return solid.get(im); }
+    function maskStart() { if (window.__art && stageImgs.every(function (im) { return im.complete; })) {          // not while a picture is on its way; one that failed is complete too, and what the game fills then is seen
+      mask = []; fills = []; } }
+    function maskEnd() { if (!mask) return; var left = fills.map(function () { return 0; }), all = 0, most = 0, parts = 0; if (fills.length) mask.forEach(function (n) { if (n > 0) left[n - 1] += 1; }); mask = null;
+      fills.forEach(function (f, i) { var share = f.n ? f.share * left[i] / f.n : 0; if (share) parts += 1; all += share; most = Math.max(most, share); });
+      if (all < WORLD_RECT_SHARE) return; worldCode.bigRects += parts; if (most > worldCode.largest) worldCode.largest = most; }
+    function maskPicture(a) {          // called after the picture was drawn
+      if (!mask || c2.globalAlpha < 0.95 || c2.globalCompositeOperation !== 'source-over' || !wholePicture(a[0])) return; var n = a.length, r = n >= 9 ? [a[5], a[6], a[7], a[8]] : n >= 5 ? [a[1], a[2], a[3], a[4]] : [a[1], a[2], a[0].width, a[0].height]; maskPoints(r[0], r[1], r[2], r[3], -1); }
+    // a gradient is a tint when no stop of it covers, or when it is a round one that fades out (a glow, a vignette)
+    if (window.__art && thin) {
+      ['createLinearGradient', 'createRadialGradient', 'createConicGradient'].forEach(function (n) { var make = c2[n]; if (!make) return; c2[n] = function () { var gr = make.apply(c2, arguments), add = gr.addColorStop, full = 0, clear = 0;
+        gr.addColorStop = function (at, colour) { add.call(gr, at, colour); var was = c2.fillStyle; c2.fillStyle = colour; if (alpha(c2.fillStyle) < TINT) clear += 1; else full += 1; c2.fillStyle = was; thin.set(gr, !full || clear > 0 && n === 'createRadialGradient'); }; return gr; }; }); }
     if (window.__art) c2.fillRect = function (x, y, w, h) {
-      if (codeDrawing) { var m = c2.getTransform(), share = Math.abs(w * m.a) * Math.abs(h * m.d) / Math.max(1, canvas.width * canvas.height);
-        if (share >= WORLD_RECT_SHARE) { worldCode.bigRects += 1; if (share > worldCode.largest) worldCode.largest = share; } }
+      if (codeDrawing) { var m = c2.getTransform(), share = Math.abs(w * m.a) * Math.abs(h * m.d) / Math.max(1, canvas.width * canvas.height); if (!mask) share = 0;
+        if (share >= WORLD_RECT_SHARE) { var f = { n: 0, share: 0 }; fills.push(f); f.n = maskPoints(x, y, w, h, tint() ? 0 : fills.length);
+          var x0 = m.a * x + m.e, x1 = x0 + m.a * w, y0 = m.d * y + m.f, y1 = y0 + m.d * h, on = function (p, q, most) { return Math.max(0, Math.min(most, Math.max(p, q)) - Math.max(0, Math.min(p, q))) / most; };
+          f.share = m.b || m.c ? f.n / (MASK_W * MASK_H) : on(x0, x1, canvas.width) * on(y0, y1, canvas.height); } }          // its part on the screen, exact: a floor of 8.5% may lie between two rows of the grid
       return rawFillRect.apply(c2, arguments); };
     var g = { def: def, lang: def.lang, rtl: rtl, theme: theme, seed: def.seed || 1, status: 'title', score: 0, lives: def.lives === undefined ? 0 : def.lives, time: 0,
               W: 960, H: 540, scale: 1, steps: 0, frames: 0, state: {}, cam: { x: 0, y: 0, zoom: 1 }, best: 0, isTouch: false };
@@ -243,11 +275,24 @@
     // The ground of a stage picture: the art manifest declares, per stage, walk_top and walk_bottom (0..1 of the picture's height from the top; declared by the request to the painter, never measured: window.__art.walk[i]).
     // g.groundY(i, frac, fallback) is the world y of the line at frac (0 = the far edge of that band, 1 = the near edge) for the picture of stage i, laid out the way Studio.art.backdrop lays it out on THIS screen
     // (cover fit, anchored to the BOTTOM; it ignores the camera, so keep g.cam.y at 0 and g.cam.zoom at 1 on a stage picture; call it every update or draw, never store it), so after a turn or at another size the feet stay on the drawn floor. Without the declaration, while the picture loads, or for a frac that is not a number it returns fallback (the game's own line), else null.
+    // The declared band of stage i and the height its picture is drawn at, or null: no band, a band that is not one, or a picture that has not loaded.
+    function laid(i) {
+      var w = (ART.walk || [])[i], im = stageImgs[i];
+      if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im)) return null;
+      return { w: w, im: im, h: im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth) }; }
     g.groundY = function (i, frac, fallback) {
-      var w = (ART.walk || [])[i], im = stageImgs[i], f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
-      if (!w || typeof w.walk_top !== 'number' || typeof w.walk_bottom !== 'number' || !(w.walk_top >= 0 && w.walk_bottom <= 1 && w.walk_top < w.walk_bottom) || !ready(im) || typeof f !== 'number' || !isFinite(f)) return fb;
-      var h = im.naturalHeight * Math.max(g.H / im.naturalHeight, g.W / im.naturalWidth);
-      return g.H - h + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
+      var a = laid(i), f = frac === undefined ? 1 : frac, fb = typeof fallback === 'number' ? fallback : null;
+      if (!a || typeof f !== 'number' || !isFinite(f)) return fb;
+      var w = a.w, im = a.im, h = a.h;
+      return g.H - h - g.stageLift(im) + h * (w.walk_top + clamp(f, 0, 1) * (w.walk_bottom - w.walk_top)); };
+    // THE FLOOR MEETS THE BUTTONS: on a touch screen the buttons can begin above the far edge of a generated floor (a d-pad is three rows high) and the hero stood behind them. The picture is then drawn that much
+    // higher (Studio.art.backdrop, which fills the bottom with its own mirror, under the buttons) and g.groundY moves with it. 0 without a declared band, without a finger, and for a game that draws the stage itself.
+    // Only once Studio.art.backdrop was given the real g: a stage painted any other way (a pattern, a copy on another canvas, backdrop with an object of its own) is never raised, and a line that moved would float.
+    var ownStage = false, raised = false;
+    g.stageRaise = function (im) { raised = true; return g.stageLift(im); };
+    g.stageLift = function (im) {
+      var a = laid(stageImgs.indexOf(im));
+      return ownStage || !raised || !a || !isTouchScreen() ? 0 : Math.max(0, g.safe.bottom - a.h * (1 - a.w.walk_top)); };
     // every other generated picture (game_studio_art.draw_sprites): a transparent sprite per role the game named. g.drawSprite draws the picture, or calls the
     // game's own code-drawn fallback ONLY when that role has no picture (it fell back, or it has not loaded); both are counted per role for the probe.
     var spriteImgs = {}, spriteUse = {};
@@ -389,7 +434,7 @@
     g.poseRole = function (base, state, t) {
       var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
       if (motionImgs[base] && MOTION_STATES[state]) return base + '@' + state + '@' + base;      // a role with Google's videos: the state goes with the answer, g.drawSprite plays its motion
-      if (VIDEO_ON && MOTION_STATES[state] && !POSE_STATES[state]) return base;      // the model was told these states: a character none of whose motions survived is drawn standing, never an error
+      if (VIDEO_ON && !POSE_STATES[state]) return base;      // with videos the model was told more states (and moves a validation or a repair may have dropped): what is not there is drawn standing, never an error
       if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
       var role = state === 'idle' ? base : state === 'walk' ? base + (Math.floor((t || 0) * 8) % 2 ? '-walk-b' : '-walk-a') : base + '-' + state;
       role = ready(spriteImgs[role]) ? role : base;
@@ -398,7 +443,20 @@
     // g.drawSprite plays the motion of the state the GAME says (g.poseRole(role, state, g.time)): a looping motion (idle, walk) from the game clock, any other from its first frame at each
     // new state and holds its last one until the state changes. A role with motions is drawn by these frames ONLY: no sx, sy, rot or bob (nothing is animated in code); a state with no video
     // shows the idle video, or the standing picture when there is none. Every motion is drawn at one scale: src_h is the height of its box in the video's own pixels, against the idle one's.
-    var VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1 };
+    var MOVING_HOLD_S = 0.35, VIDEO_ON = !!(ART.video_on || ART.motions || ART.live), motionImgs = {}, motionTrack = {}, MOTION_STATES = { idle: 1, walk: 1, jump: 1, 'strike-a': 1, 'strike-b': 1, hit: 1, win: 1, attack: 1, special: 1, fall: 1, action: 1, block: 1, run: 1, crouch: 1, 'get-up': 1, punch: 1, kick: 1 };
+    (ART.moves || []).forEach(function (n) { MOTION_STATES[n] = 1; });      // a role's own moves (game_moves): the game names them as states
+    // The motion a state plays for a role: "punch"/"kick" are the two strikes, a move is its "move-" motion, and what is missing takes the nearest thing that does not slide (run and walk for each other).
+    function motionName(by, state) {
+      var s = state === 'punch' ? 'strike-a' : state === 'kick' ? 'strike-b' : state;
+      if (s === 'action') return by['strike-a'] ? 'strike-a' : 'attack';
+      if (by[s]) return s;
+      if (by['move-' + s]) return 'move-' + s;
+      if (s === 'run' && by.walk) return 'walk';
+      if (s === 'walk' && by.run) return 'run';
+      if (s === 'attack' && by['strike-a']) return 'strike-a';
+      return s; }
+    // A strike, a blow taken, a get-up or a move is played to its end when the game goes back to standing or moving at once (a button read on one step only): a press is always seen.
+    function motionRuns(by, name, since) { var e = by[name]; return !!e && (/^(strike-|move-)/.test(name) || name === 'attack' || name === 'special' || name === 'hit' || name === 'get-up') && since < e.d.frames / e.d.fps; }
     // A fighting game (ART.roster) has 8 fighters and more, seven strips each: they are NOT all loaded with the page. A strip is loaded when its fighter is about to be drawn (the choosing screen: the
     // standing motion of the fighter under the cursor; the "versus" screen: every motion of the two who fight), and a fighter who was not drawn for ROSTER_KEEP_FRAMES gives its strips back when more
     // than two are held. While the probe has the game frozen nothing is loaded or given back and only what was loaded at the freeze is drawn: two replays give one picture.
@@ -429,7 +487,7 @@
     var clipsWaiting = !ROSTER && VIDEO_ON;       // the clips of a game without a roster are made once the page has its body (the first frame)
     function motionOf(role, state) {
       var by = motionImgs[role]; if (!by) return null;
-      var want = state === 'action' ? (by['strike-a'] ? 'strike-a' : 'attack') : state;
+      var want = motionName(by, state);
       if (ROSTER) return by[want] && motionHere(by[want]) ? { e: by[want], own: true } : by.idle && motionHere(by.idle) ? { e: by.idle, own: false } : null;
       if (by[want] && ready(by[want].im)) return { e: by[want], own: true };
       return by.idle && ready(by.idle.im) ? { e: by.idle, own: false } : null; }
@@ -529,13 +587,15 @@
     function clipSweep() {      // after a frame is drawn: a video nobody drew stops and goes back to its first frame, ready for the next press
       Object.keys(clips).forEach(function (k) { var c = clips[k]; if (c.used >= g.frames - 1 || c.owner === null || frozen) return; c.owner = null; try { if (!c.v.paused) c.v.pause(); if (c.v.readyState) clipSeek(c, 0); } catch (e) { /* not loaded yet */ } c.keyed = false; }); }
     function drawMotion(c, role, state, x, y, h, o) {
-      var k = role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
+      var k = o && o.id !== undefined ? role + '#id:' + o.id : role + '#m' + (callIdx[role + '#m'] = (callIdx[role + '#m'] || 0) + 1), tr = motionTrack[k], auto = !state;
       if (!tr) { tr = { x: x, y: y, moved: -9, face: 1, step: g.steps, state: state, t0: g.time }; if (!passive) motionTrack[k] = tr; }
       else if (!passive && g.steps !== tr.step) {
         var mx = x - tr.x, my = y - tr.y;
         if (Math.abs(mx) + Math.abs(my) > 0.25) { tr.moved = g.time; if (Math.abs(mx) > 0.25) { tr.face = (mx < 0) ? -1 : 1; } }
         tr.x = x; tr.step = g.steps; tr.y = y; }
-      var st = state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle');
+      var by = motionImgs[role], st = motionName(by, state || (g.time - tr.moved < 0.2 ? 'walk' : 'idle'));
+      if (tr.state && tr.state !== st && (st === 'idle' || st === 'walk' || st === 'run') && motionRuns(by, tr.state, g.time - tr.t0)
+          && (st === 'idle' || g.time - tr.t0 < MOVING_HOLD_S)) st = tr.state;      // a strike, a blow taken or a move is not carried across the ground: once the character walks on, it is shown briefly and left
       if (tr.state !== st) { tr.state = st; tr.t0 = g.time; }
       if (o && typeof o.since === 'number' && isFinite(o.since) && o.since !== tr.since) { tr.since = o.since; tr.t0 = o.since; }          // the same motion started again (a second strike in a row): the game says when
       if (ROSTER) wantMotions(role, [st, 'idle']);
@@ -552,7 +612,7 @@
       try { c.drawImage(e.im, i * d.fw, 0, d.fw, d.fh, -dw * (d.ax == null ? 0.5 : d.ax), -hh, dw, hh); } finally { c.restore(); }
       use(role).animated += 1; return true; }
     // What a motion is, for a game that times itself by it: { frames, fps, seconds, loop, hit (the frame of a strike's contact, or null), hitAt (seconds after the motion began), own } or null
-    g.motionInfo = function (role, state) { var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
+    g.motionInfo = function (role, state) { if (motionImgs[role]) state = motionName(motionImgs[role], state); var by0 = ROSTER && motionImgs[role], m = by0 ? (by0[state] ? { e: by0[state], own: true } : by0.idle ? { e: by0.idle, own: false } : null) : motionOf(role, state); if (!m) return null; var d = m.e.d; return { frames: d.frames, fps: d.fps, seconds: d.frames / d.fps, loop: !!d.loop, hit: d.hit == null ? null : d.hit, hitAt: d.hit == null ? null : d.hit / d.fps, own: !!m.own }; };
     var photoDraws = 0, heroDraws = 0, stageDraws = 0, rawDraw = c2.drawImage;     // counted so the probe can tell a picture it was given from one the game never shows
     // A hero or backdrop draw counts as USED only if it is really seen: the part of the drawn rectangle that lands on the canvas is at least minH of the canvas height (the hero:
     // 5%) and minW of its width (a stage background: half). A hero drawn one unit tall at (-5000, -5000), or a backdrop drawn 4 px wide, is not in the game whatever its draw count.
@@ -565,7 +625,8 @@
       var cw = c2.canvas.width, ch = c2.canvas.height;
       var vw = Math.min(cw, Math.max.apply(null, xs)) - Math.max(0, Math.min.apply(null, xs)), vh = Math.min(ch, Math.max.apply(null, ys)) - Math.max(0, Math.min.apply(null, ys));
       return vw > 0 && vh > 0 && vh >= minH * ch && vw >= minW * cw; }
-    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && (im.__sheetRole || im.__motionRole)) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole || im.__motionRole).draws += 1; } var live = stageImgs.length && liveVids ? liveFor(im) : null; if (live) { var a = Array.prototype.slice.call(arguments); a[0] = live; if (a.length >= 9) { var kx = live.videoWidth / im.naturalWidth, ky = live.videoHeight / im.naturalHeight; a[1] *= kx; a[2] *= ky; a[3] *= kx; a[4] *= ky; } return rawDraw.apply(c2, a); } return rawDraw.apply(c2, arguments); };
+    c2.drawImage = function (im) { if (g.photos.indexOf(im) >= 0) photoDraws += 1; else if (im === heroKeyed) { if (seen(arguments, 0.05, 0.01)) heroDraws += 1; } else if (stageImgs.indexOf(im) >= 0) { if (!c2.__backdrop) ownStage = true; if (seen(arguments, 0, 0.5)) stageDraws += 1; } else if (im && im.__role && spriteImgs[im.__role] === im) { if (seen(arguments, 0.015, 0.005)) use(im.__role).draws += 1; } else if (im && (im.__sheetRole || im.__motionRole)) { if (seen(arguments, 0.015, 0.005)) use(im.__sheetRole || im.__motionRole).draws += 1; } var live = stageImgs.length && liveVids ? liveFor(im) : null; if (live) { var a = Array.prototype.slice.call(arguments); a[0] = live; if (a.length >= 9) { var kx = live.videoWidth / im.naturalWidth, ky = live.videoHeight / im.naturalHeight; a[1] *= kx; a[2] *= ky; a[3] *= kx; a[4] *= ky; } return rawDraw.apply(c2, a); } return rawDraw.apply(c2, arguments); };
+    if (window.__art) { var drawCounted = c2.drawImage; c2.drawImage = function () { var r = drawCounted.apply(c2, arguments); maskPicture(arguments); return r; }; }
     function spriteStats() { var roles = {}, names = Object.keys(spriteImgs).concat(Object.keys(spriteUse).filter(function (r) { return !spriteImgs[r]; })), drawn = 0;
       names.forEach(function (r) { var u = use(r); roles[r] = { declared: !!spriteImgs[r], loaded: ready(spriteImgs[r]), draws: u.draws, fallback: u.fallback, loading: u.loading, animated: u.animated, sheets: Object.keys(sheetImgs[r] || {}), kind: (ART.kinds || {})[r] || null }; if (spriteImgs[r] && u.draws) drawn += 1; });
       return { declared: Object.keys(spriteImgs).length, loaded: Object.keys(spriteImgs).filter(function (r) { return ready(spriteImgs[r]); }).length, drawn: drawn, roles: roles }; }
@@ -671,27 +732,29 @@
         c.fillStyle = o.color || theme.text; c.fillText(str, x, y); c.restore(); } };
 
     // ---- view: the canvas fills the window, and the world is as tall or as wide as the window is
+    // THE PLAY ROOM'S FLOOR: what is left between g.safe.top and g.safe.bottom is never under a fifth of the world's height (120 units). A long HUD in a small window asked for more than
+    // the whole world (-291 units in the workspace's 390 px preview, review 2026-12-25) and a game that sized an array from the room died; past the floor the HUD lies over the play.
+    // On a touch screen it never gets there: a header that would is one cut line (hudLayout). Without a finger a long header in a small window still can.
+    var MIN_PLAY = 120;      // the least room a game is given
     var view = { s: 1, cw: 0, ch: 0, dpr: 1 }, padOn = false;
     var BASE = 600, onResize = null;
     // the bottom safe-area inset of the device (a notch phone's home bar), read from a hidden probe element: the joystick at rest stands above it (assemble.py .stick.rest)
     var safeProbe = document.createElement('div'); safeProbe.id = 'studio-safe-probe'; safeProbe.setAttribute('aria-hidden', 'true');
-    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px)'; document.body.appendChild(safeProbe);
-    function insetBottom() { return parseFloat(getComputedStyle(safeProbe).paddingBottom) || 0; }
+    safeProbe.style.cssText = 'position:fixed;left:0;bottom:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-bottom:env(safe-area-inset-bottom,0px);padding-left:env(safe-area-inset-left,0px)'; document.body.appendChild(safeProbe);
+    function insetBottom() { var cs = getComputedStyle(safeProbe); return parseFloat(view.rot ? cs.paddingLeft : cs.paddingBottom) || 0; }      // a turned page's bottom edge is the screen's left one
     // the screen pixels the on-screen controls really cover above the bottom of the world, MEASURED (their top edges), plus 8 spare: a layout of two rows (the d-pad's cross, two stacked buttons)
     // is taller than the fixed floors above, and whatever the game keeps above g.safe.bottom must not sit under a button. 0 when nothing is shown or nothing can be measured (the floors stand)
     function controlsCover(ch, worldPx) {
       var els = [].slice.call(document.querySelectorAll('#touch .tb')), top = Infinity;
       if (stickEl && stickEl.classList.contains('rest')) els.push(stickEl);
-      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, r.top); });
+      els.forEach(function (e) { var r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !e.closest('[hidden]')) top = Math.min(top, view.rot ? view.vw - r.right : r.top); });
       if (!isFinite(top)) return 0;
       return Math.max(0, (ch + worldPx) / 2 - top + 8);        // (ch + worldPx) / 2: where the world ends on the screen (it is centred)
     }
     // The world is laid out by the game when a play begins (init). A turned phone changes g.W x g.H, but a play already running keeps the world it began in (lock), drawn whole and centred
     // at the new scale, so every position the game stored stays on its ground and in proportion (the owner's game, 2026-12-21: after a turn the fighters floated, small, in a corner).
     // A game that wants the new shape defines relayout(g, prev): it is called once per change with prev = {W, H} of the old layout, and the world then takes the new size.
-    var lock = null, pendingPrev = null, turnedNow = false, noticed = false, turnedShown = false;
-    // turnedNow: the screen is held the other way round than the play began (landscape against portrait), not merely a few pixels different (a toolbar, a resized window). The notice is for that and for nothing else,
-    // once per lock (noticed), and it goes away by itself when the screen is turned back (turnedShown).
+    var lock = null, pendingPrev = null;      // the world is always wide, so a screen can never be held the other way round than the play began
     // A page zoomed by a pinch (visualViewport.scale > 1) must not be laid out from its zoomed window: the layout is kept, and the zoom is undone (resetZoom).
     function zoomed() { var v = window.visualViewport; return !!v && v.scale > 1.01; }
     var viewMeta = document.querySelector('meta[name=viewport]'), VIEW_OK = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover', resetAt = 0;
@@ -701,61 +764,51 @@
       setTimeout(function () { viewMeta.setAttribute('content', VIEW_OK); }, 60); }
     function fit() {
       if (zoomed() && view.cw) { resetZoom(); return; }
-      var cw = window.innerWidth, ch = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = cw / ch;
+      // LANDSCAPE ONLY on a touch screen (the owner 2026-12-24): the world is always wide, and a screen held upright is drawn turned a quarter (the whole page body, so canvas,
+      // buttons and screens turn together). Turning the phone then changes nothing in the world. The start screen is turned too: init() runs behind it and must see the layout the play will have
+      // (unturned, the wide world was drawn at 30% and the fixed pixel bands left less than nothing between g.safe.top and g.safe.bottom: a game that sized an array by it died before the start).
+      var vw = window.innerWidth, vh = window.innerHeight, rot = isTouchScreen() && vh > vw;
+      var cw = rot ? vh : vw, ch = rot ? vw : vh, dpr = Math.min(window.devicePixelRatio || 1, 2), asp = rot ? vh / vw : (vw < vh ? 16 / 9 : vw / vh);      // never a tall world: a tall window that is not turned shows the whole 16:9 world, centred (no narrower: a narrower screen must not make it smaller still)
+      turnBody(rot, vw, vh);
       var W, H;
-      var small = PHONE && moves && touchCapable && Math.min(cw, ch) < PHONE_MAX_SIDE, held = small && ch > cw && !!lock && !upright && !uprightOk && (g.status === 'playing' || gated);
-      if (small && asp >= 1) { H = PHONE_BASE; W = clamp(Math.round(PHONE_BASE * asp), 560, 1500); }      // a phone held sideways: a nearer view, or a character is a thumbnail there
-      else if (asp >= 1) { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); } else { W = BASE * 0.75; H = clamp(Math.round(W / asp), 700, 1500); }
-      turnedNow = false;
-      if (held) { W = lock.W; H = lock.H; }      // turned upright in the middle: the world waits as it is, behind the request to turn back
-      else if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { turnedNow = (W >= H) !== (lock.W >= lock.H); W = lock.W; H = lock.H; } }
+      var small = PHONE && moves && isTouchScreen() && Math.min(cw, ch) < PHONE_MAX_SIDE;      // cw, ch: of the page, which is turned when the phone is upright
+      if (small) { H = PHONE_BASE; W = clamp(Math.round(PHONE_BASE * asp), 560, 1500); }      // a phone held sideways: a nearer view, or a character is a thumbnail there
+      else { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); }
+      if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { W = lock.W; H = lock.H; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
-      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr };
+      view = { s: Math.min(cw / W, ch / H), cw: cw, ch: ch, dpr: dpr, vw: vw, vh: vh, rot: rot };
       g.W = W; g.H = H; g.scale = view.s;
-      g.safe = small && asp >= 1 ? cornerSafe(cw, ch) : { top: 0, bottom: Math.ceil(Math.max(padOn ? 124 : 0, ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0, controlsCover(ch, H * view.s)) / view.s), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
+      var bar = Math.max(0, (ch - H * view.s) / 2);      // the letterbox bar under the world: what of the controls' room lies there covers nothing
+      g.safe = small ? cornerSafe(cw, ch) : { top: 0, bottom: Math.min(H - MIN_PLAY, Math.ceil(Math.max((padOn ? 124 : 0) - bar, (ctl.move === 'stick' && g.isTouch ? Math.max(18, insetBottom()) + 132 : 0) - bar, controlsCover(ch, H * view.s), 0) / view.s)), left: 0, right: 0 };        // 132 = the stick's 112 + its 12 gap + 8 spare, above the bottom margin max(18, safe-area inset)   // world units the on-screen controls cover: keep what matters above them
       if (onResize) onResize(g);
-      if (lock && !def.relayout) {
-        if (turnedNow) {
-          if (g.status === 'playing' && !noticed) { noticed = true; turnedShown = true; g.status = 'paused'; show(L.turned, L.turnedText, L.resume); fitBtn.hidden = false; }
-          else if (g.status === 'paused' && !screenEl.hidden) fitBtn.hidden = false;      // a pause the player chose, on a screen held the other way: the way out is offered there too
-        } else { noticed = false; if (turnedShown && g.status === 'paused') { if (document.hidden) show(L.paused, '', L.resume); else { g.status = 'playing'; screenEl.hidden = true; } } turnedShown = false; fitBtn.hidden = true; }      // turned back while the page is hidden: the play waits on an ordinary pause, it does not run unseen
-      }
-      if (PHONE) turnGate(held);
       if (pendingPrev) { var pv = pendingPrev; pendingPrev = null; if (g.status === 'playing' || g.status === 'paused') def.relayout(g, { W: pv.W, H: pv.H }); }
     }
     // On a phone held sideways the controls stand in the two lower corners, not in a band across the screen: the floor may run between them. left / right are the widths they take.
     function cornerSafe(cw, ch) {
-      var s = view.s, ox = (cw - g.W * s) / 2, l = 0, r = 0, rest = stickEl && stickEl.classList.contains('rest') ? stickEl.getBoundingClientRect() : null;
-      if (rest && rest.width) stickRight = rest.right;
+      var s = view.s, ox = (cw - g.W * s) / 2, l = 0, r = 0, rest = stickEl && stickEl.classList.contains('rest') ? pageBox(stickEl) : null;
+      if (rest && rest.right > rest.left) stickRight = rest.right;
       if (stickEl && g.isTouch) l = Math.max(0, stickRight + 8 - ox);
-      [].slice.call(document.querySelectorAll('#touch .tb.act')).forEach(function (e) { var b = e.getBoundingClientRect(); if (b.width > 0) r = Math.max(r, cw - ox - b.left + 8); });
+      [].slice.call(document.querySelectorAll('#touch .tb.act')).forEach(function (e) { var b = pageBox(e); if (b.right > b.left) r = Math.max(r, cw - ox - b.left + 8); });
       // pad: the height the controls really take in their corners, for a screen of cards that would lie under them
       return { top: 0, pad: Math.ceil(controlsCover(ch, g.H * s) / s), bottom: Math.ceil((Math.max(14, insetBottom() + 4)) / s), left: Math.ceil(l / s), right: Math.ceil(r / s) }; }
-    // Held upright, a movement game asks for a turn and goes on by itself once the phone is sideways: no button to press, nothing smaller, nothing started over. A phone whose screen is locked upright
-    // (a page cannot turn an iPhone's screen) has the small button "play upright".
-    var upright = false, uprightOk = false, gated = false, waiting = false, turnTimer = null, stickRight = 0, turnEl = null, TURN_SETTLE_MS = 300;
-    function uprightNow() { return PHONE && moves && touchCapable && window.innerHeight > window.innerWidth && Math.min(window.innerWidth, window.innerHeight) < PHONE_MAX_SIDE; }
-    function play() { if (uprightNow() && !uprightOk) { waiting = true; turnGate(false); } else begin(); }
-    function turnGate(held) {
-      if (held && g.status === 'playing') { g.status = 'paused'; gated = true; }
-      if ((gated || waiting) && !uprightNow() && turnTimer === null) turnTimer = setTimeout(function () {      // a moment, so the screen's new size has settled and the player holds the phone again
-        turnTimer = null; if (uprightNow()) return;
-        if (waiting) { if (!document.hidden) { begin(); applyView(); } return; }      // turned while the page is hidden: the play begins when it is seen again (visibilitychange)
-        if (gated) { gated = false; if (document.hidden) show(L.paused, '', L.resume); else if (g.status === 'paused') g.status = 'playing'; showTurn(); } }, TURN_SETTLE_MS);
-      showTurn(); }
-    function showTurn() {
-      if (!turnEl) {
-        if (!gated && !waiting) return;
-        turnEl = document.createElement('div'); turnEl.id = 'turn'; turnEl.setAttribute('role', 'dialog'); turnEl.setAttribute('aria-live', 'assertive');
-        turnEl.innerHTML = '<div class="phone" aria-hidden="true"></div><p class="big"></p><p class="small"></p><button type="button" id="turn-upright"></button>';
-        turnEl.querySelector('.big').textContent = isolate(L.turnPhone); turnEl.querySelector('.small').textContent = isolate(L.turnPhoneText); turnEl.lastChild.textContent = L.upright;
-        turnEl.lastChild.addEventListener('click', function () { g.sound.unlock(); uprightOk = true; if (waiting) { begin(); applyView(); return; }
-          gated = false; noticed = false; g.status = 'playing'; fit(); applyView(); showTurn(); });      // in the middle of a play: the same play, behind the kit's own notice (go on as it is, or fit the screen)
-        document.body.appendChild(turnEl); }
-      turnEl.hidden = !(gated || waiting); }      // the way out is always there: a screen lock can be switched on in the middle of a play, and a narrow window cannot be turned
+    var stickRight = 0;
+    function pageBox(e) { var r = e.getBoundingClientRect(); return view.rot ? { left: r.top, right: r.bottom } : { left: r.left, right: r.right }; }      // where an element stands across the page: a turned page's x runs down the screen
+    var ownGround;      // g.ground: the line the feet stand on in a side view, the top of the buttons (the bottom of the world where there are none). A game that sets its own keeps it.
+    Object.defineProperty(g, 'ground', { configurable: true, get: function () { return ownGround !== undefined ? ownGround : g.H - g.safe.bottom; }, set: function (v) { ownGround = v; } });
     var vox = 0, voy = 0;
     function applyView() { vox = (view.cw - g.W * view.s) / 2; voy = (view.ch - g.H * view.s) / 2; }
-    function toWorld(cx, cy) { return { x: (cx - vox) / view.s / g.cam.zoom + g.cam.x, y: (cy - voy) / view.s / g.cam.zoom + g.cam.y }; }
+    var turned = false;
+    // the MAIN pointer is a finger: a laptop with a touch screen has touch support too, and nobody can turn its screen
+    function isTouchScreen() { return !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches); }
+    function turnBody(on, vw, vh) {
+      if (on === false && !turned) return;
+      turned = on; var st = document.body.style; document.body.classList.toggle('rot', on);
+      st.position = on ? 'fixed' : ''; st.left = on ? vw + 'px' : ''; st.top = on ? '0' : ''; st.width = on ? vh + 'px' : ''; st.height = on ? vw + 'px' : '';
+      st.transformOrigin = on ? '0 0' : ''; st.transform = on ? 'rotate(90deg)' : '';
+    }
+    // a touch is reported in the screen's pixels; a turned page needs it in its own: x runs down the screen, y from its right edge
+    function toLocal(cx, cy) { return view.rot ? { x: cy, y: view.vw - cx } : { x: cx, y: cy }; }
+    function toWorld(cx, cy) { var q = toLocal(cx, cy); return { x: (q.x - vox) / view.s / g.cam.zoom + g.cam.x, y: (q.y - voy) / view.s / g.cam.zoom + g.cam.y }; }
     g.onResize = function (fn) { onResize = fn; };
 
     // ---- keyboard, pointer, on-screen controls
@@ -763,11 +816,11 @@
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); e.preventDefault(); return; }
       var k = KEYS[e.code]; if (!k) return; e.preventDefault(); g.sound.unlock();
       if (!held[k]) edge[k] = true; held[k] = true;
-      if (g.status === 'title' && (k === 'action')) play();
+      if (g.status === 'title' && (k === 'action')) begin();
     });
     window.addEventListener('keyup', function (e) { var k = KEYS[e.code]; if (k) { held[k] = false; e.preventDefault(); } });
     window.addEventListener('blur', function () { held = {}; });
-    document.addEventListener('visibilitychange', function () { if (document.hidden && g.status === 'playing') togglePause(); else if (PHONE && !document.hidden && waiting) turnGate(false); });
+    document.addEventListener('visibilitychange', function () { if (document.hidden && g.status === 'playing') togglePause(); });
     // What the page refuses so that fast taps and two thumbs never zoom it (the viewport meta and touch-action:none are not enough on iOS, which zooms by pinch and double tap whatever they say):
     // the iOS gesture events, a second finger moving, a double click, and a second touchend within 350 ms on the canvas or an on-screen control. Blocked: pinch, double-tap zoom.
     // Not blocked (no page can): the browser's own accessibility zoom of the system, which resetZoom undoes at once.
@@ -783,12 +836,13 @@
     canvas.addEventListener('pointerdown', function (e) {
       g.sound.unlock(); g.isTouch = g.isTouch || e.pointerType === 'touch'; var p = toWorld(e.clientX, e.clientY);
       var ptr = input.pointer; ptr.x = p.x; ptr.y = p.y; ptr.down = true; ptr.justDown = true; ptr.id = e.pointerId; swipeStart = { x: p.x, y: p.y, t: g.time };
-      if (ctl.move === 'stick' && g.isTouch && e.clientX < view.cw * 0.55) { stick.on = true; stick.ox = e.clientX; stick.oy = e.clientY; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
+      var q = toLocal(e.clientX, e.clientY);
+      if (ctl.move === 'stick' && g.isTouch && q.x < view.cw * 0.55) { stick.on = true; stick.ox = q.x; stick.oy = q.y; stick.x = 0; stick.y = 0; stick.id = e.pointerId; showStick(); }
       try { canvas.setPointerCapture(e.pointerId); } catch (x) { /* a synthetic pointer has none to capture */ }
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
-      if (stick.on && e.pointerId === stick.id) { var dx = e.clientX - stick.ox, dy = e.clientY - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
+      if (stick.on && e.pointerId === stick.id) { var q = toLocal(e.clientX, e.clientY), dx = q.x - stick.ox, dy = q.y - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
     function pointerUp(e) {
@@ -828,20 +882,18 @@
     }
     var screenEl = document.getElementById('screen'), sTitle = document.getElementById('screen-title'), sText = document.getElementById('screen-text'),
         sStats = document.getElementById('screen-stats'), sBtn = document.getElementById('screen-btn'), sProgress = document.getElementById('screen-progress'), muteBtn = document.getElementById('mute'), pauseBtn = document.getElementById('pausebtn');
-    var fitBtn = document.createElement('button'); fitBtn.id = 'screen-fit'; fitBtn.type = 'button'; fitBtn.hidden = true; fitBtn.textContent = L.fitScreen; screenEl.appendChild(fitBtn);
-    fitBtn.addEventListener('click', function () { g.sound.unlock(); begin(); });      // a play begun again lays out for the screen as it is: no position of the old shape is carried over
     muteBtn.setAttribute('aria-label', L.mute); pauseBtn.setAttribute('aria-label', L.pause); muteBtn.innerHTML = ICONS.sound; pauseBtn.innerHTML = ICONS.pause;
     muteBtn.addEventListener('click', function () { g.sound.setMuted(!g.sound.muted()); muteBtn.innerHTML = g.sound.muted() ? ICONS.muted : ICONS.sound; muteBtn.setAttribute('aria-pressed', String(g.sound.muted())); });
     pauseBtn.addEventListener('click', function () { togglePause(); });
     function show(title, text, btn, stats) {
       sTitle.textContent = isolate(title); sText.textContent = isolate(text || ''); sBtn.textContent = btn; sStats.innerHTML = '';
       (stats || []).forEach(function (s) { var d = document.createElement('div'); d.className = 'stat'; var a = document.createElement('span'), b = document.createElement('b'); a.textContent = isolate(String(s[0])); b.textContent = isolate(String(s[1])); d.appendChild(a); d.appendChild(b); sStats.appendChild(d); });
-      sProgress.hidden = true; fitBtn.hidden = true; screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
+      sProgress.hidden = true; screenEl.hidden = false; sBtn.focus && sBtn.focus({ preventScroll: true });
     }
     // The start screen: how to play (a keyboard hint only where there is no touch), and the player's saved progress when there is some (g.progress). Never in play.
     function startText() { return touchCapable ? withoutKeyHints(T.start) : T.start + (T.keys ? ' ' + T.keys : ''); }
     function showProgress() { var on = g.status === 'title' && !!progressText && S.stats().hits > 0; sProgress.textContent = on ? isolate(progressText) : ''; sProgress.hidden = !on; }
-    sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else play(); });
+    sBtn.addEventListener('click', function () { g.sound.unlock(); if (g.status === 'paused') togglePause(); else begin(); });
 
     // ---- score, lives, end
     var extraStats = [], bestKey = 'studio-best-' + (def.title || '').slice(0, 40);
@@ -892,20 +944,19 @@
       try { g.state = {}; def.init(g); } finally { S.recover(false); }
     }
     function begin() {
-      upright = uprightNow(); gated = false; waiting = false; if (PHONE) showTurn(); camLead = 0; camDir = 0; camLast = null; punch = null; heroPx = 0; pushed = {};
-      lock = null; noticed = false; turnedShown = false; fit(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
+      camLead = 0; camDir = 0; camLast = null; punch = null; heroPx = 0; pushed = {};
+      lock = null; fit(); applyView(); lock = { W: g.W, H: g.H };      // a new play lays out for the screen as it is now, and keeps that world until it ends
       S.replay();        // a replay starts from the same saved state every time
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
-      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 };
+      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); if (toTheFight && rosterNow) rosterNow.skip(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
     }
     function togglePause() {
-      if (gated) return;      // the request to turn the phone is up: turning it is the way on
-      if (g.status === 'playing') { g.status = 'paused'; show(L.paused, '', L.resume); if (turnedNow && lock && !def.relayout) fitBtn.hidden = false; }
-      else if (g.status === 'paused') { g.status = 'playing'; if (PHONE) fit(); screenEl.hidden = true; turnedShown = false; }
+      if (g.status === 'playing') { g.status = 'paused'; show(L.paused, '', L.resume); }
+      else if (g.status === 'paused') { g.status = 'playing'; if (PHONE) fit(); screenEl.hidden = true; }
     }
 
     // ---- the step and the frame
@@ -953,12 +1004,47 @@
       text = String(text); if (text.length > 40) fail('g.hud.line(key, text): text is at most 40 characters');
       if (!(key in hudLines)) { if (hudOrder.length >= 4) fail('g.hud.line: at most 4 lines at once; remove one first (g.hud.line(key, ""))'); hudOrder.push(key); }
       hudLines[key] = text; } };
+    // g.hud.bar(key, {label, value 0..1, color}): the health or energy bar of a player, in a frame Google drew (ART.ui, game_parts.py). At most two: the first at the top left, the second at the top right, both
+    // under the score. The kit draws only what changes: the fill, what a blow has just taken (it stays pale for a moment, then goes) and the name. A game that carries no frame shows "Dan 80%" as words in the
+    // HUD: never a bar drawn by code.
+    var UI = ART.ui || null, uiImgs = {}, hudBars = Object.create(null), barOrder = [];
+    if (UI) Object.keys(UI).forEach(function (n) { var im = new Image(); im.src = UI[n].path; uiImgs[n] = im; });
+    function barAt(b, t) { return b.value + (b.from - b.value) * clamp(1 - (t - b.at - 0.25) / 0.4, 0, 1); }          // the pale part at time t
+    g.hud.bar = function (key, o) {
+      if (!(typeof key === 'string' && /^[A-Za-z0-9_.-]{1,24}$/.test(key))) fail('g.hud.bar(key, options): key is 1-24 letters, digits, _ . -');
+      if (o === null) { if (key in hudBars) { delete hudBars[key]; barOrder.splice(barOrder.indexOf(key), 1); } return; }
+      if (!o || typeof o !== 'object') fail('g.hud.bar(key, {label, value, color}): the options are an object, or null to take the bar away');
+      Object.keys(o).forEach(function (k) { if (['label', 'value', 'color'].indexOf(k) < 0) fail('g.hud.bar(key, options): ' + k + ' is not one of label, value, color'); });
+      if (typeof o.label !== 'string' || !o.label.trim() || o.label.length > 16) fail('g.hud.bar(key, options): label is a name of 1 to 16 characters');
+      if (typeof o.value !== 'number' || !isFinite(o.value)) fail('g.hud.bar(key, options): value is a number 0..1');
+      if (o.color !== undefined && !/^#[0-9a-fA-F]{6}$/.test(o.color)) fail('g.hud.bar(key, options): color is #rrggbb');
+      var was = hudBars[key], v = clamp(o.value, 0, 1);
+      if (!was) { if (barOrder.length >= 2) fail('g.hud.bar: at most 2 bars at once; take one away first (g.hud.bar(key, null))'); barOrder.push(key); }
+      hudBars[key] = { label: o.label.trim(), color: o.color || theme.accent, value: v, from: was ? (v < was.value ? barAt(was, g.time) : v === was.value ? was.from : v) : v, at: was && v === was.value ? was.at : g.time }; };
+    // A frame stretched to any size: its corners keep their shape, its sides are stretched (nine pieces without the middle, which is its hole). (x, y, w, h) is the hole, `edge` how thick the rim is. Made once for
+    // each size, on whole pixels, so that no line shows between the pieces.
+    var frameMade = {};
+    function rimOf(d) { return [d.window[0], d.window[1], d.w - d.window[0] - d.window[2], d.h - d.window[1] - d.window[3]]; }          // left, top, right, bottom, in the picture's pixels
+    function frameScale(d, w, h, edge) { return Math.min(edge / Math.max.apply(null, rimOf(d)), w / 2 / Math.max(1, d.r), h / 2 / Math.max(1, d.r)); }
+    function drawFrame(c, name, x, y, w, h, edge) {
+      var d = UI[name], im = uiImgs[name]; if (!ready(im)) return false;
+      var rim = rimOf(d), l = rim[0], t = rim[1], r = rim[2], b = rim[3], k = frameScale(d, w, h, edge), s = view.s * view.dpr;
+      function px(v) { return Math.max(1, Math.round(v * k * s)); }
+      var L = px(l + d.r), R = px(r + d.r), T = px(t + d.r), B = px(b + d.r), W = Math.max(L + R + 1, Math.round((w + (l + r) * k) * s)), H = Math.max(T + B + 1, Math.round((h + (t + b) * k) * s)), key = [W, H, L, T].join('x');
+      var made = frameMade[name + key];
+      if (!made) {
+        made = document.createElement('canvas'); made.width = W; made.height = H; var m = made.getContext('2d'); m.imageSmoothingQuality = 'high';
+        var sx = [0, l + d.r, d.w - r - d.r], sw = [l + d.r, d.w - l - r - 2 * d.r, r + d.r], sy = [0, t + d.r, d.h - b - d.r], sh = [t + d.r, d.h - t - b - 2 * d.r, b + d.r], dx = [0, L, W - R], dw = [L, W - L - R, R], dy = [0, T, H - B], dh = [T, H - T - B, B];
+        for (var i = 0; i < 3; i++) for (var j = 0; j < 3; j++) if ((i !== 1 || j !== 1)) m.drawImage(im, sx[i], sy[j], Math.max(1, sw[i]), Math.max(1, sh[j]), dx[i], dy[j], dw[i], dh[j]);
+        if (Object.keys(frameMade).length > 24) frameMade = {}; frameMade[name + key] = made; }
+      c.drawImage(made, x - l * k, y - t * k, w + (l + r) * k, h + (t + b) * k); return true; }
     var hudBox = null, hudCache = { key: null, lay: null }, CHIPS_PX = 136;      // the sound and pause buttons, from the screen's edge: max(10 px, inset) + 48 + 10 + 48, and a 20 px gap
     function hudParts() { var out = [L.score + ' ' + g.score];
       if (def.lives !== undefined) out.push('♥'.repeat(Math.max(0, g.lives)));
       if (def.timeLimit) out.push(L.time + ' ' + Math.max(0, Math.ceil(def.timeLimit - g.time)));
       if (g.best) out.push(L.best + ' ' + g.best);
       hudOrder.forEach(function (k) { out.push('\u2068' + hudLines[k] + '\u2069'); });
+      if (!UI) barOrder.forEach(function (k) { out.push('\u2068' + hudBars[k].label + ' ' + Math.ceil(hudBars[k].value * 100) + '%\u2069'); });
       return out; }
     function hudExtras() { var r = [];
       if (goal) r.push(goal);
@@ -966,8 +1052,8 @@
       return r; }
     // The HUD's lines in the width the sound and pause buttons leave (a long line wraps, it never runs under them), then a row of labelled bars (g.goal, and g.meter without touch).
     function hudLayout() {
-      var size = Math.max(22, 17 / view.s), pad = size * 0.7, parts = hudParts(), extras = hudExtras(), bar = size * 4.5, sep = '   ·   ';
-      var key = [view.s, g.W, topInset, parts.join('|'), extras.map(function (r) { return r.label; }).join('|')].join('#');
+      var size = Math.max(22, 17 / view.s), pad = size * (UI ? 0.95 : 0.7), parts = hudParts(), extras = hudExtras(), bar = size * 4.5, sep = '   ·   ';
+      var key = [view.s, g.W, topInset, kitBottom, barOrder.length, parts.join('|'), extras.map(function (r) { return r.label; }).join('|')].join('#');
       if (hudCache.key === key) return hudCache.lay;
       var avail = Math.max(size * 6, g.W - CHIPS_PX / view.s - pad * 2), lines = [], cur = '', xrows = [], row = [], rw = 0;
       c2.save(); c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; c2.direction = rtl ? 'rtl' : 'ltr';
@@ -991,17 +1077,50 @@
         if (row.length && rw + size * 0.9 + w > avail) { xrows.push({ items: row, w: rw }); row = []; rw = 0; }
         row.push({ r: r, lw: w - size * 0.4 - bar }); rw += (row.length > 1 ? size * 0.9 : 0) + w; });
       if (row.length) xrows.push({ items: row, w: rw });
+      // A HEADER NEVER TAKES THE PLAY of a phone: where all of it would leave less than the floor (a small turned phone, four long lines), it is one line, the score, lives and time first and the
+      // rest cut with an ellipsis, and the bars are thin ones without words.
+      var thin = [];
+      var under = UI ? (barOrder.length ? 2.42 : 0.52) : 0.3;          // under the words: the frame's rim and, below it, the row of the two bars
+      if (isTouchScreen() && size * (1.2 + 1.4 * (lines.length + xrows.length - 1) + 0.85 + under) > g.H - kitBottom - MIN_PLAY) {
+        c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+        var one = '';
+        if (def.lives !== undefined && def.timeLimit) parts.splice(1, 2, parts[2], parts[1]);      // the time before the hearts: many lives never push it off the line
+        for (var k = 0; k < parts.length; k++) {
+          var p = parts[k], head = one ? one + sep : '';
+          if (c2.measureText(isolate(head + p)).width <= avail) { one = head + p; continue; }
+          var iso = p.charAt(0) === '\u2068', raw = iso ? p.slice(1, -1) : p, cut = function () { return head + (iso ? '\u2068' + raw + '\u2026\u2069' : raw + '\u2026'); };
+          while (raw.length > 1 && c2.measureText(isolate(cut())).width > avail) raw = raw.slice(0, -1);
+          one = cut(); break; }
+        lines = [{ t: isolate(one), w: c2.measureText(isolate(one)).width }]; xrows = []; thin = extras;
+      }
       c2.restore();
       var n = lines.length + xrows.length, width = Math.max.apply(null, lines.map(function (l) { return l.w; }).concat(xrows.map(function (x) { return x.w; })));
-      hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85) } };
+      hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, thin: thin, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85 + (thin.length ? 0.35 : 0)) } };
       return hudCache.lay; }
     var topProbe = document.createElement('div'); topProbe.setAttribute('aria-hidden', 'true');
-    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px)'; document.body.appendChild(topProbe);
+    topProbe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-right:env(safe-area-inset-right,0px)'; document.body.appendChild(topProbe);
     var topInset = 0;
-    function readTopInset() { topInset = parseFloat(getComputedStyle(topProbe).paddingTop) || 0; }
+    function readTopInset() { var cs = getComputedStyle(topProbe); topInset = parseFloat(view.rot ? cs.paddingRight : cs.paddingTop) || 0; }      // a turned page's top edge is the screen's right one
     readTopInset();
-    function hudTop() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8;       // the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame)
-      return Math.ceil(Math.max(hl.bottom + hl.size * 0.3, chips / (view.s || 1))); }
+    function hudRim(hl) { return UI ? hl.size * 0.22 : 0; }          // the rim of the frame of the score
+    function hudBand() { var hl = hudLayout(), chips = Math.max(10, topInset) + 48 + 8 - Math.max(0, ((view.ch || 0) - BASE * view.s) / 2);      // only what of the buttons lies over the world: in a letterboxed window they sit in the bar above it
+      // (the pause and sound buttons: 48 px under max(10 px, the top inset, read once a frame))
+      return Math.max(hl.bottom + hudRim(hl) + hl.size * 0.3, chips / (view.s || 1)); }
+    // the two bars: under the score and the buttons, on the two sides of the screen. Their place is kept from the first frame, also while the picture of the frame is loading.
+    function barRow() { var size = hudLayout().size, rim = size * 0.3, y = hudBand() + rim, w = Math.min(g.W * 0.4, g.W / 2 - size * 1.2), h = size * 1.05;
+      return { y: y, w: w, h: h, rim: rim, x: [size * 0.35 + rim, g.W - size * 0.35 - rim - w], bottom: y + h + rim + size * 0.25 }; }
+    function hudTop() { return Math.min(Math.max(0, g.H - kitBottom - MIN_PLAY), Math.ceil(UI && barOrder.length ? barRow().bottom : hudBand())); }
+    var barsDrawn = [];
+    function drawBars(c) {
+      barsDrawn = []; if (!UI || !barOrder.length) return; var q = barRow();
+      barOrder.forEach(function (key, i) { var b = hudBars[key], x = q.x[i], pale = Math.max(b.value, barAt(b, g.time)), low = b.value <= 0.25;
+        function part(v, color) { if (v <= 0) return; c.fillStyle = color; c.fillRect(i ? x + q.w * (1 - v) : x, q.y, q.w * v, q.h); }
+        var framed = ready(uiImgs.bar);
+        if (framed) {
+          c.save(); gfx.rrect(c, x, q.y, q.w, q.h, UI.bar.r * frameScale(UI.bar, q.w, q.h, q.rim)); c.clip(); part(1, 'rgba(6,10,22,0.8)'); part(pale, '#ffe9b0'); part(b.value, low ? '#ff3b3b' : b.color); c.restore(); drawFrame(c, 'bar', x, q.y, q.w, q.h, q.rim); }
+        var said = framed ? b.label : b.label + ' ' + Math.ceil(b.value * 100) + '%'; c.save(); c.font = '700 100px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; var long = c.measureText(said).width / 100; c.restore();          // a long name is written smaller, never outside its bar
+        gfx.text(c, said, i ? x + q.w - q.h * 0.5 : x + q.h * 0.5, q.y + q.h / 2, { size: Math.min(q.h * 0.72, (q.w - q.h) / long), align: i ? 'right' : 'left', color: '#ffffff', stroke: true });
+        barsDrawn.push({ key: key, label: b.label, value: b.value, pale: pale, framed: framed, x: vox + x * view.s, y: voy + q.y * view.s, w: q.w * view.s, h: q.h * view.s }); }); }
     // g.safe is the game's to read, and a game can write it. The kit keeps its own copy of the two bands (kitBands), written only while the kit itself lays the screen out (fit),
     // and that copy is what the probe measures: a game that sets g.safe.bottom = g.H, or assigns a new g.safe, changes its own view and not the measure.
     var safeRaw = { top: 0, bottom: 0, left: 0, right: 0 }, kitBottom = 0, kitFitting = false;
@@ -1012,10 +1131,16 @@
     function drawHUD(c) {
       var hl = hudLayout(), size = hl.size, pad8 = hl.pad, x0 = rtl ? g.W - pad8 : pad8, dir = rtl ? -1 : 1, bar = hl.bar;
       var bw = hl.width + pad8 * 1.4, bx = rtl ? x0 + pad8 * 0.7 - bw : x0 - pad8 * 0.7, by = size * 0.3, bh = hl.bottom - by;
+      if (UI && ready(uiImgs.panel)) {          // under the words, in the shape of the hole of the frame Google drew
+        c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, UI.panel.r * frameScale(UI.panel, bw, bh, hudRim(hl))); c.fill(); c.restore();
+      } else {
       c.save(); c.fillStyle = 'rgba(6,10,22,0.72)'; gfx.rrect(c, bx, by, bw, bh, size * 0.55); c.fill();
-      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore();
+      c.lineWidth = Math.max(1, 1 / view.s); c.strokeStyle = 'rgba(255,255,255,0.14)'; c.stroke(); c.restore(); }
       hudBox = { x: vox + bx * view.s, y: voy + by * view.s, w: bw * view.s, h: bh * view.s, rows: hl.rows, pad: pad8 * 0.7 * view.s };
+      if (UI) drawFrame(c, 'panel', bx, by, bw, bh, hudRim(hl)); drawBars(c);
       hl.lines.forEach(function (l, i) { gfx.text(c, l.t, x0, size * (1.2 + 1.4 * i), { size: size, align: rtl ? 'right' : 'left', color: theme.text }); });
+      hl.thin.forEach(function (r, i) { var w = (hl.width - size * 0.4 * (hl.thin.length - 1)) / hl.thin.length, l = (rtl ? x0 - hl.width : x0) + i * (w + size * 0.4), t = size * 1.9;
+        c.save(); c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(l, t, w, size * 0.18); c.fillStyle = theme.accent; c.fillRect(rtl ? l + w * (1 - r.v) : l, t, w * r.v, size * 0.18); c.restore(); });
       hl.xrows.forEach(function (xr, j) {
         var y = size * (1.2 + 1.4 * (hl.lines.length + j)), x = x0;
         xr.items.forEach(function (it) { var r = it.r;
@@ -1040,8 +1165,10 @@
       if (punch) { var pz = 1 + punch.zoom * punch.t / PUNCH_LIFE, px = (punch.x - g.cam.x) * g.cam.zoom, py = (punch.y - g.cam.y) * g.cam.zoom; c.translate(px, py); c.scale(pz, pz); c.translate(-px, -py); }      // the world only: the HUD stays where it is
       screenM = c.getTransform(); c.save(); c.scale(g.cam.zoom, g.cam.zoom); c.translate(-g.cam.x, -g.cam.y);
       codeDrawing = true;
+      maskStart();
       if (g.status !== 'title') def.draw(g, c); else if (def.draw) { try { def.draw(g, c); } catch (e) { /* a title screen before init draws nothing */ } }
       codeDrawing = false;
+      maskEnd();
       parts.forEach(function (p) { c.globalAlpha = clamp(p.t / p.life, 0, 1); c.fillStyle = p.c;
         if (p.glow) gfx.glow(c, p.x, p.y, p.s * 4, p.c, c.globalAlpha * 0.6);
         if (p.shape === 'square') c.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); else { c.beginPath(); c.arc(p.x, p.y, p.s / 2, 0, 7); c.fill(); } });
@@ -1062,7 +1189,7 @@
         if (!whole) { broken += 1; passive = false; codeDrawing = false; kitText = 0; canvas.width = canvas.width; }
         if (broken < 10) requestAnimationFrame(frame); else setTimeout(function () { requestAnimationFrame(frame); }, 500); } }
     function oneFrame(now) {
-      if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
+      if (view.rot) { if (window.innerWidth !== view.vw || window.innerHeight !== view.vh) { fit(); applyView(); } } else if (window.innerWidth !== view.cw || window.innerHeight !== view.ch) { fit(); applyView(); }       // a phone that turned and did not say so (no resize event yet, or a stale size)
       acc += Math.min(0.1, (now - last) / 1000); last = now; var n = 0;
       if (frozen) acc = 0;          // the probe replays plays step by step: the real clock must not step the game between two of its calls
       while (acc >= STEP && n < 6) { step(); acc -= STEP; n += 1; } if (n === 6) acc = 0;
@@ -1078,7 +1205,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    hud: { box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).
       run: function (n, sc, every) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
@@ -1109,7 +1236,7 @@
       // the saved state as text, and a start on a given saved state (nothing reaches the device): the probe compares a start on what was loaded with a start on a blank device
       savedText: function () { return S.text(); },
       useSaved: function (text) { S.useSaved(text); },
-      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s }; } });
+      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s, rot: !!view.rot }; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
     window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });
@@ -1124,5 +1251,6 @@
 
   window.Studio = { game: game, counter: function (n, total) { return '\u2066' + n + ' / ' + total + '\u2069'; }, ease: EASE, clamp: clamp, lerp: lerp, version: 2, art: window.StudioArt, physics: window.StudioPhysics,
                     tiles: window.StudioPhysics.tiles, moveBody: window.StudioPhysics.moveBody, platformer: window.StudioPhysics.platformer, stepBody: window.StudioPhysics.stepBody,
+                    actor: window.StudioPhysics.actor, foes: window.StudioPhysics.foes,
                     ball: window.StudioPhysics.ball, overlap: window.StudioPhysics.overlap };
 })();

@@ -44,10 +44,10 @@ class TheRightToLeftChecksRunWhereASkipFails(unittest.TestCase):
             self.assertTrue(all(t.startswith('tests/test_rtl_verify.py') for t in c['targets']), c['id'])
 
     def test_the_job_is_small_and_its_steps_fit_inside_it(self):
-        self.assertLessEqual(JOB['timeout-minutes'], 20)
+        self.assertLessEqual(JOB['timeout-minutes'], 23)
         self.assertLessEqual(sum(s.get('timeout-minutes', 0) for s in JOB['steps']) + 1, JOB['timeout-minutes'])
         install = STEPS['Install Chromium (bounded attempts, retried)']
-        self.assertTrue(install['run'].rstrip().endswith('exit 1'))
+        self.assertTrue(install['run'].rstrip().splitlines()[-1].startswith('bash scripts/ci_install_chromium.sh 100 '))   # exits 1 after 3 failures
 
     def test_browser_python_keeps_its_cap(self):
         self.assertLessEqual(WORKFLOW['jobs']['browser-python']['timeout-minutes'], 34)

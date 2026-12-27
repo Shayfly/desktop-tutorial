@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/ci_browser_coverage.json",
+ "deleted_sha256": "0d1e650d95f3a56fcf27b3b4cf082d100c98bb68b3f51acadc4de0c605ae81b5",
+ "reason": "the controls follow the YAML reader and its hardening (echo, NC_ENV, if false at step and job level, step env, comment in a block, no Chromium install, shell keyword, --ignore, widened markers); the mutations of the text-based functions are replaced; expect_failed recomputed on the final code",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1aac8ae3 (2026-12-23)."
+}

@@ -86,6 +86,11 @@ class ApiSideTests(unittest.TestCase):
         it = interp(FakeService(never_settles=True), wait=0.5).interpret(MSG)
         self.assertEqual((it.cost_usd, it.cost_state, it.reservation_id), (None, 'PENDING', 'irs_1'))
 
+    def test_a_queued_call_outside_a_led_turn_is_not_taken_back(self):
+        svc = FakeService(final=settled(B.RESERVED, None, None, None))
+        it = interp(svc, wait=0.5).interpret(MSG)
+        self.assertEqual((it.cost_state, svc.released), ('PENDING', []))
+
     def test_enqueue_failure_releases_immediately(self):
         def down(rid):
             raise ConnectionError('redis down')

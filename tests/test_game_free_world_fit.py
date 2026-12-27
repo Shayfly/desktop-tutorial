@@ -20,7 +20,7 @@ def test_every_stage_background_is_asked_at_the_declared_ratio_and_the_art_file_
 def test_the_declared_stage_ratio_is_16_9_and_the_kit_anchors_the_picture_to_the_bottom():
     assert GA.STAGE_RATIO == '16:9'
     js = open('omni_prod/game_free/art.js', encoding='utf-8').read()
-    assert 'y0 = g.H - h;' in js and 'y0 = (g.H - h) / 2' not in js
+    assert 'y0 = g.H - h - lift;' in js and 'y0 = (g.H - h) / 2' not in js
 
 
 def test_a_hero_a_pose_and_a_friendly_character_are_told_to_carry_no_gear():

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/question_in_words.json",
+ "deleted_sha256": "4a2aadb38546685f07fbbcc628cf606deef215d6614b5f8bd062d5c1d500ca91",
+ "reason": "NC5 keeps the same mutation (the English turn carries the Hebrew question); its anchor follows the guard's expression, which is now q.text(key) instead of q.text(lang or key).",
+ "pr": "claude/chat-confirm-fixes",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-12",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: the control still plants the same fault and still must be caught; only its anchor text moved."
+}

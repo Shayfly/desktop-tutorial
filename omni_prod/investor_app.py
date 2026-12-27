@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -64,9 +64,12 @@ from .creator_profiles import MemoryProfileRepository, PostgresProfileRepository
 from .creator_profiles import validate as validate_profile
 from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
+from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
+from .project_lifecycle import (ProjectBusyError, ProjectLifecycleError, RestoreExpiredError, after_deletion,
+                                hold_live_project)
 from .build_contract import BuildContractStatus
 from .build_contract_repository import MemoryBuildContractRepository, PostgresBuildContractRepository
 from .build_contract_repository import BuildContractNotFound
@@ -1815,6 +1818,8 @@ def v28_me(request: Request) -> dict:
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
         payload.update(_me_outputs(a.id))
+        from .intake import voice
+        payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
@@ -1847,6 +1852,16 @@ def v28_profile_put(req: V28ProfileRequest, request: Request) -> dict:
     except ProfileError as exc:
         raise HTTPException(422, str(exc)) from exc
     return {'profile': profile.to_dict()}
+
+@app.exception_handler(ProjectLifecycleError)
+def _project_gone(request: Request, exc: ProjectLifecycleError) -> JSONResponse:
+    """A second tab on a deleted project (2026-12-26): every route that resolves the project answers 410 in words, never a
+    500. Only deletion is answered here; anything else (an archived project) behaves as it did."""
+    if 'deleted' not in str(exc):
+        raise exc
+    words = {'message': 'הפרויקט הזה נמחק.', 'message_en': 'This project was deleted.', 'message_ar': 'تم حذف هذا المشروع.'}
+    said = words[{'he': 'message', 'en': 'message_en', 'ar': 'message_ar'}[_lang(request)]]
+    return JSONResponse({'detail': {'error': 'project_gone', **words, 'message': said}}, status_code=410)
 
 @app.exception_handler(ProfileNotReady)
 def _profile_not_ready(request: Request, exc: ProfileNotReady) -> JSONResponse:
@@ -2040,6 +2055,19 @@ def v28_unarchive_project(project_id: str, request: Request) -> dict:
     except RuntimeError as exc:
         raise HTTPException(409, str(exc)) from exc
 
+def _clean_up_previews(previews: list) -> None:
+    """The containers of a deleted project's stopped previews, on the host that runs each. The preview is already closed;
+    a cleanup that cannot be enqueued is logged, never an error of the deletion (which is committed)."""
+    redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
+    for preview_id, host in previews:
+        try:
+            enqueue_build(redis_url, "omni_prod.worker_tasks.stop_preview_task", preview_id,
+                          job_id=f'stop-{preview_id}-{uuid.uuid4().hex[:8]}',
+                          **({'queue_name': preview_host_queue(host)} if host else {}))
+        except Exception:
+            logging.getLogger(__name__).warning('preview %s of a deleted project: cleanup was not enqueued', preview_id,
+                                                exc_info=True)
+
 @app.delete('/api/v28/projects/{project_id}', status_code=202)
 def v28_delete_project(project_id: str, request: Request, reason: str = 'user_request') -> dict:
     try:
@@ -2048,9 +2076,29 @@ def v28_delete_project(project_id: str, request: Request, reason: str = 'user_re
         lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
         if lifecycle is None:
             raise HTTPException(503, 'durable project lifecycle requires PostgreSQL creator persistence')
-        return lifecycle.delete_project(owner_id=account.id, project_id=project_id, reason=reason).to_dict()
+        state = lifecycle.delete_project(owner_id=account.id, project_id=project_id, reason=reason).to_dict()
+        if _v28_pool is not None:
+            _clean_up_previews(after_deletion(_v28_pool, _v28.subscriptions, owner_id=account.id, project_id=project_id))
+        return state
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    except ProjectBusyError as exc:
+        raise HTTPException(409, detail={'error': 'project_busy', 'message': str(exc)}) from exc
+
+@app.post('/api/v28/projects/{project_id}/undelete')
+def v28_undelete_project(project_id: str, request: Request) -> dict:
+    """Undo a deletion (/restore is taken: it restores a version)."""
+    try:
+        token = _v28_bearer(request)
+        account = _v28.account(token)
+        lifecycle = getattr(_v28.accounts, 'project_lifecycle', None)
+        if lifecycle is None:
+            raise HTTPException(503, 'durable project lifecycle requires PostgreSQL creator persistence')
+        return lifecycle.restore_deleted_project(owner_id=account.id, project_id=project_id).to_dict()
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except RestoreExpiredError as exc:
+        raise HTTPException(410, detail={'error': 'restore_expired', 'message': str(exc)}) from exc
 
 @app.get('/api/v28/projects/{project_id}/state')
 def v28_project_state(project_id: str, request: Request) -> dict:
@@ -3325,6 +3373,20 @@ def v28_conversation_history(project_id: str, request: Request, before: str | No
         raise HTTPException(422, detail={'error': 'invalid_history_page', 'message': str(exc)}) from exc
 
 
+def _turn_call_state(account_id: str, project_id: str, request_key: str) -> str | None:
+    from .conversation.progress import latest_call_state
+    return latest_call_state(_v28_pool, account_id=account_id, project_id=project_id, request_key=request_key)
+
+
+@app.get('/api/v28/projects/{project_id}/conversation/progress')
+def v28_conversation_progress(project_id: str, request: Request, request_key: str = Query(min_length=1, max_length=80, pattern=r'^[^\x00]+$')) -> dict:
+    """The stage of a message that is being answered, for the screen's status line. Read only (conversation/progress.py)."""
+    from .conversation.progress import stage
+    account = _discovery_account(request, project_id)
+    return {'stage': stage(_conversation_store().turn_roles(project_id, request_key),
+                           _turn_call_state(account.id, project_id, request_key))}
+
+
 @app.get('/api/v28/projects/{project_id}/memory')
 def v28_project_memory(project_id: str, request: Request) -> dict:
     """Structured project memory: thirteen separate sections from durable tables."""
@@ -3958,6 +4020,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             with _v28_pool.connection() as conn:
                 with conn.transaction():
                     with conn.cursor() as cur:
+                        _hold_project(cur, account.id, project_id)   # no new build for a project deleted meanwhile
                         if caller_idempotency_key:
                             try:
                                 claimed, replay = jobs.claim_build_request_idempotency(
@@ -4183,6 +4246,9 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
     try:
         # Enforces isolation: internal_project_id bounds the build_id lookup.
         details = jobs.get_details(build_id, internal_project_id=key)
+        # build_jobs.status is stored lowercase (models.BuildStatus); modification_requests.status is uppercase.
+        if details.status == 'queued':
+            idle_gate.note_waiting(os.getenv('OMNI_REDIS_URL', '').strip())
         return {
             "build_id": build_id,
             "status": details.status,
@@ -4199,7 +4265,7 @@ def v28_build_status(project_id: str, build_id: str, request: Request) -> dict:
             # warehouse 124: the screenshots a customer took of this build, both images and the five lines of each round
             "screenshots": _build_screenshots(project_id, build_id),
             # 2026-11-15: jobs ahead of a queued build on the single worker (a count only); None once it runs
-            "queue_ahead": jobs.queue_ahead(build_id, internal_project_id=key) if details.status == 'QUEUED' else None,
+            "queue_ahead": jobs.queue_ahead(build_id, internal_project_id=key) if details.status == 'queued' else None,
         }
     except KeyError:
         raise HTTPException(404, "Build not found or access denied")
@@ -4296,6 +4362,8 @@ def v28_preview_launch(project_id: str, version_id: str, request: Request) -> di
     except HTTPException:
         raise
     except Exception as exc:
+        if isinstance(exc, ProjectLifecycleError) and 'deleted' in str(exc):
+            raise                                   # a deleted project: the 410 handler answers, not this 503
         import traceback
         frames = traceback.extract_tb(exc.__traceback__)[-4:]
         where = ' <- '.join(f'{os.path.basename(f.filename)}:{f.lineno}:{f.name}' for f in reversed(frames))
@@ -4465,6 +4533,12 @@ def _modification_error_words(d, request: Request):
     return d.error_message
 
 
+def _hold_project(cur, account_id: str, project_id: str) -> None:
+    try:
+        hold_live_project(cur, owner_id=account_id, project_id=project_id)
+    except ProjectLifecycleError as exc:
+        raise HTTPException(410, detail={'error': 'project_gone', 'message': str(exc)}) from exc
+
 def _modification_key(project_id: str, request: Request) -> str:
     token = _v28_bearer(request)
     try:
@@ -4540,6 +4614,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     with _v28_pool.connection() as conn:
         with conn.transaction():
             with conn.cursor() as cur:
+                _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
@@ -4624,6 +4699,8 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         d = PostgresModificationRepository(_v28_pool).get_details(modification_id, key)
     except KeyError:
         raise HTTPException(404, 'modification not found or access denied')
+    if d.status == 'QUEUED':
+        idle_gate.note_waiting(os.getenv('OMNI_REDIS_URL', '').strip())
     return {
         'modification_id': modification_id, 'status': d.status,
         'classification': d.classification, 'classification_reason': d.classification_reason,
@@ -4728,6 +4805,45 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
         if record is not None:
             row = repo.get(project_id=project_id, account_id=account.id, attachment_id=row['id'])
     return public(row)
+
+
+@app.post('/api/v28/voice')
+async def v28_voice(request: Request, project_id: str = '', lang: str = 'he') -> dict:
+    """The words of one recording (the body is the audio), for the person to edit in the box. Nothing is sent to the conversation. The
+    account is the session's; a project must be its own, and none is needed before the first message creates one."""
+    import time
+    from starlette.concurrency import run_in_threadpool
+    from .intake import voice
+    began = time.monotonic()                                # the function's limit counts the upload too
+
+    def who():
+        if project_id:
+            return _owner(project_id, request)[0]
+        try:
+            return _v28.account(_v28_bearer(request))
+        except PermissionError as exc:
+            raise HTTPException(401, str(exc)) from exc
+    account = await run_in_threadpool(who)
+    if not voice.allowed(account.id):                       # an unknown OMNI_VOICE_TRANSCRIBE raises here
+        raise HTTPException(403, detail={'error': 'voice_not_enabled'})
+    data = bytearray()
+    try:
+        async for piece in request.stream():
+            data += piece
+            if len(data) > voice.MAX_BYTES:
+                raise voice.VoiceFailed('too_large')
+        reservations, enqueue = _sketch_reservations()      # the one reserved route of the intake worker, or (None, None)
+        if reservations is None:
+            raise voice.VoiceFailed('not_connected', 'no reservation service or queue on this host')
+        from .queueing import redis_connection
+        store = voice.Store(redis_connection(os.environ['OMNI_REDIS_URL'].strip()))
+        text = await run_in_threadpool(voice.transcribe, reservations, store, enqueue, account_id=account.id,
+                                       project_id=project_id or voice.NO_PROJECT, data=bytes(data), lang=lang,
+                                       wait=voice.WAIT_SECONDS - (time.monotonic() - began))
+    except voice.VoiceFailed as exc:
+        logging.getLogger(__name__).warning('VOICE_FAILED %s', exc)        # a code and a reservation id, never audio or words
+        raise HTTPException(exc.status, detail={'error': f'voice_{exc.code}'}) from exc
+    return {'text': text}
 
 
 def _hero_unavailable(exc: Exception, what: str, *, may_have_charged: bool = False):

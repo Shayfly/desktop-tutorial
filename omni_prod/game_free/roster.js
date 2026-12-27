@@ -34,7 +34,7 @@
     function layout() {
       var top = g.safe.top + 4, bottom = g.H - g.safe.bottom - 6, wide = g.W >= g.H, title = Math.max(24, px(18)), gap = Math.max(8, px(6)), m = Math.max(12, px(10)), btn = Math.max(46, px(g.safe.left ? 48 : 46));
       var l = Math.max(0, (g.safe.left || 0) - m), W0 = g.W - l - Math.max(0, (g.safe.right || 0) - m);      // a phone held sideways with phone play: the stick and the buttons stand in the two lower corners, the cards between them
-      var y = top + title * 1.3, h = Math.max(px(150), bottom - y),      // never negative: turned upright, the controls cover most of a world that waits sideways behind the request to turn back
+      var y = top + title * 1.3, h = Math.max(px(150), bottom - y),      // never negative, however much of the world the controls cover
           side = wide ? { x: l + m, y: y, w: W0 * 0.3 - m, h: h } : { x: l + m, y: y, w: W0 - 2 * m, h: h * 0.46 };
       var grid = wide ? { x: l + W0 * 0.3 + gap, y: y, w: W0 * 0.7 - gap - m, h: h } : { x: l + m, y: y + side.h + gap, w: W0 - 2 * m, h: h - side.h - gap };
       if (wide && g.safe.left && (grid.w - gap * (cols - 1)) / cols < px(48)) {      // the narrowest phones: the cards take the whole width and only the button stands under them, so a finger fits on each

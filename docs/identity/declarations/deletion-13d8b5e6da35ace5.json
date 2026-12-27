@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/generated_images.py",
+ "deleted_sha256": "8962fe071984c7537021fb7976a08abbd3fedfe642e853ababe9a83b59806693",
+ "reason": "Owner, said in chat 2026-12-24 (not in inbox/): website pictures of at least 780p. In generated_images.collect: the rendition call passes the 780 floor (0 for icons).",
+ "pr": "#959",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: asked \"לחתום בשמך על 90 ההצהרות של החבילה הבאה (כולל #953), ולהעלות אותה לבדיקה ולאתר?\", he answered \"כן, תחתום ותעלה לאתר\""
+}

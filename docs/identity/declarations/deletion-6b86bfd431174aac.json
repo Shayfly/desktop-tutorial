@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_auto_repair_e2e.py",
+ "deleted_sha256": "c557d6a23504293fd2f5c911ecd8c0763b298c99439f69b7a8730d28e8e9e484",
+ "reason": "the sequences that only read what the Pack step writes run that real step in the base tree (pack_only) instead of copying the tree and running publish as well; every assertion is kept",
+ "pr": "e16-slow-tests",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked \"האם אתה מאשר לי לחתום בשמך על 42 ההצהרות (הטבלה האחרונה, 3 של #724 ואחת נוספת של קבוצות הבדיקה) ולהעלות אותן, כולל הגדלת קבוצות הבדיקה מ-40 ל-45?\", he answered \"כן\" (this one: #984)"
+}

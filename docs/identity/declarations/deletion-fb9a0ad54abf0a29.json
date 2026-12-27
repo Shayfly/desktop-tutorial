@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_kept_answer.py",
+ "deleted_sha256": "e8ac9d3cfc298e4f68df41bd3be2ae5771e584600f7f5df489c318ff2b030d75",
+ "reason": "the test that let an outage cost the code after five tries, and the one that counted a refused key as a stop, now say that neither ever counts; the test of the reason that decides and the one of a newer answer are replaced by stricter forms",
+ "pr": "claude/e05-answer-fault-count",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: he answered \"כן\" in this session to the question whether to sign the 10 deletion declarations of #1025 and #1026 (this one is of #1026)"
+}

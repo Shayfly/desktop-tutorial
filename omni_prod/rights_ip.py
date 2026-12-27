@@ -194,6 +194,23 @@ _GENERIC_DESCRIPTORS = frozenset({
     'commercial', 'polished', 'premium', 'impressive', 'excellent', 'strong', 'real', 'realistic',
 })
 _GENERIC_FILLER = _GENERIC_FILLER | _GENERIC_DESCRIPTORS
+# Moves of a game (2026-12-25: a cartoon adventure brief said "מהלכים מיוחדים כמו קפיצה עם אגרוף או בעיטה באוויר", "special moves such as a jump
+# with a punch or a kick in the air", and the build stopped at REVIEW). Several of these words are also brands and titles (Kick, Dash, Double
+# Dash), so they are read as moves ONLY when the clause before "like" talks about moves (_talks_about_moves), every item of the list holds a move
+# that is not one of those words (_WEAK_MOVES), and nothing follows but more moves.
+_MOVES = frozenset({
+    'ריצה', 'קפיצה', 'קפיצות', 'אגרוף', 'אגרופים', 'בעיטה', 'בעיטות', 'גלגול', 'זינוק', 'התכופפות', 'החלקה', 'טיפוס',
+    'jump', 'jumps', 'punch', 'punches', 'kick', 'kicks', 'dash', 'slide', 'roll', 'climb',
+})
+_MOVE_FILLER = frozenset({'עם', 'או', 'וגם', 'באוויר', 'כפולה', 'כפולות', 'a', 'an', 'the', 'with', 'or', 'and', 'in', 'air', 'double'})
+_WEAK_MOVES = frozenset({'kick', 'kicks', 'dash', 'slide', 'roll', 'climb'})       # brands, characters and titles too
+# plurals only: "במהלך" is "during", and "תנועה" is also "traffic"
+_MOVE_TALK = re.compile(r'(?<![א-ת])ו?ש?ל?ה?ב?(?:מהלכים|מהלכי|תנועות|התקפות)(?![א-ת])|(?<![a-z])(?:moves|attacks)(?![a-z])', re.I)
+# What may stand next to the word for moves. Anything else there may name whose moves they are ("Street Fighter moves", "מהלכים של נארוטו").
+_AFTER_TALK = frozenset({'מיוחדים', 'מיוחדות', 'חדשים', 'חדשות', 'שונים', 'שונות', 'מגניבים', 'בסיסיים', 'בסיסיות'})
+_BEFORE_MOVES = frozenset({'special', 'cool', 'new', 'basic', 'fun', 'simple', 'different', 'the', 'a', 'has', 'have', 'with', 'own'})
+# The line 148AI writes above the approved brief. A reference typed by the customer ends before it.
+_BRIEF_LINE = re.compile(r'--- Approved project brief \(binding; fingerprint [a-f0-9]{16}\) ---')
 _CAP = 80                                     # the {2,80} of the style patterns
 _AFTER = 200                                  # how far after the subject the line is read (the work stays linear)
 # a quote mark of any kind; a straight or curly apostrophe counts only when it is not inside a word (children's)
@@ -290,6 +307,74 @@ def _words(low: str) -> list[str]:
 def _risky(text: str) -> bool:
     low = text.lower()
     return bool(_QUOTE.search(text) or _DIGIT.search(text) or _MARKER.search(text) or _HINTS.search(low))
+
+
+def _move_words(text: str) -> list[str]:
+    return [w[1:] if len(w) > 3 and w.startswith(('ה', 'ו')) and w[1:] in _MOVES | _MOVE_FILLER else w for w in _words(text.lower())]
+
+
+def _only_moves(text: str) -> bool:
+    """The words are moves and their connectors, at least one of them a move."""
+    words = _move_words(text)
+    return any(w in _MOVES for w in words) and all(w in _MOVES or w in _MOVE_FILLER for w in words)
+
+
+def _ends_as_a_move_list(after: str) -> bool:
+    """Nothing, a full stop, or ", punch and kick" to the end of the line. Anything else keeps the finding."""
+    after = after.strip().rstrip('.').rstrip()
+    if not after:
+        return True
+    if not after.startswith(',') or _risky(after) or _CAPITALISED.search(after) or not _CLAUSE.fullmatch(after.replace(',', ' ')):
+        return False
+    return all(_only_moves(item) for item in after[1:].split(','))
+
+
+def _talks_about_moves(clause: str) -> bool:
+    """The clause before "like" speaks of moves in general, not of the moves of someone or something."""
+    talk = list(_MOVE_TALK.finditer(clause))
+    if not talk or _QUOTE.search(clause) or _HINTS.search(clause.lower()):
+        return False
+    last = talk[-1]
+    if not all(w in _AFTER_TALK for w in _words(clause[last.end():])):
+        return False
+    before = clause[:last.start()].split()
+    return not (last.group().isascii() and before and before[-1].lower() not in _BEFORE_MOVES)
+
+
+def _is_move_reference(clean: str, match, breaks: tuple = ()) -> bool:
+    """"Special moves like a jump with a punch": moves named as examples of moves, not a work."""
+    subject, start, end = match.group(1), match.start(1), match.end(1)
+    k = bisect.bisect_right(breaks, match.start())
+    line_start = breaks[k - 1] if k else 0
+    line_end = breaks[k] - 1 if k < len(breaks) else len(clean)
+    if _STYLE_OF.match(clean, match.start()) or end > line_end or line_end > end + _AFTER:
+        return False
+    if not _talks_about_moves(re.split(r'[.,;:!?]', clean[line_start:match.start()])[-1]):
+        return False
+    if len(subject) >= _CAP and end < len(clean) and clean[end] not in ',.;':
+        return False
+    if _risky(subject) or not _LETTERS.fullmatch(subject) or _CAPITALISED.search(subject) or not _only_moves(subject):
+        return False
+    items = [subject] + [i for i in clean[end:line_end].rstrip(' .').split(',')[1:]]
+    if any(all(w in _WEAK_MOVES for w in _move_words(i) if w in _MOVES) for i in items):
+        return False                                     # "moves like dash", "moves like double dash, jump": may be the name itself
+    return _ends_as_a_move_list(clean[end:line_end])
+
+
+def _customer_sentence(clean: str, at: int, breaks: tuple) -> tuple[str, int]:
+    """The text from the start of the sentence that holds `at` to the end of its line, and where `at` stands in it."""
+    k = bisect.bisect_right(breaks, at)
+    start = breaks[k - 1] if k else 0
+    start = max([start] + [start + m.end() for m in re.finditer(r'[.!?] ', clean[start:at])])
+    line_end = breaks[k] - 1 if k < len(breaks) else len(clean)
+    start += len(clean[start:at]) - len(clean[start:at].lstrip('-\u2022* '))     # a list mark is not copied into the block
+    return clean[start:line_end].rstrip(' .'), at - start
+
+
+def _is_copy(clean: str, at: int, said: set) -> bool:
+    """The platform's block repeats exactly a sentence already judged in the customer's text, and ends it there."""
+    return any(at >= offset and clean.startswith(sentence, at - offset) and clean[at - offset + len(sentence):].lstrip()[:1] in ('', '.')
+               for sentence, offset in said)
 
 
 def _follows_benignly(after: str, hebrew: bool, cut: bool = False) -> bool:
@@ -417,6 +502,9 @@ class RightsEngine:
                     breaks.append(pos)
                 pos += len(line) + 1
         breaks = tuple(breaks)
+        # Where the platform's brief block starts (the last such line, which is the platform's own).
+        block = next((b for b in reversed(breaks) if _BRIEF_LINE.match(clean, b)), None)
+        said: set[tuple[str, int]] = set()       # the customer's sentences whose moves were cleared
         findings: list[RightsFinding] = []
         seen: set[tuple[str, str]] = set()
 
@@ -435,6 +523,19 @@ class RightsEngine:
             finder, at = re.compile(pattern), 0
             while (match := finder.search(clean, at)) is not None:
                 at = match.end()
+                if block is not None and match.start() < block < match.end():
+                    # The subject ran from the customer's text into the platform's block: read it again, ending where the block starts.
+                    # When nothing stands before the block the old, longer match is kept (fail closed).
+                    cut = finder.search(clean, match.start(), block - 1)
+                    if cut is not None and cut.start() == match.start():
+                        match, at = cut, block
+                if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW:
+                    if block is not None and match.start() > block and _is_copy(clean, match.start(), said):
+                        continue                 # the block repeats the customer's sentence and joins the next ones to its line
+                    if _is_move_reference(clean, match, breaks):
+                        if block is None or match.start() < block:
+                            said.add(_customer_sentence(clean, match.start(), breaks))
+                        continue
                 own = _own_picture_end(clean, match, breaks) if kind == RightKind.COPYRIGHT and risk == RiskLevel.REVIEW else None
                 if own is not None:
                     at = own                     # what follows the phrase is read again: a name there is still found

@@ -1443,6 +1443,94 @@
     "reviewer": "shai",
     "reviewed_at": "2026-12-23",
     "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system - a build resumed by another worker no longer starts the code writer's tools with a new money limit when the checkpoint could not be stored; the flag is off by default in code and this pull request turns it on (OMNI_CODEGEN_TOOLS=owner) for the owner's account only, as he approved."
+  },
+  {
+    "id": "log-redaction-patterns-source-only",
+    "kind": "source_only",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "added": [],
+    "removed": [],
+    "changed": [
+      "omni_prod/secret_redaction.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/secret_redaction.py": "cb1ab7a2d541e9524ed2f98fbcbf3e8a360438de538af753f93aab76dad9adc8"
+    },
+    "reason": "The log redaction layer reads more forms of a named credential. The committed logs and evidence do not change; an ordinary text value under a credential's name can be removed too. The digest does not move.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-25",
+    "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-25 (chat: \"מאשר את 1\", his answer to the request to sign the declarations of #987 and #974 in his name); precedent #371; the author did not decide this: the owner did. The change upgrades the system: the log redaction layer reads more forms of a named credential."
+  },
+  {
+    "id": "plan-team-by-product-source-only",
+    "kind": "source_only",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "added": [
+      "omni_prod/planning/team.py"
+    ],
+    "removed": [],
+    "changed": [
+      "omni_prod/agent_os/recorder.py",
+      "omni_prod/planning/architect.py",
+      "omni_prod/planning/contracts.py"
+    ],
+    "data_changed": [],
+    "content": {
+      "omni_prod/agent_os/recorder.py": "c02cf7e6b37883808bcae9bc9b29f0b2025c1b87ecb6e8746f2905839ac48eae",
+      "omni_prod/planning/architect.py": "d1c8e9c97796421f30e09d1dbc5024a7694d47a936b2b91dbaf086c1e712c716",
+      "omni_prod/planning/contracts.py": "0a97aa259114b5444b271252e9501ee2556c8b91c67d7250aa1677ee212b6ca8",
+      "omni_prod/planning/team.py": "09453c731d0f787bfd6f90719a92ccbc5cc312885a0146f55c352f6ab3c858e7"
+    },
+    "reason": "OMNI_PLAN_DRIVEN=owner (off by default): the plan of a web build gets the agents its product needs beside main's fifteen tasks. With the flag off the plans of 486 contracts are identical to main's and the pipeline digest is equal.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-26",
+    "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+  },
+  {
+    "id": "games-bundle-preview-reads-the-whole-page",
+    "from_digest": "8dbd759485d790bd7bd1a8069858b8a0c93cfc08ca7ec3b039ccaa57b2474a76",
+    "to_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+    "added": ["omni_prod/build_stages.py", "omni_prod/game_parts.py", "omni_prod/planning/team.py", "omni_prod/web_saas_tenant_isolation.py"],
+    "removed": [],
+    "changed": ["omni_prod/a4/__init__.py", "omni_prod/agent_os/recorder.py", "omni_prod/behavior_acceptance.py", "omni_prod/build_control.py", "omni_prod/click_flow.py", "omni_prod/codegen_tools.py", "omni_prod/fact_canon.py", "omni_prod/game_free/assemble.py", "omni_prod/game_free/builder.py", "omni_prod/game_free/edit.py", "omni_prod/game_free/guard.py", "omni_prod/game_free/picture_returns.py", "omni_prod/game_free/playtest_review.py", "omni_prod/game_free/probe.py", "omni_prod/game_free/prompt.py", "omni_prod/game_serve.py", "omni_prod/game_studio_art.py", "omni_prod/generated_images.py", "omni_prod/media_pipeline.py", "omni_prod/modification_engine.py", "omni_prod/part_ledger.py", "omni_prod/planning/architect.py", "omni_prod/planning/contracts.py", "omni_prod/preview_smoke.py", "omni_prod/providers/google_image.py", "omni_prod/section_library/__init__.py", "omni_prod/site_art.py", "omni_prod/site_content/__init__.py", "omni_prod/site_content/agents.py", "omni_prod/site_content/facts.py", "omni_prod/site_content/render.py", "omni_prod/site_motion.py", "omni_prod/vertical_palettes.py", "omni_prod/web_rendition.py", "omni_prod/worker_tasks.py"],
+    "data_changed": ["omni_prod/assets/app.js", "omni_prod/game_free/art.js", "omni_prod/game_free/physics.js", "omni_prod/game_free/samples/hero.js", "omni_prod/game_free/studio.js", "omni_prod/section_library/library.css", "omni_prod/section_library/vendor/manifest.json", "omni_prod/section_library/vendor/motion.js"],
+    "reason": "The whole bundle of pull request #1021 against main 190cd4fd: games in landscape, opponents that strike in turns, the preview check reading a page whole, the restaurant page, the palette for a construct form, the first menu click, website pictures not shrunk under 780, records of pictures out of the public folder, named build stages, and two capabilities that stay off (plan-driven team, two-organisation check). First written over the games part only, its original words: The preview check (the script shipped to the sandbox, omni_prod/preview_smoke.py) reads a page, a script and a stylesheet whole instead of their first 200000 bytes, and checks every picture a page names instead of the first 50. A game's page had grown past that length and a missing picture named after it passed. What the check asks of a page is the same; it asks it of all of the page, so a fault it used to miss now fails. The first 200000 bytes are read exactly as before. After them it stops for a server that never stops sending (25 MB in all), is too slow (20 seconds in all) or goes silent; then what came is checked and the evidence says what was not read. That script is the only thing that moves the flag-off digest; the other paths are the rest of this bundle (#976, #1004 and #1010), which leave it as it was.",
+    "author": "claude",
+    "reviewer": "shai",
+    "reviewed_at": "2026-12-27",
+    "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system (better games and websites, the request text kept out of the public folder). Also on his instruction of 2026-12-27 in chat, \"כן, תחתום ותעלה לאתר\", to sign the bundle's 90 approvals. The record's file lists were completed after that answer for the same code (same to_digest): they had covered only the games part."
+  },
+  {
+   "id": "contract-does-not-demand-what-was-withdrawn",
+   "from_digest": "cf74697623d596c771c16d5399b5d0fe75f18d0ee6b0274d90e3cea3c82216d1",
+   "to_digest": "95c2ba3282a7af383b08ab5c27dda7f78fac25627a764562e4d968c1fb6bd15b",
+   "added": [
+    "omni_prod/intake/keep_none.py"
+   ],
+   "removed": [],
+   "changed": [
+    "omni_prod/conversation/supervisor.py",
+    "omni_prod/discovery.py",
+    "omni_prod/intake/contract.py",
+    "omni_prod/intake/interpreter.py",
+    "omni_prod/planning/feasibility.py",
+    "omni_prod/planning/feasibility_words.py",
+    "omni_prod/product_architect.py",
+    "omni_prod/web_saas_acceptance.py"
+   ],
+   "data_changed": [
+    "omni_prod/assets/app.js"
+   ],
+   "reason": "After a customer says yes to \"do not keep personal details\", the build contract still required a step that saves a record and support for a \"customers\" workflow. Now, only when the approved text carries the withdrawn line, customers and leads leave the contract, and when nothing else is recognised as stored the acceptance no longer requires a step that creates, changes or deletes a record (web_saas_acceptance.acceptance_scope); a plan that has such a step is still run and must pass. Every other build is scoped as before. The other files of the list are the question itself in the chat (pull request #1023).",
+   "author": "claude",
+   "reviewer": "shai",
+   "reviewed_at": "2026-12-27",
+   "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
   }
  ]
 }

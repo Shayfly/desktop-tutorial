@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_test_coverage.py",
+ "deleted_sha256": "9fef8397bd9fdbc4c8979fbf0023877c44fa71384966873ee1de5a53c42d7e2f",
+ "reason": "the browser rule reads the workflows as parsed YAML (a pytest command, a runner step with NC_ENV=browser, in a job that installs Chromium; job-level and step-level if: false, shell keywords, --ignore values and echo are no run); the text search it replaces and its helpers are the deleted lines; the markers of a browser test widen from sync_playwright to import playwright, HAVE_BROWSER, OMNI_CHROMIUM, CHROMIUM_PATH and /opt/pw-browsers",
+ "pr": "929",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-23",
+ "signature_note": "signed by Claude Code on the owner's explicit order of 2026-12-20 (chat: \"מאשר לך למזג ולפרס ולחתום\"); precedent #371; the author did not decide this: the owner did. A separate reviewer agent confirmed the claim of this declaration is true at head 1aac8ae3 (2026-12-23)."
+}

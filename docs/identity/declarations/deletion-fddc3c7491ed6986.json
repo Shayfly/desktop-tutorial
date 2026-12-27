@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/skill_effect_law4.json",
+ "deleted_sha256": "603905b3c274397a54977432e987daa77540a024ce1fe978ba7a8a7257c0ae42",
+ "reason": "NC1, NC2, NC6 and NC8 follow the rewritten lines and expect more failing tests; controls added, none removed; one more locked test file",
+ "pr": "claude/e03-skills-truth",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

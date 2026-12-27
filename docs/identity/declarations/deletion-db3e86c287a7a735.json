@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_art.py",
+ "deleted_sha256": "5ce8355fd2ddd62eeb51bd0bae3ab802f3e345eef572cf9e03e284feaaa1bba5",
+ "reason": "PR #993, the #856 review notes: no_build_id's signature line and the last line of its docstring are replaced (it gains env=None and a longer docstring saying it decides itself whether it applies), and its two report lines are replaced by a report that goes through needs_for. Nothing is loosened: a customer and the flag off still write nothing (S136, S148, S149), every needed role keeps its fallback with the reason (S135, S141).",
+ "pr": "993",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-26",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-26: asked \"האם אתה מאשר לי לחתום בשמך על 68 ההצהרות של #961, #963, #949, #947, #988, #993, #995, #854, #950 ו-#953, ולהעלות אותן לבדיקה?\", he answered \"כן, מאשר לחתום ולהעלות את כל 68 ההצהרות\""
+}

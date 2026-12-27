@@ -118,6 +118,16 @@ class ProductReviewExecutor:
             ctx['approved_request'] = self._request or text
         return ctx
 
+    def skill_context(self, spec, pages) -> dict:
+        """What the owner's skill checks read for a version that is not a round of this review (skill_checks.for_version,
+        the code writer's `run`): the same request and gates as `_context`, with the pages that run served."""
+        text = ' '.join(str(x) for x in (self._request, getattr(spec, 'title', ''), getattr(spec, 'summary', '')))
+        ctx = {'request': text, 'approved_request': self._request or text, 'skill_checks': self.skill_checks,
+               'gate_modes': self.gate_modes()}
+        if isinstance(pages, dict):
+            ctx['rendered_pages'] = pages
+        return ctx
+
     def _spend(self) -> tuple[Decimal, int]:
         state = getattr(self._gateway, 'state', None)
         if state is None:
@@ -255,7 +265,7 @@ class ProductReviewExecutor:
                              'alongside': others_failed, 'canon_hash': getattr(self.canon, 'hash', None),
                              'canon_facts': len(getattr(self.canon, 'facts', []) or []),
                              'judged': 'served page' if self._served() else 'repository files',
-                             'blocking': len(blocking), 'findings': findings, 'skills': applied_skills(),
+                             'blocking': len(blocking), 'findings': findings, 'skills': applied_skills(skill_execution),
                              'skill_execution': skill_execution})
         if self.escalate:
             from .build_control import GateEscalation

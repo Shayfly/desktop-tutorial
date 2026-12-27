@@ -118,7 +118,7 @@ class AChangeAfterTheBuild(unittest.TestCase):
         self.assertIn('phone_play', json.loads(gateway.calls[0]['user']))
 
     def test_a_game_built_with_an_older_style_is_still_a_phone_game(self):
-        older = A.PHONE_CSS.replace('58px', '57px')
+        older = A.PHONE_CSS.replace('72px', '71px')
         self.assertNotEqual(older, A.PHONE_CSS)
         _outcome, gateway = self.change(built=True, today='owner', css=older)
         self.assertIn('phone_play', json.loads(gateway.calls[0]['user']))

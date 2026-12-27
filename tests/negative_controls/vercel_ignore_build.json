@@ -91,7 +91,9 @@
     "tests/test_vercel_ignore_build.py"
    ],
    "expect_failed": [
-    "test_a_rename_out_of_docs_is_code"
+    "test_a_code_change_builds_its_preview",
+    "test_a_rename_out_of_docs_is_code",
+    "test_previews_still_build_automatically"
    ]
   },
   {

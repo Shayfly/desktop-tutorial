@@ -86,80 +86,20 @@
    ]
   },
   {
-   "id": "PP5",
-   "what": "a movement game starts upright without asking for a turn",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "if (uprightNow() && !uprightOk) { waiting = true;",
-     "new": "if (false) { waiting = true;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play_browser.py::PlayedSideways::test_held_upright_it_asks_for_a_turn_and_starts_by_itself_when_turned"
-   ],
-   "expect_failed": [
-    "test_held_upright_it_asks_for_a_turn_and_starts_by_itself_when_turned"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "PP6",
-   "what": "a play turned back to sideways stays stopped",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "else if (g.status === 'paused') g.status = 'playing'; showTurn(); }",
-     "new": "showTurn(); }"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play_browser.py::PlayedSideways::test_turned_upright_in_a_play_it_waits_and_carries_on_the_same_play"
-   ],
-   "expect_failed": [
-    "test_turned_upright_in_a_play_it_waits_and_carries_on_the_same_play"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "PP7",
-   "what": "a phone that cannot turn is locked out",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "uprightOk = true; if (waiting) { begin(); applyView(); return; }",
-     "new": "if (waiting) return;"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play_browser.py::PlayedSideways::test_a_phone_that_cannot_turn_has_a_way_to_play_upright"
-   ],
-   "expect_failed": [
-    "test_a_phone_that_cannot_turn_has_a_way_to_play_upright"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
    "id": "PP8",
-   "what": "a finger-only board is asked to turn too",
+   "what": "a finger-only board gets the nearer view of a movement game",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "function uprightNow() { return PHONE && moves &&",
-     "new": "function uprightNow() { return PHONE &&"
+     "old": "var small = PHONE && moves &&",
+     "new": "var small = PHONE &&"
     }
    ],
    "targets": [
-    "tests/test_game_phone_play_browser.py::PlayedSideways::test_a_game_played_with_the_finger_alone_is_not_asked_to_turn"
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_a_game_played_with_the_finger_alone_is_turned_and_keeps_the_far_view"
    ],
    "expect_failed": [
-    "test_a_game_played_with_the_finger_alone_is_not_asked_to_turn"
+    "test_a_game_played_with_the_finger_alone_is_turned_and_keeps_the_far_view"
    ],
    "envs": [
     "browser"
@@ -216,10 +156,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_phone_play_browser.py::AHitIsSeen::test_an_impact_holds_the_frame_moves_the_view_in_and_ends"
+    "tests/test_game_phone_play_browser.py::AHitIsSeen::test_an_impact_holds_the_frame_moves_the_view_in_and_ends_on_a_turned_page_too"
    ],
    "expect_failed": [
-    "test_an_impact_holds_the_frame_moves_the_view_in_and_ends"
+    "test_an_impact_holds_the_frame_moves_the_view_in_and_ends_on_a_turned_page_too"
    ],
    "envs": [
     "browser"
@@ -280,26 +220,6 @@
    ],
    "expect_failed": [
     "test_a_tiny_hero_and_a_huge_one_are_findings"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "PP15",
-   "what": "the playtest begins upright",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/probe.py",
-     "old": "return !!p && p.moves; }'))",
-     "new": "return false; }'))"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play_browser.py::TheProbe::test_the_playtest_begins_sideways_and_sees_the_request_to_turn_back"
-   ],
-   "expect_failed": [
-    "test_the_playtest_begins_sideways_and_sees_the_request_to_turn_back"
    ],
    "envs": [
     "browser"
@@ -502,26 +422,6 @@
    ],
    "expect_failed": [
     "test_directions_that_mean_something_only_in_a_situation_are_not_dead"
-   ],
-   "envs": [
-    "browser"
-   ]
-  },
-  {
-   "id": "PP32",
-   "what": "no way out of the request in the middle of a play",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/studio.js",
-     "old": "gated = false; noticed = false; g.status = 'playing'; fit(); applyView(); showTurn(); });",
-     "new": "});"
-    }
-   ],
-   "targets": [
-    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_way_out_is_there_in_the_middle_of_a_play_too"
-   ],
-   "expect_failed": [
-    "test_the_way_out_is_there_in_the_middle_of_a_play_too"
    ],
    "envs": [
     "browser"
@@ -1156,6 +1056,46 @@
    ],
    "expect_failed": [
     "test_a_continued_build_keeps_the_phone_play_of_its_stored_page"
+   ]
+  },
+  {
+   "id": "PP68",
+   "what": "on a turned page the corners of the controls are measured in screen pixels",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return view.rot ? { left: r.top, right: r.bottom } : { left: r.left, right: r.right }; }",
+     "new": "return { left: r.left, right: r.right }; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_corners_the_controls_take_are_the_same_as_on_a_phone_held_sideways"
+   ],
+   "expect_failed": [
+    "test_the_corners_the_controls_take_are_the_same_as_on_a_phone_held_sideways"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PP69",
+   "what": "the probe judges the directions again on the upright pass",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "bad_for_customer, m, ways=sideways)",
+     "new": "bad_for_customer, m)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::PlayedSideways::test_the_upright_pass_of_the_probe_does_not_judge_the_directions_a_second_time"
+   ],
+   "expect_failed": [
+    "test_the_upright_pass_of_the_probe_does_not_judge_the_directions_a_second_time"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

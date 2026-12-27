@@ -239,6 +239,11 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         strip = 'g.play = { x: 0, y: g.H * 0.5, w: g.W, h: g.H * 0.26 };'
         r = self.probe(pitch_game(controls=STICK, update=MOVES + ' if (input.action) p.y -= 2;', play=strip), passes=('phone',))
         self.assertIn('play_area_small', kinds(r))
+        # strips that only their shape refuses: on a computer (small bands), and on a phone in a game with no joystick
+        r = self.probe(pitch_game(controls="{ pointer: 'tap' }", update='if (input.pointer.justDown) p.x += 9;', play='g.play = { x: 0, y: g.H * 0.4, w: g.W, h: g.H * 0.28 };'), passes=('phone',))
+        self.assertIn('play_area_small', kinds(r))
+        r = self.probe(pitch_game(controls=STICK, update=MOVES, play='g.play = { x: 0, y: g.H * 0.4, w: g.W, h: g.H * 0.3 };'), passes=('computer',))
+        self.assertIn('play_area_small', kinds(r))
 
     def test_a_square_board_that_takes_most_of_the_height_under_the_hud_is_not_refused(self):
         board = 'var side = Math.min(g.W * 0.92, g.H * 0.8); g.play = { x: (g.W - side) / 2, y: g.H * 0.15, w: side, h: side };'
@@ -326,6 +331,12 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
         r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=UPRIGHT_AND_SIDEWAYS)
         self.assertNotIn('no_touch_controls', kinds(r), r['findings'])
         self.assertEqual(self.real(r), [])
+        # a narrow screen that is not upright is not turned: the d-pad and the button must fit 390 px there
+        with phone_page(390, 380, pitch_game(controls=DPAD, update=MOVES)) as page:
+            got = page.evaluate(_UNDER_SAFE)
+        self.assertTrue(got['controls'], 'no control was shown')
+        for c in got['controls']:
+            self.assertTrue(c['left'] >= 0 and c['right'] <= got['vw'], c)
 
     def test_a_dpad_game_whose_button_jumps_while_moving_is_not_warned_about(self):
         r = self.probe(pitch_game(controls=DPAD, update=MOVES + ' if (input.action) p.y -= 2;'), passes=('phone',))
@@ -378,7 +389,8 @@ class TheRealControlsAndTheRealPlayAreaAreChecked(unittest.TestCase):
                     self.assertTrue(got['controls'], 'no control was shown')
                     for c in got['controls']:
                         self.assertGreaterEqual(c['top'], got['line'] - 0.5, f"{c['name']} rises above the safe line: {got}")
-                        self.assertTrue(c['left'] >= 0 and c['right'] <= w and c['bottom'] <= h, f"{c['name']} is outside the {w}x{h} screen: {c}")
+                        self.assertTrue(c['left'] >= 0 and c['right'] <= got['vw'] and c['bottom'] <= got['vh'], f"{c['name']} is outside the {w}x{h} screen: {c}")
+                        self.assertEqual(sorted((got['vw'], got['vh'])), sorted((w, h)))
 
     def test_a_game_with_no_action_button_has_nothing_to_hold_together(self):
         r = self.probe(pitch_game(controls="{ move: 'stick' }", update=MOVES), passes=('phone',))
@@ -445,6 +457,14 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
     def test_a_picture_the_game_never_draws_is_photo_unused(self):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
         self.assertIn('photo_unused', kinds(P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO}, passes=('computer',), bot=False)))
+
+    def test_with_a_picture_of_google_the_unused_photo_is_not_sent_to_a_person_drawn_in_code(self):
+        def says(*lines):
+            page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];' + ''.join(lines) + '</script>')
+            r = P.probe_html(page, files={'assets/148ai-photo-1.png': PHOTO, 'assets/148ai-hero-1.png': PHOTO}, passes=('computer',), bot=False)
+            return next(f['message'] for f in r['findings'] if f['kind'] == 'photo_unused')
+        self.assertTrue(says().endswith("use g.photo(i) (for example as Studio.art.character's head)"))
+        self.assertTrue(says('window.__art = {hero: "assets/148ai-hero-1.png"};').endswith('use g.photo(i)'))
 
     def test_a_picture_that_is_not_an_image_is_photo_not_loaded(self):
         page = raw(game()).replace('<div id="touch" hidden></div>', '<div id="touch" hidden></div>\n<script>window.__photos = ["assets/148ai-photo-1.png"];</script>')
@@ -549,7 +569,8 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
                 st = page.evaluate('() => window.__studio.stats()')
                 self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 140, (w, h, st['safe'], st['scale']))
                 # a phone with a home bar: the joystick at rest stands above the bottom inset, so the world reserves that inset as well
-                page.evaluate("() => { document.getElementById('studio-safe-probe').style.paddingBottom = '34px'; window.dispatchEvent(new Event('resize')); }")
+                # the page's bottom edge: on a turned page (an upright phone) it is the screen's left side
+                page.evaluate("() => { document.getElementById('studio-safe-probe').style[window.__studio.world().rot ? 'paddingLeft' : 'paddingBottom'] = '34px'; window.dispatchEvent(new Event('resize')); }")
                 st = page.evaluate('() => window.__studio.stats()')
                 self.assertGreaterEqual(st['safe']['bottom'] * st['scale'], 34 + 132 - 1, (w, h, 'with a 34 px inset', st['safe'], st['scale']))
 
@@ -564,6 +585,11 @@ class ThePlantedFaultsAreAllCaught(unittest.TestCase):
             page.wait_for_timeout(400)
             self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), '844px')
             self.assertEqual(page.evaluate("() => document.getElementById('game').style.height"), '390px')
+            # an upright phone is already turned to 844 x 390, so only a size that differs shows the frame refitting
+            page.evaluate("() => { Object.defineProperty(window, 'innerWidth', { get: () => 900, configurable: true }); Object.defineProperty(window, 'innerHeight', { get: () => 500, configurable: true }); }")
+            page.wait_for_timeout(400)
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.width"), '900px')
+            self.assertEqual(page.evaluate("() => document.getElementById('game').style.height"), '500px')
 
     def test_a_canvas_that_covers_half_of_the_window_is_a_small_play_area(self):
         """What the player sees is measured, not only the world the kit declares: a canvas drawn at half the window's height is a strip."""
@@ -977,10 +1003,10 @@ LAYOUTS = {      # every kind of on-screen control the kit lays out, with one or
     'stick, one button': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }] }",
     'stick, two buttons': "{ move: 'stick', buttons: [{ name: 'action', label: 'A', aria: 'jump' }, { name: 'action2', label: 'B', aria: 'shoot' }] }",
 }
-SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360)]
-_UNDER_SAFE = """() => { const st = window.__studio.stats(), s = st.scale, ch = innerHeight, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
+SCREENS = [(390, 844), (360, 780), (844, 390), (640, 360), (390, 380)]          # the last: narrow and not upright, so not turned
+_UNDER_SAFE = """() => { """ + P.PAGE_VIEW + """ const st = window.__studio.stats(), s = st.scale, ch = IH, line = (ch + st.H * s) / 2 - st.safe.bottom * s;
   const els = [...document.querySelectorAll('#touch .tb'), ...document.querySelectorAll('.stick.rest')];
-  return { line, controls: els.map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
+  return { line, vw: IW, vh: IH, controls: els.map(e => { const r = box(e); return { name: e.getAttribute('aria-label') || e.className, top: r.top, left: r.left, right: r.right, bottom: r.bottom }; }) }; }"""
 
 
 if __name__ == '__main__':

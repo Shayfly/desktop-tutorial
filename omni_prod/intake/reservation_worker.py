@@ -30,6 +30,7 @@ INTAKE_QUEUE = 'omni-intake'
 
 
 RESERVED_TASKS = ('conversation', 'conversation_complex', 'direction_sketch', 'screenshot_fix', 'image_reading')   # S6.3; warehouse 124; 2026-12-17
+RESERVED_TASKS = RESERVED_TASKS + ('voice_transcribe',)   # 2026-12-24: the microphone (intake/voice.py)
 IMAGE_TASKS = ('screenshot_fix', 'image_reading')      # the tasks that carry the one image they were quoted for
 
 
@@ -168,6 +169,9 @@ def execute_reservation(pool, reservation_id: str, *, worker_id: str | None = No
     except ValueError as exc:   # never call a task the quote did not price
         svc.release(r.id, reason=str(exc)[:200])
         return {'ok': False, 'error': 'reserved task mismatch', 'state': B.RELEASED}
+    if task == 'voice_transcribe':         # audio in, words out: its own call and its own delivery, the same reservation
+        from . import voice
+        return voice.execute(svc, r, payload)
     if task == 'screenshot_fix':
         # I-b (review of 51591f5): the API may be on while this host is off; a read that this host's own change worker could not
         # apply is not paid for. The reason's prefix is what the reader maps to "not connected" (shot_fix.ReservedShotReader).
@@ -366,7 +370,12 @@ def relay_main(argv: list[str] | None = None) -> int:
     except ValueError:       # not the main thread
         pass
     try:
+        from .. import idle_gate
+        gate = idle_gate.SweepGate(redis_url, tick_seconds=args.loop, idle=idle_gate.idle_seconds() if args.loop else 0)
         while not stop.is_set():
+            if not gate.due():
+                stop.wait(gate.wait_seconds())
+                continue
             try:
                 out = {}
                 if args.cmd in ('relay', 'maintain'):
@@ -374,13 +383,15 @@ def relay_main(argv: list[str] | None = None) -> int:
                 if args.cmd in ('reconcile', 'maintain'):
                     out['reconciled'] = svc.reconcile()
                 print(f'intake {args.cmd}: {out}', flush=True)
+                gate.ran(busy=bool(out.get('relayed')) or any((out.get('reconciled') or {}).values()))
             except Exception as exc:
+                gate.ran(busy=True)
                 print(f'intake {args.cmd} failed: {type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
                 if not args.loop:
                     return 1
             if not args.loop:
                 return 0
-            stop.wait(args.loop)
+            stop.wait(gate.wait_seconds())
         print(f'intake {args.cmd}: stop signal received, exiting', flush=True)
         return 0
     finally:

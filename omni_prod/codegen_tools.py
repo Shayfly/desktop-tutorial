@@ -38,6 +38,9 @@ The limits are the BUILD's, not a worker's: what was used is written with the bu
 worker that continues the build goes on from there (Session.save, install's `earlier`).
 A cancel, a deadline, a lost ledger or the build's own budget stop is never swallowed (verification_verdict).
 
+With OMNI_SKILL_CHECKS on (the owner's account) every run is also judged by the skills' checks (skill_checks.for_version)
+and the evidence records per skill what was found, cleared and stayed. Only `repair` tells the writer (file, line, fix).
+
 Evidence: build_jobs.evidence_json.codegen_tools (every step, tool call and cost); absent when the flag is off.
 """
 from __future__ import annotations
@@ -50,6 +53,7 @@ from collections.abc import Mapping
 from decimal import Decimal
 from types import SimpleNamespace
 
+from . import skill_checks
 from .agentic_repair import ACTION_SCHEMA, AgenticRepairAgent, _one
 from .repository_patch import FilePatch, PatchValidationError, apply_patch, normalize_repo_path
 from .security_testing import hostile_repository_scan
@@ -203,6 +207,7 @@ def _on_top(build_chain, chain) -> tuple[object, list, list[str]]:
             continue
         copy = object.__new__(type(wrapper))               # not copy.copy: a wrapper's __getattr__ asks its _inner
         vars(copy).update({**vars(wrapper), '_inner': chain})
+        vars(copy).pop('execute', None)                    # build_stages.time_checks: the build's own timed run, never the copy's
         if kind == 'PlatformIconsExecutor':                # its rows are the build's evidence
             copy._state = type(wrapper._state)(wrapper._state.platforms)
         if kind == 'AppleGateExecutor':                    # its static and render checks; the reviewers are paid calls
@@ -599,6 +604,10 @@ class Session:
             refused = _security_failures(self.security_scan(repo))      # the worker runs it after the engine; no repair sees it
             failures = refused + Engine._observed_failures(SimpleNamespace(executor=chain), report)
             warnings, warning_count = _warnings(copies, getattr(browser, 'last_probe', None))
+            # OMNI_SKILL_CHECKS (None when off): what the skills' checks find on this version, for the writer and the evidence
+            checked = skill_checks.for_version(self.core.executor, repo, self.spec, chain,
+                                               getattr(getattr(self.core, 'repository_transform', None), 'redact_text', None) or (lambda t: t),
+                                               next((v['skills'] for v in reversed(list(self.versions.values())) if v.get('skills')), None))
         except BaseException as exc:
             row.update(status='ERROR', detail=f'{type(exc).__name__}: {exc}'[:300])
             raise
@@ -611,7 +620,10 @@ class Session:
                    warnings=[w.split(' on ')[0][:80] for w in warnings[:_SHOWN_FAILURES]], layout_count=self._layout_count(visual.last_visual),
                    failures=[{'acceptance_id': f.acceptance_id, 'message': f.message[:200]} for f in failures[:_SHOWN_FAILURES]],
                    failure_count=len(failures), not_run=(not_run := not_run + _said_not_run(copies)), screenshots={k: hashlib.sha256(v).hexdigest() for k, v in shots.items()})
+        if checked is not None:
+            row['skill_findings'] = skill_checks.found_count(checked)
         version = {'version': key, 'repository': repo, 'failures': failures, 'shots': shots, 'looked': False, 'not_run': not_run,
+                   **({'skills': checked} if checked is not None else {}),
                    'layout': self._layout(visual.last_visual), 'layout_count': row['layout_count'], 'security': len(refused),
                    'warnings': warnings, 'warning_count': warning_count}
         self.versions[key] = version
@@ -672,6 +684,7 @@ class Session:
                 'layout_count': version['layout_count'], 'warnings': self.warned(version), 'warning_count': version['warning_count'],
                 'not_checked_here': version['not_run'],
                 'screenshots': sorted(version['shots']), 'is_best_so_far': version is self.best,
+                **skill_checks.for_writer(version.get('skills')),
                 'runs_left': MAX_RUNS - self.runs}
 
     # ------------------------------------------------------------------ look
@@ -733,13 +746,17 @@ class Session:
         first = self.run(work, 'platform')
         writer = ToolWriter(self)
         self.report['_writer'] = writer
+        skills = skill_checks.for_writer(first.get('skills'))     # the platform's run is a run too: the writer reads them here
         notes = self.told(first) + [{
+            **skills,
             'acceptance_id': 'FIRST_RUN', 'evidence': '; '.join(first['layout'] + self.warned(first)),
             'message': ('Your first version was run: ' + (f'{len(first["failures"])} failure(s), listed here.' if first['failures']
                                                            else 'no check failed. Look at its screenshots.')
                         + (f" {first['layout_count']} layout finding(s) are in the evidence." if first['layout'] else '')
                         + (f" {first['warning_count']} warning(s) of checks that do not fail the build are in the evidence."
                            if first['warnings'] else '')
+                        + (f" {len(skills['skill_findings'])} finding(s) of the skill checks are listed in \"skill_findings\"."
+                           if skills else '')
                         + ' Not checked by a run: ' + '; '.join(first['not_run']) + '.')}]
         writer.repair(spec=spec, repo_summary={'_repository': work}, failures=notes)
         for metered in (self.steps, self.eyes):
@@ -796,6 +813,7 @@ class Session:
             if not submitted:
                 _LOG.warning('CODEGEN_TOOLS_STOPPED %s; the best version that was run is kept', self.report['stop'])
         return {**({'status': 'RUNNING'} if running else {}), 'used': self.used(in_flight),
+                **skill_checks.writer_evidence(list(self.versions.values()), self.best),
                 'steps': steps, 'tools': self.tools, 'runs': self.runs, 'looks': self.looks, 'put_back': self.refused[-20:],
                 'test_edits': self.ledger.evidence() if self.ledger is not None else None,
                 'model_cost_usd': str(self.spent() - self.earlier['cost_usd']), 'seconds': round(self._clock() - self.started, 1),

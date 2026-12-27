@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "87550f96698787f72b850d1f340e7bf3a21f0ba79b07be191efc52ea73d37801",
+ "reason": "Three lines replaced to add deletion to the projects dialog: showProjectRows takes an optional per-row control (two lines), and renderProjectCatalogue keeps the filtered list in a variable to use it for the rows and for select-all. Nothing the screen did before is removed.",
+ "pr": "claude/delete-projects",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's instruction of 2026-12-27: he answered \"כן\" to the question whether to sign the 17 records of PRs #1024, #1023, #1027 and #1029 in his name (\"shai\") and merge each PR when all its checks are green"
+}
