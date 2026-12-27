@@ -6,7 +6,7 @@
  "reason": "New test file: the two browser classes skip without a local Chromium, as the other browser tests do; browser-python's full-page job runs them and fails on a skip.",
  "pr": "pending",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waiting for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
