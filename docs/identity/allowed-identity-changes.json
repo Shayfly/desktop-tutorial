@@ -1542,9 +1542,9 @@
    },
    "reason": "OMNI_BUSINESS_KIT and OMNI_TENANT_ISOLATION_CHECK (off by default): a tested kit of users, roles, activity log and files for business products, and its check in the acceptance. With both off the pipeline digest is equal to main.",
    "author": "claude",
-   "reviewer": "pending",
+   "reviewer": "shai",
    "reviewed_at": "2026-12-27",
-   "signature_note": "NOT SIGNED: waits for the owner"
+   "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on"
   }
  ]
 }

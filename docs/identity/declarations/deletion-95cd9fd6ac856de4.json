@@ -5,7 +5,7 @@
  "reason": "the reading of the switch moved to one place for both switches. A page that differs after another organisation wrote is read again up to thirty times for a mark that is gone (six before) and up to thirty times for its content (three before): what comes back word for word is no change, and what stays new in most of the reads is one, so a page that picks at random is refused less often and a line that comes and goes hides a change less often than before. A list that grows by the reading of its owner is no change either. A value with invit in its name (an invitation) is sent as the plan wrote it, like a password or a code. Each visitor of the check has an address of its own, picked at random from a larger range than before, so that two of them are unlikely to get the same one",
  "pr": "E07 stages 3-6",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "NOT SIGNED: waits for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-27: the owner answered 'כן, תחתום ותמזג' to the question whether to sign in their name the 12 records of #1031 and the record of #1040 and merge each when its checks are green; the owner had been told what they cover and that nothing is deployed or switched on; the owner was told before approving that the two-organisation check reads a page more times, refuses fewer pages by mistake, and catches a change that shows only sometimes less well than before"
 }
