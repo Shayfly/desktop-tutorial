@@ -55,9 +55,7 @@ class TheDefaults(unittest.TestCase):
             # the design language is read only where the crew is installed, and the crew is the owner's alone
             self.assertEqual(design_language_mode(), 'owner')
             self.assertEqual((crew_on(OWNER), crew_on(OTHER), crew_code_on(OWNER), crew_code_on(OTHER)), (True, False, True, False))
-        # OMNI_GAME_DEPTH: its reader arrives with claude/game-depth-layers; its accepted values there are flag.MODES
-        self.assertIn(host['OMNI_GAME_DEPTH'], flag.MODES)
-        self.assertEqual(host['OMNI_GAME_DEPTH'], 'owner')
+            self.assertEqual((flag.depth_enabled(True), flag.depth_enabled(False)), (True, False))
 
     def test_the_deploy_check_accepts_what_the_host_writes(self):
         _out, dotenv = written()
