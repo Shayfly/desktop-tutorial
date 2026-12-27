@@ -196,6 +196,53 @@ jobs:
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
 
+  # OMNI_SITE_FULL_PAGE (2026-12-27): tests/test_site_full_page.py runs the owner's full-page build through the real worker job
+  # and verification chain, and reads the fixture page in Chromium. A job of its own, as hero-overlay is; a skip fails here.
+  # Locally (4 vCPU) the file took 140 to 245 s and the two browser-only controls about as long: the limits are estimates.
+  full-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the full page tests cannot run" python -m playwright install --with-deps chromium
+      - name: Full page tests
+        timeout-minutes: 10
+        run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = list(ET.parse('fullpage.xml').getroot().iter('testcase'))
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=full-page::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser, full page)
+        if: always()
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py site_full_page
+
   # site-crew PR 3 (2026-12-12): tests/test_site_crew_facts_browser.py opens the crew's page (real build, stub developer
   # stylesheet) in Chromium at 1440 and 390 px and asks that every fact stays visible. A job of its own, as hero-overlay is.
   # A skip fails here too.

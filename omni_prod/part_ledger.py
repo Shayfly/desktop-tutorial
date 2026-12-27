@@ -26,7 +26,8 @@ Where each origin is read from:
   * facts: content/facts.json `spans` (site_content/render.facts_json), each value credited by the rule above;
   * the route: .omni/project.json `site_route`. 'section_library/1': the page is platform_rendered, content/site.json
     (the model's copy) ai_written, the fixed files (app.py, tests/test_site.py, .omni/project.json, README.md,
-    content/facts.json) platform_fixed. No site_route: the legacy route, where the page and the code are ai_written.
+    content/facts.json) platform_fixed. 'full_page/1': the page is ai_written, the platform's files platform_fixed.
+    No site_route: the legacy route, where the page and the code are ai_written.
     Any other site_route value raises;
   * design: the brief's Design line (discovery.requirements_text). "requested colour description" is customer_words
     when every word of the description is in the customer's own words, else customer_approved; "choose a palette"
@@ -72,6 +73,8 @@ PARTS = ('facts', 'copy', 'page', 'code', 'design', 'images', 'platform_records'
 # The content-document route's files (site_content/render.py PAGE, SITE_JSON, FACTS_JSON, PLATFORM_FILES; a test asserts
 # they are equal -- render computes its version from library files at import, and this module does no I/O).
 SITE_ROUTE = 'section_library/1'
+FULL_PAGE_ROUTE = 'full_page/1'          # site_content/full_page.py (the owner's one-page site, written whole)
+FULL_PAGE_CANON = 'content/full_page.json'
 PROJECT_JSON = '.omni/project.json'
 PAGE = 'public/index.html'
 SITE_JSON = 'content/site.json'
@@ -223,13 +226,14 @@ def _brief(L: _Ledger) -> _Brief | None:
 
 
 def _route(L: _Ledger) -> str:
-    """'section_library/1' or 'legacy'. A site_route of any other value raises: an unknown value is never a default."""
+    """'section_library/1', 'full_page/1' or 'legacy'. A site_route of any other value raises: an unknown value is never a default."""
     data = L.json_file(PROJECT_JSON)
     if not isinstance(data, dict) or 'site_route' not in data:
         return 'legacy'
-    if data['site_route'] != SITE_ROUTE:
-        raise LedgerError(f"unknown site_route {data['site_route']!r} in {PROJECT_JSON} (known: {SITE_ROUTE!r})")
-    return SITE_ROUTE
+    if data['site_route'] not in (SITE_ROUTE, FULL_PAGE_ROUTE):
+        raise LedgerError(f"unknown site_route {data['site_route']!r} in {PROJECT_JSON} "
+                          f"(known: {SITE_ROUTE!r}, {FULL_PAGE_ROUTE!r})")
+    return data['site_route']
 
 
 # ---- images ---------------------------------------------------------------------------------------------------------
@@ -443,6 +447,30 @@ def _section_files(L: _Ledger) -> list[str]:
     return [PAGE]
 
 
+def _full_page_files(L: _Ledger) -> list[str]:
+    L.parts['page']['source'] = 'the model writes the whole page (full_page/1)'
+    L.parts['copy']['source'] = "the model's copy, inside the page"
+    L.parts['code']['source'] = 'the fixed files of the full_page/1 route'
+    if PAGE in L.repo:
+        L.item('page', 'ai_written', path=PAGE)
+        L.item('copy', 'ai_written', inside=[PAGE])
+    else:
+        L.unresolve(PAGE, 'the full_page/1 route keeps the whole site in this page and it is missing')
+    for path in (*PLATFORM_FILES, FULL_PAGE_CANON, SITE_JSON):
+        if path in L.repo:
+            L.item('code', 'platform_fixed', path=path)
+        else:
+            L.unresolve(path, 'the full_page/1 route writes this file and it is missing')
+    if LEGAL_PAGE in L.repo:
+        L.item('page', 'platform_rendered', path=LEGAL_PAGE)
+    if LEGAL_JSON in L.repo:
+        L.item('copy', 'platform_rendered', path=LEGAL_JSON)
+    for path in sorted(L.repo):
+        if path.startswith('assets/') and path.endswith('.svg') and path not in L.claims:
+            L.item('page', 'ai_written', path=path)
+    return [PAGE]
+
+
 def _legacy_files(L: _Ledger) -> list[str]:
     """Page and code are the model's: every file no other part claimed, the page by its suffix."""
     L.parts['facts']['source'] = 'legacy route: the facts are inside the AI-written page and are not itemised'
@@ -529,6 +557,9 @@ def _build(repository: dict) -> _Ledger:
     if route == SITE_ROUTE:
         _facts(L, brief)
         page_files = _section_files(L)
+    elif route == FULL_PAGE_ROUTE:
+        _facts(L, brief)
+        page_files = _full_page_files(L)
     else:
         page_files = _legacy_files(L)
     _design(L, brief, page_files)

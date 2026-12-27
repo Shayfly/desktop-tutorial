@@ -2946,6 +2946,11 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             ) from exc
 
         classifier, repairer, evolver, executor, gateway = components_factory()
+        # the owner's full page (site_content/full_page.py): a change is judged by the same gate as the build
+        from .site_content.full_page import guard_modification, platform_files_of
+        executor = guard_modification(executor, repository=repository, followup=request['followup'],
+                                      account_id=request['user_id'])
+        platform_files = platform_files_of(executor)
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
         # Requirements-aware behavioural acceptance for the change too.
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain
@@ -2970,6 +2975,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine,
             min_quality=min_quality,
             shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
+            platform_files=platform_files,
         )
         # A free-form game gets the game's own road (game_free/edit.py) when OMNI_GAME_FREE_EDIT allows it; the factory answers None for everything
         # else (flag off, not a free game, a screenshot fix), and then the engine above is the one that runs, exactly as before.

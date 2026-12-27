@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "569f780cb115cce0411a937f8a4afc7e4bf156aa81d39dbf6e12b1f6cad8f8df",
+ "reason": "Two return lines rewritten: the library route is bound to a name so the owner's full page route can replace it, and resume_crew returns the same value after restoring the full page files. Nothing is removed.",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

@@ -15,7 +15,7 @@ import logging
 from . import copy_fp, direction_fp, ready
 
 ACTION = 'direction_sketch'
-QUIET = ('flag_off', 'account_not_listed', 'library_route_off')
+QUIET = ('flag_off', 'account_not_listed', 'library_route_off', 'full_page_route')
 _LOG = logging.getLogger(__name__)
 
 

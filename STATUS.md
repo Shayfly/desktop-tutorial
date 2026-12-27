@@ -13,6 +13,16 @@
 - VERIFIED LOCALLY: `tests/test_project_delete_pg.py` 29/29 and `tests/test_project_delete_browser.py` 7/7 (real app, PostgreSQL, Chromium phone page); spec `project_delete` 15 pg and 8 browser controls; `tests/test_tenant_isolation_pg.py` and its registry.
 - NOT VERIFIED: production, an iPhone's Safari, CI. A preview launch already past its project check when the deletion commits can still create a preview (private by default).
 
+# 2026-12-27 - The owner's content sites can be written whole by the developer model (Claude Code; branch `claude/site-full-page`; a new task to upgrade the results the customer sees, own session)
+
+- WHAT: `OMNI_SITE_FULL_PAGE=off|owner` (default off, any other value raises; not in write-env.sh). Where the library route would take a one-page site of the owner's account, the code builder writes the page; the platform keeps the server, tests, manifest `full_page/1`, legal page and `gate-FULL_PAGE` (`omni_prod/site_content/full_page.py`).
+- AFTER THE REVIEW OF a80e68fc (NOT READY): the page carries the platform's Content-Security-Policy (inline scripts by hash, forms only to wa.me); scripts that import, rewrite a form's address, open or navigate are refused; every text is held to the library's own copy validator; a change request rewrites facts, canon and legal page from the approved change; a full page can be published and `.148ai/parts.json` knows `full_page/1`; a quote is accepted when either reading of the source finds it; a resume of another route's spec raises. `smoke/t4-verification-boundaries` follows `visual_qa.py` (the probe was run again: exit 0, the same output).
+- AFTER THE RE-REVIEW OF e03a52ad: the policy also allows `https://api.whatsapp.com` (wa.me redirects there; tested against a local stand-in); a Hebrew prefix before a new e-mail is not part of it and "החליפו" is a replace; a repair that changes nothing stays failed; a section may count and number its own items.
+- LIMITS: the script rules read the text of a script: navigation built from pieces is not seen (the policy stops loading and sending, not navigation). A claim the library's validator does not catch is not caught here (for example "half", "a third").
+- ALSO: the crew review no longer ends `failed/schema` on a text that stands between a `<` and a `>` of code, or that a source keeps as `\uXXXX` (reproduced from code; not confirmed against production).
+- VERIFIED LOCALLY: `tests/test_site_full_page.py` (the owner's build READY through the real worker job and verification chain, models scripted), `tests/test_site_review_schema.py`; controls `site_full_page`, `site_review_schema`.
+- NOT VERIFIED: a real model build; how good a real model's page is.
+
 # 2026-12-20 - Intake: the owner's 2D game "שליח הכוכבים" is told only what is true (Claude Code; branch `claude/star-courier-intake-fixes`, base main 97a96ed; a new task to upgrade the results the customer sees, own session)
 
 - FROM: the owner's real chat of 2026-12-20 (screenshots), the brief verbatim in `tests/test_star_courier_intake.py`.

@@ -1,0 +1,689 @@
+{
+ "pr": "site-full-page",
+ "sha256": [
+  "tests/test_site_full_page.py"
+ ],
+ "controls": [
+  {
+   "id": "FP1",
+   "what": "the flagged owner build stays on the library",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            route.route, route.reason = LEGACY, REASON\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_the_owners_one_page_site_leaves_the_library_for_the_developer"
+   ]
+  },
+  {
+   "id": "FP2",
+   "what": "another account gets the full page route",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if not pricing.owner_account(account_id):\n        return False\n    if crew_code_on",
+     "new": "    if crew_code_on"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_off_unset_another_account_and_no_crew_are_the_library_route_as_before"
+   ]
+  },
+  {
+   "id": "FP3",
+   "what": "the nightly self-test leaves the library",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if not _review_is_nightly(request):\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_the_nightly_self_test_and_an_unreadable_quote_stay_on_the_library"
+   ]
+  },
+  {
+   "id": "FP4",
+   "what": "an unknown flag value is taken as off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if value not in FULL_PAGE_MODES:\n        raise",
+     "new": "    if value not in FULL_PAGE_MODES:\n        return 'off'\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "FP5",
+   "what": "a multi-page site is written as one page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    return SP.kind_for_request(palette, Fx.customer_text(prompt), outline=outline)[0] == SP.LANDING\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_a_multi_page_site_stays_on_the_library"
+   ]
+  },
+  {
+   "id": "FP6",
+   "what": "no text is held to the copy validator",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out += _claims(dict.fromkeys(texts), canon)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_number_money_percent_year_or_count_the_customer_never_wrote",
+    "test_every_text_is_held_to_the_librarys_copy_validator"
+   ]
+  },
+  {
+   "id": "FP7",
+   "what": "the gate lets any e-mail through",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if mail not in said_by_customer.lower() and not",
+     "new": "        if False and not"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_email_the_customer_never_gave"
+   ]
+  },
+  {
+   "id": "FP8",
+   "what": "a form may be sent anywhere",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if a.get('method', 'get').lower() != 'get' or a.get('action') != canon['wa'] or a.get('data-wa') != canon['wa']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_forms_only_as_a_get_to_the_customers_whatsapp"
+   ]
+  },
+  {
+   "id": "FP9",
+   "what": "a script may load, send, open or navigate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        for rule in _SCRIPT_RULES:\n",
+     "new": "        for rule in ():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_network_code_frames_eval_or_javascript_urls",
+    "test_no_script_or_attribute_that_loads_sends_opens_or_navigates"
+   ]
+  },
+  {
+   "id": "FP10",
+   "what": "styles and fonts load from other hosts",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com')\n",
+     "new": "GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com', 'cdn.example.com', 'fonts.example.com', 'example.com')\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_only_google_fonts_are_loaded_from_outside"
+   ]
+  },
+  {
+   "id": "FP11",
+   "what": "a page written by script passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if letters < MIN_HEBREW_LETTERS:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_the_text_exists_without_javascript"
+   ]
+  },
+  {
+   "id": "FP12",
+   "what": "the route visual rules do not block",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "        enforce = enforced_rules() | self.extra_enforce\n",
+     "new": "        enforce = enforced_rules()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_the_visual_rules_block_on_this_route_only"
+   ]
+  },
+  {
+   "id": "FP13",
+   "what": "the model server and tests are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out = {p: t for p, t in repository.items() if not _models_own(p) and",
+     "new": "    out = {p: t for p, t in repository.items() if"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::ThePlatformsFiles"
+   ],
+   "expect_failed": [
+    "test_the_server_tests_manifest_and_legal_page_are_the_platforms_after_every_round"
+   ]
+  },
+  {
+   "id": "FP14",
+   "what": "a resume silently drops the platform files",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if 'full_page' not in vars(core):\n",
+     "new": "        if 'full_page' not in vars(core):\n            return restored\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::ThePlatformsFiles"
+   ],
+   "expect_failed": [
+    "test_a_resume_that_cannot_keep_the_platforms_files_raises"
+   ]
+  },
+  {
+   "id": "FP15",
+   "what": "a change request is not judged by the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        executor = guard_modification(executor,",
+     "new": "        guard_modification(executor,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_workers_modification_job_applies_the_gate",
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP18",
+   "what": "the sketch of the library is offered for a full page build",
+   "mutations": [
+    {
+     "file": "omni_prod/direction_sketch/__init__.py",
+     "old": "        return Ready(False, 'full_page_route')",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_the_direction_sketch_is_not_offered_and_not_recorded"
+   ]
+  },
+  {
+   "id": "FP19",
+   "what": "the installer is never called on the route",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            full_page.install(engine, prompt=prompt, route=route)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheOwnersBuild"
+   ],
+   "expect_failed": [
+    "test_a_flagged_owner_build_is_written_by_the_developer_and_judged_by_the_gate",
+    "test_a_return_the_budget_cannot_pay_for_is_not_made_and_the_passed_version_ships"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FP20",
+   "what": "the review returns to the developer without money",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "                if broke:\n",
+     "new": "                if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheOwnersBuild"
+   ],
+   "expect_failed": [
+    "test_a_return_the_budget_cannot_pay_for_is_not_made_and_the_passed_version_ships"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FP21",
+   "what": "the flag off still takes the route",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if full_page_mode() != 'owner':\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRoute"
+   ],
+   "expect_failed": [
+    "test_off_unset_another_account_and_no_crew_are_the_library_route_as_before"
+   ]
+  },
+  {
+   "id": "FP22",
+   "what": "the stored page carries no policy",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        out[R.PAGE] = _with_csp(html)\n",
+     "new": "        out[R.PAGE] = html\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheBrowsersPolicy"
+   ],
+   "expect_failed": [
+    "test_a_stored_page_carries_the_policy_and_the_gate_requires_it"
+   ]
+  },
+  {
+   "id": "FP23",
+   "what": "the gate does not require the policy",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if policies != [csp_of(html)] or page.script_before_policy:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheBrowsersPolicy"
+   ],
+   "expect_failed": [
+    "test_a_stored_page_carries_the_policy_and_the_gate_requires_it"
+   ]
+  },
+  {
+   "id": "FP24",
+   "what": "the policy lets the form and pictures go anywhere",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            \"img-src 'self' data:; connect-src",
+     "new": "            \"img-src * data:; connect-src"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_the_policy_lets_the_pages_own_script_run_and_stops_what_the_gate_might_miss"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FP25",
+   "what": "a repeated attribute passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            self.broken.append(f'a <{tag}> element repeats an attribute')\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_script_or_attribute_that_loads_sends_opens_or_navigates"
+   ]
+  },
+  {
+   "id": "FP26",
+   "what": "the pictures of the product are not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            out += _svg_findings(path, text, canon)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheBrowsersPolicy"
+   ],
+   "expect_failed": [
+    "test_an_svg_of_the_product_is_judged_like_the_page"
+   ]
+  },
+  {
+   "id": "FP27",
+   "what": "a resource from outside passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "                    out.append(f'<{tag} {key}> loads from outside: {url[:80]}')\n",
+     "new": "                    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_no_script_or_attribute_that_loads_sends_opens_or_navigates"
+   ]
+  },
+  {
+   "id": "FP28",
+   "what": "a change does not rewrite the platform files",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        return repository if self.platform_files is None else self.platform_files(repository, spec)\n",
+     "new": "        return repository\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP29",
+   "what": "an earlier approved change is forgotten",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "changes=[*(stored.get('changes') or ()), followup])\n",
+     "new": "changes=[followup])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP30",
+   "what": "the facts do not follow the change",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        spans = _changed_facts(facts['spans'], followup, extra, shown)\n",
+     "new": "        spans = facts['spans']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else",
+    "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  },
+  {
+   "id": "FP31",
+   "what": "the model may rewrite the legal page in a change",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "R.SITE_JSON, LEGAL.LEGAL_PAGE, LEGAL.LEGAL_JSON)",
+     "new": "R.SITE_JSON, LEGAL.LEGAL_JSON)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "FP32",
+   "what": "a full page cannot be published",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'tests/test_site.py': R.TEST_SITE, R.SITE_JSON: MARKER_TEXT,",
+     "new": "'tests/test_site.py': R.TEST_SITE,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheSiteAsAProduct"
+   ],
+   "expect_failed": [
+    "test_it_can_be_published",
+    "test_the_part_ledger_knows_the_route"
+   ]
+  },
+  {
+   "id": "FP33",
+   "what": "the part ledger does not know the route",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "    if data['site_route'] not in (SITE_ROUTE, FULL_PAGE_ROUTE):\n",
+     "new": "    if data['site_route'] != SITE_ROUTE:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheSiteAsAProduct"
+   ],
+   "expect_failed": [
+    "test_the_part_ledger_knows_the_route"
+   ]
+  },
+  {
+   "id": "FP34",
+   "what": "a library build resumed with the flag newly on goes on",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if not stored:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::ThePlatformsFiles"
+   ],
+   "expect_failed": [
+    "test_a_library_build_resumed_with_the_flag_newly_on_raises_and_installs_nothing_half"
+   ]
+  },
+  {
+   "id": "FP35",
+   "what": "the policy stops the redirect of wa.me",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "form-action https://wa.me https://api.whatsapp.com\")",
+     "new": "form-action https://wa.me\")"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_the_form_reaches_whatsapp_through_its_redirect"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FP36",
+   "what": "a Hebrew prefix is read as part of the new e-mail",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    followup = _PREFIXED.sub(' ', followup or '')\n",
+     "new": "    followup = followup or ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  },
+  {
+   "id": "FP37",
+   "what": "a replace worded as החליפו is not a replace",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "|החל[פיף]|",
+     "new": "|החלפ|"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  },
+  {
+   "id": "FP38",
+   "what": "a repair that changes nothing is offered",
+   "mutations": [
+    {
+     "file": "omni_prod/modifier_engine.py",
+     "old": "                candidate = repo\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_a_repair_that_changes_nothing_stays_failed"
+   ]
+  },
+  {
+   "id": "FP39",
+   "what": "a section may not count its own items",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            out += _claims([text], canon, frozenset() if item else _counted_steps(text, counts))\n",
+     "new": "            out += _claims([text], canon)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_a_section_may_count_and_number_its_own_items"
+   ]
+  },
+  {
+   "id": "FP40",
+   "what": "any number equal to a list length may be said beside it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            said.setdefault(m.value, []).append(bool(m.after) and _STEP_WORD.fullmatch(m.after[0]) is not None)\n",
+     "new": "            said.setdefault(m.value, []).append(True)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGate"
+   ],
+   "expect_failed": [
+    "test_a_section_may_count_and_number_its_own_items"
+   ]
+  },
+  {
+   "id": "FP41",
+   "what": "a replace with a final pe is not a replace",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "|החל[פיף]|",
+     "new": "|החל[פי]|"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  }
+ ]
+}

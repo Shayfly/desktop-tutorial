@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_full_page.py",
+ "line_sha256": "f0656fd7d866016cb8475f4e677fe094f4164b0d490b8d5a9dcf5c2fe74b70bb",
+ "count": 2,
+ "reason": "New test file: the two browser classes skip without a local Chromium, as the other browser tests do; browser-python's full-page job runs them and fails on a skip.",
+ "pr": "pending",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
+}

@@ -122,12 +122,43 @@ class ReturnFailed(RuntimeError):
 
 
 # ---- the wrong-answer guard ------------------------------------------------------------------------------------------
-_TAG = re.compile(r'<[^>]*>')
+# A tag as HTML writes one: a name, then only attributes. `<[^>]*>` also matched from any `<` of code to the next `>`
+# (`i<n;i++){...};x=()=>`) and removed the visible texts in between, so a text the reviewer truly read in a picture was
+# refused as SEEN_NOT_ON_PAGE and the review failed with `schema`.
+# comments are taken out by _without_comments: a pattern for them is quadratic on an unclosed '<!--'
+_TAG = re.compile(r'<!doctype[^<>]*>|</?[A-Za-z][\w:-]*(?:\s+[^\s"\'=<>`/]+(?:\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s"\'=<>`]+))?)*\s*/?>',
+                  re.I | re.S)
+_ESCAPED = re.compile(r'\\u([0-9a-cA-CefEF][0-9a-fA-F]{3})')          # not the surrogates (d800-dfff)
+
+
+def _without_comments(text: str) -> str:
+    """The text with every closed <!-- --> blanked, in one pass; an unclosed one stays as it is written."""
+    out, at = [], 0
+    while True:
+        start = text.find('<!--', at)
+        end = text.find('-->', start + 4) if start >= 0 else -1
+        if end < 0:
+            return ''.join(out) + text[at:]
+        out += [text[at:start], ' ']
+        at = end + 3
+
+
+def _without_angles(text: str) -> str:
+    """The text with everything from a '<' to the next '>' blanked (what this module read as a tag before 2026-12-27), in
+    one pass."""
+    out, at = [], 0
+    while True:
+        start = text.find('<', at)
+        end = text.find('>', start + 1) if start >= 0 else -1
+        if end < 0:
+            return ''.join(out) + text[at:]
+        out += [text[at:start], ' ']
+        at = end + 1
 
 
 def norm(text) -> str:
     """Text as compared: entities decoded, tags and marks removed, case folded, every run of non-letters one space."""
-    text = html.unescape(_TAG.sub(' ', str(text or '')))
+    text = html.unescape(_TAG.sub(' ', _without_comments(str(text or ''))))
     text = ''.join(ch for ch in unicodedata.normalize('NFKC', text) if unicodedata.category(ch) != 'Mn')
     return ' '.join(re.sub(r'[\W_]+', ' ', text.casefold()).split())
 
@@ -141,7 +172,9 @@ def product_text(repository: dict) -> str:
             continue
         piece = content[:SOURCE_CHARS - total]
         total += len(piece)
-        parts.append(norm(piece))
+        parts.append(norm(_ESCAPED.sub(lambda m: chr(int(m.group(1), 16)), piece)))     # Hebrew a script keeps as \uXXXX
+        # a quote is on the page under EITHER reading: a tag a script builds in pieces is not a tag to the strict one
+        parts.append(norm(_without_angles(piece)))
     return ' ' + ' '.join(parts) + ' '
 
 
@@ -511,6 +544,11 @@ class ReviewStage:
                                   note="the build's time limit leaves no room for a return: the findings stay open")
                     _LOG.warning('SITE_CREW_REVIEW_STOPPED time_budget')
                     break
+                broke = self.no_budget_for_return(core)
+                if broke:
+                    record.update(status='stopped', reason='money_budget', note=broke)
+                    _LOG.warning('SITE_CREW_REVIEW_STOPPED money_budget: %s', broke)
+                    break
                 adopted, candidate, new_report = self._return(core, spec, repo, verdict, result)
                 if not adopted:
                     record['status'] = 'revision_rejected'
@@ -538,6 +576,13 @@ class ReviewStage:
         out = type(result)(**vars(result))
         out.repository, out.report = repo, report
         return out
+
+    def no_budget_for_return(self, core) -> str:
+        """Why the build's budget holds no further return; '' = it does. Asked on the owner's full page builds only."""
+        from . import full_page
+        if getattr(getattr(core, 'site_route', None), 'reason', None) != full_page.REASON:
+            return ''
+        return full_page.no_budget_for_return(self.routed, self.record.get('returns') or [])
 
     def no_room_for_the_chain(self, core) -> str:
         """Why the build has no time left to verify the revision the developer just wrote; '' = verify it. The site crew has no such rule."""
