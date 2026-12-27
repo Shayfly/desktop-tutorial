@@ -641,7 +641,7 @@ class TheKit(unittest.TestCase):
             self.assertEqual(post('/auth/login' if body[:1] != b'[' else '/auth/signup', body, **headers),
                              401 if b'"a"' in body else 400, (body[:20], headers))
         self.assertEqual(post('/auth/login', b' ' * 100_001), 413)
-        self.assertEqual(post('/auth/signup', b'{"email": "z@x.example", "organization": "Z", "password": "long-enough\\ud800"}'), 400)
+        self.assertEqual(post('/auth/signup', b'{"email": "z@x.example", "organization": "Z", "password": "fake-long-enough\\ud800"}'), 400)
         self.assertEqual(post('/auth/login', b'{}', **{'Content-Type': 'text/plain'}), 415)       # what a form of another site can send
         self.assertEqual(post('/other', b'{'), 204)
         _, cookie, _ = self.join('a@x.example', organization='א')
