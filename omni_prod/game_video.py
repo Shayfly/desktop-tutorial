@@ -25,6 +25,7 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal
 
+from . import media_timing
 from .providers.google_video import DEFAULT_RESOLUTION, PRICES, RESOLUTIONS
 
 MODES = ('off', 'owner')
@@ -208,6 +209,7 @@ def _collect_only(studio: Studio, handle):
     raise VideoError('timeout', 'the clip is not ready yet; it is paid and in the build journal')
 
 
+@media_timing.timed          # E13: from the request to the received file; one clip or one piece of music
 def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, *, may_buy=None, wait: bool = True):
     """(result, handle, quoted, reused) of the one paid request of `key`: sent now, or found in the journal and only received. Every failure is a VideoError.
     `may_buy`, `wait`, `wait_seconds` and `tick`: see make_clip."""
@@ -218,6 +220,8 @@ def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, 
     try:
         handle = provider.stored(key)
         reused = handle is not None
+        if reused:
+            media_timing.mark(provider, 'reused')
         if not reused:
             held = (tick() if tick is not None else None) or (may_buy() if may_buy is not None else '')
             if held:
@@ -227,6 +231,7 @@ def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, 
             except RuntimeError as exc:         # GoogleVideoRefused: the price is unknown
                 raise VideoError('no_price', str(exc)) from None
             handle = provider.submit(requirement, idempotency_key=key)
+            media_timing.mark(provider, 'accepted')
         else:
             quoted = provider.journal.priced_at(key)
         if wait:

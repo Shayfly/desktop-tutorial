@@ -4,6 +4,8 @@ import math
 import re
 import statistics
 
+from . import media_timing
+
 _NAME = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*$")
 
 @dataclass
@@ -157,6 +159,7 @@ def timing_report(exports) -> dict:
             'run_all_versions': _runs(timed, left_out, newest),
             'queue_wait': {**summarise(waits), 'left_out': len(builds) - len(waits)},
             **model_report(builds.values()),
+            **({'media': media_timing.report(builds.values())} if any('media_calls' in b for b in builds.values()) else {}),       # a caller that did not read it gets no figure of it
             'stages': {name: {s: summarise(v) for s, v in group.items()} for name, group in groups.items()},
             'did_not_run': {name: {s: measured[name] - len(v) for s, v in group.items()} for name, group in groups.items()}}
 
