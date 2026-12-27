@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/builder.py",
  "deleted_sha256": "1668ad24bb150191ddb60d2995c82fce3f48bf47398a7abaa9da9bed6381ebe5",
- "reason": "Three calls gain an argument: the parse of the declared characters is told whether the build is on the capped video route, the video step is given the kind of game there, and the note to the model carries the longer words there only. No check is removed.",
+ "reason": "Three calls gain an argument: the parse of the declared characters is told whether the build is on the capped video route, the video step is given the kind of game there, and the note to the model carries the longer words only there. The video step also reads an unread character library again before it asks. No check is removed.",
  "pr": "claude/character-library (holds #1027)",
  "author": "claude-code",
  "reviewer": "pending",

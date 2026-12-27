@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_video.py",
+ "deleted_sha256": "f40d39ba39280fc5f67712ea4f767db57e10116d233ee8b8943a10ba15add503",
+ "reason": "open_studio gains the build's account id (a studio of no account keeps no library) and opens the motion library on the Google route too, so it works there from the deploy. The two failure messages name the provider instead of saying Google. No check is removed.",
+ "pr": "claude/character-library (holds #1027)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "not signed"
+}
