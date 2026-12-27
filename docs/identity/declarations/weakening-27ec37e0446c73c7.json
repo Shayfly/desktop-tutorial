@@ -6,7 +6,7 @@
  "reason": "a new browser test class skips where no browser is installed, as the other game browser tests do; the game-clips job of browser-python.yml runs it and fails if any of its tests is skipped",
  "pr": "claude/game-depth-layers",
  "author": "claude",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-27",
- "signature_note": "not signed: waits for the owner"
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-27: 'תחתום, תמזג, תפעיל את הכל. כל מה שצריך, בבקשה.'"
 }
