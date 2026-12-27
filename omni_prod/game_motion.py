@@ -724,7 +724,7 @@ def _role_name(*parts) -> str:
 RETRY_CODES = ('timeout', 'unusable')            # the provider says: ask the same role again, nothing is paid twice
 RETRIES = 2
 RATE_WAIT_S = 20.0                  # a request refused by the rate limit charged nothing: it is asked again after this long, then twice this (an estimate)
-RATE_BUDGET_S = 180.0               # the waiting on a rate limit that does not lift (none went through since), over the whole build and its rounds; once a refusal finds it used up, no new clip is asked in that round (an estimate)
+RATE_BUDGET_S = 180.0               # the step's own waiting on a rate limit that does not lift (no new clip went through since), over the rounds of one build run; the provider adapter's own waits before it reports a refusal are not in it. Once a refusal finds it used up, no new clip is asked in that round (an estimate)
 OPEN = 'open'                        # in a row of motions_failed / live_failed: nothing was bought, or what was bought has not come back yet; a later round or a build that continues asks again
 
 
@@ -819,8 +819,6 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     before = rep.get('video') or {}                  # an earlier round of this build: its clips count too
     rep['video'] = {'genre': genre, 'genre_basis': 'keyword guess from the request', 'seconds_character': seconds_character, 'seconds_background': seconds_background,
                     'quoted_usd': before.get('quoted_usd', '0'), 'clips': before.get('clips', 0)}
-    if before.get('rate_waited_s'):
-        rep['video']['rate_waited_s'] = before['rate_waited_s']
     if before.get('build_spent_usd') is not None:
         rep['video']['build_spent_usd'] = before['build_spent_usd']          # what an earlier round charged stays on the report when this round has nothing to ask (review of #905, S2)
     try:
@@ -865,16 +863,28 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     room = room_chars(art, limit) - held_chars - REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)
     reasons = {}
     clip_room = lambda kept: (-(-CLIP_MAX_BYTES * 4 // 3) + 120) * sum(j[0] == 'motion' and not later(j) for j in kept) if clips else 0          # noqa: E731
+    def paid(j):          # the journal of this build holds it: an earlier attempt bought it. Not known: not paid
+        try:
+            return R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop'))
+        except Exception:        # noqa: BLE001
+            return False
+    size_of = lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1)))          # noqa: E731
     if genre == 'fight':                                       # whole rounds, one motion for every fighter in each: no fighter is ahead of another when the room or the money ends
         price = {'motion': R.clip_usd(studio, seconds_character), 'live': R.clip_usd(studio, seconds_background)}
-        jobs, dropped, used = R.plan(jobs, room=room, chars=lambda j: worst_case_chars(*((1, 0) if j[0] == 'motion' else (0, 1))), money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later, keep=clip_room,
-                                     paid=lambda j: R.is_paid(studio, _role_name(j[1], j[3]) if j[0] == 'motion' else _role_name('stage', j[1], 'loop')))
+        jobs, dropped, used = R.plan(jobs, room=room, chars=size_of, money=R.money_left(studio, REPAIR_PICTURES), usd=lambda j: price[j[0]], later=later, keep=clip_room, paid=paid)
         left_out, reasons = [j for j, _why in dropped], {j: why for j, why in dropped}
     else:
-        first, last = [j for j in jobs if not later(j)], [j for j in jobs if later(j)]
-        jobs, left_out, used = _fit_in_room(first, room)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
-        more, over, also = _fit_in_room(last, room - used - clip_room(jobs))
-        jobs, left_out, used = jobs + more, left_out + over, used + also
+        have, held = [], 0
+        for j in jobs:          # what is already bought is collected first, wherever it stands in the order: the rules of the room only stop purchases
+            if held + size_of(j) <= room and paid(j):
+                have.append(j)
+                held += size_of(j)
+        others = [j for j in jobs if j not in have]
+        first, last = [j for j in others if not later(j)], [j for j in others if later(j)]
+        jobs, left_out, used = _fit_in_room(first, room - held)        # bought in priority order while the worst case still fits: the hero first, then rivals, the boss, the backgrounds
+        short = any(size_of(j) <= room for j in left_out)          # a clip of higher priority left out for room: nothing later is bought; one that could never fit keeps nothing from the others
+        more, over, also = _fit_in_room([] if short else last, room - held - used - clip_room(have + jobs))
+        jobs, left_out, used = have + jobs + more, left_out + over + (last if short else []), held + used + also
     rep['video'].update({'worst_case_chars': used, 'room_chars': room})
     if genre == 'fight':
         rep['video']['after_refusal'] = AFTER_REFUSAL
@@ -936,25 +946,27 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
 
     def wait_for_the_limit(seconds: float) -> bool:
         with lock:
-            waited = rep['video'].get('rate_waited_s', 0.0)
+            waited = art.video_rate_waited          # on the art, not on the report: a build continued later starts with the whole allowance
             if waited + seconds > RATE_BUDGET_S:
                 limited.append(True)
                 return False
-            rep['video']['rate_waited_s'] = waited + seconds
+            art.video_rate_waited = waited + seconds
         time.sleep(seconds)
         return True
 
     def ask(**kw):
+        collected = False          # asked again after a timeout or an unusable answer: what comes back was accepted before, it says nothing of the limit
         for attempt in range(RETRIES + 1):
             try:
                 got = make_clip(studio, may_buy=may_buy, wait=not collect, wait_seconds=max(0.0, until - time.monotonic()), tick=tick_of_a_clip, **kw)
-                if attempt:          # the limit lifted: the bound is for a limit that does not, so the waiting before this does not count against it
+                if not collected and not getattr(got, 'reused', False):          # a new clip went through: the limit lifted, and the waiting before it does not count against the bound
                     with lock:
-                        rep['video'].pop('rate_waited_s', None)
+                        art.video_rate_waited = 0.0
                         limited.clear()
                 return got
             except ProviderError as exc:
                 if exc.code in RETRY_CODES and attempt < RETRIES and not collect:
+                    collected = True
                     continue
                 if exc.code == 'rate_limited' and attempt < RETRIES and not collect and until - time.monotonic() > floor + RATE_WAIT_S * (attempt + 1) and not stopped() and wait_for_the_limit(RATE_WAIT_S * (attempt + 1)):
                     continue
@@ -1143,7 +1155,7 @@ def paths_of(art) -> dict:
     motions = {r: dict(by) for r, by in art.motions.items()}
     if fighters:
         motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
-    moves = MV.move_names(art.report)
+    motions, moves = MV.aliased(motions, art.report), MV.move_names(art.report)
     return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
 
 
@@ -1180,7 +1192,7 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
     fighters = R.on_screen(doc.get('roles'), drawn) if (doc.get('video') or {}).get('genre') == 'fight' else {}
     if fighters:
         motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
-    moves = MV.move_names(doc)
+    motions, moves = MV.aliased(motions, doc), MV.move_names(doc)
     return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
 
 
@@ -1219,7 +1231,7 @@ def model_note() -> dict:
                            f'"dives to the side with both hands to stop a ball"}}], at most {MV.MAX_MOVES} per character, only what the game really plays (name: one lowercase word, not one of the base names; '
                            f'what: {MV.WHAT_MIN} to {MV.WHAT_MAX} characters). Every video costs money: players who look the same (a team in one kit) are ONE sprite that you draw many times; another kit '
                            'or another look is another sprite. To a sprite that is not a person but moves its own body (an animal, a creature, a vehicle; not an object that only slides, falls or spins) add '
-                           '"alive": true: it gets idle and walk videos.'),
+                           '"alive": true: it gets idle and walk videos. A move a later answer only renames keeps its video when you add "was": "<its old name>" to it.'),
             'use': ('Every character with a sprite plays its OWN video motions: draw it with g.drawSprite(c, g.poseRole(role, state, g.time), x, feetY, height, {face, id}, fallback). state of a person: '
                     '"idle" | "walk" | "run" | "punch" | "kick" | "jump" | "crouch" | "hit" | "fall" | "get-up" | the names of its moves; a hero also "win", a boss "special". Not a person: hero '
                     '"idle" | "walk" | "jump" | "strike-a" | "strike-b" | "hit" | "win"; enemy "idle" | "walk" | "attack" | "hit"; boss "idle" | "walk" | "attack" | "special" | "hit" | "fall"; npc "idle" | "walk"; a sprite marked "alive" "idle" | "walk". '

@@ -151,7 +151,7 @@ def _idea_uses_quote(idea: str, quote: str) -> bool:
 
 
 def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: list[str] | None = None,
-             locked: dict | None = None, profile: str = LIBRARY) -> list[dict]:
+             locked: dict | None = None, profile: str = LIBRARY, language: bool = False) -> list[dict]:
     """[] when the brief is valid, else every problem found as {path, code, why}.
 
     `sheet`: the fact sheet (the quote is searched in the customer's own words, facts blanked as the model reads them).
@@ -159,18 +159,21 @@ def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: li
     `fixed_order`: the customer's own outline as section keys (Route.order) -- the brief then keeps exactly that order.
     `locked`: {palette role: colour} the customer stated and the page must keep.
     `profile`: LIBRARY or CODE (the module's docstring); any other value raises. On CODE, `offered` may be None: no Screens
-    line, the screens are the director's own names."""
+    line, the screens are the director's own names.
+    `language`: the brief may carry the design language (design_system.settle_language fills and never refuses it, so there is
+    nothing to check here); False: the key is unknown, as any other."""
     from ..section_library import ARTS, DIRECTIONS, LAYOUTS, PLACEMENTS
     if profile not in PROFILES:
         raise ValueError(f'profile must be one of {PROFILES}, not {profile!r}')
     library = profile == LIBRARY
     allowed_keys = KEYS if library else CODE_KEYS
+    known = (*allowed_keys, 'language', 'language_values') if language else allowed_keys
     out: list[dict] = []
     if not isinstance(brief, dict):
         return [_problem('', 'SCHEMA_SHAPE', 'the brief is one JSON object')]
     if brief.get('schema') != SCHEMA:
         out.append(_problem('schema', 'SCHEMA_VERSION', f'schema must be {SCHEMA!r}'))
-    for k in sorted(set(brief) - set(allowed_keys)):
+    for k in sorted(set(brief) - set(known)):
         out.append(_problem(k, 'SCHEMA_SHAPE', f'unknown key {k!r} (allowed: {list(allowed_keys)})'))
     for k in allowed_keys:
         if k not in brief:
@@ -316,7 +319,9 @@ def compile_contract(brief: dict, prompt: str) -> tuple[dict, str]:
             f"{p['primary']}, {p['accent']}, {p['background']}, {p['ink']} (primary, accent, background, text: art "
             f"director brief {fingerprint(brief)}); font {body} (load it from Google Fonts with a system fallback); "
             f"display font {display}")
-    contract = C.build(line)
+    from ..design_system import language_of
+    language, values = language_of(brief) if 'language' in brief else (None, None)
+    contract = C.build(line, language=language, language_values=values)
     tokens = contract['tokens']
     moved = {role: (p[role], tokens[token]) for role, token in (('primary', '--color-primary'),
                                                                ('background', '--color-bg'), ('ink', '--color-text'))

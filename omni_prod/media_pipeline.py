@@ -63,6 +63,31 @@ _WANTS_VOICE = re.compile(r'(?<![\w\u0590-\u05ff])(?:voices?(?:[ -]?overs?)?|nar
                           r'|[הובלמכש]{0,2}קול(?:ות|ית|י|יים|ו|ם|ן|ה)?)(?![\w\u0590-\u05ff])')
 
 
+CREATIVE_README='# 148AI Creative Assets\nThis manifest is a generation contract. Files are materialized only by configured media providers. Never mark planned assets as generated.\n'
+_CREATIVE_FILES=('148ai-asset-manifest.json','omni-asset-manifest.json','README.md')
+
+
+def _platform_written(name,content)->bool:
+    if name=='README.md': return content==CREATIVE_README
+    try: data=json.loads(content)
+    except (TypeError,ValueError): return False
+    return isinstance(data,dict) and {'schema_version','requests','rights_policy'}<=set(data)
+
+
+def move_creative_records(repository:dict)->dict:
+    """A version stored before 2026-12-25 holds the records under assets/, where its own tests request every file: the
+    records this platform wrote are moved to docs/creative/. A file of the person's own, at either path, is never changed."""
+    moved=dict(repository)
+    for name in _CREATIVE_FILES:
+        old='assets/'+name
+        if old not in moved or not _platform_written(name,moved[old]): continue
+        for new in ('docs/creative/'+name,'docs/creative/stored-'+name):
+            if moved.get(new,moved[old])==moved[old]:
+                moved[new]=moved.pop(old)
+                break
+    return moved
+
+
 class CreativeDirector:
     """Plans multimodal assets without pretending generation occurred.
 
@@ -181,8 +206,9 @@ class CreativeDirector:
             data['materialization_truth']='VERIFIED_ONLY'
         manifest=json.dumps(self._export_safe(data),ensure_ascii=False,indent=2)
         return {
-            'assets/148ai-asset-manifest.json':manifest,
-            'assets/omni-asset-manifest.json':manifest, # compatibility alias
-            'assets/README.md':'# 148AI Creative Assets\nThis manifest is a generation contract. Files are materialized only by configured media providers. Never mark planned assets as generated.\n',
+            # never under assets/: these are added after the build's checks, and a site's own test requests every file there
+            'docs/creative/148ai-asset-manifest.json':manifest,
+            'docs/creative/omni-asset-manifest.json':manifest, # compatibility alias
+            'docs/creative/README.md':CREATIVE_README,
             'docs/CREATIVE_RIGHTS.md':'# Creative rights gate\nOnly original, licensed, public-domain, or otherwise authorized assets may ship. Trademark, likeness, music and dataset rights require review.\n',
         }

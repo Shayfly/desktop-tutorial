@@ -24,6 +24,7 @@ INTERNAL_SECTIONS = frozenset({
     'estimated_cost_usd', 'maximum_authorized_cost_usd',
     'build_incident',     # warehouse 156: repo, issue number, worker commit, error lines are the platform's, not the customer's
     'measurement',       # 2026-11-29: what one change cost us, per account (worker_tasks.change_measurement)
+    'stage_timing',      # E13: our time per stage, queue wait and read errors (build_control.StageTimer); the export keeps it
 })
 # Customer-facing plan fields (plan price, allowance, limits) are allowed by
 # decision #29 even though some contain words like "price" or "cost"; the

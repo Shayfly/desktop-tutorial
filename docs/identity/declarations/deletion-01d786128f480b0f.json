@@ -5,7 +5,7 @@
  "reason": "Missing motions are counted from the list each character is to have (people included), and the customer lines gain the sliding and dead-button lines.",
  "pr": "957",
  "author": "claude",
- "reviewer": "pending",
- "reviewed_at": "2026-12-24",
- "signature_note": "pending: not signed; the owner or a reviewer decides"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-25",
+ "signature_note": "signed by Claude Code on the owner's explicit instruction of 2026-12-25: asked whether to sign in his name the 8 declarations of #957 and push them, he answered \"כן, מאשר לחתום ולהעלות את #957\" (this one: #957)"
 }

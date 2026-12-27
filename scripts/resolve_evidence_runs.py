@@ -163,7 +163,7 @@ def _docstrings(tree) -> set[int]:
     return out
 
 
-@functools.lru_cache(maxsize=4)
+@functools.lru_cache(maxsize=None)     # see _builders()
 def string_citations(root: Path = ROOT) -> tuple[tuple[str, int, str, tuple[str, ...]], ...]:
     """(file, line, text, every 10+ digit number in it) for each non-docstring string constant of omni_prod/**.py
     that holds a 10+ digit number."""
@@ -238,21 +238,20 @@ def _dotted(node) -> str | None:
     return None
 
 
-@functools.lru_cache(maxsize=4)
+@functools.lru_cache(maxsize=None)     # 2026-12-25: with maxsize=4 the small trees of the tests pushed the repository's own result out, and it was computed again
 def _builders(root: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
     """(file, how it builds records) for every file under omni_prod/ that builds a record: it uses a record class as a
     value (a call, an alias, an argument) under any name, or calls dataclasses.replace while it imports a module that
     holds records. Annotations and isinstance/issubclass checks only read the class and do not count."""
-    modules = {name: (rel, tree) for name, rel, tree in _modules(root)}
+    modules = {name: (rel, tuple(ast.walk(tree))) for name, rel, tree in _modules(root)}     # each tree is walked once, not once a pass
     package = {name: (name if rel.endswith('__init__.py') else name.rsplit('.', 1)[0]) for name, (rel, _) in modules.items()}
     # the record classes in each module's namespace, local name -> class, to a fixed point (re-exports, import *)
     exports = {name: {n: n for n, home in RECORDS.items() if home == name} for name in modules}
+    from_imports = {name: [n for n in nodes if isinstance(n, ast.ImportFrom)] for name, (_, nodes) in modules.items()}
     for _ in range(len(modules) + 1):                       # bounded: each pass that changes something adds a name
         changed = False
-        for name, (_, tree) in modules.items():
-            for node in ast.walk(tree):
-                if not isinstance(node, ast.ImportFrom):
-                    continue
+        for name, imports in from_imports.items():
+            for node in imports:
                 base = _absolute(package[name], node.level, node.module)
                 for a in node.names:
                     found = (dict(exports.get(base, {})) if a.name == '*' else
@@ -266,11 +265,11 @@ def _builders(root: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
     else:
         raise RuntimeError('record exports did not settle')
     out = []
-    for name, (rel, tree) in modules.items():
+    for name, (rel, nodes) in modules.items():
         local = dict(exports[name])                          # names bound to a record class here
         aliases: dict[str, str] = {}                         # local name -> module it refers to
         replace_names, dc_modules, holds_records = set(), set(), bool(local)
-        for node in ast.walk(tree):
+        for node in nodes:
             if isinstance(node, ast.Import):
                 for a in node.names:
                     if a.name == 'dataclasses':
@@ -291,7 +290,7 @@ def _builders(root: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
                         aliases[a.asname or a.name] = sub
                         holds_records |= bool(exports.get(sub))
         exempt = set()                                       # nodes that only read the class
-        for node in ast.walk(tree):
+        for node in nodes:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs + [node.args.vararg, node.args.kwarg]
                 exempt |= {id(n) for a in args if a and a.annotation for n in ast.walk(a.annotation)}
@@ -314,7 +313,7 @@ def _builders(root: Path) -> tuple[tuple[str, tuple[str, ...]], ...]:
                     return exports.get(target, {}).get(node.attr)
             return None
         how = set()
-        for node in ast.walk(tree):
+        for node in nodes:
             if id(node) in exempt:
                 continue
             cls = record_class(node)

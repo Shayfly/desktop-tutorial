@@ -8,8 +8,13 @@ import functools
 import http.server
 import io
 import json
+import os
+import socket
+import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -18,6 +23,7 @@ from PIL import Image, ImageDraw
 from omni_prod import game_roster as R
 from omni_prod.game_free import assemble
 from omni_prod.game_free import probe as P
+from omni_prod.game_serve import SERVER_APP
 from tests.test_game_free_browser import HAVE_BROWSER
 
 ROLES = [f'fighter-{n}' for n in range(1, 9)]
@@ -125,8 +131,25 @@ def page_of(js=None, art=ART, lang='en'):
     return assemble.build_page(js or code(), title='t', lang=lang, art=art)
 
 
+def _live_server(d):
+    """(process, port): the game's own server (game_serve.SERVER_APP) over the directory. It answers a byte range, as the preview does; a server that does not
+    leaves Chromium unable to seek a video, and on a slow runner the kit then drops a clip it has to set to the game's clock."""
+    (Path(d) / 'app.py').write_text(SERVER_APP, encoding='utf-8')
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+    process = subprocess.Popen([sys.executable, str(Path(d) / 'app.py')], env={**os.environ, 'PORT': str(port)})
+    for _ in range(100):
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=0.2).close()
+            break
+        except OSError:
+            time.sleep(0.05)
+    return process, port
+
+
 @contextlib.contextmanager
-def opened(html, files=FILES, *, size=(1280, 720), phone=False):
+def opened(html, files=FILES, *, size=(1280, 720), phone=False, live=False):
     """(page, errors, requests): the game served over HTTP in Chromium, its pictures loaded, not yet started."""
     from playwright.sync_api import sync_playwright
     with tempfile.TemporaryDirectory() as d, sync_playwright() as p:
@@ -137,17 +160,21 @@ def opened(html, files=FILES, *, size=(1280, 720), phone=False):
         handler = functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=d)
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        process, port = _live_server(d) if live else (None, server.server_address[1])
         browser = P._launch(p)
         errors, asked = [], []
         try:
             pg = browser.new_context(viewport={'width': size[0], 'height': size[1]}, has_touch=phone, is_mobile=phone).new_page()
             pg.on('pageerror', lambda e: errors.append(str(e)))
             pg.on('request', lambda r: asked.append(r.url.rpartition('/')[2]))
-            pg.goto(f'http://127.0.0.1:{server.server_address[1]}/index.html')
+            pg.goto(f'http://127.0.0.1:{port}/index.html')
             pg.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
             yield pg, errors, asked
         finally:
             browser.close()
+            if process:
+                process.terminate()
+                process.wait()
             server.shutdown()
 
 
@@ -241,10 +268,10 @@ class TheChoosingScreen(unittest.TestCase):
             pg.tap('#screen-btn')
             until(pg, 'choose')
             pg.wait_for_timeout(500)
-            pg.touchscreen.tap(243, 548)                                                 # the card of the seventh fighter, second row
+            pg.touchscreen.tap(169, 619)                                                 # the card of the seventh fighter, second row (the play is turned: a point (x, y) of the page is at (390 - y, x))
             pg.wait_for_timeout(200)
             self.assertEqual((state(pg)['screen']['phase'], state(pg)['screen']['at']), ('choose', 'fighter-7'))
-            pg.touchscreen.tap(300, 316)                                                 # the button
+            pg.touchscreen.tap(152, 131)                                                 # the button
             pg.wait_for_timeout(200)
             self.assertEqual((state(pg)['screen']['phase'], state(pg)['screen']['match']['player']), ('versus', 'fighter-7'))
             self.assertEqual(errors, [])
@@ -255,7 +282,7 @@ class TheChoosingScreen(unittest.TestCase):
             until(pg, 'choose')
             pg.wait_for_timeout(500)
             for _ in range(2):
-                pg.touchscreen.tap(150, 548)
+                pg.touchscreen.tap(169, 474)
                 pg.wait_for_timeout(200)
             self.assertEqual((state(pg)['screen']['phase'], state(pg)['screen']['match']['player']), ('versus', 'fighter-6'))
 
