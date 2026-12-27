@@ -108,9 +108,21 @@ class _Kit:
     def of_others(self, email, text):
         """The ids in this text that are of records of another organisation than this user's."""
         ids = [*set(re.findall('[0-9a-f]{32}', text))][:500]
-        return {r[0] for table, in self._ask(self.path, 'SELECT DISTINCT in_table FROM kit_columns') for r in self._ask(
-            self.path, f'SELECT id FROM "{table}" WHERE id IN ({",".join("?" * len(ids))}) AND org_id != (SELECT org_id FROM kit_users WHERE email = ?)',
-            *ids, email.lower())}
+        mine = f'WHERE {{}} IN ({",".join("?" * len(ids))}) AND org_id != (SELECT org_id FROM kit_users WHERE email = ?)'
+        asked = [f'SELECT record_id FROM kit_log {mine.format("record_id")}',      # the log knows a record that was removed too
+                 *(f'SELECT id FROM "{table}" {mine.format("id")}' for table, in self._ask(self.path, 'SELECT DISTINCT in_table FROM kit_columns'))]
+        return {r[0] for sql in asked for r in self._ask(self.path, sql, *ids, email.lower())}
+
+    def texts_since(self, line):
+        """The texts in the fields that were written since that line of the log; None when a record was removed too."""
+        texts = []
+        for action, table, record, fields in self._ask(self.path, 'SELECT action, what, record_id, fields FROM kit_log WHERE rowid > ?', line):
+            if action == 'deleted':
+                return None
+            if action in _RIGHTS and fields:
+                texts += [v for r in self._ask(self.path, 'SELECT ' + ', '.join(f'"{f}"' for f in fields.split(', ')) + f' FROM "{table}" WHERE id = ?', record)
+                          for v in r if isinstance(v, str) and v.strip()]
+        return texts
 
     def tables_with(self, mark):
         """The tables of the product with this text, or this id, in a record."""
@@ -188,22 +200,23 @@ class _Client(_Organisation):
     def __init__(self, runner, base_url, end, kit, like=None, signed=True):
         super().__init__(runner, base_url, end)
         self.kit, self.signed, self.wrote, self.answers, self.marks = kit, signed, {}, {}, {}
-        self.plain, self.sent, self.besides, self.first = {}, set(), set(), None
+        self.plain, self.lost, self.sent, self.besides, self.first = {}, {}, set(), set(), None
         if like:                                               # says what that one said, in its own name
             self.variables, self.names = dict(like.variables), dict(like.names)
 
     def write(self, step):
         self.marker = 'zq' + _letters(6)
         response, sent, marked = super().write(step)
+        self.lost[id(step)] = marked and self.wrote[id(step)] and self.text_lost()
         if marked:
             self.marks.setdefault(id(step), []).append(self.marker)
             self.plain[id(step)] = {v.removesuffix(' ' + self.marker) for _, _, v in _leaves(self.body) if isinstance(v, str) and v.endswith(self.marker)}
         return response, sent, marked
 
     def send(self, step, body=None, **how):
-        line, self.body = self.kit.last(), body
+        self.line, self.body = self.kit.last(), body
         response, sent = super().send(step, body, **{'signed_in': self.signed, **how})
-        lines = self.kit.written_since(line)
+        lines = self.kit.written_since(self.line)
         self.wrote[id(step)] = {(a, t) for a, t in lines if a in _RIGHTS}
         (self.besides.add if lines and not self.wrote[id(step)] else self.besides.discard)(id(step))
         self.answers[id(step)] = response, sent
@@ -215,8 +228,22 @@ class _Client(_Organisation):
                               for _, k, v in _leaves(body) if v not in (None, '')}
         return response, sent
 
+    def text_lost(self):
+        """The text just sent, when nothing that was written can be it. A product may cut a text, split it, or keep it in a form of its own (a key, a
+        slug, encrypted): then a text was written that nobody sent. Numbers, records it points to and the other values that were sent are not it."""
+        texts, sent = self.kit.texts_since(self.line), [v for _, _, v in _leaves(self.body) if isinstance(v, str)]
+        if texts is None or self.kit.tables_with(self.marker):
+            return ''
+        others = {v.strip().lower() for v in sent if not v.endswith(self.marker)}
+        if any(v.strip().lower() not in others and not re.fullmatch('[0-9a-f]{32}', v) for v in texts):
+            return ''
+        return next(v for v in sent if v.endswith(self.marker))
+
     def not_kept(self, step):
         """Why what this step saved is not in the kit, or nothing."""
+        if self.lost.get(id(step)):
+            return (f'the product answered that it was saved, and the kit has no text of it: {self.lost[id(step)]!r} was dropped, or is kept in a variable, where it is '
+                    'lost at a restart and may be shown to every organisation. Give it a field, or a table with a `ref`, and keep it with kit.store(self.headers)')
         return '' if self.wrote[id(step)] else (
             'the product answered that it was saved, and the kit wrote nothing: what is kept in a variable, in a file or in another database is lost at a '
             'restart or seen by every organisation. Keep all of it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`')
@@ -269,8 +296,9 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
                            'shows where the product keeps it')
 
     # ---- every record is in the kit, and nowhere else
+    said = {id(s): (owner.not_kept(s), *owner.answers[id(s)]) for s in kept if id(s) in owner.answers}
     for s in creates:
-        add(f'{tag}kept_{s["id"]}', owner.not_kept(s), 'the record is in the kit', *owner.answers[id(s)])
+        add(f'{tag}kept_{s["id"]}', said[id(s)][0], 'the record is in the kit', *said[id(s)][1:])
     rights = {id(s): set(owner.wrote[id(s)]) for s in creates}
     marks = {m for some in owner.marks.values() for m in some}
     where = kit.holding(marks, owner.tag)
@@ -295,29 +323,62 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
             except (RuntimeError, OSError):
                 pass
         return out
+    ids = {v for r in records for v in r.values if len(v) >= 8}
+
+    def stopped_and_started():
+        """{step: answer} before it, when each address shows after it what it showed; or None."""
+        was = {i: a for i, a in look(reads).items() if 200 <= a.status < 300}
+        showed = {i: {v for v in owner.sent | ids if _shows(a, v)} for i, a in was.items()}
+        for _ in range(5):                                         # a page that shows one record at random: only what each look shows
+            for i, a in look([s for s in reads if showed.get(id(s))]).items():
+                showed[i] = {v for v in showed[i] if _shows(a, v)}
+        if not restart():
+            add(f'{tag}starts_again', 'the product was stopped and did not answer again on its own data within 20 seconds: its log tells why')
+            return None
+        for _ in range(5):
+            asked = [s for s in reads if showed.get(id(s)) or id(s) in doubts]
+            now = look(asked)
+            for i in map(id, asked):
+                showed[i] = {v for v in showed.get(i, ()) if i not in now or not _shows(now[i], v)}
+                if i in now and shows_plan(now[i]):
+                    doubts.pop(i, None)
+        for s in reads:
+            if showed.get(id(s)):
+                add(f'{tag}after_a_restart_{s["id"]}', f'the product was stopped and started, and {sorted(showed[id(s)], key=str)[:3]} is gone from the answer: it '
+                    'was in a variable. Keep it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`', '', *owner.answers[id(s)])
+        return None if any(showed.values()) else was
+
     # ---- an answer that is kept for the next one who asks shows another organisation, or an old list
     def path_of(s):
         return owner.path_of(s, owner.variables, owner.names).split('?')[0].rstrip('/')
 
-    def of_others(who, answers):
-        for s in (s for s in reads if id(s) in answers and answers[id(s)].status < 300):
-            answer = answers[id(s)]
-            seen = kit.of_others(who.first['email'], answer.text())
-            for c in creates:                                  # its own list with the texts of the plan, and not one of what it saved itself
-                own = {*owner.marks.get(id(c), ()), _record_id(owner.answers[id(c)][0])} - {None}
-                if path_of(s) == path_of(c) and any(map(kit.tables_with, owner.marks.get(id(c), ()))) and not any(str(v) in _shown(answer) for v in own):
-                    seen = seen or owner.plain[id(c)] & ({v for _, _, v in _leaves(answer.json()) if isinstance(v, str)} if _json(answer) else set(
-                        re.findall(r'>\s*([^<>]+?)\s*<', answer.text())))
-            if seen:
-                add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
-                    'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *who.answers[id(s)])
-                return True
+    def shows_plan(answer):
+        """The texts of the plan in it, of a record that this organisation has with a mark, when no such mark is there."""
+        text = _shown(answer)
+        return {v for c in creates if not any(str(m) in text for m in {*owner.marks.get(id(c), ()), _record_id(said[id(c)][1])} - {None})
+                for v in owner.plain.get(id(c), ()) if len(v) >= 3 and v in text}
 
-    if of_others(owner, seen_first := look(reads)):
-        return
+    def of_others(s, seen, *answer):
+        add(f'{tag}others_{s["id"]}', f'shows {sorted(seen)[:2]}, which another organisation saved: an answer was kept in a variable and given to '
+            'the next one who asked. Read the records with kit.store(self.headers) in each request', '', *answer)
+
+    seen_first, doubts = look(reads), {}
+    for s in (s for s in reads if id(s) in seen_first and seen_first[id(s)].status < 300):
+        if seen := kit.of_others(owner.first['email'], seen_first[id(s)].text()):
+            of_others(s, seen, *owner.answers[id(s)])
+            return
+        if seen := shows_plan(seen_first[id(s)]):              # of another organisation, or of the product itself: a suggestion, a category
+            doubts[id(s)] = s, seen, *owner.answers[id(s)]
+    if doubts:                                                 # what was kept in a variable is gone when it starts again, and this one asks first
+        if stopped_and_started() is None:
+            return
+        for doubt in doubts.values():
+            of_others(*doubt)
+        if doubts:
+            return
     for s in creates:
         its = next((r for r in reads if id(r) in seen_first and path_of(r) == path_of(s)), None)
-        old = {*owner.marks.get(id(s), ()), _record_id(owner.answers[id(s)][0])} - {None}
+        old = {*owner.marks.get(id(s), ()), _record_id(said[id(s)][1])} - {None}
         response = owner.write(s)[0]
         if its is None:
             continue
@@ -334,6 +395,9 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
                and not str(s.get('path')).startswith('/auth/') and (_method(s) in ('PUT', 'PATCH') or s.get('kind') == 'data_update')
                and _names(s) <= set(owner.variables) and steps.index(s) not in removes]
     for s in changes:
+        if id(s) in said and said[id(s)][1].status < 300 and not said[id(s)][0]:       # done already, and in the kit: a second approval changes nothing
+            add(f'{tag}changed_{s["id"]}', '', 'the change is in the kit', *said[id(s)][1:])
+            continue
         was_shown = look(reads)
         response, sent, marked = owner.write(s)
         if response.status >= 300 or _page(response) or id(s) in owner.besides:
@@ -345,26 +409,8 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         add(f'{tag}changed_{s["id"]}', why, 'the change is in the kit', response, sent)
 
     # ---- stopped and started, it shows what it showed
-    ids = {v for r in records for v in r.values if len(v) >= 8}
-    was = {i: a for i, a in look(reads).items() if 200 <= a.status < 300}
-    showed = {i: {v for v in owner.sent | ids if _shows(a, v)} for i, a in was.items()}
-    for _ in range(5):                                         # a page that shows one record at random: only what each look shows
-        for i, a in look([s for s in reads if showed.get(id(s))]).items():
-            showed[i] = {v for v in showed[i] if _shows(a, v)}
-    if not restart():
-        add(f'{tag}starts_again', 'the product was stopped and did not answer again on its own data within 20 seconds: its log tells why')
-        return
-    for _ in range(5):
-        asked = [s for s in reads if showed.get(id(s))]
-        now = look(asked)
-        for i in map(id, asked):
-            showed[i] = {v for v in showed[i] if i not in now or not _shows(now[i], v)}
-    for s in reads:
-        if showed.get(id(s)):
-            add(f'{tag}after_a_restart_{s["id"]}', f'the product was stopped and started, and {sorted(showed[id(s)], key=str)[:3]} is gone from the answer: it was in '
-                'a variable. Keep it with kit.store(self.headers); a list inside a record is a table of its own with a `ref`', '', owner.answers[id(s)][0],
-                owner.answers[id(s)][1])
-    if any(showed.values()):
+    was = stopped_and_started()
+    if was is None:
         return
     add(f'{tag}starts_again', '', f'stopped and started, {len(was)} addresses show what they showed')
 
@@ -426,13 +472,6 @@ def _used(runner, base_url, steps, roles, kit, restart, end, add, tag):
         if response.status < 300 and not _page(response):
             add(f'{tag}removed_{s["id"]}', '' if owner.wrote[id(s)] else 'the product answered that it was removed, and the kit wrote nothing: the record comes back at a '
                 'restart. Remove it with kit.store(self.headers).delete', 'the kit removed it', response, sent)
-
-
-def _json(response):
-    try:
-        return response.json() is not None
-    except ValueError:
-        return False
 
 
 def _ask_kit(who, what, body, expected):

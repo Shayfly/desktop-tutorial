@@ -137,6 +137,49 @@ class TheRunningProduct(unittest.TestCase):
                                 ('store.user["org_id"]', 'store.list("tasks")', 'new_in_list')):
             self.fails(step, 'kept in a variable', changed(('class H(', 'KEPT = {}\nclass H('), (LIST, kept.format(key, rows))))
 
+    def test_nor_is_it_missed_at_an_address_that_adds_nothing(self):
+        kept = (LIST, LIST + '\n            if self.path == "/api/stats":\n                if "all" not in KEPT: KEPT["all"] = {}\n                return {}')
+        page = 'self.page("<h1>Tasks</h1>" + "".join("<p>" + t["title"] + "</p>" for t in KEPT["all"]))'
+        html = ('    def handle_any(self):', '    def page(self, text):\n        b = text.encode(); self.send_response(200); self.send_header("Content-Type", "text/html")\n'
+                '        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)\n    def handle_any(self):')
+        stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
+        rows = 'store.list("tasks")'
+        for what, answer, says in (('[{"id": t["id"]} for t in store.list("tasks")]', 'self.out(200, KEPT["all"])', 'which another organisation saved'),
+                                   ('{"open": 1, "latest": "Latest: " + store.list("tasks")[0]["title"]}', 'self.out(200, KEPT["all"])', "'Call Avi'"),
+                                   (rows, page, "'Call Avi'")):
+            with plan(stats, before='one'):
+                self.fails('others_stats', says, changed(('class H(', 'KEPT = {}\nclass H('), html, (kept[0], kept[1].replace('= {}\n', '= ' + what + '\n').replace('return {}', 'return ' + answer))))
+
+    def test_a_text_of_the_plan_that_is_the_products_own_is_no_other_organisation(self):
+        stats = {'id': 'stats', 'kind': 'data_read', 'method': 'GET', 'path': '/api/stats', 'expect_status': 200}
+        for what in ('["Call Avi", "Call a friend"]', '[t["title"][:8] for t in store.list("tasks")]'):
+            with plan(stats, before='one'):
+                result, _, _ = judge(changed((LIST, LIST + '\n            if self.path == "/api/stats": return self.out(200, ' + what + ')')))
+            self.assertTrue(result.passed, (what, result.failures))
+
+    def test_a_text_that_is_dropped_is_found_and_one_in_another_form_is_not(self):
+        kept = CREATE + NOTE
+        feed = ('class H(', 'FEED = []\nclass H(')
+        with plan(NOTE_STEP):
+            self.fails('kept_note', "'He called back", changed((CREATE, kept.format('store.update("tasks", n[1], {"hours": 3})'))))
+            self.fails('kept_note', "'He called back", changed(feed, (CREATE, kept.format('store.update("tasks", n[1], {"hours": 3}); FEED.append(body["text"])')),
+                                                              (LIST, LIST + '\n            if self.path == "/api/feed": return self.out(200, FEED)')))
+            for form in ('__import__("base64").b64encode(body["text"].encode()).decode()', '"a call"', 'body["text"].split()[1]'):
+                result, checks, _ = judge(changed((CREATE, kept.format('store.get("tasks", n[1]); store.create("tasks", {"title": ' + form + '})'))))
+                self.assertTrue(result.passed, (form, result.failures))
+                self.assertIn('kept_note', checks)
+        with plan({**NOTE_STEP, 'json': {'text': 'He called back', 'about': 'a door'}}):       # another value of the same request is not the text
+            self.fails('kept_note', "'He called back", changed((CREATE, kept.format('store.get("tasks", n[1]); store.create("tasks", {"title": body["about"]})'))))
+
+    def test_a_second_approval_that_changes_nothing_is_no_fault(self):
+        approve = (CREATE, CREATE + '\n            a = re.fullmatch("/api/tasks/([0-9a-f]+)/approve", self.path)\n            if a:\n                task = store.get("tasks", a[1])\n'
+                   '                return self.out(200, task if task["hours"] == 8 else store.update("tasks", a[1], {"hours": 8, "title": body["note"]}))')
+        with plan({'id': 'approve', 'kind': 'data_update', 'method': 'POST', 'path': '/api/tasks/${task}/approve', 'json': {'note': 'Fine by me'}, 'expect_status': 200},
+                  {'id': 'second', 'kind': 'data_create', 'method': 'POST', 'path': '/api/tasks', 'json': {'title': 'Call Gad', 'hours': 1}, 'expect_status': 201}):
+            result, checks, _ = judge(changed(approve))
+        self.assertTrue(result.passed, result.failures)
+        self.assertIn('changed_approve', checks)
+
     def test_a_right_product_may_refuse_a_second_record_or_show_the_newest_only(self):
         only = changed((LIST, 'if self.path == "/api/tasks": return self.out(200, [r for r in store.list("tasks") if store.count("tasks") < 2])'))
         there = changed((CREATE, 'if self.path == "/api/tasks" and self.command == "POST" and store.user["role"] == "owner" and store.count("tasks"): return self.out(200, body)\n            ' + CREATE))
