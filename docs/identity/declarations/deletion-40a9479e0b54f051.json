@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/game_video.py",
  "deleted_sha256": "a9512d27d3601e63a243ede7d790b0585e147c1a1e7338de1979eed1cb02707f",
- "reason": "Game continue (owner 2026-12-28): the lines are rewritten for a change that continues a built game; no check is removed.",
+ "reason": "Upgrade: the budget journal can be made with another journal class (kind), so an addition to a built game keeps its purchases by its own rule. The default class, the picture cap and the money cap are unchanged; no check is removed.",
  "pr": "game-continue",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-28",
- "signature_note": "not signed: awaiting the owner"
+ "signature_note": ""
 }

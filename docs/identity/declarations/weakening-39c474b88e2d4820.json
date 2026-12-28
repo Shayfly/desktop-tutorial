@@ -3,7 +3,7 @@
  "path": "tests/test_game_free_packs_browser.py",
  "line_sha256": "1f2c74b5fde1c32593a5d8906dd79e1156a1ba3f779fb4d34786aeef1fb89553",
  "count": 1,
- "reason": "skip mark when Playwright is not installed: v24-ci and the unittest shards install no browser; browser-python job game-continue installs it and fails on any skipped test",
+ "reason": "Upgrade: new browser tests. They skip only where Playwright is not installed (v24-ci and the unittest shards install no browser); the job game-continue installs it and fails on any skipped test.",
  "pr": "game-continue",
  "author": "claude-code",
  "reviewer": "pending",

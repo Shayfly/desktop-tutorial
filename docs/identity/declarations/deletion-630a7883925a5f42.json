@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/modification_repository.py",
  "deleted_sha256": "eac06ad8e9232d1b23d21a68ebaa9eb5e167e78a53d835a549070202163fe430",
- "reason": "Game continue: the accept signature and its transaction take a hook so accepting an addition queues its build in one action; nothing is removed from what accept checks.",
+ "reason": "Upgrade: accepting takes a hook that runs in the same transaction, so accepting an addition queues its build in one action and never half of it. Everything accept checked is still checked.",
  "pr": "game-continue",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-28",
- "signature_note": "not signed: awaiting the owner"
+ "signature_note": ""
 }

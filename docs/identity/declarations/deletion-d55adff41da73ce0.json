@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "tests/negative_controls/wh70_modification_failure_words.json",
  "deleted_sha256": "17efd254102ca2142e4b128b7f1e38da770d00c5884a25a292cd562126531a7c",
- "reason": "Game continue: the control NC9 is re-anchored to the rewritten line; it breaks the same rule, none removed.",
+ "reason": "Upgrade: the control NC9 follows its line, which now also words an addition that bought something. It breaks the same rule and fails the same test; no control is removed.",
  "pr": "game-continue",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-28",
- "signature_note": "not signed: awaiting the owner"
+ "signature_note": ""
 }

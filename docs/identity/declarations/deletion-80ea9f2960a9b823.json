@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/game_free/assemble.py",
  "deleted_sha256": "f78ec99d4970e173cd8ff78aa336ed831a474b18a50f27e8da7ee3fb54ca4787",
- "reason": "Game continue (owner 2026-12-28): the lines are rewritten for a change that continues a built game; no check is removed.",
+ "reason": "Upgrade: a continued game carries its added stages as pack files, so up to 300 stages load a few at a time. Only such a game's page may also load scripts from its own address (script-src gains 'self'); every other game's page is written as before. No check is removed.",
  "pr": "game-continue",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-28",
- "signature_note": "not signed: awaiting the owner"
+ "signature_note": ""
 }

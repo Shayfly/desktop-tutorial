@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "1a9d7c1011290bf1cf06f81fa17975cd406db80b941065e68626edefd12f0695",
+ "reason": "Upgrade: the change routes answer how an addition ended and queue its build with the owner's time limit, and accept the whole request they need for it. The same fields and the same accept checks are kept; no check is removed.",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": ""
+}

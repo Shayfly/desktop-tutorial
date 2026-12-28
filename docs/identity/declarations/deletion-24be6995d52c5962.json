@@ -2,10 +2,10 @@
  "kind": "deletion",
  "path": "omni_prod/worker_tasks.py",
  "deleted_sha256": "75f30bc494b18680fecdeba3deeb2a3f7bf571aadf0b1e6a1578080cb03b1c6a",
- "reason": "Game continue (owner 2026-12-28): the lines are rewritten for a change that continues a built game; no check is removed.",
+ "reason": "Upgrade: the change worker passes the evidence of an addition and builds the change control in one place, so an addition that ends early still says what it bought. An ordinary change is built with the same arguments; no check is removed.",
  "pr": "game-continue",
  "author": "claude-code",
  "reviewer": "pending",
  "reviewed_at": "2026-12-28",
- "signature_note": "not signed: awaiting the owner"
+ "signature_note": ""
 }
