@@ -239,6 +239,9 @@ class BehaviorAcceptanceExecutor:
         organisations, script = None, _SCRIPT
         from .business_kit import browser_sign_in, declared_roles, held
         kit = held(repository)
+        if kit and config['scope']:          # the kit's own check proves who reads; more sign-ups would meet its hourly limit
+            config['scope'] = {**config['scope'], 'defaults': [d for d in config['scope'].get('defaults') or ()
+                                                               if d != 'private_submissions']}
         if kit:                                        # E07 stage 3: its cookie is `Secure`; sign in as a browser does
             config['runner'], script = browser_sign_in(config['runner'], script)
         from . import web_saas_tenant_isolation as tenants
@@ -313,6 +316,8 @@ class BehaviorAcceptanceExecutor:
                               report.build_log)
         self.last_report = {k: parsed.get(k) for k in ('status', 'summary', 'checks', 'missing_acceptance_ids',
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
+        if parsed.get('private_records_unchecked'):
+            self.last_report['private_records_unchecked'] = parsed['private_records_unchecked']
         if organisations:
             self.last_report['organisations'] = organisations
         if look:

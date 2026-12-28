@@ -614,7 +614,7 @@
    "mutations": [
     {
      "file": "omni_prod/intent_terms.py",
-     "old": "    return bool(_OWNER_ONLY.search(said) and _CONTACT_PAGE.search(said))",
+     "old": "    return sign_in_reading(text) == 'alone'",
      "new": "    return False"
     }
    ],

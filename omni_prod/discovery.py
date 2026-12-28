@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
-from .intent_terms import asks_sign_in, lead_form, only_the_owner_signs_in, readers_need_no_sign_in, submissions_admin_only
+from .intent_terms import asks_sign_in, only_the_owner_signs_in, readers_need_no_sign_in, sign_in_reading, waives_sign_in
 
 # the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
 # it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
@@ -169,13 +169,19 @@ QUESTIONS: tuple[Question, ...] = (
              'הפעולה המרכזית מקבלת את המקום הבולט במסך ונבדקת ראשונה.',
              'The main action gets the most prominent place and is tested first.', kind='text',
              recommended='__from_request__'),  # delegated -> the request's own words
+    # asked instead of the next one when the request limits who sees or enters and another person's sign-in cannot be ruled out
+    Question('login_who', 'login', 'access', 'מי נכנס עם סיסמה?', 'Who signs in with a password?',
+             'כדי לא להשאיר בלי כניסה מישהו שצריך אותה.', 'So that nobody who needs a sign-in is left without one.',
+             options=(_o('none', 'רק אני', 'Only me'), _o('roles', 'אני והצוות שלי', 'Me and my staff'),
+                      _o('simple', 'גם לקוחות', 'Customers too')),
+             recommended='simple', ask_if=lambda v: bool(v.get('_who_unclear'))),
     Question('login', 'login', 'access', 'האם צריך התחברות עם סיסמה?', 'Does it need sign-in?',
              'בלי התחברות כל מי שיש לו את הקישור יכול לראות ולשנות. עם התחברות — רק משתמשים מורשים.',
              'Without sign-in anyone with the link can see and change data.',
              options=(_o('none', 'בלי התחברות', 'No sign-in'),
                       _o('simple', 'התחברות פשוטה (משתמש אחד או כמה עם אותן הרשאות)', 'Simple sign-in (same rights for all)'),
                       _o('roles', 'משתמשים עם הרשאות שונות (למשל מנהל ועובד)', 'Users with different roles')),
-             recommended='none'),
+             recommended='none', ask_if=lambda v: not v.get('_who_unclear')),
     Question('personal_data', 'personal_data', 'access', 'האם יישמרו פרטים אישיים של אנשים (שם, טלפון, מייל)?',
              'Will it store personal details (name, phone, email)?',
              'פרטים אישיים מחייבים לחשוב מי רשאי לראות אותם.', 'Personal data needs a decision about who may see it.',
@@ -693,6 +699,7 @@ def _ctx(brief: 'Brief') -> dict:
     v = brief.values()
     v['_family'] = 'website' if is_website(brief) else 'other'
     v['_game'] = is_game(brief)                                # a game asks game questions, none of a site's
+    v['_who_unclear'] = _who_unclear(brief.prompt)
     from .persistence import strong_cues
     from .intake import lead as _lead
     with _lead.for_brief(brief):
@@ -907,6 +914,10 @@ def _game_screens(prompt: str, limit: int = 300) -> str:
         return text
     cut = text[:limit].rsplit(' ', 1)[0]
     return cut + '…'
+
+
+def _who_unclear(prompt: str) -> bool:
+    return sign_in_reading(prompt) == 'unclear' and not asks_sign_in(prompt)
 
 
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
@@ -1573,6 +1584,15 @@ def _question_channel(prompt: str) -> bool:
     return bool(sheet.whatsapp or sheet.email)
 
 
+# No word of these two lines may be one that acceptance reads as a promise (web_saas_acceptance: update and delete words).
+PRIVATE_LINE = ('Access: what people leave about themselves (a message, lead, booking, order, application, RSVP or survey answer) '
+                'is private. Nobody reads it without signing in, and a signed-in person reads only what they left. The whole list '
+                'is read by the administrator and by whoever the request above says reads it, in its own words. Public sign-up '
+                'never makes an administrator, the first registration included.')
+OWNER_LINE = ('Access: what visitors send is read by the owner only, behind a management sign-in of their own; visitors need no '
+              'account and there is no public sign-up.')
+
+
 def requirements_text(brief: Brief) -> str:
     """Binding block appended to the build prompt (English for the models,
     user wording quoted). Includes the brief fingerprint so the contract, and
@@ -1618,17 +1638,21 @@ def requirements_text(brief: Brief) -> str:
     scope = v.get('access_scope')
     if scope == 'add_login':
         login = 'simple'
-    lines.append('Sign-in: ' + {'none': 'NONE. Do not add login, sessions, users or roles.',
-                                'simple': 'simple sign-in, all users have the same rights.',
+    # what people leave is private by default, whatever the request's words: then "signed in" is not "may read everything"
+    private = (family != 'game' and v.get('personal_data') != 'no' and scope != 'no_personal' and not _content_only(v, login))
+    owner_only = private and login == 'none' and only_the_owner_signs_in(brief.prompt)
+    lines.append('Sign-in: ' + {'none': ('NONE for the public. Do not add public sign-up or visitor accounts.' if owner_only else
+                                         'NONE. Do not add login, sessions, users or roles.'),
+                                'simple': 'simple sign-in.' if private else 'simple sign-in, all users have the same rights.',
                                 'roles': 'users with different roles (e.g. admin and staff).'}.get(login, login))
     if (login != 'none' and v.get('audience') in ('public', 'both') and asks_sign_in(brief.prompt)
             and readers_need_no_sign_in(brief.prompt)):
         lines.append('Access: sign-in is only for the people the request says sign in; everyone else uses the public pages '
                      'without signing in. Stored records and personal data stay behind the sign-in.')
-    if (login != 'none' and scope != 'no_personal' and v.get('personal_data') != 'no'
-            and submissions_admin_only(brief.prompt, form=lead_form(brief.prompt.casefold()))):
-        lines.append('Access: what visitors send through the contact or lead forms is read by the administrator only, whatever '
-                     'the sign-in line says about rights; no other signed-in account reads it.')
+    if private and login != 'none':
+        lines.append(PRIVATE_LINE)
+    elif owner_only and scope not in ('internal_link', 'declared_default'):     # their own Access line stands first
+        lines.append(OWNER_LINE)
     if scope == 'internal_link':
         lines.append('Access: internal tool; only the owner gets the link (no public pages).')
     if scope == 'declared_default' and (brief.assets.get('lead_explicit') or {}).get('defaults', {}).get('access_scope'):
@@ -1845,7 +1869,12 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
     sections = {g: [x for x in (item(q.field) for q in QUESTIONS if q.group == g) if x] for g in GROUPS}
     included, excluded = [], []
     login = v.get('login')
-    if login == 'none' and v.get('access_scope') != 'add_login':
+    if login == 'none' and waives_sign_in(brief.prompt) and only_the_owner_signs_in(brief.prompt):
+        # they said no password and that only they read what is sent: the one line saying why there is one for them
+        included.append(L('כניסה עם סיסמה לכם בלבד, כדי שאף אחד אחר לא יקרא את הפניות. המבקרים לא צריכים סיסמה',
+                          'A password for you only, so that nobody else reads what is sent. Visitors need none',
+                          'كلمة مرور لكم وحدكم، حتى لا يقرأ غيركم ما يُرسل. الزوار لا يحتاجون إليها'))
+    elif login == 'none' and v.get('access_scope') != 'add_login':
         excluded.append(L('התחברות והרשאות', 'Sign-in and roles', 'تسجيل الدخول والصلاحيات'))
     else:
         included.append(L('התחברות', 'Sign-in', 'تسجيل الدخول'))

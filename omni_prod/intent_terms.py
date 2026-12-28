@@ -315,11 +315,8 @@ _SIGN_ASKED = re.compile(
     r"|(?<![א-ת])[ושה]{0,2}(?:להתחבר\s+(?:ל(?:מערכת|אתר|אפליקציה|חשבון)|לפני|כדי)|(?:צריך|צריכים|חייב|חייבים)\s+להתחבר)"
     r"|(?<![א-ת])סיסמ(?:ה|א)\s+(?:משלו|משלה|משלהם|משלהן)|משתמשים\s+רשומים|(?<![א-ת])[ובהל]{0,3}אזור\s+אישי"
     r"|(?<![a-z])(?<!a )(?:log[\s\-]?in|logs\s+in|logging\s+in|sign[\s\-]?in|signs\s+in)(?![a-z])(?!\s+language)|password[\s\-]protected"
-    r"|(?<![a-z])(?:their\s+own|with\s+a)\s+passwords?(?![a-z])|username\s+and\s+password"
-    r"|(?<![א-ת])ו?כל\s+ה?(?:לקוח|לקוחה|לקוחות|משתמש|משתמשים|חבר|חברים|מנוי|מנויים|מטופל|מטופלים|תלמיד|תלמידים|עובד|עובדים)\s+"
-    r"(?:מתחבר|מתחברת|מתחברים|מתחברות)(?![א-ת])(?!\s+ל(?!מערכת|אתר|חשבון|אפליקציה|אזור))"
-    r"|(?:يسجل|يسجلون|تسجل|[أا]سجل)\s+(?:ال)?دخول|(?<![ء-ي])(?:و|ب|ل|بعد\s+)?(?:ال)?تسجيل\s+(?:ال)?دخول", re.I)
-_NEGATORS = frozenset("בלי ובלי ללא אין ואין לא ולא שלא אל ואל מבלי מיותר להסיר תסירו no not never nobody without remove skip don't dont doesn't doesnt shouldn't shouldnt won't wont can't cannot איך how بدون بلا دون وبدون لا ولا ليس وليس".split())
+    r"|(?<![a-z])(?:their\s+own|with\s+a)\s+passwords?(?![a-z])|username\s+and\s+password", re.I)
+_NEGATORS = frozenset("בלי ובלי ללא אין ואין לא ולא שלא אל ואל מבלי מיותר להסיר תסירו no not never nobody without remove skip don't dont doesn't doesnt shouldn't shouldnt won't wont can't cannot איך how".split())
 # "... אינה נדרשת": the refusal can follow the words it refuses
 _REFUSED_AFTER = re.compile(r"[^.,;:!?]{0,20}?(?<![א-ת])(?:(?:אינה|אינו|אינם|לא)\s+(?:נדרש|נדרשת|נדרשים|צריך|צריכה|חובה)|אופציונלי[א-ת]*|מיותר[א-ת]*)(?![א-ת])"
                             r"|[^.,;:!?]{0,20}?(?<![a-z])(?:optional|unnecessary)(?![a-z])"
@@ -341,129 +338,102 @@ def asks_sign_in(text: str) -> bool:
         sentence = said[max(said.rfind(c, 0, match.start()) for c in ".!?") + 1:match.start()]
         if _SOMEONE_ELSES.search(sentence):
             continue
-        clause = re.split(r"[.,;:!?،؛؟]|(?<![א-ת])(?:אבל|אלא|רק)(?![א-ת])", said[:match.start()])[-1]
+        clause = re.split(r"[.,;:!?]|(?<![א-ת])(?:אבל|אלא|רק)(?![א-ת])", said[:match.start()])[-1]
         if (not _NEGATORS.intersection(clause.lower().replace("’", "'").split())
                 and not _REFUSED_AFTER.match(said, match.end())):
             return True
     return False
 
 
-# WHO READS WHAT VISITORS SEND (2026-12-28). "Only the manager logs in" and "only I see them, after signing in with a
-# password" were read as a sign-in for everyone: the one pattern of an owner knew "I / the owner / the admin logs in" and
-# "אני / מנהל נכנס" and nothing else, so another noun, a verb of seeing or another language became a sign-in whose users
-# all have the same rights, and the contract said nothing about who reads the messages.
-_WHO_HE = r"(?:אני|(?:ה)?מנהל(?:ת)?|(?:ה)?בעלים|בעל(?:ת)?\s+ה?(?:עסק|אתר|חנות|מספרה|מרפאה|קליניקה|משרד))"
-_TO_HE = r"(?:לי|אליי|אלי|למנהל(?:ת)?|לבעלים|לבעל(?:ת)?\s+ה?(?:עסק|אתר|חנות|מספרה|מרפאה|קליניקה|משרד))"
-_MAY_HE = r"(?:(?:יכול|יכולה|אוכל|צריך|צריכה|אמור|אמורה)\s+)?"
-_ENTERS_HE = r"(?:נכנס|נכנסת|מתחבר|מתחברת|להיכנס|להתחבר)"
-_SEES_HE = (r"(?:רואה|אראה|יראה|תראה|לראות|קורא|אקרא|יקרא|לקרוא|צופה|אצפה|לצפות|מקבל|מקבלת|אקבל|יקבל|לקבל|"
-            r"ניגש|ניגשת|לגשת)")
-_WHO_EN = (r"(?:I|me|(?:the\s+|our\s+|my\s+)?(?:business\s+|shop\s+|site\s+|store\s+)?"
-           r"(?:owner|manager|admin|administrator))")
-_MAY_EN = r"(?:(?:can|will|may|should|must|shall|am\s+able\s+to|is\s+able\s+to|(?:am|is)\s+allowed\s+to)\s+)?"
-_SEES_EN = r"(?:sees?|reads?|views?|access(?:es)?|receives?|gets?|opens?|checks?)"
-_WHO_AR = r"(?:[أا]نا|(?:ال)?مدير(?:ة)?|(?:ال)?مالك|(?:ال)?مسؤول|صاحب(?:ة)?\s+(?:ال)?(?:عمل|محل|موقع|متجر|عيادة|مكتب))"
-_SEES_AR = (r"(?:[أا]رى|يرى|ترى|[أا]قر[أا]|يقر[أا]|[أا]طلع|يطلع|[أا]شاهد|يشاهد|[أا]دخل|يدخل|[أا]سجل|يسجل|"
-            r"(?:يمكنه\s+)?رؤية|مشاهدة|قراءة)")
+# WHO SIGNS IN (2026-12-28). Sign-in for the public is never removed by a guess: only the plain case in which the owner is the
+# sole person who signs in does that. A list of the OTHER people (tenants, patients, learners ...) can never be complete, so
+# nothing here names them: any other sign-in word, any "their own", any further act of seeing or entering keeps the sign-in.
+# What visitors leave is protected whatever is read here (the contract's platform-private requirement).
+_OWNER_HE = r"(?:אני|ה?מנהל(?:ת)?|בעל(?:ת)?\s+העסק)"
+_SENT_HE = r"(?:ה(?:הודעות|פניות|לידים|הזמנות|תורים)(?![א-ת])(?:\s+[מב](?:ה)?(?:טופס|אתר)(?![א-ת]))?|אות[םן](?![א-ת]))"
+_SENT_EN = r"(?:them|the\s+(?:(?:contact\s+)?form\s+)?(?:messages|leads|enquiries|inquiries|submissions|bookings|orders|reservations))(?![a-z])"
+_SENT_AR = r"(?:ال(?:رسائل|طلبات|حجوزات|استفسارات))"
+_OWNER_AR = r"(?:(?:[أا]نا|المدير|صاحب\s+العمل)\s+فقط|فقط\s+(?:[أا]نا|المدير))"
 _OWNER_ONLY = re.compile("|".join((
-    # the owner signs in (as it was, with the manager beside the admin)
-    rf"(?<![א-ת])ו?(?:רק\s+)?{_WHO_HE}\s+{_MAY_HE}{_ENTERS_HE}(?![א-ת])",
-    rf"(?<![a-z])(?<!not )(?:only\s+)?{_WHO_EN}\s+{_MAY_EN}(?:log|sign)s?\s*-?\s*in(?![a-z])",
-    # only the owner sees or reads: the word "only" is needed here ("I want to see the leads" says nothing about others)
-    rf"(?<![א-ת])(?<!לא )ו?ש?רק\s+{_WHO_HE}\s+{_MAY_HE}(?:{_SEES_HE}|{_ENTERS_HE})(?![א-ת])",
-    rf"(?<![א-ת])ו?{_WHO_HE}\s+(?:ה)?יחיד(?:ה)?\s+ש{_SEES_HE}(?![א-ת])",
-    rf"(?<![א-ת])(?<!לא )ו?ש?רק\s+{_TO_HE}\s+(?:יש|תהיה|יהיה)\s+(?:גישה|אפשרות)(?![א-ת])",
-    rf"(?<![א-ת])[ושה]{{0,2}}(?:גלוי|גלויה|גלויים|גלויות|נגיש|נגישה|נגישים|נגישות|גישה|מגיעות|מגיעים|יגיעו)(?:\s+ל(?:כל\s+)?(?:ה)?(?:פניות|הודעות|לידים|פרטים))?\s+(?:אך\s+ו)?רק\s+{_TO_HE}(?![א-ת])",
-    rf"(?<![a-z])(?<!not )only\s+{_WHO_EN}\s+{_MAY_EN}(?:{_SEES_EN}|ha(?:ve|s)\s+access)(?![a-z])",
-    rf"(?<![a-z])(?:visible|readable|accessible|available|shown|sent|go(?:es)?)\s+(?:only\s+to|to\s+{_WHO_EN}\s+only)"
-    rf"(?:\s+{_WHO_EN})?(?![a-z])",
-    rf"(?<![a-z])(?:nobody|no\s+one|no-one)\s+(?:but|except|besides|other\s+than)\s+{_WHO_EN}\s+{_MAY_EN}{_SEES_EN}(?![a-z])",
-    rf"(?<![ء-ي])و?{_WHO_AR}\s+(?:هو\s+)?(?:الوحيد\s+الذي\s+)?فقط\s+(?:(?:من\s+)?(?:يمكنه|[أا]ستطيع|يستطيع)\s+)?(?:[أا]ن\s+)?{_SEES_AR}",
-    rf"(?<![ء-ي])فقط\s+{_WHO_AR}\s+(?:{_SEES_AR}|(?:يمكنه|يستطيع)\s+)",
-    rf"(?<![ء-ي])لا\s+(?:[أا]حد\s+)?(?:يرى|يقر[أا]|يطلع|يشاهد)(?:\s+[^\s.,;:!?،]+){{0,2}}?\s+(?:إلا|الا|غير|سوى)\s+{_WHO_AR}",
-    rf"(?<![ء-ي])(?:يمكن\s+)?(?:لل(?:مدير|مالك|مسؤول)|لي)\s+فقط\s+(?:ب)?(?:رؤية|مشاهدة|قراءة|الوصول)",
+    rf"(?<![א-ת])ו?(?:רק\s+)?{_OWNER_HE}\s+(?:(?:יכול|יכולה|אוכל)\s+)?(?:נכנס|נכנסת|אכנס|מתחבר|מתחברת|אתחבר|להיכנס|להתחבר)(?![א-ת])",
+    rf"(?<![א-ת])ו?ש?רק\s+{_OWNER_HE}\s+(?:(?:יכול|יכולה|אוכל)\s+)?(?:רואה|אראה|לראות|קורא|קוראת)\s+(?:את\s+)?{_SENT_HE}",
+    rf"(?<![א-ת])ו?{_SENT_HE}\s+ש?רק\s+{_OWNER_HE}\s+(?:רואה|אראה|קורא|קוראת)(?![א-ת])",
+    r"(?<![a-z])(?:I|the\s+owner|the\s+admin)\s+(?:(?:can|will|may|should)\s+)?(?:log|sign)s?\s*-?\s*in(?![a-z])",
+    r"(?<![a-z])only\s+(?:the|our|my)\s+manager\s+(?:(?:can|will|may|should)\s+)?(?:log|sign)s?\s*-?\s*in(?![a-z])",
+    rf"(?<![a-z])only\s+(?:I|(?:the|our|my)\s+(?:owner|manager|admin))\s+(?:(?:can|will|may|should)\s+)?(?:see|read)s?\s+{_SENT_EN}",
+    rf"(?<![ء-ي])و?{_OWNER_AR}\s+(?:(?:يسجل|[أا]سجل)\s+(?:ال)?دخول|(?:يرى|[أا]رى|يقر[أا]|[أا]قر[أا])\s+{_SENT_AR})",
 )), re.I)
-_CONTACT_PAGE = re.compile(r"טופס|לידים|פניות|הודעות|(?<![a-z])(?:contact\s+form|leads|messages|enquiries|inquiries|submissions)(?![a-z])|"
-                           r"نموذج|رسائل|الرسائل|استفسارات", re.I)
-
-# People other than the owner who have an account or sign in: then the sign-in is theirs too, and it is not an owner-only one.
-_PEOPLE_HE = (r"(?<![א-ת])[ובהלשמכ]{0,3}(?:לקוח|לקוחה|לקוחות|משתמש|משתמשים|חבר|חברים|חברי|מנוי|מנויים|מטופל|מטופלים|תלמיד|תלמידים|"
-              r"הורה|הורים|אורח|אורחים|עובד|עובדת|עובדים|צוות|מתאמן|מתאמנים|מורה|מורים|נהג|נהגים|מלצר|מלצרים|סוכן|סוכנים|נציג|נציגים|"
-              r"מתנדב|מתנדבים|ספק|ספקים|כל\s+אחד|כל\s+אחת)(?![א-ת])")
-_GAP_HE = r"(?:\s+(?!(?:רק|אני|לא|בלי|ללא|אבל)(?![א-ת])|ה?מנהל|ו?רק)[^\s.,;:!?]+){0,3}?"
-_PEOPLE_EN = (r"(?<![a-z])(?<!not )(?:customer|client|user|member|patient|student|pupil|parent|guest|subscriber|employee|staff|team|"
-              r"worker|agent|driver|waiter|teacher|volunteer|supplier|everyone|everybody)(?:s)?")
-_GAP_EN = (r"(?:\s+(?!(?:only|not|no|never|but|cannot|can't|don't|doesn't|I|the|fill|fills|send|sends|write|writes|leave|leaves)(?![a-z]))"
-           r"[a-z']+){0,3}?")
-_PEOPLE_AR = (r"(?<![ء-ي])(?:و|ل|لل|ال|كل\s+)*(?:زبون|زبائن|عميل|عملاء|مستخدم|مستخدمين|مستخدمون|عضو|[أا]عضاء|موظف|موظفين|موظفون|"
-              r"مريض|مرضى|طالب|طلاب|فريق)(?![ء-ي])")
-_GAP_AR = r"(?:\s+(?!(?:فقط|لا|بدون|بلا|[أا]نا|المدير)(?![ء-ي]))[^\s.,;:!?،؛]+){0,3}?"
-_OTHERS_SIGN_IN = re.compile("|".join((
-    rf"{_PEOPLE_HE}{_GAP_HE}\s+(?:[ושה]{{0,2}}(?:מתחבר|מתחברת|מתחברים|מתחברות|יתחבר|יתחברו|להתחבר|נרשם|נרשמת|נרשמים|נרשמות|יירשם|ירשמו|להירשם)"
-    rf"(?![א-ת])(?!\s+ל(?:ניוזלטר|דיוור|עדכונים|רשימת|חוג|קורס|אירוע|שיעור|סדנה|אימון|תור))|"
-    rf"(?:נכנס|נכנסת|נכנסים|נכנסות|להיכנס|ייכנס|ייכנסו|יכנסו)\s+(?:(?:עם|באמצעות|דרך)\s+|ל(?:חשבון|אזור|מערכת)))",
-    rf"{_PEOPLE_HE}{_GAP_HE}\s+(?:(?:חשבון|אזור\s+אישי|סיסמה|סיסמא|שם\s+משתמש)(?![א-ת])|(?:ה)?(?:הזמנות|תורים)\s+של(?:ו|ה|הם)(?![א-ת]))",
-    r"(?<![א-ת])(?:חשבון|חשבונות|אזור\s+אישי|הרשמה|התחברות|כניסה)\s+(?:אישי\s+)?(?:ל(?:כל\s+)?|ה?של\s+ה?)(?:לקוח|לקוחות|משתמש|משתמשים|חברים|עובדים|מטופלים|תלמידים|הורים)(?![א-ת])",
-    r"(?<![א-ת])(?:הרשמת|התחברות|כניסת)\s+(?:ה)?(?:לקוחות|משתמשים|חברים|עובדים)(?![א-ת])",
-    rf"{_PEOPLE_EN}{_GAP_EN}\s+(?:(?:log|sign)(?:s|ed|ging|ning)?[\s\-]?(?:in|up|on|into)(?![a-z])|registers?(?![a-z])(?!\s+(?:for|to)(?![a-z]))|"
-    rf"(?:has|have|gets?|creates?|opens?)\s+(?:an?\s+|their\s+(?:own\s+)?)?(?:accounts?|passwords?|logins?)(?![a-z])|"
-    rf"sees?\s+(?:only\s+)?(?:his|her|their)\s+own(?![a-z]))",
-    r"(?<![a-z])(?<!no )(?<!without )(?:customer|client|user|member|patient|student|employee|staff)\s+"
-    r"(?:accounts?|logins?|portal|registration|sign[\s\-]?(?:in|up))(?![a-z])",
-    r"(?<![a-z])(?:accounts?|logins?)\s+for\s+(?:(?:the|our|each|every|all)\s+)?(?:customers?|clients?|users?|members?|employees|staff|patients?|students?)(?![a-z])",
-    rf"{_PEOPLE_AR}{_GAP_AR}\s+(?:(?:يسجل|يسجلون|تسجل)\s+(?:ال)?دخول|(?:لديه|لديهم|له|لهم)\s+حساب|حساب|"
-    r"تسجيل\s+(?:ال)?دخول)",
-    rf"(?<![ء-ي])(?:حساب|حسابات|تسجيل\s+(?:ال)?دخول)\s+(?:لكل\s+|خاص\s+ب)?(?:لل|ل)?{_PEOPLE_AR}",
-)), re.I)
-
-# Others named as readers of what is sent: then the brief is not silent about it, and it is kept as written.
-_SENT = (r"(?:(?:את\s+)?(?:ה|כל\s+ה)?(?:פניות|הודעות|לידים)(?![א-ת])|(?:(?:all|the|their|these|incoming|new|own)\s+){0,3}"
-         r"(?:messages|leads|enquiries|inquiries|submissions)(?![a-z])|(?:كل\s+)?(?:ال)?(?:رسائل|استفسارات))")
-_OTHERS_READ = re.compile("|".join((
-    rf"(?:{_PEOPLE_HE}|(?<![א-ת])[ובהלשמכ]{{0,3}}(?:כולם|מזכירה|מזכיר)(?![א-ת])){_GAP_HE}\s+"
-    rf"(?:[ושה]{{0,2}}(?:רואה|רואים|רואות|יראה|יראו|לראות|קורא|קוראים|קוראות|יקראו|לקרוא|מקבל|מקבלים|מקבלות|יקבלו|מטפל|מטפלים|מטפלת|יטפלו|לטפל|מנהל|מנהלים|לנהל)\s+){_SENT}",
-    rf"{_SENT}[^.;:!?,]{{0,20}}?(?<![א-ת])(?:גלויות|גלויים|פתוחות|פתוחים|נגישות|נגישים)\s+(?:ל)(?:כולם|כל\s+(?:ה)?(?:צוות|עובדים|משתמשים)|צוות)(?![א-ת])",
-    rf"(?:{_PEOPLE_EN}|(?<![a-z])(?:receptionist|secretary|sales))(?![a-z]){_GAP_EN}\s+(?:sees?|reads?|views?|handles?|manages?|gets?|receives?|access(?:es)?)\s+{_SENT}",
-    r"(?<![a-z])(?<!not )(?:visible|open|available|shown)\s+to\s+(?:(?:the\s+)?(?:whole\s+|entire\s+)?(?:team|staff)|everyone|everybody|all\s+(?:users|members|employees))(?![a-z])",
-    rf"(?:{_PEOPLE_AR}|(?<![ء-ي])و?الجميع){_GAP_AR}\s+(?:يرى|يرون|ترى|يقر[أا]|يقر[أا]ون|يشاهدون)\s+{_SENT}",
-)), re.I)
-_NOT_BEFORE = re.compile(r"(?<![a-zא-תء-ي])(?:not|no|never|לא|אין|لا|ليس)\s+(?:[^\s.,;:!?]+\s+)?$", re.I)
-# A form whose visitors send their details or a message to the business. An account's sign-up form is not one.
-_INBOX_FORM = re.compile(r"טופס\s+(?:ה)?(?:יצירת\s+(?:ה)?קשר|צור\s+קשר|לידים|פנייה|פניה|פניות|הודעה)|"
-                         r"(?<![a-z])(?:contact\s+form|lead\s+(?:capture|form)|(?:enquiry|inquiry)\s+form|collect\s+leads)(?![a-z])|"
-                         r"نموذج\s+(?:ال|لل)?(?:اتصال|تواصل|استفسار|مراسلة)", re.I)
+# what visitors leave: the request must speak of it, or "only the admin logs in" says nothing about a public form
+_CONTACT_PAGE = re.compile(r"טופס|לידים|פניות|הודעות|הזמנות|תורים|(?<![a-z])(?:contact\s+form|leads|messages|enquiries|inquiries|"
+                           r"submissions|bookings|orders|reservations)(?![a-z])|نموذج|رسائل|طلبات|حجوزات", re.I)
+# the owner's own words around their clause: how they get in, and what they then look at. Nothing else is taken away.
+_OWN_TAIL = (r"(?:(?:אחרי|לאחר)\s+(?:התחברות|כניסה)|,?\s{0,4}(?:עם|ב)\s*סיסמת\s+ה?מנהל|(?:עם|ב)\s*סיסמה(?!\s+ל(?!ראות))|למערכת|(?:ו|כדי\s+)?(?:לראות|רואה|קורא|קוראת)\s+(?:את\s+)?"
+             rf"{_SENT_HE}|after\s+(?:signing\s+in|logging\s+in|I\s+(?:log|sign)\s+in)|with\s+a\s+password(?!\s+for(?![a-z]))|"
+             rf"(?:and|to)\s+(?:see|read)s?\s+{_SENT_EN}|بعد\s+تسجيل\s+الدخول|(?:و|ل)?(?:يرى|[أا]رى|رؤية)\s+{_SENT_AR})")
+_TAIL_AFTER = re.compile(rf"\s{{0,4}}{_OWN_TAIL}(?![a-zא-תء-ي])", re.I)
+_TAIL_BEFORE = re.compile(rf"(?:after\s+(?:signing|logging)\s+in|אחרי\s+התחברות|بعد\s+تسجيل\s+الدخول)\s*,?\s*$", re.I)
+# any of these outside the owner's own clause: another person's sign-in cannot be ruled out
+_MAYBE_ANOTHER = re.compile(
+    r"(?<![א-ת])[ובהלשמכ]{0,3}(?:התחבר|מתחבר|יתחבר|אתחבר|תתחבר|אכנס|תיכנס|כניסה|נכנס|להיכנס|ייכנס|יכנס|נרשם|נרשמ|להירשם|ירשמ|הרשמ|סיסמ|חשבון|חשבונות|"
+    r"משתמש|אזור אישי|רואה|רואים|רואות|יראה|יראו|לראות|שלו(?![א-ת])|שלה(?![א-ת])|שלהם|שלהן|משלו|משלה)"
+    r"|(?<![a-z])(?:log[\s\-]?(?:in|on|ged|ging)|sign[\s\-]?(?:in|up|ed|ing)|regist|accounts?|passwords?|members?(?:hip)?|"
+    r"sees?(?![a-z])|views?(?![a-z])|their(?![a-z])|his(?![a-z])|her(?![a-z])|own(?![a-z]))"
+    r"|دخول|تسجيل|يسجل|حساب|كلمة\s+(?:المرور|السر)|يرى|يرون|الخاص[ةه]?\s+به", re.I)
+# somebody is said to be the only one, or to have records of their own: who signs in is then worth one question
+_SOME_ONLY = re.compile(
+    r"(?<![א-ת])ו?ש?רק(?![א-ת])(?:\s+[^\s.,;:!?]+){0,4}?\s+[ושה]{0,2}(?:נכנס|נכנסת|נכנסים|נכנסות|להיכנס|ייכנס|מתחבר|מתחברת|מתחברים|"
+    r"להתחבר|רואה|רואים|רואות|יראה|לראות|קורא|קוראים)(?![א-ת])"
+    r"|(?<![a-z])only(?![a-z])(?:\s+[^\s.,;:!?]+){0,4}?\s+(?:logs?|signs?|sees?|reads?|views?)(?![a-z])"
+    r"|(?:فقط(?![ء-ي])(?:\s+[^\s.,;:!?،]+){0,3}?\s+|(?<![ء-ي])(?:[أا]نا|المدير)\s+فقط\s+)(?:يرى|[أا]رى|يقر[أا]|يسجل|[أا]سجل|يدخل)"
+    r"|(?:(?<![א-ת])(?:רואה|רואים|רואות)(?![א-ת])[^.;:!?]{0,40}?(?<![א-ת])(?:שלו|שלה|שלהם|שלהן)(?![א-ת]))"
+    r"|(?<![a-z])(?:sees?|reads?)\s+(?:only\s+)?(?:his|her|their|its)\s+own(?![a-z])", re.I)
+_OTHER_SITE = re.compile(r"מתחר|אתר\s+אחר|المنافس|(?<![a-z])(?:competitors?|another\s+(?:site|website)|other\s+(?:site|website)s?)(?![a-z])", re.I)
+_ASKING = re.compile(r"^\s*(?:האם|هل(?![ء-ي])|(?:do|does|should|can|is|will)\s)", re.I)
 
 
-def _said_of(pattern: re.Pattern[str], said: str) -> bool:
-    return any(not _NOT_BEFORE.search(said[:m.start()]) for m in pattern.finditer(said))
+def _plain_owner_clause(sentence: str, match: re.Match) -> str | None:
+    """The sentence without the owner's own clause, or None when that clause is a question, refused or about another site."""
+    if sentence.rstrip().endswith(("?", "؟")) or _ASKING.match(sentence) or _OTHER_SITE.search(sentence):
+        return None
+    before = re.split(r"[,،؛]|(?<![א-ת])(?:אבל|אלא)(?![א-ת])|(?<![a-z])but\s", sentence[:match.start()])[-1]
+    if _NEGATORS.intersection(before.lower().replace("’", "'").split()):
+        return None
+    end = match.end()
+    for _ in range(4):                                       # bounded: at most "with a password, to see them" and such
+        tail = _TAIL_AFTER.match(sentence, end)
+        if tail is None:
+            break
+        end = tail.end()
+    return _TAIL_BEFORE.sub(" ", sentence[:match.start()]) + " . " + sentence[end:]
 
 
-def others_sign_in(text: str) -> bool:
-    """Customers, staff or other people than the owner have a sign-in of their own."""
-    return _said_of(_OTHERS_SIGN_IN, _own_words(text))
-
-
-def owner_reads_alone(text: str) -> bool:
-    """The request says only the owner / manager / "me" signs in or sees what visitors send, others' accounts or not."""
-    said = _own_words(text)
-    return bool(_OWNER_ONLY.search(said) and _CONTACT_PAGE.search(said))
+def sign_in_reading(text: str) -> str:
+    """'alone': the owner is plainly the only one who signs in. 'unclear': the request limits who sees or enters and another
+    person's sign-in cannot be ruled out, so it stays and one question is asked. '': the request says neither."""
+    said = _SIGN_WAIVED.sub(" . ", _own_words(text))
+    if not _CONTACT_PAGE.search(said):
+        return ''
+    alone, rest = False, []
+    for sentence in re.split(r"(?<=[.!?;؟])\s+", said):
+        for _ in range(4):
+            match = _OWNER_ONLY.search(sentence)
+            if match is None:
+                break
+            without = _plain_owner_clause(sentence, match)
+            if without is None:
+                return 'unclear'
+            alone, sentence = True, without
+        rest.append(sentence)
+    others = " ".join(rest)
+    if alone:
+        return 'unclear' if _MAYBE_ANOTHER.search(others) else 'alone'
+    return 'unclear' if _SOME_ONLY.search(said) else ''
 
 
 def only_the_owner_signs_in(text: str) -> bool:
     """A contact page whose leads only the owner opens: the contract's admin-only management sign-in already covers it, and
-    a general sign-in for "all users" would say less about who may read. Not when others sign in too."""
-    return owner_reads_alone(text) and not others_sign_in(text)
-
-
-def submissions_admin_only(text: str, form: bool = False) -> bool:
-    """Where the sign-in stays: what visitors send is read by the administrator only. That is said when the request says so,
-    and it is the DEFAULT for a contact or lead form whose readers the request does not name. A request that names others
-    who see the messages keeps its own words. It says nothing about anyone's account or their own records.
-    `form`: the caller already read a form in the request (lead_form)."""
-    if owner_reads_alone(text):
-        return True
-    said = _own_words(text)
-    return bool(form or _INBOX_FORM.search(said)) and not _said_of(_OTHERS_READ, said)
+    a general sign-in for "all users" would say less about who may read. Not when anyone else may sign in."""
+    return sign_in_reading(text) == 'alone'
 
 
 def waives_sign_in(text: str) -> bool:

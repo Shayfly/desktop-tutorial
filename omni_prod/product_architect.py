@@ -21,7 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
-from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, owner_reads_alone, shop_orders, submissions_admin_only, technician_works
+from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, only_the_owner_signs_in, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -224,9 +224,25 @@ def _collects_visitor_contact_data(prompt: str) -> bool:
     capture = ("טופס הרשמה", "טופס יצירת קשר", "טופס לידים",
                "newsletter signup", "newsletter form", "signup form",
                "lead capture", "lead form", "contact form",
-               "collect email", "collect phone", "collect leads",
-               "טופס צור קשר", "نموذج اتصال", "نموذج تواصل", "نموذج الاتصال", "نموذج التواصل")
+               "collect email", "collect phone", "collect leads")
     return any(term in low for term in capture) or lead_form(low)
+
+
+# The line discovery.requirements_text writes when no details of people are kept.
+NO_PEOPLE_LINE = "Do not store personal or contact details of people."
+# acceptance reads this default (web_saas_acceptance.PRIVATE_DEFAULT, the same word; a test keeps them equal)
+PRIVATE_DEFAULT = "private_submissions"
+
+
+def private_requirement(request: str) -> str:
+    """Who reads what people leave, whatever the request's words are: nobody is parsed, the request itself goes with the rule."""
+    return ("Private submissions: what people leave about themselves (a message, lead, booking, order, application, RSVP or "
+            "survey answer) is read by nobody without a session; a signed-in person reads only their own; the whole list is "
+            "read by the administrator and by the people the request names, in its own words, never narrowed to the "
+            "administrator alone. Public sign-up never creates an administrator, not even the first registration. In the "
+            "acceptance plan one such record is created with ${marker} inside its free text and then read back by the "
+            "administrator with a GET; the platform reads that address with no session and as newly registered accounts, "
+            "and the text must not be there. The request, as written: " + request)
 
 
 # A WhatsApp *link* (wa.me / "קישור לוואטסאפ" / "whatsapp button") is a plain hyperlink, not a messaging
@@ -239,13 +255,6 @@ _WA_LINK = re.compile(
 
 def strip_whatsapp_links(text: str) -> str:
     return _WA_LINK.sub(" ", text or "")
-
-
-# The line discovery.requirements_text writes when no details of people are kept.
-NO_PEOPLE_LINE = "Do not store personal or contact details of people."
-INBOX_ADMIN_ONLY = ("Admin-only: what visitors send through the contact or lead forms is read by the administrator; the server "
-                    "answers 403 to any other signed-in account, customers included, and the acceptance plan proves it with "
-                    "such an account. This is about these submissions only: other accounts and their own records stay as asked")
 
 
 _CONTENT_ONLY_PROMPT = ("Product kind: CONTENT-ONLY website", "Sign-in: NONE", "Do not store personal or contact details of people.")
@@ -506,7 +515,7 @@ class ProductArchitect:
         # Capabilities, infrastructure, roles and data needs are detected from
         # the user's own request (plus the sign-in decision), never from the
         # brief text 148AI wrote; the full text still binds the spec and code.
-        from .discovery import detection_text
+        from .discovery import BRIEF_MARKER, detection_text
         intent = detection_text(clean) or clean
         # 2026-11-09 (café landing page blocked by an unpriced "integration.payment" from "ובלי תשלום"): what the
         # customer explicitly excludes is removed before ANY detector reads the request -- the brain, the
@@ -580,13 +589,11 @@ class ProductArchitect:
         # "No visitor sign-in" does not remove the admin-only management
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
-        operator_login_required = no_login_early and (_collects_visitor_contact_data(intent) or owner_reads_alone(intent))
+        collects = _collects_visitor_contact_data(intent)
+        owner_alone = only_the_owner_signs_in(prompt)
+        operator_login_required = no_login_early and (collects or owner_alone)
         if withdrawn:
             operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
-        # Where a sign-in exists, "signed in" is not "may read what visitors send" (2026-12-28). Not for a request whose
-        # approved block keeps no details of people: there is nothing to read.
-        inbox_admin_only = (not no_login_early and not withdrawn and NO_PEOPLE_LINE not in clean
-                            and submissions_admin_only(prompt, form=lead_form(intent.casefold())))
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         integrations_found = _without_released(integrations_found, dismissed_infra)
@@ -600,10 +607,13 @@ class ProductArchitect:
                    else MANAGED_WEB_SAAS_V1)
         if any(r.kind == "object_storage" for r in infrastructure):           # the self-contained profile has no such kind
             profile = MANAGED_WEB_SAAS_V1
+        # What people leave is private wherever the product has a sign-in: accounts are records, and the management sign-in
+        # exists only for what is saved. A site with neither gets no rule. No new word list.
+        private = (not withdrawn and NO_PEOPLE_LINE not in clean and (operator_login_required or not no_login_early))
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required,
-                                      inbox_admin_only=inbox_admin_only)
+                                      private_request=prompt.partition(BRIEF_MARKER)[0] if private else '')
         if withdrawn:
             stores = P.read_decision(clean).persistence == P.RECORDS
             left, known = KN.data_left(resolved.data_requirements, intent, stores)
@@ -666,6 +676,9 @@ class ProductArchitect:
         defaults = tuple(role_defaults + static_default + [profile.key, "vercel_release_target"])
         if not known:
             defaults += (KN.NOT_KEPT_DEFAULT,)
+        # the gate proves it where a form of visitors is a known fact; records alone may be shared work (a team's list)
+        if private and (collects or owner_alone):
+            defaults += (PRIVATE_DEFAULT,)
         security = tuple(s for s in (
             "tenant_isolation",
             "least_privilege_rbac",
@@ -752,7 +765,7 @@ class ProductArchitect:
     @staticmethod
     def _floor_spec(prompt: str, decision, *, self_contained: bool = False,
                     content_only: bool = False, no_login: bool = False,
-                    operator_login_required: bool = False, inbox_admin_only: bool = False) -> ProductSpec:
+                    operator_login_required: bool = False, private_request: str = '') -> ProductSpec:
         title = decision.plan.title or prompt[:80]
         if content_only:
             return ProductArchitect._content_only_spec(prompt, title)
@@ -790,8 +803,8 @@ class ProductArchitect:
                 if r.id in ("platform-auth", "platform-rbac") else r
                 for r in requirements
             ]
-        if inbox_admin_only:
-            requirements.append(Requirement("platform-inbox", INBOX_ADMIN_ONLY, "security"))
+        if private_request.strip():
+            requirements.append(Requirement("platform-private", private_requirement(" ".join(private_request.split())), "security"))
         existing = {r.id for r in requirements}
         for module in decision.plan.modules:
             rid = "module-" + re.sub(r"[^a-z0-9]+", "-", module.lower()).strip("-")

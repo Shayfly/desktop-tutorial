@@ -13,6 +13,7 @@ import copy
 import http.cookiejar
 import json
 import re
+import secrets
 from dataclasses import dataclass, replace
 from typing import Any, Mapping, Protocol, Sequence
 from urllib import error as urlerror
@@ -100,6 +101,20 @@ def _no_login(contract: Mapping[str, Any]) -> bool:
     return ('no_login_single_user' in defaults or 'Sign-in: NONE' in prompt) and roles in ([], ['user'])
 
 
+# product_architect.PRIVATE_DEFAULT: visitors of this product leave details about themselves and somebody signs in.
+_PRIVATE_DEFAULT = 'private_submissions'
+_MARKER_VALUE = 'pv-' + secrets.token_hex(8)         # ${marker}: the plan puts it in one such record; a new one every run
+_SIGNUP_PATH = re.compile(r'sign[-_]?up|register|registration', re.I)
+_LOGIN_PATH = re.compile(r'log[-_]?in|sign[-_]?in|session', re.I)
+_OWN_GROUP = re.compile(r'org|company|tenant|workspace', re.I)     # a sign-up that opens a group of its own
+_CLOSED_SIGNUP = re.compile(r'invit|code|token|secret|setup', re.I)      # a sign-up that needs one is not open to the public
+
+
+def _keeps_private(contract: Mapping[str, Any] | None) -> bool:
+    contract = contract or {}
+    return _PRIVATE_DEFAULT in set(map(str, contract.get('defaults') or contract.get('defaults_applied') or ()))
+
+
 def acceptance_scope(build_contract: Mapping[str, Any] | None) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """(required floor, NOT_REQUIRED kinds) from the approved contract. No
     contract (lookup failed) -> the strict full floor, nothing waived."""
@@ -113,7 +128,7 @@ def acceptance_scope(build_contract: Mapping[str, Any] | None) -> tuple[tuple[st
         not_required.append('integration')
     if 'prompt' in build_contract:  # the approved text is known: derive the rest from it
         text = str(build_contract.get('prompt') or '').lower()
-        if _no_login(build_contract):
+        if _no_login(build_contract) and not _keeps_private(build_contract):      # who reads them is what sign-in is for
             not_required += ['auth', 'role']
         if not _has_any(_NON_EDIT_CONTEXT.sub(' ', text), _UPDATE_WORDS):
             not_required.append('data_update')
@@ -285,6 +300,7 @@ class AcceptanceReport:
     runtime_logs: str | None = None
     not_required_kinds: tuple[str, ...] = ()
     not_verified_steps: tuple[str, ...] = ()
+    private_records_unchecked: str | None = None       # why who reads visitors' records was not (wholly) proven; report only
 
     def with_runtime_logs(self, logs: str | None) -> 'AcceptanceReport':
         if logs is None:
@@ -301,6 +317,7 @@ class AcceptanceReport:
             'not_required_kinds': list(self.not_required_kinds),
             'not_verified_steps': list(self.not_verified_steps),
             'runtime_logs': self.runtime_logs,
+            **({'private_records_unchecked': self.private_records_unchecked} if self.private_records_unchecked else {}),
         }
 
 
@@ -316,6 +333,7 @@ class WebSaaSAcceptanceRunner:
         # deterministic floor prevents model output from weakening M5 acceptance.
         self.required_kinds = tuple(k for k in dict.fromkeys((*floor, *requested)) if k not in not_required)
         self.timeout_seconds = float(timeout_seconds)
+        self.keeps_private = _keeps_private(build_contract)
 
     def verify(self, preview: Mapping[str, Any], contract: Any,
                personas: Sequence[Mapping[str, Any]]) -> AcceptanceReport:
@@ -335,6 +353,7 @@ class WebSaaSAcceptanceRunner:
         passed_kinds: set[str] = set()
         variables: dict[str, Any] = {}
         not_verified: list[str] = []
+        first, marked, reads, shown_back = None, None, [], False    # the plan's first sign-up and first marked record
 
         for persona in personas:
             persona_id = str(persona.get('id') or '').strip()
@@ -365,13 +384,27 @@ class WebSaaSAcceptanceRunner:
                         resp, detail = _concurrent(self.transport, step, method=method, url=base_url + path,
                                                    headers=headers, body=body, timeout=timeout)
                     else:
+                        if self.keeps_private and marked and method == 'GET' and _MARKER_VALUE not in path \
+                                and '${' not in str(step.get('path')).partition('?')[2]:     # no token of the plan's in the query
+                            reads.append(path)               # asked again below by others, however this one is answered
                         resp = self.transport.request(
                             method=method, url=base_url + path, headers=headers, json_body=body,
                             timeout_seconds=timeout,
                         )
+                        for key in ('expect_text_contains', 'expect_json_contains'):
+                            if '${marker}' in json.dumps(step.get(key), ensure_ascii=False):
+                                step[key] = json.loads(json.dumps(step[key]).replace('${marker}', _MARKER_VALUE))
                         detail = _assert_response(step, resp)
                     _capture(step.get('capture') or {}, resp, variables)
                     passed = True
+                    if kind == 'data_create' and '${marker}' in json.dumps(step.get('json'), ensure_ascii=False):
+                        marked = marked or step
+                    elif (first is None and method == 'POST' and _SIGNUP_PATH.search(path) and isinstance(body, Mapping)
+                          and any('pass' in str(k).lower() for k in body)
+                          and not any(_CLOSED_SIGNUP.search(str(k)) or _OWN_GROUP.search(str(k)) for k in body)):
+                        first = (body, resp)                 # in an empty product this is the first account there is
+                    elif method == 'GET' and path in reads and _shows_marker(resp):
+                        shown_back = True
                     passed_ids.update(acceptance_ids)
                     if not expects_missing(step):
                         passed_kinds.add(kind)
@@ -394,6 +427,11 @@ class WebSaaSAcceptanceRunner:
                 if 'resp' in locals():
                     del resp
 
+        unchecked = None
+        if self.keeps_private:
+            extra, unchecked = self._private_records(base_url, personas, first, marked, reads, shown_back, variables)
+            checks.extend(extra)
+
         missing_ids = tuple(sorted(contract_ids - passed_ids))
         missing_kinds = tuple(sorted(set(self.required_kinds) - passed_kinds))
         failed_count = sum(1 for x in checks if not x.passed)
@@ -412,8 +450,130 @@ class WebSaaSAcceptanceRunner:
             checks=tuple(checks), covered_acceptance_ids=tuple(sorted(passed_ids)),
             missing_acceptance_ids=missing_ids, covered_kinds=tuple(sorted(passed_kinds)),
             missing_kinds=missing_kinds, not_required_kinds=self.not_required_kinds,
-            not_verified_steps=tuple(not_verified),
+            not_verified_steps=tuple(not_verified), private_records_unchecked=unchecked,
         )
+
+    def _new_account(self, base_url: str, personas):
+        """(client, headers) of an account nobody invited, made through the plan's own public sign-up step; None when the
+        plan has none or the product refused it."""
+        signup = _account_step(personas, _SIGNUP_PATH)
+        if signup is None or any(_CLOSED_SIGNUP.search(str(k)) for k in signup['json']):
+            return None
+        tag = secrets.token_hex(4)
+
+        def own(body):
+            out = dict(body)
+            for key in out:
+                low = str(key).lower()
+                if 'mail' in low:
+                    out[key] = f'private-{tag}@example.com'
+                elif low in ('user', 'username', 'user_name', 'login'):
+                    out[key] = f'private{tag}'
+                elif 'pass' in low:
+                    out[key] = f'Private-Check-{tag}!'
+                elif _OWN_GROUP.search(low):
+                    out[key] = f'private-{tag}'
+            return out
+        try:
+            client = type(self.transport)()
+            body = own(_resolve(signup['json'], {}))
+            answer = client.request(method='POST', url=base_url + _resolve(signup.get('path'), {}), json_body=body,
+                                    timeout_seconds=self.timeout_seconds)
+            if answer.status >= 400:
+                return None
+            headers = _bearer(answer)
+            login = _account_step(personas, _LOGIN_PATH)
+            if not headers and not answer.headers.get('set-cookie') and login is not None:
+                again = {k: body.get(k, v) for k, v in own(_resolve(login['json'], {})).items()}
+                headers = _bearer(client.request(method='POST', url=base_url + _resolve(login.get('path'), {}),
+                                                 json_body=again, timeout_seconds=self.timeout_seconds))
+            return client, headers
+        except Exception:           # a sign-up that needs a captured value, or a transport with no second client
+            return None
+
+    def _account_of(self, base_url: str, personas, first):
+        """(client, headers) of an account a sign-up step of the plan already made: nothing new is registered."""
+        body, answer = first
+        client = type(self.transport)()
+        headers = _bearer(answer)
+        cookie = str(answer.headers.get('set-cookie') or '').split(';')[0]
+        if not headers and cookie:
+            headers = {'Cookie': cookie}
+        login = _account_step(personas, _LOGIN_PATH)
+        if not headers and login is not None:
+            again = {k: body.get(k, v) for k, v in _resolve(login['json'], {}).items()}
+            try:
+                headers = _bearer(client.request(method='POST', url=base_url + _resolve(login.get('path'), {}),
+                                                 json_body=again, timeout_seconds=self.timeout_seconds))
+            except Exception:
+                return None
+        return client, headers
+
+    def _strangers_record(self, base_url: str, marked, variables, later) -> str | None:
+        """One more record with a mark of its own, sent after the plan by nobody, else by the new account: the plan's own
+        record may have been sent in the first account's session."""
+        value = 'private-record-' + secrets.token_hex(6)
+        for client, headers in ((type(self.transport)(), {}), *(() if later is None else (later,))):
+            try:
+                body = json.loads(json.dumps(marked.get('json')).replace('${marker}', value))
+                answer = client.request(method='POST', url=base_url + _resolve(marked.get('path'), variables),
+                                        headers=headers, json_body=_resolve(body, variables),
+                                        timeout_seconds=self.timeout_seconds)
+            except Exception:
+                return None
+            if answer.status < 400:
+                return value
+        return None
+
+    def _private_records(self, base_url: str, personas, first, marked, reads, shown_back: bool, variables):
+        """(checks, why not wholly checked). The addresses the plan reads after it left a marked record are asked again by
+        the platform itself, with no session, as an account it registers now and as the plan's first account. All of it
+        after the plan, so no step of the plan meets an account it did not make. Only a mark that IS shown fails: a plan
+        that lacks the steps is reported, not failed, because nothing says how a product makes its administrator, so a
+        correct product may have none that the plan can sign in as."""
+        if not marked:
+            return [], 'no data_create step of the plan puts ${marker} in the record it creates'
+        if not reads:
+            return [], 'no GET step comes after the record with ${marker}'
+        later = self._new_account(base_url, personas)
+        oldest = self._account_of(base_url, personas, first) if first is not None else None
+        other = self._strangers_record(base_url, marked, variables, later) if oldest is not None else None
+        out = []
+
+        def shown(path, account, value=_MARKER_VALUE):
+            client, headers = account
+            try:
+                answer = client.request(method='GET', url=base_url + path, headers=headers,
+                                        timeout_seconds=self.timeout_seconds)
+            except Exception:
+                return None
+            return answer.status if _shows_marker(answer, value) else None
+
+        def add(name, path, status, why):
+            out.append(AcceptanceCheckResult(
+                persona_id='private_records', step_id=name, kind='private_records', acceptance_ids=(), passed=status is None,
+                detail=('not shown' if status is None else why + '. This request is sent by the platform, not by the plan: '
+                        'fix the app, so that only the administrator and the people the request names read what another '
+                        'person left'), http_status=status, request=f'GET {path}'))
+        for n, path in enumerate(list(dict.fromkeys(reads))[:5], 1):
+            tail = f'_{n}' if n > 1 else ''
+            add('private_records_no_session' + tail, path, shown(path, (type(self.transport)(), {})),
+                'what a visitor left is shown to a request with no session')
+            if later is not None:
+                add('private_records_new_account' + tail, path, shown(path, later),
+                    'an account that was just registered reads what another person left')
+            if other is not None:
+                add('private_records_first_account' + tail, path, shown(path, oldest, other),
+                    'the first account that registered reads what another person left: public sign-up must never make an '
+                    'administrator')
+        missing = []
+        if not shown_back:
+            missing.append('no step was shown the marked record, so the administrator reading it is not proven')
+        if later is None:
+            missing.append('the plan has no public sign-up step that answered, so no new account was tried')
+        if other is None:
+            missing.append('the first registered account was not tried')
+        return out, '; '.join(missing) or None
 
     def _invalid(self, summary: str, *, missing_ids: set[str] | None = None) -> AcceptanceReport:
         return AcceptanceReport(
@@ -522,11 +682,41 @@ def _builtin_variable(key: str) -> str | None:
     today = datetime.date.today()
     if key == 'today':
         return today.isoformat()
+    if key == 'marker':
+        return _MARKER_VALUE
     m = _DATE_VAR.match(key)
     if m:
         days = int(m.group(2)) * (1 if m.group(1) == 'plus' else -1)
         return (today + datetime.timedelta(days=days)).isoformat()
     return None
+
+
+def _account_step(personas, path: re.Pattern):
+    for persona in personas:
+        for step in persona.get('steps', ()):
+            body = step.get('json')
+            if (str(step.get('method') or 'GET').upper() == 'POST' and step.get('kind') != 'data_create'
+                    and path.search(str(step.get('path') or '')) and isinstance(body, Mapping)
+                    and any('pass' in str(k).lower() for k in body)):
+                return step
+    return None
+
+
+def _bearer(response) -> dict:
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    for item in (data, *(data.values() if isinstance(data, Mapping) else ())):
+        if isinstance(item, Mapping):
+            for key in ('token', 'access_token'):
+                if isinstance(item.get(key), str) and item[key]:
+                    return {'Authorization': 'Bearer ' + item[key]}
+    return {}
+
+
+def _shows_marker(response, value: str = _MARKER_VALUE) -> bool:
+    return 200 <= response.status < 300 and _text_contains(response.text(), value)
 
 
 def _resolve(value: Any, variables: Mapping[str, Any]) -> Any:
