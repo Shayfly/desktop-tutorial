@@ -667,9 +667,11 @@ def name_findings(html: str, sections: list[str], assets: list[dict]) -> list[st
     for asset in assets:
         if not asset.get('file'):
             continue
-        if not any(tag == 'img' and _same_file(src, asset['file']) for tag, src in shown.get(asset['id'], ())):
+        # the writer is told ONE address: the platform's marker when the picture has one (it becomes the file before the checks)
+        if not any(tag == 'img' and (_same_file(src, asset['file']) or src == asset.get('marker'))
+                   for tag, src in shown.get(asset['id'], ())):
             out.append(f'the picture {asset["id"]!r} is not on the page: <img data-148-asset="{asset["id"]}" '
-                       f'src="{asset["file"]}">')
+                       f'src="{asset.get("marker") or asset["file"]}">')
     return out
 
 
@@ -888,6 +890,18 @@ def pinned(repository: dict, state: State, contract: dict) -> dict:
     return out
 
 
+def assets_of(core) -> list:
+    """core.site_assets: the records of the pictures this build holds (site_art.EngineArt leaves them, on a new build and on a
+    resumed one). An engine build with its picture maker and no records has pictures that were never placed, or never made:
+    no page is written or judged without them."""
+    records = getattr(core, 'site_assets', None)
+    if records is None and getattr(core, 'site_engine_art', None) is not None:
+        from .agents import SiteRenderDefect
+        raise SiteRenderDefect('the pictures of this engine build are not on it (core.site_assets is missing): the page is '
+                               'not written without them')
+    return list(records or ())
+
+
 class FullPageTransform:
     """Runs the transforms already installed, then writes the platform's files; keeps their attributes (redact_text)."""
 
@@ -898,7 +912,7 @@ class FullPageTransform:
         repository = self._inner(repository) if self._inner is not None else repository
         state = self._core.full_page
         state.brief = getattr(self._core, 'site_brief', None)
-        state.assets = list(getattr(self._core, 'site_assets', None) or ())
+        state.assets = assets_of(self._core)
         out = pinned(repository, state, getattr(self._core, 'design_contract', None) or state.route.contract)
         if LEGAL.LEGAL_PAGE in out:         # the review and the gate: this text is the platform's, a changed one is a finding
             self._core.site_legal_written[LEGAL.LEGAL_PAGE] = hashlib.sha256(out[LEGAL.LEGAL_PAGE].encode('utf-8')).hexdigest()
@@ -984,7 +998,7 @@ def rules_text(state: State, brief=None, assets=()) -> str:
     if pictures:
         lines.append('The pictures of the site; show every one, large where its place asks, each as '
                      '<img data-148-asset="id" src="file" alt="...">: ' + ' | '.join(
-                         f'{a["id"]} = {a["file"]} ({(planned.get(a["id"]) or a).get("place", "")}: '
+                         f'{a["id"]} = {a.get("marker") or a["file"]} ({(planned.get(a["id"]) or a).get("place", "")}: '
                          f'{a.get("subject") or (planned.get(a["id"]) or {}).get("subject", "")})' for a in pictures))
     return '\n'.join(lines)
 
@@ -1000,8 +1014,7 @@ class FullPageArchitect:
         from ..product_architect import ProductArchitect
         from ..product_spec import ProductSpec
         data = ProductArchitect._content_only_spec(prompt, self.core.full_page.route.title).to_dict()
-        text = rules_text(self.core.full_page, getattr(self.core, 'site_brief', None),
-                          getattr(self.core, 'site_assets', None) or ())
+        text = rules_text(self.core.full_page, getattr(self.core, 'site_brief', None), assets_of(self.core))
         data['requirements'].append({'id': REQUIREMENT, 'kind': 'quality', 'mandatory': False, 'text': text})
         spec = ProductSpec.from_dict(data)
         pin(self.core, spec)
@@ -1111,6 +1124,12 @@ def _enforce_visual(executor) -> bool:
     return True
 
 
+def screens_delegated(prompt: str) -> bool:
+    """The customer left the screens to 148AI (the approved block's delegated line)."""
+    delegated = _DELEGATED.search(prompt or '')
+    return delegated is not None and 'screens' in re.split(r'[\s,.]+', delegated.group(1))
+
+
 def install(engine, *, prompt: str, route) -> State:
     """On the owner's full-page build (route reason REASON), before the crew wraps the architect."""
     from ..behavior_acceptance import find_in_chain
@@ -1120,9 +1139,7 @@ def install(engine, *, prompt: str, route) -> State:
     core = getattr(engine, 'core', engine)
     sheet = Fx.fact_sheet(prompt)
     domain = domain_by_slug(route.domain) if route.domain else None
-    delegated = _DELEGATED.search(prompt or '')
-    ours = delegated is not None and 'screens' in re.split(r'[\s,.]+', delegated.group(1))     # screens the platform chose
-    names = [] if ours else [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
+    names = [] if screens_delegated(prompt) else [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
     canon = canon_of(prompt, wa=wa_url(sheet), year=route.year, domain=domain['slug'] if domain else None)
     state = core.full_page = State(prompt, route, sheet, domain, names, canon)
     for holder in ([core] if engine is core else [core, engine]):
@@ -1137,7 +1154,7 @@ def install(engine, *, prompt: str, route) -> State:
 
     def names_of():
         brief = getattr(core, 'site_brief', None)
-        return [s['id'] for s in brief_sections(brief)], list(getattr(core, 'site_assets', None) or ()), brief
+        return [s['id'] for s in brief_sections(brief)], assets_of(core), brief
 
     def platform_pictures():
         from ..logo_picker import SITE_FILES

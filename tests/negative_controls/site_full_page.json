@@ -793,8 +793,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        if not any(tag == 'img' and _same_file(src, asset['file'])",
-     "new": "        if False and not any(tag == 'img' and _same_file(src, asset['file'])"
+     "old": "        if not any(tag == 'img' and (_same_file(src, asset['file']) or src == asset.get('marker'))",
+     "new": "        if False and not any(tag == 'img' and (_same_file(src, asset['file']) or src == asset.get('marker'))"
     }
    ],
    "targets": [
@@ -967,7 +967,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    names = [] if ours else [",
+     "old": "    names = [] if screens_delegated(prompt) else [",
      "new": "    names = ["
     }
    ],

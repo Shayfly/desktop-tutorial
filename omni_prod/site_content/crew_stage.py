@@ -68,6 +68,16 @@ def screens(prompt: str) -> list[str] | None:
     return out or None
 
 
+def customer_screens(prompt: str) -> list[str] | None:
+    """For the engine's brief /2: the screens only when they are the customer's. A list the platform chose for them (its default
+    sentence, or screens they delegated) names no section; the director plans them (docs/design/site-engine.md section 5)."""
+    from ..discovery import _website_screens
+    from .full_page import screens_delegated
+    out = screens(prompt)
+    default = [' '.join(x.split()).strip(' .') for x in _website_screens('').split(';')]
+    return None if out is None or out == default or screens_delegated(prompt) else out
+
+
 def table_contract(prompt: str) -> tuple[dict, str, str, str]:
     """(contract, source, palette, palette_category) the content route's table would lock for this brief
     (site_content.render.render_contract over the business category's catalogue palette): read only to know which colours
@@ -169,7 +179,7 @@ class CrewSpecArchitect:
         try:                                  # what the director reads; a brief the platform cannot read stops loudly
             sheet = Fx.fact_sheet(approved)
             script = _script(approved)
-            fixed = screens(approved)
+            fixed = (screens if getattr(core, 'site_engine_art', None) is None else customer_screens)(approved)
             locked = stated_colours(approved)
             start = starting_point(before, approved)
         except Exception as exc:
@@ -346,10 +356,10 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
         record.update(status='failed', restored_from_spec=True, calls=calls, defect=f'{type(exc).__name__}: {exc}'[:500])
         raise SiteRenderDefect(f'the design brief stored in the spec cannot be read: {exc}') from exc
     from . import facts as Fx
-    fixed = screens(approved)
+    engine_brief = stored.get('schema') == DB.SCHEMA2
+    fixed = (customer_screens if engine_brief else screens)(approved)
     offered = {n: 'required' for n in fixed} if fixed else None
     sheet = Fx.fact_sheet(approved)
-    engine_brief = stored.get('schema') == DB.SCHEMA2
     if engine_brief:           # its plan was judged when it was written; what the site lacks may read differently on the second run
         problems = DB.validate_site(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,
                                     locked=stated_colours(approved), functions=functions_of(sheet), min_pictures=0, need_logo=False,

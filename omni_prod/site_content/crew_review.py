@@ -194,8 +194,12 @@ INTENT_POINTS = ('navigation', 'components', 'motion')       # keys of brief /2;
 
 
 def screen_goals(brief: dict) -> dict:
-    """{screen: its job}: the sections of a /1 brief, the sections of each page of a /2 brief."""
+    """{screen: its job}: the screens the brief lists as `sections` (/1, and a /2 brief as the crew hands it to its readers,
+    crew_stage.readers_view, by the customer's screen names); else the sections of each page of a /2 brief. Never both: one screen
+    is one point."""
     goals = {s['key']: s['goal'] for s in brief.get('sections') or () if isinstance(s, dict) and s.get('key')}
+    if goals:
+        return goals
     for page in brief.get('pages') or ():
         goals.update({s['id']: s.get('job', '') for s in (page.get('sections') or () if isinstance(page, dict) else ())
                       if isinstance(s, dict) and s.get('id')})
