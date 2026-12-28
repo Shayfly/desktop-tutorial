@@ -212,8 +212,6 @@ def _quotes(answer: dict, followup: str, lang: str) -> list[str]:
     and he is asked once. Code reads no meaning from the words: it only checks that the model's quotes are his. Returns the other things he asked for."""
     said = _plain_text(own_words(followup))
     other = answer.get('other_changes') or []
-    if not isinstance(other, list):
-        raise Question(_unsettled(lang))
     items = [x for key in ('backgrounds', 'roles', 'motions', 'stage_changes') for x in _lines_of(answer.get(key), lang)]
     quotes = [x.get('quote') for x in items] + ([answer.get('stages_quote')] if answer.get('new_stages') else []) + other
     if not all(isinstance(q, str) and _plain_text(q) and _plain_text(q) in said for q in quotes):

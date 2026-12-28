@@ -35,7 +35,8 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval"
+    "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval",
+    "test_what_an_earlier_attempt_spent_comes_on_top_of_the_accepted_total"
    ]
   },
   {
@@ -69,6 +70,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
+    "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval",
     "test_what_an_earlier_attempt_spent_comes_on_top_of_the_accepted_total"
    ]
   },
@@ -86,6 +88,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
+    "test_a_failure_after_the_pictures_says_no_raw_words_and_lists_the_pictures",
     "test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost"
    ]
   },
@@ -154,7 +157,9 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[en]"
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[ar]",
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[en]",
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[he]"
    ]
   },
   {
@@ -171,7 +176,9 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[en]"
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[ar]",
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[en]",
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[he]"
    ]
   },
   {
@@ -188,7 +195,9 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_proposal_is_never_said_to_have_passed_checks[en]"
+    "test_a_proposal_is_never_said_to_have_passed_checks[ar]",
+    "test_a_proposal_is_never_said_to_have_passed_checks[en]",
+    "test_a_proposal_is_never_said_to_have_passed_checks[he]"
    ]
   },
   {
@@ -222,6 +231,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
+    "test_accepting_a_proposal_queues_its_build_on_the_server",
     "test_an_addition_of_the_owner_gets_his_build_limits_in_all_three_places"
    ]
   },
@@ -444,7 +454,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_quote_may_differ_only_in_dashes_quote_marks_case_and_vowel_points"
+    "test_a_quote_may_differ_only_in_dashes_quote_marks_case_and_vowel_points[\\u05ea\\u05d5\\u05b9\\u05e1\\u05b4\\u05d9\\u05e3 \\u05d3\\u05d5\\u05b9\\u05d1-\\u05ea\\u05d5\\u05e1\\u05d9\\u05e3 \\u05d3\\u05d5\\u05d1]"
    ]
   },
   {
@@ -461,24 +471,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_malformed_answer_is_a_question_and_never_a_crash[answer4]"
-   ]
-  },
-  {
-   "id": "NC28",
-   "what": "other changes of the wrong shape are read letter by letter",
-   "mutations": [
-    {
-     "file": "omni_prod/game_free/continue_game.py",
-     "old": "    if not isinstance(other, list):\n        raise Question(_unsettled(lang))\n",
-     "new": ""
-    }
-   ],
-   "targets": [
-    "tests/test_game_free_continue_endings.py"
-   ],
-   "expect_failed": [
-    "test_a_malformed_answer_is_a_question_and_never_a_crash[answer2]"
+    "test_a_shape_nothing_checks_for_is_still_a_question"
    ]
   },
   {
@@ -580,7 +573,9 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player"
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files0]",
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files1]",
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files2]"
    ]
   },
   {
@@ -614,7 +609,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player"
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files2]"
    ]
   },
   {

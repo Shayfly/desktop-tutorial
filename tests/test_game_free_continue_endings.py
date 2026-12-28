@@ -398,6 +398,12 @@ def test_a_malformed_answer_is_a_question_and_never_a_crash(built, flags, answer
     assert bought.transport.calls == []
 
 
+def test_a_shape_nothing_checks_for_is_still_a_question(flags):
+    from tests.prompt_gate_pairs import addition_answer, addition_problems
+    got = addition_problems(addition_answer(motions=[{'role': ['bat'], 'motion': 'hit', 'quote': 'add a bear'}]))
+    assert got and 'TypeError' not in got[0]
+
+
 def test_an_addition_that_is_not_an_object_is_a_question(built, flags):
     class Words(Model):
         def complete_json(self, **kw):
@@ -538,9 +544,9 @@ def _loader(files: dict, script: str):
 
 @pytest.mark.parametrize('files', [{}, {'packs/pack-00001.js': 'window.__studio_pack(0, [{"a":1'}, {'packs/pack-00001.js': 'window.__studio_pack(0, [{"a":1}]);'}])
 def test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player(files):
-    got = _loader(files, """(async () => { const ok = await Packs.ready(0); for (let i = 0; i < 50; i++) Packs.get(0); await new Promise((r) => real(r, 30));
-        console.log(JSON.stringify([ok, asked.length, shown.length, shown.length ? shown[0].textContent : '', Packs.get(1)])); })();""")
-    assert got == [False, 3, 1, 'This stage could not be loaded. Reload the page.', None]
+    got = _loader(files, """(async () => { const ok = await Packs.ready(0); const told = shown.length; for (let i = 0; i < 50; i++) Packs.get(0); await new Promise((r) => real(r, 30));
+        console.log(JSON.stringify([ok, told, asked.length, shown.length, shown.length ? shown[0].textContent : '', Packs.get(1)])); })();""")
+    assert got == [False, 1, 3, 1, 'This stage could not be loaded. Reload the page.', None]
 
 
 def test_the_game_gets_a_copy_of_a_stage():
