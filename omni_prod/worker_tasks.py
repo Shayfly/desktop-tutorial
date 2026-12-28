@@ -3216,14 +3216,14 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     from .game_free import edit as GE
     if not GE.is_free_game(repository):
         return None
-    from .own_pictures_change import carries_mark as own_mark
-    if own_mark(request['followup']):
-        return None
     from . import shot_fix as SF
     if SF.carries_mark(request['followup']):
         return None
     from .game_free.flag import edit_enabled
     if not edit_enabled(request.get('user_id')):
+        return None
+    from .own_pictures_change import carries_mark as own_mark
+    if own_mark(request['followup']):              # the customer's own pictures: the general road places them
         return None
     from .attempt_ledger import RecordingExecutor
     from .investor_app import _verification_executor
