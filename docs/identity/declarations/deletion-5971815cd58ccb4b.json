@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_full_page.json",
+ "deleted_sha256": "221dd693c80e5581f6b4c98794661ca3a6bb44aa738282ef40d9fdd28b79cd00",
+ "reason": "FP22's mutation text follows the changed line of full_page.py (the page now passes _with_hooks before _with_csp); the control and its expected failing test are unchanged.",
+ "pr": "claude/site-engine-page",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

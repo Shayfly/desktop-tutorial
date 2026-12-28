@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/full_page.py",
+ "deleted_sha256": "9bbf9ca7dd88297bf5bd9c8264d41bc0bdbb47f46a0d941b7fd62784a181c0a5",
+ "reason": "Site engine P3 (docs/design/site-engine.md). Rules changed on purpose: (1) a script's own open() and a call of it that names no address are allowed; window.open, open() of an address and open() with no own definition stay refused, and the browser probe reports a button that opens a window or leaves the page. (2) assigning .src/.srcset (a lightbox) is allowed unless the literal names http, // or data:; the CSP (img-src 'self' data:, media-src/frame-src none) and the new Image / createElement rules still stop an outside load. (3) rules_text no longer invites SVG art and is rewritten around the director's brief. The other deleted lines are replaced by extended versions.",
+ "pr": "claude/site-engine-page",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
