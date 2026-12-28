@@ -1176,3 +1176,44 @@ GAME_BUTTONS = Pair(
                 {'action_buttons': [], 'action_button_count': {'number': 3, 'quote': 'three action buttons'}}),
                buttons_accepted, 'an answer in the shape the prompt asks for passes buttons.read')))
 PAIRS = PAIRS + (GAME_BUTTONS,)
+
+
+# ---- what a request holds of somebody else (rights_meaning.py) -------------------------------------------------------
+RIGHTS_REQUEST = 'A game like Pokemon with a knight. Put the logo of my shop on the door and a WhatsApp button.'
+
+
+def rights_reading_problems(answer) -> list[str]:
+    from omni_prod import rights_meaning as RM
+    try:
+        RM.read(answer, RIGHTS_REQUEST)
+        return []
+    except RM.BadReading as exc:
+        return [str(exc)]
+
+
+def rights_reference(quote='A game like Pokemon', kind='inspiration', names=('Pokemon',)) -> dict:
+    return {'quote': quote, 'names': list(names), 'spellings': ['פוקימון'], 'kind': kind, 'instead': 'a creature game', 'ordinary_word': False}
+
+
+RIGHTS_WHOLE = [rights_reference(), rights_reference('the logo of my shop', 'own_asset', ()), rights_reference('a WhatsApp button', 'mention', ('WhatsApp',))]
+
+
+def rights_kinds_are_the_readers(text: str) -> None:
+    from omni_prod import rights_meaning as RM
+    said = re.findall(r'^     "(\w+)"  ', text, re.M)
+    if tuple(said) != RM.KINDS:
+        raise Mismatch(f'the kinds the prompt gives are {said}, the reader takes {RM.KINDS}')
+
+
+RIGHTS_MEANING = Pair(
+    key='rights_meaning',
+    name='what a request holds of somebody else (rights_meaning.SYSTEM) vs rights_meaning.read',
+    modules=('omni_prod.rights_meaning',),
+    prompts={'SYSTEM': lambda: __import__('omni_prod.rights_meaning', fromlist=['x']).SYSTEM},
+    gate='rights_meaning.read',
+    checks=(
+        Max('SYSTEM', r'At most (\d+) references', lambda n: not rights_reading_problems({'references': (RIGHTS_WHOLE * n)[:n]}), 'the references one answer may list'),
+        Custom('SYSTEM', rights_kinds_are_the_readers, "the kinds are the reader's own"),
+        Corpus(({'references': RIGHTS_WHOLE}, {'references': [*RIGHTS_WHOLE, rights_reference('with a knight', 'original', ())]}), rights_reading_problems,
+               'an answer in the shape the prompt asks for passes the reader')))
+PAIRS = PAIRS + (RIGHTS_MEANING,)

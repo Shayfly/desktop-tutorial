@@ -329,6 +329,8 @@ PURPOSES = ('project', 'sketch-free', 'sketch-paid', 'shot-fix')
 PURPOSES = PURPOSES + ('image-read',)
 # 2026-12-24: 'voice' -- the owner's recording turned into words for the chat box (intake/voice.py); not a turn either: nothing is sent
 PURPOSES = PURPOSES + ('voice',)
+# 2026-12-28: 'rights' -- the one reading of a request before a build or a change (rights_meaning.py); not a turn of the conversation
+PURPOSES = PURPOSES + ('rights',)
 
 
 def scopes_for(account_id: str, project_id: str, lane: str, campaign_id: str | None, caps: Caps,

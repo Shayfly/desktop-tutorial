@@ -1,0 +1,366 @@
+{
+ "pr": "rights-by-meaning",
+ "sha256": [
+  "tests/test_rights_by_meaning.py",
+  "tests/test_rights_by_meaning_api.py"
+ ],
+ "controls": [
+  {
+   "id": "RBM01",
+   "what": "an invented quote is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "if len(quote) < 2 or quote.lower() not in low:",
+     "new": "if len(quote) < 2:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_answer_that_is_not_right_is_not_used_and_the_old_gate_asks_before_the_money"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_right_is_not_used_and_the_old_gate_asks_before_the_money"
+   ]
+  },
+  {
+   "id": "RBM02",
+   "what": "a name that is not in the request is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": " or x.lower() not in low for x in names",
+     "new": " for x in names"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_answer_that_is_not_right_is_not_used_and_the_old_gate_asks_before_the_money"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_right_is_not_used_and_the_old_gate_asks_before_the_money"
+   ]
+  },
+  {
+   "id": "RBM03",
+   "what": "the hidden character may be passed over",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            raise BadReading('a passage was left without an answer')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Attacks::test_the_real_character_hidden_in_a_long_brief_is_found_in_the_whole_text_and_must_be_accounted_for"
+   ],
+   "expect_failed": [
+    "test_the_real_character_hidden_in_a_long_brief_is_found_in_the_whole_text_and_must_be_accounted_for"
+   ]
+  },
+  {
+   "id": "RBM04",
+   "what": "a reading that failed clears the request",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            refs = _floor_references(text)\n",
+     "new": "            refs = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_no_route_no_worker_no_budget_and_a_long_text_fall_to_the_old_gate_and_a_call_nobody_took_is_released"
+   ],
+   "expect_failed": [
+    "test_no_route_no_worker_no_budget_and_a_long_text_fall_to_the_old_gate_and_a_call_nobody_took_is_released"
+   ]
+  },
+  {
+   "id": "RBM05",
+   "what": "a description may hold the name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "(not r['instead'] or any(_holds(r['instead'], n) for n in every))",
+     "new": "not r['instead']"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_a_description_that_holds_the_name_or_an_instruction_is_not_put_in_the_request"
+   ],
+   "expect_failed": [
+    "test_a_description_that_holds_the_name_or_an_instruction_is_not_put_in_the_request"
+   ]
+  },
+  {
+   "id": "RBM06",
+   "what": "a queue that is down keeps the money held",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "                svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_a_queue_that_is_down_gives_the_money_back"
+   ],
+   "expect_failed": [
+    "test_a_queue_that_is_down_gives_the_money_back"
+   ]
+  },
+  {
+   "id": "RBM07",
+   "what": "a call nobody took keeps the money held",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            svc.release(r.id, reason=WR.NOT_TAKEN)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_no_route_no_worker_no_budget_and_a_long_text_fall_to_the_old_gate_and_a_call_nobody_took_is_released"
+   ],
+   "expect_failed": [
+    "test_no_route_no_worker_no_budget_and_a_long_text_fall_to_the_old_gate_and_a_call_nobody_took_is_released"
+   ]
+  },
+  {
+   "id": "RBM08",
+   "what": "open questions are skipped",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if waiting:\n        raise RightsQuestion(",
+     "new": "    if False:\n        raise RightsQuestion("
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ],
+   "expect_failed": [
+    "test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ]
+  },
+  {
+   "id": "RBM09",
+   "what": "the record of another request is used",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if not _belongs(item['meaning'], project_key=project_key, account_id=str(request.get('user_id')), text_digest=digest(text)):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_record_of_another_request_stops_the_build_before_the_engine_runs"
+   ],
+   "expect_failed": [
+    "test_a_record_of_another_request_stops_the_build_before_the_engine_runs"
+   ]
+  },
+  {
+   "id": "RBM10",
+   "what": "another account may answer the question",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if not _belongs(row, project_key=project_key, account_id=account_id, text_digest=text_digest):\n        raise RightsMeaningError('there is no",
+     "new": "    if row is None:\n        raise RightsMeaningError('there is no"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Attacks::test_an_answer_is_taken_only_for_what_was_asked_in_this_project_with_the_words_of_today"
+   ],
+   "expect_failed": [
+    "test_an_answer_is_taken_only_for_what_was_asked_in_this_project_with_the_words_of_today"
+   ]
+  },
+  {
+   "id": "RBM11",
+   "what": "the model prompts keep the name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "                value = pattern(name).sub(lambda m, new=r['instead']: m.group('pre') + new, value)",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_game_like_pokemon_is_built_ready_and_original_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_game_like_pokemon_is_built_ready_and_original_and_says_so"
+   ]
+  },
+  {
+   "id": "RBM12",
+   "what": "the product is not cleaned before its checks",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            meaning.install(engine) ",
+     "new": "            pass "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_game_like_pokemon_is_built_ready_and_original_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_game_like_pokemon_is_built_ready_and_original_and_says_so"
+   ]
+  },
+  {
+   "id": "RBM13",
+   "what": "the builder is not told to make original ones",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            build_prompt = meaning.instruct(build_prompt)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_game_like_pokemon_is_built_ready_and_original_and_says_so"
+   ],
+   "expect_failed": [
+    "test_a_game_like_pokemon_is_built_ready_and_original_and_says_so"
+   ]
+  },
+  {
+   "id": "RBM14",
+   "what": "the release gate judges the recorded text again by patterns",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if meaning is None:\n            rights = platform",
+     "new": "        if True:\n            rights = platform"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_an_exact_use_with_a_recorded_right_is_built_with_the_name_and_the_evidence"
+   ],
+   "expect_failed": [
+    "test_an_exact_use_with_a_recorded_right_is_built_with_the_name_and_the_evidence"
+   ]
+  },
+  {
+   "id": "RBM15",
+   "what": "a change is delivered with the name it added",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            outcome = meaning.change(outcome, executor, spec)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AChange::test_a_change_takes_the_same_road"
+   ],
+   "expect_failed": [
+    "test_a_change_takes_the_same_road"
+   ]
+  },
+  {
+   "id": "RBM16",
+   "what": "a finished version with a name stops after the money",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "        if report is None or not report.passed:\n            _LOG.error('RIGHTS_NAME_LEFT files=%s', found[:20])\n            return result",
+     "new": "        if report is None or not report.passed:\n            raise RightsMeaningError('a name is left')"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_finished_version_that_is_only_delivered_is_cleaned_and_checked_again_and_never_blocked"
+   ],
+   "expect_failed": [
+    "test_a_finished_version_that_is_only_delivered_is_cleaned_and_checked_again_and_never_blocked"
+   ]
+  },
+  {
+   "id": "RBM17",
+   "what": "every account is read, not the owner only",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    return m == 'on' or (m == 'owner' and owner_account(account_id))",
+     "new": "    return m == 'on' or (m == 'owner' and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheFlag::test_off_is_the_default_the_owner_is_the_owner_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_the_owner_is_the_owner_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "RBM18",
+   "what": "the build does not ask before the quote",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        rights_record = _rights_by_meaning(build_contract.prompt",
+     "new": "        rights_record = [] if True else _rights_by_meaning(build_contract.prompt"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ],
+   "expect_failed": [
+    "test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ]
+  },
+  {
+   "id": "RBM19",
+   "what": "a change does not ask before it is paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        rights_evidence += _rights_by_meaning(followup",
+     "new": "        rights_evidence += [] if True else _rights_by_meaning(followup"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ],
+   "expect_failed": [
+    "test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ]
+  },
+  {
+   "id": "RBM20",
+   "what": "a store that fails lets the build start",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        raise _rights_unavailable(exc) from exc\n\n\nclass V28RightsAnswer",
+     "new": "        return []\n\n\nclass V28RightsAnswer"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_a_store_that_fails_starts_no_paid_build_and_says_so_in_three_languages"
+   ],
+   "expect_failed": [
+    "test_a_store_that_fails_starts_no_paid_build_and_says_so_in_three_languages"
+   ]
+  },
+  {
+   "id": "RBM21",
+   "what": "the source build of another account is read",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "if (row.get('internal_project_id'), str(row.get('user_id'))) == (key, str(account_id)) else None",
+     "new": "if True else None"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_a_continued_build_reads_only_a_source_of_this_project_and_account"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_reads_only_a_source_of_this_project_and_account"
+   ]
+  }
+ ]
+}

@@ -1281,6 +1281,9 @@ async function api(path, { method = 'GET', body, raw = false } = {}) {
 T.he.serverSaid.project_gone = 'הפרויקט הזה נמחק.';
 T.en.serverSaid.project_gone = 'This project was deleted.';
 T.ar.serverSaid.project_gone = 'تم حذف هذا المشروع.';
+T.he.serverSaid.rights_answer_refused = 'התשובה לא נשמרה כי הבקשה השתנתה. אפשר לנסות שוב.';
+T.en.serverSaid.rights_answer_refused = 'The answer was not kept because the request changed. You can try again.';
+T.ar.serverSaid.rights_answer_refused = 'لم تُحفظ الإجابة لأن الطلب تغيّر. يمكنك المحاولة مرة أخرى.';
 function explain(err) {
   if (!(err instanceof ApiError)) return String(err && err.message || err);
   const msg = err.message || '';
@@ -1296,6 +1299,8 @@ function explain(err) {
   // the screen shows its sentence in the screen's language, never the English one.
   const unanswered = err.status === 409 && err.detail && ['photo_consent_needed', 'photo_consent_refused'].includes(err.detail.error) && err.detail.messages;
   if (unanswered && typeof unanswered[S.lang] === 'string') return unanswered[S.lang];
+  const rightsAsked = err.status === 409 && err.detail && err.detail.error === 'rights_question' && err.detail.messages;
+  if (rightsAsked && typeof rightsAsked[S.lang] === 'string') return rightsAsked[S.lang];
   const unavailable = err.status === 503 && err.detail && err.detail.messages;
   if (unavailable && typeof unavailable[S.lang] === 'string') return unavailable[S.lang];
   if (err.status === 402 && err.detail && err.detail.error === 'plan_cannot_authorize_cost') return t('errPlanNotIncluded');
@@ -2617,6 +2622,7 @@ function renderPlan() {
       if (S.disc) { beginBriefEdit(); }
       else $('chatInput').focus(); } }, requestEditLabel(p))));
   kids.push(h('p',{id:'planMsg',class:'msg',role:'alert'},S.buildAdmissionError||''));
+  if (S.rightsWaiting && S.rightsWaiting.project === pid() && !S.rightsWaiting.change) kids.push(rightsCard(S.rightsWaiting, () => renderPlan(), () => startBuild()));
   if (S.photoWaiting && S.photoWaiting.project === pid()) { const q = photoWaitingCard(S.photoWaiting.id); if (q) kids.push(q); }
   panel.replaceChildren(...kids);
 }
@@ -2633,7 +2639,7 @@ async function startBuild() {
   // One click = one request; the server also returns the existing build for
   // an already-approved plan instead of starting a second one.
   buildStarting = true;
-  S.buildAdmissionError=''; S.photoWaiting = null; for (const st of Object.values(heroState)) st.stopped = null;      // what was said about the build before is not about this one
+  S.buildAdmissionError=''; S.photoWaiting = null; S.rightsWaiting = null; for (const st of Object.values(heroState)) st.stopped = null;      // what was said about the build before is not about this one
   // Show approval progress immediately, without inventing a build ID or task.
   $('progressPanel').hidden = false;
   resetBuildPanel(); renderLog();
@@ -2675,7 +2681,9 @@ async function startBuild() {
     }
     if (pid() !== buildProjectId) return;
     const waiting = e.detail && e.detail.error === 'photo_consent_needed';      // the question is shown beside the approval also when an earlier build is on the screen
-    if(!S.build||waiting){
+    const rights = e.detail && e.detail.error === 'rights_question';      // the one question about rights (omni_prod/rights_meaning.py), before anything is paid for
+    if (rights) S.rightsWaiting = { project: buildProjectId, card: e.detail.rights, picked: {}, error: '' };
+    if(!S.build||waiting||rights){
       S.buildAdmissionError=explain(e);
       S.photoWaiting = waiting ? { project: buildProjectId, id: e.detail.attachment_id } : null;
       if (S.photoWaiting) delete heroState[S.photoWaiting.id];      // what the server says now, not what this page remembers
@@ -2835,6 +2843,7 @@ function renderTrack() {
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
+    for (const line of rightsLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-rights-line': '1', dir: 'auto' }, line));
     for (const line of judgeLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-judge-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
@@ -3210,6 +3219,10 @@ async function sendModification(extra) {
     return d;
   } catch (e) {
     if (e.status === 409 && e.detail && e.detail.error === 'target_ambiguous') throw e;   // the editor asks which element
+    if (e.detail && e.detail.error === 'rights_question') {
+      S.rightsWaiting = { project: S.projectId, change: true, extra: extra || null, card: e.detail.rights, picked: {}, error: '' };
+      S.mod = { status: 'RIGHTS' }; renderMod(); return null;
+    }
     S.mod = { status: 'ERROR', error_message: explain(e) }; renderMod(); return null;
   }
   finally { renderMod(); }
@@ -3283,6 +3296,11 @@ function renderMod() {
   $('modifyPanel').hidden = !currentVersionId();
   $('modifyBtn').disabled = modActive();
   const box = $('modifyState'); const m = S.mod;
+  if (m && m.status === 'RIGHTS') {
+    const w = S.rightsWaiting && S.rightsWaiting.change && S.rightsWaiting.project === S.projectId ? S.rightsWaiting : null;
+    box.replaceChildren(...(w ? [rightsCard(w, () => renderMod(), () => sendModification(w.extra))] : []));
+    return;
+  }
   if (!m) { box.replaceChildren(); return; }
   const kids = [];
   if (m.status === 'READY_FOR_REVIEW') {
@@ -3351,6 +3369,12 @@ function leftOutImageLines(ev) {
 function gameLines(ev) {
   const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
   return last && Array.isArray(last.customer_lines) ? last.customer_lines.filter(x => typeof x === 'string' && x) : [];
+}
+// What was made original instead of a name, and what was used because the customer confirmed it is theirs (rights_meaning.py). A build with no recorded decision has none.
+function rightsLines(ev) {
+  const lines = ev && ev.rights_meaning && ev.rights_meaning.lines;
+  const said = lines && (lines[S.lang] || lines.en);
+  return Array.isArray(said) ? said.filter(x => typeof x === 'string' && x) : [];
 }
 // The brief judge's summary (brief_judge.py, OMNI_BRIEF_JUDGE, report only): what of the request was not seen, what could not be judged and which controls do not work, already
 // in the build's language. A build it did not run on has none.
@@ -3903,6 +3927,29 @@ function photoQuestion(id, st, done) {
     S.build && !isTerminal(S.build.status) ? h('p', { class: 'hint' }, t('consentWillStop')) : null,
     h('label', { class: 'consentLabel' }, box, h('span', {}, q.box)),
     st.error ? h('p', { role: 'alert', class: 'hint', dir: 'auto' }, st.error) : null, h('div', { class: 'actions' }, buttons));
+}
+// The one card about rights: every open item with its two answers. The words are the server's, so what was shown is what is recorded. With the last item answered the
+// build or the change goes on by itself.
+function rightsCard(w, redraw, go) {
+  const card = w.card, q = card.text[S.lang] || card.text.en, lang = card.text[S.lang] ? S.lang : 'en';
+  const pick = async (i, choice) => {
+    w.picked[i] = choice; w.error = '';
+    if (card.items.some(x => !w.picked[x.i])) { redraw(); return; }
+    w.busy = true; redraw();
+    try {
+      await api(`/api/v28/projects/${encodeURIComponent(w.project)}/rights-answer`, { method: 'POST', body: { digest: card.digest, basis: card.basis, version: card.version, lang, answers: w.picked } });
+      if (S.rightsWaiting !== w || !stillOn(w.project)) return;
+      S.rightsWaiting = null; go();
+    } catch (e) { w.busy = false; w.picked = {}; w.error = explain(e); redraw(); }
+  };
+  const again = () => { S.rightsWaiting = null; go(); };
+  return h('section', { class: 'heroCard rightsCard', 'aria-label': q.title }, h('div', { class: 'photoQuestion' }, h('strong', {}, q.title),
+    card.basis === 'floor' ? h('p', { class: 'hint' }, q.failed) : null,
+    ...card.items.map(x => h('div', { class: 'rightsItem', role: 'group' }, h('p', { dir: 'auto' }, q.ask[x.kind].replace('{quote}', () => x.quote)),
+      h('div', { class: 'actions' }, Object.entries(q.choices[x.kind] || q.choices.other).map(([choice, label], n) => h('button', { type: 'button', class: n ? 'secondary' : 'primary', 'data-rights': `${x.i}:${choice}`,
+        'aria-pressed': String(w.picked[x.i] === choice), disabled: Boolean(w.busy), onclick: () => pick(x.i, choice) }, label))))),
+    h('p', { class: 'hint' }, `${q.free} ${q.record} ${q.edit}`), w.error ? h('p', { role: 'alert', class: 'hint', dir: 'auto' }, w.error) : null,
+    card.can_retry ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', disabled: Boolean(w.busy), onclick: again }, q.again)) : null));
 }
 // the question could not be read: said, with a way to ask for it again (never silently missing)
 function heroUnread(id, st) {
