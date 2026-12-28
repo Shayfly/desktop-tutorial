@@ -482,7 +482,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        spans = _changed_facts(facts['spans'], followup, extra, shown)\n",
+     "old": "        spans = _changed_facts(facts['spans'], scope, extra, shown)\n",
      "new": "        spans = facts['spans']\n"
     }
    ],
@@ -589,8 +589,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    followup = _PREFIXED.sub(' ', followup or '')\n",
-     "new": "    followup = followup or ''\n"
+     "old": "    followup = _PREFIXED.sub(' ', said)\n",
+     "new": "    followup = said\n"
     }
    ],
    "targets": [
@@ -602,19 +602,20 @@
   },
   {
    "id": "FP37",
-   "what": "a replace worded as החליפו is not a replace",
+   "what": "an entry is accepted although its quote is not in the message",
    "mutations": [
     {
-     "file": "omni_prod/site_content/full_page.py",
-     "old": "|החל[פיף]|",
-     "new": "|החלפ|"
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "            elif len(quote) < QUOTE_MIN or quote not in said:\n",
+     "new": "            elif len(quote) < QUOTE_MIN:\n"
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheModification"
+    "tests/test_site_change_allows.py::TheCodeVerifiesWhatTheModelRead"
    ],
    "expect_failed": [
-    "test_an_email_is_changed_however_the_owner_words_it"
+    "test_each_sentence_lets_go_only_of_what_was_read_and_verified",
+    "test_the_new_whatsapp_number_is_the_one_in_the_quoted_words"
    ]
   },
   {
@@ -670,19 +671,19 @@
   },
   {
    "id": "FP41",
-   "what": "a replace with a final pe is not a replace",
+   "what": "an entry may name a thing the site does not hold",
    "mutations": [
     {
-     "file": "omni_prod/site_content/full_page.py",
-     "old": "|החל[פיף]|",
-     "new": "|החל[פי]|"
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "            elif not self._known(what, which):\n",
+     "new": "            elif False:\n"
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheModification"
+    "tests/test_site_change_allows.py::TheCodeVerifiesWhatTheModelRead"
    ],
    "expect_failed": [
-    "test_an_email_is_changed_however_the_owner_words_it"
+    "test_each_sentence_lets_go_only_of_what_was_read_and_verified"
    ]
   },
   {
@@ -1137,7 +1138,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        if sid not in ids and not asked:\n",
+     "old": "        if sid not in ids and not may('section', sid):\n",
      "new": "        if False:\n"
     }
    ],
@@ -1155,8 +1156,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    if not _LOOK_WORDS.search(followup):\n",
-     "new": "    if False:\n"
+     "old": "        if now.get(name, '').lower() != value.lower() and not may('look', name):\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
@@ -1172,7 +1173,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    changed = (lambda html: change_findings(html, stored_site, followup)) if stored_site else None\n",
+     "old": "    changed = (lambda html: change_findings(html, stored_site, scope)) if stored_site else None\n",
      "new": "    changed = None\n"
     }
    ],
@@ -1321,6 +1322,160 @@
    ],
    "envs": [
     "browser"
+   ]
+  },
+  {
+   "id": "CA1",
+   "what": "a fact leaves although the change was not read as taking it",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": " or not scope.may('fact', s)]\n",
+     "new": "]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_a_fact_leaves_only_when_the_change_is_about_it"
+   ]
+  },
+  {
+   "id": "CA2",
+   "what": "an action that does not exist is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "            if action not in ACTIONS.get(what, ()):\n",
+     "new": "            if what not in ACTIONS:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_change_allows.py::TheCodeVerifiesWhatTheModelRead"
+   ],
+   "expect_failed": [
+    "test_each_sentence_lets_go_only_of_what_was_read_and_verified"
+   ]
+  },
+  {
+   "id": "CA3",
+   "what": "a quote too short to say anything is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "QUOTE_MIN = 3\n",
+     "new": "QUOTE_MIN = 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_change_allows.py::TheCodeVerifiesWhatTheModelRead"
+   ],
+   "expect_failed": [
+    "test_each_sentence_lets_go_only_of_what_was_read_and_verified"
+   ]
+  },
+  {
+   "id": "CA4",
+   "what": "a new whatsapp number is taken from words without one number",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "                why = '' if number else 'the quote holds no one phone number'\n",
+     "new": "                why = ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_change_allows.py::TheCodeVerifiesWhatTheModelRead"
+   ],
+   "expect_failed": [
+    "test_each_sentence_lets_go_only_of_what_was_read_and_verified",
+    "test_the_new_whatsapp_number_is_the_one_in_the_quoted_words"
+   ]
+  },
+  {
+   "id": "CA5",
+   "what": "another picture under the same id passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        elif asset.get('file') and not may('picture', ident, 'replace') \\\n",
+     "new": "        elif False and asset.get('file') \\\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheChangeKeepsTheSite"
+   ],
+   "expect_failed": [
+    "test_another_picture_under_the_same_id_is_a_finding_unless_it_was_asked_for"
+   ]
+  },
+  {
+   "id": "CA6",
+   "what": "the call is not told what the site holds",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_agents.py",
+     "old": "            system, payload['site'] = system + SYSTEM, self.scope.inventory\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_change_allows.py::TheChangesOneCall"
+   ],
+   "expect_failed": [
+    "test_the_call_every_change_already_makes_also_reads_what_may_go"
+   ]
+  },
+  {
+   "id": "CA7",
+   "what": "the answer of the call is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/autonomous_agents.py",
+     "old": "            self.scope.read(data.get('allows') if isinstance(data, dict) else None)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_change_allows.py::TheChangesOneCall"
+   ],
+   "expect_failed": [
+    "test_the_call_every_change_already_makes_also_reads_what_may_go"
+   ]
+  },
+  {
+   "id": "CA8",
+   "what": "the worker does not give the classifier the change scope",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        scope_the_classifier(executor, classifier)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheModification"
+   ],
+   "expect_failed": [
+    "test_the_platforms_files_follow_each_approved_change_and_nothing_else"
+   ]
+  },
+  {
+   "id": "CA9",
+   "what": "a removed section keeps demanding its own pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            if not may('picture', ident) and not (section and may('section', section)):\n",
+     "new": "            if not may('picture', ident):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_change_allows.py::TheCodeVerifiesWhatTheModelRead"
+   ],
+   "expect_failed": [
+    "test_a_removed_section_takes_its_own_pictures_with_it_and_no_other"
    ]
   }
  ]

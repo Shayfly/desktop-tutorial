@@ -3013,6 +3013,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         executor = guard_modification(executor, repository=repository, followup=request['followup'],
                                       account_id=request['user_id'])
         platform_files = platform_files_of(executor)
+        from .site_content.full_page import scope_the_classifier
+        scope_the_classifier(executor, classifier)
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
         # Requirements-aware behavioural acceptance for the change too.
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain

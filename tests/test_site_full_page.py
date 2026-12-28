@@ -421,7 +421,7 @@ class TheModification(unittest.TestCase):
             failed = () if run.returncode == 0 else (AcceptanceFailure('site-tests', run.stderr[-600:], ''),)
             return ExecutionReport(run.returncode == 0, failed, '')
 
-        def change(repo, followup, edit):
+        def change(repo, followup, edit, *allows):
             class Evolver:
                 def evolve(self, **_):
                     page = edit(repo['public/index.html'])
@@ -434,6 +434,7 @@ class TheModification(unittest.TestCase):
                     return ()
             h = ModHarness(category='change_request', acceptance_ids=(), repo=repo, evolver=Evolver(),
                            repairer=Repairer(), executor=SimpleNamespace(execute=fixed_tests))
+            h.classifier = classifier(*allows)
             h.gateway.bind_budget = lambda usd: {}
             h.jobs.request = {**h.jobs.request, 'user_id': OWNER, 'followup': followup}
             with env():
@@ -445,7 +446,8 @@ class TheModification(unittest.TestCase):
 
         first = self.repo()
         self.assertIn('250 ₪', json.loads(first[R.FACTS_JSON])['spans'])
-        priced = change(first, 'שנו את המחיר ל-300 ₪', lambda p: p.replace('250 ₪', '300 ₪'))
+        priced = change(first, 'שנו את המחיר ל-300 ₪', lambda p: p.replace('250 ₪', '300 ₪'),
+                        ('fact', '250 ₪', 'replace', 'שנו את המחיר'))
         self.assertEqual([s for s in json.loads(priced[R.FACTS_JSON])['spans'] if '₪' in s], ['300 ₪'])
         self.assertEqual(priced['public/legal.html'], first['public/legal.html'])
         sale = change(priced, 'הוסיפו הנחה של 30%',
@@ -466,6 +468,7 @@ class TheModification(unittest.TestCase):
                      'החליפו את המייל: new@cohen-law.co.il', 'החלף את המייל: new@cohen-law.co.il', 'שנו את המייל לכתובת new@cohen-law.co.il'):
             guarded = FP.guard_modification(SimpleNamespace(execute=lambda **k: None), repository=repo, followup=said,
                                             account_id=OWNER)
+            guarded.scope.read([{'what': 'fact', 'which': 'office@cohen-law.co.il', 'action': 'replace', 'quote': said}])
             page = repo['public/index.html'].replace('office@cohen-law.co.il', 'new@cohen-law.co.il')
             changed = FP.platform_files_of(guarded)({**repo, 'public/index.html': page}, spec)
             spans = json.loads(changed[R.FACTS_JSON])['spans']
@@ -495,10 +498,13 @@ class TheModification(unittest.TestCase):
 
     def test_a_fact_leaves_only_when_the_change_is_about_it(self):
         spans = ['03-5551234', '250 ₪']
-        self.assertEqual(FP._changed_facts(spans, 'הוסיפו שורה', (), 'הדף'), spans)
-        self.assertEqual(FP._changed_facts(spans, 'הוסיפו ביקור ב-100 ₪', ('100 ₪',), 'ביקור 100 ₪'), [*spans, '100 ₪'])
-        self.assertEqual(FP._changed_facts(spans, 'הסירו את המחיר', (), 'הדף'), ['03-5551234'])
-        self.assertEqual(FP._changed_facts(spans, 'עדכנו את המחיר ל-300 ₪', ('300 ₪',), '300 ₪'), ['03-5551234', '300 ₪'])
+        nothing = read_as('הוסיפו שורה')
+        self.assertEqual(FP._changed_facts(spans, nothing, (), 'הדף'), spans)
+        self.assertEqual(FP._changed_facts(spans, nothing, ('100 ₪',), 'ביקור 100 ₪'), [*spans, '100 ₪'])
+        gone = read_as('הסירו את המחיר', ('fact', '250 ₪', 'remove', 'הסירו את המחיר'))
+        self.assertEqual(FP._changed_facts(spans, gone, (), 'הדף'), ['03-5551234'])
+        self.assertEqual(FP._changed_facts(spans, gone, ('300 ₪',), '300 ₪'), ['03-5551234', '300 ₪'])
+        self.assertEqual(FP._changed_facts(spans, gone, (), '250 ₪'), spans)
 
     def test_another_account_and_a_library_site_keep_their_chain(self):
         repo = self.repo()
@@ -533,6 +539,27 @@ class TheReturnAndTheMoney(unittest.TestCase):
 
 
 # ---- the real worker job ---------------------------------------------------------------------------------------------
+def read_as(followup: str, *allows, inventory=None):
+    """A change's scope after its model call answered `allows` as [(what, which, action, quote)], verified by the real code."""
+    from omni_prod.site_content.change_allows import Scope
+    rows = [dict(zip(('what', 'which', 'action', 'quote'), a)) for a in allows]
+    scope = Scope(followup, inventory or {'facts': [a[1] for a in allows if a[0] == 'fact'],
+                                          'sections': [{'id': a[1]} for a in allows if a[0] == 'section'],
+                                          'pictures': [{'id': a[1]} for a in allows if a[0] == 'picture'],
+                                          'look': {a[1]: '' for a in allows if a[0] == 'look'}})
+    scope.read(rows)
+    assert len(scope.allows) == len(rows), scope.refused
+    return scope
+
+
+def classifier(*allows):
+    """The real change classifier over a scripted gateway: it answers the change's one call with these `allows`."""
+    from omni_prod.autonomous_agents import ChangeClassifierAgent
+    answer = {'category': 'change_request', 'reason': 'a change', 'acceptance_ids': [],
+              'allows': [dict(zip(('what', 'which', 'action', 'quote'), a)) for a in allows]}
+    return ChangeClassifierAgent(SimpleNamespace(complete_json=lambda **k: answer))
+
+
 def director_brief() -> dict:
     """A brief the crew's code profile accepts for the lawyers' request: the customer's colours kept, their words quoted."""
     return {'schema': '148ai.design_brief/1',
@@ -1074,15 +1101,30 @@ class TheChangeKeepsTheSite(unittest.TestCase):
     KEPT = add('<img data-148-asset="hero" src="assets/a.png" alt="א">')
 
     def test_a_section_a_picture_and_a_token_stay_unless_the_change_is_about_them(self):
-        self.assertEqual(FP.change_findings(self.KEPT, self.SITE, 'שנו את הכותרת'), [])
+        other = read_as('שנו את הכותרת')
+        self.assertEqual(FP.change_findings(self.KEPT, self.SITE, other), [])
+        self.assertEqual(FP.change_findings(self.KEPT, self.SITE, None), [])
         gone = self.KEPT.replace('id="about"', 'id="story"')
-        self.assertTrue(any('section id="about"' in f for f in FP.change_findings(gone, self.SITE, 'שנו את הכותרת')))
-        self.assertEqual(FP.change_findings(gone, self.SITE, 'הסירו את על המשרד'), [])
-        self.assertTrue(any('hero' in f for f in FP.change_findings(PAGE, self.SITE, 'הוסיפו שאלה')))
-        self.assertEqual(FP.change_findings(PAGE, self.SITE, 'הסירו את התמונה'), [])
+        self.assertTrue(any('section id="about"' in f for f in FP.change_findings(gone, self.SITE, other)))
+        self.assertEqual(FP.change_findings(gone, self.SITE, read_as('הסירו את על המשרד', ('section', 'about', 'remove', 'הסירו את על המשרד'))), [])
+        self.assertTrue(any('dropped the section' in f for f in FP.change_findings(
+            gone, self.SITE, read_as('הסירו את השירותים', ('section', 'services', 'remove', 'הסירו את השירותים')))))
+        self.assertTrue(any('hero' in f for f in FP.change_findings(PAGE, self.SITE, other)))
+        no_picture = read_as('הסירו את התמונה', ('picture', 'hero', 'remove', 'הסירו את התמונה'))
+        self.assertEqual(FP.change_findings(PAGE, self.SITE, no_picture), [])
         recolored = self.KEPT.replace('--color-primary: #1e3a5f', '--color-primary: #ff0000')
-        self.assertTrue(any('--color-primary' in f for f in FP.change_findings(recolored, self.SITE, 'שנו את הכותרת')))
-        self.assertEqual(FP.change_findings(recolored, self.SITE, 'שנו את הצבע לאדום'), [])
+        self.assertTrue(any('--color-primary' in f for f in FP.change_findings(recolored, self.SITE, other)))
+        red = read_as('שנו את הצבע לאדום', ('look', '--color-primary', 'restyle', 'שנו את הצבע לאדום'))
+        self.assertEqual(FP.change_findings(recolored, self.SITE, red), [])
+
+    def test_another_picture_under_the_same_id_is_a_finding_unless_it_was_asked_for(self):
+        site = {**self.SITE, 'assets': [{'id': 'hero', 'file': 'assets/a.png'}]}
+        swapped = self.KEPT.replace('assets/a.png', 'assets/b.png')
+        self.assertTrue(any('another picture' in f for f in FP.change_findings(swapped, site, None)))
+        taken = read_as('הסירו את התמונה', ('picture', 'hero', 'remove', 'הסירו את התמונה'))
+        self.assertTrue(any('another picture' in f for f in FP.change_findings(swapped, site, taken)))
+        asked = read_as('החליפו את התמונה', ('picture', 'hero', 'replace', 'החליפו את התמונה'))
+        self.assertEqual(FP.change_findings(swapped, site, asked), [])
 
     def test_the_modification_gate_reads_the_stored_site_and_rewrites_it(self):
         from omni_prod.autonomous_core import ExecutionReport

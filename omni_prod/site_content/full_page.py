@@ -38,6 +38,7 @@ from urllib.parse import urlparse
 from ..browser_probe import BROWSER_PROFILE
 from ..sandbox_script import staged_script
 from . import legal as LEGAL
+from .change_allows import Scope
 from . import numbers as N
 
 _LOG = logging.getLogger(__name__)
@@ -1173,69 +1174,61 @@ def is_full_page(repository: dict) -> bool:
         return False
 
 
-_CHANGED = re.compile(r'שנ[הוי]|עדכ|החל[פיף]|תחלי[פף]|במקום')
 _PREFIXED = re.compile(r'(?<=[א-ת])[-־](?=[A-Za-z0-9._%+-]+@)')   # "ל-new@...": the Hebrew prefix is no part of the address
-_REMOVED = re.compile(r'הסר|הסיר|תסיר|מחק|תמחק|הורד|תוריד|בטל')
-_KINDS = (('money', _MONEY, ('מחיר',)), ('email', _EMAIL, ('מייל', 'דוא')),
-          ('hours', re.compile(r'\d{1,2}:\d{2}'), ('שעות',)), ('phone', _PHONE, ('טלפון', 'וואטסאפ', 'נייד', 'מספר')),
-          ('address', re.compile(r'(?!)'), ('כתובת',)))
 
 
-def _kind(span: str) -> str:
-    return next((name for name, pattern, _ in _KINDS if pattern.search(span)), 'address')
-
-
-def _changed_facts(spans: list[str], followup: str, extra: tuple, page_text: str) -> list[str]:
+def _changed_facts(spans: list[str], scope, extra: tuple, page_text: str) -> list[str]:
     """The facts the page must show after an approved change. An old fact leaves only when the page no longer shows it AND
-    the change is about its kind: it says to replace (and gives a new value of that kind) or to remove it. A new fact of
-    the change joins when the page shows it."""
-    given = {_kind(v) for v in extra}
-    replaced = bool(_CHANGED.search(followup))
-    removed = bool(_REMOVED.search(followup))
-
-    def about(kind: str) -> bool:
-        words = next(w for name, _, w in _KINDS if name == kind)
-        return (replaced and (kind in given or (kind == 'address' and any(w in followup for w in words)))) \
-            or (removed and any(w in followup for w in words))
-    out = [s for s in spans if ' '.join(s.split()) in page_text or not about(_kind(s))]
+    the change was read as removing or replacing that very fact (change_allows). A new fact of the change joins when the page
+    shows it."""
+    out = [s for s in spans if ' '.join(s.split()) in page_text or not scope.may('fact', s)]
     out += [v for v in dict.fromkeys(extra) if v not in out and ' '.join(v.split()) in page_text]
     return out
 
 
-def _new_wa(sheet_wa: str | None, followup: str, old: str | None) -> str | None:
-    """The WhatsApp of the page after the change: a number the change gives AS the WhatsApp replaces the stored one."""
-    if 'וואטסאפ' not in followup or not (_CHANGED.search(followup) or 'הוסיפ' in followup or 'תוסיפ' in followup):
-        return old
-    from .. import section_library as L
-    numbers = [m.group(0) for m in _PHONE.finditer(followup) if _digits_phone(m.group(0))]
-    return L.wa(numbers[-1]) if numbers else old
+def site_inventory(site: dict, spans: list[str], wa: str | None) -> dict:
+    """What the change's model call is shown of the stored site, and the only things its `allows` may name."""
+    brief = (site.get('design') or {}).get('brief') or {}
+    names = {s['id']: s.get('name', '') for s in brief_sections(brief)}
+    return {'sections': [{'id': i, 'name': names.get(i, '')} for i in (site.get('pages') or [{}])[0].get('sections') or ()],
+            'pictures': [{'id': a['id'], 'subject': a.get('subject'), 'alt': a.get('alt'), 'section': _section_of(brief, a['id'])}
+                         for a in site.get('assets') or ()],
+            'facts': list(spans), 'look': dict((site.get('design') or {}).get('tokens') or {}), 'whatsapp': wa}
 
 
-_LOOK_WORDS = re.compile(r'צבע|גוון|רקע|פונט|גופן|כתב|כהה|בהיר|עיצוב|סגנון|#[0-9a-fA-F]{3,8}\b')
+def _section_of(brief: dict, asset_id: str) -> str | None:
+    return next((str(a.get('place') or '').partition('/')[2] or None for a in brief.get('assets') or ()
+                 if isinstance(a, dict) and a.get('id') == asset_id), None)
 
 
-def change_findings(html: str, site: dict, followup: str) -> list[str]:
+def change_findings(html: str, site: dict, scope) -> list[str]:
     """What a change may not lose: the sections, pictures and design tokens of the site as delivered, unless the change
-    request itself says to remove the thing (by its name) or speaks about the look."""
+    request was read as asking for that very thing (change_allows; `scope` None: nothing was asked)."""
     page = parse(html)
     ids = {a.get('id') for _, a in page.tags}
-    shown = {a.get('data-148-asset') for _, a in page.tags}
-    removes = bool(_REMOVED.search(followup))
-    named = {s['id']: s.get('name', '') for s in brief_sections((site.get('design') or {}).get('brief'))}
+    shown: dict = {}
+    for tag, a in page.tags:
+        if a.get('data-148-asset'):
+            shown.setdefault(a['data-148-asset'], []).append(a.get('src', '') if tag == 'img' else '')
+    may = scope.may if scope is not None else (lambda *a: False)
+    brief = (site.get('design') or {}).get('brief') or {}
     out = []
     for sid in (site.get('pages') or [{}])[0].get('sections') or ():
-        asked = removes and any(word and word in followup for word in (sid, named.get(sid)))
-        if sid not in ids and not asked:
+        if sid not in ids and not may('section', sid):
             out.append(f'the change dropped the section id="{sid}" of the site: keep it')
     for asset in site.get('assets') or ():
-        asked = removes and ('תמונ' in followup or asset['id'] in followup)
-        if asset['id'] not in shown and not asked and not _CHANGED.search(followup):
-            out.append(f'the change dropped the picture data-148-asset="{asset["id"]}": keep it')
-    if not _LOOK_WORDS.search(followup):
-        now = root_tokens(html)
-        for name, value in ((site.get('design') or {}).get('tokens') or {}).items():
-            if now.get(name, '').lower() != value.lower():
-                out.append(f'the change rewrote the design token {name} (was {value}), which nobody asked to change')
+        ident = asset['id']
+        section = _section_of(brief, ident)
+        if ident not in shown:
+            if not may('picture', ident) and not (section and may('section', section)):
+                out.append(f'the change dropped the picture data-148-asset="{ident}": keep it')
+        elif asset.get('file') and not may('picture', ident, 'replace') \
+                and not any(_same_file(src, asset['file']) for src in shown[ident] if src):
+            out.append(f'the change put another picture under data-148-asset="{ident}" (was {asset["file"]}): keep it')
+    now = root_tokens(html)
+    for name, value in ((site.get('design') or {}).get('tokens') or {}).items():
+        if now.get(name, '').lower() != value.lower() and not may('look', name):
+            out.append(f'the change rewrote the design token {name} (was {value}), which nobody asked to change')
     return out
 
 
@@ -1255,12 +1248,22 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     except (KeyError, ValueError) as exc:
         raise R.SiteRenderDefect(f'{CANON_JSON}, {R.FACTS_JSON} or the manifest is missing or unreadable: the page cannot '
                                  'be judged') from exc
-    followup = _PREFIXED.sub(' ', followup or '')
-    canon = canon_of(stored['prompt'], wa=_new_wa(None, followup, stored.get('wa')), year=stored.get('year'),
+    said = followup or ''                  # what the model reads and quotes
+    followup = _PREFIXED.sub(' ', said)
+    canon = canon_of(stored['prompt'], wa=stored.get('wa'), year=stored.get('year'),
                      domain=stored.get('domain'), changes=[*(stored.get('changes') or ()), followup])
     canon['legal_inputs'] = stored.get('legal_inputs')
     extra = tuple(Fx.fact_sheet(followup).spans()) + tuple(m.group(0).strip() for m in _MONEY.finditer(followup))
     stored_site = manifest.get('site')
+    record = {'schema': MANIFEST_ROUTE, 'rounds': 0}
+
+    def read(answer) -> None:
+        canon['wa'] = answer.whatsapp(stored.get('wa'))
+        record['change_allows'] = answer.evidence()
+
+    # what may go is the model's reading of the request, verified by code; until the change's classification call answered,
+    # nothing may (change_allows)
+    scope = Scope(said, site_inventory(stored_site or {}, facts['spans'], stored.get('wa')), read)
 
     def written(candidate: dict, spec) -> dict:
         """The platform's files of this candidate."""
@@ -1287,7 +1290,7 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
         files['.omni/project.json'] = json.dumps(plan, ensure_ascii=False, indent=1) + '\n'
         page = candidate.get(R.PAGE) if isinstance(candidate.get(R.PAGE), str) else ''
         shown = ' '.join(' '.join(parse(page).visible).split())
-        spans = _changed_facts(facts['spans'], followup, extra, shown)
+        spans = _changed_facts(facts['spans'], scope, extra, shown)
         files[R.FACTS_JSON] = json.dumps({**facts, 'spans': spans, 'acceptance_ids': ids}, ensure_ascii=False, indent=1,
                                          sort_keys=True) + '\n'
         files[CANON_JSON] = json.dumps(canon, ensure_ascii=False, indent=1, sort_keys=True) + '\n'
@@ -1324,9 +1327,16 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     _enforce_visual(executor)
     _whole_page_review(executor)
     pictures = {p: t for p, t in repository.items() if p.lower().endswith('.svg') and isinstance(t, str)}
-    changed = (lambda html: change_findings(html, stored_site, followup)) if stored_site else None
-    return FullPageGate(executor, canon, {'schema': MANIFEST_ROUTE, 'rounds': 0}, frozen, platform_files,
-                        platform_pictures=lambda: pictures, changed=changed)
+    changed = (lambda html: change_findings(html, stored_site, scope)) if stored_site else None
+    gate = FullPageGate(executor, canon, record, frozen, platform_files, platform_pictures=lambda: pictures, changed=changed)
+    gate.scope = scope
+    return gate
+
+
+def scope_the_classifier(executor, classifier) -> None:
+    """The change's classification call also reads what may go (change_allows.SYSTEM); nothing for any other build."""
+    if isinstance(executor, FullPageGate):
+        classifier.scope = executor.scope
 
 
 def platform_files_of(executor):

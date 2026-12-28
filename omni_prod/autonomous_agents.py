@@ -289,13 +289,22 @@ class RepairAgent:
         return patches
 
 class ChangeClassifierAgent:
+    # a change to the owner's full page (site_content/change_allows.Scope): the same call also reads what may be taken away
+    scope = None
+
     def __init__(self, gateway: OpenAICompatibleGateway):
         self.gateway = gateway
     def classify(self, *, spec: ProductSpec, followup: str) -> ChangeAssessment:
         payload = {'approved_spec': spec.to_dict(), 'followup': followup}
+        system = _CHANGE_SYSTEM
+        if self.scope is not None:
+            from .site_content.change_allows import SYSTEM
+            system, payload['site'] = system + SYSTEM, self.scope.inventory
         data = self.gateway.complete_json(
-            system=_CHANGE_SYSTEM,
+            system=system,
             user=json.dumps(payload, ensure_ascii=False),
             max_tokens=2000,
         )
+        if self.scope is not None:
+            self.scope.read(data.get('allows') if isinstance(data, dict) else None)
         return ChangeAssessment.from_dict(data, spec=spec)
