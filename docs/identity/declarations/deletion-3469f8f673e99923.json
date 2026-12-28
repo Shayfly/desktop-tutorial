@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/job_repository.py",
+ "deleted_sha256": "e3d1a18d2636d6ded4b062c71720959d1defb234e7cb883283860fcb97198d0a",
+ "reason": "Resume accepts the pictures-only record.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

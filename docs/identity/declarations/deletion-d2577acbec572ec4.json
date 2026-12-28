@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/brief_judge.py",
+ "deleted_sha256": "3726e55ab36b757da52f1197f6a6eba18f79643675de5463f773509aec49cbf6",
+ "reason": "The request given to the judge is the customer's words, not the whole approved prompt with the platform's lines.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

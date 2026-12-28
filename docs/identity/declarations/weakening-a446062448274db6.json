@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_gate_pages.py",
+ "line_sha256": "6257139836f92fc2d0aac3eac05c805b3acf06cf03ce927e9cd3f6f37745bc1a",
+ "count": 1,
+ "reason": "A new test file: its browser or node cases are skipped only on a machine without them, the guard the other browser tests carry; nothing existing is skipped.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

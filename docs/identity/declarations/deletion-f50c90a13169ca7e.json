@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/fact_canon.py",
+ "deleted_sha256": "e5d4a5dd419bbe7996d4252379ca5a5fd897447e6e74b87b572d40aaab1ab898",
+ "reason": "Opening hours: a day letter must stand alone, not end the word before it.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_announcement.py",
+ "deleted_sha256": "7ee84614f559bc5c5a803e0cc28aecf1f7a10e54d8947a9b9a23a1b2217278c1",
+ "reason": "The failure message gains the site-request, retry and bought-pictures lines.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

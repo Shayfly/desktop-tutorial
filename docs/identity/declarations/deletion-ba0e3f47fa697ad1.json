@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/autonomous_agents.py",
+ "deleted_sha256": "573dfaa689b6db5c8d93383c5bafec7af74daffc41a1898f4dfdee5500932b62",
+ "reason": "The change classification call also returns what the change may take away; lines rewritten, no call added.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

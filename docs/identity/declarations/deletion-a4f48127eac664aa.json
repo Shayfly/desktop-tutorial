@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "06869ff09eb99e725d0be73f3ce8c2cca94aefd17fc02dfa2867f108cde4f4be",
+ "reason": "The sha256 of preview_smoke.py follows the merged file; the probe was run again: exit 0, same output.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

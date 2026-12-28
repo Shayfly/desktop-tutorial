@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/build_checkpoint.py",
+ "deleted_sha256": "1ebf5f2e1de36b5a22d563c2624f733d6187a3c673cbda85a0117dc63545ec80",
+ "reason": "Lines rewritten to add the pictures-only retry record.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

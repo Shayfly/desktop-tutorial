@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/conversation/supervisor.py",
+ "deleted_sha256": "06146c7731c34747716042e81fae9bd6f871aa9ba42060d9ffd547e4635d7687",
+ "reason": "Lines rewritten so a later turn that leaves a shop or booking field out asks nothing.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

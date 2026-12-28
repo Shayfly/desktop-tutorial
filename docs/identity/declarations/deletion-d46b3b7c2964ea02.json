@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "fabb86131f7964f2faa6cbfc6f7b64f8ee6ee9b43c6ad4713cdbe972b7f85dcf",
+ "reason": "The build detail also says whether a retry keeps the bought pictures, and resume accepts that record.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

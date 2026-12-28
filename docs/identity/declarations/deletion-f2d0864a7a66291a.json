@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/full_page.py",
+ "deleted_sha256": "15b929944a5da64a54ebf6d914e6fea3fce41b47953aed6d2e775fa910a057d4",
+ "reason": "The gate reads the verified change scope in place of word lists, measures cut text and contrast, presses every control and compares addresses by host and path.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
