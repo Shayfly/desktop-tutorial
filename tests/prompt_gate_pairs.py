@@ -978,8 +978,10 @@ PAIRS = (PAGE_DEVELOPER, PAGE_REVIEWER, CREW_REVIEWER, ART_DIRECTOR, CONTENT_COP
 # in a pair as well. The first pairs were chosen by the audit of 2026-12-17; the modules below have no pair yet.
 EXEMPT = {
     'omni_prod.autonomous_agents': 'five code-generation prompts judged by the sandbox, not by a validator of the answer: no gate to pair yet',
+    'omni_prod.brief_judge': 'the brief judge of a site (report only, owner account, own flag): its answer is read by its own parser and never fails a build or starts a repair, so there is no gate to pair',
     'omni_prod.design_review': 'a vision review whose answer is read by its own parser; no pair registered yet (follow-up)',
     'omni_prod.g_apple.reviewers': 'reviewer prompts whose answers are read by g_apple.static; no pair registered yet (follow-up)',
+    'omni_prod.game_free.judge': 'the brief judge of a game (report only, owner account, own flag): its answer is read by its own parser and never fails a build or starts a repair, so there is no gate to pair',
     'omni_prod.game_free.picture_returns': 'the picture reviewer asked for the kinds a developer can fix (owner account, own flag, off by default): its answer is read by its own parser (ReturnsReviewer._read) and never fails a build; no pair registered yet (follow-up)',
     'omni_prod.game_free.playtest_review': 'the playtest picture review (information only, owner account, own flag): its answer is read by its own parser and never gates a build, a finding or a repair round, so there is no gate to pair',
     'omni_prod.image_match': 'a vision prompt whose answer is a yes/no read by its own parser; no pair registered yet (follow-up)',
@@ -1126,6 +1128,54 @@ CODEGEN_TOOLS = Pair(
         Max('LOOK_SYSTEM', r'At most (\d+) findings', lambda n: not look_problems(look_answer(findings=n)), 'the findings of one look'),
         Corpus((look_answer(), look_answer(findings=0)), look_problems, 'an ordinary look, and one with no finding, pass the gate')))
 PAIRS = PAIRS + (CODEGEN_TOOLS,)
+
+
+# The action buttons of a free-form game (2026-12-28, OMNI_GAME_BUTTONS): what the code writer is told to return beside the code and the
+# reader that verifies it (game_free.buttons.read). The most buttons, the names and the motions the prompt states are the reader's own.
+def _gb():
+    from omni_prod.game_free import buttons as GB
+    return GB
+
+
+BUTTONS_REQUEST = 'a fighting game with three action buttons: punch, kick, jump, guard and a slash'
+
+
+def button_row(name: str, motion=None, quote: str = 'three action buttons') -> dict:
+    return {'name': name, 'does': name, 'motion': motion, 'quote': quote}
+
+
+def buttons_accepted(answer) -> list:
+    return [] if _gb().read(answer, BUTTONS_REQUEST) else [f'buttons.read refuses {answer!r}']
+
+
+def button_list_accepted(n: int) -> bool:
+    return not buttons_accepted({'action_buttons': [button_row(f'b{i}') for i in range(n)]})
+
+
+def button_names_and_motions_are_the_readers(text: str) -> None:
+    said = re.search(r'names them ((?:\'\w+\'(?:, )?)+), each', text)
+    if not said or tuple(re.findall(r"'(\w+)'", said.group(1))) != _gb().NAMES:
+        raise Mismatch('the button names the prompt gives are not buttons.NAMES')
+    said = re.search(r'"motion": one of (.+?) or null', text, re.S)
+    if not said or tuple(re.findall(r'"(\w+)"', said.group(1))) != _gb().MOTIONS:
+        raise Mismatch('the motions the prompt gives are not buttons.MOTIONS')
+
+
+GAME_BUTTONS = Pair(
+    key='game_buttons',
+    name='the action buttons a game request asks for (game_free.buttons.SYSTEM_BUTTONS) vs buttons.read',
+    modules=('omni_prod.game_free.buttons',),
+    prompts={'SYSTEM_BUTTONS': lambda: _gb().SYSTEM_BUTTONS},
+    gate='game_free.buttons.read',
+    checks=(
+        Max('SYSTEM_BUTTONS', r'at most (\d+); when more are asked', button_list_accepted, 'the action buttons one answer may list'),
+        Custom('SYSTEM_BUTTONS', button_names_and_motions_are_the_readers, 'the button names and the motions are the reader\'s own'),
+        Corpus(({'action_buttons': [button_row('punch', 'punch', 'punch'), button_row('kick', 'kick', 'kick'), button_row('jump', 'jump', 'jump')],
+                 'action_button_count': {'number': 3, 'quote': 'three action buttons'}},
+                {'action_buttons': [button_row('slash', None, 'a slash')]},
+                {'action_buttons': [], 'action_button_count': {'number': 3, 'quote': 'three action buttons'}}),
+               buttons_accepted, 'an answer in the shape the prompt asks for passes buttons.read')))
+PAIRS = PAIRS + (GAME_BUTTONS,)
 
 
 # Own pictures and the customer's files (owner 2026-12-28): one reading call for both. The gate is own_pictures.read_model,
