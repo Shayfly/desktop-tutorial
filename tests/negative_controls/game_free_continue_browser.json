@@ -111,12 +111,12 @@
   },
   {
    "id": "NC6",
-   "what": "the bot does not wait for the next pack",
+   "what": "a stage the bot did not finish is said to be finished",
    "mutations": [
     {
      "file": "omni_prod/game_free/packs_probe.py",
-     "old": "  if (!last) await window.Packs.ready(k + 1);",
-     "new": "  if (false) await window.Packs.ready(k + 1);"
+     "old": "  return last && S.status() === 'won'; }",
+     "new": "  return true; }"
     }
    ],
    "targets": [

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "8071d4552c4df35eb69dfa5e07bfa7de50f4fad64fdceb31209e044aad21e57e",
+ "reason": "Continue a built game: the change panel's lines are rewritten to show an addition's plan, estimate and question, and to build an approved addition; the lines the release branches rewrote in this file are in the same digest; no control of the screen is removed",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}
