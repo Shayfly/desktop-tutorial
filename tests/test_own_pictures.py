@@ -6,10 +6,12 @@ from __future__ import annotations
 import hashlib
 import json
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import own_pictures as OP
+from omni_prod import own_pictures_build as OB
 from omni_prod import own_pictures_change as OC
 from omni_prod import own_pictures_page as PG
 from omni_prod import repository_assets as RA
@@ -369,6 +371,46 @@ class TheBuild(unittest.TestCase):
         seen = transform.redact(once)
         self.assertEqual(seen, repo(SITES['restaurant']))
         self.assertEqual(PG.problems(transform(seen), [it]), [])
+
+    def built(self, place, pages=None):
+        it = PG.item(PHOTOS[0], 'image/png', attachment='att_' + '1' * 32, place=place)
+        inner = SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), ''))
+        engine = SimpleNamespace(core=SimpleNamespace(executor=inner, repository_transform=None))
+        engine.core.repository_transform = transform = OB._Replacing(None, [it])
+        engine.core.executor = PG.PicturesExecutor(inner, [it], transform)
+        engine.core.own_picture_items = [it]
+        out = transform(repo(SITES['restaurant']) if pages is None else pages)
+        return engine, transform, it, out
+
+    def test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words(self):
+        for place in ('קינוחים מהבית', 'the big family table we made for our grandmother last year'):   # the second: no heading rule reads it
+            with self.subTest(place):
+                engine, transform, it, out = self.built(place)
+                page = out['public/index.html']
+                self.assertEqual(page.count(f'<h2 dir="auto">{place}</h2>'), 1)
+                self.assertEqual(PG.problems(out, [it]), [])
+                self.assertTrue(engine.core.executor.execute(repository=out, spec=None).passed)
+                self.assertEqual(transform(out), out)                                                     # once, not once a repair
+                self.assertEqual(transform.redact(out), repo(SITES['restaurant']))                        # no model reads it
+                self.assertEqual(transform(transform.redact(out)), out)
+                self.assertEqual(OB.evidence(engine, out),
+                                 {'own_pictures': {'placed': 1, 'own_sections': [place], 'not_placed': []}})
+
+    def test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on(self):
+        engine, transform, it, out = self.built('לזניה', pages={'main.py': 'print(1)\n'})                      # no page at all
+        self.assertTrue(engine.core.executor.execute(repository=out, spec=None).passed)
+        self.assertEqual(OB.evidence(engine, out), {'own_pictures': {'placed': 0, 'own_sections': [], 'not_placed': ['לזניה']}})
+        # a picture that has a place and is not shown there still fails: only the impossible one is let through
+        engine, transform, it, out = self.built('לזניה')
+        self.assertFalse(engine.core.executor.execute(repository=repo(SITES['restaurant']), spec=None).passed)
+        self.assertEqual(OB.evidence(SimpleNamespace(core=SimpleNamespace()), out), {})
+
+    def test_the_built_evidence_carries_it(self):
+        from omni_prod import worker_tasks as WT
+        engine, _, _, out = self.built('לזניה')
+        self.assertEqual(WT._own_pictures_evidence(engine, out)['own_pictures']['placed'], 1)
+        source = (Path(WT.__file__)).read_text(encoding='utf-8')
+        self.assertIn("**_own_pictures_evidence(engine, getattr(result, 'repository', None)),", source)
 
     def test_no_picture_is_bought_for_a_place_that_has_the_customers(self):
         from tests.test_site_art_items import engine, run

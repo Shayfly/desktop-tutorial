@@ -286,6 +286,29 @@ def test_the_build_reads_each_bound_picture_owner_checked(owner):
                   project_id=owner.project, account_id=owner.account_id)
 
 
+def test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so(owner):
+    from types import SimpleNamespace
+    from omni_prod import own_pictures as OP
+    from omni_prod import own_pictures_build as B
+    from omni_prod import worker_tasks as WT
+    from omni_prod.attachments import public
+    att = owner.upload(png((9, 8, 7)))
+    row = public(IA._attachments().get(project_id=owner.project, account_id=owner.account_id, attachment_id=att))
+    prompt = '\n'.join(OP.brief_lines({OP.ASSET_KEY: [{'id': att, 'sha256': row['sha256'], 'place': 'קינוחים מהבית', 'new': False,
+                                                       'mode': 'picture', 'quote': 'קינוחים מהבית'}]}))
+    eng = SimpleNamespace(core=SimpleNamespace(executor=_Executor(), repository_transform=None))
+    B.install(eng, prompt=prompt, pool=IA._v28_pool, store=IA._v28.engine.workspace.storage, project_id=owner.project,
+              account_id=owner.account_id)
+    built = eng.core.repository_transform(dict(owner.files))
+    assert '<h2 dir="auto">קינוחים מהבית</h2>' in built['public/index.html']
+    assert eng.core.executor.execute(repository=built, spec=None).passed
+    assert WT._own_pictures_evidence(eng, built) == {'own_pictures': {'placed': 1, 'own_sections': ['קינוחים מהבית'],
+                                                                      'not_placed': []}}
+    nowhere = eng.core.repository_transform({'main.py': 'print(1)\n'})
+    assert eng.core.executor.execute(repository=nowhere, spec=None).passed
+    assert WT._own_pictures_evidence(eng, nowhere)['own_pictures']['not_placed'] == ['קינוחים מהבית']
+
+
 def test_the_one_model_call_goes_through_the_real_reservation(owner):
     """Words code cannot read: one call, reserved, made by the worker's real execute_reservation and settled; only the HTTP transport is doubled."""
     from decimal import Decimal

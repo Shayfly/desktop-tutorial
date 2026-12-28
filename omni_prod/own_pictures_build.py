@@ -29,15 +29,34 @@ def install(engine, *, prompt: str, pool, store, project_id, account_id: str) ->
                              new=b['new'], op='replace' if b['mode'] == 'picture' and sum(
                                  OP.key(x['place']) == OP.key(b['place']) for x in found) == 1 else 'add', index=b['n']))
     core = getattr(engine, 'core', engine)
-    core.repository_transform = _Replacing(getattr(core, 'repository_transform', None), items)
-    core.executor = PG.PicturesExecutor(core.executor, items)
+    transform = core.repository_transform = _Replacing(getattr(core, 'repository_transform', None), items)
+    core.executor = PG.PicturesExecutor(core.executor, items, transform)
+    core.own_picture_items = items
     core.own_picture_places = tuple(dict.fromkeys(i['place'] for i in items))     # site_art buys no picture for these
     _LOG.info('OWN_PICTURES project=%s pictures=%d places=%d', project_id, len(items), len(core.own_picture_places))
     return items
 
 
+def evidence(engine, repository) -> dict:
+    """What the delivered pages hold of the customer's pictures: nothing for a build without any. `not_placed` is said to
+    the customer by name; `own_sections` are the places that got a section of their own."""
+    items = getattr(getattr(engine, 'core', engine), 'own_picture_items', None)
+    if not items:
+        return {}
+    pages = [(repository or {})[p] for p in PG.pages(repository or {})]
+    shown = [i for i in items if any(f'data-148-own="{i["mark"]}"' in page for page in pages)]
+    own = [i['place'] for i in shown if any(f'data-148-part="{PG._part_id(i["place"])}"' in page for page in pages)]
+    lost = [i['place'] for i in items if i not in shown]
+    if lost:
+        _LOG.error('OWN_PICTURE_NOT_PLACED places=%d', len(set(lost)))
+    return {'own_pictures': {'placed': len(shown), 'own_sections': list(dict.fromkeys(own)),
+                             'not_placed': list(dict.fromkeys(lost))}}
+
+
 class _Replacing(PG.Transform):
-    """In a build, a part that shows several pictures keeps them and gets the customer's beside them."""
+    """In a build, a part that shows several pictures keeps them and gets the customer's beside them, and a place the
+    pages do not have gets a section of its own."""
+    own_section = True
 
     def __call__(self, repo):
         try:

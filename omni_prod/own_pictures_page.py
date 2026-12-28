@@ -284,11 +284,19 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
     return source
 
 
-def add_part(source: str, name: str) -> str:
-    """A part the customer asked for that the page does not have: a headed section at the end of the main content."""
-    block = (f'\n<section data-148-part="own-{hashlib.sha256(name.encode()).hexdigest()[:8]}" aria-label="{_attr(name)}">'
+def _part_id(name: str) -> str:
+    return f'own-{hashlib.sha256(name.encode()).hexdigest()[:8]}'
+
+
+def add_part(source: str, name: str, *, build: bool = False) -> str:
+    """A part the customer asked for that the page does not have: a headed section at the end of the main content.
+    `build`: the platform adds it again after every generation and repair, so it is marked and no model reads it."""
+    mark = ' data-148-own-section' if build else ''
+    block = (f'\n<section data-148-part="{_part_id(name)}"{mark} aria-label="{_attr(name)}">'
              f'<div class="wrap" style="max-width:72rem;margin-inline:auto;padding:2rem 1rem">'
              f'<h2 dir="auto">{html.escape(name)}</h2></div></section>\n')
+    if build:
+        block = block.strip()                    # what is taken out again for a model leaves the page as it was
     for closing in ('</main>', '<footer', '</body>'):
         at = source.rfind(closing)
         if at >= 0:
@@ -344,22 +352,33 @@ def _record(repository: dict, items: list[dict]) -> None:
     repository[PROJECT] = json.dumps(manifest, ensure_ascii=False, indent=1) + '\n'
 
 
-def apply(repository: dict, items: list[dict], *, create: bool = True) -> tuple[dict, list[dict]]:
+def _placed_at(source: str, place: str) -> list[Node]:
+    """The named parts, else the section the platform itself added for these words (a title no heading rule reads)."""
+    return _spots_of(source, place) or [n for n in parse(source).walk() if n.attrs.get('data-148-part') == _part_id(place)]
+
+
+def apply(repository: dict, items: list[dict], *, create: bool = True, own_section: bool = False) -> tuple[dict, list[dict]]:
     """(the repository with every picture at its place, the pictures whose place the pages do not have). Only the pages
     holding a named place, the picture files and the two records change. `create`: a place the customer asked to add,
-    and that no page has, is added to the home page."""
+    and that no page has, is added to the home page. `own_section` (a build, after the money was spent): every place
+    the pages do not have gets its own small section under the customer's words; missing is only what cannot be placed
+    at all (no page)."""
     out, missing, placed = dict(repository), [], []
     groups: dict = {}
     for it in items:
         groups.setdefault((OP.key(it['place']), it['mode'], it['op']), []).append(it)
     for (_, mode, op), group in groups.items():
         place = group[0]['place']
-        where = [(p, len(_spots_of(out[p], place))) for p in pages(out)]
+        where = [(p, len(_placed_at(out[p], place))) for p in pages(out)]
         where = [(p, n) for p, n in where if n]
         if not where and create and any(i['new'] for i in group) and pages(out):
             home = pages(out)[0]
-            out[home] = add_part(out[home], place)
-            where = [(home, len(_spots_of(out[home], place)))]
+            out[home] = add_part(out[home], place, build=own_section)
+            where = [(home, len(_placed_at(out[home], place)))]
+        if not where and own_section and pages(out):
+            home = pages(out)[0]
+            out[home] = add_part(out[home], place, build=True)
+            where = [(home, len(_placed_at(out[home], place)))]
         if not where:
             missing += group
             continue
@@ -369,7 +388,7 @@ def apply(repository: dict, items: list[dict], *, create: bool = True) -> tuple[
         for path, count in where:
             # one element at a time, read again after each change (offsets move)
             for i in range(count):
-                found = _spots_of(out[path], place)
+                found = _placed_at(out[path], place)
                 if i < len(found):
                     prefix = '/' if re.search(r'<img[^>]+src="/assets/', out[path]) else ''
                     shown = [{**it, 'path': prefix + it['file']} for it in group]
@@ -388,7 +407,7 @@ def problems(repository: dict, items: list[dict]) -> list[str]:
     out = []
     for it in items:
         label = f'the customer\'s picture for "{it["place"]}"'
-        found = [(p, n) for p in pages(repository) for n in _spots_of(repository[p], it['place'])]
+        found = [(p, n) for p in pages(repository) for n in _placed_at(repository[p], it['place'])]
         if not found:
             out.append(f'{label} has no place: add a heading or an entry named exactly "{it["place"]}"')
             continue
@@ -411,8 +430,9 @@ def problems(repository: dict, items: list[dict]) -> list[str]:
 class PicturesExecutor:
     """Nothing is accepted until every one of the customer's pictures is shown at its place."""
 
-    def __init__(self, inner, items: list[dict]):
+    def __init__(self, inner, items: list[dict], transform=None):
         self._inner, self.items = inner, items
+        self.transform = transform          # a build's: what it could not place anywhere is reported, not failed
 
     def __getattr__(self, name):
         return getattr(self._inner, name)
@@ -420,7 +440,8 @@ class PicturesExecutor:
     def execute(self, *, repository, spec):
         from .autonomous_core import AcceptanceFailure, ExecutionReport
         report = self._inner.execute(repository=repository, spec=spec)
-        found = problems(repository, self.items)
+        impossible = [i['mark'] for i in getattr(self.transform, 'missing', ())]
+        found = problems(repository, [i for i in self.items if i['mark'] not in impossible])
         if not found:
             return report
         return ExecutionReport(False, tuple(report.failures) + tuple(AcceptanceFailure(ACCEPTANCE_ID, f) for f in found),
@@ -429,9 +450,11 @@ class PicturesExecutor:
 
 class Transform:
     """The pictures at their places after generation and after every repair; taken out again for what a model reads."""
+    own_section = False
 
     def __init__(self, inner, items: list[dict]):
         self._inner, self.items = inner, items
+        self.missing: list[dict] = []
         self._carried = [RA.CarriedImage(f'148ai-asset://own/{i}', RA.asset_path('own', i, it['mime']), it['data'], it['mime'])
                          for i, it in enumerate(items, 1)]
         for c, it in zip(self._carried, items):
@@ -439,7 +462,7 @@ class Transform:
 
     def __call__(self, repo):
         repo = self._inner(repo) if self._inner is not None else repo
-        out, missing = apply(repo, self.items)
+        out, missing = apply(repo, self.items, own_section=self.own_section)
         self.missing = missing
         return out
 
@@ -466,7 +489,7 @@ def without_own(source: str) -> str:
     """The page without what the platform added: its albums, and any other picture tag it marked."""
     while True:
         nodes = list(parse(source).walk())
-        hit = next((n for n in nodes if 'data-148-album' in n.attrs), None) \
+        hit = next((n for n in nodes if 'data-148-own-section' in n.attrs or 'data-148-album' in n.attrs), None) \
             or next((n for n in nodes if n.tag == 'img' and 'data-148-own' in n.attrs), None)
         if hit is None:
             return source

@@ -2712,6 +2712,7 @@ function renderTrack() {
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    for (const line of ownPictureLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-own-not-placed': '1', dir: 'auto' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
@@ -3242,6 +3243,14 @@ function iconFromLogoLine(ev) {
   if (!row || row.generated !== false) return '';
   return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')
     : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
+}
+// own_pictures: a picture of the customer's that could not be put anywhere is said by its place, never dropped silently
+Object.assign(T.he, { ownNotPlaced: 'התמונה שביקשתם עבור "{place}" לא שובצה באתר: לא היה עמוד להציב אותה בו. התמונה שמורה אצלנו.' });
+Object.assign(T.en, { ownNotPlaced: 'Your picture for "{place}" is not on the site: there was no page to put it on. The picture is kept.' });
+Object.assign(T.ar, { ownNotPlaced: 'صورتكم لـ"{place}" غير موجودة في الموقع: لم تكن هناك صفحة لوضعها فيها. الصورة محفوظة.' });
+function ownPictureLines(ev) {
+  const rows = ev && ev.own_pictures && Array.isArray(ev.own_pictures.not_placed) ? ev.own_pictures.not_placed : [];
+  return rows.map(place => t('ownNotPlaced').replace('{place}', () => place));
 }
 function leftOutImageRows(ev) {
   const lines = leftOutImageLines(ev);

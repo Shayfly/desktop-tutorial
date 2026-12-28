@@ -1496,6 +1496,11 @@ def install_repair_strategy(engine, request) -> bool:
     return True
 
 
+def _own_pictures_evidence(engine, repository) -> dict:
+    from .own_pictures_build import evidence
+    return evidence(engine, repository)
+
+
 def repair_strategy_evidence(engine) -> dict | None:
     """The build's `repair_strategy` evidence: the switch events of the loop (empty list = installed, never needed), or
     None when the loop had no strategy switch installed."""
@@ -2127,6 +2132,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
             'provider_spend_basis': SPEND_BASIS,
             'model_budget_binding': model_budget_binding, **memory_evidence,
+            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),
             'design_review': {'enabled': bool(design_review_on), 'reviews': _design_reviews(engine)},
             'agentic_repair': {'enabled': bool(agentic_repair),
                                'trace': list(getattr(getattr(engine, 'repairer', None), 'trace', []) or [])[-60:]},
