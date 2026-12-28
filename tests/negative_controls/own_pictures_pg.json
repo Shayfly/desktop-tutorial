@@ -21,7 +21,9 @@
    "envs": [
     "pg"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ]
   },
   {
    "id": "OPG2",
@@ -39,7 +41,9 @@
    "envs": [
     "pg"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ]
   },
   {
    "id": "OPG3",
@@ -57,7 +61,9 @@
    "envs": [
     "pg"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_plain_swap_through_the_real_routes_and_worker"
+   ]
   },
   {
    "id": "OPG4",
@@ -75,7 +81,9 @@
    "envs": [
     "pg"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_an_unclear_place_is_asked_and_the_choice_is_taken"
+   ]
   },
   {
    "id": "OPG5",
@@ -93,7 +101,9 @@
    "envs": [
     "pg"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_with_the_flag_off_the_change_is_as_before"
+   ]
   },
   {
    "id": "OPG6",
@@ -111,7 +121,9 @@
    "envs": [
     "pg"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_the_build_reads_each_bound_picture_owner_checked"
+   ]
   }
  ]
 }
