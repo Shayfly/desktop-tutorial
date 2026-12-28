@@ -18,7 +18,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheFlag"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_owner_means_the_owner_alone"
+   ]
   },
   {
    "id": "OP2",
@@ -33,7 +35,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheFlag"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_an_unknown_value_raises"
+   ]
   },
   {
    "id": "OP3",
@@ -48,7 +52,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheWords"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_name_that_fits_two_places_is_asked_never_guessed"
+   ]
   },
   {
    "id": "OP4",
@@ -63,7 +69,9 @@
    "targets": [
     "tests/test_own_pictures.py::OneModelCall"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_not_sure_an_invented_place_or_an_invented_quote_is_asked"
+   ]
   },
   {
    "id": "OP5",
@@ -78,7 +86,9 @@
    "targets": [
     "tests/test_own_pictures.py::OneModelCall"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_not_sure_an_invented_place_or_an_invented_quote_is_asked"
+   ]
   },
   {
    "id": "OP6",
@@ -93,7 +103,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheWords"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_new_place_is_marked_new"
+   ]
   },
   {
    "id": "OP7",
@@ -108,7 +120,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheWords"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_logo_or_a_main_image_is_left_to_the_road_that_has_it"
+   ]
   },
   {
    "id": "OP8",
@@ -123,7 +137,14 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_new_part_is_added_and_a_missing_one_is_not_invented",
+    "test_adding_beside_one_that_is_there_keeps_both",
+    "test_every_business_gets_the_picture_at_its_place_and_nothing_else_changes",
+    "test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version",
+    "test_the_file_is_converted_without_the_cameras_metadata",
+    "test_the_real_library_page"
+   ]
   },
   {
    "id": "OP9",
@@ -131,8 +152,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "            item['asset_id'] = old.attrs['data-148-asset']",
-     "new": "            pass"
+     "old": "        if old.attrs.get('data-148-asset'):\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
@@ -153,7 +174,9 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
   },
   {
    "id": "OP11",
@@ -168,7 +191,9 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
   },
   {
    "id": "OP12",
@@ -183,7 +208,9 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
   },
   {
    "id": "OP13",
@@ -198,7 +225,9 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage::test_the_engines_record_of_assets_is_kept_up"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_the_engines_record_of_assets_is_kept_up"
+   ]
   },
   {
    "id": "OP14",
@@ -213,7 +242,9 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage::test_a_new_part_is_added_and_a_missing_one_is_not_invented"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_new_part_is_added_and_a_missing_one_is_not_invented"
+   ]
   },
   {
    "id": "OP15",
@@ -228,7 +259,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheChange::test_a_plain_swap_asks_no_model_and_is_not_billed"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_plain_swap_asks_no_model_and_is_not_billed"
+   ]
   },
   {
    "id": "OP16",
@@ -243,7 +276,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheChange::test_switched_off_or_forged_changes_nothing"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_switched_off_or_forged_changes_nothing"
+   ]
   },
   {
    "id": "OP17",
@@ -258,7 +293,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheChange::test_a_picture_that_changed_since_it_was_bound_is_refused"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_a_picture_that_changed_since_it_was_bound_is_refused"
+   ]
   },
   {
    "id": "OP18",
@@ -273,7 +310,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheChange::test_an_order_that_asks_for_more_takes_the_normal_road_with_the_picture_placed"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_an_order_that_asks_for_more_takes_the_normal_road_with_the_picture_placed"
+   ]
   },
   {
    "id": "OP19",
@@ -288,7 +327,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheBuild::test_no_picture_is_bought_for_a_place_that_has_the_customers"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_no_picture_is_bought_for_a_place_that_has_the_customers"
+   ]
   },
   {
    "id": "OP20",
@@ -303,7 +344,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheBuild::test_the_transform_places_repairs_and_hides_from_the_model"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_the_transform_places_repairs_and_hides_from_the_model"
+   ]
   },
   {
    "id": "OP21",
@@ -311,8 +354,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "f'Place picture {",
-     "new": "f'Uploaded image binding: place products. Place picture {"
+     "old": "f'Place picture {n} attachment: ",
+     "new": "f'Uploaded image {n} attachment: {p[\"id\"]}; sha256={p[\"sha256\"]}; src=\"148ai-asset://upload/{n}\"; placement: products; role product: \"x\". Place picture {n} attachment: "
     }
    ],
    "targets": [
@@ -333,7 +376,11 @@
    "targets": [
     "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it",
+    "test_the_first_message_can_carry_the_picture",
+    "test_the_words_with_the_picture_bind_it_to_the_place"
+   ]
   },
   {
    "id": "OP23",
@@ -348,7 +395,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_after_a_version_the_words_and_the_picture_are_offered_as_a_change"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_after_a_version_the_words_and_the_picture_are_offered_as_a_change"
+   ]
   },
   {
    "id": "OP24",
@@ -363,7 +412,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_the_first_message_can_carry_the_picture"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_the_first_message_can_carry_the_picture"
+   ]
   },
   {
    "id": "OP25",
@@ -378,7 +429,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheFlag::test_the_worker_host_writes_owner"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_the_worker_host_writes_owner"
+   ]
   }
  ]
 }
