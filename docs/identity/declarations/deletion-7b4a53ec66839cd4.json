@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/lead.py",
+ "deleted_sha256": "b8bb5bd12c0a5da4af098a79b376bc7caf3b08f2adbcdef1f278d7937f8ba40e",
+ "reason": "Line replaced to add public_records to the fields a model may answer only with the customer's own quote.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

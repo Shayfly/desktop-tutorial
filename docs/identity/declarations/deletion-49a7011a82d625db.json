@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/hebrew_brief_reading.json",
+ "deleted_sha256": "b229250a7672b1ea32dea70c473e1f32f07a422940095d99635300cd32e40880",
+ "reason": "Two controls mutate lines this change rewrote; the mutations follow the new lines and expect the same tests to fail.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

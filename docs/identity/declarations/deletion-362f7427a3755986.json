@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "ba90800d31167ddc051bf20587869eb79407a99417dc9993becb35fee6347270",
+ "reason": "Lines replaced: a product that keeps visitors' records is private by structure (switch on), so the decision no longer reads the customer's wording.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

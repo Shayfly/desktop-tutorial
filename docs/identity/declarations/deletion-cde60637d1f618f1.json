@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "ba1268bd06e13441f0f0301ca9d3b8f1999a27204aec63f94c6e472ad4d33004",
+ "reason": "Lines replaced: with OMNI_OWNER_ACCESS on, a mentioned sign-in is asked about and never removed by wording, a new question asks who reads visitors' records, and the summary names the owner's door. With the switch off the reading is main's, checked over the stored briefs (0 differences).",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

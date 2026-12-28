@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "615ef60186b8592869edd1fe5bc279a9cb11f2a85cd8b018bfea4be9fc4d16de",
+ "reason": "The row and the parent commit follow the JSON evidence.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

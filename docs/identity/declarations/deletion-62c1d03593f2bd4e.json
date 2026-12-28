@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "6c63d90dd21797e795c1ee7a7fde24895e635bd1f6282242657bfffe0c01340c",
+ "reason": "Evidence follows behavior_acceptance.py; the probe was run again with the same output.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
