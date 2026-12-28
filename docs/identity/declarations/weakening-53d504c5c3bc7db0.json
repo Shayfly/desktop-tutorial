@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_brief_judge_browser.py",
+ "line_sha256": "da725dcb78863291f135cf86955415e51461d89f0d1820bd0f67dd0ad5d6ed16",
+ "count": 1,
+ "reason": "a new browser test file: its class is skipped only on a machine with no browser (skipUnless), the guard other browser test files carry; browser-python runs it with CI_BRIEF_JUDGE_BROWSER=1, where nothing skips; nothing existing is skipped",
+ "pr": "claude/brief-judge-report",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waiting for the owner or a reviewer the owner names"
+}
