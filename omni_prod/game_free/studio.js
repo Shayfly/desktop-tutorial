@@ -756,6 +756,18 @@
     var OWN = window.__ownMotions === true, motionsAsked = [];
     g.ownMotions = OWN;
     function askedNow(by, word, own, shown) { if (OWN && motionsAsked.length < 400 && !motionsAsked.some(function (r) { return r.by === by && r.w === word; })) motionsAsked.push({ by: by, w: word, own: own, m: shown || null }); }
+    // What Studio.actor and Studio.foes ask: is this actor the player's, and where may a fighter stand so that no button covers him (only while opponents are still in the fight, and only where
+    // the controls stand at the sides: a phone held sideways). It follows the camera.
+    var fightAt = -1;
+    g.isPlayer = function (actor) { return !actor.foe && (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })); };
+    g.noteFight = function () { fightAt = g.time; };
+    var struck = null;          // the word of the player's last strike ('heavy' for a fighter the game asked to be slow), for the probe
+    g.noteStrike = function (word) { struck = word; };
+    g.keepIn = function (actor) {
+      if (fightAt < 0 || g.time - fightAt > 0.1 || !(actor.foe || g.isPlayer(actor))) return null;
+      var safe = g.safe, z = g.cam.zoom || 1, half = 0.15 * (actor.limits.tall || 0); if (!(safe.left > 0 || safe.right > 0)) return null;
+      var left = g.cam.x + safe.left / z + half, right = g.cam.x + (g.W - safe.right) / z - half;
+      return right - left > Math.max(120, 6 * half) ? { left: left, right: right } : null; };
     g.noteAct = function (actor, word, found) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, found.own, found.own ? (motionImgs[actor.role] ? motionName(motionImgs[actor.role], found.state) : found.state) : null); };          // `shown`: the video that plays ("attack" may be the video of the punch)
     // ---- what the game declares so the probe can check the REAL game and not the kit: the playing area (g.play = {x, y, w, h} in world units: the pitch, the arena, the board)
     // and the things the player moves (g.track(obj, ['x', 'y']): the player, the ball, the aim). Both are emptied before every play; init, update or draw sets them again.
@@ -845,6 +857,7 @@
     // A page zoomed by a pinch (visualViewport.scale > 1) must not be laid out from its zoomed window: the layout is kept, and the zoom is undone (resetZoom).
     function zoomed() { var v = window.visualViewport; return !!v && v.scale > 1.01; }
     var viewMeta = document.querySelector('meta[name=viewport]'), VIEW_OK = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover', resetAt = 0;
+    var resetLater = null;
     function resetZoom() {
       if (!viewMeta) return; var now = Date.now();
       if (now - resetAt < 400) { if (resetLater === null) resetLater = setTimeout(function () { resetLater = null; if (zoomed()) resetZoom(); }, 400 - (now - resetAt)); return; }      // asked again too soon: once more when the pause ends, if the page is still zoomed
@@ -862,7 +875,6 @@
       var W, H;
       var small = PHONE && moves && isTouchScreen() && Math.min(cw, ch) < PHONE_MAX_SIDE;      // cw, ch: of the page, which is turned when the phone is upright
       if (small) { H = PHONE_BASE; W = clamp(Math.round(PHONE_BASE * asp), 560, 1500); }      // a phone held sideways: a nearer view, or a character is a thumbnail there
-    var resetLater = null;
       else { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); }
       if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { W = lock.W; H = lock.H; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
@@ -919,6 +931,10 @@
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
     document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
     document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+    // iOS zooms on a double tap and on a tap with a second finger before any touchend can stop it: the touch is refused at its start, on the playing surface and the game's own buttons ONLY.
+    // Pointer events (what the kit reads) still come; the pause, sound and screen buttons keep their click.
+    document.addEventListener('touchstart', function (e) { var t = e.target; if (e.cancelable && (t === canvas || (t.closest && t.closest('.tb')))) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchend', function () { g.sound.unlock(); }, { capture: true, passive: true });          // a refused touchstart gives no click: the end of the touch starts the sound
     var lastTap = 0;
     document.addEventListener('touchend', function (e) { var t = e.target, now = Date.now(), ours = t === canvas || (t.closest && t.closest('.tb'));
       if (ours && now - lastTap < 350 && e.cancelable) e.preventDefault(); lastTap = now; }, { passive: false });
@@ -934,10 +950,6 @@
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
-    // iOS zooms on a double tap and on a tap with a second finger before any touchend can stop it: the touch is refused at its start, on the playing surface and the game's own buttons ONLY.
-    // Pointer events (what the kit reads) still come; the pause, sound and screen buttons keep their click.
-    document.addEventListener('touchstart', function (e) { var t = e.target; if (e.cancelable && (t === canvas || (t.closest && t.closest('.tb')))) e.preventDefault(); }, { passive: false });
-    document.addEventListener('touchend', function () { g.sound.unlock(); }, { capture: true, passive: true });          // a refused touchstart gives no click: the end of the touch starts the sound
       if (stick.on && e.pointerId === stick.id) { var q = toLocal(e.clientX, e.clientY), dx = q.x - stick.ox, dy = q.y - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
@@ -1048,7 +1060,7 @@
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       nearTrack = null; depthLast = null; depthMost = 0; depthSeen = false;
-      tracked = []; motionsAsked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
+      tracked = []; motionsAsked = []; struck = null; fightAt = -1; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); if (toTheFight && rosterNow) rosterNow.skip(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -1192,6 +1204,12 @@
           one = cut(); break; }
         lines = [{ t: isolate(one), w: c2.measureText(isolate(one)).width }]; xrows = []; thin = extras;
       }
+      if (isTouchScreen() && lines.length + xrows.length > 2) {          // a phone: two lines at most. What was on the further ones joins the second, cut; the labelled bars become thin ones
+        if (lines.length > 2) { c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+          var rest = lines.slice(1).map(function (l) { return l.t.replace(/[\u2066-\u2069]/g, ''); }).join(sep);
+          if (c2.measureText(isolate(rest)).width > avail) { while (rest.length > 1 && c2.measureText(isolate(rest + '\u2026')).width > avail) rest = rest.slice(0, -1); rest += '\u2026'; }
+          lines = [lines[0], { t: isolate(rest), w: c2.measureText(isolate(rest)).width }]; }
+        xrows = []; thin = extras; }
       c2.restore();
       var n = lines.length + xrows.length, width = Math.max.apply(null, lines.map(function (l) { return l.w; }).concat(xrows.map(function (x) { return x.w; })));
       hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, thin: thin, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85 + (thin.length ? 0.35 : 0)) } };
@@ -1314,7 +1332,7 @@
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
                                     depth: depthOn ? { declared: layers.filter(Boolean).length, loaded: layers.filter(function (l) { return l && ready(l.mid.im) && ready(l.near.im); }).length, last: depthLast, most: depthMost, seen: depthSeen } : null,
-                                    hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable, struck: struck, fight: fightAt >= 0 }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).
       run: function (n, sc, every) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;
