@@ -1,0 +1,134 @@
+"""Added stages as DATA in their own files (OMNI_GAME_CONTINUE, continue_game.py). The owner 2026-12-28: 300 stages are enough.
+
+A game.js is rewritten whole by the model on every change, so stages written in it cannot grow. An added stage is a JSON object in `packs/pack-NNNNN.js`;
+`.omni/packs.json` is the index (the engine's own description of a stage, one example, how many stages game.js holds itself, the pack files). The page
+holds only the index: a pack is loaded when the player reaches it and released afterwards. An addition writes its own new pack files and the index; no
+existing pack is rewritten. The files are serialised here from validated JSON: no code of the model's is in them.
+"""
+from __future__ import annotations
+
+import json
+import re
+
+INDEX = '.omni/packs.json'
+SCHEMA = '148ai.game-packs/1'
+PACK_PATH = re.compile(r'^packs/pack-([0-9]{5})\.js$')
+PORTION = 10                  # stages asked of the model in one call and written as one file (an answer must fit one call); not a limit on a game
+MAX_STAGES = 300              # the whole game: what tests/test_game_free_packs_browser.py measures, and what the customer is told when he reaches it
+STAGE_CHARS = 4_000           # one stage's data
+
+LOADER = """(function () {
+  var list = window.__packs || [], got = {}, wait = {}, starts = [], n = 0, used = {};
+  list.forEach(function (p) { starts.push(n); n += p[1]; });
+  window.__studio_pack = function (i, stages) { got[i] = stages; var w = wait[i] || []; delete wait[i]; w.forEach(function (f) { f(true); }); };
+  function which(k) { for (var i = list.length - 1; i >= 0; i--) if (k >= starts[i]) return i; return -1; }
+  function load(i, done) {
+    if (got[i]) { if (done) done(true); return; }
+    if (wait[i]) { if (done) wait[i].push(done); return; }
+    wait[i] = done ? [done] : [];
+    var s = document.createElement('script');
+    s.src = list[i][0];
+    s.onload = function () { s.remove(); };
+    s.onerror = function () { s.remove(); var w = wait[i] || []; delete wait[i]; window.__packError = list[i][0]; w.forEach(function (f) { f(false); }); };
+    document.head.appendChild(s);
+  }
+  window.Packs = Object.freeze({
+    count: function () { return n; },
+    get: function (k) {
+      if (!(k >= 0 && k < n && Math.floor(k) === k)) return null;
+      var i = which(k);
+      Object.keys(got).forEach(function (h) { if (+h !== i && +h !== i + 1) delete got[h]; });
+      if (i + 1 < list.length) load(i + 1);
+      if (!got[i]) { load(i); return null; }
+      used[k] = true;
+      return got[i][k - starts[i]];
+    },
+    ready: function (k) { return new Promise(function (r) { if (!(k >= 0 && k < n)) return r(false); load(which(k), r); }); },
+    start: function () { return typeof window.__startStage === 'number' ? window.__startStage : null; },
+    held: function () { return Object.keys(got).map(Number); },
+    used: function () { return Object.keys(used).map(Number); }
+  });
+  if (n) load(0);
+})();
+"""
+
+CONTRACT = (' STAGES AS DATA. The page gives the game a global object Packs that holds the stages added after the ones written in the code. '
+            'Packs.count() is how many added stages there are. Packs.get(k) returns the data object of added stage k (0-based), or null while its file is still loading: '
+            'then show the stage as loading and ask again in the next update; never keep more than the current stage\'s object. Packs.start() is null, or the added stage to start the play at. '
+            'With N stages written in the code the game has N + Packs.count() stages: stage N + k is built from Packs.get(k) by ONE engine function, when the player reaches it '
+            '(and when a saved game resumes there), and the win screen comes only after the last of them. ')
+
+
+def read(repository: dict) -> dict | None:
+    if INDEX not in repository:
+        return None
+    got = json.loads(repository[INDEX])
+    if got.get('schema') != SCHEMA or not isinstance(got.get('packs'), list):
+        raise ValueError(f'{INDEX} is not of schema {SCHEMA}')
+    return got
+
+
+def index_text(index: dict) -> str:
+    return json.dumps(index, ensure_ascii=False, indent=1) + '\n'
+
+
+def new_index(builtin: int, stage_format: str, example: dict) -> dict:
+    return {'schema': SCHEMA, 'builtin': builtin, 'format': stage_format, 'example': example, 'packs': []}
+
+
+def page_list(repository: dict) -> list | None:
+    """[[path, how many stages]] for the page, or None for a game without packs. A listed file that is missing raises: a stage is never silently lost."""
+    index = read(repository)
+    if index is None:
+        return None
+    out = []
+    for p in index['packs']:
+        if not (PACK_PATH.match(str(p.get('path'))) and isinstance(p.get('count'), int) and p['count'] > 0 and p['path'] in repository):
+            raise ValueError(f'{INDEX} names a pack that is not there or has no stages: {p!r}')
+        out.append([p['path'], p['count']])
+    return out
+
+
+def check_list(packs) -> list:
+    if not isinstance(packs, list) or not all(isinstance(p, list) and len(p) == 2 and PACK_PATH.match(str(p[0])) and isinstance(p[1], int) and p[1] > 0 for p in packs):
+        raise ValueError(f'art packs is [[packs/pack-NNNNN.js, stages]], not {str(packs)[:200]!r}')
+    return packs
+
+
+def block(packs: list) -> str:
+    return f'<script>window.__packs = {json.dumps(check_list(packs))};</script>\n<script>{LOADER}</script>\n'
+
+
+def total(repository: dict) -> int:
+    index = read(repository)
+    return 0 if index is None else index['builtin'] + sum(p['count'] for p in index['packs'])
+
+
+def check_stages(stages, count: int, backgrounds: int) -> list[str]:
+    """The problems of one answer of the model: exactly `count` objects, each with a background the game has."""
+    if not isinstance(stages, list) or len(stages) != count or not all(isinstance(s, dict) for s in stages):
+        return [f'"stages" must be a list of exactly {count} stage objects']
+    problems = []
+    for i, stage in enumerate(stages):
+        b = stage.get('background')
+        if backgrounds and (isinstance(b, bool) or not isinstance(b, int) or not 0 <= b < backgrounds):
+            problems.append(f'stage {i}: "background" must be a whole number from 0 to {backgrounds - 1}')
+        if len(json.dumps(stage, ensure_ascii=False)) > STAGE_CHARS:
+            problems.append(f'stage {i} is over {STAGE_CHARS} characters')
+    return problems[:8]
+
+
+def add(repository: dict, index: dict, stages: list) -> tuple[dict, dict]:
+    """(repository with one more pack file, index that names it). The files that were there are not touched."""
+    number = len(index['packs']) + 1
+    path = f'packs/pack-{number:05d}.js'
+    if path in repository:
+        raise ValueError(f'{path} exists and is not in the index')
+    body = json.dumps(stages, ensure_ascii=True, separators=(',', ':')).replace('<', '\\u003c')
+    index = {**index, 'packs': [*index['packs'], {'path': path, 'count': len(stages)}]}
+    return {**repository, path: f'window.__studio_pack({number - 1}, {body});\n', INDEX: index_text(index)}, index
+
+
+def data_of(repository: dict, path: str) -> list:
+    text = repository[path]
+    return json.loads(text[text.index(', ') + 2:text.rindex(');')])

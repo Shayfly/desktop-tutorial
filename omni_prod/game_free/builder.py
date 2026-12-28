@@ -41,6 +41,7 @@ from . import buttons as BT
 from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from . import kept_answer
+from . import packs as PK
 from .flag import depth_enabled
 from .guard import MAX_CODE_CHARS, OWNER_MAX_CODE_CHARS, check_code
 from .prompt import FIX, KEEP, PHONE_PLAY, SYSTEM
@@ -396,6 +397,8 @@ def art_paths(repository: dict) -> dict:
     if isinstance(doc, dict) and doc.get('layers'):          # only a build that asked for depth layers (OMNI_GAME_DEPTH=owner) carries the key
         found['layers'] = GL.page_layers(doc['layers'], repository)
     found['walk'] = stage_walk(ordered, doc.get('stages') if isinstance(doc, dict) else None)
+    if (packs := PK.page_list(repository)) is not None:          # a continued game (packs.py)
+        found['packs'] = packs
     return found
 
 
@@ -974,6 +977,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=_phone_play(getattr(self, 'state', None)), buttons=_buttons(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
             assets += tuple(GL.asset_paths(art))
+            assets += tuple(path for path, _count in art.get('packs', []))          # a continued game: its stages' files, which the page loads
         except (KeyError, ValueError, TypeError) as exc:
             return failed(f'the game code is missing or refused: {exc}'[:900])
         if self.recorded_kit:
@@ -992,6 +996,8 @@ class FreeProbeExecutor(GameProbeExecutor):
         probe = self._probe
         if probe is None and self._sandbox is not None:
             return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
+        stage_files = {p: repository[p].encode('utf-8') for p in assets if p.startswith('packs/')}          # text files of a continued game, not pictures to decode
+        assets = tuple(p for p in assets if p not in stage_files)
         if probe is None:
             try:
                 probe = P.probe_html
@@ -1003,6 +1009,7 @@ class FreeProbeExecutor(GameProbeExecutor):
             from ..repository_assets import AssetCarryError, decode
             try:
                 files = {p: decode(p, repository[p]) for p in assets}
+                files.update(stage_files)
                 if ART_FILE in repository and self._art_for_playtest():
                     files[ART_FILE] = repository[ART_FILE].encode('utf-8')            # the playtest reads it (probe._read_art); the page itself does not
             except AssetCarryError as exc:

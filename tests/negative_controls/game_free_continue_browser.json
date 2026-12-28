@@ -1,0 +1,92 @@
+{
+ "pr": "game-continue",
+ "sha256": [
+  "tests/test_game_free_packs_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the converted game is not compared with the game it was made from",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "                                       check=lambda files: PP.differences(before, stages_check(played(files), engine.sandbox, trace=True, stages=[])['trace']))",
+     "new": "                                       check=lambda files: [])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_conversion_that_moves_the_player_differently_is_not_delivered"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the added stages are not played before delivery",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "            if PP.problems_of(got):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_added_stages_the_game_does_not_read_are_caught"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "released packs are kept: every pack stays in memory",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs.py",
+     "old": "      Object.keys(got).forEach(function (h) { if (+h !== i && +h !== i + 1) delete got[h]; });\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_three_hundred_stages_open_play_across_packs_save_and_continue"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the probe is not given the pack files: its page asks for files that are not there",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "assets += tuple(path for path, _count in art.get('packs', []))",
+     "new": "assets += ()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_games_own_probe_is_given_the_pack_files"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  }
+ ]
+}
