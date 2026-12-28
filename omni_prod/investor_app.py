@@ -16,6 +16,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
 from pydantic import BaseModel, Field
+from pydantic import PrivateAttr
 
 from . import preview_build_queue
 from .agent_team import plan_team
@@ -696,6 +697,7 @@ class V28ModificationRequest(BaseModel):
     shot_fix: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     # own_pictures: the place the customer chose from the question's list (it must be a place of this version's pages)
     picture_place: str | None = Field(default=None, max_length=80)
+    _own_free: bool = PrivateAttr(default=False)        # set by the server only, never read from the body
 
 class V28ModificationAcceptRequest(BaseModel):
     force: bool = False
@@ -4617,10 +4619,10 @@ def _refuses_own_mark(followup: str) -> bool:
     return carries_mark(followup)
 
 
-def _apply_credits(req, *, free: bool = False) -> int:
+def _apply_credits(req) -> int:
     """The credits a modification is admitted with. A screenshot-fix apply is free to the customer while OMNI_SHOT_FIX_BILLING is
     measure_only (the owner, 2026-11-29): 0. Any other modification keeps its price, and never reads the billing flag."""
-    if free:
+    if getattr(req, '_own_free', False):
         return 0                                    # the customer's own pictures, put in place with no model (own_pictures)
     if not req.shot_fix:
         return _MODIFICATION_CREDITS
@@ -4672,7 +4674,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     if _refuses_own_mark(f'{req.followup} {req.target or ""}'):
         raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
     own = None if req.shot_fix or req.target else _own_pictures_followup(project_id, account.id, key, version_id, req, request)
-    free = bool(own and own[1]['plain'])
+    free = req._own_free = bool(own and own[1]['plain'])
     if own:
         followup, visual = own
     if req.shot_fix:
@@ -4708,7 +4710,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,
                         account_id=account.id, project_id=key, cost_class=CostClass.STANDARD.value,
-                        credits=_apply_credits(req, free=free), internal_qa=internal_qa, qa_policy=qa_policy)
+                        credits=_apply_credits(req), internal_qa=internal_qa, qa_policy=qa_policy)
                 except QABudgetDenied as exc:
                     logging.getLogger(__name__).warning('internal QA modification refused: %s', exc)
                     raise HTTPException(402, detail={'error': 'qa_budget_denied'}) from exc

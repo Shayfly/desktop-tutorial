@@ -3216,9 +3216,11 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     from .game_free import edit as GE
     if not GE.is_free_game(repository):
         return None
-    from . import shot_fix as SF
     from .own_pictures_change import carries_mark as own_mark
-    if SF.carries_mark(request['followup']) or own_mark(request['followup']):
+    if own_mark(request['followup']):
+        return None
+    from . import shot_fix as SF
+    if SF.carries_mark(request['followup']):
         return None
     from .game_free.flag import edit_enabled
     if not edit_enabled(request.get('user_id')):
@@ -3246,7 +3248,7 @@ def own_picture_loader(pool, store, request: dict):
     def load(public_project_id: str, attachment_id: str):
         from .account_tenant import AccountService
         from .attachments import AttachmentRepository
-        if AccountService.internal_project_key(owner_id=request['user_id'], project_id=public_project_id) != request['project_id']:
+        if AccountService.internal_project_key(owner_id=str(request['user_id']), project_id=public_project_id) != request['project_id']:
             raise ValueError('the picture reference is of another project')
         repo = AttachmentRepository(pool, store)
         row = repo.get(project_id=public_project_id, account_id=str(request['user_id']), attachment_id=attachment_id)

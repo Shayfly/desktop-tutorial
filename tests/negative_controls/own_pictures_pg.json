@@ -51,8 +51,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    free = bool(own and own[1]['plain'])",
-     "new": "    free = False"
+     "old": "    free = req._own_free = bool(own and own[1]['plain'])",
+     "new": "    free = req._own_free = False"
     }
    ],
    "targets": [
