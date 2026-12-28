@@ -8,6 +8,7 @@ import json
 import os
 import types
 import unittest
+from pathlib import Path
 from decimal import Decimal
 from unittest import mock
 
@@ -54,7 +55,7 @@ TWO_PUNCHES = measures(press('action', 'punch'), press('action2', 'punch'))
 
 class TheReading(unittest.TestCase):
     def test_a_clear_number_in_three_languages(self):
-        for text, count, kinds in (('ביקשתי במשחק 3 כפתורי פעולה', 3, []), ('שלושה כפתורים: אגרוף, בעיטה, קפיצה', 3, ['punch', 'kick', 'jump']), ('משחק מכות עם 3 כפתורים', 3, []),
+        for text, count, kinds in (('ביקשתי במשחק 3 כפתורי פעולה', 3, []), ('שלושה כפתורים: אגרוף, בעיטה, קפיצה', 3, ['punch', 'kick', 'jump']), ('3 כפתורים להכות, לבעוט, לקפוץ', 3, ['punch', 'kick', 'jump']),
                                    ('עם 3 כפתורי פעולה - אחד לאגרוף, אחד לבעיטה ואחד להגנה', 3, ['punch', 'kick', 'block']), (ASKED, 3, ['punch', 'kick', 'jump']), ('3 buttons (punch, kick, block)', 3, ['punch', 'kick', 'block']),
                                    ('لعبة قتال مع ثلاثة أزرار: لكمة، ركلة، قفز', 3, ['punch', 'kick', 'jump']), ('٣ أزرار حركة', 3, []), ('زرين للحركة', 2, []), ('משחק עם 4 כפתורי כיוון ו-2 כפתורי פעולה', 2, [])):
             with self.subTest(text):
@@ -65,6 +66,25 @@ class TheReading(unittest.TestCase):
         for text in ('כפתור קפיצה וכפתור ירי', 'a jump button and a fire button'):
             got = BT.asked(text)
             self.assertEqual((got['count'], got['kinds']), (None, ['jump', 'shoot']), text)
+
+    def test_a_number_that_is_not_plainly_of_action_buttons_is_no_number(self):
+        """The review of c9ebefdc1: each of these was read as a number, and a correct game would have lost a button in a paid repair."""
+        for text in ('5 enemies and buttons for punch and kick', '4 fighters with buttons for punch and kick', '3 rounds and buttons', 'press one button to start', 'one big start button', 'one mute button',
+                     'כפתור אחד לעצירה', 'כפתור אחד להתחיל', 'زر واحد للبدء', 'במסך הפתיחה 3 כפתורים: התחל, הגדרות, שיאים', 'בסוף המשחק שני כפתורים: שחק שוב ותפריט', 'בוחרים דמות עם 2 כפתורים',
+                     '4 buttons: left, right, punch, kick', '5 כפתורים: ימינה, שמאלה, למעלה, אגרוף, בעיטה', '2 כפתורי פעולה ו2 כפתורי הגנה', '3 attack buttons and a block button', 'more than 2 action buttons',
+                     '3 or more action buttons', '3 action buttons or more', 'מקסימום 3 כפתורי פעולה', '3 כפתורי פעולה או 4', '3 כפתורים או 4', 'משחק מכות עם 3 כפתורים'):
+            with self.subTest(text):
+                got = BT.asked(text)
+                self.assertIsNone((got or {}).get('count'), got)
+                self.assertNotIn('EXACTLY', BT.note(got)['rule'] if got else '')
+
+    def test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words(self):
+        for text, words in (('3 כפתורי פעולה: מכה, בעיטה, הגנה', ['מכה', 'בעיטה', 'הגנה']), ('3 כפתורים: אחד לאגרוף אחד לבעיטה אחד לקפיצה', ['לאגרוף', 'לבעיטה', 'לקפיצה']),
+                            ('3 כפתורי פעולה, אחד לאגרוף אחד לבעיטה אחד לקפיצה', ['לאגרוף', 'לבעיטה', 'לקפיצה']), ('3 action buttons: punch, somersault, kick', ['punch', 'somersault', 'kick']),
+                            ('3 action buttons: punch, left, kick, jump', ['punch', 'kick', 'jump'])):
+            with self.subTest(text):
+                got = BT.asked(text)
+                self.assertEqual((got['count'], got['words']), (3, words), got)
 
     def test_more_than_four_is_four_and_the_number_asked_is_kept(self):
         self.assertEqual((BT.asked('6 כפתורי פעולה')['count'], BT.asked('6 כפתורי פעולה')['asked']), (4, 6))
@@ -219,7 +239,25 @@ class TheFindings(unittest.TestCase):
 
     def test_an_unclear_request_judges_no_number(self):
         self.assertEqual(self.kinds(measures(press('action', 'punch'), press('action2', 'kick')), CODE, 'a game'), [])
-        self.assertEqual(self.kinds(measures(press('action', 'jump')), CODE, 'a jump button and a fire button'), ['button_count'])
+        self.assertEqual(self.kinds(measures(press('action', 'jump')), CODE, 'a jump button and a fire button'), [], 'names without a number are no number')
+
+    def test_two_words_that_play_one_clip_are_one_motion(self):
+        """What the player sees is the clip the kit chose, not the word the game said."""
+        def chose(button, word, clip):
+            row = press(button, word)
+            row['asked'][0]['m'] = clip
+            return row
+        for a, b, clip in (('punch', 'attack', 'strike-a'), ('kick', 'throw', 'strike-b'), ('punch', 'kick', 'strike-a')):
+            with self.subTest((a, b)):
+                self.assertEqual(self.kinds(measures(chose('action', a, clip), chose('action2', b, clip)), CODE, 'a game'), ['buttons_same_motion'])
+        self.assertEqual(self.kinds(measures(chose('action', 'punch', 'strike-a'), chose('action2', 'kick', 'strike-b')), CODE, 'a game'), [])
+
+    def test_a_ball_game_whose_pass_has_no_clip_of_its_own_is_no_fault(self):
+        ball, request = "Studio.actor(g, 'hero', { sport: true }); input.pressed('action'); input.pressed('action2')", 'a football game with 2 action buttons: kick, pass'
+        both = measures(press('action', 'kick'), press('action2', 'kick'))
+        self.assertEqual(self.kinds(both, ball, request), [])
+        self.assertEqual(self.kinds(both, CODE, request), ['buttons_same_motion'], 'not a ball game')
+        self.assertEqual(self.kinds(both, ball, 'a football game with 2 action buttons: kick, block'), ['buttons_same_motion'])
 
     def test_a_button_that_needs_a_ball_or_a_pickup_is_no_fault_when_the_code_reads_it(self):
         silent = measures(press('action'), press('action2'), press('action3'))
@@ -292,6 +330,20 @@ class TheOneReturn(unittest.TestCase):
                 result = self.build(CODE, plays=[TWO_PUNCHES], **k)
                 self.assertEqual((result.status, len(self.gateway.asked)), ('ready', 1))
                 self.assertEqual(len(self.said), 2, self.said)
+
+    def test_a_crash_while_the_play_is_read_never_stops_the_game(self):
+        with mock.patch.object(BT, 'findings', side_effect=RuntimeError('boom')):
+            result = self.build(THREE, plays=[GOOD])
+        self.assertEqual((result.status, self.record['status'], len(self.gateway.asked)), ('ready', 'failed', 1))
+
+    def test_the_customer_line_is_written_after_the_collected_clips_were_checked(self):
+        """A check of collected clips writes the behaviour row anew: a line said before it is lost (worker_tasks, a continued build)."""
+        source = (Path(B.__file__).parent.parent / 'worker_tasks.py').read_text(encoding='utf-8')
+        self.assertLess(source.index('result = collect_paid_videos('), source.index('say_buttons(engine, result)'))
+
+    def test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line(self):
+        got = BT.lines(measures(press('action', 'roundhouse', own=False)), CODE, None, lang='he', video=True)
+        self.assertNotIn('roundhouse', ' '.join(got))
 
     def test_a_crash_of_the_step_never_stops_the_game(self):
         with mock.patch.object(BT, 'lines', side_effect=RuntimeError('boom')):

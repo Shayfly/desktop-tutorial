@@ -29,7 +29,7 @@ _AR_PRE = r'(?:[\u0648\u0641\u0628\u0644]?(?:\u0627\u0644|\u0644\u0644)?)'      
 
 # ---- what a button does: the customer's words for the actions the kit and Google's clips know -----------------------------------------------------------------
 _WORDS = {
-    'punch': (r'אגרוף|אגרופים|להרביץ|מכת\s+יד', r'punch(?:es|ing)?', r'لكم|لكمة|لكمات'),
+    'punch': (r'אגרוף|אגרופים|להרביץ|להכות|מכת\s+יד', r'punch(?:es|ing)?', r'لكم|لكمة|لكمات'),
     'kick': (r'בעיטה|בעיטות|לבעוט|בעוט', r'kick(?:s|ing)?', r'ركل|ركلة|ركلات'),
     'jump': (r'קפיצה|קפיצות|לקפוץ|קפוץ', r'jump(?:s|ing)?', r'قفز|قفزة|القفز|للقفز'),
     'block': (r'הגנה|להגן|חסימה|לחסום|להתגונן|מגן', r'block(?:ing)?|guard|defen[cs]e|defend|shield', r'دفاع|صد|حماية'),
@@ -50,20 +50,27 @@ _NUMBER_WORDS = {
 _NUMBER_OF = {w: n for n, words in _NUMBER_WORDS.items() for w in words.split()}
 _NUM = r'(?:\d{1,2}|' + '|'.join(sorted((w for w in _NUMBER_OF if w not in ('زرين', 'زرّين')), key=len, reverse=True)) + ')'
 _NOUN = rf'(?:{_HE_PRE}כפתור(?:ים|י)?|(?:touch\s+)?buttons?|{_AR_PRE}(?:أزرار|ازرار|زرّين|زرين|زرّ|زر))'
-_MENTION = re.compile(rf'{_START}(?:(?:{_HE_PRE}|{_AR_PRE})?(?P<num>{_NUM})[\s\-]+(?P<mid>(?:[a-z]+[\s\-]+){{0,2}}?))?(?P<noun>{_NOUN}){_END}', re.I)
+_QUALIFIER_EN = r'(?:(?:action|attack|fight|fighting|combat|separate|different|distinct|big|large|touch|on-screen)[\s\-]+){0,3}'
+_MENTION = re.compile(rf'{_START}(?:(?:{_HE_PRE}|{_AR_PRE})?(?P<num>{_NUM})[\s\-]*(?P<mid>{_QUALIFIER_EN}))?(?<![a-z])(?P<noun>{_NOUN}){_END}', re.I)
+_ACTION_MID = re.compile(r'\b(?:action|attack|fight|fighting|combat)\b', re.I)
 _AFTER_ONE = re.compile(rf'\s+(?:{_HE_PRE}(?:פעולה)\s+)?(?:אחד|واحد){_END}')          # "כפתור אחד", "زر واحد": the number follows
-_ACTION_KIND = re.compile(rf'{_START}(?:{_HE_PRE}(?:פעולה|פעולות|תקיפה|התקפה|לחימה|קרב|מכות|מכה)|action|attack|fight(?:ing)?|combat|move|{_AR_PRE}(?:حركة|حركات|هجوم|قتال|أكشن|اكشن|أفعال|افعال)){_END}', re.I)
+_ACTION_KIND = re.compile(rf'{_START}(?:{_HE_PRE}(?:פעולה|פעולות|תקיפה|התקפה|לחימה|קרב|מכות)|actions?|attacks?|fight(?:ing)?|combat|{_AR_PRE}(?:حركة|حركات|هجوم|قتال|أكشن|اكشن|أفعال|افعال)){_END}', re.I)
 _OTHER_KIND = re.compile(rf'{_START}(?:{_HE_PRE}(?:כיוון|כיוונים|חצים|חיצים|תנועה|ניווט|תפריט|שפה|שפות|צבע|צבעים|בחירה|תשובה|תשובות)|direction(?:al|s)?|arrows?|movement|menu|navigation|language|colou?r(?:ed|s)?|answers?|choices?|difficulty|'
                          rf'{_AR_PRE}(?:اتجاه|اتجاهات|أسهم|اسهم|قائمة|لغة|ألوان|الوان)){_END}', re.I)
-_FIGHT = re.compile(rf'{_START}(?:{_HE_PRE}(?:מכות|קרב|קרבות|לחימה|קטטה|אגרוף|היאבקות)|fight(?:s|ing|er|ers)?|brawl|combat|boxing|beat.?em.?up|{_AR_PRE}(?:قتال|مصارعة|ملاكمة|معركة)){_END}', re.I)
-_VAGUE_BEFORE = re.compile(r'(?:לפחות|עד|בין|מינימום|כמה|at\s+least|up\s+to|at\s+most|between|minimum|على\s+الأقل|حتى|بين)\s*$', re.I)
-_VAGUE_AFTER = re.compile(r'^\s*(?:או\s+יותר|לפחות|or\s+more|at\s+least|على\s+الأقل|أو\s+أكثر)', re.I)
+_QUALIFIER = re.compile(rf'\s*(?:(?:של|ל)\s+)?{_ACTION_KIND.pattern}', re.I)          # "כפתורי פעולה", "أزرار حركة": the word right after the noun
+_DIRECTION = re.compile(rf'{_START}(?:{_HE_PRE}(?:ימינה|שמאלה|למעלה|למטה|קדימה|אחורה|ימין|שמאל)|left|right|up|down|forward|back(?:ward)?|{_AR_PRE}(?:يمين|يسار|أعلى|أسفل|فوق|تحت)){_END}', re.I)
+_VAGUE_BEFORE = re.compile(r'(?:לפחות|עד|בין|מינימום|מקסימום|מקס\'?|לכל\s+היותר|כמה|יותר\s+מ-?|פחות\s+מ-?|at\s+least|up\s+to|at\s+most|between|minimum|max(?:imum)?|(?:no\s+)?more\s+than|fewer\s+than|less\s+than|على\s+الأقل|حتى|بين|أكثر\s+من|أقل\s+من)(?:\s+(?:of|של))?\s*$', re.I)
+_VAGUE_AFTER = re.compile(rf'^\s*(?:(?:או|or|أو)\s+(?:{_NUM}|יותר|more|أكثر)|לפחות|לכל\s+היותר|at\s+(?:least|most)|max(?:imum)?\b|على\s+الأقل)', re.I)
 _RANGE_BEFORE = re.compile(rf'{_NUM}\s*(?:-|–|עד|או|or|to|أو|إلى)\s*$', re.I)
 _SENTENCE = re.compile(r'[.!?\n;؛؟]')
-_SPLIT = re.compile(r'\s*(?:,|،|/|\+|&|\band\b|\bor\b|(?<=\s)ו(?=(?:ל|אחד\s|כפתור\s))|(?<=\s)ו-?(?=\S{3,})|(?<=\s)و(?=\S{3,}))\s*', re.I)
+_SPLIT = re.compile(r'\s*(?:,|،|/|\+|&|\band\b|\bor\b|(?<=\s)ו(?=(?:ל|אחד\s|כפתור\s))|(?<=\s)ו-?(?=\S{3,})|(?<=\s)و(?=\S{3,}))\s*'
+                    r'|\s+(?=(?:אחד|אחת)\s+ל|one\s+(?:for|to)\s|واحد\s+ل)', re.I)          # "אחד לאגרוף אחד לבעיטה": no comma between them
 _ITEM_LEAD = re.compile(rf'^(?:(?:{_HE_PRE}?(?:אחד|אחת)|one|واحد)\s+)?(?:(?:{_HE_PRE}?כפתור|(?:a|the)\s+button|button|زر)\s+)?(?:(?:ל|של|עבור|for|to|ل)\s+|ל-)?', re.I)
 _ITEM_TAIL = re.compile(r'\s*(?:button|)\s*[)\]]?\s*$', re.I)
 _SINGLE = re.compile(rf'{_START}(?:{_HE_PRE}כפתור\s+(?:של\s+)?(?P<he>[^\s,.!?;:()]+(?:\s+מיוחד[תה]?)?)|(?P<en>[a-z]+)[\s-]+button(?!s)|{_AR_PRE}(?:زرّ|زر)\s+(?P<ar>[^\s،,.!?;:()]+)){_END}', re.I)
+_ANY_ACTION = '|'.join(f'(?:{_HE_PRE}(?:{he})|(?:{en})|{_AR_PRE}(?:{ar}))' for he, en, ar in _WORDS.values())
+_ADDED = re.compile(rf'(?:\band\b|\bplus\b|\balso\b|\+|(?<=\s)ו(?:עוד\s+|גם\s+)?(?=\d|כפתור)|(?<=\s)و(?=زر))\s*(?:(?:a|an|another|{_NUM})[\s\-]*)?'          # a second group of buttons beside the counted one
+                    rf'(?:(?P<en>{_ANY_ACTION})[\s\-]+buttons?|(?:כפתור(?:י|ים)?|{_AR_PRE}(?:زر|أزرار))\s+(?P<he>{_ANY_ACTION})){_END}', re.I)
 
 
 def _what(item: str) -> str | None:
@@ -78,8 +85,9 @@ def _negated(text: str, start: int) -> bool:
 
 
 def _listed(tail: str) -> list:
-    """[(the customer's words, the action or None)] of a list written right after the buttons: "...: punch, kick, jump", "(אגרוף, בעיטה)", "for punching and kicking". [] when no list follows."""
-    m = re.match(r'[^:()\-–—.!?\n;,]{0,30}?(?:[:(\-–—]|(?<=\s)(?=ל[^\s,]+\s*(?:,|ו))|(?<=\s)for\s)', tail, re.I)
+    """[(the customer's words, the action or None)] of a list written right after the buttons: "...: punch, kick, jump", "(אגרוף, בעיטה)", "for punching and kicking". An item the kit has no
+    word for stays, in the customer's words. [] when no list follows or none of it is an action."""
+    m = re.match(r'[^:()\-–—.!?\n;,]{0,30}?(?:[:(\-–—]|,\s*(?=(?:אחד|אחת|one|واحد)\s)|(?<=\s)(?=(?:אחד|אחת)\s+ל|one\s+(?:for|to)\s)|(?<=\s)(?=ל[^\s,]+\s*(?:,|ו))|(?<=\s)for\s)', tail, re.I)
     if not m:
         return []
     body = tail[m.end():]
@@ -91,45 +99,48 @@ def _listed(tail: str) -> list:
         if not item or len(item.split()) > 4:
             break
         out.append((item, _what(item)))
-    while out and out[-1][1] is None and len(out) > 1 and not any(k for _w, k in out[:-1]):
-        out.pop()
-    return out if out and out[0][1] else []
+    return out if any(k for _w, k in out) else []
 
 
 def asked(request: str) -> dict | None:
     """{'count': the number of buttons to build or None, 'asked': the customer's number (over 4 too) or None, 'words': what each does, in the customer's words, 'kinds': the actions known among them},
-    or None when the request says nothing clear about action buttons. Never a guessed number: two different numbers, a range, "at least", a list longer than the number: no number."""
+    or None when the request says nothing clear about action buttons.
+
+    A number is taken ONLY when it plainly belongs to in-game action buttons: it stands right on "action / attack / fight buttons", or on "buttons" followed by a list of that length whose items
+    are all actions. Everything else gives no number: a wrong one makes a correct game lose a button in a paid repair, and the code writer reads the whole request itself."""
     text = (request or '').replace('’', "'")
     counts, unclear, listed, singles = set(), False, [], []
-    fight = bool(_FIGHT.search(text))
     for m in _MENTION.finditer(text):
         before, after = text[:m.start('noun')], text[m.end():]
         clause_start = max((b.end() for b in P._CLAUSE_BREAK.finditer(text[:m.start()])), default=0)
+        qualifier = _QUALIFIER.match(after)
+        rest = after[qualifier.end():] if qualifier else after
         around = (m.group('mid') or '') + ' ' + ' '.join(after.split()[:2]).split(':')[0].split('(')[0]
-        kind_words = text[clause_start:m.start()]
-        if _negated(text, m.start()) or _OTHER_KIND.search(around) or re.search(r'תפריט|menu|القائمة', kind_words, re.I):
+        if _negated(text, m.start()) or _OTHER_KIND.search(around) or re.search(r'תפריט|menu|القائمة', text[clause_start:m.start()], re.I):
             continue
-        is_action = bool(_ACTION_KIND.search(around))
-        qualifier = _ACTION_KIND.match(after.lstrip())
-        items = _listed(after.lstrip()[qualifier.end():] if qualifier else after)
+        is_action = bool(qualifier) or bool(_ACTION_MID.search(m.group('mid') or before[-20:]))
+        items = _listed(rest)
         num = m.group('num')
         value = (int(num) if num.isdigit() else _NUMBER_OF.get(num.lower())) if num else None
-        noun = m.group('noun')
-        if value is None and re.search(r'زر[ّ]?ين$', noun):
+        if value is None and re.search(r'زر[ّ]?ين$', m.group('noun')):
             value = 2
-        one = _AFTER_ONE.match(after)
-        if value is None and one:
+        if value is None and _AFTER_ONE.match(after):
             value = 1
-        if not (is_action or items or fight):          # "3 buttons" alone may be a menu, a puzzle, a piano
+        acts = [(w, k) for w, k in items if not _DIRECTION.search(w)]
+        if value is not None and len(acts) > value and sum(1 for _w, k in acts if k) <= value:
+            acts = acts[:value]          # "3 action buttons: punch, kick, jump, with 5 enemies": the rest is the sentence going on
+        if acts:
+            listed.append(acts)
+        if value is None:
             continue
-        if value is not None:
-            head = text[:m.start('num')] if num else before
-            if _VAGUE_BEFORE.search(head) or _RANGE_BEFORE.search(head) or _VAGUE_AFTER.match(after):
-                unclear = True
-            elif value > 0:
-                counts.add(value)
-        if items:
-            listed.append(items)
+        all_actions = len(items) == value and all(k for _w, k in items)
+        if not (is_action or all_actions):          # "3 buttons" alone may be a menu, a puzzle, a piano
+            continue
+        head = text[:m.start('num')] if num else before
+        if _VAGUE_BEFORE.search(head) or _RANGE_BEFORE.search(head) or _VAGUE_AFTER.match(rest):
+            unclear = True
+        elif value > 0:
+            counts.add(value)
     for m in _SINGLE.finditer(text):
         word = m.group('he') or m.group('en') or m.group('ar')
         what = _what(word)
@@ -137,10 +148,11 @@ def asked(request: str) -> dict | None:
             singles.append((word, what))
     items = max(listed, key=len) if listed else []
     count = next(iter(counts)) if len(counts) == 1 and not unclear else None
-    if count is not None and len(items) > count:
-        count = None
-    elif count is None and not counts and not unclear and len(items) >= 2 and all(k for _w, k in items):
-        count = len(items)
+    if count is not None:
+        named = [k for _w, k in items if k]
+        added = [_what(m.group('en') or m.group('he')) for m in _ADDED.finditer(text) if not _negated(text, m.start())]
+        if len(items) > count or any(k not in named for k in added):
+            count = None
     if not items:
         items = singles
     if count is None and not items:
@@ -189,12 +201,19 @@ def needed(reading: dict | None, genre: str) -> list:
 # ---- what the play showed -------------------------------------------------------------------------------------------------------------------------------------
 _SAME = {'strike-a': 'punch', 'action': 'punch', 'strike-b': 'kick'}
 _STANDING = ('idle', 'walk', 'run', 'hit', 'fall', 'get-up', 'win', 'strike', 'hurt', 'down', 'up')
+_NO_MOTION_OF_ITS_OWN = ('pass', 'shoot')          # a ball game has no clip of these: the kick is what the character can show
 
 
 def _words_of(rows: list, idle: set) -> set:
     """What one press asked of the player: what the actor was told (by='actor'); only a game without an actor is judged by the states it posed."""
     real = [r for r in rows if r['w'] not in _STANDING and (r['by'], r['w']) not in idle]
     return {_SAME.get(r['w'], r['w']) for r in ([r for r in real if r['by'] == 'actor'] or real)}
+
+
+def _shown(rows: list, idle: set) -> set:
+    """What the player SEES for one press: the motion whose video the kit chose (physics.js find(), 'm'), else the word asked. Two words that play one clip are one motion."""
+    real = [r for r in rows if r['w'] not in _STANDING and (r['by'], r['w']) not in idle]
+    return {_SAME.get(r.get('m') or r['w'], r.get('m') or r['w']) for r in ([r for r in real if r['by'] == 'actor'] or real)}
 
 
 def presses(measures: dict) -> dict | None:
@@ -220,36 +239,35 @@ def findings(measures: dict, code: str, reading: dict | None) -> list:
     def say(kind: str, problem: str, **more) -> None:
         out.append({'kind': kind, 'picture': 'phone_sideways', 'certainty': 'sure', 'problem': problem, **more})
     count, kinds = (reading or {}).get('count'), (reading or {}).get('kinds', [])
+    ball = bool(re.search(r'\bsport\s*:\s*true', code or '')) and any(k in _NO_MOTION_OF_ITS_OWN for k in kinds)
     if count and len(buttons) != count:
         say('button_count', f'the customer asked for {count} action buttons and the phone shows {len(buttons)}: declare exactly {count} in controls.buttons ({", ".join(NAMES[:count])}), each with its own action', want=count, have=len(buttons))
-    elif not count and len(kinds) > len(buttons):
-        say('button_count', f'the customer asked for buttons to {", ".join(kinds)} and the phone shows {len(buttons)} action button(s): one button for each', want=len(kinds), have=len(buttons))
     dead = [b['button'] for b in buttons if b['button'] and not _words_of(b['asked'], idle) and not _read_by_the_code(b['button'], code)]
     if dead:
         say('button_dead', f'the game never reads {", ".join(dead)}: a press does nothing. Read input.pressed(...) for every button and give it its own action')
     seen: dict = {}
     for b in buttons:
-        words = frozenset(_words_of(b['asked'], idle))
+        words = frozenset(_shown(b['asked'], idle))
         if words:
             seen.setdefault(words, []).append(b['button'])
     for words, names in seen.items():
-        if len(names) > 1:
+        if len(names) > 1 and not (ball and words <= {'kick', 'punch'} and len(names) == 2):
             say('buttons_same_motion', f'the buttons {" and ".join(names)} play the same motion ({", ".join(sorted(words))}): give each button its own action and motion')
     return out
 
 
 # ---- what the customer reads ----------------------------------------------------------------------------------------------------------------------------------
 LINES = {
-    'he': {'button_count': 'ביקשתם {want} כפתורי פעולה, ובמשחק יש {have}.', 'button_dead': 'יש במשחק כפתור פעולה שלא עושה כלום.', 'buttons_same_motion': 'שני כפתורים במשחק מפעילים אצל הדמות את אותה תנועה.',
+    'he': {'button_count': 'כפתורי פעולה שביקשתם: {want}. במשחק: {have}.', 'button_dead': 'יש במשחק כפתור פעולה שלא עושה כלום.', 'buttons_same_motion': 'שני כפתורים במשחק מפעילים אצל הדמות את אותה תנועה.',
            'more': 'ביקשתם {want} כפתורי פעולה; במשחק יש מקום ל־4 לכל היותר.', 'no_clip': 'אין עדיין סרטון תנועה של {what}: בלחיצה הדמות נשארת בתמונת העמידה, ולא עושה תנועה אחרת במקומה.'},
-    'en': {'button_count': 'You asked for {want} action buttons, and the game has {have}.', 'button_dead': 'The game has an action button that does nothing.', 'buttons_same_motion': 'Two buttons of the game give the character the same motion.',
+    'en': {'button_count': 'Action buttons you asked for: {want}. In the game: {have}.', 'button_dead': 'The game has an action button that does nothing.', 'buttons_same_motion': 'Two buttons of the game give the character the same motion.',
            'more': 'You asked for {want} action buttons; a game has room for 4 at most.', 'no_clip': 'There is no motion video for {what} yet: on a press the character stays in its standing picture and no other motion is played instead.'},
-    'ar': {'button_count': 'طلبتم {want} أزرار حركة، وفي اللعبة {have}.', 'button_dead': 'في اللعبة زر حركة لا يفعل شيئًا.', 'buttons_same_motion': 'زرّان في اللعبة يشغّلان الحركة نفسها للشخصية.',
+    'ar': {'button_count': 'أزرار الحركة المطلوبة: {want}. في اللعبة: {have}.', 'button_dead': 'في اللعبة زر حركة لا يفعل شيئًا.', 'buttons_same_motion': 'زرّان في اللعبة يشغّلان الحركة نفسها للشخصية.',
            'more': 'طلبتم {want} أزرار حركة؛ في اللعبة مكان لأربعة على الأكثر.', 'no_clip': 'لا يوجد بعد فيديو لحركة {what}: عند الضغط تبقى الشخصية في صورة الوقوف، ولا تُشغَّل حركة أخرى بدلها.'},
 }
-_SAID = {'he': {'punch': 'אגרוף', 'kick': 'בעיטה', 'jump': 'קפיצה', 'block': 'הגנה', 'special': 'מכה מיוחדת', 'crouch': 'התכופפות', 'throw': 'זריקה', 'attack': 'מתקפה'},
-         'en': {'punch': 'a punch', 'kick': 'a kick', 'jump': 'a jump', 'block': 'a guard', 'special': 'the special strike', 'crouch': 'a crouch', 'throw': 'a throw', 'attack': 'an attack'},
-         'ar': {'punch': 'اللكمة', 'kick': 'الركلة', 'jump': 'القفزة', 'block': 'الدفاع', 'special': 'الضربة الخاصة', 'crouch': 'الانحناء', 'throw': 'الرمية', 'attack': 'الهجوم'}}
+_SAID = {'he': {'punch': 'אגרוף', 'kick': 'בעיטה', 'jump': 'קפיצה', 'block': 'הגנה', 'special': 'מכה מיוחדת', 'crouch': 'התכופפות', 'throw': 'זריקה', 'attack': 'מתקפה', None: 'אחת מפעולות הכפתורים'},
+         'en': {'punch': 'a punch', 'kick': 'a kick', 'jump': 'a jump', 'block': 'a guard', 'special': 'the special strike', 'crouch': 'a crouch', 'throw': 'a throw', 'attack': 'an attack', None: 'one of the button actions'},
+         'ar': {'punch': 'اللكمة', 'kick': 'الركلة', 'jump': 'القفزة', 'block': 'الدفاع', 'special': 'الضربة الخاصة', 'crouch': 'الانحناء', 'throw': 'الرمية', 'attack': 'الهجوم', None: 'إحدى حركات الأزرار'}}
 
 
 def without_clip(measures: dict) -> list:
@@ -266,7 +284,8 @@ def lines(measures: dict, code: str, reading: dict | None, *, lang: str, video: 
         out.append(said['more'].format(want=reading['asked']))
     out += [said[f['kind']].format(want=f.get('want'), have=f.get('have')) for f in findings(measures, code, reading)]
     if video:
-        out += [said['no_clip'].format(what=_SAID.get(lang, _SAID['he']).get(w, w)) for w in without_clip(measures)]
+        names = _SAID.get(lang, _SAID['he'])          # a move of the role has an English name of the code writer's: never shown to the customer
+        out += [said['no_clip'].format(what=names.get(w, names[None])) for w in without_clip(measures)]
     return list(dict.fromkeys(out))
 
 
@@ -316,8 +335,12 @@ class ButtonsReturn(X.PictureReturns):
     def run(self, core, result, *, resumed_stage: str | None, recovered: bool = False):
         from .builder import CODE_FILE
         self.code = (getattr(result, 'repository', None) or {}).get(CODE_FILE) or ''
-        if getattr(result, 'status', None) == 'ready' and not self._found():
-            self.record['status'] = 'nothing_to_return'
+        try:
+            if getattr(result, 'status', None) == 'ready' and not self._found():
+                self.record['status'] = 'nothing_to_return'
+                return result
+        except Exception as exc:        # noqa: BLE001 -- the game passed and is delivered; a control exception goes up from _failed
+            self._failed(exc)
             return result
         out = super().run(core, result, resumed_stage=resumed_stage, recovered=recovered)
         if not self.record['returns']:

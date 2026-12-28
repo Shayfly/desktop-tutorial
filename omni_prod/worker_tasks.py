@@ -1957,10 +1957,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # the free game's action buttons (game_free/buttons.py, OMNI_GAME_BUTTONS): one return for a fault the play found, then the customer's line. The same object back when it is off
         from .game_free.buttons import evidence as buttons_evidence, run as run_buttons_return, say as say_buttons
         result = run_buttons_return(engine, result, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))
-        say_buttons(engine, result)
         # a continued build that only delivers a finished game takes the clips the first build paid for and never received (game_free/collect_videos.py)
         from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos
         result = collect_paid_videos(engine, result, resumed_stage=resumed_stage, continues=bool(source_build), recovered=bool(claim and claim['epoch']))
+        say_buttons(engine, result)          # last: a check of the collected clips writes the behaviour row anew
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')

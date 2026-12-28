@@ -62,32 +62,32 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if not (is_action or items or fight):",
+     "old": "if not (is_action or all_actions):",
      "new": "if False:"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
+    "tests/test_game_buttons.py"
    ],
    "expect_failed": [
-    "test_nothing_is_guessed"
+    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
    ]
   },
   {
    "id": "GB5",
-   "what": "direction buttons are counted as action buttons",
+   "what": "a direction in the list counts as an action button",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "or _OTHER_KIND.search(around) ",
-     "new": ""
+     "old": "acts = [(w, k) for w, k in items if not _DIRECTION.search(w)]",
+     "new": "acts = list(items)"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
+    "tests/test_game_buttons.py"
    ],
    "expect_failed": [
-    "test_nothing_is_guessed"
+    "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
    ]
   },
   {
@@ -266,8 +266,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if len(names) > 1:",
-     "new": "if False:"
+     "old": "        if len(names) > 1 and not (ball and words <= {'kick', 'punch'} and len(names) == 2):\n",
+     "new": "        if False:\n"
     }
    ],
    "targets": [
@@ -300,8 +300,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": " and (r['by'], r['w']) not in idle]",
-     "new": "]"
+     "old": " and (r['by'], r['w']) not in idle]\n    return {_SAME.get(r.get('m')",
+     "new": "]\n    return {_SAME.get(r.get('m')"
     }
    ],
    "targets": [
@@ -317,8 +317,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "    if video:\n        out +=",
-     "new": "    if False:\n        out +="
+     "old": "    if video:\n",
+     "new": "    if False:\n"
     }
    ],
    "targets": [
@@ -428,6 +428,159 @@
    ],
    "expect_failed": [
     "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "GB26",
+   "what": "a vague number (at least, or 4, a maximum) is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if _VAGUE_BEFORE.search(head) or _RANGE_BEFORE.search(head) or _VAGUE_AFTER.match(rest):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
+   ]
+  },
+  {
+   "id": "GB27",
+   "what": "a second group of buttons is not noticed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if len(items) > count or any(k not in named for k in added):",
+     "new": "if len(items) > count:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
+   ]
+  },
+  {
+   "id": "GB28",
+   "what": "one unknown item drops the whole list",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "return out if any(k for _w, k in out) else []",
+     "new": "return out if out and all(k for _w, k in out) else []"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+   ]
+  },
+  {
+   "id": "GB29",
+   "what": "\"one for punch one for kick\" is read as one item",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "r'|\\s+(?=(?:אחד|אחת)\\s+ל|one\\s+(?:for|to)\\s|واحد\\s+ل)', re.I)",
+     "new": "r'', re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+   ]
+  },
+  {
+   "id": "GB30",
+   "what": "two words that play one clip pass as two motions",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "words = frozenset(_shown(b['asked'], idle))",
+     "new": "words = frozenset(_words_of(b['asked'], idle))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_two_words_that_play_one_clip_are_one_motion"
+   ]
+  },
+  {
+   "id": "GB31",
+   "what": "a ball game pass without a clip is sent to repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "ball = bool(re.search(",
+     "new": "ball = False and bool(re.search("
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_a_ball_game_whose_pass_has_no_clip_of_its_own_is_no_fault"
+   ]
+  },
+  {
+   "id": "GB32",
+   "what": "a crash while the play is read fails the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "a control exception goes up from _failed\n            self._failed(exc)\n            return result",
+     "new": "a control exception goes up from _failed\n            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_a_crash_while_the_play_is_read_never_stops_the_game"
+   ]
+  },
+  {
+   "id": "GB33",
+   "what": "the customer line is said before the collected clips are checked",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos\n",
+     "new": "        say_buttons(engine, result)\n        from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_the_customer_line_is_written_after_the_collected_clips_were_checked"
+   ]
+  },
+  {
+   "id": "GB34",
+   "what": "an English move name stands inside the Hebrew line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "what=names.get(w, names[None])",
+     "new": "what=names.get(w, w)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py"
+   ],
+   "expect_failed": [
+    "test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line"
    ]
   }
  ]
