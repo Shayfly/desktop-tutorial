@@ -1,0 +1,203 @@
+{
+ "pr": "clip-several-actions",
+ "sha256": [
+  "tests/test_clip_actions.py",
+  "tests/test_venice_clip_sample.py",
+  "omni_prod/clip_actions.py",
+  "scripts/venice_clip_actions_sample.py",
+  "tests/clip_actions_synth.py"
+ ],
+ "controls": [
+  {
+   "id": "CA1",
+   "what": "a count that does not agree still gives names by order",
+   "mutations": [
+    {
+     "file": "omni_prod/clip_actions.py",
+     "old": "        if not agrees:\n            s.why = why\n            continue\n",
+     "new": "        if not agrees:\n            s.why = why\n            s.name = asked[i] if i < len(asked) else None\n            continue\n"
+    }
+   ],
+   "targets": [
+    "tests/test_clip_actions.py::test_a_skipped_action_names_no_segment_at_all"
+   ],
+   "expect_failed": [
+    "test_a_skipped_action_names_no_segment_at_all"
+   ]
+  },
+  {
+   "id": "CA2",
+   "what": "a run before the walk is taken as certain",
+   "mutations": [
+    {
+     "file": "omni_prod/clip_actions.py",
+     "old": "        if reversed_gait:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_clip_actions.py::test_a_run_before_the_walk_is_marked_not_certain"
+   ],
+   "expect_failed": [
+    "test_a_run_before_the_walk_is_marked_not_certain"
+   ]
+  },
+  {
+   "id": "CA3",
+   "what": "a fall where a hit was asked is taken as certain",
+   "mutations": [
+    {
+     "file": "omni_prod/clip_actions.py",
+     "old": "        elif s.name != 'fall' and part[-1].height / ref.height <= FALL_DOWN_SHARE:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_clip_actions.py::test_a_fall_in_the_place_of_the_hit_is_marked_not_certain"
+   ],
+   "expect_failed": [
+    "test_a_fall_in_the_place_of_the_hit_is_marked_not_certain"
+   ]
+  },
+  {
+   "id": "CA4",
+   "what": "a walk that turns into a run is not split",
+   "mutations": [
+    {
+     "file": "omni_prod/clip_actions.py",
+     "old": "    if walk is not None and len(segments) == len(asked) - 1:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_clip_actions.py::test_every_action_of_the_long_clip_is_found_and_named_by_order_and_the_walk_is_split_from_the_run"
+   ],
+   "expect_failed": [
+    "test_every_action_of_the_long_clip_is_found_and_named_by_order_and_the_walk_is_split_from_the_run"
+   ]
+  },
+  {
+   "id": "CA5",
+   "what": "the frames are compared without putting the figure on one anchor",
+   "mutations": [
+    {
+     "file": "omni_prod/clip_actions.py",
+     "old": "    shift, dy = w / 2 - anchor_x, round(h * 0.92) - bottom",
+     "new": "    shift, dy = 0.0, 0"
+    }
+   ],
+   "targets": [
+    "tests/test_clip_actions.py::test_a_camera_that_pans_still_finds_every_action_and_says_how_far_it_moved"
+   ],
+   "expect_failed": [
+    "test_a_camera_that_pans_still_finds_every_action_and_says_how_far_it_moved"
+   ]
+  },
+  {
+   "id": "CS1",
+   "what": "the trial buys although the total is over the ceiling",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "    if planned > CAP_USD:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_over_the_ceiling_nothing_at_all_is_bought_not_even_the_picture"
+   ],
+   "expect_failed": [
+    "test_over_the_ceiling_nothing_at_all_is_bought_not_even_the_picture"
+   ]
+  },
+  {
+   "id": "CS2",
+   "what": "a clip whose answer is lost is bought a second time",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "            status, data = call('POST', '/video/queue', body)          # ONCE\n",
+     "new": "            try:\n                status, data = call('POST', '/video/queue', body)\n            except OSError:\n                status, data = call('POST', '/video/queue', body)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer0]"
+   ],
+   "expect_failed": [
+    "test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer0]"
+   ]
+  },
+  {
+   "id": "CS3",
+   "what": "a second start needs no second text",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "    if (env.get('VENICE_CLIPS_ANOTHER_RUN') or '').strip() != ANOTHER and earlier_runs(",
+     "new": "    if False and earlier_runs("
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_second_start_needs_its_own_text"
+   ],
+   "expect_failed": [
+    "test_a_second_start_needs_its_own_text"
+   ]
+  },
+  {
+   "id": "CS4",
+   "what": "a request that was sent is not counted as money that may be gone",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "        spend(quotes[name])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer0]",
+    "tests/test_venice_clip_sample.py::test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer1]",
+    "tests/test_venice_clip_sample.py::test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer2]"
+   ],
+   "expect_failed": [
+    "test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer0]",
+    "test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer1]",
+    "test_a_clip_whose_answer_is_lost_or_refused_is_never_sent_again_and_the_others_arrive[answer2]"
+   ]
+  },
+  {
+   "id": "CS5",
+   "what": "the name check renames nothing and also marks nothing",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "            seg['certain'], seg['why'] = False,",
+     "new": "            seg['certain'], seg['why'] = seg['certain'],"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_the_name_check_marks_what_it_does_not_confirm_and_renames_nothing"
+   ],
+   "expect_failed": [
+    "test_the_name_check_marks_what_it_does_not_confirm_and_renames_nothing"
+   ]
+  },
+  {
+   "id": "CS6",
+   "what": "the check step, which has no key, goes on to the network",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "    if check:\n        return 0\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_the_check_step_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_the_check_step_asks_nothing"
+   ]
+  }
+ ]
+}
