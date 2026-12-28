@@ -669,7 +669,8 @@
     // not drawn when less than NEAR_LEAST is left, and not over the kit's own screens (the choice of a fighter), which are not the game's drawing. A path given as a Path2D cannot be measured: no near
     // layer in that frame.
     var DEPTH_MID = 0.35, DEPTH_NEAR = 1.3, NEAR_LEAST = 0.02, NEAR_RISE = 0.25, NEAR_HOLD = 90, layers = (ART.layers || []).map(function (l) {
-      if (!l) return null; var out = {}; ['mid', 'near'].forEach(function (k) { var im = new Image(); im.src = l[k].path; out[k] = { im: im, h: l[k].h }; }); return out; });
+      if (!l) return null; var out = {}; ['mid', 'near'].forEach(function (k) { if (!l[k]) return; var im = new Image(); im.src = l[k].path; out[k] = { im: im, h: l[k].h }; }); return out; });
+    function depthReady(l) { return ['mid', 'near'].every(function (k) { return !l[k] || ready(l[k].im); }); }        // every layer the stage declares (one, or both)
     var depthOn = layers.some(function (l) { return !!l; }), depthNow = null, depthLow = 0, nearTrack = null, depthLast = null, depthPath = null, depthMost = 0, depthSeen = false;
     function depthReach(box, x0, y0, x1, y1) {        // grows box ([left, top, right, bottom] of the screen, in world units) by a rectangle of the current transform
       var m = c2.getTransform();
@@ -698,9 +699,9 @@
     if (depthOn) {
       g.depthMid = function (c, img, o) {
         var i = stageImgs.indexOf(img), l = layers[i]; depthNow = null;
-        if (c !== c2 || !l || !ready(l.mid.im) || !ready(l.near.im)) return;
-        var world = g.cam.x || o.camX, walks = ART.walk || [], w = walks[i], h = o.h * l.mid.h, pan = o.pan + (world - o.pan) * DEPTH_MID;      // between the picture, wherever the game moved it, and the world
-        strip(l.mid.im, pan, o.y0 + o.h * (w ? w.walk_top : 0.67) - h, o.w, h);
+        if (c !== c2 || !l || !depthReady(l)) return;
+        var world = g.cam.x || o.camX, walks = ART.walk || [], w = walks[i], pan = o.pan + (world - o.pan) * DEPTH_MID;      // between the picture, wherever the game moved it, and the world
+        if (l.mid) { var h = o.h * l.mid.h; strip(l.mid.im, pan, o.y0 + o.h * (w ? w.walk_top : 0.67) - h, o.w, h); }
         if (codeDrawing) depthNow = { stage: i, world: world, w: o.w, h: o.h, far: o.pan, mid: pan }; };
       // The measuring below only looks, and only while the game draws and until something reaches the bottom of the screen: every call goes on to the canvas as it came.
       var watch = function (name, look) { var was = c2[name]; if (!was) return; c2[name] = function () { if (codeDrawing && screenM && depthLow < g.H) look(arguments); return was.apply(c2, arguments); }; };
@@ -722,7 +723,8 @@
     }
     function depthNear() {
       var d = depthNow; if (!d || g.status === 'title') return;
-      var l = layers[d.stage].near, h = d.h * l.h, top = Math.max(g.H - h, depthLow, g.groundY(d.stage, 0.5, g.H * 0.81)), t = nearTrack, held = g.steps;      // never above the middle of the walkway either
+      var l = layers[d.stage].near; if (!l) { depthLast = { stage: d.stage, far: d.far, mid: d.mid, near: null, low: depthLow, top: g.H, shown: false }; return; }
+      var h = d.h * l.h, top = Math.max(g.H - h, depthLow, g.groundY(d.stage, 0.5, g.H * 0.81)), t = nearTrack, held = g.steps;      // never above the middle of the walkway either
       if (t && t.stage === d.stage && t.top > top) {        // room again: it waits, then rises
         held = t.held; top = Math.max(top, t.top - g.H * NEAR_RISE * Math.max(0, g.steps - Math.max(t.step, held + NEAR_HOLD)) / 60); }
       if (!passive) nearTrack = { stage: d.stage, top: top, step: g.steps, held: held };
@@ -1294,7 +1296,7 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    depth: depthOn ? { declared: layers.filter(Boolean).length, loaded: layers.filter(function (l) { return l && ready(l.mid.im) && ready(l.near.im); }).length, last: depthLast, most: depthMost, seen: depthSeen } : null,
+                                    depth: depthOn ? { declared: layers.filter(Boolean).length, loaded: layers.filter(function (l) { return l && depthReady(l); }).length, last: depthLast, most: depthMost, seen: depthSeen } : null,
                                     hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).

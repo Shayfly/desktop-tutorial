@@ -699,7 +699,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             minor = sorted(set(gone) - set(critical))
             if minor:
                 m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
-            lay = page.evaluate('() => window.__studio.stats().depth')          # the depth layers of the stages (game_layers): a stage whose two did not load is drawn flat, so it is said and never refused
+            lay = page.evaluate('() => window.__studio.stats().depth')          # the depth layers of the stages (game_layers): a stage with a layer that did not load is drawn flat, so it is said and never refused
             if lay and lay['loaded'] < lay['declared']:
                 m['art_warnings'] = [*m.get('art_warnings', []), f"depth_layer_not_loaded: {lay['declared'] - lay['loaded']} of {lay['declared']} stages with depth are drawn flat: a layer's file is missing or is not an image"]
             # Said apart from art_warnings and art_info: picture_returns.advice reads those two, and a good repair of a picture is not to be refused for a decoration.
