@@ -159,7 +159,9 @@
    "targets": [
     "tests/test_own_pictures.py::ThePage::test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
+   ]
   },
   {
    "id": "OP10",
@@ -361,7 +363,9 @@
    "targets": [
     "tests/test_own_pictures.py::TheBuild"
    ],
-   "expect_failed": []
+   "expect_failed": [
+    "test_the_route_of_the_site_does_not_change"
+   ]
   },
   {
    "id": "OP22",
