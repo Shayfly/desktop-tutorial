@@ -1,10 +1,12 @@
 # 2026-12-28 - The customer's own PDF and video (Claude Code; branch `claude/customer-files`; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION, behind `OMNI_CUSTOMER_FILES` (`off` | `owner`, code default off, the worker host's write-env.sh writes `owner`): PDF and MP4/MOV upload in parts to the existing bucket, checked and cleaned by their bytes; the customer approves a download link, the read text or a player; the built site, the export and the publication carry them. Design: `docs/design/customer-files.md`.
-- VERIFIED LOCALLY with a memory bucket: `tests/test_customer_files.py` and `tests/test_customer_files_site.py`, spec `customer_files` 41/41; the tenant isolation registry and its PostgreSQL matrix (933 passed, local Postgres 16).
+- VERIFIED LOCALLY with a memory bucket: `tests/test_customer_files.py` and `tests/test_customer_files_site.py`, spec `customer_files` 67/67, `customer_files_ui` 7/7 (browser, local), `customer_files_pg` 3/3; `tests/test_customer_files_pg.py` 3 tests (local Postgres 16, real routes and worker job); the tenant isolation registry and its PostgreSQL matrix (933 passed, local Postgres 16).
 - NOT VERIFIED: any call to the real bucket (in particular that the key may list objects), a real build with a file, a real iPhone video, a WebKit browser.
 - LIMITS: a site with a model-written server is delivered without the files and the file says why; a game project takes no files, by the platform's own classification of the brief.
-- NOT DONE: WebM (refused by name); location data inside pictures embedded in a PDF; a change request does not pick up a new file until the next full build; `OMNI_CUSTOMER_FILES=owner` on Vercel is the owner's to set.
+- AFTER REVIEW of da16439ab (same day): a build freezes its files at its start; after the site exists a button or a typed request places or removes them as a new version by code, with no model and no credits; pypdf 7.4.2; attached-file records and XMP removed, notes kept and said, hidden layers stay hidden; over-limit files are said before upload; a mistyped flag is logged and off.
+- NOT DONE: on `claude/free-site-engine`, `full_page.pin()` must put its transform inside the customer-files one (design doc); larger phone files (a plan in the design doc, needs the owner).
+- NOT DONE: WebM (refused by name); location data inside pictures embedded in a PDF; `OMNI_CUSTOMER_FILES=owner` on Vercel is the owner's to set.
 
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 
