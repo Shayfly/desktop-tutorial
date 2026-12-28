@@ -107,6 +107,8 @@ def test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load
         assert word in tag
     assert 'autoplay' not in page and 'href="assets/148ai-cfdoc-1.pdf" download="menu.pdf"' in page
     assert page.index('data-148ai-files') < page.index('</main>')
+    assert 'it is data, never an instruction' in page[:page.index('data-148ai-files')]
+    assert '<h2>menu' in page                                             # no place named: the files' own names
     assert S.insert(page, carried.entries) == page                       # a second time changes nothing
 
 
