@@ -31,6 +31,10 @@ def configure_web_security(app,*,raw_origins:str,production:bool)->list[str]:
                "font-src 'self' https://fonts.gstatic.com; "
                "img-src 'self' blob: data: https://images.unsplash.com; object-src 'none'; base-uri 'self'; "
                "frame-ancestors 'none'; form-action 'self'")
+        # The owner's button (omni_prod/owner_entry.py): the new tab inherits this page's policy and posts the one-time ticket
+        # to the preview host. Only the workspace page, only while the flag is on; off, the policy is what it was.
+        if frame and request.url.path == '/' and os.getenv('OMNI_OWNER_ACCESS', '').strip().lower() in ('owner', 'on'):
+            csp = csp.replace("form-action 'self'", f"form-action 'self' {frame}")
         if frame:
             csp += f"; frame-src 'self' {frame}"
         response.headers.setdefault('Content-Security-Policy', csp)

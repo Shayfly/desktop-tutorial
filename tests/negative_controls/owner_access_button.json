@@ -1,0 +1,277 @@
+{
+ "pr": "owner-access-button",
+ "sha256": [
+  "tests/test_owner_access_button.py",
+  "tests/test_owner_access_button_pg.py",
+  "tests/test_owner_access_button_browser.py",
+  "omni_prod/owner_entry.py",
+  "omni_prod/owner_access/__init__.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the ticket route drops the owner check: any signed-in account reaches the preview",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    from .preview_access import QUERY_PARAM, PreviewAccess\n    preview = _owned_preview(project_id, preview_id, request)\n",
+     "new": "    from .preview_access import QUERY_PARAM, PreviewAccess\n    repo = PostgresPreviewRepository(_v28_pool)\n    preview = repo.get(preview_id, repo.owner_entry_target(preview_id)['project_id'])\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_another_account_gets_no_ticket_for_the_owners_preview"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the worker is sent the ticket itself instead of its hash",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_entry.py",
+     "old": "preview_id, digest, int(time.time()) + TICKET_TTL_SECONDS,",
+     "new": "preview_id, ticket, int(time.time()) + TICKET_TTL_SECONDS,"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_gets_in_and_the_ticket_is_nowhere_but_the_answer"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a link where a folder belongs is followed",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_entry.py",
+     "old": "    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)\n",
+     "new": "    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=parent)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button.py"
+   ],
+   "expect_failed": [
+    "test_a_link_where_a_folder_belongs_is_refused_and_nothing_lands_outside"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "an expiry past 900 seconds is written",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_entry.py",
+     "old": "not now < expires <= now + MAX_TTL_SECONDS:",
+     "new": "not now < expires:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button.py"
+   ],
+   "expect_failed": [
+    "test_the_expiry_is_at_most_900_seconds_ahead"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the button is drawn whatever the server says (flag off shows it)",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  btn.hidden = !(known && known.available);",
+     "new": "  btn.hidden = !p;"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_browser.py"
+   ],
+   "expect_failed": [
+    "test_no_button_when_the_server_does_not_offer_it"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the server offers the button while the flag is off",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not owner_access.enabled(account_id) or preview['status'] != 'RUNNING' or not preview.get('preview_url'):\n        return False\n",
+     "new": "    if preview['status'] != 'RUNNING' or not preview.get('preview_url'):\n        return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_owner_means_the_owners_account_and_off_means_nobody"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the ticket goes into the address of the claim",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "form.action = d.claim_url;",
+     "new": "form.action = d.claim_url + '&ticket=' + d.ticket;"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_tab_opens_on_the_tap_then_posts_the_ticket_to_the_product"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the tab is opened only after the server answered",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  const tab = window.open('', '_blank');\n  if (!tab)",
+     "new": "  await new Promise(r => setTimeout(r, 1500));\n  const tab = window.open('', '_blank');\n  if (!tab)"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_tab_opens_on_the_tap_then_posts_the_ticket_to_the_product"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the workspace policy does not let the new tab post to the preview",
+   "mutations": [
+    {
+     "file": "omni_prod/web_security.py",
+     "old": "f\"form-action 'self' {frame}\")",
+     "new": "\"form-action 'self'\")"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button.py"
+   ],
+   "expect_failed": [
+    "test_form_action_names_the_preview_hosts_only_on_the_page_and_only_while_the_flag_is_on"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the router sets no preview cookie on the claim post",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_inspector.py",
+     "old": "if from_query and self._authorized():",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_owner_gets_in_and_the_ticket_is_nowhere_but_the_answer"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the route has no rate limit",
+   "mutations": [
+    {
+     "file": "omni_prod/rate_limits.py",
+     "old": "    _route('POST', r'/api/v28/projects/[^/]+/previews/[^/]+/owner-entry', OWNER_ENTRY_PER_IP, OWNER_ENTRY_PER_ACCOUNT),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_route_is_rate_limited_per_account"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a failed job is answered as success",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_entry.py",
+     "old": "                raise OwnerEntryError('owner_access_failed')\n",
+     "new": "                return ticket\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_worker_without_the_task_is_an_error_not_a_ticket"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a preview of another host or a stopped one gets a file",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_entry.py",
+     "old": "    if target is None or target['status'] != 'RUNNING' or target['runtime_host'] != this_host:\n",
+     "new": "    if target is None:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button.py"
+   ],
+   "expect_failed": [
+    "test_only_a_running_persistent_preview_of_this_host_gets_a_file"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the tickets folder the product made stays the product's",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_entry.py",
+     "old": "mode=0o755, owner=0, take_over=True)",
+     "new": "mode=0o755, owner=0, take_over=False)"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button.py"
+   ],
+   "expect_failed": [
+    "test_a_tickets_folder_the_product_made_is_taken_over"
+   ]
+  }
+ ]
+}
