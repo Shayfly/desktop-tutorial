@@ -5189,17 +5189,22 @@ def v28_file_start(project_id: str, req: V28FileStart, request: Request) -> dict
     return {**_file_view(_files_call(lambda: files.start(name=req.name, size=req.size))), 'part_bytes': PART_BYTES}
 
 
-@app.put('/api/v28/projects/{project_id}/files/{file_id}/parts/{number}')
-async def v28_file_part(project_id: str, file_id: str, number: int, request: Request) -> dict:
-    from starlette.concurrency import run_in_threadpool
-    from .customer_files import PART_BYTES
-    files = await run_in_threadpool(_customer_files, project_id, request)     # the owner, before a byte of the body
+async def _bounded_body(request: Request, limit: int) -> bytes:
     data = bytearray()
     async for piece in request.stream():
         data += piece
-        if len(data) > PART_BYTES:
+        if len(data) > limit:
             raise HTTPException(413, detail={'error': 'part_too_large', 'message': 'a part is at most 3 MB'})
-    return await run_in_threadpool(_files_call, lambda: files.put_part(file_id, number, bytes(data)))
+    return bytes(data)
+
+
+@app.put('/api/v28/projects/{project_id}/files/{file_id}/parts/{number}')
+def v28_file_part(project_id: str, file_id: str, number: int, request: Request) -> dict:
+    from anyio.from_thread import run
+    from .customer_files import PART_BYTES
+    files = _customer_files(project_id, request)          # the owner, before a byte of the body
+    data = run(_bounded_body, request, PART_BYTES)
+    return _files_call(lambda: files.put_part(file_id, number, data))
 
 
 @app.post('/api/v28/projects/{project_id}/files/{file_id}/complete')

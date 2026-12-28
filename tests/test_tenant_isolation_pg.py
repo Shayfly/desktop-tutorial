@@ -43,6 +43,7 @@ import sys
 import uuid
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -232,6 +233,7 @@ def _seed_v28(client, customer: Customer) -> None:
     att = _ok(web.post(f'/api/v28/projects/{pid}/attachments',
                           json={'kind': 'image', 'data_base64': base64.b64encode(_png()).decode()}))
     customer.ids['attachment_id'] = att['id']
+    customer.ids['file_id'] = f'cf_{uuid.uuid4().hex}'     # no file: the pg matrix runs with OMNI_CUSTOMER_FILES off
     customer.ids['attachment_sha256'] = att['sha256']
     # S6.3: a direction sketch of this customer's project (the words reserved by the model are not needed here: its page is)
     from omni_prod import direction_sketch as DS
@@ -369,6 +371,7 @@ _SHAPES = {
     'finished_build_id': lambda gen: f'bld_{uuid.uuid4().hex}',
     'head_version_id': lambda gen: f'v_{uuid.uuid4().hex[:16]}',
     'preview_id': lambda gen: f'prv_{uuid.uuid4().hex}', 'modification_id': lambda gen: f'mod_{uuid.uuid4().hex}',
+    'file_id': lambda gen: f'cf_{uuid.uuid4().hex}',
     'attachment_id': lambda gen: f'att_{uuid.uuid4().hex}', 'sketch_id': lambda gen: 'skt_' + uuid.uuid4().hex[:24],
     'build_contract_id': lambda gen: 'bc_' + uuid.uuid4().hex[:24],
     'session_id': lambda gen: 'ses_' + secrets.token_urlsafe(18), 'draft_fingerprint': lambda gen: secrets.token_hex(32),
@@ -479,7 +482,7 @@ def _fill(value, ids: dict[str, str]):
     return value
 
 
-_NOT_AN_ID = {'engine': 'godot', 'platform': 'android', 'collection': 'items', 'path': 'index.html'}
+_NOT_AN_ID = {'number': '0', 'engine': 'godot', 'platform': 'android', 'collection': 'items', 'path': 'index.html'}
 
 
 def _request(client, key: str, spec: dict, ids: dict[str, str], headers: dict):
@@ -678,6 +681,9 @@ NOT_RUN_FOR_THE_OWNER = {'POST /api/live/builds/{build_id}/run': 'runs the gener
 
 
 def test_the_destructive_routes_work_for_their_owner(world):
+    from omni_prod import investor_app as IA
+    from omni_prod import pricing
+    from tests.customer_files_support import bucket
     """The matrix leaves A's rows alone, so the routes that delete, cancel, revoke or change state are shown to work for
     their owner here, on a third customer's own fresh rows -- the refusals are not routes that refuse everyone. Carol
     signs in with the cookie session, as the web app does (deployed configuration)."""
@@ -711,6 +717,14 @@ def test_the_destructive_routes_work_for_their_owner(world):
     call('DELETE /api/v28/projects/{project_id}/attachments/{attachment_id}',
          f"/api/v28/projects/{pid}/attachments/{c.ids['attachment_id']}", (200,))
     assert key_before and not key_before & set(STORE.objects), 'the attachment\'s object is not gone'
+    files_store = bucket()                                  # the matrix's memory store has no object-listing client
+    with mock.patch.dict(os.environ, {'OMNI_CUSTOMER_FILES': 'owner'}), \
+            mock.patch.object(pricing, 'OWNER_ACCOUNT_ID', c.account['id']), \
+            mock.patch.object(IA._v28.engine.workspace, 'storage', files_store):
+        made = _ok(web.post(f'/api/v28/projects/{pid}/files', json={'name': 'menu.pdf', 'size': 10}))
+        call('DELETE /api/v28/projects/{project_id}/files/{file_id}',
+             f"/api/v28/projects/{pid}/files/{made['id']}", (200,))
+        assert not files_store.client.objects, 'the file\'s objects are not gone'
     other_device = _browser()
     _ok(other_device.post('/api/v28/auth/login', json={'email': c.account['email'], 'password': 'Tenant-isolation-123!'}))
     assert other_device.get('/api/v28/me').status_code == 200

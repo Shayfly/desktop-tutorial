@@ -170,8 +170,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        if len(data) > PART_BYTES:",
-     "new": "        if len(data) > 10 ** 9:"
+     "old": "        if len(data) > limit:\n            raise HTTPException(413, detail={'error': 'part_too_large'",
+     "new": "        if len(data) > 10 ** 9:\n            raise HTTPException(413, detail={'error': 'part_too_large'"
     }
    ],
    "targets": [
