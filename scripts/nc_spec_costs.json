@@ -2,7 +2,9 @@
  "_": "Measured wall seconds per spec file on one 4-worker shard of v24-ci, the median of runs 51621874835, 51623686385 and 51671912725 (jobs negative-controls (1)-(n); the three tables of scripts/nc_spec_costs_refresh.py, joined by hand; game_clips.json is in two of them and video_360p.json in one): per spec, the time between the NC-EVIDENCE RESULT lines of consecutive specs. Read by scripts/run_negative_controls.py shards(). Rebuild it with `python3 scripts/nc_spec_costs_refresh.py RUN_ID --write` when a shard's step passes 14 of its 18 minutes. 'controls' is how many controls each spec had in the commits of those runs (its seconds are scaled to the spec's controls now). A spec not listed is weighted at the runner's SECONDS_PER_CONTROL per control that runs here (this table's own mean is 1.65 s): specs with no control that runs in v24-ci (pg-only or env-only) are not listed, and a spec added after the run is estimated until the next refresh.",
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
+ "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (12 controls, each one run of tests/test_saved_characters.py, about 14 s, on 4 workers; the local run of 220 s was on a machine at load 23 and is not used)",
  "controls": {
+  "saved_characters.json": 12,
   "a2_approved_research.json": 9,
   "a2_live_search.json": 27,
   "a4_asset_plan.json": 10,
@@ -547,6 +549,7 @@
   "write_env_build_incidents.json": 2
  },
  "costs": {
+  "saved_characters.json": 55,
   "a2_approved_research.json": 9,
   "a2_live_search.json": 447,
   "a4_asset_plan.json": 39,

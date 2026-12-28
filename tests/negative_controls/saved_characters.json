@@ -1,0 +1,362 @@
+{
+ "pr": "saved-characters-screen",
+ "sha256": [
+  "omni_prod/saved_characters.py",
+  "tests/test_saved_characters.py",
+  "tests/test_saved_characters_browser.py",
+  "omni_prod/investor_app.py",
+  "omni_prod/assets/app.js"
+ ],
+ "controls": [
+  {
+   "id": "SC1",
+   "what": "every account reads and deletes under the owner's prefix",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return SavedCharacters(store, account_id=account.id)\n",
+     "new": "    from .pricing import OWNER_ACCOUNT_ID\n    return SavedCharacters(store, account_id=next((k.split('/')[1] for k in getattr(store.client, 'o', {}) if k.startswith('tenants/')), account.id))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_the_routes_list_serve_and_delete_for_the_signed_in_owner_only"
+   ]
+  },
+  {
+   "id": "SC2",
+   "what": "the clips of a deleted character stay in storage",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "            steps += ([] if clip in theirs else [f'{self.motions.root}clips/{clip}.mp4']) + ",
+     "new": "            steps += "
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_built_game_carries_its_own_files_and_deleting_touches_only_the_libraries",
+    "test_a_deleted_character_is_gone_from_storage_and_never_reused",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/clips/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/entries/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/pictures/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/characters/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/name/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]",
+    "test_a_picture_only_the_motion_library_keeps_is_listed_and_deleted_completely",
+    "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer",
+    "test_what_another_saved_character_also_uses_is_left_to_it"
+   ]
+  },
+  {
+   "id": "SC3",
+   "what": "the motion entries of a deleted character are not looked for",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        entries = self._names(self.motions, 'name/') + self._names(self.motions, 'picture/')",
+     "new": "        entries = []"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_built_game_carries_its_own_files_and_deleting_touches_only_the_libraries",
+    "test_a_deleted_character_is_gone_from_storage_and_never_reused",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/clips/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/entries/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/pictures/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/characters/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/name/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]",
+    "test_a_picture_only_the_motion_library_keeps_is_listed_and_deleted_completely",
+    "test_the_routes_list_serve_and_delete_for_the_signed_in_owner_only",
+    "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer",
+    "test_what_another_saved_character_also_uses_is_left_to_it"
+   ]
+  },
+  {
+   "id": "SC4",
+   "what": "a deletion that fails half way is answered as done",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "                raise PartlyDeleted(removed, type(exc).__name__) from exc\n",
+     "new": "                return removed\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/clips/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/entries/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/pictures/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/characters/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/name/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]",
+    "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer"
+   ]
+  },
+  {
+   "id": "SC5",
+   "what": "the store's word is taken: nothing is looked at after deleting",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        if left:          # the store said yes",
+     "new": "        if False:          # the store said yes"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_store_that_says_deleted_and_keeps_the_file_is_not_believed"
+   ]
+  },
+  {
+   "id": "SC6",
+   "what": "the record of the character is deleted first, so a half way stop forgets what else there is",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        steps = [self.drawings.root + name for name in sorted(r['pictures'])]\n",
+     "new": "        steps = [self.drawings.root + name for _n, name in r['entries']] + [self.drawings.root + name for name in sorted(r['pictures'])]\n"
+    },
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        record = {self.drawings.root + name for _n, name in r['entries']}\n",
+     "new": "        record = set()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/clips/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/entries/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/characters/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/name/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]",
+    "test_a_store_that_says_deleted_and_keeps_the_file_is_not_believed",
+    "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer"
+   ]
+  },
+  {
+   "id": "SC7",
+   "what": "the drawing is deleted last: a half way stop leaves it to be taken by the next build",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        steps = [self.drawings.root + name for name in sorted(r['pictures'])]\n",
+     "new": "        steps = []\n"
+    },
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        steps += [self.drawings.root + name for _n, name in r['entries']]\n",
+     "new": "        steps += [self.drawings.root + name for name in sorted(r['pictures'])] + [self.drawings.root + name for _n, name in r['entries']]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/clips/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/characters/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/name/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]"
+   ]
+  },
+  {
+   "id": "SC8",
+   "what": "a clip or picture another character uses is deleted with this one",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        shas = r['shas'] - others\n",
+     "new": "        shas = r['shas']\n"
+    },
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "([] if clip in theirs else [f'{self.motions.root}clips/{clip}.mp4'])",
+     "new": "[f'{self.motions.root}clips/{clip}.mp4']"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_what_another_saved_character_also_uses_is_left_to_it"
+   ]
+  },
+  {
+   "id": "SC9",
+   "what": "a picture only the motion library keeps is not listed",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "        for sha in sorted((set(kept) | set(motions)) - drawn):",
+     "new": "        for sha in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_only_the_motion_library_keeps_is_listed_and_deleted_completely"
+   ]
+  },
+  {
+   "id": "SC10",
+   "what": "only the first page of the bucket listing is read",
+   "mutations": [
+    {
+     "file": "omni_prod/storage.py",
+     "old": "            out += [(o['Key'], o.get('LastModified')) for o in page.get('Contents', [])]\n",
+     "new": "            out += [(o['Key'], o.get('LastModified')) for o in page.get('Contents', [])]\n            break\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_a_built_game_carries_its_own_files_and_deleting_touches_only_the_libraries",
+    "test_a_deleted_character_is_gone_from_storage_and_never_reused",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/clips/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/entries/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[/pictures/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/characters/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/name/]",
+    "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]",
+    "test_a_picture_only_the_motion_library_keeps_is_listed_and_deleted_completely",
+    "test_the_list_says_each_character_its_picture_date_and_saved_motions",
+    "test_the_routes_list_serve_and_delete_for_the_signed_in_owner_only",
+    "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer",
+    "test_what_another_saved_character_also_uses_is_left_to_it"
+   ]
+  },
+  {
+   "id": "SC11",
+   "what": "a store that does not answer is shown as no characters",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        logging.getLogger(__name__).exception('SAVED_CHARACTERS_UNAVAILABLE list')\n        raise _character_error(503, 'characters_unavailable') from exc\n",
+     "new": "        return {'characters': []}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer"
+   ]
+  },
+  {
+   "id": "SC12",
+   "what": "the screen is offered where the character library does not run",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    return {'saved_characters': True} if owner_account(account_id) and GV.video_enabled(account_id) else {}\n",
+     "new": "    return {'saved_characters': True}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_the_screen_is_offered_only_where_the_character_library_runs[None-True-False]",
+    "test_the_screen_is_offered_only_where_the_character_library_runs[off-True-False]",
+    "test_the_screen_is_offered_only_where_the_character_library_runs[owner-False-False]"
+   ]
+  },
+  {
+   "id": "SB1",
+   "what": "one press deletes, with no confirmation",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (!await confirmCharacter(c)) return;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_partial_deletion_is_said_and_the_card_stays_until_it_is_finished",
+    "test_on_a_phone_in_hebrew_the_characters_are_seen_and_one_is_deleted_after_one_confirmation"
+   ]
+  },
+  {
+   "id": "SB2",
+   "what": "a card leaves the screen although the server did not delete it",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  catch (e) { failed = e; }\n  if (!charactersOpen(asked)) return;\n",
+     "new": "  catch { /* NEGATIVE CONTROL */ }\n  if (!charactersOpen(asked)) return;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_partial_deletion_is_said_and_the_card_stays_until_it_is_finished"
+   ]
+  },
+  {
+   "id": "SB3",
+   "what": "a list that could not be read is shown as empty",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    $('characterLoading').hidden = true; $('characterRetry').hidden = false;\n",
+     "new": "    $('characterLoading').hidden = true; $('characterEmpty').hidden = false;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters_browser.py"
+   ],
+   "expect_failed": [
+    "test_loading_a_store_that_does_not_answer_and_the_empty_state"
+   ]
+  },
+  {
+   "id": "SB4",
+   "what": "every account is shown the screen's button",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  $('sbCharacters').hidden = !(signedIn && S.me.saved_characters === true);\n",
+     "new": "  $('sbCharacters').hidden = !signedIn;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_screen_is_not_offered_to_an_account_without_the_library"
+   ]
+  }
+ ]
+}
