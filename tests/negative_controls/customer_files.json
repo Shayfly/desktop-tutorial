@@ -21,7 +21,8 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_off_every_route_is_404_and_nothing_is_stored",
+    "tests/test_customer_files.py::test_the_default_is_off_and_an_unknown_value_raises"
    ],
    "expect_failed": [
     "test_off_every_route_is_404_and_nothing_is_stored",
@@ -39,7 +40,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_default_is_off_and_an_unknown_value_raises"
    ],
    "expect_failed": [
     "test_the_default_is_off_and_an_unknown_value_raises"
@@ -56,7 +57,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_owner_only"
    ],
    "expect_failed": [
     "test_owner_only"
@@ -73,7 +74,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_another_account_cannot_touch_the_file"
    ],
    "expect_failed": [
     "test_another_account_cannot_touch_the_file"
@@ -90,10 +91,12 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_delete_removes_every_object",
+    "tests/test_customer_files.py::test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
    ],
    "expect_failed": [
-    "test_delete_removes_every_object"
+    "test_delete_removes_every_object",
+    "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
    ]
   },
   {
@@ -107,7 +110,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
    ],
    "expect_failed": [
     "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
@@ -124,7 +127,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
    ],
    "expect_failed": [
     "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
@@ -141,7 +144,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
    ],
    "expect_failed": [
     "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
@@ -158,7 +161,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_bounds_of_the_road"
    ],
    "expect_failed": [
     "test_the_bounds_of_the_road"
@@ -175,7 +178,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_bounds_of_the_road"
    ],
    "expect_failed": [
     "test_the_bounds_of_the_road"
@@ -192,7 +195,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_bounds_of_the_road"
    ],
    "expect_failed": [
     "test_the_bounds_of_the_road"
@@ -209,7 +212,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_encrypted_and_too_long_pdfs_are_refused"
    ],
    "expect_failed": [
     "test_encrypted_and_too_long_pdfs_are_refused"
@@ -226,7 +229,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_encrypted_and_too_long_pdfs_are_refused"
    ],
    "expect_failed": [
     "test_encrypted_and_too_long_pdfs_are_refused"
@@ -243,7 +246,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_scripts_and_attached_files_are_not_carried"
    ],
    "expect_failed": [
     "test_scripts_and_attached_files_are_not_carried"
@@ -260,7 +263,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_a_scan_without_text_is_said_to_be_one"
    ],
    "expect_failed": [
     "test_a_scan_without_text_is_said_to_be_one"
@@ -277,7 +280,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_nothing_goes_into_the_site_before_the_customer_says_so"
    ],
    "expect_failed": [
     "test_nothing_goes_into_the_site_before_the_customer_says_so"
@@ -294,7 +297,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_download_link_is_bounded"
    ],
    "expect_failed": [
     "test_the_download_link_is_bounded"
@@ -311,7 +314,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_download_link_is_bounded"
    ],
    "expect_failed": [
     "test_the_download_link_is_bounded"
@@ -328,7 +331,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_location_of_a_video_is_removed_and_the_video_still_plays"
    ],
    "expect_failed": [
     "test_the_location_of_a_video_is_removed_and_the_video_still_plays"
@@ -345,7 +348,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_samples_of_a_data_track_are_zeroed"
    ],
    "expect_failed": [
     "test_the_samples_of_a_data_track_are_zeroed"
@@ -362,7 +365,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_a_video_over_the_length_is_refused"
    ],
    "expect_failed": [
     "test_a_video_over_the_length_is_refused"
@@ -379,7 +382,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_a_video_with_no_written_length_or_no_picture_is_refused"
    ],
    "expect_failed": [
     "test_a_video_with_no_written_length_or_no_picture_is_refused"
@@ -396,7 +399,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_one_video_in_a_site_the_last_one_chosen"
    ],
    "expect_failed": [
     "test_one_video_in_a_site_the_last_one_chosen"
@@ -413,7 +416,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files.py"
+    "tests/test_customer_files.py::test_the_worker_host_writes_the_flag_for_the_owner"
    ],
    "expect_failed": [
     "test_the_worker_host_writes_the_flag_for_the_owner"
@@ -430,7 +433,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load_by_itself"
    ],
    "expect_failed": [
     "test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load_by_itself"
@@ -447,7 +450,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load_by_itself"
    ],
    "expect_failed": [
     "test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load_by_itself"
@@ -464,7 +467,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_customers_words_choose_the_place"
    ],
    "expect_failed": [
     "test_the_customers_words_choose_the_place"
@@ -481,7 +484,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_workers_install_adds_the_files_and_off_it_changes_nothing"
    ],
    "expect_failed": [
     "test_the_workers_install_adds_the_files_and_off_it_changes_nothing"
@@ -498,7 +501,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_a_game_gets_no_files"
    ],
    "expect_failed": [
     "test_a_game_gets_no_files"
@@ -515,7 +518,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_content_site_serves_the_files_and_the_gates_never_see_them"
    ],
    "expect_failed": [
     "test_the_content_site_serves_the_files_and_the_gates_never_see_them"
@@ -532,7 +535,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_a_server_that_does_not_serve_the_files_fails_the_build"
    ],
    "expect_failed": [
     "test_a_server_that_does_not_serve_the_files_fails_the_build"
@@ -549,7 +552,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_a_site_with_no_page_file_fails_by_name"
    ],
    "expect_failed": [
     "test_a_site_with_no_page_file_fails_by_name"
@@ -566,7 +569,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_content_site_serves_the_files_and_the_gates_never_see_them"
    ],
    "expect_failed": [
     "test_the_content_site_serves_the_files_and_the_gates_never_see_them"
@@ -583,7 +586,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_files_too_heavy_together_stop_the_build"
    ],
    "expect_failed": [
     "test_files_too_heavy_together_stop_the_build"
@@ -600,7 +603,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_publication_carries_the_files_and_answers_a_range"
    ],
    "expect_failed": [
     "test_the_publication_carries_the_files_and_answers_a_range"
@@ -617,7 +620,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_publication_carries_the_files_and_answers_a_range"
    ],
    "expect_failed": [
     "test_the_publication_carries_the_files_and_answers_a_range"
@@ -634,7 +637,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_part_ledger_names_the_files_as_the_customers_upload"
    ],
    "expect_failed": [
     "test_the_part_ledger_names_the_files_as_the_customers_upload"
@@ -651,7 +654,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_export_is_read_back"
    ],
    "expect_failed": [
     "test_the_export_is_read_back"
@@ -668,7 +671,7 @@
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py"
+    "tests/test_customer_files_site.py::test_the_export_holds_real_files_and_only_our_names_carry_them"
    ],
    "expect_failed": [
     "test_the_export_holds_real_files_and_only_our_names_carry_them"
