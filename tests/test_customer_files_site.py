@@ -2,10 +2,13 @@
 writes, the running site in the sandbox double (the real request policy), the export, the publication."""
 import io
 import json
+import os
+import re
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -16,7 +19,7 @@ import pytest
 from omni_prod import pricing
 from omni_prod import worker_tasks as W
 from omni_prod.autonomous_core import ExecutionReport
-from omni_prod.customer_files import FileError, FileStore, MIB
+from omni_prod.customer_files import FileStore, MIB
 from omni_prod.customer_files import site as S
 from omni_prod import part_ledger as PL
 from omni_prod.preview_smoke import PreviewReadyExecutor
@@ -163,12 +166,43 @@ def test_a_game_gets_no_files(built):
 
 # ---- the running site ----
 
+def fetch(repo):
+    """The delivered site started as the runner writes it: {path: (status, type, body)}, the range answer of the video."""
+    with tempfile.TemporaryDirectory() as root:
+        materialize(Path(root), repo)
+        port = json.loads(repo['.omni/project.json'])['port']
+        server = subprocess.Popen([sys.executable, 'app.py'], cwd=root, env={**os.environ, 'PORT': str(port)},
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            def get(path, headers=None):
+                request = urllib.request.Request(f'http://127.0.0.1:{port}{path}', headers=headers or {})
+                with urllib.request.urlopen(request, timeout=5) as a:
+                    return a.status, a.headers.get('Content-Type', ''), a.read()
+            for _ in range(100):
+                try:
+                    get('/')
+                    break
+                except OSError:
+                    time.sleep(0.1)
+            got = {p: get('/' + p) for p in repo if p.startswith('assets/148ai-cf')}
+            got['/'] = get('/')
+            got['range'] = get('/assets/148ai-cfvideo-1.mp4', {'Range': 'bytes=0-1'})
+            return got
+        finally:
+            server.kill()
+            server.wait()
+
+
 def test_the_content_site_serves_the_files_and_the_gates_never_see_them(built):
     _, carried = built
     plain = with_port(content_repository())
     transform, inner = S.Transform(None, carried), Inner()
     repo = transform(plain)
     assert transform(repo) == repo
+    got = fetch(repo)
+    assert b'data-148ai-files' in got['/'][2]
+    assert got['assets/148ai-cfdoc-1.pdf'][1] == 'application/pdf' and got['assets/148ai-cfvideo-1.mp4'][1] == 'video/mp4'
+    assert got['range'][0] == 206 and got['range'][2] == got['assets/148ai-cfvideo-1.mp4'][2][:2]
     report = S.FilesExecutor(chain(inner), carried).execute(repository=repo, spec=None)
     assert report.passed, report.failures
     assert inner.seen is not None and transform.redact(repo) == plain
@@ -176,28 +210,60 @@ def test_the_content_site_serves_the_files_and_the_gates_never_see_them(built):
     assert 'base64' not in transform.redact_text(repo['assets/148ai-cfvideo-1.mp4'])
 
 
-def test_a_server_that_does_not_serve_the_files_fails_the_build(built):
-    _, carried = built
-    repo = carried.place(with_port(content_repository()))
-    repo['app.py'] = content_repository()['app.py']                       # the server as it was: no PDF type, no ranges
-    report = S.FilesExecutor(chain(Inner()), carried).execute(repository=repo, spec=None)
-    assert not report.passed and report.failures[0].acceptance_id == 'customer-files'
-    assert '/assets/148ai-cf' in report.failures[0].message
+@pytest.mark.parametrize('repo, reason', [
+    ({'app.py': ''}, 'no_page'),
+    ({'public/index.html': PAGE, 'app.py': 'print("a server of the model")'}, 'server'),
+    ({'public/index.html': PAGE}, 'server'),
+])
+def test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why(built, repo, reason):
+    store, carried = built
+    carried = S.collect(FileStore(store, account_id=OWNER, project_id='prj_1'))
+    assert carried.place(repo) == repo
+    rows = FileStore(store, account_id=OWNER, project_id='prj_1').list()
+    assert {m['skipped'] for m in rows} == {reason}
+    report = S.FilesExecutor(Inner(), carried).execute(repository=repo, spec=None)
+    assert report.passed, report.failures
 
 
-def test_a_site_with_no_page_file_fails_by_name(built):
-    _, carried = built
-    report = S.FilesExecutor(Inner(), carried).execute(repository={'app.py': ''}, spec=None)
-    assert not report.passed and 'the page must be a file' in report.failures[0].message
+def test_a_storage_that_fails_never_stops_the_build(built):
+    engine, base = engine_of()
+
+    class Broken:
+        client, bucket = None, 'x'
+
+    assert S.install(engine, prompt='p', store=Broken(), project_id='prj_1', account_id=OWNER) == 'p'
+    assert engine.executor is base
 
 
-def test_files_too_heavy_together_stop_the_build(tmp_path, monkeypatch):
+def test_files_too_heavy_together_leave_the_video_out_and_say_so(tmp_path, monkeypatch):
     store = bucket()
     files_of(store, tmp_path)
     monkeypatch.setattr(S, 'CARRIED_MAX_BYTES', 500_000)
-    with pytest.raises(FileError) as heavy:
-        S.collect(FileStore(store, account_id=OWNER, project_id='prj_1'))
-    assert heavy.value.code == 'files_too_heavy'
+    carried = S.collect(FileStore(store, account_id=OWNER, project_id='prj_1'))
+    assert [e['kind'] for e in carried.entries] == ['pdf']
+    rows = FileStore(store, account_id=OWNER, project_id='prj_1').list()
+    assert {m['kind']: m.get('skipped') or '' for m in rows} == {'pdf': '', 'video': 'too_heavy'}
+
+
+@pytest.mark.parametrize('headings, words, inside', [
+    (['המנות שלנו', 'גלריה'], 'גלריה', 1),
+    (['המנות שלנו', 'גלריה'], 'המנות', 0),
+    (['מנות ראשונות', 'מנות עיקריות'], 'מנות', None),                  # two fit: not chosen for the customer
+    (['מנות', 'מנות עיקריות'], 'מנות', 0),                             # one is exactly that
+    (['Our menu', 'Wine menu'], 'menu', None),
+    (['Our menu', 'Contact us'], 'OUR  Menu', 0),
+    (['Fish &amp; chips'], 'fish & chips', 0),
+    (['قائمة الطعام', 'اتصل بنا'], 'قائمة الطعام', 0),
+    (['قائمة المشروبات', 'قائمة الحلويات'], 'قائمة', None),
+    (['Gallery'], 'בתפריט של הפסטות, ליד המנות', None),
+])
+def test_a_named_section_is_used_only_when_one_fits(headings, words, inside):
+    page = ('<!doctype html><html lang="he"><body><main>'
+            + ''.join(f'<section><h2>{t}</h2></section>' for t in headings) + '</main></body></html>')
+    out = S.insert(page, [{'kind': 'pdf', 'name': 'x', 'place': words, 'text': 'x'}])
+    sections = [m.group(0) for m in re.finditer(r'<section>.*?</section>', out, re.S)]
+    assert [i for i, body in enumerate(sections) if 'data-148ai-files' in body] == ([] if inside is None else [inside])
+    assert out.count('<section data-148ai-files') == 1
 
 
 # ---- export, publication ----

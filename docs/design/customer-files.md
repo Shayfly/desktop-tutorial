@@ -37,7 +37,19 @@ strictly). A scanned PDF without text is said to be one; nothing is guessed.
 ## In the site
 Code, never a model, writes the section: the approved lines (escaped), the download link, the player
 (`controls preload="none" playsinline`, a poster, no autoplay). The model and the build's content gates see the site
-without it; a check of its own starts the site in the sandbox and fetches each file.
+without it, so a file's text is never read as an instruction. The tests start the delivered site and fetch each file.
+
+## What the customer decides, and what is never guessed
+No word of a chat message is read to decide anything about a file. Each file has its own card with explicit choices
+(download button, read the text, show the video, where). The card stands outside the message box, so the next message is
+processed as usual. For a named section, only one that fits is used: heading or id exactly those words, else the only
+heading holding them; two that fit, or none, give a new section at the end headed by the customer's words.
+
+## Games, and sites that cannot take a file
+A project whose brief is a game answers 404 `files_for_websites`; the attach button then takes pictures only, and the
+build adds nothing. A file never fails a paid build: a site without a page file, or with a server other than the
+platform's own (model-written servers are not known to serve PDF or byte ranges), is delivered without the files and each
+file's card says why; a file that cannot be read or does not fit is left out the same way.
 
 ## The version
 The files are carried in the version as base64, at most 3 MiB together (about 4.2 million characters of the

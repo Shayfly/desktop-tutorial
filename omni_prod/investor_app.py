@@ -5146,11 +5146,21 @@ def _customer_files_on(account_id) -> bool:
     return allowed(account_id)
 
 
+def _project_is_game(project_id: str) -> bool:
+    from .discovery import is_game
+    if _v28_pool is None:                         # development memory mode keeps no brief
+        return False
+    row = _brief_repo().latest(project_id)
+    return row is not None and is_game(row.brief)
+
+
 def _customer_files(project_id: str, request: Request):
     from .customer_files import FileStore
     account, _ = _owner(project_id, request)
     if not _customer_files_on(account.id):
         raise HTTPException(404, detail={'error': 'files_not_enabled'})
+    if _project_is_game(project_id):              # the files are for websites; a game project is as it was without them
+        raise HTTPException(404, detail={'error': 'files_for_websites'})
     store = getattr(_v28.engine.workspace, 'storage', None)
     if store is None or getattr(store, 'client', None) is None:
         raise HTTPException(503, detail={'error': 'files_unavailable', 'message': 'files need durable object storage'})

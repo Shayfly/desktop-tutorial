@@ -56,7 +56,7 @@ def sniff(head: bytes) -> str | None:
 
 
 def public(meta: dict) -> dict:
-    out = {k: meta.get(k) for k in ('id', 'name', 'kind', 'state', 'size', 'parts', 'created', 'info', 'use', 'place')}
+    out = {k: meta.get(k) for k in ('id', 'name', 'kind', 'state', 'size', 'parts', 'created', 'info', 'use', 'place', 'skipped')}
     out['ref'] = f'148ai-file:{meta["id"]}'            # what other code binds a place to
     return out
 
@@ -99,6 +99,12 @@ class FileStore:
     def _save(self, meta: dict) -> dict:
         self.store.put_bytes(self._key(meta['id'], 'meta.json'), json.dumps(meta, ensure_ascii=False).encode())
         return meta
+
+    def mark(self, file_id: str, reason: str) -> None:
+        """Why the last build left this file out ('' when it did not): the customer reads it on the file."""
+        meta = self.get(file_id)
+        if (meta.get('skipped') or '') != reason:
+            self._save({**meta, 'skipped': reason})
 
     def list(self) -> list[dict]:
         rows = [json.loads(self.store.get_bytes(k)) for k in self._keys(self.prefix) if k.endswith('/meta.json')]

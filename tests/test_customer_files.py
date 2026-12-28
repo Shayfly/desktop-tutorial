@@ -254,3 +254,36 @@ def test_one_video_in_a_site_the_last_one_chosen(app, tmp_path):
         app.client.put(f'{app.owner.url}/{fid}/use', headers=app.owner.head, json={'show': True})
     listed = app.client.get(app.owner.url, headers=app.owner.head).json()['files']
     assert {f['id']: f['use'] for f in listed} == {ids[0]: {}, ids[1]: {'show': True}}
+
+
+# ---- a game project is as it was without files ----
+
+class _Briefs:
+    def __init__(self, prompt, family=None):
+        from omni_prod import discovery as d
+        from omni_prod.intake.families import FAMILY_HINT
+        brief = d.start(prompt, 'guided')
+        if family:                                  # the model's decision, stored when the request arrived
+            brief.hints[FAMILY_HINT] = family
+        self.row = SimpleNamespace(brief=brief)
+
+    def latest(self, project_id):
+        return self.row
+
+
+@pytest.mark.parametrize('prompt, family, game', [
+    ('תבנה לי משחק קראטה עם 3 שלבים', None, True),
+    ('Build me a racing game with three levels', None, True),
+    ('ابنِ لي لعبة سباق سيارات', 'game', True),
+    ('אתר לחנות משחקים לילדים', None, False),
+    ('אתר למסעדה איטלקית עם תפריט', None, False),
+    ('A website for my electrical appliance store', None, False),
+    ('موقع لمطعم فيه قائمة طعام', None, False),
+])
+def test_a_game_project_takes_no_files(app, monkeypatch, prompt, family, game):
+    monkeypatch.setattr(IA, '_brief_repo', lambda: _Briefs(prompt, family))
+    monkeypatch.setattr(IA, '_v28_pool', IA._v28_pool or object())
+    got = app.client.get(app.owner.url, headers=app.owner.head)
+    assert got.status_code == (404 if game else 200), got.text
+    if game:
+        assert got.json()['detail']['error'] == 'files_for_websites' and keys(app) == []

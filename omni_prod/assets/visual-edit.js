@@ -148,8 +148,9 @@ Object.assign(T.he, {
   cfErr: { unsupported_type: 'אפשר לצרף PDF, ‏MP4 או MOV.', webm_not_supported: 'סרטון WebM עדיין לא נתמך. שמרו אותו כ-MP4.', too_large: 'הקובץ גדול מדי (PDF עד 8MB, סרטון עד 40MB).',
     encrypted: 'ה-PDF מוגן בסיסמה. שמרו אותו בלי סיסמה.', too_many_pages: 'PDF של עד 30 עמודים.', active_content: 'ב-PDF יש קוד או קבצים מוטמעים שלא הצלחנו להסיר.', unreadable_pdf: 'לא הצלחנו לקרוא את ה-PDF.',
     unreadable_video: 'לא הצלחנו לקרוא את הסרטון.', video_too_long: 'סרטון של עד 60 שניות.', video_no_length: 'אורך הסרטון לא רשום בקובץ. שמרו אותו מחדש כ-MP4.', video_location: 'לא הצלחנו להסיר את המיקום מהסרטון.',
-    too_many: 'אפשר לשמור עד 10 קבצים בפרויקט. מחקו אחד.', too_many_links: 'באתר אפשר להציע להורדה עד 2 קבצים.', link_too_large: 'לכפתור הורדה הקובץ צריך להיות עד 1.5MB.', text_too_long: 'הטקסט ארוך מדי (עד 6,000 תווים).', no_text: 'אין בקובץ טקסט שאפשר לקרוא.' },
+    too_many: 'אפשר לשמור עד 10 קבצים בפרויקט. מחקו אחד.', too_many_links: 'באתר אפשר להציע להורדה עד 2 קבצים.', link_too_large: 'לכפתור הורדה הקובץ צריך להיות עד 1.5MB.', text_too_long: 'הטקסט ארוך מדי (עד 6,000 תווים).', no_text: 'אין בקובץ טקסט שאפשר לקרוא.', files_for_websites: 'קובצי PDF וסרטון אפשר לצרף לאתרים בלבד.' },
   cfFailed: 'ההעלאה לא הצליחה. נסו שוב.',
+  cfSkipped: { no_page: 'בבנייה האחרונה הקובץ לא נכנס לאתר: אין בו עמוד שאפשר להוסיף אליו.', server: 'בבנייה האחרונה הקובץ לא נכנס לאתר: סוג האתר הזה עדיין לא מגיש קבצים.', too_heavy: 'בבנייה האחרונה הקובץ לא נכנס: הקבצים יחד כבדים מדי. מחקו אחד.', unreadable: 'בבנייה האחרונה לא הצלחנו להוסיף את הקובץ.' },
 });
 Object.assign(T.en, {
   cfAttach: 'Attach a picture, PDF or video', cfNeedProject: 'First write what to build, then attach the file.', cfUploading: 'Uploading', cfCancel: 'Cancel', cfDelete: 'Delete',
@@ -159,8 +160,9 @@ Object.assign(T.en, {
   cfErr: { unsupported_type: 'You can attach PDF, MP4 or MOV.', webm_not_supported: 'WebM videos are not supported yet. Save it as MP4.', too_large: 'The file is too large (PDF up to 8 MB, video up to 40 MB).',
     encrypted: 'The PDF is password protected. Save it without a password.', too_many_pages: 'A PDF of at most 30 pages.', active_content: 'The PDF holds code or attached files we could not remove.', unreadable_pdf: 'We could not read the PDF.',
     unreadable_video: 'We could not read the video.', video_too_long: 'A video of at most 60 seconds.', video_no_length: 'The length is not written in the video. Export it again as MP4.', video_location: 'We could not remove the location from the video.',
-    too_many: 'A project keeps at most 10 files. Delete one.', too_many_links: 'A site offers at most 2 files for download.', link_too_large: 'For a download button the file must be under 1.5 MB.', text_too_long: 'The text is too long (6,000 characters at most).', no_text: 'There is no readable text in the file.' },
+    too_many: 'A project keeps at most 10 files. Delete one.', too_many_links: 'A site offers at most 2 files for download.', link_too_large: 'For a download button the file must be under 1.5 MB.', text_too_long: 'The text is too long (6,000 characters at most).', no_text: 'There is no readable text in the file.', files_for_websites: 'PDF and video files can be attached to websites only.' },
   cfFailed: 'The upload did not succeed. Try again.',
+  cfSkipped: { no_page: 'The last build did not add this file: the site has no page to add it to.', server: 'The last build did not add this file: this kind of site cannot serve files yet.', too_heavy: 'The last build left this file out: the files are too heavy together. Delete one.', unreadable: 'The last build could not add this file.' },
 });
 Object.assign(T.ar, {
   cfAttach: 'إرفاق صورة أو ملف PDF أو فيديو', cfNeedProject: 'اكتبوا أولًا ما تريدون بناءه، ثم أرفقوا الملف.', cfUploading: 'جارٍ الرفع', cfCancel: 'إلغاء', cfDelete: 'حذف',
@@ -170,8 +172,9 @@ Object.assign(T.ar, {
   cfErr: { unsupported_type: 'يمكنكم إرفاق PDF أو MP4 أو MOV.', webm_not_supported: 'فيديو WebM غير مدعوم بعد. احفظوه بصيغة MP4.', too_large: 'الملف كبير جدًا (PDF حتى 8MB، فيديو حتى 40MB).',
     encrypted: 'ملف PDF محمي بكلمة مرور. احفظوه بدونها.', too_many_pages: 'ملف PDF حتى 30 صفحة.', active_content: 'في الملف شيفرة أو ملفات مضمّنة لم نستطع إزالتها.', unreadable_pdf: 'لم نستطع قراءة ملف PDF.',
     unreadable_video: 'لم نستطع قراءة الفيديو.', video_too_long: 'فيديو حتى 60 ثانية.', video_no_length: 'مدة الفيديو غير مسجّلة فيه. صدّروه من جديد بصيغة MP4.', video_location: 'لم نستطع إزالة الموقع الجغرافي من الفيديو.',
-    too_many: 'يحفظ المشروع حتى 10 ملفات. احذفوا واحدًا.', too_many_links: 'يعرض الموقع حتى ملفين للتنزيل.', link_too_large: 'لزر التنزيل يجب أن يكون الملف أقل من 1.5MB.', text_too_long: 'النص طويل جدًا (حتى 6,000 حرف).', no_text: 'لا يوجد في الملف نص يمكن قراءته.' },
+    too_many: 'يحفظ المشروع حتى 10 ملفات. احذفوا واحدًا.', too_many_links: 'يعرض الموقع حتى ملفين للتنزيل.', link_too_large: 'لزر التنزيل يجب أن يكون الملف أقل من 1.5MB.', text_too_long: 'النص طويل جدًا (حتى 6,000 حرف).', no_text: 'لا يوجد في الملف نص يمكن قراءته.', files_for_websites: 'يمكن إرفاق ملفات PDF والفيديو بالمواقع فقط.' },
   cfFailed: 'لم ينجح الرفع. حاولوا مرة أخرى.',
+  cfSkipped: { no_page: 'لم يُضف البناء الأخير هذا الملف: لا توجد في الموقع صفحة لإضافته إليها.', server: 'لم يُضف البناء الأخير هذا الملف: هذا النوع من المواقع لا يقدّم الملفات بعد.', too_heavy: 'لم يُضف البناء الأخير هذا الملف: الملفات معًا ثقيلة جدًا. احذفوا واحدًا.', unreadable: 'لم يستطع البناء الأخير إضافة هذا الملف.' },
 });
 
 const VE = (() => {
@@ -219,7 +222,7 @@ const VE = (() => {
   }
   /* ---------- the customer's PDF and video (S.me.customer_files only) ---------- */
   const PICTURES = 'image/png,image/jpeg,image/webp';
-  const filesOn = () => Boolean(S.me && S.me.customer_files);
+  const filesOn = () => Boolean(S.me && S.me.customer_files) && !(st.noFiles && st.noFiles === S.projectId);
   const isOther = f => /\.(pdf|mp4|m4v|mov|webm)$/i.test(f.name || '') || /^(application\/pdf|video\/)/.test(f.type || '');
   const filesUrl = (project, rest = '') => `/api/v28/projects/${project}/files${rest}`;
   const fileError = e => (e && e.detail && t('cfErr')[e.detail.error]) || (e && e.status === 0 ? explain(e) : t('cfFailed'));
@@ -277,6 +280,7 @@ const VE = (() => {
     where.value = named ? 'section' : (f.place || 'end'); name.value = named ? f.place : ''; name.hidden = !named;
     where.addEventListener('change', () => { name.hidden = where.value !== 'section'; });
     const said = h('p', { class: 'msg', role: 'status' });
+    if (f.skipped) { said.className = 'msg err'; said.textContent = t('cfSkipped')[f.skipped] || t('cfSkipped').unreadable; }
     const card = h('section', { class: 'fileCard' }, h('strong', { dir: 'auto' }, `${video ? '🎬' : '📄'} ${f.name}`),
       video ? show.el : h('div', {}, link.el, big ? h('p', { class: 'hint' }, t('cfLinkBig')) : null, read.el, scan ? h('p', { class: 'hint' }, t('cfScan')) : null, reading),
       h('label', { class: 'fileChoice' }, t('cfWhere') + ' ', where), name,
@@ -286,7 +290,7 @@ const VE = (() => {
           try {
             await api(filesUrl(project, `/${f.id}/use`), { method: 'PUT', body: { link: link.box.checked, show: show.box.checked,
               text: read.box.checked ? text.value : '', place: where.value === 'section' ? name.value : where.value } });
-            said.textContent = t('cfSaved');
+            said.className = 'hint'; said.textContent = t('cfSaved');
           } catch (e) { said.className = 'msg err'; said.textContent = fileError(e); }
         } }, t('cfApprove')),
         h('button', { type: 'button', class: 'ghost', onclick: async () => {
@@ -305,14 +309,17 @@ const VE = (() => {
       const got = await api(filesUrl(project));
       if (st.filesOf !== project) return;
       for (const f of got.files) if (f.state === 'ready') fileList().append(fileCard(project, f));
-    } catch (e) { st.filesOf = null; $('composerMsg').textContent = fileError(e); }
+    } catch (e) {
+      if (e.detail && e.detail.error === 'files_for_websites') { st.noFiles = S.projectId; return; }   // a game: as without files
+      st.filesOf = null; $('composerMsg').textContent = fileError(e);
+    }
   }
   async function addFiles(files) {
     if (filesOn()) {
       const others = [...files].filter(isOther);
       files = [...files].filter(f => !isOther(f));
       if (others.length && !S.projectId) $('composerMsg').textContent = t('cfNeedProject');
-      else { if (others.length) await showFiles(); others.forEach(uploadFile); }
+      else { if (others.length) await showFiles(); if (filesOn()) others.forEach(uploadFile); else files = [...files, ...others]; }
       if (!files.length) return;
     }
     const visit = st.visit;

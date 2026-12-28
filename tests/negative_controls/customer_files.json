@@ -458,19 +458,21 @@
   },
   {
    "id": "CF26",
-   "what": "the customer words for the place are ignored",
+   "what": "two sections that fit: the first is chosen for the customer",
    "mutations": [
     {
      "file": "omni_prod/customer_files/site.py",
-     "old": "                if place.lower() in label.lower():",
-     "new": "                if False:"
+     "old": "    return found[0] if len(found) == 1 else None",
+     "new": "    return found[0] if found else None"
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py::test_the_customers_words_choose_the_place"
+    "tests/test_customer_files_site.py::test_a_named_section_is_used_only_when_one_fits"
    ],
    "expect_failed": [
-    "test_the_customers_words_choose_the_place"
+    "test_a_named_section_is_used_only_when_one_fits[headings2-\\u05de\\u05e0\\u05d5\\u05ea-None]",
+    "test_a_named_section_is_used_only_when_one_fits[headings4-menu-None]",
+    "test_a_named_section_is_used_only_when_one_fits[headings8-\\u0642\\u0627\\u0626\\u0645\\u0629-None]"
    ]
   },
   {
@@ -513,8 +515,8 @@
    "mutations": [
     {
      "file": "omni_prod/customer_files/site.py",
-     "old": "        report = self._inner.execute(repository=self.files.remove(repository), spec=spec)",
-     "new": "        report = self._inner.execute(repository=repository, spec=spec)"
+     "old": "        return self._inner.execute(repository=self.files.remove(repository), spec=spec)",
+     "new": "        return self._inner.execute(repository=repository, spec=spec)"
     }
    ],
    "targets": [
@@ -526,36 +528,74 @@
   },
   {
    "id": "CF30",
-   "what": "a server that does not serve the files passes",
+   "what": "a site with another server gets the files anyway",
    "mutations": [
     {
      "file": "omni_prod/customer_files/site.py",
-     "old": "if lines != ['FILES-CHECK OK']:",
-     "new": "if False:"
+     "old": "        if not source or _APP_MARK not in source:\n            return None\n",
+     "new": "        if not source:\n            return None\n"
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py::test_a_server_that_does_not_serve_the_files_fails_the_build"
+    "tests/test_customer_files_site.py::test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why"
    ],
    "expect_failed": [
-    "test_a_server_that_does_not_serve_the_files_fails_the_build"
+    "test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why[repo1-server]"
    ]
   },
   {
    "id": "CF31",
-   "what": "a site with no page file passes without the files",
+   "what": "why a file was left out is not written",
    "mutations": [
     {
      "file": "omni_prod/customer_files/site.py",
-     "old": "        if not self.files.page_of(repository):",
-     "new": "        if False:"
+     "old": "            self.note(reason)",
+     "new": "            pass"
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py::test_a_site_with_no_page_file_fails_by_name"
+    "tests/test_customer_files_site.py::test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why"
    ],
    "expect_failed": [
-    "test_a_site_with_no_page_file_fails_by_name"
+    "test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why[repo0-no_page]",
+    "test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why[repo1-server]",
+    "test_a_site_that_cannot_take_the_files_is_delivered_as_it_is_and_the_file_says_why[repo2-server]"
+   ]
+  },
+  {
+   "id": "CF40",
+   "what": "a storage failure stops the build",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "        _LOG.exception('CUSTOMER_FILES not installed: the files could not be read')\n        return prompt",
+     "new": "        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_storage_that_fails_never_stops_the_build"
+   ],
+   "expect_failed": [
+    "test_a_storage_that_fails_never_stops_the_build"
+   ]
+  },
+  {
+   "id": "CF41",
+   "what": "a game project is offered files",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if _project_is_game(project_id):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_a_game_project_takes_no_files"
+   ],
+   "expect_failed": [
+    "test_a_game_project_takes_no_files[Build me a racing game with three levels-None-True]",
+    "test_a_game_project_takes_no_files[\\u05ea\\u05d1\\u05e0\\u05d4 \\u05dc\\u05d9 \\u05de\\u05e9\\u05d7\\u05e7 \\u05e7\\u05e8\\u05d0\\u05d8\\u05d4 \\u05e2\\u05dd 3 \\u05e9\\u05dc\\u05d1\\u05d9\\u05dd-None-True]",
+    "test_a_game_project_takes_no_files[\\u0627\\u0628\\u0646\\u0650 \\u0644\\u064a \\u0644\\u0639\\u0628\\u0629 \\u0633\\u0628\\u0627\\u0642 \\u0633\\u064a\\u0627\\u0631\\u0627\\u062a-game-True]"
    ]
   },
   {
@@ -581,15 +621,15 @@
    "mutations": [
     {
      "file": "omni_prod/customer_files/site.py",
-     "old": "            if room < MIB // 2:",
-     "new": "            if room < -10 ** 9:"
+     "old": "                if room < MIB // 2:",
+     "new": "                if room < -10 ** 9:"
     }
    ],
    "targets": [
-    "tests/test_customer_files_site.py::test_files_too_heavy_together_stop_the_build"
+    "tests/test_customer_files_site.py::test_files_too_heavy_together_leave_the_video_out_and_say_so"
    ],
    "expect_failed": [
-    "test_files_too_heavy_together_stop_the_build"
+    "test_files_too_heavy_together_leave_the_video_out_and_say_so"
    ]
   },
   {

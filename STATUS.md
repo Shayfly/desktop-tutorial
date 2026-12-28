@@ -1,8 +1,9 @@
 # 2026-12-28 - The customer's own PDF and video (Claude Code; branch `claude/customer-files`; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION, behind `OMNI_CUSTOMER_FILES` (`off` | `owner`, code default off, the worker host's write-env.sh writes `owner`): PDF and MP4/MOV upload in parts to the existing bucket, checked and cleaned by their bytes; the customer approves a download link, the read text or a player; the built site, the export and the publication carry them. Design: `docs/design/customer-files.md`.
-- VERIFIED LOCALLY with a memory bucket: `tests/test_customer_files.py` and `tests/test_customer_files_site.py` (32), spec `customer_files` 39/39; the tenant isolation registry and its PostgreSQL matrix (933 passed, local Postgres 16).
+- VERIFIED LOCALLY with a memory bucket: `tests/test_customer_files.py` and `tests/test_customer_files_site.py`, spec `customer_files` 41/41; the tenant isolation registry and its PostgreSQL matrix (933 passed, local Postgres 16).
 - NOT VERIFIED: any call to the real bucket (in particular that the key may list objects), a real build with a file, a real iPhone video, a WebKit browser.
+- LIMITS: a site with a model-written server is delivered without the files and the file says why; a game project takes no files, by the platform's own classification of the brief.
 - NOT DONE: WebM (refused by name); location data inside pictures embedded in a PDF; a change request does not pick up a new file until the next full build; `OMNI_CUSTOMER_FILES=owner` on Vercel is the owner's to set.
 
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)

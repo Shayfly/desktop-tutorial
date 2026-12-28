@@ -1,7 +1,9 @@
 """The customer's files in the built site. Code writes the section, never a model: what the customer approved is the
 text on the page (escaped), a download link and a player. The model and the build's content gates see the site without
-it, so text of a customer's file is never read as an instruction; a check of its own starts the site and fetches every
-file."""
+it, so text of a customer's file is never read as an instruction.
+
+It never fails a paid build: a site with no page file, or whose server is not the platform's own (the only one known to
+serve a PDF and video byte ranges), is delivered without the files, and each chosen file says why."""
 from __future__ import annotations
 
 import base64
@@ -16,7 +18,6 @@ _LOG = logging.getLogger(__name__)
 START, END = '<!-- 148ai-files:start -->', '<!-- 148ai-files:end -->'
 _BLOCK = re.compile(re.escape(START) + r'.*?' + re.escape(END) + r'\n?', re.S)
 PAGES = ('public/index.html', 'index.html', 'templates/index.html', 'static/index.html')
-FAILURE_ID = 'customer-files'
 POSTER_ROOM = 200_000
 WORDS = {
     'he': {'title': 'קבצים', 'download': 'להורדה', 'video': 'סרטון'},
@@ -105,9 +106,25 @@ def block(entries: list[dict], lang: str, place: str) -> str:
             + ''.join(parts) + f'</section>\n{END}\n')
 
 
+def _section_named(page: str, place: str) -> int | None:
+    """Where the one section the customer named ends: its heading or id is those words, or, when none is exactly
+    that, only one heading holds them. Two that fit, or none: None, and nothing is chosen for the customer."""
+    wanted, exact, holding = ' '.join(place.split()).casefold(), [], []
+    for section in re.finditer(r'<section\b([^>]*)>(.*?)(</section\s*>)', page, re.S | re.I):
+        heading = re.search(r'<h[1-4]\b[^>]*>(.*?)</h[1-4]\s*>', section[2], re.S | re.I)
+        words = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', heading[1] if heading else '')).split()).casefold()
+        ident = re.search(r'\bid\s*=\s*["\']([^"\']+)', section[1], re.I)
+        if wanted in (words, ident[1].casefold() if ident else None):
+            exact.append(section.start(3))
+        elif wanted in words:
+            holding.append(section.start(3))
+    found = exact or holding
+    return found[0] if len(found) == 1 else None
+
+
 def insert(page: str, entries: list[dict]) -> str:
-    """The page with the customer's files at their places: 'top', 'end', or the section whose opening tag or heading
-    holds the customer's words; no such section: a new one at the end, headed by those words."""
+    """The page with the customer's files at their places: 'top', 'end', or the section the customer named; no one such
+    section: a new one at the end, headed by those words."""
     page = _BLOCK.sub('', page)
     found = re.search(r'<html\b[^>]*\blang\s*=\s*["\']?([a-z]{2})', page, re.I)
     lang = found[1].lower() if found and found[1].lower() in WORDS else 'he'
@@ -120,12 +137,7 @@ def insert(page: str, entries: list[dict]) -> str:
             first = re.search(r'</header\s*>|</section\s*>', page, re.I)
             at = first.end() if first else None
         elif place != 'end':
-            for section in re.finditer(r'<section\b([^>]*)>(.*?)(</section\s*>)', page, re.S | re.I):
-                heading = re.search(r'<h[1-4]\b[^>]*>(.*?)</h[1-4]\s*>', section[2], re.S | re.I)
-                label = section[1] + ' ' + re.sub(r'<[^>]+>', ' ', heading[1] if heading else '')
-                if place.lower() in label.lower():
-                    at = section.start(3)
-                    break
+            at = _section_named(page, place)
         text = block(group, lang, '' if at is not None else place)
         if at is None:
             end = re.search(r'</main\s*>|<footer\b|</body\s*>', page, re.I)
@@ -137,20 +149,39 @@ def insert(page: str, entries: list[dict]) -> str:
 class Carried:
     """The files of one build: the repository entries they add and the sections that name them."""
 
-    def __init__(self, files: dict, entries: list[dict]):
+    def __init__(self, files: dict, entries: list[dict], note=lambda reason: None):
         self.files, self.entries = files, entries       # files: path -> envelope
+        self.note, self.reason = note, None             # note: tells the customer's files why they were left out
 
     def page_of(self, repo: dict) -> str | None:
         return next((p for p in PAGES if p in repo), None)
 
+    def _server_of(self, repo: dict) -> str | None:
+        """The platform's server with file support, or None when this site has another one."""
+        source = repo.get('app.py')
+        if not source or _APP_MARK not in source:
+            return None
+        try:
+            return _server(source, add=True)
+        except FileError:
+            _LOG.exception('CUSTOMER_FILES the fixed server changed')
+            return None
+
+    def _tell(self, reason: str) -> None:
+        if reason != self.reason:
+            self.reason = reason
+            self.note(reason)
+
     def place(self, repo: dict) -> dict:
         from ..repository_assets import CUSTOMER_FILE
         out = {p: t for p, t in repo.items() if not CUSTOMER_FILE.fullmatch(p)}
-        page = self.page_of(out)
-        if page:
-            out[page] = insert(out[page], self.entries)
-        if 'app.py' in out:
-            out['app.py'] = _server(out['app.py'], add=True)
+        page, server = self.page_of(out), self._server_of(out)
+        if not page or server is None:
+            self._tell('no_page' if not page else 'server')
+            return self.remove(out)
+        self._tell('')
+        out[page] = insert(out[page], self.entries)
+        out['app.py'] = server
         out.update(self.files)
         return out
 
@@ -194,50 +225,8 @@ class Transform:
         return getattr(self._inner, name)
 
 
-# Runs inside the sandbox: the site starts, its page holds the section, and every file is fetched.
-_SERVE_CHECK = r'''
-import hashlib, json, os, subprocess, time, urllib.request
-c = json.load(open(".omni/project.json"))
-port = int(c["port"])
-env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
-p = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-def get(path, headers={}):
-    with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), headers=headers), timeout=5) as a:
-        return a.status, a.headers.get("Content-Type", ""), a.read()
-verdict = "the site did not answer"
-for _ in range(100):
-    try:
-        page = get("/")[2]
-        break
-    except Exception:
-        time.sleep(0.1)
-else:
-    page = None
-if page is not None:
-    verdict = "OK" if b"data-148ai-files" in page else "the page at / does not hold the customer's files section"
-    kinds = {".pdf": "application/pdf", ".mp4": "video/mp4", ".jpg": "image/jpeg"}
-    for name in sorted(n for n in os.listdir("assets") if n.startswith("148ai-cf")):
-        if verdict != "OK":
-            break
-        body = open(os.path.join("assets", name), "rb").read()
-        want = kinds[os.path.splitext(name)[1]]
-        try:
-            status, ctype, got = get("/assets/" + name)
-            if not ctype.startswith(want) or hashlib.sha256(got).hexdigest() != hashlib.sha256(body).hexdigest():
-                verdict = "GET /assets/%s answered %r, %d bytes, not the %s file" % (name, ctype, len(got), want)
-            elif name.endswith(".mp4"):
-                status, ctype, got = get("/assets/" + name, {"Range": "bytes=0-1"})
-                if status != 206 or got != body[:2]:
-                    verdict = "GET /assets/%s with a Range header answered %d: a phone needs 206" % (name, status)
-        except Exception as e:
-            verdict = "GET /assets/%s failed: %s" % (name, e)
-p.kill()
-print("FILES-CHECK " + verdict)
-'''
-
-
 class FilesExecutor:
-    """The gates inside judge the site without the files; then the files are checked on the running site."""
+    """The gates inside judge the site without the files; their report is the report."""
 
     def __init__(self, inner, carried: Carried):
         self._inner, self.files = inner, carried
@@ -246,80 +235,82 @@ class FilesExecutor:
         return getattr(self._inner, name)
 
     def execute(self, *, repository, spec):
-        from ..autonomous_core import AcceptanceFailure, ExecutionReport
-        report = self._inner.execute(repository=self.files.remove(repository), spec=spec)
-        if not report.passed:
-            return report
-
-        def failed(why):
-            return ExecutionReport(False, (AcceptanceFailure(FAILURE_ID, why[:600], (
-                "The platform adds the customer's files to the page file and needs the server to serve them.")),),
-                report.build_log)
-
-        if not self.files.page_of(repository):
-            return failed(f'the page must be a file ({" or ".join(PAGES)}); the customer\'s files are added to it')
-        from ..behavior_acceptance import find_in_chain
-        from ..preview_smoke import PreviewReadyExecutor, staged_script
-        from ..verification_verdict import reraise_control, unverified
-        preview = find_in_chain(self._inner, PreviewReadyExecutor)
-        run = getattr(getattr(preview, '_inner', None), '_run', None)
-        if not callable(run):
-            return unverified('CUSTOMER_FILES', 'no sandbox to start the site', report.build_log)
-        try:
-            staged, argv = staged_script(repository, 'customer_files', _SERVE_CHECK)
-            output = str(run(staged, argv, 'preview-smoke').get('stdout') or '')
-        except Exception as exc:
-            reraise_control(exc)
-            return unverified('CUSTOMER_FILES', f'the sandbox failed ({type(exc).__name__})', report.build_log)
-        lines = [ln for ln in output.splitlines() if ln.startswith('FILES-CHECK ')]
-        if lines != ['FILES-CHECK OK']:
-            return failed(lines[0][12:] if lines else 'the files check did not report')
-        return report
+        return self._inner.execute(repository=self.files.remove(repository), spec=spec)
 
 
 PROMPT = ("The customer's own files (verified by 148AI) are added to the page by the platform after you write it; do not "
           'add, link or describe them. Keep the home page as a file (public/index.html or index.html), not a string in '
-          'the server. The server must answer GET /assets/<name> with the file\'s bytes and its Content-Type, including '
-          '.pdf (application/pdf), .mp4 (video/mp4, with byte ranges: status 206 for a Range header) and .jpg.')
+          'the server.')
+
+
+def _mark(store: FileStore, reasons: dict) -> None:
+    for file_id, reason in reasons.items():
+        try:
+            store.mark(file_id, reason)
+        except Exception as exc:
+            _reraise_control(exc)
+            _LOG.exception('CUSTOMER_FILES could not write why a file was left out')
+
+
+def _reraise_control(exc: Exception) -> None:
+    from ..verification_verdict import reraise_control
+    reraise_control(exc)
 
 
 def collect(store: FileStore) -> Carried | None:
-    """The approved files as repository entries. None when the customer chose none."""
+    """The approved files as repository entries. None when the customer chose none, or none can be carried. A file that
+    cannot be carried is left out by itself, with the reason written on it; it never stops the others or the build."""
     from ..repository_assets import customer_envelope
     from .video import transcode
     chosen = [m for m in store.list() if m['state'] == 'ready' and m.get('use')]
-    if not chosen:
-        return None
-    files, entries, used = {}, [], 0
+    files, entries, used, carried_ids, reasons = {}, [], 0, [], {}
     docs = videos = 0
     for meta in sorted(chosen, key=lambda m: m['kind'] != 'pdf'):     # PDFs first: the video gets what is left
         entry = {'kind': meta['kind'], 'name': meta['name'].rsplit('.', 1)[0] or 'file', 'place': meta.get('place')}
-        if meta['kind'] == 'pdf':
-            entry['text'] = meta['use'].get('read') or ''
-            if meta['use'].get('link'):
-                docs += 1
-                path = f'assets/148ai-cfdoc-{docs}.pdf'
-                files[path] = customer_envelope(path, store.read(meta))
-                entry['path'], used = path, used + meta['size']
-        else:
-            videos += 1
-            room = min(VIDEO_OUT_MAX_BYTES, CARRIED_MAX_BYTES - used - POSTER_ROOM)
-            if room < MIB // 2:
-                raise FileError('files_too_heavy', 'the files of this site are too heavy together; remove one', 413)
-            out, poster, width, height = transcode(store.read(meta), seconds=meta['info']['seconds'], max_bytes=room)
-            path, still = f'assets/148ai-cfvideo-{videos}.mp4', f'assets/148ai-cfposter-{videos}.jpg'
-            files[path], files[still] = customer_envelope(path, out), customer_envelope(still, poster)
-            entry.update(path=path, poster=still, width=width, height=height)
-            used += len(out) + len(poster)
+        try:
+            if meta['kind'] == 'pdf':
+                entry['text'] = meta['use'].get('read') or ''
+                if meta['use'].get('link'):
+                    path = f'assets/148ai-cfdoc-{docs + 1}.pdf'
+                    files[path] = customer_envelope(path, store.read(meta))
+                    docs += 1
+                    entry['path'], used = path, used + meta['size']
+            else:
+                room = min(VIDEO_OUT_MAX_BYTES, CARRIED_MAX_BYTES - used - POSTER_ROOM)
+                if room < MIB // 2:
+                    reasons[meta['id']] = 'too_heavy'
+                    continue
+                out, poster, width, height = transcode(store.read(meta), seconds=meta['info']['seconds'], max_bytes=room)
+                path = f'assets/148ai-cfvideo-{videos + 1}.mp4'
+                still = f'assets/148ai-cfposter-{videos + 1}.jpg'
+                pair = {path: customer_envelope(path, out), still: customer_envelope(still, poster)}
+                files.update(pair)
+                videos += 1
+                entry.update(path=path, poster=still, width=width, height=height)
+                used += len(out) + len(poster)
+        except Exception as exc:
+            _reraise_control(exc)
+            _LOG.exception('CUSTOMER_FILES a chosen file could not be carried')
+            reasons[meta['id']] = 'unreadable'
+            continue
         entries.append(entry)
-    return Carried(files, entries)
+        carried_ids.append(meta['id'])
+    _mark(store, reasons)
+    if not entries:
+        return None
+    return Carried(files, entries, lambda reason: _mark(store, dict.fromkeys(carried_ids, reason)))
 
 
 def install(engine, *, prompt: str, store, project_id, account_id, applicable: bool = True) -> str:
     """Called last by the worker's gate install. Flag off, a game, or no chosen file: nothing changes."""
     if not allowed(account_id) or not applicable or store is None or not project_id:
         return prompt
-    carried = collect(FileStore(store, account_id=account_id, project_id=project_id))
+    try:
+        carried = collect(FileStore(store, account_id=account_id, project_id=project_id))
+    except Exception as exc:
+        _reraise_control(exc)
+        _LOG.exception('CUSTOMER_FILES not installed: the files could not be read')
+        return prompt
     if carried is None:
         return prompt
     core = getattr(engine, 'core', engine)
