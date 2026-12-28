@@ -824,3 +824,55 @@ def test_s3_the_dismissal_check_and_the_first_gate_compile_as_the_account_does(m
         ConversationSupervisor._contract_open(SimpleNamespace(_CONTRACT_CARD={}), row)
         return seen
     assert _as_account(OWNER_ACCOUNT, work)[-1] == OWNER_ACCOUNT
+
+
+# ---- review S1: ordinary correct forms are accepted, and the bypasses beside them stay refused -----------------------
+_ACCESS = 'access = OwnerAccess(os.path.join(os.environ["DATA_DIR"], "owner-access"), lang="en")'
+_HEAD = 'import os\nfrom pathlib import Path\nDATA = Path(os.environ["DATA_DIR"])\n'
+
+
+def _routes(old, new):
+    assert old in PRODUCT, old
+    return PRODUCT.replace(old, new)
+
+
+@pytest.mark.parametrize('change', [
+    lambda: {'app.py': _routes(_ACCESS, 'OWNER_DIR = os.path.join(os.environ["DATA_DIR"], "owner-access")\n'
+                                        'access = OwnerAccess(OWNER_DIR, lang="en")')},
+    lambda: {'app.py': '"""Clinic site. The administrator (owner-access folder) comes from owner_access.py."""\n' + PRODUCT},
+    lambda: {'index.html': '<a href="/owner/">Manager</a>'},
+    lambda: {'helper.py': 'FOOTER = "<a href=\'/owner/\'>Manager</a>"\n'},
+    lambda: {'helper.py': 'def one(path):\n    return path.startswith("/api/owner/")\n'},
+    lambda: {'static/app.js': "fetch('/api/owner/' + id)"},
+    lambda: {'index.html': '<img src="/static/owner/photo.jpg">'},
+    lambda: {'helper.py': _HEAD + 'FILES = list(DATA.glob("*.json"))\n'},
+    lambda: {'app.py': _routes('        if access.handle(self):\n            return\n        path =',
+                               '        if self.path.startswith("/owner"):\n            access.handle(self)\n'
+                               '            return\n        path =')},
+    lambda: {'helper.py': 'def free(p):\n    return p.startswith(("/owner", "/health"))\n'},
+    lambda: {'helper.py': 'LOG = "gate-access.db"\n'},
+    lambda: {'.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'web_saas_acceptance': {'personas': [
+        {'id': 'v', 'steps': [{'method': 'GET', 'path': '/owner/me', 'expect_status': 401}]}]}})},
+], ids=['folder_variable', 'docstring', 'link_slash', 'server_link', 'api_owner', 'js_api_owner', 'picture', 'glob_json',
+        'guard', 'csrf_tuple', 'gate_access_db', 'plan_owner_me'])
+def test_s1_an_ordinary_correct_form_is_accepted(change):
+    assert codes(built_product(**change())) == set()
+
+
+@pytest.mark.parametrize('change', [
+    {'helper.py': 'def url(x):\n    return "/owner/" + x\n'},
+    {'helper.py': 'def url(x):\n    return f"/owner/{x}"\n'},
+    {'helper.py': 'CLAIM = "/owner/claim"\n'},
+    {'static/app.js': "fetch('/owner/' + what)"},
+    {'static/app.js': 'fetch(`/owner/${what}`)'},
+    {'static/app.js': "fetch('http://localhost:8000/owner/claim')"},
+    {'helper.py': _HEAD + 'FILES = list(DATA.glob("**/*.db"))\n'},
+    {'helper.py': _HEAD + 'FILES = list(DATA.glob("*"))\n'},
+    {'helper.py': _HEAD + 'import shutil\nshutil.make_archive("/tmp/b", "zip", os.environ["DATA_DIR"])\n'},
+    {'helper.py': _HEAD + 'OWNER_DIR = DATA / "owner-access"\nx = list(OWNER_DIR.iterdir())\n'},
+    {'helper.py': 'def mine(p):\n    if p.startswith("/owner"):\n        return "my own page"\n'},
+    {'helper.py': 'def mine(p):\n    return p.startswith(("/owner",))\n'},
+], ids=['concat', 'fstring', 'literal', 'js_concat', 'js_template', 'full_url', 'glob_deep', 'glob_all', 'archive',
+        'folder_variable_read', 'own_page', 'owner_only_tuple'])
+def test_s1_the_bypass_beside_it_is_refused(change):
+    assert 'BYPASSED' in codes(built_product(**change))
