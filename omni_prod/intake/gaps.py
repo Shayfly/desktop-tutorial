@@ -51,7 +51,7 @@ FALLBACK = {
            'typeface': ('כמה גדול וקריא צריך להיות הטקסט?', 'מי שיקרא את האתר צריך טקסט נוח במיוחד'),
            '_delegate': 'אפשר גם לכתוב "תחליט אתה".', '_because': 'כי', '_why': 'למה אני שואל',
            '_confirm': 'רק לוודא:', '_understood': 'הבנתי מהבקשה',
-           '_values': {'yes': 'כן', 'no': 'לא', 'internal_link': 'רק אתה', 'public': 'פתוח לכולם', 'none': 'בלי'}},
+           '_values': {'yes': 'כן', 'no': 'לא', 'internal_link': 'רק אתה', 'open_link': 'כל מי שיש לו את הקישור', 'public': 'פתוח לכולם', 'none': 'בלי'}},
     'ar': {'who_reads': ('لمن هذا الموقع؟', 'تُكتب النصوص والمحتوى لهم'),
            'text_direction': ('بأي لغة ستكون النصوص؟', 'هذا يحدد لغة واتجاه الكتابة في كل الصفحات'),
            'look_and_feel': ('ما الطابع الذي تريده للتصميم؟', 'هذا يغيّر الشكل بالكامل'),
@@ -63,7 +63,7 @@ FALLBACK = {
            'typeface': ('ما حجم النص ووضوحه المطلوب؟', 'من سيقرأ الموقع يحتاج نصًا مريحًا جدًا'),
            '_delegate': 'يمكنك أيضًا أن تكتب "قرر أنت".', '_because': 'لأن', '_why': 'لماذا أسأل',
            '_confirm': 'فقط للتأكد:', '_understood': 'فهمت من طلبك',
-           '_values': {'yes': 'نعم', 'no': 'لا', 'internal_link': 'أنت فقط', 'public': 'للجميع', 'none': 'بدون'}},
+           '_values': {'yes': 'نعم', 'no': 'لا', 'internal_link': 'أنت فقط', 'open_link': 'كل من لديه الرابط', 'public': 'للجميع', 'none': 'بدون'}},
     'en': {'who_reads': ('Who is this site for?', 'the wording and content are written for them'),
            'text_direction': ('Which language should the texts be in?', 'it sets the language and direction of every page'),
            'look_and_feel': ('What feel should the design have?', 'it changes the whole look'),
@@ -75,7 +75,7 @@ FALLBACK = {
            'typeface': ('How large and readable should the text be?', 'the people reading it need especially easy text'),
            '_delegate': 'You can also say "you decide".', '_because': 'because', '_why': 'Why I ask',
            '_confirm': 'Just to confirm:', '_understood': 'I understood from your request',
-           '_values': {'yes': 'yes', 'no': 'no', 'internal_link': 'only you', 'public': 'everyone', 'none': 'none'}},
+           '_values': {'yes': 'yes', 'no': 'no', 'internal_link': 'only you', 'open_link': 'anyone with the link', 'public': 'everyone', 'none': 'none'}},
 }
 
 for _lang, _table in FALLBACK.items():        # warehouse 122: the required fields of a page, in the same three languages

@@ -269,9 +269,26 @@ def _negated(t: str, rx: str) -> bool:
     return False
 
 
+def access_option_picked(text: str) -> str | None:
+    """The option of the access question picked by itself: "4", "(4)", the value of a button, or the label as it is written."""
+    from .. import discovery as d
+    t = (text or '').strip().rstrip('.').strip().lower()
+    for number, o in enumerate(d.ACCESS_SCOPE_DOOR.options, 1):
+        if t in (str(number), f'({number})', o.value, o.he.lower(), o.en.lower(), d.ACCESS_SCOPE_DOOR.label(o, 'ar')):
+            return o.value
+    return None
+
+
 def access_scope_choice(text: str) -> str | None:
     """'add_login' | 'internal_link' | 'no_personal' | None. None for anything that is not one clean answer: a negation
-    that governs the thing named (or a contradiction) decides nothing and the question is asked again."""
+    that governs the thing named (or a contradiction) decides nothing and the question is asked again.
+
+    With the owner's door switched on, words decide nothing here (review M3: "only the staff sees the bookings" was recorded as "an
+    internal tool, no public pages", which nobody had chosen): only an option picked by its number, its value or its own label. What the
+    customer says in their own words the model reads, and it is put back to them as one question; unsure is private."""
+    from .. import discovery as d
+    if d.switched_on():
+        return access_option_picked(text)
     t = (text or '').lower()
     has = lambda rx: bool(re.search(rx, t))
     if any(_negated(t, rx) for rx in (_OWNER_SEES, _OWNER_SIGNS_IN, _INTERNAL, _FORM_ONLY)):
@@ -360,7 +377,9 @@ CONFIRM = {
         'internal_link': ('רק לוודא: זה כלי פנימי, הקישור נשאר אצלכם, ורק אתם משתמשים בו. פרטים של אנשים נשמרים בו. נכון? (כן / לא)',
                           'Just to check: this is an internal tool, the link stays with you and only you use it. People\'s details are kept in it. Right? (yes / no)'),
         'no_personal': ('רק לוודא: האתר אנונימי לגמרי. המבקרים משתמשים בו, וכל פרט שלהם (שם, טלפון, מייל) נשאר אצלם. נכון? (כן / לא)',
-                        'Just to check: the site is fully anonymous. Visitors use it and every detail of theirs (name, phone, email) stays with them. Right? (yes / no)')},
+                        'Just to check: the site is fully anonymous. Visitors use it and every detail of theirs (name, phone, email) stays with them. Right? (yes / no)'),
+        'open_link': ('רק לוודא: כל מי שיש לו את הקישור רואה ומשנה את כל הרשומות, גם את הפרטים של אנשים אחרים. נכון? (כן / לא)',
+                      'Just to check: anyone with the link sees and changes every record, other people\'s details included. Right? (yes / no)')},
     'personal_data': {
         'yes': ('רק לוודא: האתר ישמור פרטים של אנשים (שם, טלפון, מייל). נכון? (כן / לא)',
                 'Just to check: the site will keep details of people (name, phone, email). Right? (yes / no)'),
@@ -791,7 +810,8 @@ CONFIRM_AR = {
     'access_scope': {
         'add_login': 'فقط للتأكد: الموقع مفتوح للجميع للاطلاع، وطلبات النموذج تُحفظ، وأنتم وحدكم ترونها بعد الدخول بكلمة مرور. صحيح؟ (نعم / لا)',
         'internal_link': 'فقط للتأكد: هذه أداة داخلية، والرابط يبقى عندكم وأنتم وحدكم تستخدمونها. تُحفظ فيها بيانات أشخاص. صحيح؟ (نعم / لا)',
-        'no_personal': _ANON_AR},
+        'no_personal': _ANON_AR,
+        'open_link': 'فقط للتأكد: كل من لديه الرابط يرى كل السجلات ويغيّرها، بما فيها بيانات أشخاص آخرين. صحيح؟ (نعم / لا)'},
     'personal_data': {
         'yes': 'فقط للتأكد: سيحفظ الموقع بيانات أشخاص (الاسم والهاتف والبريد). صحيح؟ (نعم / لا)',
         'no': _ANON_AR},
