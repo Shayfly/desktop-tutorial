@@ -16,10 +16,32 @@ SAMPLE = 6                       # added stages played per check: the first, the
 BOT_BUDGET_S = 60                # the winnability bot stops here; the stages it did not reach are said to be not checked
 BOT_STEPS = 600                  # the bot's script is played this many steps at a time, and the finish is looked for after each
 
-TRACE_JS = """() => { const S = window.__studio, keys = ['right', 'right', 'action', 'left', 'up', 'right', 'action', 'down'], out = [];
+# The run of a game for the comparison of a conversion: the same 24 seconds of keys (rows), then long holds in every direction until it is won or they end (does it
+# save, can it be won), then a start on a saved game (`given`, else its own): what it loads from it and where that puts it.
+TRACE_JS = """(given) => { const S = window.__studio, keys = ['right', 'right', 'action', 'left', 'up', 'right', 'action', 'down'], rows = [];
+  let save = '', won = false;
+  const seen = () => { const t = S.savedText(); if (t && t !== '{}') save = t; };
+  const look = () => { const s = S.stats(); return { v: S.declared().tracked, score: s.score, lives: s.lives, status: s.status }; };
   S.persist(false); S.start();
-  for (let i = 0; i < 24; i++) { const k = keys[i % 8]; S.run(60, [[0, k, true], [40, k, false]]); const s = S.stats(); out.push({ v: S.declared().tracked, score: s.score, lives: s.lives, status: s.status }); }
-  return out; }"""
+  const controls = S.stats().controls;
+  for (let i = 0; i < 24; i++) { const k = keys[i % 8]; S.run(60, [[0, k, true], [40, k, false]]); rows.push(look()); seen(); }
+  won = S.status() === 'won';
+  for (const k of ['right', 'left', 'up', 'down']) {
+    if (won) break;
+    S.start();
+    for (let n = 0; n < 30 && S.status() === 'playing'; n++) { S.run(60, [[0, k, true], [20, 'action', true], [26, 'action', false], [59, k, false]]); seen(); }
+    won = S.status() === 'won';
+  }
+  let resume = null;
+  const from = given || save;
+  if (from) {
+    S.useSaved(from);
+    const a = S.stats().save;
+    S.start(); S.run(60);
+    const b = S.stats().save;
+    resume = { ...look(), hits: b.hits - a.hits, mismatched: b.mismatched - a.mismatched };
+  }
+  return { rows: rows, controls: controls, save: save, won: won, resume: resume }; }"""
 
 STAGE_JS = """async (k) => { const S = window.__studio; S.persist(false); const loaded = await window.Packs.ready(k); S.start(); S.run(30); await window.Packs.ready(k);
   S.start(); S.run(30);          // nothing pressed yet: the stage asked for must be the one on screen, not one he would walk to
@@ -60,7 +82,7 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
 
-def play(directory: str, *, trace: bool, stages: list, bot: list = (), script: list = ()) -> dict:
+def play(directory: str, *, trace: bool, stages: list, bot: list = (), script: list = (), save: str | None = None) -> dict:
     from playwright.sync_api import sync_playwright
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Quiet, directory=directory))
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -87,7 +109,7 @@ def play(directory: str, *, trace: bool, stages: list, bot: list = (), script: l
                 page.close()
                 return got, errors
             if trace:
-                got, errors = visit(None, TRACE_JS)
+                got, errors = visit(None, TRACE_JS, save)
                 out['trace'], out['trace_errors'] = got, errors
             for k in stages:
                 got, errors = visit(k, STAGE_JS, k)
@@ -105,7 +127,7 @@ def play(directory: str, *, trace: bool, stages: list, bot: list = (), script: l
     return out
 
 
-def play_files(files: dict, *, trace: bool, stages: list, bot: list = (), script: list = ()) -> dict:
+def play_files(files: dict, *, trace: bool, stages: list, bot: list = (), script: list = (), save: str | None = None) -> dict:
     """`files`: {path: text or bytes} of the game."""
     with tempfile.TemporaryDirectory() as d:
         for name, data in files.items():
@@ -114,7 +136,7 @@ def play_files(files: dict, *, trace: bool, stages: list, bot: list = (), script
                 raise ValueError(f'packs_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data if isinstance(data, bytes) else data.encode('utf-8'))
-        return play(d, trace=trace, stages=stages, bot=bot, script=script)
+        return play(d, trace=trace, stages=stages, bot=bot, script=script, save=save)
 
 
 def problems_of(got: dict) -> list:
@@ -129,26 +151,57 @@ def problems_of(got: dict) -> list:
     return out
 
 
-def differences(before: list | None, after: list | None) -> list:
-    """Where the first scripted run of the converted game differs from the game it was made from: the tracked values, the score and the lives, step by step.
-    It covers what that run reaches, not the whole game."""
-    if not before or not after:
+def _shape(value):
+    if isinstance(value, dict):
+        return {k: _shape(v) for k, v in sorted(value.items())}
+    if isinstance(value, list):
+        return [_shape(value[0])] if value else []
+    return 'number' if isinstance(value, (int, float)) and not isinstance(value, bool) else type(value).__name__
+
+
+def saved_shape(text: str) -> dict:
+    """{save key: the shape of what is kept under it} of a saved state as text."""
+    return {k: _shape(json.loads(v)) for k, v in json.loads(text or '{}').items()}
+
+
+def _row_changes(a: dict, b: dict) -> dict:
+    seen = list(b.get('v') or [])          # one {field: value} for each object the game declared (g.track)
+    changed = {f'{j}.{k}': (v, (seen[j] if j < len(seen) else {}).get(k)) for j, row in enumerate(a.get('v') or []) for k, v in row.items() if (seen[j] if j < len(seen) else {}).get(k) != v}
+    for key in ('score', 'lives'):
+        if a.get(key) != b.get(key):
+            changed[key] = (a.get(key), b.get(key))
+    return changed
+
+
+def differences(before: dict | None, after: dict | None) -> list:
+    """Where the converted game differs from the game it was made from, in what the runs reach (not the whole game): the first run step by step, the controls,
+    the keys and shapes of what it saves, what a game saved by the old one loads in the new one, and a win the new one no longer reaches."""
+    if not (before or {}).get('rows') or not (after or {}).get('rows'):
         return ['the first run could not be recorded']
-    for i, a in enumerate(before):
-        b = after[i] if i < len(after) else None
+    if before.get('controls') != after.get('controls'):
+        return [f'the controls changed (before, after): {json.dumps([before.get("controls"), after.get("controls")], ensure_ascii=False)[:300]}']
+    rows = after['rows']
+    for i, a in enumerate(before['rows']):
+        b = rows[i] if i < len(rows) else None
         if b is None:
             return [f'the run ended early at second {i}']
-        seen = list(b.get('v') or [])          # one {field: value} for each object the game declared (g.track)
-        changed = {f'{j}.{k}': (v, (seen[j] if j < len(seen) else {}).get(k)) for j, row in enumerate(a.get('v') or []) for k, v in row.items() if (seen[j] if j < len(seen) else {}).get(k) != v}
-        for key in ('score', 'lives'):
-            if a.get(key) != b.get(key):
-                changed[key] = (a.get(key), b.get(key))
+        changed = _row_changes(a, b)
         if changed:
             return [f'second {i} of the first run differs (before, after): {json.dumps(changed, ensure_ascii=False)[:300]}']
         if a.get('status') != 'playing':
             break
         if b.get('status') != 'playing':
             return [f'second {i}: the game is {b.get("status")} where it was still playing']
+    if before.get('save'):
+        old, new = saved_shape(before['save']), saved_shape(after.get('save'))
+        if old != new:
+            return [f'what the game saves changed (save keys and shapes, before and after): {json.dumps([old, new], ensure_ascii=False)[:300]}']
+        a, b = before.get('resume') or {}, after.get('resume') or {}
+        changed = {**_row_changes(a, b), **{k: (a.get(k), b.get(k)) for k in ('status', 'hits', 'mismatched') if a.get(k) != b.get(k)}}
+        if changed:
+            return [f'a game saved by the old version does not continue the same in the new one (before, after): {json.dumps(changed, ensure_ascii=False)[:300]}']
+    if before.get('won') and not after.get('won'):
+        return ['the game could be won before and the same play no longer wins it']
     return []
 
 

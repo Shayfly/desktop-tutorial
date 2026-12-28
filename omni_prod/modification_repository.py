@@ -345,7 +345,7 @@ class PostgresModificationRepository:
                     )
 
     def accept(self, modification_id: str, project_id: str, *, workspace, spec_repo,
-               message: str = 'modification accepted', force: bool = False) -> dict:
+               message: str = 'modification accepted', force: bool = False, then=None) -> dict:
         """Promotes a READY_FOR_REVIEW candidate to the project's current
         version. The candidate has never touched `project_versions` before
         this call (see `complete()`/migration 016); this is the first time
@@ -388,6 +388,9 @@ class PostgresModificationRepository:
         (`new_version.parent_id != source_version_id`), which can only be
         true when `force=True`, since otherwise a mismatch always raises
         `VersionConflict` instead of succeeding.
+
+        `then(cur, new_version_id)` runs inside the same transaction after the promotion: what must be queued because of the acceptance is
+        written with it or neither is (an exception of `then` rolls the acceptance back).
         """
         try:
             with self.pool.connection() as conn:
@@ -439,6 +442,8 @@ class PostgresModificationRepository:
                             "promoted_version_id=%s WHERE id=%s",
                             (new_version.id, modification_id),
                         )
+                        if then is not None:
+                            then(cur, new_version.id)
         except VersionConflict as exc:
             # Everything above rolled back with the transaction (real
             # Postgres: conn.transaction()'s __exit__ rolls back on

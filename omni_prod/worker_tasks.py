@@ -980,6 +980,21 @@ def build_control_for(jobs, build_id: str, binding: dict | None, *, clock=time.m
     return BuildControl(jobs, build_id, clock=clock)
 
 
+def change_control_for(jobs, modification_id: str, request: dict, *, clock=time.monotonic) -> BuildControl:
+    """A change stops at BUILD_STOP_AT_SECONDS. An approved addition to a game of the owner's gets his build limits instead (CLAUDE.md section 6: 90 minutes,
+    with the progress window; continue_game.long_road). A change has no checkpoint and is never resumed, so its time starts with this run."""
+    from .game_free.continue_game import long_road
+    if long_road(request.get('followup'), request.get('user_id')):
+        return BuildControl.owner_staged(jobs, modification_id, clock=clock)
+    return BuildControl(jobs, modification_id, clock=clock)
+
+
+def _addition_evidence(exc: BaseException) -> dict:
+    """What an addition to a game bought before it ended (continue_game.build puts it on what it raises): the customer reads it on a failed and on a stopped change."""
+    got = getattr(exc, 'addition_receipt', None)
+    return {} if got is None else {'game_addition': {'receipt': got, 'lines': [got['text']]}}
+
+
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
     """The owner, 2026-12-07: a `complex` build (the plan's complexity, bound at admission in evidence_json.execution_plan) has
     its code written by the strong model. Reads the stored plan binding, validates the value (an unknown one raises before the
@@ -3046,7 +3061,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         # log, like a build (heartbeat at every step boundary).
         control = None
         if control_jobs is not None:
-            control = BuildControl(control_jobs, modification_id)
+            control = change_control_for(control_jobs, modification_id, request)
+            if hasattr(gateway, 'on_progress'):
+                gateway.on_progress = control.progress          # a streamed byte is movement for the long run; every other change ignores it
             if hasattr(gateway, 'before_call'):
                 gateway.before_call = control.before_model_call
                 gateway.time_left = control.time_left   # review of #645 (S2)
@@ -3099,7 +3116,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
-                           **memory_evidence,
+                           **memory_evidence, **_addition_evidence(exc),
                            'measurement': change_measurement(gateway, action_type='modification',
                                                              account_id=request['user_id'], project_id=project_id)},
         )
@@ -3114,7 +3131,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
-                           **memory_evidence,
+                           **memory_evidence, **_addition_evidence(exc),
                            'measurement': change_measurement(gateway, action_type='modification',
                                                              account_id=request['user_id'], project_id=project_id)},
         )

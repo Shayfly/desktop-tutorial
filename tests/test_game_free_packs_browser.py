@@ -33,15 +33,33 @@ def test_a_three_stage_game_is_converted_once_and_grows_again_with_the_stages_re
     got = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(v3).items()}, trace=True, stages=[0, 13, 23])
     assert PP.problems_of(got) == [], got
     before = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(built).items()}, trace=True, stages=[])
-    won = next(i for i, row in enumerate(before['trace']) if row['status'] != 'playing')          # the old game ends there, the grown one goes on
-    assert PP.differences(before['trace'][:won], got['trace']) == [], 'the three stages he had play as before'
-    assert before['trace'][-1]['v'] != before['trace'][0]['v'], 'the scripted run moves the player: the comparison compares something'
+    rows = before['trace']['rows']
+    won = next(i for i, row in enumerate(rows) if row['status'] != 'playing')          # the old game ends there, the grown one goes on
+    assert PP.differences({'rows': rows[:won]}, {'rows': got['trace']['rows']}) == [], 'the three stages he had play as before'
+    assert rows[-1]['v'] != rows[0]['v'], 'the scripted run moves the player: the comparison compares something'
 
 
 def test_a_conversion_that_moves_the_player_differently_is_not_delivered(built, flags):
     _, out = approve(built, Model(plan=addition(stages=3), code=NEW_GAME.replace('900 * dt', '700 * dt')), Bought())
     assert out.status == 'failed' and out.billable is False
     assert 'the first run differs' in json.dumps(out.to_evidence_dict()['verification'])
+
+
+@pytest.mark.parametrize('code, named', [
+    (NEW_GAME.replace("g.save('save'", "g.save('prog'").replace("g.load('save'", "g.load('prog'"), 'save keys'),
+    (NEW_GAME.replace("g.load('save', { level: 0 }).level", "(g.load('save', { stage: 0 }).stage || 0)").replace('{ level: s.level }', '{ stage: s.level }'), 'save keys'),
+    (NEW_GAME.replace("g.load('save'", "g.load('prog'"), 'saved by the old version'),
+    (NEW_GAME.replace("controls: { move: 'lr' }", "controls: { move: 'all' }"), 'the controls changed'),
+    (NEW_GAME.replace('if (s.level >= total()) g.win();', ''), 'won before')], ids=['save-key', 'save-shape', 'load-key', 'controls', 'no-win'])
+def test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered(built, flags, code, named):
+    assert code != NEW_GAME
+    _, out = approve(built, Model(plan=addition(stages=3), code=code), Bought())
+    assert out.status == 'failed' and named in json.dumps(out.to_evidence_dict()['verification']), out.to_evidence_dict()['verification']
+
+
+def test_the_old_game_is_played_until_it_saves_and_wins(built):
+    got = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(built).items()}, trace=True, stages=[])['trace']
+    assert got['won'] is True and PP.saved_shape(got['save']) == {'save': {'level': 'number'}} and got['resume']['hits'] == 1, got
 
 
 def test_added_stages_the_game_does_not_read_are_caught(built, flags):

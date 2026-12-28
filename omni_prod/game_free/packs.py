@@ -18,19 +18,37 @@ MAX_STAGES = 300              # the whole game: what tests/test_game_free_packs_
 STAGE_CHARS = 4_000           # one stage's data
 
 LOADER = """(function () {
-  var list = window.__packs || [], got = {}, wait = {}, starts = [], n = 0, used = {};
+  var list = window.__packs || [], got = {}, wait = {}, fails = {}, starts = [], n = 0, used = {}, TRIES = 3;
   list.forEach(function (p) { starts.push(n); n += p[1]; });
-  window.__studio_pack = function (i, stages) { got[i] = stages; var w = wait[i] || []; delete wait[i]; w.forEach(function (f) { f(true); }); };
+  function end(i, ok) { var w = wait[i] || []; delete wait[i]; w.forEach(function (f) { f(ok); }); }
+  function said() {          // a stage file that cannot be had is told to the player, never a game that waits in silence
+    if (document.getElementById('pack-error')) return;
+    var d = document.createElement('div'), lang = (document.documentElement.lang || 'en').slice(0, 2);
+    d.id = 'pack-error'; d.setAttribute('role', 'alert'); d.dir = 'auto';
+    d.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99;background:#300;color:#fff;font:16px sans-serif;padding:12px;text-align:center';
+    d.textContent = { he: 'לא הצלחנו לטעון את השלב הזה. רעננו את הדף.', ar: 'تعذر تحميل هذه المرحلة. حدّثوا الصفحة.' }[lang] || 'This stage could not be loaded. Reload the page.';
+    (document.body || document.documentElement).appendChild(d);
+  }
+  function failed(i) {          // tried again, later each time; after TRIES the player is told and everyone who waits gets false
+    fails[i] = (fails[i] || 0) + 1; window.__packError = list[i][0];
+    if (fails[i] < TRIES) { setTimeout(function () { ask(i); }, 500 * fails[i]); return; }
+    said(); end(i, false);
+  }
+  function ask(i) {
+    var s = document.createElement('script');
+    s.src = list[i][0];
+    s.onload = function () { s.remove(); if (!got[i] && wait[i]) failed(i); };          // loaded, and held no stages: damaged
+    s.onerror = function () { s.remove(); failed(i); };
+    document.head.appendChild(s);
+  }
+  window.__studio_pack = function (i, stages) { if (!list[i] || !Array.isArray(stages) || stages.length !== list[i][1]) return; got[i] = stages; end(i, true); };
   function which(k) { for (var i = list.length - 1; i >= 0; i--) if (k >= starts[i]) return i; return -1; }
   function load(i, done) {
     if (got[i]) { if (done) done(true); return; }
     if (wait[i]) { if (done) wait[i].push(done); return; }
+    if (fails[i] >= TRIES) { said(); if (done) done(false); return; }
     wait[i] = done ? [done] : [];
-    var s = document.createElement('script');
-    s.src = list[i][0];
-    s.onload = function () { s.remove(); };
-    s.onerror = function () { s.remove(); var w = wait[i] || []; delete wait[i]; window.__packError = list[i][0]; w.forEach(function (f) { f(false); }); };
-    document.head.appendChild(s);
+    ask(i);
   }
   window.Packs = Object.freeze({
     count: function () { return n; },
@@ -41,7 +59,7 @@ LOADER = """(function () {
       if (i + 1 < list.length) load(i + 1);
       if (!got[i]) { load(i); return null; }
       used[k] = true;
-      return got[i][k - starts[i]];
+      return JSON.parse(JSON.stringify(got[i][k - starts[i]]));          // a copy: what the game does to it never changes the stage
     },
     ready: function (k) { return new Promise(function (r) { if (!(k >= 0 && k < n)) return r(false); load(which(k), r); }); },
     start: function () { return typeof window.__startStage === 'number' ? window.__startStage : null; },

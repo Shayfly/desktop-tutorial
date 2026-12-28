@@ -96,8 +96,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    problems += [f\"role {r['role']!r} already exists\" for r in roles if r['role'] in have]\n",
-     "new": ""
+     "old": "    if there:\n        raise Refused(",
+     "new": "    if False:\n        raise Refused("
     }
    ],
    "targets": [
@@ -131,8 +131,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    plan, build_id, control = rec['plan'], addition_id(repository), engine.control",
-     "new": "    plan, build_id, control = rec['plan'], addition_id(repository) + str(__import__('time').monotonic_ns()), engine.control"
+     "old": "    build_id = addition_id(repository, plan)",
+     "new": "    build_id = addition_id(repository, plan) + str(__import__('time').monotonic_ns())"
     }
    ],
    "targets": [
@@ -233,8 +233,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/packs_probe.py",
-     "old": "        for key in ('score', 'lives'):",
-     "new": "        for key in ():"
+     "old": "    for key in ('score', 'lives'):",
+     "new": "    for key in ():"
     }
    ],
    "targets": [
@@ -285,7 +285,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "if not all(isinstance(q, str) and q.split() and ' '.join(q.split()) in said for q in quotes):",
+     "old": "if not all(isinstance(q, str) and _plain_text(q) and _plain_text(q) in said for q in quotes):",
      "new": "if not quotes and said is None:"
     }
    ],

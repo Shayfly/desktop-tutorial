@@ -4675,6 +4675,9 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
         with conn.transaction():
             with conn.cursor() as cur:
                 _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
+                queued = _pending_addition(cur, key, followup, _lang(request) if followup.startswith(_ADDITION_MARK) else 'he')
+                if queued:          # accepting the proposal already queued it: the same change, never a second purchase beside it
+                    return JSONResponse(status_code=202, content={"status": "queued", "modification_id": queued, "dispatch": "enqueued"})
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
@@ -4696,7 +4699,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
     try:
-        enqueue_build(redis_url, "omni_prod.worker_tasks.execute_modification_job", modification_id, job_id=modification_id)
+        enqueue_build(redis_url, "omni_prod.worker_tasks.execute_modification_job", modification_id, job_id=modification_id, **_change_limits(followup, account.id))
         mods.mark_outbox_enqueued(modification_id)
         dispatch = "enqueued"
     except Exception:
@@ -4707,6 +4710,93 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     return JSONResponse(status_code=202, content={"status": "queued", "modification_id": modification_id, "dispatch": dispatch,
                                                   **({'visual_edit': visual} if visual else {})})
+
+def _change_limits(followup: str, account_id: str) -> dict:
+    """enqueue_build's extra arguments for one change: an approved addition to a game of the owner's gets the queue limit of his builds."""
+    from .game_free.continue_game import long_road
+    if not long_road(followup, account_id):
+        return {}
+    from .queueing import build_job_timeout
+    return {'timeout': build_job_timeout(account_id)}
+
+
+_ADDITION_MARK = '[[148ai-game-add:'
+
+
+def _pending_addition(cur, key: str, followup: str, lang: str) -> str | None:
+    """OMNI_GAME_CONTINUE: one addition of a project is bought at a time. The same one that is already queued or running is answered with its id;
+    another is refused until it ends. Serialized per project with a transaction advisory lock."""
+    if not followup.startswith(_ADDITION_MARK):
+        return None
+    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'game-add:{key}',))
+    cur.execute('SELECT id, followup FROM modification_requests WHERE project_id = %s AND starts_with(followup, %s) AND status = ANY(%s) LIMIT 1',
+                (key, _ADDITION_MARK, ['QUEUED', 'RUNNING']))
+    row = cur.fetchone()
+    if row is None:
+        return None
+    if row[1] == followup:
+        return row[0]
+    from .game_free.continue_game import _say
+    raise HTTPException(409, detail={'error': 'addition_pending', 'message': _say(lang, 'תוספת אחרת למשחק הזה עדיין נבנית. חכו שתסתיים ונסו שוב. לא נקנה דבר.',
+                                     'Another addition to this game is still being built. Wait for it to end and try again. Nothing was bought.', 'ما زالت إضافة أخرى لهذه اللعبة قيد البناء. انتظروا حتى تنتهي ثم حاولوا مرة أخرى. لم يتم شراء أي شيء.')})
+
+
+def _addition_after_accept(mods, modification_id: str, account, key: str, project_id: str, lang: str) -> tuple:
+    """OMNI_GAME_CONTINUE: accepting a proposal IS the approval of its plan and estimate, so the change that builds it is admitted and written in the
+    accept's own transaction: one server action, and a page closed after it loses nothing. (the hook for accept(), what it queued)."""
+    from .game_free import continue_game as CG
+    from .pricing import owner_account
+    queued: dict = {}
+    if not CG.enabled(owner_account(account.id)):
+        return None, queued
+    details = mods.get_details(modification_id, key)
+    digest = ((details.evidence or {}).get('game_addition') or {}).get('proposal')
+    if details.status != 'READY_FOR_REVIEW' or not digest:
+        return None, queued
+    asked = mods.get_request(modification_id)
+    from .modification_admission import admit_modification
+    from .qa_budget import QABudgetDenied
+    qa_policy, internal_qa = _internal_qa_funding(account.id)
+
+    def then(cur, version_id: str) -> None:
+        followup, build_id = f'{_ADDITION_MARK}{digest}]]', f'mod_{uuid.uuid4().hex}'
+        _hold_project(cur, account.id, project_id)
+        if _pending_addition(cur, key, followup, lang):
+            return
+        try:
+            admission = admit_modification(cur, subscriptions=_v28.subscriptions, modification_id=build_id, account_id=account.id, project_id=key,
+                                           cost_class=CostClass.STANDARD.value, credits=_MODIFICATION_CREDITS, internal_qa=internal_qa, qa_policy=qa_policy)
+        except QABudgetDenied as exc:
+            logging.getLogger(__name__).warning('internal QA addition refused: %s', exc)
+            raise HTTPException(402, detail={'error': 'qa_budget_denied'}) from exc
+        if not admission.allowed:
+            raise HTTPException(402, admission.reason)
+        mods.create(cur, modification_id=build_id, project_id=key, user_id=account.id, source_version_id=version_id, followup=followup,
+                    target_markets=tuple(asked['target_markets']), rights_evidence=asked['rights_evidence'])
+        mods.create_outbox(cur, modification_id=build_id)
+        queued.update(id=build_id, followup=followup)
+
+    return then, queued
+
+
+def _addition_ending(d, key: str) -> dict:
+    """The evidence of an ended change that builds an addition and says nothing about what was bought (its worker was lost): read from the journal."""
+    evidence = d.evidence
+    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition'):
+        return evidence
+    try:
+        followup = PostgresModificationRepository(_v28_pool).get_request(d.id)['followup']
+        if not followup.startswith(_ADDITION_MARK):
+            return evidence
+        from .game_free import continue_game as CG
+        from .providers.image_provider import PostgresSubmissionJournal
+        repository = _v28.engine.workspace.get(project_id=key, version_id=d.source_version_id).repository
+        got = CG.receipt_for(repository, followup, PostgresSubmissionJournal(_v28_pool))
+    except Exception:          # noqa: BLE001 -- the status itself must still be answered
+        logging.getLogger(__name__).warning('the receipt of addition %s could not be read', d.id, exc_info=True)
+        return evidence
+    return evidence if got is None else {**(evidence or {}), 'game_addition': {'receipt': got, 'lines': [got['text']]}}
+
 
 @app.get('/api/v28/projects/{project_id}/modifications/latest')
 def v28_modification_latest(project_id: str, request: Request) -> dict:
@@ -4723,6 +4813,7 @@ def v28_modification_latest(project_id: str, request: Request) -> dict:
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
         'error_code': d.error_code, 'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'completed_at': d.completed_at, **_asked_about(d),
+        **({'addition_ended': True} if (_addition_ending(d, key) or {}).get('game_addition') and d.status in ('FAILED', 'CANCELLED') else {}),
     }
 
 @app.post('/api/v28/projects/{project_id}/modifications/{modification_id}/cancel')
@@ -4766,7 +4857,7 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         'classification': d.classification, 'classification_reason': d.classification_reason,
         'billable': d.billable, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
-        'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code,
+        'evidence': strip_internal_economics(_addition_ending(d, key)), 'error_code': d.error_code,
         'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'started_at': d.started_at, 'completed_at': d.completed_at,
         'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at, **_asked_about(d),
@@ -4791,15 +4882,30 @@ def v28_modification_candidate(project_id: str, modification_id: str, request: R
 @app.post('/api/v28/projects/{project_id}/modifications/{modification_id}/accept')
 def v28_modification_accept(project_id: str, modification_id: str, req: V28ModificationAcceptRequest, request: Request):
     _require_durable_backend('Natural-language product modification')
-    key = _modification_key(project_id, request)
+    token = _v28_bearer(request)
     try:
-        outcome = PostgresModificationRepository(_v28_pool).accept(
+        account, key = _v28.resolve_project_key(token=token, project_id=project_id)
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    mods = PostgresModificationRepository(_v28_pool)
+    try:
+        then, queued = _addition_after_accept(mods, modification_id, account, key, project_id, _lang(request))
+        outcome = mods.accept(
             modification_id, key, workspace=_v28.engine.workspace,
             spec_repo=PostgresSpecRepository(_v28_pool), message=req.message, force=req.force,
+            **({} if then is None else {'then': then}),
         )
     except KeyError:
         raise HTTPException(404, 'modification not found or access denied')
     if outcome['accepted']:
+        if queued:
+            try:
+                enqueue_build(os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0'), "omni_prod.worker_tasks.execute_modification_job", queued['id'],
+                              job_id=queued['id'], **_change_limits(queued['followup'], account.id))
+                mods.mark_outbox_enqueued(queued['id'])
+            except Exception:          # written with the acceptance (request, reservation, outbox row): the janitor sends it
+                logging.getLogger(__name__).warning('addition %s not sent to the queue yet', queued['id'], exc_info=True)
+            outcome = {**outcome, 'build_modification_id': queued['id']}
         return outcome
     # M4D.1: 'conflict_detected_at_commit' no longer exists -- accept() now
     # detects a stale source atomically, inside workspace.commit()'s own

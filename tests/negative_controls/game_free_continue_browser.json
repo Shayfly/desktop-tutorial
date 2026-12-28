@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "                                       check=lambda files: PP.differences(before, stages_check(played(files), engine.sandbox, trace=True, stages=[])['trace']))",
+     "old": "                                       check=lambda files: PP.differences(before, stages_check(played(files), engine.sandbox, trace=True, stages=[], save=before.get('save'))['trace']))",
      "new": "                                       check=lambda files: [])"
     }
    ],
@@ -124,6 +124,49 @@
    ],
    "expect_failed": [
     "test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the old game is not played past the first run, so a removed win is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  for (const k of ['right', 'left', 'up', 'down']) {",
+     "new": "  for (const k of []) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_old_game_is_played_until_it_saves_and_wins"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a saved game is not loaded again, so a renamed load key passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  const from = given || save;",
+     "new": "  const from = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[load-key]",
+    "test_the_old_game_is_played_until_it_saves_and_wins"
    ],
    "envs": [
     "browser",

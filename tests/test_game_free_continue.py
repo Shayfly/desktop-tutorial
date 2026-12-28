@@ -71,7 +71,8 @@ class Model:
             plan = json.loads(json.dumps(self.plan))
             for key in ('backgrounds', 'roles', 'motions'):
                 for item in plan.get(key) or []:
-                    item.setdefault('quote', said)
+                    if isinstance(item, dict):
+                        item.setdefault('quote', said)
             if plan.get('new_stages'):
                 plan.setdefault('stages_quote', said)
             return {'addition': plan}
@@ -122,11 +123,16 @@ def change(repo, followup, model, bought=None, probe=lambda page, files=None: OK
     return e.propose(spec=SPEC, repository=repo, followup=followup)
 
 
+def ran(x=1, score=0, **more):
+    """What the trace run of a game records (packs_probe.TRACE_JS)."""
+    return {'rows': [{'v': [{'x': x}], 'score': score, 'lives': 3, 'status': 'playing'}], 'controls': {'move': 'lr'}, 'save': '{"save":"{\\"level\\":1}"}', 'won': True, 'resume': None, **more}
+
+
 def no_browser(monkeypatch, runs=None):
-    def check(files, sandbox, *, trace, stages, bot=(), script=()):
+    def check(files, sandbox, *, trace, stages, bot=(), script=(), save=None):
         if runs is not None:
             runs.append({'trace': trace, 'stages': stages, 'bot': list(bot)})
-        return {'trace': [{'v': [{'x': 1}], 'score': 0, 'lives': 3, 'status': 'playing'}], 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages],
+        return {'trace': ran(), 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages],
                 'bot': [{'k': k, 'finished': k % 2 == 0} for k in bot]}
     monkeypatch.setattr(CG, 'stages_check', check)
 
@@ -205,9 +211,9 @@ def test_a_role_that_exists_is_not_bought_again(built, flags):
 
 
 def test_the_comparison_with_the_old_game_is_not_repeated_after_the_stages_are_written(built, flags, monkeypatch):
-    def check(files, sandbox, *, trace, stages, bot=(), script=()):          # with its new stages the game no longer ends where the old one did
+    def check(files, sandbox, *, trace, stages, bot=(), script=(), save=None):          # with its new stages the game no longer ends where the old one did
         later = any(p.startswith('packs/') for p in files)
-        return {'trace': [{'v': [{'x': 2 if later else 1}], 'score': 0, 'lives': 3, 'status': 'playing'}] if trace else None,
+        return {'trace': ran(x=2 if later else 1) if trace else None,
                 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages]}
     monkeypatch.setattr(CG, 'stages_check', check)
     _, out = approve(built, Model(plan=addition(stages=3)), Bought())
@@ -362,7 +368,7 @@ def test_the_accepted_total_is_the_most_that_is_spent(built, flags, monkeypatch)
     repo = {**first.candidate_repository, CG.FILE: json.dumps(record)}
     with pytest.raises(CG.Refused) as said:
         change(repo, f"[[148ai-game-add:{record['digest']}]]", model, bought)
-    assert len(bought.transport.calls) == 1 and 'Missing' in str(said.value)
+    assert len(bought.transport.calls) == 1 and 'pictures are missing' in str(said.value)
 
 
 def test_progress_is_said_stage_by_stage(built, flags, monkeypatch):
@@ -391,7 +397,8 @@ def test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_cont
 def test_two_additions_that_leave_the_code_alone_are_two_journals_and_a_second_attempt_is_one(built, flags):
     packed = {**built, PK.INDEX: PK.index_text(PK.new_index(3, FORMAT, EXAMPLE))}
     grown_ = PK.add(packed, PK.read(packed), [stage_data(1)])[0]
-    assert CG.addition_id(packed) == CG.addition_id(dict(packed)) and CG.addition_id(grown_) != CG.addition_id(packed)
+    none = {'backgrounds': [], 'roles': [], 'motions': []}
+    assert CG.addition_id(packed, none) == CG.addition_id(dict(packed), none) and CG.addition_id(grown_, none) != CG.addition_id(packed, none)
 
 
 def test_an_addition_keeps_the_action_buttons_of_the_game(built, flags, monkeypatch):
@@ -604,7 +611,8 @@ def test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bough
     mark = f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]"
     with pytest.raises(CG.Refused) as said:
         change(first.candidate_repository, mark, model, bought)
-    assert 'Missing: owl' in str(said.value) and '1 pictures were bought (assets/148ai-sprite-bear.png)' in str(said.value)
+    assert 'pictures are missing: owl' in str(said.value) and said.value.addition_receipt['items'] == ['bear']
+    assert 'bear' in said.value.addition_receipt['text']
     bears = lambda: sum('brown bear' in p for p in bought.transport.prompts())
     assert bears() == 1
     bought.transport.down = False
@@ -645,11 +653,11 @@ def test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot
 
 
 def test_a_converted_game_whose_first_run_differs_is_named():
-    a = [{'v': [{'x': 1}], 'score': 0, 'lives': 3, 'status': 'playing'}]
+    a = ran()
     assert PP.differences(a, a) == []
-    assert PP.differences(a, [{'v': [{'x': 2}], 'score': 0, 'lives': 3, 'status': 'playing'}])
-    assert PP.differences(a, [{'v': [{'x': 1}], 'score': 5, 'lives': 3, 'status': 'playing'}])
-    assert PP.differences(a, []) and PP.differences(None, a)
+    assert PP.differences(a, ran(x=2))
+    assert PP.differences(a, ran(score=5))
+    assert PP.differences(a, {**a, 'rows': []}) and PP.differences(None, a)
 
 
 def test_the_workers_failure_code_and_the_server_flag():

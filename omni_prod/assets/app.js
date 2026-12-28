@@ -118,7 +118,7 @@ const T = {
     // Warehouse 70 (review of #574): a failed CHANGE has its own words. The site the customer has stays as it was and
     // nothing of the change is saved (the candidate is stored only when it is ready for review), so no build sentence
     // that says "the site was built / saved" is reused here.
-    modStayed:'האתר נשאר כמו שהיה, ושום דבר מהשינוי לא נשמר.', modFailUnknown:'השינוי לא הצליח בגלל תקלה אצלנו.',
+    modStayed:'האתר נשאר כמו שהיה, ושום דבר מהשינוי לא נשמר.', modStayedBought:'המשחק נשאר כמו שהיה. מה שנקנה רשום כאן:', modPlanReview:'זו הצעה: עדיין לא נבנה ולא נבדק דבר, ולא נקנה דבר. לאשר ולהתחיל?', modFailUnknown:'השינוי לא הצליח בגלל תקלה אצלנו.',
     modNeedsClarity:l=>`לא הבנו מה בדיוק לשנות, ולכן לא שינינו כלום. כתבו את השינוי שוב עם פרט נוסף (מה לשנות ואיפה) ולחצו על "${l}".`,
     modConflict:l=>`האתר השתנה בזמן שהכנו את השינוי, ולכן לא החלנו אותו. כתבו את השינוי שוב ולחצו על "${l}".`,
     modErrCodes:{game_question:'יש לנו שאלה לפני שמוסיפים למשחק.',game_addition:'לא הצלחנו להוסיף למשחק את מה שביקשתם.',verification_failed:'לא הצלחנו להכין את השינוי הזה: הגרסה החדשה לא עברה את הבדיקות שלנו.',
@@ -309,7 +309,7 @@ const T = {
     accept:'Accept change', reject:'Reject', modAccepted:'Change accepted and saved as a new version.', modRejected:'Change rejected.',
     modAsks:'A question before we go on: ',modAskedAbout:'You asked: ',modAnswerHint:(send)=>'Write your answer and press "'+send+'". What you asked is kept.',
     modFailed:'Change failed: ', modFailNext:{ retry:l=>`You can try again: write the change and press "${l}".`, edit:l=>`Try wording the request differently: change it and press "${l}".` },
-    modStayed:'Your site stayed as it was, and nothing from this change was saved.', modFailUnknown:'The change did not succeed because of a problem on our side.',
+    modStayed:'Your site stayed as it was, and nothing from this change was saved.', modStayedBought:'Your game stayed as it was. What was bought is listed here:', modPlanReview:'This is a proposal: nothing has been built, checked or bought yet. Approve it and start?', modFailUnknown:'The change did not succeed because of a problem on our side.',
     modNeedsClarity:l=>`We did not understand exactly what to change, so we changed nothing. Write the change again with one more detail (what to change and where) and press "${l}".`,
     modConflict:l=>`The site changed while we were preparing this change, so we did not apply it. Write the change again and press "${l}".`,
     modErrCodes:{game_question:'We have a question before adding to the game.',game_addition:'We could not add what you asked to the game.',verification_failed:'We could not prepare this change: the new version did not pass our checks.',
@@ -603,6 +603,8 @@ const T = {
     modFailed: "فشل التغيير: ",
     modFailNext: { retry: l=>`يمكنكم المحاولة مرة أخرى: اكتبوا التغيير واضغطوا على "${l}".`, edit: l=>`جرّبوا صياغة الطلب بشكل مختلف: عدّلوه واضغطوا على "${l}".` },
     modStayed: "بقي موقعكم كما كان، ولم يُحفظ أي شيء من هذا التغيير.",
+    modStayedBought: "بقيت لعبتكم كما كانت. ما تم شراؤه مذكور هنا:",
+    modPlanReview: "هذا اقتراح: لم يُبنَ ولم يُفحص ولم يُشترَ أي شيء بعد. هل توافقون وتبدؤون؟",
     modFailUnknown: "لم ينجح التغيير بسبب عطل لدينا.",
     modNeedsClarity: l=>`لم نفهم بالضبط ما الذي يجب تغييره، لذلك لم نغيّر شيئًا. اكتبوا التغيير مرة أخرى مع تفصيل إضافي (ماذا نغيّر وأين) واضغطوا على "${l}".`,
     modConflict: l=>`تغيّر الموقع أثناء تجهيزنا لهذا التغيير، لذلك لم نطبّقه. اكتبوا التغيير مرة أخرى واضغطوا على "${l}".`,
@@ -3093,8 +3095,10 @@ function modFailureView(m) {
   if (!known) noWordsFor('modFailureView', m.error_code);
   const action = own.call(MOD_FAIL_ACTION, code) ? MOD_FAIL_ACTION[code] : 'retry';
   const own_words = code === 'game_addition' && /^Refused: /.test(m.error_message || '') ? m.error_message.slice(9) : '';   // an addition to a game says what was bought and what was missing
-  const text = [own_words || known || t('modFailUnknown'), notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),
-    t('modFailNext')[action](t('modifySend'))].filter(Boolean).join(' ');
+  const receipt = m.evidence && m.evidence.game_addition && m.evidence.game_addition.receipt;          // what an addition to a game bought before it ended
+  const bought = Boolean(receipt && receipt.items && receipt.items.length);          // never "not charged, nothing saved" over a purchase
+  const text = [own_words || known || t('modFailUnknown'), !bought && notChargedFor(code, m.evidence) ? t('failNotCharged') : '', bought ? t('modStayedBought') : t('modStayed'),
+    receipt ? receipt.text : '', t('modFailNext')[action](t('modifySend'))].filter(Boolean).join(' ');
   return { text, raw: [m.error_code, m.error_message].filter(Boolean).join(': ') };
 }
 // What the customer reads for a change that did not end in a candidate (renderMod and the visual editor share it). The
@@ -3256,9 +3260,9 @@ async function restoreMod() {
   try {
     const d = await api(`/api/v28/projects/${pid()}/modifications/latest`);
     if (!d || !d.modification_id || d.source_version_id !== vid) return;
-    if (!['QUEUED', 'RUNNING', 'READY_FOR_REVIEW'].includes(d.status) && d.error_code !== 'game_question') return;
+    if (!['QUEUED', 'RUNNING', 'READY_FOR_REVIEW'].includes(d.status) && d.error_code !== 'game_question' && !d.addition_ended) return;
     S.mod = { id: d.modification_id, ...d }; renderMod();
-    pollMod();   // also for a candidate that waits: what it is (an addition's plan and estimate) is in its status
+    pollMod();   // also for a candidate that waits and for an addition that ended: what it is (plan, estimate, what was bought) is in its status
   } catch { /* the panel simply starts empty */ }
 }
 async function cancelMod() {
@@ -3271,7 +3275,6 @@ async function cancelMod() {
 }
 async function decideMod(accept) {
   const before = currentVersionId();
-  const addition = accept && S.mod.evidence && S.mod.evidence.game_addition && S.mod.evidence.game_addition.proposal;
   try {
     const d = await api(`/api/v28/projects/${pid()}/modifications/${encodeURIComponent(S.mod.id)}/${accept ? 'accept' : 'reject'}`,
       { method: 'POST', body: accept ? { message: 'accepted in workspace' } : { reason: 'rejected in workspace' } });
@@ -3282,16 +3285,14 @@ async function decideMod(accept) {
       S.lastChange = { before: S.mod.source_version_id || before, after: currentVersionId() };
       if (currentVersionId()) startPreview(currentVersionId());
       if (window.VE) VE.onChangeAccepted();
-      if (addition) await buildAddition(addition);
+      // an addition's approval queued its build on the server, in the same step: here it is only followed
+      if (d.build_modification_id) { S.mod = { id: d.build_modification_id, status: 'QUEUED', source_version_id: currentVersionId(), visual_edit: null }; renderMod(); pollMod(); }
     }
   } catch (e) { S.mod = { ...S.mod, status: 'ERROR', error_message: explain(e) }; renderMod(); }
 }
-// The approval of an addition's plan and estimate (game_free/continue_game.py): the second step is sent at once, on the version the approval made
-async function buildAddition(digest) {
-  const vid = currentVersionId();
-  const d = await api(`/api/v28/projects/${pid()}/versions/${encodeURIComponent(vid)}/modifications`, { method: 'POST', body: { followup: `[[148ai-game-add:${digest}]]` } });
-  S.mod = { id: d.modification_id, status: 'QUEUED', source_version_id: vid, visual_edit: null };
-  renderMod(); pollMod();
+// A proposal of an addition passed no checks: nothing was built yet
+function reviewWords(m) {
+  return t(m.evidence && m.evidence.game_addition && m.evidence.game_addition.proposal ? 'modPlanReview' : 'modReview');
 }
 function renderMod() {
   $('modifyPanel').hidden = !currentVersionId();
@@ -3301,7 +3302,7 @@ function renderMod() {
   const kids = [];
   if (m.status === 'READY_FOR_REVIEW') {
     const added = m.evidence && m.evidence.game_addition;
-    kids.push(...((added && added.lines) || []).map((line) => h('p', {}, line)), h('p', {}, t('modReview')),
+    kids.push(...((added && added.lines) || []).map((line) => h('p', {}, line)), h('p', {}, reviewWords(m)),
       m.classification ? h('p', { class: 'hint' }, `${t('classification')}: ${m.classification}`) : null,
       h('div', { class: 'row' }, h('button', { onclick: () => decideMod(true) }, t('accept')),
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
@@ -3317,7 +3318,10 @@ function renderMod() {
     }
     if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
   }
-  else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
+  else if (m.status === 'CANCELLED') {
+    const added = m.evidence && m.evidence.game_addition;
+    kids.push(h('p', { class: 'hint' }, t('modCancelled')), added && added.receipt ? h('p', {}, added.receipt.text) : null);
+  }
   else {
     kids.push(h('p', { class: 'hint' }, m.cancelRequested ? t('stopping') : t('modQueued')));
     if (m.id && ['QUEUED', 'RUNNING'].includes(m.status))
@@ -4483,7 +4487,7 @@ function renderChat() {
       counts.SUCCEEDED ? ` · ${counts.SUCCEEDED} ${t('ts_SUCCEEDED')}` : ''));
   }
   if (S.mod && S.mod.status) kids.push(h('button', { type: 'button', class: 'statusline ghost', onclick: () => openTab('change') },
-    S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
+    S.mod.status === 'READY_FOR_REVIEW' ? reviewWords(S.mod) : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const heightBefore = box.scrollHeight, topBefore = box.scrollTop;
   const pickKey = pickFocusKey();
