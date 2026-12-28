@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_brief_judge_browser.py",
+ "line_sha256": "da725dcb78863291f135cf86955415e51461d89f0d1820bd0f67dd0ad5d6ed16",
+ "count": 1,
+ "reason": "a new browser test file: its class is skipped only on a machine with no browser (skipUnless), the guard other browser test files carry; browser-python runs it with CI_BRIEF_JUDGE_BROWSER=1, where nothing skips; nothing existing is skipped",
+ "pr": "claude/brief-judge-report",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a game gets every action button the customer asked for, each with its own motion, up to 10 USD of video a build (the owner, 2026-12-28), a report-only check of what was asked against what was made, a screen where the owner sees and deletes his saved characters, and enough control shards for them (the owner, 2026-12-28: 'כן, מאשר להגדיל ל-55 חלקים'); no rule or test is removed"
+}

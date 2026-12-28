@@ -9,8 +9,8 @@
 |---|---|---|
 | `omni_prod/verification_verdict.py` | `0dbe68cebd37f09e2103af9c0a7767e5691b931f6182890877cfc89f7efd8cc4` | — |
 | `omni_prod/browser_probe.py` | `6f023ff3533715b0ed85649a13e3ec10a7cf73ced1043f8295278e51e8a84200` | — |
-| `omni_prod/visual_qa.py` | `6152e2e78edbfde3dcedb801fcbd42d3367926c47e199adee9bd5727c8559bc6` | — |
-| `omni_prod/behavior_acceptance.py` | `ea18d6adfca54ece48f511ed61d23b59456f3e680041a8fa9cd44af818193bda` | — |
+| `omni_prod/visual_qa.py` | `c32bc7da750bcc545438effb1d758b2f3a47a129a678dbc7f7c62122a3cafdbe` | — |
+| `omni_prod/behavior_acceptance.py` | `64e67efdaeef1c8fc86929eff2349e92482aff4cdcc13c36011cf5447ec94b80` | — |
 | `omni_prod/preview_smoke.py` | `c2a0fc956a7e316826651945dd34042565e1ff01dfc1c62ad743912e2a219f77` | — |
 | `omni_prod/verification_group.py` | `6a14a8eb49035abac27400f284073ea38e890005516ad262c854da11a2fd39b6` | — |
 | `tools/redteam_verification_boundaries.py` | `b7bf43a075963c3d626b1817f23fc3ad9a34d0f7195bc1b123e3ecfe3e45fbf1` | — |

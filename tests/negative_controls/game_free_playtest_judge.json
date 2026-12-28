@@ -1,0 +1,91 @@
+{
+ "pr": "brief-judge-browser",
+ "sha256": [
+  "tests/test_brief_judge_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "BJP1",
+   "what": "a press is never seen to change the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/play_judge.py",
+     "old": "if first is None and h != base[n - 1]:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge_browser.py::TheJudgesRunWithoutAModel"
+   ],
+   "expect_failed": [
+    "test_a_real_touch_is_timed_to_the_first_changed_picture_and_a_dead_button_has_none",
+    "test_each_declared_button_is_pictured_by_its_own_name_and_label"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BJP2",
+   "what": "the pause screen is taken to open without looking",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/play_judge.py",
+     "old": "out['pause'] = {'opens': paused['status'] == 'paused' and paused['shown']}",
+     "new": "out['pause'] = {'opens': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge_browser.py::TheJudgesRunWithoutAModel"
+   ],
+   "expect_failed": [
+    "test_a_pause_button_that_does_nothing_is_seen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BJP3",
+   "what": "the return to play is taken without looking",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/play_judge.py",
+     "old": "out['pause']['returns'] = back['status'] == 'playing' and not back['shown'] and back['steps'] > paused['steps']",
+     "new": "out['pause']['returns'] = True"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge_browser.py::TheJudgesRunWithoutAModel"
+   ],
+   "expect_failed": [
+    "test_a_pause_screen_that_does_not_return_is_seen"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BJP4",
+   "what": "only the first action button is pressed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/play_judge.py",
+     "old": "enumerate(zip(buttons, rects))][:JUDGE_MAX_BUTTONS]",
+     "new": "enumerate(zip(buttons, rects))][:1]"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge_browser.py::TheJudgesRunWithoutAModel"
+   ],
+   "expect_failed": [
+    "test_each_declared_button_is_pictured_by_its_own_name_and_label",
+    "test_a_real_touch_is_timed_to_the_first_changed_picture_and_a_dead_button_has_none",
+    "test_the_script_the_sandbox_gets_runs_on_its_own_and_its_lines_are_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
