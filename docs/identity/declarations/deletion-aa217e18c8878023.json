@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/discovery.py",
+ "deleted_sha256": "e4d02637d6b0f87dc70f7d87ad0b1152e5e5a3805097aac7b30d9492fd0ab842",
+ "reason": "Five lines replaced: the import, the single 'login' question condition (now split with 'login_who'), the login recommendation, and the Sign-in lines, so that the 'all users have the same rights' sentence never stands beside private records.",
+ "pr": "claude/owner-only-sign-in",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

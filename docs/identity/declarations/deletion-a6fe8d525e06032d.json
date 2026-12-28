@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/product_architect.py",
+ "deleted_sha256": "286ac913225829fda2e59cf769e1a6b594c5530c22bbe37ad5eb9c1de100feb0",
+ "reason": "Five lines replaced: the import and the management sign-in condition, so that an owner who is alone gets it without a contact form too, and the floor spec call now passes the request for the platform-private requirement.",
+ "pr": "claude/owner-only-sign-in",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

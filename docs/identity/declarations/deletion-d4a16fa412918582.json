@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "22ce0f1e5a956019c66324167f3bdcdf28dc02d862429a4e2ae5deb815b7dae3",
+ "reason": "The recorded SHA-256 of behavior_acceptance.py follows the file (five added lines); the probe's output is byte for byte the recorded one.",
+ "pr": "claude/owner-only-sign-in",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/web_saas_acceptance.py",
+ "deleted_sha256": "25a5cfd66d9d5fd75b17259cd24f7c1fc7f02b4b70d70b1be86c762e3b4a5942",
+ "reason": "Two lines replaced: the waiver of auth and role (not waived where records are private) and one line of the step loop, which now also resolves the marker in what the plan expects.",
+ "pr": "claude/owner-only-sign-in",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}
