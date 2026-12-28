@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "af5ab92d1dc27798f9fdf06507abc1dad746694262a5aa29cde9c9e09df8f1a2",
+ "reason": "The full-page job also runs the gate-pages browser tests and controls, with longer time limits; no step or check is removed.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
