@@ -1883,6 +1883,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # 2026-11-15 ("סבא שמעון"): the customer's own photo, chosen as the main image as is, goes in unchanged
         getattr(engine, 'core', engine).site_art_own_build_id = build_id
         getattr(engine, 'core', engine).site_art_build_id = pictures_of   # site_art (inside BuildGates.install) keys its pictures by the build
+        getattr(engine, 'core', engine).customer_files_resume = loaded is not None   # customer_files: a continued build keeps its frozen choice
         build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,
                                           attempt_pool=attempt_pool, workspace=workspace, gateway=gateway)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
@@ -2784,7 +2785,9 @@ class BuildGates:
         from .customer_files.site import install as install_customer_files
         build_prompt = install_customer_files(engine, prompt=build_prompt, store=getattr(workspace, 'storage', None),
                                               project_id=request.get('public_project_id'), account_id=str(request.get('user_id')),
-                                              applicable=not is_game_build(request))
+                                              applicable=not is_game_build(request),
+                                              build_id=getattr(getattr(engine, 'core', engine), 'site_art_build_id', None),
+                                              resuming=getattr(getattr(engine, 'core', engine), 'customer_files_resume', False) is True)
         return build_prompt
 
 

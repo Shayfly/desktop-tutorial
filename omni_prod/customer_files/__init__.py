@@ -106,6 +106,20 @@ class FileStore:
         if (meta.get('skipped') or '') != reason:
             self._save({**meta, 'skipped': reason})
 
+    def _chosen_key(self, build_id: str) -> str:
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', str(build_id or '')):
+            raise FileError('bad_scope', 'invalid build', 403)
+        return f'{self.prefix}chosen/{build_id}.json'
+
+    def chosen(self, build_id: str) -> dict | None:
+        """What a build froze when it started (freeze), whatever happened to the files since."""
+        key = self._chosen_key(build_id)
+        return json.loads(self.store.get_bytes(key)) if key in self._keys(key) else None
+
+    def freeze(self, build_id: str, record: dict) -> None:
+        """The files, places and texts one build (and every build that continues it) carries, with their bytes."""
+        self.store.put_bytes(self._chosen_key(build_id), json.dumps(record, ensure_ascii=False).encode())
+
     def list(self) -> list[dict]:
         rows = [json.loads(self.store.get_bytes(k)) for k in self._keys(self.prefix) if k.endswith('/meta.json')]
         return sorted(rows, key=lambda m: (m['created'], m['id']))

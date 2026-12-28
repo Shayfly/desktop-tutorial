@@ -298,15 +298,40 @@ def collect(store: FileStore) -> Carried | None:
     _mark(store, reasons)
     if not entries:
         return None
-    return Carried(files, entries, lambda reason: _mark(store, dict.fromkeys(carried_ids, reason)))
+    return _carried(store, {'files': files, 'entries': entries, 'ids': carried_ids})
 
 
-def install(engine, *, prompt: str, store, project_id, account_id, applicable: bool = True) -> str:
-    """Called last by the worker's gate install. Flag off, a game, or no chosen file: nothing changes."""
-    if not allowed(account_id) or not applicable or store is None or not project_id:
+def _carried(store: FileStore, record: dict) -> Carried:
+    carried = Carried(record['files'], record['entries'],
+                      lambda reason: _mark(store, dict.fromkeys(record['ids'], reason)))
+    carried.ids = record['ids']
+    return carried
+
+
+def chosen_for(store: FileStore, build_id, *, resuming: bool, account_id) -> Carried | None:
+    """The files of one build. Its first run freezes what the customer had chosen (with the bytes) under the chain's
+    build id; a resume and a continuation read that and nothing else: the build's prompt says whether it carries files,
+    and a checkpoint is continued only with the same prompt."""
+    record = store.chosen(build_id) if build_id else None
+    if record is not None:
+        return _carried(store, record)
+    if resuming or not allowed(account_id):
+        return None
+    carried = collect(store)
+    if carried is not None and build_id:
+        store.freeze(build_id, {'files': carried.files, 'entries': carried.entries, 'ids': carried.ids})
+    return carried
+
+
+def install(engine, *, prompt: str, store, project_id, account_id, applicable: bool = True,
+            build_id=None, resuming: bool = False) -> str:
+    """Called last by the worker's gate install. Flag off, a game, or no chosen file: nothing changes. A build that
+    continues (`resuming`) takes the frozen choice whatever the flag says now."""
+    if not applicable or store is None or not project_id or not (resuming or allowed(account_id)):
         return prompt
     try:
-        carried = collect(FileStore(store, account_id=account_id, project_id=project_id))
+        carried = chosen_for(FileStore(store, account_id=account_id, project_id=project_id), build_id,
+                             resuming=resuming, account_id=account_id)
     except Exception as exc:
         _reraise_control(exc)
         _LOG.exception('CUSTOMER_FILES not installed: the files could not be read')

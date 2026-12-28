@@ -304,3 +304,68 @@ def test_the_export_is_read_back(built):
     _, carried = built
     repo = carried.place(content_repository())
     assert PL.read_zip(zip_bytes(repo)) == repo
+
+
+def test_a_resume_and_a_continuation_carry_the_choice_frozen_at_start(tmp_path, monkeypatch):
+    """The review of da16439ab (M1): a decision made while a build runs changed its prompt, and the resumed paid build
+    died CheckpointUnusable. The worker's own install step, then the checkpoint's own prompt check."""
+    from omni_prod import build_checkpoint as C
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'owner')
+    store = bucket()
+    files = files_of(store, tmp_path)
+    plain = bucket()
+
+    def run(storage, build_id, *, resuming=False):
+        engine = SimpleNamespace(executor=chain(Inner()), site_art_build_id=build_id, customer_files_resume=resuming)
+        out = W.install_build_gates(engine, build_prompt='אתר', prompt='אתר',
+                                    request={'user_id': OWNER, 'public_project_id': 'prj_1'}, attempt_pool=None,
+                                    workspace=SimpleNamespace(storage=storage), gateway=None)
+        return getattr(engine, 'repository_transform', None), out
+
+    first, sha_prompt = run(store, 'bld_1')
+    empty, empty_prompt = run(plain, 'bld_2')
+    carried = dict(first.files.files)
+    for meta in files.list():                                    # everything changes while the builds run
+        files.delete(meta['id'])
+    files_of(plain, tmp_path)
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'off')
+    again, resumed_prompt = run(store, 'bld_1', resuming=True)   # a resume, or a continuation of the same chain
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'owner')
+    none, none_prompt = run(plain, 'bld_2', resuming=True)       # it started with no file: none appears
+    C.check_prompt({'prompt_sha256': C.prompt_sha256(sha_prompt)}, resumed_prompt)
+    C.check_prompt({'prompt_sha256': C.prompt_sha256(empty_prompt)}, none_prompt)
+    assert again.files.files == carried and again.files.entries == first.files.entries and none is None
+    after, _ = run(store, 'bld_3')                               # a new build reads the files as they are now
+    assert after is None
+
+
+def test_the_worker_tells_the_install_that_a_build_continues(monkeypatch):
+    from decimal import Decimal
+    from unittest import mock
+    from omni_prod import build_checkpoint as C
+    from tests.m5_worker_harness import ContractBuildHarness
+
+    class Stop(Exception):
+        pass
+
+    for checkpoint in ({'stage': 'spec'}, None):
+        h, seen = ContractBuildHarness(), []
+
+        def capture(engine, **kw):
+            seen.append(getattr(engine, 'core', engine).customer_files_resume)
+            raise Stop
+
+        claim = {'epoch': 1, 'checkpoint': checkpoint, 'recovery': {'decision': 'resume', 'recovery_attempt': 1}}
+        loaded = SimpleNamespace(resume=SimpleNamespace(spec=None), executors={}, round_snapshots=[], round_evidence={})
+        with mock.patch.object(C, 'read_claim', return_value=claim), \
+                mock.patch.object(C, 'resume_record', return_value=checkpoint), \
+                mock.patch.object(C, 'load', return_value=loaded), \
+                mock.patch.object(C, 'same_code', return_value=False), \
+                mock.patch.object(C, 'resume_budget', return_value=None), \
+                mock.patch.object(W, 'prior_worker_metered_cost', return_value=Decimal('0')), \
+                mock.patch.object(W.BuildGates, 'install', capture):
+            try:
+                h.run(attempt_pool=mock.MagicMock())          # the claim is read from the build's row
+            except Exception:                                 # the capture stops the run; what it saw is read
+                pass
+        assert seen == [checkpoint is not None]
