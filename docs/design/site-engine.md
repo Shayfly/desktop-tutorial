@@ -258,9 +258,9 @@ Stage 1 needs no schema change, no new provider and no change to the approval fl
    of 0.0336 USD a picture (`intelligence/prices.py:94`), 30 pictures 1.51 instead of 1.01 USD (computed); it changes games too
    (`google_image.py:138`, `:248`). (b) No new spend: the engine asks the hero at 4:3, like the story picture (`site_art.py:896`), and the page crops
    it (that its short side reaches 780 is nv).
-4. **Warehouse 130** says an app request must not enter the site engine (`WAREHOUSE.md:404-410`); requirement 1 says the opposite. Only he rewrites or
+4. **(Released by the owner on 2026-12-28.)** **Warehouse 130** said an app request must not enter the site engine (`WAREHOUSE.md:404-410`); requirement 1 says the opposite. Only he rewrites or
    retires an item. Not needed for stage 1; needed before stage 3.
-5. **Warehouse 137.** A generated video for sites is still in the warehouse (`WAREHOUSE.md:47`); requirement 6 says video as needed. Stage 1 pages
+5. **(Released by the owner on 2026-12-28.)** **Warehouse 137.** A generated video for sites is still in the warehouse (`WAREHOUSE.md:47`); requirement 6 says video as needed. Stage 1 pages
    carry no video (the CSP has `media-src 'none'`, `full_page.py:277`). Release it, or wait?
 6. **Warehouse 158** (the library learns the code builder's reasons) is replaced in part by this design. Rewrite or retire?
 7. **The comparison** sends his briefs to Framer, v0 and Lovable and needs accounts there, perhaps paid. Who runs it, on which accounts, what budget?
