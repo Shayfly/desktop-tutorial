@@ -548,7 +548,7 @@ def test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video
     monkeypatch.setattr(CG, 'journal_of', lambda *a, **k: SimpleNamespace())
     monkeypatch.setattr('omni_prod.providers.image_provider.build_image_provider', lambda *a, **k: SimpleNamespace(name='gemini-image-x'))
     def added(account):
-        return CG.art_plans(object(), account_id=account, rows=dict, store=MemoryArtifactStore(), env=env)('b1', limit_usd=1)[0].video
+        return CG.art_plans(object(), account_id=account, rows=dict, store=MemoryArtifactStore(), standing=lambda journal: set(), env=env)('b1', limit_usd=1)[0].video
     assert added('usr_someone_else') is None and opened == []
     added(OWNER)
     assert opened == ['studio'], 'the owner does get it: the line above compares something'

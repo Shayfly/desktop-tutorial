@@ -96,7 +96,8 @@ class Owner:
 
     def __init__(self, plan):
         self.browser = TestClient(served.app, base_url=ORIGIN, headers={'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-origin'})
-        reg = self.browser.post('/api/v28/auth/register', json={'email': f'owner-{uuid.uuid4().hex[:10]}@continue.example', 'password': 'Game-continue-123!'})
+        made_up = f'Aa1!{uuid.uuid4().hex}'          # an account of this test only
+        reg = self.browser.post('/api/v28/auth/register', json={'email': f'owner-{uuid.uuid4().hex[:10]}@continue.example', 'password': made_up})
         assert reg.status_code == 200, reg.text[:300]
         self.token, self.id = reg.json()['token'], reg.json()['user']['id']
         sub = TestClient(served.app).post('/api/v28/admin/subscription', json={'user_id': self.id, 'plan': 'business'},
