@@ -213,10 +213,10 @@ class NoStrikeForAnother(unittest.TestCase):
         return [f['kind'] for f in BT.findings({'computer': {'button_actions': {'idle': [], 'buttons': rows}}}, source, None)]
 
     def test_two_buttons_that_play_one_clip_are_found_in_the_page(self):
-        for first, second, videos, sport in (('punch', 'attack', ['strike-a'], False), ('kick', 'throw', ['strike-b'], False), ('punch', 'kick', ['strike-a'], True)):
+        for first, second, videos, sport, want in (('punch', 'attack', ['strike-a'], False, ['buttons_same_motion']), ('kick', 'throw', ['strike-b'], False, ['buttons_same_motion']),
+                                                   ('punch', 'kick', ['strike-a'], True, [])):          # a ball game: a shared motion is never a finding
             with self.subTest((first, second, sport)):
-                got = self.measured(first, second, videos, sport)
-                self.assertEqual(got, ['buttons_same_motion'])
+                self.assertEqual(self.measured(first, second, videos, sport), want)
 
     def test_an_attack_with_no_punch_clip_is_not_the_kick(self):
         self.assertEqual(self.measured('attack', 'kick', ['strike-b']), [])
