@@ -35,7 +35,7 @@ def bucket() -> S3ArtifactStore:
 def pdf(lines=('Fettuccine Alfredo $12', 'Penne Arrabbiata $10', 'Open Sunday to Thursday 12:00-23:00'), *, pages=1,
         password=None, active=False) -> bytes:
     from pypdf import PdfWriter
-    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject, TextStringObject
     writer = PdfWriter()
     font = writer._add_object(DictionaryObject({NameObject('/Type'): NameObject('/Font'),
                                                 NameObject('/Subtype'): NameObject('/Type1'),
@@ -49,7 +49,10 @@ def pdf(lines=('Fettuccine Alfredo $12', 'Penne Arrabbiata $10', 'Open Sunday to
         content.set_data(f'BT /F1 12 Tf 20 360 Td {rows}ET'.encode('latin-1'))
         page[NameObject('/Contents')] = writer._add_object(content)
     if active:
-        writer.add_js('app.alert("run me")')
+        script = writer._add_object(DictionaryObject({NameObject('/S'): NameObject('/JavaScript'),
+                                                      NameObject('/JS'): TextStringObject('app.alert("run me")')}))
+        writer._root_object[NameObject('/OpenAction')] = script
+        writer.pages[0][NameObject('/AA')] = DictionaryObject({NameObject('/O'): script})
         writer.add_attachment('payload.exe', b'MZ payload')
     if password:
         writer.encrypt(password)

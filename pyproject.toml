@@ -14,5 +14,5 @@ dependencies = [
   "fonttools==4.69.1",
   "numpy==2.5.3",
   "boto3==1.43.94",
-  "pypdf==6.17.0"
+  "pypdf==7.4.2"
 ]
