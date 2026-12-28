@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "9a1c7c14f5f8d971ba8dcdd4ae5978d212c290e2903f4840887bd95f593e71e2",
+ "reason": "one line extended: tests/test_rights_card_browser.py joins the Change screen tests step, where a skip fails; the game jobs are as on main",
+ "pr": "rights-by-meaning",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
