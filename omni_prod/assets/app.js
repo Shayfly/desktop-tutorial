@@ -763,6 +763,9 @@ const T = {
   },
 };
 
+T.he.errCodes.own_pictures_off = 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא בנינו בלעדיהן. לא נוצר כלום.';
+T.en.errCodes.own_pictures_off = 'Placing your pictures is switched off right now, so we did not build without them. Nothing was made.';
+T.ar.errCodes.own_pictures_off = 'وضع صوركم متوقف حاليًا، لذلك لم نبنِ بدونها. لم يُنشأ أي شيء.';
 // the platform's languages (the owner, 2026-11-22: "תוצאות בהרבה שפות"); each is named in its own script, sets the
 // page direction, and formats dates and numbers. Arabic keeps Latin digits (ar-u-nu-latn), as the rest of the platform.
 const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
@@ -3245,12 +3248,9 @@ function iconFromLogoLine(ev) {
     : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
 }
 // own_pictures: a picture of the customer's that could not be put anywhere is said by its place, never dropped silently
-Object.assign(T.he, { ownNotPlaced: 'התמונה שביקשתם עבור "{place}" לא שובצה באתר: לא היה עמוד להציב אותה בו. התמונה שמורה אצלנו.' });
-Object.assign(T.en, { ownNotPlaced: 'Your picture for "{place}" is not on the site: there was no page to put it on. The picture is kept.' });
-Object.assign(T.ar, { ownNotPlaced: 'صورتكم لـ"{place}" غير موجودة في الموقع: لم تكن هناك صفحة لوضعها فيها. الصورة محفوظة.' });
-Object.assign(T.he.errCodes, { own_pictures_off: 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא בנינו בלעדיהן. לא נוצר כלום.' });
-Object.assign(T.en.errCodes, { own_pictures_off: 'Placing your pictures is switched off right now, so we did not build without them. Nothing was made.' });
-Object.assign(T.ar.errCodes, { own_pictures_off: 'وضع صوركم متوقف حاليًا، لذلك لم نبنِ بدونها. لم يُنشأ أي شيء.' });
+T.he.ownNotPlaced = 'התמונה שביקשתם עבור "{place}" לא שובצה באתר: לא היה עמוד להציב אותה בו. התמונה שמורה אצלנו.';
+T.en.ownNotPlaced = 'Your picture for "{place}" is not on the site: there was no page to put it on. The picture is kept.';
+T.ar.ownNotPlaced = 'صورتكم لـ"{place}" غير موجودة في الموقع: لم تكن هناك صفحة لوضعها فيها. الصورة محفوظة.';
 function ownPictureLines(ev) {
   const rows = ev && ev.own_pictures && Array.isArray(ev.own_pictures.not_placed) ? ev.own_pictures.not_placed : [];
   return rows.map(place => t('ownNotPlaced').replace('{place}', () => place));

@@ -781,7 +781,7 @@ class WebsitesOnlyAndSwitchedOff(unittest.TestCase):
                 self.install()
         self.assertEqual(WT.failure_code(raised.exception), 'own_pictures_off')
         app = (Path(OB.__file__).parent / 'assets/app.js').read_text(encoding='utf-8')
-        self.assertEqual(app.count('own_pictures_off:'), 3)
+        self.assertEqual(app.count('.errCodes.own_pictures_off = '), 3)
 
 
 class ThePageHolds(unittest.TestCase):
