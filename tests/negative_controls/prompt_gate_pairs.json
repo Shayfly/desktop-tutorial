@@ -2,6 +2,7 @@
   "pr": "prompt-gate-pairs",
   "sha256": [
     "omni_prod/game_free/buttons.py",
+    "omni_prod/own_pictures.py",
     "tests/prompt_gate_kit.py",
     "tests/prompt_gate_pairs.py",
     "tests/test_prompt_gate_pairs.py",
@@ -13,6 +14,7 @@
     "omni_prod/brand_logo/palette.py"
   ],
   "controls": [
+    {"id": "NC10", "what": "the reading stops accepting an answer its prompt offers for a picture ('none')", "mutations": [{"file": "omni_prod/own_pictures.py", "old": "        if e.get('answer') == 'none':\n            continue\n", "new": ""}], "targets": ["tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_own_pictures"], "expect_failed": ["test_pair_own_pictures"]},
     {
       "id": "NC1",
       "what": "number drift: the gate's column limit moves (600 to 500) and the game prompt still says 600",
