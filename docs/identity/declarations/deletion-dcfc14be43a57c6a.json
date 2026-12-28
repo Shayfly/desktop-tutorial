@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/v24-ci.yml",
+ "deleted_sha256": "aa69dc706f3dba707e4456574df18f69cdd2cd8686f1a2db82a9721162b45fbf",
+ "reason": "The control shards go from fifty-one to fifty-five (the owner's approval of 2026-12-28, by number): this tree plans 287.19 s at 51, over the 284 s cap, and 266.37 s at 55; only the count, the list and their texts are rewritten, no control is removed",
+ "pr": "release-games-1",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": ""
+}
