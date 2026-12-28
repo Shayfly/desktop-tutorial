@@ -6,6 +6,11 @@
 - To turn on, in this order: (1) deploy the worker host (preview-worker and preview-router get the new image; no new variable there for this package); (2) set `OMNI_OWNER_ACCESS=owner` on Vercel and redeploy.
 - Evidence: `tests/test_owner_access_button.py` (15), `tests/test_owner_access_button_pg.py` (10, real app, PostgreSQL, queue, worker process, router), `tests/test_owner_access_button_browser.py` (3, Chromium), `tests/negative_controls/owner_access_button.json` (14 controls). Run locally; CI not run.
 - OPEN: the button's claim address carries the owner's preview link token (not the ticket); the module should answer the claim with 303 so it leaves the address bar. Turning the flag off hides the button also for versions that hold the module. The preview worker runs one job at a time: while it starts a preview the button answers "the preview server did not answer in time".
+# 2026-12-28 - The administrator of a built product, package W1: the module (Claude Code; branch `claude/owner-access-module`; a new task to upgrade the results the customer sees; the owner 2026-12-28: "כן, תבנה את הכפתור \"כניסה כמנהל האתר\" בחשבון שלי בלבד")
+
+- IMPLEMENTED, NOT CONNECTED: `omni_prod/owner_access/owner_access.py` (design `docs/design/owner-access.md` 2.1, 2.2). Nothing places it in a product yet (W2), no gate runs it (W3) and there is no button (W4): no customer sees anything.
+- VERIFIED LOCALLY: `tests/test_owner_access_module.py` 39/39 on a real threading HTTP server; spec `owner_access_module` 18/18; a phone-sized Chromium run of the pages (claim by a form posted from another site, choose a password, a staff code, joining, sign-in).
+- NOT VERIFIED: a real preview behind the preview router, a real phone, iOS Safari. The full suite runs in CI (CLAUDE.md 2.8, 2026-12-12).
 
 # 2026-12-28 - The first release of the day: action buttons, the brief judge, the characters screen (Claude Code; branch `claude/release-games-1`; a new task to upgrade the results the customer sees)
 

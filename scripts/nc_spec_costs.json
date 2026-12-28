@@ -4,9 +4,11 @@
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
  "_owner_access_button": "added by hand on 2026-12-28: an estimate, not a CI measurement (5 controls run in v24-ci, each one run of tests/test_owner_access_button.py, under 3 s, on 4 workers; the other 9 run only in the pg and browser jobs)",
+ "_owner_access_module": "added by hand on 2026-12-28: an estimate from a local run with NC_JOBS=3 (17 s wall for 18 controls), not a v24-ci measurement",
  "controls": {
   "owner_access_button.json": 5,
   "brief_judge.json": 53,
+  "owner_access_module.json": 18,
   "saved_characters.json": 29,
   "a2_approved_research.json": 9,
   "a2_live_search.json": 27,
@@ -554,6 +556,7 @@
  },
  "costs": {
   "owner_access_button.json": 5,
+  "owner_access_module.json": 17,
   "brief_judge.json": 84,
   "saved_characters.json": 140,
   "a2_approved_research.json": 9,
