@@ -5,7 +5,7 @@
  "reason": "The control shards go from fifty-one to fifty-five (the owner's approval of 2026-12-28, by number): this tree plans 287.19 s at 51, over the 284 s cap, and 266.37 s at 55; only the count, the list and their texts are rewritten, no control is removed",
  "pr": "release-games-1",
  "author": "claude-code",
- "reviewer": "pending",
+ "reviewer": "shai",
  "reviewed_at": "2026-12-28",
- "signature_note": ""
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a game gets every action button the customer asked for, each with its own motion, up to 10 USD of video a build (the owner, 2026-12-28), a report-only check of what was asked against what was made, a screen where the owner sees and deletes his saved characters, and enough control shards for them (the owner, 2026-12-28: 'כן, מאשר להגדיל ל-55 חלקים'); no rule or test is removed"
 }
