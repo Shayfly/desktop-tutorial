@@ -25,6 +25,9 @@ ACCEPTANCE_PREFIX = 'owner-access:'
 _PRIVATE_DEFAULT = 'private_submissions'                       # product_architect.PRIVATE_DEFAULT
 _CALLS = frozenset({'handle', 'user'})
 _INSIDE = re.compile(r'owner-access[/\\]|access\.db|/owner/', re.I)
+_FOLDER = re.compile(r'owner-access|access\.db', re.I)
+_ROUTE = re.compile(r'^\^?/owner(?=$|[/?$])', re.I)           # an address of /owner, not "/owners" and not the role "owner"
+_WALKS = frozenset({'walk', 'fwalk', 'listdir', 'scandir', 'glob', 'iglob', 'rglob', 'iterdir', 'rmtree', 'copytree', 'make_archive'})
 _TEXT_FILES = ('.py', '.html', '.js', '.mjs', '.jsx', '.ts', '.tsx', '.json', '.sh', '.toml', '.yaml', '.yml')
 _LOG = logging.getLogger(__name__)
 
@@ -59,6 +62,103 @@ def _server_files(repository: dict) -> dict:
     return trees
 
 
+def _name(node) -> str:
+    return getattr(node, 'id', getattr(node, 'attr', ''))
+
+
+def _text(node) -> str | None:
+    """The string the code builds out of constants alone ("owner-" + "access", an f-string, join), else None."""
+    if isinstance(node, ast.Constant):
+        value = node.value
+        return value.decode('latin-1') if isinstance(value, bytes) else value if isinstance(value, str) else None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        left, right = _text(node.left), _text(node.right)
+        return None if left is None or right is None else left + right
+    if isinstance(node, ast.JoinedStr):
+        return ''.join(_text(v.value if isinstance(v, ast.FormattedValue) else v) or '\0' for v in node.values)
+    if isinstance(node, ast.Call) and _name(node.func) == 'join' and isinstance(getattr(node.func, 'value', None), ast.Constant):
+        parts = [_text(v) for v in node.args[0].elts] if node.args and isinstance(node.args[0], (ast.List, ast.Tuple)) else [None]
+        return None if None in parts else str(node.func.value.value).join(parts)
+    return None
+
+
+def _is_data_root(node, roots: set) -> bool:
+    """Is this expression DATA_DIR itself, not a folder under it?"""
+    if isinstance(node, (ast.Name, ast.Attribute)) and _name(node) in roots:
+        return True
+    if isinstance(node, ast.Subscript):
+        return _text(node.slice) == 'DATA_DIR'
+    if isinstance(node, ast.BoolOp):
+        return any(_is_data_root(v, roots) for v in node.values)
+    if isinstance(node, ast.Call):
+        called = _name(node.func)
+        if called in ('get', 'getenv'):
+            return bool(node.args) and _text(node.args[0]) == 'DATA_DIR'
+        if called in ('Path', 'str', 'fspath', 'abspath', 'realpath', 'resolve', 'join') and len(node.args) <= 1:
+            inner = node.args[0] if node.args else getattr(node.func, 'value', None)
+            return inner is not None and _is_data_root(inner, roots)
+    return False
+
+
+def _assigned(trees, matches) -> set:
+    """Every name that is given a value `matches` accepts, directly or through another such name."""
+    names: set = set()
+    while True:
+        more = {_name(t) for tree in trees for node in ast.walk(tree)
+                if isinstance(node, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and node.value is not None
+                and matches(node.value, names)
+                for t in (node.targets if isinstance(node, ast.Assign) else [node.target])} - {''}
+        if more <= names:
+            return names
+        names |= more
+
+
+def _around(path: str, tree, instances: set, roots: set) -> list[str]:
+    """The ways this server file reaches around the two calls, in the indirect forms too. It reads the code as written:
+    a name built at run time out of character codes or an encoding is not seen (the module is in the product's own process)."""
+    why, allowed, modules, asked = [], set(), set(), []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            modules |= {a.asname or a.name for a in node.names if a.name.split('.')[-1] == 'owner_access'}
+        elif isinstance(node, ast.ImportFrom):
+            modules |= {a.asname or a.name for a in node.names if a.name == 'owner_access'}
+        if isinstance(node, ast.Call) and _name(node.func) == 'OwnerAccess':        # where the module is told its folder
+            allowed |= {id(inner) for arg in [*node.args, *(k.value for k in node.keywords)] for inner in ast.walk(arg)}
+        if isinstance(node, ast.Compare):
+            asked += [node.left, *node.comparators]
+        elif isinstance(node, ast.Call) and _name(node.func) in ('startswith', 'endswith', 'match', 'fullmatch', 'search',
+                                                                 'compile', 'route', 'get', 'post', 'add_url_rule'):
+            asked += node.args
+        elif isinstance(node, ast.Dict):
+            asked += [k for k in node.keys if k is not None]
+        elif isinstance(node, ast.MatchValue):
+            asked.append(node.value)
+    for node in asked:
+        for inner in ast.walk(node):
+            text = _text(inner)
+            if text and _ROUTE.match(text):
+                why.append(f'{path} answers "{text}": every address under /owner belongs to {FILE}')
+    for node in ast.walk(tree):
+        text = _text(node) if id(node) not in allowed else None
+        if text and _FOLDER.search(text):
+            why.append(f'{path} names the administrator\'s folder ("{_FOLDER.search(text).group(0)}"): only {FILE} reads or writes it')
+        if isinstance(node, ast.Attribute) and _name(node.value) in modules and node.attr != 'OwnerAccess':
+            why.append(f'{path} uses owner_access.{node.attr}: only OwnerAccess is for the product')
+        if not isinstance(node, ast.Call):
+            continue
+        called, first = _name(node.func), node.args[0] if node.args else None
+        if called in ('getattr', 'setattr', 'delattr', 'vars', 'dir') and first is not None and _name(first) in instances | modules:
+            why.append(f'{path} opens {_name(first)} with {called}(): only handle and user are for the product')
+        if called in ('import_module', '__import__') and first is not None and 'owner_access' in (_text(first) or ''):
+            why.append(f'{path} loads owner_access by name: import OwnerAccess from it')
+        receiver = getattr(node.func, 'value', None)
+        if (called in _WALKS and any(_is_data_root(n, roots) for n in (first, receiver) if n is not None)
+                or any(k.arg == 'directory' and _is_data_root(k.value, roots) for k in node.keywords)):
+            why.append(f'{path} goes over the whole of DATA_DIR, which holds the administrator\'s folder: use a folder of '
+                       'the product\'s own under it')
+    return why
+
+
 def check(repository: dict, source: str = SOURCE) -> list[dict]:
     """What keeps the module from guarding this product: [{'code', 'why'}], empty when nothing does. `source`: the file the
     product must hold (a later change keeps the version it was built with)."""
@@ -67,8 +167,13 @@ def check(repository: dict, source: str = SOURCE) -> list[dict]:
     if repository.get(FILE) != source:
         found.append({'code': 'CHANGED', 'why': f'{FILE} is missing or was changed; it must stay as the platform wrote it'})
     trees, imported, called = _server_files(repository), False, set()
+    instances = _assigned(trees.values(), lambda value, names: (
+        isinstance(value, ast.Call) and _name(value.func) == 'OwnerAccess')
+        or (isinstance(value, (ast.Name, ast.Attribute)) and _name(value) in names))
+    roots = _assigned(trees.values(), _is_data_root)
     for path, tree in sorted(trees.items()):
-        instances = set()
+        for why in dict.fromkeys(_around(path, tree, instances, roots)):
+            found.append({'code': 'BYPASSED', 'why': why})
         for node in ast.walk(tree):
             if isinstance(node, (ast.Import, ast.ImportFrom)):
                 names = [a.name for a in node.names]
@@ -76,17 +181,12 @@ def check(repository: dict, source: str = SOURCE) -> list[dict]:
                 imported = imported or module.split('.')[-1] == 'owner_access' or any(n.split('.')[-1] == 'owner_access' for n in names)
                 if module.split('.')[-1] == 'owner_access' and any(n != 'OwnerAccess' for n in names):
                     found.append({'code': 'BYPASSED', 'why': f'{path} imports more than OwnerAccess from {FILE}'})
-            if isinstance(node, (ast.Assign, ast.AnnAssign)) and isinstance(node.value, ast.Call):
-                made = node.value.func
-                if getattr(made, 'id', getattr(made, 'attr', '')) == 'OwnerAccess':
-                    for target in node.targets if isinstance(node, ast.Assign) else [node.target]:
-                        instances.add(getattr(target, 'id', getattr(target, 'attr', '')))
         for node in ast.walk(tree):
             if not isinstance(node, ast.Attribute):
                 continue
             called.add(node.attr)
-            owner = getattr(node.value, 'id', getattr(node.value, 'attr', ''))
-            if owner in instances - {''} and node.attr not in _CALLS:
+            owner = _name(node.value)
+            if owner in instances and node.attr not in _CALLS:
                 found.append({'code': 'BYPASSED', 'why': f'{path} uses {owner}.{node.attr}: only handle and user are for the product'})
     for path, text in sorted((repository or {}).items()):
         if path == FILE or not isinstance(text, str) or not path.endswith(_TEXT_FILES) or _TEST_FILE.search(path) and path not in trees:

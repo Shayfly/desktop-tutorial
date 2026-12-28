@@ -818,6 +818,100 @@
     "test_each_written_value_reaches_the_owner_and_no_other_account",
     "test_every_new_default_is_written_once"
    ]
+  },
+  {
+   "id": "NC47",
+   "what": "a name built from pieces is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        text = _text(node) if id(node) not in allowed else None\n",
+     "new": "        text = node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in allowed else None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = \"-\".join([\"owner\", \"access\"])]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = f\"{os.environ['DATA_DIR']}/owner-{'access'}\"]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = os.path.join(os.environ[\"DATA_DIR\"], \"access\" + \".db\")]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = os.path.join(os.environ[\"DATA_DIR\"], \"owner-\" + \"access\")]"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "a walk over DATA_DIR passes",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        if (called in _WALKS and",
+     "new": "        if (called in () and"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[base = os.environ.get(\"DATA_DIR\") or \".\"\\nroot = base\\nx = os.listdir(root)]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[d = Path(os.getenv(\"DATA_DIR\"))\\nx = list(d.rglob(\"*.db\"))]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[for r, d, f in os.walk(os.environ[\"DATA_DIR\"]): pass]"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "an address of the door may be answered by the product",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "            if text and _ROUTE.match(text):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[ROUTES = {\"/owner?next=1\": None}]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[if PATH == \"/owner\": pass]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[if PATH.startswith(\"/own\" + \"er\"): pass]"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "an alias of the module object is free",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        or (isinstance(value, (ast.Name, ast.Attribute)) and _name(value) in names))",
+     "new": "        or False)"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[door = access\\ndoor._admin(None, \"me\", None)]"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "the module object is opened by getattr",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        if called in ('getattr', 'setattr', 'delattr', 'vars', 'dir') and",
+     "new": "        if called in () and"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[import owner_access as oa\\nx = getattr(oa, \"_dig\" + \"est\")]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = getattr(access, \"_ad\" + \"min\")]",
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = vars(access)]"
+   ]
   }
  ]
 }

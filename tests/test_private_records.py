@@ -529,9 +529,12 @@ def codes(repo) -> set:
     return {f['code'] for f in placement.check(repo)}
 
 
-def test_a_product_with_the_placed_module_passes_the_check_and_the_whole_gate():
+@pytest.mark.parametrize('cookie', ['owner_access', '__Host-renamed'])
+def test_a_product_with_the_placed_module_passes_the_check_and_the_whole_gate(cookie):
     repo = built_product()
     assert codes(repo) == set()
+    repo['owner_access.py'] = repo['owner_access.py'].replace('COOKIE = "owner_access"', f'COOKIE = "{cookie}"')
+    assert f'COOKIE = "{cookie}"' in repo['owner_access.py']
     spec = SimpleNamespace(acceptance=[SimpleNamespace(id=i) for i in ('A1', 'A2', 'A3')], requirements=[])
     executor = BehaviorAcceptanceExecutor(PassedInner())
     executor.scope = scope()
@@ -556,6 +559,47 @@ def test_a_product_with_the_placed_module_passes_the_check_and_the_whole_gate():
 ])
 def test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused(change, code):
     assert code in codes(built_product(**change))
+
+
+_DATA = 'os.environ["DATA_DIR"]'
+
+
+@pytest.mark.parametrize('line', [
+    f'x = os.path.join({_DATA}, "owner-access", "tickets")',
+    f'x = os.path.join({_DATA}, "owner-" + "access")',
+    'x = f"{' + "os.environ['DATA_DIR']" + '}/owner-{\'access\'}"',
+    f'x = Path({_DATA}) / "owner-access"',
+    'x = "-".join(["owner", "access"])',
+    f'x = os.path.join({_DATA}, "access" + ".db")',
+    f'for r, d, f in os.walk({_DATA}): pass',
+    'd = Path(os.getenv("DATA_DIR"))\nx = list(d.rglob("*.db"))',
+    'base = os.environ.get("DATA_DIR") or "."\nroot = base\nx = os.listdir(root)',
+    f'x = functools.partial(http.server.SimpleHTTPRequestHandler, directory={_DATA})',
+    'import owner_access\nx = owner_access._digest',
+    'import owner_access as oa\nx = getattr(oa, "_dig" + "est")',
+    'x = importlib.import_module("owner_" + "access")',
+    'door = access\ndoor._admin(None, "me", None)',
+    'x = getattr(access, "_ad" + "min")',
+    'x = vars(access)',
+    'if PATH == "/owner": pass',
+    'if PATH.startswith("/own" + "er"): pass',
+    'ROUTES = {"/owner?next=1": None}',
+])
+def test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused(line):
+    assert 'BYPASSED' in codes(built_product(**{'helper.py': 'import os\nfrom pathlib import Path\n' + line + '\n'})), line
+
+
+@pytest.mark.parametrize('line', [
+    'x = "/owners"',
+    'if user.role == "owner": pass',
+    f'x = os.listdir(os.path.join({_DATA}, "uploads"))',
+    f'x = list(Path({_DATA}, "uploads").iterdir())',
+    'self.send_header("Location", "/owner")',
+    'x = make_handler(access)',
+    'x = access.user(self) if access is not None else None',
+])
+def test_ordinary_code_near_the_door_is_not_refused(line):
+    assert codes(built_product(**{'helper.py': 'import os\nfrom pathlib import Path\ndef f(self):\n    ' + line + '\n'})) == set(), line
 
 
 def test_a_link_to_the_door_is_fine():

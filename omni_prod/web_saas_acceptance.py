@@ -318,7 +318,6 @@ _SIGNUP_PATH = re.compile(r'sign[-_]?up|register|registration', re.I)
 _LOGIN_PATH = re.compile(r'log[-_]?in|sign[-_]?in|session|auth/?$', re.I)
 _OWN_GROUP = re.compile(r'org|company|tenant|workspace', re.I)      # a sign-up that opens a group of its own gets its own
 _NOT_FREE_TEXT = re.compile(r'\s*(?:\S+@\S+|[+\d\s().:/\-]+|\d{4}-\d\d-\d\dT[\d:.+Z\-]+|(?:https?:)?//?\S*)?\s*\Z')
-_OWNER_COOKIE = 'owner_access='
 _ADMIN_SESSION = 'administrator'
 
 
@@ -447,7 +446,7 @@ class _PrivateRecords:
             self.hooks.ticket(ticket, 600)
             claim = self._ask(client, 'POST', '/owner/claim', body={'ticket': ticket, 'name': name, 'password': password})
             cookie = str(claim.headers.get('set-cookie') or '').split(';')[0]
-            if claim.status != 200 or not cookie.startswith(_OWNER_COOKIE):
+            if claim.status != 200 or '=' not in cookie:               # the name is the module's own
                 self.add('door', 'FAILED', f'a live ticket was answered {claim.status} with no administrator session',
                          'POST /owner/claim')
                 return
