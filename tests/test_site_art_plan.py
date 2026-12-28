@@ -397,9 +397,15 @@ class TheBuild(unittest.TestCase):
         world = World()
         _, first, _ = world.run()
         checkpoint = H.spec_checkpoint(first, world.store, source='bld_1')
+        real = SA.install
+
+        def without_the_maker(engine, **kw):
+            out = real(engine, **kw)                               # the same prompt as the checkpoint's; only the maker is missing
+            core_of(engine).site_engine_art = None
+            return out
         for resume in (None, (world.store, checkpoint)):              # a first run, and a resume after a crash
             world.log.clear()
-            with mock.patch.object(SA, 'install', lambda engine, **kw: kw['prompt']):
+            with mock.patch.object(SA, 'install', without_the_maker):
                 world.run(resume_from=resume, raises=SR.SiteEngineNotConfigured)
             self.assertNotIn('generator', world.log, resume is not None)
             self.assertNotIn('director', world.log, resume is not None)
