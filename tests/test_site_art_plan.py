@@ -345,7 +345,7 @@ class TheBuild(unittest.TestCase):
 
     def test_the_build_cap_holds_before_every_request(self):
         world = World()
-        h, engine, outcome = world.run(env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.34'})
+        h, engine, outcome = world.run(env={**ENV, 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.17'})
         rep = core_of(engine).site_art
         self.assertEqual(outcome, 'ready', h.final.get('error_text'))
         self.assertLessEqual(Decimal(rep['cost']['quoted_usd']), Decimal('3.00'))
