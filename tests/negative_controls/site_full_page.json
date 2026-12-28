@@ -1479,7 +1479,7 @@
    ]
   },
   {
-   "id": "CUT1",
+   "id": "CUT1", "envs": ["browser"],
    "what": "text cut by the edge of the screen passes",
    "mutations": [
     {
@@ -1496,7 +1496,7 @@
    ]
   },
   {
-   "id": "CUT2",
+   "id": "CUT2", "envs": ["browser"],
    "what": "the 360px phone is not looked at",
    "mutations": [
     {
@@ -1513,7 +1513,7 @@
    ]
   },
   {
-   "id": "CUT3",
+   "id": "CUT3", "envs": ["browser"],
    "what": "a sideways strip counts as cut text",
    "mutations": [
     {

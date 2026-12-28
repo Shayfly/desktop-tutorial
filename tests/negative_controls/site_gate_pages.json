@@ -70,6 +70,9 @@
    ],
    "expect_failed": [
     "test_text_almost_the_colour_of_its_background_is_refused"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -87,6 +90,9 @@
    ],
    "expect_failed": [
     "test_a_button_whose_panel_never_appears_is_refused"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -104,6 +110,9 @@
    ],
    "expect_failed": [
     "test_a_second_button_that_does_not_open_its_drawer_is_refused"
+   ],
+   "envs": [
+    "browser"
    ]
   },
   {
@@ -121,6 +130,9 @@
    ],
    "expect_failed": [
     "test_controls_that_rightly_do_nothing_are_not_dead"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

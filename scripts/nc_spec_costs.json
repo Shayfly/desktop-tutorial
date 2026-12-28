@@ -5,7 +5,9 @@
  "_site_art_plan": "added by hand on 2026-12-28: an ESTIMATE of 90 s (9 worker controls of about 25 s and 11 small ones, 4 at a time), not measured on a v24-ci shard. SUPERSEDED by _site_engine_measured",
  "_site_full_page": "added by hand on 2026-12-28, AN ESTIMATE, not a v24-ci shard: 64 controls used 274 CPU seconds locally with NC_JOBS=4; the wall there (328 and 347 s) was on a 4-core machine at load 18 to 22 and is not this table's unit. 90 s is the same as the default estimate (1.41 s a control); refresh from a CI run. SUPERSEDED by _site_engine_measured",
  "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
+ "_site_art_guards": "added by hand on 2026-12-28: an ESTIMATE of 75 s (9 controls, most one real worker build; 74 s wall locally with NC_JOBS=2 at load 9), not a v24-ci shard",
  "controls": {
+  "site_art_guards.json": 9,
   "brief_judge.json": 53,
   "saved_characters.json": 29,
   "a2_approved_research.json": 9,
@@ -559,6 +561,7 @@
   "site_engine_joined.json": 5
  },
  "costs": {
+  "site_art_guards.json": 75,
   "brief_judge.json": 84,
   "saved_characters.json": 140,
   "a2_approved_research.json": 9,

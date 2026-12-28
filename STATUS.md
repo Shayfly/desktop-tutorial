@@ -4432,6 +4432,12 @@ The owner, 2026-11-22 evening: the platform UI moves to Claude Code, "continue d
 
 # 2026-10-14 — Profit Protection v1 safety stage (PARTIAL)
 
+## 2026-12-28, Claude Code (agent on claude/free-site-engine): the website engine's review fixes
+
+- Verified locally (not on CI): the change road reads what a change may take away and code verifies it; cut text, another language, unwritten signed praise, unreadable contrast and dead buttons are refused; five good pages pass round 0 and ten bad ones do not; the customer's own date or price passes in any form; pictures stop when most are missing, with what was bought; a retry does not pay twice. Tests: tests/test_site_*.py; controls: tests/negative_controls/site_*.json.
+- Not done: no English or bilingual free page or gate (such a site is built the existing way and the card says so); the picture plan's minimum of 20 is unchanged; a script that navigates by a built attribute name is not restricted by the CSP.
+- Blocked: the declaration records are reviewer pending. No production, live or paid call was made.
+
 ## PR #34 follow-up — caller-stable build idempotency
 
 **Implemented and locally verified:** The build API accepts validated caller
