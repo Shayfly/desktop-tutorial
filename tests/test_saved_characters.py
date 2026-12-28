@@ -1,0 +1,301 @@
+"""The owner's screen of saved characters (2026-12-28): listing and deleting what the libraries keep. The real sprite step, video step, libraries, object-store
+class (S3ArtifactStore) and HTTP routes; only the provider transports and the bucket under the store are faked (the bucket lists in pages of two)."""
+import base64
+import datetime as dt
+import io
+import json
+import uuid
+
+import pytest
+from fastapi.testclient import TestClient
+
+from omni_prod import investor_app as IA
+from omni_prod import game_motion as GM
+from omni_prod import game_video as GV
+from omni_prod import saved_characters as SC
+from omni_prod.game_free import builder as B
+from omni_prod.pricing import OWNER_ACCOUNT_ID
+from omni_prod.repository_assets import envelope
+from omni_prod.storage import S3ArtifactStore
+from tests.test_game_character_library import CAST, S3, book, draw
+from tests.test_game_free import MINIMAL
+from tests.test_game_free_sprites import Durable, Transport, sprite_png
+from tests.test_game_motion_library import cut          # noqa: F401 -- the autouse fixture: the clip of the fake is no figure on green
+from tests.test_venice_video import ENV as VIDEO_ENV, OK, Answer, Venice
+
+TWO = CAST[:2]          # the pilot and the drone: two characters
+
+
+class Painted(Transport):
+    """Each character gets a picture of its own (the shared fake answers one picture to every request)."""
+    count = 0
+
+    def __call__(self, req, **kwargs):
+        answer = json.loads(super().__call__(req, **kwargs).read())
+        Painted.count += 1
+        part = answer['candidates'][0]['content']['parts'][0]['inlineData']
+        part['data'] = base64.b64encode(sprite_png((220, Painted.count % 250, 30, 255))).decode()
+        return io.BytesIO(json.dumps(answer).encode())
+
+
+class Clips(Venice):
+    """Each clip is its own file (the shared fake answers one clip to every request): the same MP4 with an empty box of its own at the end."""
+    count = 0
+
+    def urlopen(self, req, timeout=None):
+        answer = super().urlopen(req, timeout)
+        if req.full_url.endswith('/video/retrieve'):
+            Clips.count += 1
+            return Answer(200, OK + (16).to_bytes(4, 'big') + b'free' + Clips.count.to_bytes(8, 'big'), 'video/mp4')
+        return answer
+
+
+class Bucket(S3):
+    fail: tuple = ()          # keys (by substring) whose deletion raises
+    silent: tuple = ()          # keys (by substring) the store says it deleted and did not
+    down = False
+
+    def delete_object(self, Bucket, Key):
+        if any(x in Key for x in self.fail):
+            raise OSError('https://secret.r2.cloudflarestorage.com/' + Key)
+        if not any(x in Key for x in self.silent):
+            self.o.pop(Key, None)
+
+    def get_paginator(self, name):
+        assert name == 'list_objects_v2'
+        bucket = self
+
+        class Pages:
+            def paginate(self, Bucket, Prefix):
+                if bucket.down:
+                    raise OSError('the bucket does not answer')
+                keys = sorted(k for k in bucket.o if k.startswith(Prefix))
+                for i in range(0, len(keys), 2):
+                    yield {'Contents': [{'Key': k, 'LastModified': dt.datetime(2026, 12, 27, 10, tzinfo=dt.timezone.utc)} for k in keys[i:i + 2]]}
+        return Pages()
+
+
+def animate(store, build_id, art):
+    """The real video step over the drawn characters."""
+    v = Clips()
+    journal = GV.budget_journal(Durable(), build_id=build_id, env=VIDEO_ENV, picture_cap=40)
+    studio = GV.open_studio(build_id, env=VIDEO_ENV, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID)
+    GM.draw_videos(studio, art, looks={x['role']: x['look'] for x in CAST}, shows_person=False, chars_limit=50_000_000, parallel=1)
+    return v, art
+
+
+def real_store(bucket):
+    store = S3ArtifactStore.__new__(S3ArtifactStore)
+    store.client, store.bucket, store.objects = bucket, 'b', bucket.o
+    return store
+
+
+@pytest.fixture
+def kept():
+    """A bucket with the two characters of one build and every motion bought for them, and a file that is not the library's."""
+    bucket = Bucket()
+    store = real_store(bucket)
+    _, art = draw(store, 'b1', TWO, transport=Painted())
+    _, art = animate(store, 'b1', art)
+    bucket.o['repositories/' + 'a' * 64 + '.zip'] = [b'a built game', {}]
+    return bucket, store, art
+
+
+def mine(store, account=OWNER_ACCOUNT_ID):
+    return SC.SavedCharacters(store, account_id=account)
+
+
+def by_name(store):
+    return {c['name']: c for c in mine(store).list()}
+
+
+def keys_of(bucket, part):
+    return sorted(k for k in bucket.o if part in k)
+
+
+def test_the_list_says_each_character_its_picture_date_and_saved_motions(kept):
+    bucket, store, art = kept
+    listed = by_name(store)
+    assert sorted(listed) == ['drone', 'pilot']
+    pilot = listed['pilot']
+    assert pilot['kind'] == 'hero' and pilot['saved_at'] == '2026-12-27T10:00:00+00:00' and pilot['has_picture']
+    assert set(pilot['motions']) == set(art.motions['pilot']) and set(listed['drone']['motions']) == set(art.motions['drone'])
+    data, mime = mine(store).picture(pilot['id'])
+    assert (data, mime) == art.files[art.sprites['pilot']]
+
+
+def test_a_deleted_character_is_gone_from_storage_and_never_reused(kept):
+    bucket, store, art = kept
+    pilot, drone = by_name(store)['pilot'], by_name(store)['drone']
+    pilot_picture = art.files[art.sprites['pilot']][0]
+    drone_keys = [k for k in bucket.o if SC._sha(art.files[art.sprites['drone']][0]) in k or drone['id'][2:] in k]
+    clips_before = len(keys_of(bucket, '/clips/'))
+    out = mine(store).delete(pilot['id'])
+    assert out['deleted'] and out['removed'] > 10
+    assert not [k for k in bucket.o if SC._sha(pilot_picture) in k or pilot['id'][2:] in k]
+    assert not [v for k, v in bucket.o.items() if k.startswith('tenants/') and (v[0] == pilot_picture or b'"pilot"' in v[0])]
+    assert 0 < len(keys_of(bucket, '/clips/')) < clips_before          # the pilot's clips went, the drone's stayed
+    assert [c['name'] for c in mine(store).list()] == ['drone'] and all(k in bucket.o for k in drone_keys)
+    assert set(by_name(store)['drone']['motions']) == set(art.motions['drone'])
+    with pytest.raises(SC.CharacterNotFound):
+        mine(store).delete(pilot['id'])
+    t, again = draw(store, 'b2', TWO, transport=Painted())
+    assert len(t.calls) == 1 and book(again) == (['drone'], ['pilot'], [])          # the pilot is drawn (and paid) anew
+    v, again = animate(store, 'b2', again)
+    assert len(v.queued()) == len(art.motions['pilot'])          # and its motions are bought again; the drone's are not
+
+
+def test_a_built_game_carries_its_own_files_and_deleting_touches_only_the_libraries(kept):
+    bucket, store, art = kept
+    t, art = draw(store, 'b2', TWO, transport=Painted())          # a game that took both from the library
+    assert not t.calls
+    state = B.FreeState(build_id='b2')
+    state.art, state.code = art, MINIMAL
+    game = B._files(state)
+    pictures = {path: envelope(*art.files[path]) for path in art.sprites.values()}
+    assert len(pictures) == 2 and all(game[path] == content for path, content in pictures.items())          # the bytes themselves, not a reference
+    assert not [c for c in game.values() if 'character-library' in c or 'motion-library' in c]
+    outside = {k: v[0] for k, v in bucket.o.items() if '-library/' not in k}
+    assert 'repositories/' + 'a' * 64 + '.zip' in outside
+    for c in mine(store).list():
+        mine(store).delete(c['id'])
+    assert {k: v[0] for k, v in bucket.o.items()} == outside and B._files(state) == game
+
+
+@pytest.mark.parametrize('part', ['/pictures/', '/clips/', 'motion-library/v1/name/', 'motion-library/v1/picture/', 'motion-library/v1/characters/', '/entries/'])
+def test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try(kept, part):
+    bucket, store, art = kept
+    pilot = by_name(store)['pilot']
+    sha = SC._sha(art.files[art.sprites['pilot']][0])
+    bucket.fail = (part,)
+    with pytest.raises(SC.PartlyDeleted):
+        mine(store).delete(pilot['id'])
+    assert pilot['id'] in [c['id'] for c in mine(store).list()]
+    if part != '/pictures/':          # the drawing goes first: from here on no later build takes it
+        assert not keys_of(bucket, f'character-library/v1/pictures/{pilot["id"][2:]}')
+    bucket.fail = ()
+    assert mine(store).delete(pilot['id'])['deleted']
+    assert not [k for k in bucket.o if sha in k or pilot['id'][2:] in k]
+    assert not [v for k, v in bucket.o.items() if k.startswith('tenants/') and b'"pilot"' in v[0]]
+    assert len(keys_of(bucket, '/clips/')) == len(art.motions['drone'])          # no clip of the pilot is left behind
+
+
+def test_a_store_that_says_deleted_and_keeps_the_file_is_not_believed(kept):
+    bucket, store, _ = kept
+    pilot = by_name(store)['pilot']
+    bucket.silent = ('motion-library/v1/characters/',)
+    with pytest.raises(SC.PartlyDeleted):
+        mine(store).delete(pilot['id'])
+    assert pilot['id'] in [c['id'] for c in mine(store).list()]
+
+
+def test_a_picture_only_the_motion_library_keeps_is_listed_and_deleted_completely(kept):
+    bucket, store, art = kept
+    for k in keys_of(bucket, 'character-library'):          # as kept before the drawings had their own library
+        del bucket.o[k]
+    listed = by_name(store)
+    assert sorted(listed) == ['drone', 'pilot'] and listed['pilot']['id'].startswith('p-') and listed['pilot']['has_picture']
+    assert set(listed['pilot']['motions']) == set(art.motions['pilot'])
+    assert mine(store).picture(listed['pilot']['id'])[0] == art.files[art.sprites['pilot']][0]
+    for c in listed.values():
+        mine(store).delete(c['id'])
+    assert [k for k in bucket.o if k.startswith('tenants/') and 'library' in k] == [] and mine(store).list() == []
+
+
+def test_what_another_saved_character_also_uses_is_left_to_it():
+    """Two characters whose picture is the same bytes (the shared fake provider): the clips are found by the picture, so they stay with the one that is left."""
+    bucket = Bucket()
+    store = real_store(bucket)
+    _, art = draw(store, 'b1', TWO)
+    _, art = animate(store, 'b1', art)
+    clips, pictures = keys_of(bucket, '/clips/'), keys_of(bucket, 'motion-library/v1/characters/')
+    mine(store).delete(by_name(store)['pilot']['id'])
+    assert [c['name'] for c in mine(store).list()] == ['drone'] and by_name(store)['drone']['motions']
+    assert keys_of(bucket, '/clips/') == clips and keys_of(bucket, 'motion-library/v1/characters/') == pictures
+    mine(store).delete(by_name(store)['drone']['id'])
+    assert not [k for k in bucket.o if '-library/' in k]
+
+
+def test_another_account_sees_nothing_and_its_ids_name_nothing(kept):
+    bucket, store, _ = kept
+    pilot = by_name(store)['pilot']
+    other = mine(store, 'usr_someone_else')
+    assert other.list() == []
+    held = dict(bucket.o)
+    for act in (other.picture, other.delete):
+        with pytest.raises(SC.CharacterNotFound):
+            act(pilot['id'])
+    assert bucket.o == held
+    for bad in ('c-../../x', 'c-' + 'a' * 63, '', pilot['id'] + '/'):
+        with pytest.raises(SC.CharacterNotFound):
+            mine(store).delete(bad)
+
+
+# ---------------------------------------------------------------------------------------------------- the routes
+
+@pytest.fixture
+def web(kept, monkeypatch):
+    """Two signed-in accounts on the served app; the saved characters are the first one's (the owner's account for the gate)."""
+    bucket, store, art = kept
+    monkeypatch.setattr(IA._v28.engine.workspace, 'storage', store, raising=False)
+    clients, ids = [], []
+    for _ in range(2):
+        client = TestClient(IA.app, base_url='https://testserver', headers={'Origin': 'https://testserver', 'Sec-Fetch-Site': 'same-origin'})
+        reg = client.post('/api/v28/auth/register', json={'email': f'{uuid.uuid4().hex[:10]}@characters.example', 'password': 'saved-characters-test-1'})
+        assert reg.status_code == 200, reg.text
+        clients.append(client)
+        ids.append(reg.json()['user']['id'])
+    # the library was written under the fixed owner id above: it is moved under the signed-up account
+    for key in [k for k in bucket.o if k.startswith(f'tenants/{OWNER_ACCOUNT_ID}/')]:
+        bucket.o[key.replace(OWNER_ACCOUNT_ID, ids[0])] = bucket.o.pop(key)
+    return bucket, clients[0], clients[1], ids, art
+
+
+def test_the_routes_list_serve_and_delete_for_the_signed_in_owner_only(web):
+    bucket, a, b, ids, art = web
+    listed = {c['name']: c for c in a.get('/api/v28/me/characters').json()['characters']}
+    pilot = listed['pilot']['id']
+    got = a.get(f'/api/v28/me/characters/{pilot}/picture')
+    assert got.status_code == 200 and got.content == art.files[art.sprites['pilot']][0]
+    assert got.headers['content-type'] == 'image/png' and got.headers['cache-control'] == 'private, no-store'
+    assert b.get('/api/v28/me/characters').json() == {'characters': []}
+    held = dict(bucket.o)
+    unknown = 'c-' + '0' * 64
+    for method, tail in (('get', '/picture'), ('delete', '')):
+        theirs = getattr(b, method)(f'/api/v28/me/characters/{pilot}{tail}')
+        nothing = getattr(b, method)(f'/api/v28/me/characters/{unknown}{tail}')
+        assert theirs.status_code == nothing.status_code == 404 and theirs.content == nothing.content
+    assert bucket.o == held
+    anonymous = TestClient(IA.app, base_url='https://testserver')
+    assert anonymous.get('/api/v28/me/characters').status_code == 401
+    assert anonymous.delete(f'/api/v28/me/characters/{pilot}').status_code == 401
+    assert a.delete(f'/api/v28/me/characters/{pilot}').json()['deleted'] is True
+    assert [c['name'] for c in a.get('/api/v28/me/characters').json()['characters']] == ['drone']
+
+
+def test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer(web):
+    bucket, a, _, _, _ = web
+    pilot = next(c for c in a.get('/api/v28/me/characters').json()['characters'] if c['name'] == 'pilot')['id']
+    bucket.fail = ('/clips/',)
+    got = a.delete(f'/api/v28/me/characters/{pilot}')
+    assert got.status_code == 502 and got.json()['detail']['error'] == 'character_partly_deleted'
+    assert set(got.json()['detail']['messages']) == {'he', 'en', 'ar'} and 'cloudflarestorage' not in got.text
+    bucket.fail, bucket.down = (), True
+    for got in (a.get('/api/v28/me/characters'), a.delete(f'/api/v28/me/characters/{pilot}'), a.get(f'/api/v28/me/characters/{pilot}/picture')):
+        assert got.status_code == 503 and got.json()['detail']['error'] == 'characters_unavailable' and 'characters' not in got.json()
+    bucket.down = False
+    assert a.delete(f'/api/v28/me/characters/{pilot}').status_code == 200
+
+
+@pytest.mark.parametrize('flag,is_owner,offered', [('owner', True, True), ('off', True, False), (None, True, False), ('owner', False, False)])
+def test_the_screen_is_offered_only_where_the_character_library_runs(web, monkeypatch, flag, is_owner, offered):
+    from omni_prod import pricing
+    _, a, _, ids, _ = web
+    if flag is None:
+        monkeypatch.delenv('OMNI_GAME_VIDEO', raising=False)
+    else:
+        monkeypatch.setenv('OMNI_GAME_VIDEO', flag)
+    if is_owner:
+        monkeypatch.setattr(pricing, 'OWNER_ACCOUNT_ID', ids[0])
+    me = a.get('/api/v28/me')
+    assert me.status_code == 200 and me.json().get('saved_characters', False) is offered
