@@ -1,3 +1,9 @@
+# 2026-12-28 - The administrator of a built product, package W1: the module (Claude Code; branch `claude/owner-access-module`; a new task to upgrade the results the customer sees; the owner 2026-12-28: "כן, תבנה את הכפתור \"כניסה כמנהל האתר\" בחשבון שלי בלבד")
+
+- IMPLEMENTED, NOT CONNECTED: `omni_prod/owner_access/owner_access.py` (design `docs/design/owner-access.md` 2.1, 2.2). Nothing places it in a product yet (W2), no gate runs it (W3) and there is no button (W4): no customer sees anything.
+- VERIFIED LOCALLY: `tests/test_owner_access_module.py` 39/39 on a real threading HTTP server; spec `owner_access_module` 18/18; a phone-sized Chromium run of the pages (claim by a form posted from another site, choose a password, a staff code, joining, sign-in).
+- NOT VERIFIED: a real preview behind the preview router, a real phone, iOS Safari. The full suite runs in CI (CLAUDE.md 2.8, 2026-12-12).
+
 # 2026-12-28 - The first release of the day: action buttons, the brief judge, the characters screen (Claude Code; branch `claude/release-games-1`; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, AWAITING DEPLOY: the three sections below on one branch. Joining them: what the buttons play measured is said once, "everything is seen" is never said beside a told fault, a missing action and a second dead button are still told, a number its own quote contradicts is not used; deleting a character never costs another character a clip when a listed entry does not answer or is written meanwhile.
