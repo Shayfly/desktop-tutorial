@@ -133,11 +133,15 @@ class FileStore:
         if len(data) != expected:
             raise FileError('bad_part', f'part {number} has {len(data)} bytes, not {expected}')
         if number == 0:
-            kind = sniff(data[:16])                        # refused at the first part, not after 40 MB
-            if kind is None:
-                raise FileError('unsupported_type', 'only PDF, MP4 and MOV files are accepted', 415)
-            if meta['size'] > MAX_UPLOAD[kind]:
-                raise FileError('too_large', f'{kind} files are limited to {MAX_UPLOAD[kind] // MIB} MB', 413)
+            try:
+                kind = sniff(data[:16])                    # refused at the first part, not after 40 MB
+                if kind is None:
+                    raise FileError('unsupported_type', 'only PDF, MP4 and MOV files are accepted', 415)
+                if meta['size'] > MAX_UPLOAD[kind]:
+                    raise FileError('too_large', f'{kind} files are limited to {MAX_UPLOAD[kind] // MIB} MB', 413)
+            except FileError:
+                self.delete(file_id)                       # nothing of a refused file is kept
+                raise
         self.store.put_bytes(self._key(file_id, f'part-{number:03d}'), data)
         return {'id': file_id, 'part': number}
 

@@ -24,6 +24,7 @@
     "tests/test_customer_files.py"
    ],
    "expect_failed": [
+    "test_off_every_route_is_404_and_nothing_is_stored",
     "test_the_default_is_off_and_an_unknown_value_raises"
    ]
   },
@@ -120,6 +121,23 @@
      "file": "omni_prod/customer_files/__init__.py",
      "old": "            self.delete(file_id)                           # a refused file is not kept\n",
      "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
+   ]
+  },
+  {
+   "id": "CF39",
+   "what": "a file refused at its first part keeps its record",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "                self.delete(file_id)                       # nothing of a refused file is kept\n",
+     "new": "                pass\n"
     }
    ],
    "targets": [

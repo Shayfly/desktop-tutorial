@@ -130,7 +130,7 @@ def test_the_type_is_the_bytes_and_a_refused_file_is_not_kept(app):
                        (b'%PDF-1.7 broken' + b'\0' * 900, 'unreadable_pdf')):
         got = send(app, data, name='menu.pdf')
         assert got.status_code in (415, 422) and got.json()['detail']['error'] == code, got.text
-    assert [k for k in keys(app) if k.endswith('/data')] == []
+    assert keys(app) == []                                                # neither the file, its record nor its parts
 
 
 def test_the_bounds_of_the_road(app, monkeypatch):
