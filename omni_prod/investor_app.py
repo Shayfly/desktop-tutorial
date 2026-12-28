@@ -66,6 +66,7 @@ from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
 from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
+from . import owner_access, owner_entry
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
 from .project_lifecycle import (ProjectBusyError, ProjectLifecycleError, RestoreExpiredError, after_deletion,
@@ -4513,6 +4514,51 @@ def v28_preview_sharing(project_id: str, preview_id: str, req: V28PreviewSharing
         token, expires = access.issue(preview_id, kind='share', issued_to=str(account.id))
         out.update(share_url=_access_url(preview['preview_url'], token), expires_at=expires)
     return out
+
+
+# The owner's button "sign in as the site administrator" (the owner, 2026-12-28; flag OMNI_OWNER_ACCESS, omni_prod/owner_entry.py).
+def _owner_entry_offered(preview: dict, account_id) -> bool:
+    """The flag is on for this account, the preview runs, and ITS version holds owner_access.py."""
+    if not owner_access.enabled(account_id) or preview['status'] != 'RUNNING' or not preview.get('preview_url'):
+        return False
+    version = _v28.engine.workspace.get(project_id=preview['project_id'], version_id=preview['version_id'])
+    return owner_access.held(version.repository())
+
+
+@app.get('/api/v28/projects/{project_id}/previews/{preview_id}/owner-entry')
+def v28_preview_owner_entry_offered(project_id: str, preview_id: str, request: Request) -> dict:
+    """Is the button drawn? Its own route, so a mistyped flag raises here and not in every preview status."""
+    preview = _owned_preview(project_id, preview_id, request)
+    account = _v28.account(_v28_bearer(request))
+    return {'available': _owner_entry_offered(preview, account.id)}
+
+
+@app.post('/api/v28/projects/{project_id}/previews/{preview_id}/owner-entry')
+def v28_preview_owner_entry(project_id: str, preview_id: str, request: Request, response: Response) -> dict:
+    """A one-time ticket into the product's administrator door. The preview host has written the ticket's hash before the
+    ticket is answered; the ticket is posted by the browser to claim_url, never put in an address."""
+    from .preview_access import QUERY_PARAM, PreviewAccess
+    preview = _owned_preview(project_id, preview_id, request)
+    account = _v28.account(_v28_bearer(request))
+    try:
+        if not owner_access.enabled(account.id):
+            raise owner_entry.OwnerEntryError('owner_access_off', 409)
+        if preview['status'] != 'RUNNING' or not preview.get('preview_url') or not preview.get('runtime_host'):
+            raise owner_entry.OwnerEntryError('preview_not_running', 409)
+        if not _owner_entry_offered(preview, account.id):
+            raise owner_entry.OwnerEntryError('owner_access_not_in_version', 409)
+        if preview.get('data_storage') != 'persistent':
+            raise owner_entry.OwnerEntryError('owner_access_no_data', 409)
+        ticket = owner_entry.request_ticket(os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0'), preview_id,
+                                            preview['runtime_host'])
+    except owner_entry.OwnerEntryError as exc:
+        raise HTTPException(exc.status, detail=exc.detail) from exc
+    # The router asks a private preview for the owner's link token on every request (preview_access); it is the same token
+    # as "open the preview", and the router sets its cookie on this one post (preview_inspector).
+    token, _ = PreviewAccess(_v28_pool).issue(preview_id, kind='owner', issued_to=str(account.id))
+    response.headers['Cache-Control'] = 'no-store'
+    return {'claim_url': preview['preview_url'].rstrip('/') + owner_entry.CLAIM_PATH + '?' + QUERY_PARAM + '=' + token,
+            'ticket': ticket}
 
 
 @app.delete('/api/v28/projects/{project_id}/previews/{preview_id}')

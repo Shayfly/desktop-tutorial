@@ -1243,6 +1243,78 @@ jobs:
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py saved_characters
 
+  # The owner's button into his own product (the owner, 2026-12-28): the shipped page and its real Content-Security-Policy at
+  # phone width (tests/test_owner_access_button_browser.py), and end to end on a private preview with PostgreSQL, redis, the
+  # router and the product module (tests/test_owner_access_button_e2e_browser.py), with its browser controls. A skip fails here too.
+  owner-access:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      M4D2_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+      OMNI_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the owner button tests cannot run" python -m playwright install --with-deps chromium
+      - name: Apply repository migrations
+        timeout-minutes: 3
+        env:
+          OMNI_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+        run: python -m omni_prod.migrate
+      - name: Owner button tests
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=owneraccess.xml tests/test_owner_access_button_browser.py
+      - name: One tap on a private preview, through the router, into the product module (its own process)
+        if: always()
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=owneraccess-e2e.xml tests/test_owner_access_button_e2e_browser.py
+      - name: No test may be skipped
+        if: always()
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          cases = [c for f in ('owneraccess.xml', 'owneraccess-e2e.xml') for c in ET.parse(f).getroot().iter('testcase')]
+          skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
+          failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
+                    if c.find('failure') is not None or c.find('error') is not None]
+          print(f'::notice title=owner-access::{len(cases)} test cases, {len(failed)} failed, {len(skipped)} skipped')
+          for s in skipped:
+              print(f'::error title=skipped::{s}')
+          for f in failed:
+              print(f'::notice title=failed test::{f}')
+          sys.exit(1 if skipped or failed or not cases else 0)
+          PY
+      - name: Negative controls (browser)
+        if: always()
+        timeout-minutes: 5
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py owner_access_button
+
   # Warehouse 70, review of #574 (2026-11-28): the screen of a failed change request is executed in real Chromium, for a
   # customer and for the owner's account (tests/test_modification_failure_screen.py), with the screen's browser-only
   # controls. A job of its own, shaped like game-kit: browser-python's steps already fill its 34-minute cap and its cap is

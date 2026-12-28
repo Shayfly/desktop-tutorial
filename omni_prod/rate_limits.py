@@ -169,10 +169,19 @@ SHOT_PER_IP = Limit(
     'Many screenshots from one address across accounts is a script feeding the image decoder; 120 an hour leaves room for an '
     'office where several people fix their sites at once.')
 
+OWNER_ENTRY_PER_ACCOUNT = Limit(
+    'owner_entry_account', 10, 5 * MINUTE, 'account',
+    'The button that signs the owner into his own product (omni_prod/owner_entry.py): each press makes an administrator '
+    'ticket and occupies the preview host\'s one worker; a person presses it once or a few times.')
+OWNER_ENTRY_PER_IP = Limit(
+    'owner_entry_ip', 30, 5 * MINUTE, 'ip',
+    'Many owner-entry presses from one address across accounts is a script filling the preview host\'s queue.')
+
 LIMITS = (LOGIN_PER_IDENTIFIER_AND_IP, LOGIN_FAILURES_PER_IDENTIFIER, LOGIN_PER_IP, REGISTER_PER_IP,
           PASSWORD_RESET_PER_IDENTIFIER_AND_IP, PASSWORD_RESET_PER_IP, VERIFICATION_SEND_PER_ACCOUNT,
           VERIFICATION_SEND_PER_IP, ONE_TIME_TOKEN_PER_IP, PASSWORD_CHANGE_PER_ACCOUNT, PASSWORD_CHANGE_PER_IP,
           OAUTH_START_PER_IP, OAUTH_CALLBACK_PER_IP, SHOT_PER_ACCOUNT, SHOT_PER_IP)
+LIMITS += (OWNER_ENTRY_PER_ACCOUNT, OWNER_ENTRY_PER_IP)
 
 # A password-reset request answers in at least this long, so its time does not say which e-mails have an account: above
 # its two database statements (a lookup, and a token row only for a known e-mail), below what a person notices.
@@ -218,6 +227,7 @@ ROUTES = (
     # warehouse 124: the only customer route limited for the work it causes, not for an account's safety (the owner, 2026-11-26:
     # no customer limit that is not money; the image round is the one that ends in a paid call). GET .../shots is not limited.
     _route('POST', r'/api/v28/projects/[^/]+/builds/[^/]+/shots', SHOT_PER_IP, SHOT_PER_ACCOUNT),
+    _route('POST', r'/api/v28/projects/[^/]+/previews/[^/]+/owner-entry', OWNER_ENTRY_PER_IP, OWNER_ENTRY_PER_ACCOUNT),
 )
 # Routes bound above that are not on main yet: they are limited from the moment they merge, with no change here.
 PENDING_ROUTES = {

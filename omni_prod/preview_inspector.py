@@ -32,6 +32,8 @@ import re
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
 
+from .owner_entry import CLAIM_PATH
+from .preview_access import COOKIE, OWNER_TTL
 from .preview_router import RouteTable, _token_from, make_handler, preview_id_for_host
 
 INSPECTOR_PATH = '/__148ai/inspector.js'
@@ -194,6 +196,19 @@ def make_inspecting_handler(routes: RouteTable, suffix: str, upstream_host: str 
                 return bool(access.allows(pid, token))
             except Exception:
                 return False
+
+        def end_headers(self):
+            # The owner's button (omni_prod/owner_entry.py) posts into a new tab that has no cookie of this preview yet, and
+            # the router exchanges a link token for its cookie only on GET. On that one post, with a valid token, the
+            # answer carries the cookie, so the pages after the product's redirect open. (The router's own file is one of
+            # the rollback-verified four and is not changed.)
+            if self.command == 'POST' and access is not None and urlsplit(self.path).path == CLAIM_PATH:
+                token, from_query = _token_from(self)
+                if from_query and self._authorized():
+                    self.send_header('Set-Cookie', f'{COOKIE}={token}; Path=/; Max-Age={int(OWNER_TTL.total_seconds())}; '
+                                                   'HttpOnly; Secure; SameSite=None; Partitioned')
+                    self.send_header('Referrer-Policy', 'no-referrer')
+            super().end_headers()
 
         def _inspect_route(self):
             if not on or not allowed:

@@ -551,7 +551,8 @@
   "workflow_secrets_trust_323.json": 34,
   "workspace_tests_in_ci.json": 11,
   "write_env_build_incidents.json": 2,
-  "owner_access_module.json": 18
+  "owner_access_module.json": 18,
+  "owner_access_button.json": 5
  },
  "costs": {
   "brief_judge.json": 84,
@@ -1100,7 +1101,9 @@
   "workflow_secrets_trust_323.json": 1,
   "workspace_tests_in_ci.json": 4,
   "write_env_build_incidents.json": 1,
-  "owner_access_module.json": 17
+  "owner_access_module.json": 17,
+  "owner_access_button.json": 5
  },
- "_owner_access_module": "added by hand on 2026-12-28: an estimate from a local run with NC_JOBS=3 (17 s wall for 18 controls), not a v24-ci measurement"
+ "_owner_access_module": "added by hand on 2026-12-28: an estimate from a local run with NC_JOBS=3 (17 s wall for 18 controls), not a v24-ci measurement",
+ "_owner_access_button": "added by hand on 2026-12-28: an estimate, not a CI measurement (5 controls run in v24-ci, each one run of tests/test_owner_access_button.py, under 3 s, on 4 workers; the other 10 run only in the pg and browser jobs)"
 }
