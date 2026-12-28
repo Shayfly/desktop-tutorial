@@ -4741,14 +4741,18 @@ def _pending_addition(cur, key: str, followup: str, lang: str) -> str | None:
                                      'Another addition to this game is still being built. Wait for it to end and try again. Nothing was bought.', 'ما زالت إضافة أخرى لهذه اللعبة قيد البناء. انتظروا حتى تنتهي ثم حاولوا مرة أخرى. لم يتم شراء أي شيء.')})
 
 
-def _addition_after_accept(mods, modification_id: str, account, key: str, project_id: str, lang: str) -> tuple:
+def _addition_after_accept(mods, modification_id: str, request: Request, key: str, project_id: str) -> tuple:
     """OMNI_GAME_CONTINUE: accepting a proposal IS the approval of its plan and estimate, so the change that builds it is admitted and written in the
     accept's own transaction: one server action, and a page closed after it loses nothing. (the hook for accept(), what it queued)."""
     from .game_free import continue_game as CG
     from .pricing import owner_account
     queued: dict = {}
+    if not CG.enabled(True):                       # off: nothing more is read than before
+        return None, queued
+    account, _key = _v28.resolve_project_key(token=_v28_bearer(request), project_id=project_id)
     if not CG.enabled(owner_account(account.id)):
         return None, queued
+    lang = _lang(request)
     details = mods.get_details(modification_id, key)
     digest = ((details.evidence or {}).get('game_addition') or {}).get('proposal')
     if details.status != 'READY_FOR_REVIEW' or not digest:
@@ -4774,7 +4778,7 @@ def _addition_after_accept(mods, modification_id: str, account, key: str, projec
         mods.create(cur, modification_id=build_id, project_id=key, user_id=account.id, source_version_id=version_id, followup=followup,
                     target_markets=tuple(asked['target_markets']), rights_evidence=asked['rights_evidence'])
         mods.create_outbox(cur, modification_id=build_id)
-        queued.update(id=build_id, followup=followup)
+        queued.update(id=build_id, followup=followup, account_id=account.id)
 
     return then, queued
 
@@ -4882,14 +4886,10 @@ def v28_modification_candidate(project_id: str, modification_id: str, request: R
 @app.post('/api/v28/projects/{project_id}/modifications/{modification_id}/accept')
 def v28_modification_accept(project_id: str, modification_id: str, req: V28ModificationAcceptRequest, request: Request):
     _require_durable_backend('Natural-language product modification')
-    token = _v28_bearer(request)
-    try:
-        account, key = _v28.resolve_project_key(token=token, project_id=project_id)
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc)) from exc
+    key = _modification_key(project_id, request)
     mods = PostgresModificationRepository(_v28_pool)
     try:
-        then, queued = _addition_after_accept(mods, modification_id, account, key, project_id, _lang(request))
+        then, queued = _addition_after_accept(mods, modification_id, request, key, project_id)
         outcome = mods.accept(
             modification_id, key, workspace=_v28.engine.workspace,
             spec_repo=PostgresSpecRepository(_v28_pool), message=req.message, force=req.force,
@@ -4901,7 +4901,7 @@ def v28_modification_accept(project_id: str, modification_id: str, req: V28Modif
         if queued:
             try:
                 enqueue_build(os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0'), "omni_prod.worker_tasks.execute_modification_job", queued['id'],
-                              job_id=queued['id'], **_change_limits(queued['followup'], account.id))
+                              job_id=queued['id'], **_change_limits(queued['followup'], queued['account_id']))
                 mods.mark_outbox_enqueued(queued['id'])
             except Exception:          # written with the acceptance (request, reservation, outbox row): the janitor sends it
                 logging.getLogger(__name__).warning('addition %s not sent to the queue yet', queued['id'], exc_info=True)

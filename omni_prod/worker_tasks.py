@@ -980,13 +980,13 @@ def build_control_for(jobs, build_id: str, binding: dict | None, *, clock=time.m
     return BuildControl(jobs, build_id, clock=clock)
 
 
-def change_control_for(jobs, modification_id: str, request: dict, *, clock=time.monotonic) -> BuildControl:
+def change_control_for(jobs, modification_id: str, request: dict) -> BuildControl:
     """A change stops at BUILD_STOP_AT_SECONDS. An approved addition to a game of the owner's gets his build limits instead (CLAUDE.md section 6: 90 minutes,
     with the progress window; continue_game.long_road). A change has no checkpoint and is never resumed, so its time starts with this run."""
     from .game_free.continue_game import long_road
     if long_road(request.get('followup'), request.get('user_id')):
-        return BuildControl.owner_staged(jobs, modification_id, clock=clock)
-    return BuildControl(jobs, modification_id, clock=clock)
+        return BuildControl.owner_staged(jobs, modification_id)
+    return BuildControl(jobs, modification_id)
 
 
 def _addition_evidence(exc: BaseException) -> dict:

@@ -206,8 +206,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "        return BuildControl.owner_staged(jobs, modification_id, clock=clock)",
-     "new": "        return BuildControl(jobs, modification_id, clock=clock)"
+     "old": "        return BuildControl.owner_staged(jobs, modification_id)",
+     "new": "        return BuildControl(jobs, modification_id)"
     }
    ],
    "targets": [
@@ -481,7 +481,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "        mods.create_outbox(cur, modification_id=build_id)\n        queued.update(id=build_id, followup=followup)",
+     "old": "        mods.create_outbox(cur, modification_id=build_id)\n        queued.update(id=build_id, followup=followup, account_id=account.id)",
      "new": "        mods.create_outbox(cur, modification_id=build_id)"
     }
    ],
