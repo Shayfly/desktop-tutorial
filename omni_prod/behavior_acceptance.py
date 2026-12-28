@@ -187,7 +187,7 @@ def _who_reads_not_checked(scope, kit: bool, account_id) -> list | None:
     from .owner_access import enabled
     if not enabled(account_id) or not scope:
         return None
-    private = 'private_submissions' in (scope.get('defaults') or scope.get('defaults_applied') or ())
+    private = 'private_submissions' in (scope.get('defaults') or ())
     if private and not kit:
         return None
     from .discovery import SHARED_TOOL_LINE

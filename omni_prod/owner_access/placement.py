@@ -43,10 +43,16 @@ RULE = (
     'fine.')
 
 
+def is_platform_file(path: str, text: str) -> bool:
+    """The platform's own module, byte for byte as the platform wrote it: its sign-in pages are not the product's page, and
+    no repair can change them (a page gate that failed on it failed every build). One byte different: judged like any file."""
+    return path == FILE and text == SOURCE
+
+
 def applies(contract) -> tuple[bool, str]:
     """(does this build get the module, the reason), from the approved contract only."""
     contract = contract or {}
-    defaults = set(map(str, contract.get('defaults') or contract.get('defaults_applied') or ()))
+    defaults = set(map(str, contract.get('defaults_applied') or ()))     # the build contract's own name (a scope says 'defaults')
     if _PRIVATE_DEFAULT not in defaults:
         return False, 'the contract keeps no private records of visitors'
     return True, 'private records of visitors'

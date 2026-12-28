@@ -34,9 +34,10 @@ def gate_units(gate: str) -> list[str]:
 
 def pages(repository: dict[str, str]) -> list[tuple[str, str]]:
     """(path, html) of every page in a generated repository, in path order."""
+    from ..owner_access.placement import is_platform_file
     out = []
     for path, text in sorted(repository.items()):
-        if not isinstance(text, str):
+        if not isinstance(text, str) or is_platform_file(path, text):
             continue
         if path.endswith(('.html', '.htm')):
             out.append((path, text))
