@@ -21,8 +21,9 @@ from omni_prod.game_free import packs_probe as PP
 from omni_prod.game_free.assemble import STUDIO
 from omni_prod.modification_repository import PostgresModificationRepository
 from omni_prod.pricing import OWNER_ACCOUNT_ID
+from omni_prod.rights_ip import RightKind, RightsEngine, RightsEvidence
 from tests.test_game_free_continue import (BEAR, FORMAT, EXAMPLE, NEW_GAME, Bought, Model, Stopper, addition, approve, built, change, engine,  # noqa: F401
-                                           flags, no_browser, ran, stage_data)
+                                           flags, no_browser, ran, row_of, stage_data, taken)
 from tests.test_game_free_edit import OK_PROBE, SPEC
 from tests.sandbox_double import RealPolicySandbox
 from tests.test_game_free_sprites import Transport
@@ -47,7 +48,7 @@ def mark_of(first):
 def run(repo, followup, model, bought, *, asker='mod_1', control=None):
     e = engine(model, quiet, owner=True, art_plan=bought.plans(model), control=control)
     e.modification_id = asker
-    return e.propose(spec=SPEC, repository=repo, followup=followup)
+    return taken(e, repo, followup).propose(spec=SPEC, repository=repo, followup=followup)
 
 
 def again(repo, digest, model, bought):
@@ -577,7 +578,7 @@ def edited(repo, stages, monkeypatch, control=None):
     monkeypatch.setattr(CG, 'stages_check', REAL_CHECK)
     model = Rewrites(plan=edits(*stages))
     e = engine(model, quiet, owner=True, art_plan=Bought().plans(model), control=control, sandbox=box)
-    return e.propose(spec=SPEC, repository=first.candidate_repository, followup=mark_of(first)), box
+    return taken(e, first.candidate_repository, mark_of(first)).propose(spec=SPEC, repository=first.candidate_repository, followup=mark_of(first)), box
 
 
 def test_every_changed_stage_is_played_also_outside_the_sample_and_seventy_of_them_do_not_fail_after_the_work(built, flags, monkeypatch):
@@ -950,3 +951,209 @@ def test_a_pack_keeps_its_count_and_a_listed_pack_must_be_there():
         PK.replace(repo, index, 0, stage_data(3))
     with pytest.raises(ValueError):
         PK.page_list({p: c for p, c in repo.items() if not p.startswith('packs/')})
+
+
+# ---- the third review: the rights gate is before the money, and judges his own words with the real engine ----------------------------------------------
+MARIO = 'add an enemy like Mario from Nintendo'
+PLUMBER = {'role': 'plumber', 'kind': 'enemy', 'look': 'a plumber in a red cap', 'human': False}
+
+
+class Judge(RightsEngine):
+    """The real engine; it keeps what it was asked. `proof(n)`: the evidence that holds at the n-th question."""
+
+    def __init__(self, proof=lambda n: False):
+        self.asked, self.proof = [], proof
+
+    def assess(self, prompt, **kw):
+        self.asked.append(prompt)
+        if self.proof(len(self.asked)):
+            kw['evidence'] = [RightsEvidence(f'e-{k.value}', k, '*', 'license', 'all', verified=True) for k in RightKind]
+        return super().assess(prompt, **kw)
+
+
+def judged(repo, followup, model, bought, judge, asker='mod_judged'):
+    e = engine(model, quiet, owner=True, art_plan=bought.plans(model))
+    e.modification_id = asker
+    taken(e, repo, followup).gates.rights = judge
+    return e.propose(spec=SPEC, repository=repo, followup=followup)
+
+
+@pytest.mark.parametrize('lang,words', [('he', 'לא נקנה דבר, כי הבקשה מזכירה'), ('en', 'nothing was bought, because the request mentions'), ('ar', 'لأن الطلب يذكر')])
+def test_a_request_that_names_what_is_someone_elses_is_refused_before_the_estimate_in_plain_words(built, flags, monkeypatch, lang, words):
+    monkeypatch.setattr(CG, 'estimate', lambda *a, **k: pytest.fail('an estimate was made'))
+    repo, bought = {**built, B.NOTES_FILE: json.dumps({**json.loads(built[B.NOTES_FILE]), 'lang': lang})}, Bought()
+    with pytest.raises(CG.Refused) as said:          # the plan itself is neutral: only his words say it
+        change(repo, MARIO, Model(plan=addition(roles=[PLUMBER])), bought)
+    assert words in str(said.value) and '"Mario from Nintendo"' in str(said.value) and bought.transport.calls == [] and not hasattr(said.value, 'addition_ending')
+    assert worker_tasks.failure_code(said.value) == 'game_addition'
+
+
+def test_a_look_the_plan_wrote_is_judged_too_and_a_comparison_in_it_is_not_a_name(built, flags):
+    bought = Bought()
+    for more in ({'roles': [{**PLUMBER, 'look': 'Mario, a plumber in a red cap'}]}, {'backgrounds': [{'about': 'the castle of Super Mario', 'moving': None}]}):
+        with pytest.raises(CG.Refused) as said:
+            change(built, 'add something new', Model(plan=addition(**more)), bought)
+        assert 'in the plan we made the description of' in str(said.value) and '"mario"' in str(said.value) and 'in your own words' in str(said.value), str(said.value)
+    assert bought.transport.calls == []
+    assert change(built, 'add a ghost', Model(plan=addition(roles=[{**BEAR, 'role': 'ghost', 'look': 'a pale ghost with eyes like lanterns'}])), bought).status == 'ready_for_review'
+
+
+def test_the_words_are_judged_again_before_the_first_purchase_and_the_same_plan_is_not_offered(built, flags):
+    bought, model = Bought(), Model(plan=addition(roles=[PLUMBER]))
+    first = judged(built, MARIO, model, bought, Judge(lambda n: True), asker='mod_licensed')          # a licence was there when he asked
+    assert first.status == 'ready_for_review'
+    for mark in (mark_of(first), CG.again_mark(digest(first))):          # and is gone when it is built, or asked for again
+        with pytest.raises(CG.Refused) as said:
+            judged(first.candidate_repository, mark, model, bought, Judge())
+        assert 'Take it out' in str(said.value) and bought.transport.calls == [] and bought.journal.keys_with_prefix('') == set()
+        assert 'again' not in getattr(said.value, 'addition_ending', {})
+
+
+def test_the_gate_at_the_end_judges_his_words_and_a_rights_failure_offers_no_retry(built, flags):
+    bought, model = Bought(), Model(plan=addition(roles=[PLUMBER]))
+    first = judged(built, MARIO, model, bought, Judge(lambda n: True), asker='mod_licensed')
+    judge = Judge(lambda n: not bought.transport.calls)          # the licence is withdrawn while it is built
+    out = judged(first.candidate_repository, mark_of(first), model, bought, judge)
+    assert judge.asked[0] == judge.asked[-1] == MARIO and 'more of the road' not in judge.asked
+    got = out.to_evidence_dict()['game_addition']
+    assert out.status == 'failed' and out.gates.blocking_gate == 'rights' and got['receipt']['items'] == ['plumber'] and 'again' not in got and 'Try again' not in got['receipt']['text']
+
+
+# ---- a mark is never a request: its words are the ones of the change that asked ------------------------------------------------------------------------
+def test_the_words_behind_a_mark_come_with_their_evidence_from_the_row_that_asked_and_from_no_other(built, flags):
+    model, bought = Model(plan=addition(roles=[{**BEAR, 'quote': 'add an animal'}])), Bought()
+    asked = CG.answered('add an animal', 'Question: which one?', 'a bear')          # a request that followed an answered question: the whole text of its row
+    first = run(built, asked, model, bought, asker='mod_asked')
+    repo = first.candidate_repository
+    assert plan_in(repo)['asked_by'] == 'mod_asked' and plan_in(repo)['asked_text'] == CG.text_digest(asked) and digest(first) == CG.digest_of(plan_in(repo))
+    item, other = {'id': 'recorded-for-these-words'}, {'id': 'a licence added later'}
+    row = {'project_id': 'p', 'user_id': 'u', 'followup': asked, 'rights_evidence': [item]}
+    for mark in (mark_of(first), CG.again_mark(digest(first))):
+        request = {'project_id': 'p', 'user_id': 'u', 'followup': mark, 'rights_evidence': [other]}
+        got = CG.the_request(request, repo, {'mod_asked': row}.__getitem__, owner=True)
+        assert got == {**request, 'words': asked, 'rights_evidence': [item, other]}
+        for wrong in ({**row, 'project_id': 'another'}, {**row, 'user_id': 'another'}, {**row, 'followup': asked + '!'}, {**row, 'followup': mark}, None):
+            with pytest.raises(CG.Refused) as said:
+                CG.the_request(request, repo, {} .__getitem__ if wrong is None else {'mod_asked': wrong}.__getitem__, owner=True)
+            assert 'was not found' in str(said.value)
+    plain = {'project_id': 'p', 'user_id': 'u', 'followup': 'make it faster', 'rights_evidence': [item]}
+    assert CG.the_request(plain, repo, None, owner=False) == {**plain, 'words': 'make it faster'}
+    offer = again(repo, digest(first), model, bought)          # the plan offered again still names the change that wrote the words
+    assert {k: plan_in(offer.candidate_repository)[k] for k in ('asked_by', 'asked_text')} == {k: plan_in(repo)[k] for k in ('asked_by', 'asked_text')}
+    with pytest.raises(CG.Refused):          # an engine that was given other words builds nothing
+        e = engine(model, quiet, owner=True, art_plan=bought.plans(model), words='something else')
+        e.propose(spec=SPEC, repository=repo, followup=mark_of(first))
+    assert bought.transport.calls == []
+
+
+def test_the_models_of_the_build_read_his_words_and_no_model_reads_a_mark(built, flags):
+    bought, model = Bought(), Model(plan=addition(roles=[BEAR]))
+    first = change(built, 'please add a brown bear that growls', model, bought)
+    run(first.candidate_repository, mark_of(first), model, bought)
+    last = model.calls[-1]
+    assert last['change_request'].startswith('please add a brown bear that growls\n') and 'please add a brown bear that growls' in last['customer_request'] and len(model.calls) == 2
+    assert '148ai-game-add' not in json.dumps(model.calls)
+
+
+def test_the_model_that_writes_the_new_stages_reads_his_words(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    model, bought = Model(plan=addition(stages=3)), Bought()
+    first = change(built, 'add three stages with the moon falling', model, bought)
+    run(first.candidate_repository, mark_of(first), model, bought)
+    packs = [c for c in model.calls if 'first_stage_number' in json.dumps(c, default=str)]
+    assert packs and all('add three stages with the moon falling' in json.dumps(c, default=str) for c in packs)
+
+
+def test_who_judges_the_descriptions_gets_the_state_of_the_addition_before_the_first_purchase(built, flags):
+    bought, model, seen = Bought(), Model(plan=addition(roles=[BEAR])), []
+    first = change(built, 'add a bear', model, bought)
+    e = taken(engine(model, quiet, owner=True, art_plan=bought.plans(model)), first.candidate_repository, mark_of(first))
+
+    class Watched:
+        def __init__(self, inner):
+            self.inner = inner
+
+        def __getattr__(self, name):
+            return getattr(self.inner, name)
+
+        def submit(self, req, *, idempotency_key):
+            seen.append(req.constraints['prompt'])
+            return self.inner.submit(req, idempotency_key=idempotency_key)
+
+    def watch(state):
+        assert bought.transport.calls == []
+        state.art_plan.provider = Watched(state.art_plan.provider)
+    e.watch_pictures = watch
+    assert e.propose(spec=SPEC, repository=first.candidate_repository, followup=mark_of(first)).status == 'ready_for_review'
+    assert len(seen) == len(bought.transport.calls) == 1 and 'bear' in seen[0]
+
+
+@pytest.mark.parametrize('value', [None, 'off'])
+def test_a_worker_with_the_flag_off_refuses_a_mark_and_reads_nothing(built, flags, monkeypatch, value):
+    first = change(built, 'add a bear', Model(plan=addition(roles=[BEAR])), Bought())
+    monkeypatch.delenv('OMNI_GAME_CONTINUE') if value is None else monkeypatch.setenv('OMNI_GAME_CONTINUE', value)
+    for mark in (mark_of(first), CG.again_mark(digest(first))):
+        with pytest.raises(CG.Refused) as said:
+            CG.the_request({'project_id': 'p', 'user_id': 'u', 'followup': mark, 'rights_evidence': []}, first.candidate_repository, lambda _id: pytest.fail('a row was read'), owner=True)
+        assert 'was not started' in str(said.value) and worker_tasks._addition_evidence(said.value)['game_addition']['again'] == digest(first)
+
+
+# ---- a motion that would never be made -----------------------------------------------------------------------------------------------------------------
+def with_a_studio(bought):
+    real = bought.plans
+
+    def plans(gateway):
+        make = real(gateway)
+
+        def with_studio(build_id, **kw):
+            plan, journal = make(build_id, **kw)
+            plan.video = 'studio'
+            return plan, journal
+        with_studio.purchases, with_studio.standing = make.purchases, make.standing
+        return with_studio
+    bought.plans = plans
+    return bought
+
+
+def video_game(monkeypatch, *leave_out):
+    """A game built with video (the real builder), then without the clips named: they can be asked for."""
+    from tests.test_game_free_motion import build as with_video
+    _, _, repo, fake = with_video(monkeypatch)
+    art, notes = json.loads(repo[B.ART_FILE]), json.loads(repo[B.NOTES_FILE])
+    art['motions'] = [m for m in art['motions'] if m['motion'] not in leave_out]
+    notes['generated_art']['motions'] = [m for m in notes['generated_art'].get('motions', []) if m['motion'] not in leave_out]
+    monkeypatch.setattr(CG, 'estimate', lambda *a, **k: {'total': Decimal('1'), 'lines': []})
+    return {**{p: c for p, c in repo.items() if not any(f'motion-pilot-{m}.' in p for m in leave_out)}, B.ART_FILE: json.dumps(art), B.NOTES_FILE: json.dumps(notes)}, fake
+
+
+def test_a_motion_that_would_never_be_made_is_refused_or_named_before_he_approves(flags, monkeypatch):
+    repo, _fake = video_game(monkeypatch, 'jump')
+    for role, motion in (('pilot', 'special'), ('pilot', 'fall'), ('rock', 'walk'), ('rock', 'idle')):
+        with pytest.raises(CG.Refused) as said:
+            change(repo, 'a new motion', Model(plan=addition(motions=[{'role': role, 'motion': motion}])), Bought())
+        assert f'not made for this kind of character or item: {role}/{motion}.' in str(said.value)
+    out = change(repo, 'a jump and a fall', Model(plan=addition(motions=[{'role': 'pilot', 'motion': 'jump'}, {'role': 'pilot', 'motion': 'fall'}])), Bought())
+    plan = plan_in(out.candidate_repository)
+    assert plan['motions'] == [['pilot', 'jump']] and plan['never'] == [['pilot', 'fall']]
+    assert 'the motions pilot/fall. They will not be made or paid for.' in ' '.join(lines(out))
+
+
+def test_the_end_report_names_every_planned_motion_that_was_not_made(flags, monkeypatch):
+    from tests.test_game_free_sprites import GAME
+    repo, fake = video_game(monkeypatch, 'jump', 'win')
+    fake.bad = {'jump': 'error', 'loop': 'error'}
+    bought = with_a_studio(Bought())
+    model = Model(plan=addition(motions=[{'role': 'pilot', 'motion': m} for m in ('jump', 'win')], backgrounds=[{'about': 'a harbour', 'moving': 'the sea moves'}]), code=GAME + '\n// more', answer_extra=False)
+    first = change(repo, 'a jump, a cheer and a harbour', model, bought)
+    said = ' '.join(lines(run(first.candidate_repository, mark_of(first), model, bought)))
+    stage = len(B.art_paths(repo)['stages']) + 1
+    assert f'were not made (the picture stands still instead): pilot/jump, stage-{stage}/moving.' in said, said
+    monkeypatch.setattr('omni_prod.game_motion.draw_videos', lambda *a, **k: None)          # a video step that ends and reports nothing (no video tool on the machine)
+    said = ' '.join(lines(run(first.candidate_repository, mark_of(first), model, with_a_studio(Bought()), asker='mod_2')))
+    assert f'pilot/jump, pilot/win, stage-{stage}/moving.' in said, said
+
+
+@pytest.mark.parametrize('lang', LANGS)
+def test_an_addition_with_missing_pictures_shows_its_own_words(lang):
+    m = {'status': 'FAILED', 'error_code': 'game_addition', 'error_message': 'Missing: The pictures owl are missing.', 'evidence': {}}
+    assert 'The pictures owl are missing.' in _screen(m, lang) and 'Missing:' not in _screen(m, lang)

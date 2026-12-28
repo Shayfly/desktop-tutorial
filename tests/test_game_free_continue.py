@@ -15,6 +15,7 @@ from types import SimpleNamespace
 from omni_prod.build_control import BuildCancelled
 
 from omni_prod import game_studio_art as GA
+from omni_prod.rights_ip import RightsEngine
 from omni_prod.game_free import builder as B
 from omni_prod.game_free import continue_game as CG
 from omni_prod.game_free import edit as GE
@@ -122,12 +123,26 @@ class Bought:
 
 
 CHANGES = itertools.count(1)
+ROWS: dict = {}          # {change id: its row}, as modification_requests keeps them
+
+
+def row_of(modification_id):
+    return ROWS[modification_id]          # KeyError for a change that is not there, as PostgresModificationRepository.get_request
+
+
+def taken(e, repo, followup):
+    """What the worker does with a row before the engine sees it: it is kept, and the words behind a mark are read from the change that asked (the real the_request)."""
+    ROWS[e.modification_id] = row = {'project_id': 'p', 'user_id': OWNER, 'followup': followup, 'rights_evidence': []}
+    e.gates.rights = RightsEngine()          # the real one: a permissive double hid that it judged after the pictures were bought
+    if CG.enabled(e.owner):
+        e.words = CG.the_request(row, repo, row_of, owner=e.owner)['words']
+    return e
 
 
 def change(repo, followup, model, bought=None, probe=lambda page, files=None: OK_PROBE):
     e = engine(model, probe, owner=True, art_plan=None if bought is None else bought.plans(model))
     e.modification_id = f'mod_change_{next(CHANGES)}'          # every change has its own id, as on the server
-    return e.propose(spec=SPEC, repository=repo, followup=followup)
+    return taken(e, repo, followup).propose(spec=SPEC, repository=repo, followup=followup)
 
 
 def ran(x=1, score=0, **more):
@@ -164,14 +179,15 @@ def test_off_by_default_owner_only_and_an_unknown_value_raises():
         continue_enabled(True, {'OMNI_GAME_CONTINUE': 'all'})
 
 
-def test_off_the_model_is_asked_exactly_as_before_and_the_mark_is_only_words(built, monkeypatch):
+def test_off_the_model_is_asked_exactly_as_before_and_a_mark_reaches_no_model(built, monkeypatch):
     model = Model(plan=addition(stages=3))
     out = change(built, 'make it faster', model)
     assert len(model.calls) == 1 and model.calls[0]['instruction'].startswith(GE.EDIT) and 'ADDITIONS' not in model.calls[0]['instruction']
     assert CG.FILE not in out.candidate_repository and 'game_addition' not in out.to_evidence_dict()
-    mark = '[[148ai-game-add:' + 'a' * 64 + ']]'
-    change(built, mark, model)
-    assert model.calls[-1]['change_request'] == mark
+    for mark in (CG.mark('a' * 64), CG.again_mark('a' * 64)):
+        with pytest.raises(CG.Refused):
+            change(built, mark, model)
+    assert len(model.calls) == 1
 
 
 def test_a_plain_fix_is_the_road_of_before_one_call_and_nothing_bought(built, flags):
@@ -335,7 +351,8 @@ class Stopper:
 def approved(built, model, bought, control=None, followup='add to the game'):
     first = change(built, followup, model, bought)
     e = engine(model, lambda page, files=None: OK_PROBE, owner=True, art_plan=bought.plans(model), control=control)
-    return first, lambda: e.propose(spec=SPEC, repository=first.candidate_repository, followup=f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]")
+    mark = f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]"
+    return first, lambda: taken(e, first.candidate_repository, mark).propose(spec=SPEC, repository=first.candidate_repository, followup=mark)
 
 
 THREE = addition(backgrounds=[{'about': f'forest {i}', 'moving': None} for i in range(3)])
@@ -359,7 +376,8 @@ def test_the_stop_is_asked_before_every_purchase(built, flags, monkeypatch):
     e = engine(Model(plan=THREE), lambda page, files=None: OK_PROBE, owner=True, art_plan=plans, control=control)
     first = change(built, 'add to the game', Model(plan=THREE), bought)
     with pytest.raises(BuildCancelled):
-        e.propose(spec=SPEC, repository=first.candidate_repository, followup=f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]")
+        mark = f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]"
+        taken(e, first.candidate_repository, mark).propose(spec=SPEC, repository=first.candidate_repository, followup=mark)
     assert len(real.calls) == 1, 'not one request after the stop'
 
 

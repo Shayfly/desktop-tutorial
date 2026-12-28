@@ -4792,7 +4792,7 @@ def _addition_after_accept(mods, modification_id: str, request: Request, key: st
         if not admission.allowed:
             raise HTTPException(402, admission.reason)
         mods.create(cur, modification_id=build_id, project_id=key, user_id=account.id, source_version_id=version_id, followup=followup,
-                    target_markets=tuple(asked['target_markets']), rights_evidence=asked['rights_evidence'])
+                    target_markets=tuple(asked['target_markets']), rights_evidence=[])          # the worker takes it with the words it was recorded for (continue_game.the_request)
         mods.create_outbox(cur, modification_id=build_id)
         queued.update(id=build_id, followup=followup, account_id=account.id)
 

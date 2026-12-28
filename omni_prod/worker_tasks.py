@@ -3028,6 +3028,11 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             shot_credits = subscriptions.reserved_credits(build_id=modification_id)
         source_version = workspace.get(project_id=project_id, version_id=source_version_id)
         repository = source_version.repository()
+        from .game_free.continue_game import the_request
+        from .pricing import owner_account as _is_owner
+        # request['words'] is what the customer wrote. The mark of an addition is not a request: its words, and the rights evidence recorded with them, are the ones of the
+        # change that asked for the plan. A reader of the request's text (the rights decision too) reads request['words'], never request['followup'] of a mark.
+        request = the_request(request, repository, jobs.get_request, owner=_is_owner(request['user_id']))
         try:
             spec = spec_repo.get(source_version_id, project_id)
         except SpecNotFound as exc:
@@ -3271,7 +3276,7 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
                                 store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None))
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
-                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality, art_plan=art_plan, control=control)
+                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality, art_plan=art_plan, control=control, words=request.get('words'))
 
 
 def shot_record_lookup(pool):

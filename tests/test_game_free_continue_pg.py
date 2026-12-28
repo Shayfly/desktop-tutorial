@@ -10,10 +10,13 @@ What is proved, each in the database itself:
   * an addition whose worker was lost says what was bought and offers its plan again; the retry is a proposal with a new estimate, and only its approval buys;
   * the pictures of a version he rejected are never used again, for the same words too, and the estimate says so;
   * a web host with the flag off refuses to accept an addition, aloud, and nothing changes.
+  * the real rights engine judges his own words before anything is bought; the build reads them, and the evidence recorded with them, from the row that asked;
+  * a worker with the flag off refuses the mark of an addition: no model reads it and the plan is kept.
 Mutations: tests/negative_controls/game_free_continue_pg.json."""
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import sys
 import uuid
@@ -64,10 +67,11 @@ if _SKIP is None:
     from omni_prod.game_free import continue_game as CG
     from omni_prod.memory_adapters import MemoryArtifactStore
     from omni_prod.modification_repository import PostgresModificationRepository
+    from omni_prod.rights_ip import RightsEngine
     from omni_prod.spec_repository import PostgresSpecRepository
     from omni_prod.workspace import PostgresProjectWorkspace
     from tests.test_game_free_continue import BEAR, Model, addition, first_build, ran
-    from tests.test_game_free_edit import OK_PROBE, SPEC, Q, Rights, S
+    from tests.test_game_free_edit import OK_PROBE, SPEC, Q, S
     from tests.test_game_free_sprites import ENV, Transport
 
     class Gateway(Model):
@@ -141,7 +145,7 @@ class Owner:
         with mock.patch.object(CG, 'stages_check', checked), contextlib.suppress(Exception):          # a failed job writes its ending and raises (the queue sees it)
             WT._run_modification_job(modification_id, jobs=PostgresModificationRepository(IA._v28_pool), spec_repo=PostgresSpecRepository(IA._v28_pool),
                                      workspace=IA._v28.engine.workspace, subscriptions=IA._v28.subscriptions, components_factory=lambda: (nobody, nobody, nobody, nobody, self.model),
-                                     quality_fn=lambda **k: Q(), security_fn=lambda repo: S(), rights_engine=Rights(), game_edit_factory=factory)
+                                     quality_fn=lambda **k: Q(), security_fn=lambda repo: S(), rights_engine=RightsEngine(), game_edit_factory=factory)
         return _sql('SELECT status FROM modification_requests WHERE id = %s', (modification_id,))[0][0]
 
     def proposed(self, words='add a bear'):
@@ -250,3 +254,52 @@ def test_a_web_host_with_the_flag_off_refuses_the_approval_aloud_and_changes_not
     assert got.status_code == 503 and got.json()['detail']['error'] == 'addition_not_started' and 'was not started' in got.json()['detail']['messages']['en']
     assert owner.head() == head and [r[1] for r in owner.rows()] == ['READY_FOR_REVIEW']
     assert owner.decide(waits).json()['build_modification_id'], 'and the same proposal is accepted once the flag is on'
+
+
+def test_a_name_that_is_someone_elses_is_refused_by_the_real_gate_before_anything_is_bought(owner):
+    """The probe of the third review: a neutral summary, the real rights engine, the real worker."""
+    sent = owner.ask('add an enemy like Mario from Nintendo').json()['modification_id']
+    assert owner.work(sent) == 'FAILED' and owner.transport.calls == []
+    got = owner.status(sent)
+    assert got['error_code'] == 'game_addition' and 'the request mentions "Mario from Nintendo"' in got['error_message'] and 'again' not in str(got['evidence'].get('game_addition'))
+
+
+def test_the_build_reads_the_words_and_their_evidence_from_the_row_that_asked(owner):
+    """A request that followed an answered question: the row holds both messages, the plan the digest of that text, and the row of the mark holds no evidence of its own."""
+    owner.model.plan = {'question': 'Which animal?'}
+    first = owner.ask('add an animal').json()['modification_id']
+    assert owner.work(first) == 'FAILED' and owner.status(first)['error_code'] == 'game_question'
+    owner.model.plan = addition(roles=[{**BEAR, 'quote': 'a bear'}])
+    asking = owner.ask('a bear').json()['modification_id']
+    text = CG.answered('add an animal', 'Question: Which animal?', 'a bear')
+    _sql("UPDATE modification_requests SET rights_evidence_json = '[{\"id\": \"e1\", \"right_kind\": \"copyright\", \"subject\": \"x\", \"evidence_type\": \"license\", \"scope\": \"all\"}]' WHERE id = %s RETURNING id", (asking,))
+    assert owner.work(asking) == 'READY_FOR_REVIEW', owner.status(asking)
+    build = owner.decide(asking).json()['build_modification_id']
+    row = _sql('SELECT followup, rights_evidence_json FROM modification_requests WHERE id = %s', (build,))[0]
+    assert CG.MARK.fullmatch(row[0]) and row[1] == [], 'the evidence never travels without its text'
+    asked = []
+
+    class Seen(RightsEngine):
+        def assess(self, prompt, **kw):
+            asked.append((prompt, [e.id for e in kw['evidence']]))
+            return super().assess(prompt, **kw)
+    with mock.patch.object(sys.modules[__name__], 'RightsEngine', Seen):
+        assert owner.work(build) == 'READY_FOR_REVIEW', owner.status(build)
+    assert asked[0] == asked[-1] == (text, ['e1']) and owner.model.calls[-1]['change_request'].startswith(text + '\n')
+    assert not any('148ai-game-add' in json.dumps(c) for c in owner.model.calls)
+    _sql("UPDATE modification_requests SET followup = 'add a wolf' WHERE id = %s RETURNING id", (asking,))          # the row no longer holds the text of the plan
+    _sql("UPDATE modification_requests SET status = 'QUEUED' WHERE id = %s RETURNING id", (build,))
+    bought = len(owner.transport.calls)
+    assert owner.work(build) == 'FAILED' and 'was not found' in owner.status(build)['error_message'] and len(owner.transport.calls) == bought
+
+
+def test_a_worker_with_the_flag_off_refuses_the_mark_and_the_plan_is_kept(owner):
+    build = owner.accepted()
+    asked = len(owner.model.calls)
+    for off in ({'OMNI_GAME_CONTINUE': 'off'}, {'OMNI_GAME_CONTINUE': 'off', 'OMNI_GAME_FREE_EDIT': 'off'}):          # the game road off too: the general road must not read it either
+        _sql("UPDATE modification_requests SET status = 'QUEUED' WHERE id = %s RETURNING id", (build,))
+        with mock.patch.dict(os.environ, off):
+            assert owner.work(build) == 'FAILED'
+        assert 'was not started' in owner.status(build)['error_message'] and len(owner.model.calls) == asked and owner.transport.calls == []
+    again = owner.ask(CG.mark(owner.addition(build)['again'])).json()['modification_id']          # the flag is on again: the kept plan is offered
+    assert owner.work(again) == 'READY_FOR_REVIEW', owner.status(again)

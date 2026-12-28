@@ -146,7 +146,7 @@ class FreeGameEditEngine:
     """propose() has the signature of CandidateModificationEngine.propose and returns its CandidateOutcome (kind 'game_edit')."""
 
     def __init__(self, gateway, *, modification_id: str, verification, sandbox=None, executor_wrapper=None, owner: bool = False, max_repair_rounds: int = 3,
-                 quality_fn, security_fn, rights_engine, min_quality: int = 80, probe=None, art_plan=None, control=None):
+                 quality_fn, security_fn, rights_engine, min_quality: int = 80, probe=None, art_plan=None, control=None, words: str | None = None):
         if verification is None:
             raise ValueError('a game change needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
         self.gateway, self.modification_id, self.verification, self.sandbox, self.executor_wrapper = gateway, modification_id, verification, sandbox, executor_wrapper
@@ -156,6 +156,8 @@ class FreeGameEditEngine:
         self.executor = None
         self.state = None
         self.art_plan = art_plan          # continue_game.art_plans: only an approved addition buys pictures
+        self.words = words                # what the customer wrote, when the followup is the mark of a plan (continue_game.the_request)
+        self.watch_pictures = None       # called with the state of an addition once its ArtPlan is there and before anything is bought: who judges the descriptions wraps its provider
         self.control = control            # the change's BuildControl: its owner's stop, its time budget and its live log
 
     def propose(self, *, spec: ProductSpec, repository: dict, followup: str, target_markets: tuple = ('US', 'EU', 'IL'), rights_evidence: tuple = ()) -> CandidateOutcome:
@@ -177,16 +179,18 @@ class FreeGameEditEngine:
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         if CG.enabled(self.owner):          # OMNI_GAME_CONTINUE: an addition is proposed first, and built only for the mark of the approved plan
             if (again := CG.AGAIN.fullmatch(followup.strip())):          # the same plan once more: a new estimate, no model and no purchase
-                return CG.propose_again(self, spec=spec, repository=repository, state=state, digest=again[1])
+                return CG.propose_again(self, spec=spec, repository=repository, state=state, digest=again[1], target_markets=target_markets, rights_evidence=rights_evidence)
             if (mark := CG.MARK.fullmatch(followup.strip())):
                 return CG.build(self, spec=spec, repository=repository, digest=mark[1], state=state, target_markets=target_markets, rights_evidence=rights_evidence)
             try:
                 result, _ = self.road(spec, repository, followup, state, more=CG.ask_for(repository), gateway=CG.Listening(self.gateway, asks=True))
             except CG.Asked as asked:
                 try:
-                    return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer, followup=followup)
+                    return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer, followup=followup, target_markets=target_markets, rights_evidence=rights_evidence)
                 except CG.Plain:          # nothing new was named: it is a change of the game
                     result, _ = self.road(spec, repository, followup, state)
+        elif CG.digest_in(followup) is not None:          # the worker refuses it before this (continue_game.the_request)
+            raise CG.Refused('the mark of an addition reached an engine with OMNI_GAME_CONTINUE off: it is not a request and no model reads it')
         else:
             result, _ = self.road(spec, repository, followup, state)
         candidate = dict(result.repository)
