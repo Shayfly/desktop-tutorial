@@ -15,7 +15,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered",
+    "tests/test_game_free_packs_browser.py::test_a_conversion_that_moves_the_player_differently_is_not_delivered"
    ],
    "expect_failed": [
     "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[controls]",
@@ -41,7 +42,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_added_stages_the_game_does_not_read_are_caught"
    ],
    "expect_failed": [
     "test_added_stages_the_game_does_not_read_are_caught"
@@ -62,7 +63,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_three_hundred_stages_open_play_across_packs_save_and_continue"
    ],
    "expect_failed": [
     "test_three_hundred_stages_open_play_across_packs_save_and_continue"
@@ -83,7 +84,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_the_games_own_probe_is_given_the_pack_files"
    ],
    "expect_failed": [
     "test_the_games_own_probe_is_given_the_pack_files"
@@ -104,7 +105,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_added_stages_the_game_does_not_read_are_caught"
    ],
    "expect_failed": [
     "test_added_stages_the_game_does_not_read_are_caught"
@@ -125,7 +126,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
    ],
    "expect_failed": [
     "test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
@@ -146,7 +147,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_a_game_that_is_won_only_by_holding_a_direction_is_still_seen_to_be_winnable"
    ],
    "expect_failed": [
     "test_a_game_that_is_won_only_by_holding_a_direction_is_still_seen_to_be_winnable"
@@ -167,11 +168,75 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_packs_browser.py"
+    "tests/test_game_free_packs_browser.py::test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered",
+    "tests/test_game_free_packs_browser.py::test_the_old_game_is_played_until_it_saves_and_wins"
    ],
    "expect_failed": [
     "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[load-key]",
     "test_the_old_game_is_played_until_it_saves_and_wins"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the save of the old version is not given to the converted game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "trace=True, stages=[], save=before.get('save'))",
+     "new": "trace=True, stages=[])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script"
+   ],
+   "expect_failed": [
+    "test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script[misreads-it]"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the save is not staged for the sandbox script",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "'script': list(script), 'save': save}",
+     "new": "'script': list(script), 'save': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script"
+   ],
+   "expect_failed": [
+    "test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script[misreads-it]"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the bot walks without its script in the sandbox",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "'script': list(script), 'save': save}",
+     "new": "'script': [], 'save': save}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "expect_failed": [
+    "test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
    ],
    "envs": [
     "browser",

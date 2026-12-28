@@ -6,19 +6,19 @@
  "controls": [
   {
    "id": "NC1",
-   "what": "the journal of an addition is named by the game alone, so a rejected picture comes back",
+   "what": "every request with the same words shares one journal, so a rejected picture comes back",
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    text = '\\x00'.join([*(repository.get(p) or '' for p in (B.CODE_FILE, B.ART_FILE, PK.INDEX)), art])",
-     "new": "    text = '\\x00'.join([*(repository.get(p) or '' for p in (B.CODE_FILE, B.ART_FILE, PK.INDEX))])"
+     "old": "json.dumps([plan['asked_by'], plan['backgrounds']",
+     "new": "json.dumps([plan['backgrounds']"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words"
    ],
    "expect_failed": [
-    "test_a_plan_that_asks_for_other_art_has_its_own_journal_and_the_same_plan_keeps_it"
+    "test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words"
    ]
   },
   {
@@ -32,7 +32,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval",
+    "tests/test_game_free_continue_endings.py::test_what_an_earlier_attempt_spent_comes_on_top_of_the_accepted_total"
    ],
    "expect_failed": [
     "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval",
@@ -50,7 +51,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval"
    ],
    "expect_failed": [
     "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval"
@@ -67,7 +68,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval",
+    "tests/test_game_free_continue_endings.py::test_what_an_earlier_attempt_spent_comes_on_top_of_the_accepted_total"
    ],
    "expect_failed": [
     "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval",
@@ -80,12 +82,13 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "        exc.addition_receipt = receipt(held.get('journal'), held.get('build_id'), held.get('before', 0), state.lang)\n",
-     "new": "        pass\n"
+     "old": "        exc.addition_ending = {",
+     "new": "        _ = {"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_failure_after_the_pictures_says_no_raw_words_and_lists_the_pictures",
+    "tests/test_game_free_continue_endings.py::test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost"
    ],
    "expect_failed": [
     "test_a_failure_after_the_pictures_says_no_raw_words_and_lists_the_pictures",
@@ -103,7 +106,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost"
    ],
    "expect_failed": [
     "test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost"
@@ -120,7 +123,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_candidate_lists_what_was_bought_too"
    ],
    "expect_failed": [
     "test_a_candidate_lists_what_was_bought_too"
@@ -132,15 +135,15 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition'):",
+     "old": "    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition') or d.error_code == 'game_addition':",
      "new": "    if True:"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
    ],
    "expect_failed": [
-    "test_a_change_whose_worker_was_lost_still_says_what_was_bought"
+    "test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
    ]
   },
   {
@@ -154,7 +157,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it"
    ],
    "expect_failed": [
     "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[ar]",
@@ -168,12 +171,12 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "added && added.receipt ? h('p', {}, added.receipt.text) : null);",
-     "new": "null);"
+     "old": "added && added.receipt ? h('p', {}, added.receipt.text) : null, ...againRow(m));",
+     "new": "null, ...againRow(m));"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it"
    ],
    "expect_failed": [
     "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[ar]",
@@ -187,12 +190,12 @@
    "mutations": [
     {
      "file": "omni_prod/assets/app.js",
-     "old": "m.evidence.game_addition.proposal ? 'modPlanReview' : 'modReview'",
-     "new": "false ? 'modPlanReview' : 'modReview'"
+     "old": "added && added.proposal ? (added.kept",
+     "new": "false ? (added.kept"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_proposal_is_never_said_to_have_passed_checks"
    ],
    "expect_failed": [
     "test_a_proposal_is_never_said_to_have_passed_checks[ar]",
@@ -211,7 +214,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_an_addition_of_the_owner_gets_his_build_limits_in_all_three_places"
    ],
    "expect_failed": [
     "test_an_addition_of_the_owner_gets_his_build_limits_in_all_three_places"
@@ -228,7 +231,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_accepting_a_proposal_queues_its_build_on_the_server",
+    "tests/test_game_free_continue_endings.py::test_an_addition_of_the_owner_gets_his_build_limits_in_all_three_places"
    ],
    "expect_failed": [
     "test_accepting_a_proposal_queues_its_build_on_the_server",
@@ -246,7 +250,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_an_addition_of_the_owner_gets_his_build_limits_in_all_three_places"
    ],
    "expect_failed": [
     "test_an_addition_of_the_owner_gets_his_build_limits_in_all_three_places"
@@ -258,12 +262,13 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "            if started < PACK_RESERVE_S + last:",
-     "new": "            if False:"
+     "old": "            if started < PACK_RESERVE_S + last:\n                if not made:\n",
+     "new": "            if False:\n                if not made:\n"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_no_time_at_all_writes_nothing_and_says_so",
+    "tests/test_game_free_continue_endings.py::test_stages_that_do_not_fit_the_time_are_delivered_and_the_next_request_continues"
    ],
    "expect_failed": [
     "test_stages_that_do_not_fit_the_time_are_delivered_and_the_next_request_continues",
@@ -281,7 +286,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_proposal_says_how_many_stages_fit_this_time"
    ],
    "expect_failed": [
     "test_the_proposal_says_how_many_stages_fit_this_time"
@@ -298,7 +303,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_old_game_is_recorded_on_the_kit_of_today_before_anything_is_bought"
    ],
    "expect_failed": [
     "test_the_old_game_is_recorded_on_the_kit_of_today_before_anything_is_bought"
@@ -315,7 +320,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_each_change_of_saving_controls_and_winning_is_a_difference"
    ],
    "expect_failed": [
     "test_each_change_of_saving_controls_and_winning_is_a_difference"
@@ -332,7 +337,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_each_change_of_saving_controls_and_winning_is_a_difference"
    ],
    "expect_failed": [
     "test_each_change_of_saving_controls_and_winning_is_a_difference"
@@ -349,7 +354,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_each_change_of_saving_controls_and_winning_is_a_difference"
    ],
    "expect_failed": [
     "test_each_change_of_saving_controls_and_winning_is_a_difference"
@@ -366,7 +371,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_what_was_not_checked_is_said"
    ],
    "expect_failed": [
     "test_what_was_not_checked_is_said"
@@ -383,7 +388,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_code_and_an_addition_together_is_a_proposal_that_drops_nothing"
    ],
    "expect_failed": [
     "test_code_and_an_addition_together_is_a_proposal_that_drops_nothing"
@@ -400,7 +405,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_motion_on_a_game_without_video_is_never_called_already_there"
    ],
    "expect_failed": [
     "test_a_motion_on_a_game_without_video_is_never_called_already_there"
@@ -417,7 +422,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_other_change_is_made_with_his_whole_message"
    ],
    "expect_failed": [
     "test_the_other_change_is_made_with_his_whole_message"
@@ -434,7 +439,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_parts_of_his_message_that_no_item_covers_are_named"
    ],
    "expect_failed": [
     "test_the_parts_of_his_message_that_no_item_covers_are_named"
@@ -451,7 +456,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_quote_may_differ_only_in_dashes_quote_marks_case_and_vowel_points"
    ],
    "expect_failed": [
     "test_a_quote_may_differ_only_in_dashes_quote_marks_case_and_vowel_points[\\u05ea\\u05d5\\u05b9\\u05e1\\u05b4\\u05d9\\u05e3 \\u05d3\\u05d5\\u05b9\\u05d1-\\u05ea\\u05d5\\u05e1\\u05d9\\u05e3 \\u05d3\\u05d5\\u05d1]"
@@ -468,7 +473,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_malformed_answer_is_a_question_and_never_a_crash",
+    "tests/test_game_free_continue_endings.py::test_a_shape_nothing_checks_for_is_still_a_question"
    ],
    "expect_failed": [
     "test_a_malformed_answer_is_a_question_and_never_a_crash[answer2]",
@@ -486,7 +492,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_accepting_a_proposal_queues_its_build_on_the_server"
    ],
    "expect_failed": [
     "test_accepting_a_proposal_queues_its_build_on_the_server"
@@ -503,7 +509,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_accept_runs_the_hook_inside_its_transaction_and_a_failing_hook_fails_the_accept"
    ],
    "expect_failed": [
     "test_accept_runs_the_hook_inside_its_transaction_and_a_failing_hook_fails_the_accept"
@@ -520,7 +526,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_accepting_a_proposal_queues_its_build_on_the_server"
    ],
    "expect_failed": [
     "test_accepting_a_proposal_queues_its_build_on_the_server"
@@ -537,7 +543,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_accepting_any_other_change_queues_nothing"
    ],
    "expect_failed": [
     "test_accepting_any_other_change_queues_nothing"
@@ -554,7 +560,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_page_follows_the_queued_build_and_sends_nothing_itself"
    ],
    "expect_failed": [
     "test_the_page_follows_the_queued_build_and_sends_nothing_itself"
@@ -571,7 +577,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player"
    ],
    "expect_failed": [
     "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files0]",
@@ -590,7 +596,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player"
    ],
    "expect_failed": [
     "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files0]",
@@ -609,7 +615,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player"
    ],
    "expect_failed": [
     "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files2]"
@@ -626,7 +632,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_the_game_gets_a_copy_of_a_stage"
    ],
    "expect_failed": [
     "test_the_game_gets_a_copy_of_a_stage"
@@ -643,7 +649,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_an_arabic_game_reads_its_whole_proposal_in_arabic"
    ],
    "expect_failed": [
     "test_an_arabic_game_reads_its_whole_proposal_in_arabic"
@@ -660,7 +666,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_build_that_touches_an_existing_picture_is_refused"
    ],
    "expect_failed": [
     "test_a_build_that_touches_an_existing_picture_is_refused"
@@ -677,7 +683,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_converted_game_that_would_pass_the_stage_limit_is_refused"
    ],
    "expect_failed": [
     "test_a_converted_game_that_would_pass_the_stage_limit_is_refused"
@@ -694,7 +700,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_stage_that_does_not_play_fails_the_candidate"
    ],
    "expect_failed": [
     "test_a_stage_that_does_not_play_fails_the_candidate"
@@ -706,12 +712,12 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    if (rec is None or rec['digest'] != digest or",
-     "new": "    if (rec is None or"
+     "old": "    if rec is None or rec['digest'] != digest:\n        raise Refused",
+     "new": "    if rec is None:\n        raise Refused"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_mark_of_another_plan_or_a_changed_game_buys_nothing"
    ],
    "expect_failed": [
     "test_a_mark_of_another_plan_or_a_changed_game_buys_nothing"
@@ -723,12 +729,12 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "            or rec['plan']['of'] != hashlib.sha256(repository[B.CODE_FILE].encode('utf-8')).hexdigest()):",
-     "new": "            ):"
+     "old": "and rec['plan']['of'] == hashlib.sha256(repository[B.CODE_FILE].encode('utf-8')).hexdigest()\n    return rec",
+     "new": "\n    return rec"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_mark_of_another_plan_or_a_changed_game_buys_nothing"
    ],
    "expect_failed": [
     "test_a_mark_of_another_plan_or_a_changed_game_buys_nothing"
@@ -745,7 +751,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_pack_keeps_its_count_and_a_listed_pack_must_be_there"
    ],
    "expect_failed": [
     "test_a_pack_keeps_its_count_and_a_listed_pack_must_be_there"
@@ -762,7 +768,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue_endings.py"
+    "tests/test_game_free_continue_endings.py::test_a_pack_keeps_its_count_and_a_listed_pack_must_be_there"
    ],
    "expect_failed": [
     "test_a_pack_keeps_its_count_and_a_listed_pack_must_be_there"
@@ -783,6 +789,385 @@
    ],
    "expect_failed": [
     "test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video"
+   ]
+  },
+  {
+   "id": "NC47",
+   "what": "a lost worker reads .repository without calling it, so nothing is said",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "version_id=d.source_version_id).repository()\n        got = CG.ending_of",
+     "new": "version_id=d.source_version_id).repository\n        got = CG.ending_of"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
+   ],
+   "expect_failed": [
+    "test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
+   ]
+  },
+  {
+   "id": "NC48",
+   "what": "a rejected plan is offered and built again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if 'REJECTED' in standing:\n        raise",
+     "new": "    if False:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words"
+   ],
+   "expect_failed": [
+    "test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words"
+   ]
+  },
+  {
+   "id": "NC49",
+   "what": "the estimate of a new request does not say that the rejected pictures are not used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if 'REJECTED' in standing:\n        return",
+     "new": "    if False:\n        return"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words"
+   ],
+   "expect_failed": [
+    "test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words"
+   ]
+  },
+  {
+   "id": "NC50",
+   "what": "a plan whose version waits for an answer is offered again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if 'READY_FOR_REVIEW' in standing:\n        raise",
+     "new": "    if False:\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_plan_whose_version_waits_for_an_answer_is_not_offered_again"
+   ],
+   "expect_failed": [
+    "test_a_plan_whose_version_waits_for_an_answer_is_not_offered_again"
+   ]
+  },
+  {
+   "id": "NC51",
+   "what": "the new estimate counts what is already bought once more",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "estimate(plan, repository, state.owner, os.environ, got=got)",
+     "new": "estimate(plan, repository, state.owner, os.environ)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again"
+   ],
+   "expect_failed": [
+    "test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again"
+   ]
+  },
+  {
+   "id": "NC52",
+   "what": "a new request does not say that it may buy again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if not got['requests'] and not got['clips']:\n        return [], None",
+     "new": "    if True:\n        return [], None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again"
+   ],
+   "expect_failed": [
+    "test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again"
+   ]
+  },
+  {
+   "id": "NC53",
+   "what": "the receipt counts what was spent before this approval",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "max(Decimal('0'), got['usd'] - Decimal(before_usd))",
+     "new": "got['usd']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again"
+   ],
+   "expect_failed": [
+    "test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "an ending does not say which plan can be tried again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "**({'again': digest} if again else {})}\n",
+     "new": "}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost"
+   ],
+   "expect_failed": [
+    "test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "a retry with no picture requests left is offered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if left['backgrounds'] + left['roles'] > GA.MAX_IMAGES - got['requests']:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_plan_with_no_picture_requests_left_for_what_is_missing_is_not_offered_again"
+   ],
+   "expect_failed": [
+    "test_a_plan_with_no_picture_requests_left_for_what_is_missing_is_not_offered_again"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "more pictures than one addition holds are offered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if asked > slots:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_more_pictures_than_the_slots_are_refused_before_any_money_with_how_many_fit"
+   ],
+   "expect_failed": [
+    "test_more_pictures_than_the_slots_are_refused_before_any_money_with_how_many_fit"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "a request with no answer is called bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "        if row is not None and row.provider_task_id:          # written",
+     "new": "        if row is not None:          # written"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval"
+   ],
+   "expect_failed": [
+    "test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_approval"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "a picture that is missing is also called bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "*(got['pictures'] - lost)",
+     "new": "*got['pictures']"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_receipt_keeps_what_arrived_apart_from_what_got_no_answer_and_never_calls_one_picture_both"
+   ],
+   "expect_failed": [
+    "test_a_receipt_keeps_what_arrived_apart_from_what_got_no_answer_and_never_calls_one_picture_both"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "a clip that was ordered is called arrived before its file is there",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "        if row is None or not row.provider_task_id or self.store is None:\n            return False",
+     "new": "        if row is not None:\n            return bool(row.provider_task_id)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_receipt_keeps_what_arrived_apart_from_what_got_no_answer_and_never_calls_one_picture_both"
+   ],
+   "expect_failed": [
+    "test_a_receipt_keeps_what_arrived_apart_from_what_got_no_answer_and_never_calls_one_picture_both"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "accepting an addition with the flag off answers accepted and starts nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _addition_needs_the_flag(account.id)\n    lang = _lang(request)",
+     "new": "    if not CG.enabled(True):\n        return None, queued\n    lang = _lang(request)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_accepting_an_addition_where_the_flag_is_off_says_loudly_that_nothing_was_started"
+   ],
+   "expect_failed": [
+    "test_accepting_an_addition_where_the_flag_is_off_says_loudly_that_nothing_was_started[off]",
+    "test_accepting_an_addition_where_the_flag_is_off_says_loudly_that_nothing_was_started[None]"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "a reloaded page does not show an addition that ended",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": " && !d.addition_ended) return;",
+     "new": ") return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change"
+   ],
+   "expect_failed": [
+    "test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "the button of the same plan is not shown",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  return againOf(m) ? [",
+     "new": "  return false ? ["
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_an_ended_addition_offers_the_same_plan_again_and_a_plain_change_does_not"
+   ],
+   "expect_failed": [
+    "test_an_ended_addition_offers_the_same_plan_again_and_a_plain_change_does_not[he]",
+    "test_an_ended_addition_offers_the_same_plan_again_and_a_plain_change_does_not[en]",
+    "test_an_ended_addition_offers_the_same_plan_again_and_a_plain_change_does_not[ar]"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "the retry leaves the new request waiting beside it",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    if (S.mod.status === 'READY_FOR_REVIEW') await api(",
+     "new": "    if (false) await api("
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_the_button_sends_the_mark_of_the_plan_and_refuses_a_new_request_that_waits"
+   ],
+   "expect_failed": [
+    "test_the_button_sends_the_mark_of_the_plan_and_refuses_a_new_request_that_waits[READY_FOR_REVIEW-True]"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "a request that may have been charged is shown as not charged",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "[...(receipt.items || []), ...(receipt.unanswered || [])]",
+     "new": "[...(receipt.items || [])]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it"
+   ],
+   "expect_failed": [
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[he]",
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[en]",
+    "test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_and_never_says_nothing_was_saved_over_it[ar]"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "the moving backgrounds he already has are asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    backgrounds = [None] * have_stages +",
+     "new": "    backgrounds = ['it moves'] * have_stages +"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_only_the_new_background_is_asked_as_video_never_the_loops_of_before"
+   ],
+   "expect_failed": [
+    "test_only_the_new_background_is_asked_as_video_never_the_loops_of_before"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "changed stages outside the sample are not played",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "stages=sorted({*PP.sample_of(added, made), *edited})",
+     "new": "stages=sorted({*PP.sample_of(added, made)})"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_every_changed_stage_is_played_also_outside_the_sample_and_seventy_of_them_do_not_fail_after_the_work"
+   ],
+   "expect_failed": [
+    "test_every_changed_stage_is_played_also_outside_the_sample_and_seventy_of_them_do_not_fail_after_the_work"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "all the stages are played in one run of the sandbox",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if len(stages) > PP.PER_RUN:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_three_hundred_stages_are_asked_within_the_sandboxs_own_request_policy"
+   ],
+   "expect_failed": [
+    "test_three_hundred_stages_are_asked_within_the_sandboxs_own_request_policy"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "stages are changed with no time left for the checks",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "            if started < PACK_RESERVE_S + last:          # what is written",
+     "new": "            if False:          # what is written"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_changed_stages_that_do_not_fit_the_time_are_named_and_the_others_are_delivered"
+   ],
+   "expect_failed": [
+    "test_changed_stages_that_do_not_fit_the_time_are_named_and_the_others_are_delivered"
    ]
   }
  ]

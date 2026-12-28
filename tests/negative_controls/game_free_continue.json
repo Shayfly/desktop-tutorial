@@ -15,7 +15,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_off_by_default_owner_only_and_an_unknown_value_raises",
+    "tests/test_game_free_continue.py::test_the_next_change_after_a_question_is_joined_with_it_on_the_server"
    ],
    "expect_failed": [
     "test_off_by_default_owner_only_and_an_unknown_value_raises",
@@ -33,7 +34,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_off_the_model_is_asked_exactly_as_before_and_the_mark_is_only_words"
    ],
    "expect_failed": [
     "test_off_the_model_is_asked_exactly_as_before_and_the_mark_is_only_words"
@@ -50,7 +51,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_proposal_buys_nothing_says_the_estimate_and_changes_nothing_of_the_game"
    ],
    "expect_failed": [
     "test_the_proposal_buys_nothing_says_the_estimate_and_changes_nothing_of_the_game"
@@ -67,7 +68,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_more_stages_than_a_game_holds_is_said_and_nothing_is_bought"
    ],
    "expect_failed": [
     "test_more_stages_than_a_game_holds_is_said_and_nothing_is_bought"
@@ -84,7 +85,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_an_addition_that_does_not_fit_the_files_is_refused_before_anything_is_bought"
    ],
    "expect_failed": [
     "test_an_addition_that_does_not_fit_the_files_is_refused_before_anything_is_bought"
@@ -101,7 +102,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_role_that_exists_is_not_bought_again"
    ],
    "expect_failed": [
     "test_a_role_that_exists_is_not_bought_again"
@@ -118,7 +119,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bought_is_not_bought_again",
+    "tests/test_game_free_continue.py::test_the_accepted_total_is_the_most_that_is_spent"
    ],
    "expect_failed": [
     "test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bought_is_not_bought_again",
@@ -131,12 +133,12 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    plan, control = rec['plan'], engine.control\n    build_id = addition_id(repository, plan)\n",
-     "new": "    plan, control = rec['plan'], engine.control\n    build_id = addition_id(repository, plan) + str(__import__('time').monotonic_ns())\n"
+     "old": "    build_id = addition_id(repository, plan)\n    _not_turned_down(engine, build_id, lang)\n    if control",
+     "new": "    build_id = addition_id(repository, plan) + engine.modification_id\n    _not_turned_down(engine, build_id, lang)\n    if control"
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bought_is_not_bought_again"
    ],
    "expect_failed": [
     "test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bought_is_not_bought_again"
@@ -148,12 +150,12 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    if (rec is None or rec['digest'] != digest or rec['status'] != 'proposed'\n",
-     "new": "    if (rec is None or rec['digest'] != digest\n"
+     "old": "    ok = rec is not None and rec['status'] == 'proposed' and ",
+     "new": "    ok = rec is not None and "
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_mark_of_another_plan_or_of_a_built_one_buys_nothing"
    ],
    "expect_failed": [
     "test_the_mark_of_another_plan_or_of_a_built_one_buys_nothing"
@@ -170,7 +172,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_portion_that_fails_keeps_the_stages_made_and_says_how_many"
    ],
    "expect_failed": [
     "test_a_portion_that_fails_keeps_the_stages_made_and_says_how_many"
@@ -187,7 +189,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_code_that_does_not_read_added_stages_is_not_delivered"
    ],
    "expect_failed": [
     "test_a_code_that_does_not_read_added_stages_is_not_delivered"
@@ -204,7 +206,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot_be_smuggled"
    ],
    "expect_failed": [
     "test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot_be_smuggled"
@@ -221,7 +223,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot_be_smuggled"
    ],
    "expect_failed": [
     "test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot_be_smuggled"
@@ -238,7 +240,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_converted_game_whose_first_run_differs_is_named"
    ],
    "expect_failed": [
     "test_a_converted_game_whose_first_run_differs_is_named"
@@ -255,7 +257,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_next_change_after_a_question_is_joined_with_it_on_the_server",
+    "tests/test_game_free_continue.py::test_the_workers_failure_code_and_the_server_flag"
    ],
    "expect_failed": [
     "test_the_workers_failure_code_and_the_server_flag",
@@ -273,7 +276,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_workers_failure_code_and_the_server_flag"
    ],
    "expect_failed": [
     "test_the_workers_failure_code_and_the_server_flag"
@@ -290,7 +293,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_question_is_answered_by_the_next_message_and_nothing_he_wrote_is_lost",
+    "tests/test_game_free_continue.py::test_what_is_offered_follows_the_models_answer_held_to_his_own_words"
    ],
    "expect_failed": [
     "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[26-question]",
@@ -311,7 +315,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_what_is_offered_follows_the_models_answer_held_to_his_own_words"
    ],
    "expect_failed": [
     "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[11-question]",
@@ -330,7 +334,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_other_things_of_his_message_are_made_after_the_approval",
+    "tests/test_game_free_continue.py::test_what_is_offered_follows_the_models_answer_held_to_his_own_words"
    ],
    "expect_failed": [
     "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[16-proposal+also]",
@@ -351,7 +356,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_other_things_of_his_message_are_made_after_the_approval"
    ],
    "expect_failed": [
     "test_the_other_things_of_his_message_are_made_after_the_approval"
@@ -368,7 +373,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_stage_that_the_code_holds_is_changed_as_code_and_a_stage_that_is_not_there_is_asked_about",
+    "tests/test_game_free_continue.py::test_what_is_offered_follows_the_models_answer_held_to_his_own_words"
    ],
    "expect_failed": [
     "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[30-plain]",
@@ -386,7 +392,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_comparison_with_the_old_game_is_not_repeated_after_the_stages_are_written"
    ],
    "expect_failed": [
     "test_the_comparison_with_the_old_game_is_not_repeated_after_the_stages_are_written"
@@ -403,7 +409,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_control",
+    "tests/test_game_free_continue.py::test_the_stop_is_asked_before_every_purchase"
    ],
    "expect_failed": [
     "test_the_stop_is_asked_before_every_purchase",
@@ -421,7 +428,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_control"
    ],
    "expect_failed": [
     "test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_control"
@@ -438,7 +445,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_control"
    ],
    "expect_failed": [
     "test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_control"
@@ -455,7 +462,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_accepted_total_is_the_most_that_is_spent"
    ],
    "expect_failed": [
     "test_the_accepted_total_is_the_most_that_is_spent"
@@ -472,7 +479,9 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_change_of_a_stage_in_a_pack_rewrites_that_pack_alone",
+    "tests/test_game_free_continue.py::test_a_new_background_for_one_stage_is_bought_and_only_that_stage_uses_it",
+    "tests/test_game_free_continue.py::test_a_stage_that_stays_as_it_was_is_not_delivered_as_changed"
    ],
    "expect_failed": [
     "test_a_change_of_a_stage_in_a_pack_rewrites_that_pack_alone",
@@ -491,7 +500,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_stage_that_stays_as_it_was_is_not_delivered_as_changed"
    ],
    "expect_failed": [
     "test_a_stage_that_stays_as_it_was_is_not_delivered_as_changed"
@@ -508,7 +517,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_stage_that_the_code_holds_is_changed_as_code_and_a_stage_that_is_not_there_is_asked_about"
    ],
    "expect_failed": [
     "test_a_stage_that_the_code_holds_is_changed_as_code_and_a_stage_that_is_not_there_is_asked_about"
@@ -525,7 +534,8 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_question_is_answered_by_the_next_message_and_nothing_he_wrote_is_lost",
+    "tests/test_game_free_continue.py::test_the_next_change_after_a_question_is_joined_with_it_on_the_server"
    ],
    "expect_failed": [
     "test_a_question_is_answered_by_the_next_message_and_nothing_he_wrote_is_lost",
@@ -543,7 +553,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_a_question_is_answered_by_the_next_message_and_nothing_he_wrote_is_lost"
    ],
    "expect_failed": [
     "test_a_question_is_answered_by_the_next_message_and_nothing_he_wrote_is_lost"
@@ -560,7 +570,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_next_change_after_a_question_is_joined_with_it_on_the_server"
    ],
    "expect_failed": [
     "test_the_next_change_after_a_question_is_joined_with_it_on_the_server"
@@ -577,7 +587,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_first_stages_change_the_code_once_and_every_later_addition_writes_only_its_pack"
    ],
    "expect_failed": [
     "test_the_first_stages_change_the_code_once_and_every_later_addition_writes_only_its_pack"
@@ -594,7 +604,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_progress_is_said_stage_by_stage"
    ],
    "expect_failed": [
     "test_progress_is_said_stage_by_stage"
@@ -611,7 +621,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_two_additions_that_leave_the_code_alone_are_two_journals_and_a_second_attempt_is_one"
    ],
    "expect_failed": [
     "test_two_additions_that_leave_the_code_alone_are_two_journals_and_a_second_attempt_is_one"
@@ -628,7 +638,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py"
+    "tests/test_game_free_continue.py::test_the_screen_shows_a_question_as_a_question_and_not_as_a_failed_change"
    ],
    "expect_failed": [
     "test_the_screen_shows_a_question_as_a_question_and_not_as_a_failed_change"
