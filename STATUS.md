@@ -1,3 +1,10 @@
+# 2026-12-28 - Who reads what visitors send: owner-only and admin-only readings (Claude Code; branch `claude/owner-only-sign-in`, base main a86acba4; written in this session on the owner's word)
+
+- ROOT CAUSES: (1) `intent_terms._OWNER_ONLY` knew only "I / the owner / the admin logs in" and "אני / מנהל / בעל העסק נכנס": "the manager", a verb of seeing and Arabic became a sign-in for everyone ("כולם" and "not everyone" played no part); (2) the contract had an admin-only rule only when there was no sign-in, so with one ("all users have the same rights") nothing said who reads the contact messages, including after the access question's "add sign-in for staff".
+- FIX: the owner-only reader covers seeing and access in he/en/ar and is off when others sign in; a contact or lead form with a sign-in gets `platform-inbox` (administrator only, 403 to any other account) and an `Access:` line, unless the request names other readers or keeps no details of people; some Arabic sign-ins and "כל לקוח מתחבר" are now read.
+- VERIFIED LOCALLY: see TASKS.md OWNER-ONLY-SIGN-IN. NOT VERIFIED: CI, a live build, that a model-written server really refuses (the rule reaches the builder and the acceptance plan; only the business kit's refusal is tested here).
+- LIMITS: patterns, not understanding: an unlisted wording of accounts beside "only I see" still gives no customer accounts, and an unlisted wording of the owner leaves a sign-in with the admin-only messages rule. A sign-up form is not treated as a message form. The deletion records are unsigned (`reviewer: pending`).
+
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 
 - DEPLOYED 2026-12-27: #1048 (head 6b594107, merge f8e0ba94): worker run 52180251332 green, main checks 118 green and 4 skipped, the web app redeployed with `OMNI_VOICE_TRANSCRIBE=owner`. NOT VERIFIED: any live Venice call, any live recording.
