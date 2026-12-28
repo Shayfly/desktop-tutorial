@@ -916,8 +916,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "and not _CSS_VALUE.fullmatch(t)]",
-     "new": "]"
+     "old": "and not _CSS_VALUE.fullmatch(t) ",
+     "new": ""
     }
    ],
    "targets": [

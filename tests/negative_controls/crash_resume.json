@@ -607,7 +607,7 @@
    "mutations": [
     {
      "file": "omni_prod/build_checkpoint.py",
-     "old": "        if stage != 'spec' and self.why_not:",
+     "old": "        if stage not in ('spec', PICTURES_STAGE) and self.why_not:",
      "new": "        if False:"
     }
    ],
