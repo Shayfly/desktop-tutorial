@@ -43,6 +43,9 @@ body.rot #touch{padding:14px max(16px,env(safe-area-inset-bottom)) max(18px,env(
 color:#fff;line-height:0;display:grid;place-items:center;padding:0;backdrop-filter:blur(4px);cursor:pointer}.chip svg{display:block}
 #screen-progress{margin:0;font-size:clamp(15px,2.4vw,19px);font-weight:700;padding:6px 14px;border-radius:12px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14)}
 #screen-progress[hidden]{display:none}
+.padside.right.many{display:grid;grid-template-columns:repeat(2,auto);gap:12px}.padside.right.many .tb.act{width:60px;height:60px;font-size:18px;padding:0}      /* three and four action buttons: a block of two columns under the right thumb */
+@media (max-width:480px){body:not(.rot) .padside.right.many{gap:8px}body:not(.rot) .padside.right.many .tb.act{width:52px;height:52px;font-size:15px}
+body:not(.rot) #touch.many .padside.dpad{grid-template-columns:repeat(3,60px);grid-template-rows:60px 60px}body:not(.rot) #touch.many .padside.dpad .tb{width:60px;height:60px}}      /* a phone 360 px wide held upright holds a cross and the block side by side */
 html[dir=rtl] #mute{left:max(10px,env(safe-area-inset-left))}html[dir=rtl] #pausebtn{left:calc(max(10px,env(safe-area-inset-left)) + 58px)}
 html[dir=ltr] #mute{right:max(10px,env(safe-area-inset-right))}html[dir=ltr] #pausebtn{right:calc(max(10px,env(safe-area-inset-right)) + 58px)}
 body.rot .chip{top:max(10px,env(safe-area-inset-right))}
@@ -79,6 +82,7 @@ PHONE_CSS = """
 """
 PHONE_MARK = '<script>window.__phone = true;</script>\n'       # what says a stored page was built with phone play: the style beside it may change from one kit to the next
 PHONE_BLOCK = f'<style>{PHONE_CSS}</style>\n{PHONE_MARK}'
+BUTTONS_MARK = '<script>window.__ownMotions = true;</script>\n'       # OMNI_GAME_BUTTONS (flag.buttons_enabled): no strike plays in another's place, and the kit records what each press asks
 
 
 # The wall of the page itself: the page may run its own inline script and style and show its own pictures, and nothing else. No network of any
@@ -148,7 +152,7 @@ def _frame(name: str, d) -> bool:
     return min(x, y, w, h) > 0 and x + w < d['w'] and y + h < d['h'] and 2 * d['r'] <= min(w, h) + 1
 
 
-def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS, phone: bool = False) -> str:
+def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dict | None = None, max_chars: int = MAX_CODE_CHARS, phone: bool = False, buttons: bool = False) -> str:
     """The page for a game's code; raises ValueError listing the guard's findings when the code may not be played.
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i).
     `phone`: phone play is on for this build (flag.phone_play_enabled); without it the page has nothing of it."""
@@ -220,6 +224,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         '<button id="mute" class="chip" type="button"></button><button id="pausebtn" class="chip" type="button"></button>\n'      # the kit draws their icons (studio.js ICONS): no emoji
         '<div id="touch" hidden></div>\n'
         + (PHONE_BLOCK if phone else '')
+        + (BUTTONS_MARK if buttons else '')
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
         + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         (ROSTER_BLOCK if video.get('roster') else '') +

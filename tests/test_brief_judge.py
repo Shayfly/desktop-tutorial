@@ -537,7 +537,7 @@ class TheWorkerAndTheScreen(unittest.TestCase):
     def test_the_worker_installs_runs_and_records_the_judge(self):
         source = (ROOT / 'omni_prod/worker_tasks.py').read_text(encoding='utf-8')
         order = [source.index(s) for s in ('design_review_on = install_design_critic', 'attach_brief_judge(engine, request, prompt, build_id=build_id)',
-                                           'result = run_picture_returns(', 'result = run_brief_judge(', 'result = collect_paid_videos(',
+                                           'result = run_picture_returns(', 'result = run_buttons_return(', 'result = run_brief_judge(', 'result = collect_paid_videos(',
                                            'evidence.update(brief_judge_report(engine))')]
         self.assertEqual(order, sorted(order))
 

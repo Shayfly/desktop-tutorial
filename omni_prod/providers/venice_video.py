@@ -2,7 +2,7 @@
 
 The owner 2026-12-27: MiniMax video through Venice, a small trial on one character on green screen. Chosen only by
 OMNI_MEDIA_PROVIDER_VIDEO=venice_video (game_video.open_studio), which infra/worker-host/write-env.sh writes unless an operator set
-it (the owner 2026-12-27: all video, up to 3 USD a build); the owner-only gate (OMNI_GAME_VIDEO=owner) is the same. The money, journal and storage rules are GoogleVideoProvider's; the network is the
+it (the owner 2026-12-27: all video; 2026-12-28: up to 10 USD a build); the owner-only gate (OMNI_GAME_VIDEO=owner) is the same. The money, journal and storage rules are GoogleVideoProvider's; the network is the
 one Venice client (providers/venice.py, VENICE_API_KEY1).
 
 Read in Venice's documentation (docs.venice.ai, 2026-12-27), NOT verified by any live call: POST /video/quote, /video/queue,
@@ -31,8 +31,9 @@ MAX_PROMPT_CHARS = 2500                                          # Venice's defa
 # journal (all attempts of a build together).
 TRIAL_MOTIONS = ('walk', 'run', 'strike-a', 'strike-b', 'idle')
 USD_PER_SECOND = Decimal('0.03')                                 # the list price: 0.15 USD a clip of 5 seconds (the live quote is what is charged against the cap)
-TRIAL_MAX_USD = Decimal('3.00')                                  # the owner 2026-12-27: up to 3 USD a build
-TRIAL_MAX_CLIPS = int(TRIAL_MAX_USD // (USD_PER_SECOND * SECONDS))          # the number of clips follows the money: 20
+TRIAL_MAX_USD = Decimal('10.00')                                 # the owner 2026-12-28 ("תעשה תקרה של $10. בוא נבדוק"): up to 10 USD of video a build (3 USD before, 2026-12-27)
+TRIAL_MAX_CLIPS = int(TRIAL_MAX_USD // (USD_PER_SECOND * SECONDS))          # the number of clips follows the money: 66
+CLIPS_ON_PAGE_MAX = 20          # motions of a game without a roster that also carry their MP4 (one <video> element each on the phone); the others play their strip, which is carried anyway
 QUOTE_TIMEOUT, QUEUE_TIMEOUT, RETRIEVE_TIMEOUT = 60, 120, 120
 # the queue answers that say nothing was created: the request was rejected before a job existed
 REFUSED_AT_QUEUE = (400, 401, 402, 403, 404, 413, 415, 422, 429)
@@ -48,6 +49,7 @@ class VeniceVideoProvider(GoogleVideoProvider):
     sides = {RESOLUTION: 480}
     trial_motions = TRIAL_MOTIONS
     trial_limits = (TRIAL_MAX_CLIPS, TRIAL_MAX_USD)
+    clips_on_page = CLIPS_ON_PAGE_MAX
     clip_price = VideoPrice(USD_PER_SECOND, 'https://api.venice.ai/api/v1/video/quote', '2026-12-27', True)
 
     def __init__(self, env, *, journal, artifact_store, urlopen=None, sleep=None):

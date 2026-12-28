@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/venice_video.json",
+ "deleted_sha256": "bd8873fd0007ca193970afd19e0c5427fc27a694aa27f453b21ca46a9c8241a9",
+ "reason": "10 USD video cap per game build (owner 2026-12-28): the mutations and expected failures follow the new cap; controls VV10 and VV11 added, none removed.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

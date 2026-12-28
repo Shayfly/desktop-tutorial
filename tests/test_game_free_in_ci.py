@@ -35,6 +35,9 @@ OLD_TEST_FILES += ['tests/test_game_phone_play_browser.py']
 OLD_CONTROL_RUNS += ['game_phone_play']
 # the HUD in the empty bar above the world (#1005, 2026-12-27)
 OLD_TEST_FILES += ['tests/test_game_free_hud_above_browser.py']
+# three and four action buttons (OMNI_GAME_BUTTONS, 2026-12-28)
+OLD_TEST_FILES += ['tests/test_game_buttons_browser.py']
+OLD_CONTROL_RUNS += ['game_buttons_browser']
 SPEC = ROOT / 'tests' / 'negative_controls' / 'game_free.json'
 
 

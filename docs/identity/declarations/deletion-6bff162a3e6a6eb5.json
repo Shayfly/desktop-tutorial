@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_free_sheets.json",
+ "deleted_sha256": "3c0f3a2c5077d3a239258a2fa3cdb160cd9bc14313b848f62e37ae233851cefd",
+ "reason": "Action buttons (owner 2026-12-28): the control is re-anchored to the line as this branch rewrote it; it breaks the same rule, none removed.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

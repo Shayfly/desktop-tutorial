@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "infra/worker-host/write-env.sh",
+ "deleted_sha256": "2a5ab7e39ffde5c69eecd7854b2e255b97f69197403630b16df1e7e8c4e672ac",
+ "reason": "10 USD video cap per game build (owner 2026-12-28): the comment that stated 3 USD and 20 clips now states 10 USD and 66; no setting removed.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}
