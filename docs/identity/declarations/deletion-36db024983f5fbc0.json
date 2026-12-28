@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "46fdf5cce644d43d04d944dfb54d3af856958caad74271f8b9255ff2cec54a4f",
+ "reason": "Three time limits of the full-page job raised (job 30 to 45 min, tests 10 to 20, browser controls 12 to 20): the page's controls are now pressed in a browser, and the test file took 655 s locally on a loaded machine. No step, test or control is removed or made optional.",
+ "pr": "claude/site-engine-page",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
