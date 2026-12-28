@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "ba5e8b1e9536ff3a0a00e3c26641d8f97bbf81db73e5751ccf965cfe5dcb1cd3",
+ "reason": "Upgrade: a depth layer that was already bought is used (scaled down with its proportions) instead of thrown away, and a good layer is kept when the other of its stage is refused (bld_469bc517).",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}

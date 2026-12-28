@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_layers.json",
+ "deleted_sha256": "310af82e1434892fab2b9e96deabcb90a415b4fad24ef21dc9513462cda855b8",
+ "reason": "Upgrade: a depth layer that was already bought is used (scaled down with its proportions) instead of thrown away, and a good layer is kept when the other of its stage is refused (bld_469bc517). Controls GLY6 and GLY15 are re-aimed at the new rule; four controls are added.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}

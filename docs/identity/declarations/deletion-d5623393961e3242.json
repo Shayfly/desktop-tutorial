@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/universal_brain.py",
+ "deleted_sha256": "43af3261068e15089bf17783da73f2ccd14d088bbb7d29175ddabdf0c951b8b6",
+ "reason": "Upgrade: a game brief no longer loses its video and sound as if the customer had removed them (bld_469bc517); the changed line is replaced by one that passes what the game engine makes itself.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}
