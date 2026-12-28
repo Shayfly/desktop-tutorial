@@ -119,7 +119,7 @@ def handler(mode: str, data_dir, log=None):
                 except OSError:
                     expires = 0
                 live = expires > time.time() and (digest not in db['used'] or mode == 'reusable')
-                if not live and mode != 'any_ticket':
+                if not live and not (mode == 'any_ticket' and digest not in db['used']):
                     return self.answer(403, {'error': 'bad_ticket'})
                 if mode == 'prints_ticket':
                     said.append('claimed ' + ticket)

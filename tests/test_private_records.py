@@ -149,6 +149,8 @@ def test_off_the_reading_and_the_questions_are_mains(built, monkeypatch):
     assert it.only_the_owner_signs_in(text)
     assert sign_in_line(built(text, flag='off')[1]).startswith('Sign-in: NONE')
     assert not sign_in_line(built(text)[1]).startswith('Sign-in: NONE')        # on: no wording removes a sign-in
+    for text in M2:                                             # off too, a sign-in main recommended is still recommended
+        assert not sign_in_line(built(text, flag='off')[1]).startswith('Sign-in: NONE'), text
     values = {'login': 'none', 'personal_data': 'yes', 'audience': 'internal', '_own_personal': True}
     monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
     assert not d.access_scope_newly_asked(values)
@@ -315,7 +317,7 @@ def test_a_guessable_address_is_said_to_be_one():
 
 
 def test_every_address_of_the_plan_is_asked_however_many():
-    report = verify('correct', plan(extra=['/', '/', '/', '/', '/', '/api/board']))
+    report = verify('correct', plan(extra=['/a', '/b', '/c', '/d', '/e', '/api/board']))
     assert 'stranger' in verdicts(report, 'FAILED'), report.private_records
 
 
