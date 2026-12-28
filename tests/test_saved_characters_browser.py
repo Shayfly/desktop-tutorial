@@ -178,6 +178,7 @@ def test_on_a_phone_in_hebrew_the_characters_are_seen_and_one_is_deleted_after_o
     s.press(pilot.locator('button'))
     assert 'טייסת החלל' in page.locator('#characterDeleteTitle').inner_text()
     assert 'משחקים שכבר נבנו ממשיכים לעבוד' in page.locator('#characterDeleteBody').inner_text()
+    assert 'המשך של משחק קודם שהשתמש בדמות הזו עלול לשמור אותה שוב' in page.locator('#characterDeleteBody').inner_text()
     s.fits()
     s.shot('phone-confirm-he')
     held = dict(s.bucket.o)
@@ -203,6 +204,24 @@ def test_a_partial_deletion_is_said_and_the_card_stays_until_it_is_finished(scre
     s.delete('רחפן אדום', 'characterDeleteYes')
     s.said('הדמות נמחקה.')
     assert 'רחפן אדום' not in s.cards()
+
+
+def test_a_failure_that_arrives_after_the_screen_was_closed_is_said_when_it_is_opened_again(screen):
+    s = screen(DESKTOP)
+    page = s.page
+    s.open()
+    held = []
+    page.route('**/api/v28/me/characters/*', lambda route: held.append(route) if route.request.method == 'DELETE' else route.continue_())
+    s.delete('רחפן אדום', 'characterDeleteYes')
+    s.said('מוחק')
+    page.keyboard.press('Escape')
+    page.locator('#workspaceDialog').wait_for(state='hidden')
+    s.bucket.fail = ('motion-library/v1/picture/',)          # the server's own "partly deleted" answer
+    held[0].continue_()
+    page.wait_for_function('() => characterFailure !== null')
+    s.open()
+    s.said('לא נמחקה עד הסוף')
+    assert 'רחפן אדום' in s.cards()
 
 
 def test_loading_a_store_that_does_not_answer_and_the_empty_state(screen):

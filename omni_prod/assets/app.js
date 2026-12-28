@@ -1491,6 +1491,7 @@ function signOutLocal() {
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   if ($('deleteDialog').open) $('deleteDialog').close();
   if ($('characterDialog').open) $('characterDialog').close();
+  characterFailure = null;                                 // nor what was said about them
   $('workspaceDialogBody').replaceChildren();             // nor its character pictures
   hideDeleteNotice();                                     // another account must not see this one's names or undo
   $('sbSettings').open = false;
@@ -1895,7 +1896,7 @@ const CHARACTER_WORDS = {
     charactersEmpty: 'אין עדיין דמויות שמורות. דמות נשמרת כשהיא מצוירת למשחק שלכם.', charactersRetry: 'לנסות שוב', characterNoName: 'דמות בלי שם',
     characterNoPicture: 'אין תמונה להצגה', characterSavedOn: 'נשמרה ב־', characterNoMotions: 'אין תנועות שמורות', characterMotions: 'תנועות שמורות:',
     characterDelete: 'מחיקה', characterDeleteNamed: 'מחיקת הדמות', characterDeleteTitle: 'למחוק את הדמות', characterKeep: 'להשאיר', characterDeleteYes: 'למחוק',
-    characterDeleteWhat: 'התמונה והתנועות שנשמרו לדמות יימחקו, ומשחקים הבאים לא ישתמשו בהן. משחקים שכבר נבנו ממשיכים לעבוד, כי הקבצים נמצאים בתוכם. אי אפשר לבטל את המחיקה.',
+    characterDeleteWhat: 'התמונה והתנועות שנשמרו לדמות יימחקו, ומשחקים הבאים לא ישתמשו בהן. משחקים שכבר נבנו ממשיכים לעבוד, כי הקבצים נמצאים בתוכם. אי אפשר לבטל את המחיקה. המשך של משחק קודם שהשתמש בדמות הזו עלול לשמור אותה שוב, והמשחק ההוא שומר עותק משלו.',
     characterDeleting: 'מוחק…', characterDeleted: 'הדמות נמחקה.', characterUnconfirmed: 'לא ידוע אם הדמות נמחקה. הרשימה נטענה מחדש.',
     characterKinds: { hero: 'גיבור', enemy: 'אויב', boss: 'בוס', npc: 'דמות משנה' },
     characterMotionNames: { idle: 'עמידה', walk: 'הליכה', run: 'ריצה', jump: 'קפיצה', crouch: 'התכופפות', block: 'חסימה', 'strike-a': 'מכה 1', 'strike-b': 'מכה 2', attack: 'תקיפה', special: 'מהלך מיוחד', hit: 'ספיגת פגיעה', win: 'ניצחון', fall: 'נפילה', 'get-up': 'קימה' } },
@@ -1903,7 +1904,7 @@ const CHARACTER_WORDS = {
     charactersEmpty: 'No saved characters yet. A character is kept when it is drawn for your game.', charactersRetry: 'Try again', characterNoName: 'Unnamed character',
     characterNoPicture: 'No picture to show', characterSavedOn: 'Saved on', characterNoMotions: 'No saved motions', characterMotions: 'Saved motions:',
     characterDelete: 'Delete', characterDeleteNamed: 'Delete the character', characterDeleteTitle: 'Delete the character', characterKeep: 'Keep it', characterDeleteYes: 'Delete',
-    characterDeleteWhat: 'The picture and the motions kept for this character will be deleted, and later games will not use them. Games already built keep working, because the files are inside them. This cannot be undone.',
+    characterDeleteWhat: 'The picture and the motions kept for this character will be deleted, and later games will not use them. Games already built keep working, because the files are inside them. This cannot be undone. Continuing an earlier game that used this character may save it again, and that game keeps its own copy.',
     characterDeleting: 'Deleting…', characterDeleted: 'The character was deleted.', characterUnconfirmed: 'It is not known whether the character was deleted. The list was loaded again.',
     characterKinds: { hero: 'Hero', enemy: 'Enemy', boss: 'Boss', npc: 'Side character' },
     characterMotionNames: { idle: 'standing', walk: 'walk', run: 'run', jump: 'jump', crouch: 'crouch', block: 'block', 'strike-a': 'strike 1', 'strike-b': 'strike 2', attack: 'attack', special: 'special move', hit: 'taking a hit', win: 'win', fall: 'fall', 'get-up': 'getting up' } },
@@ -1911,16 +1912,18 @@ const CHARACTER_WORDS = {
     charactersEmpty: 'لا توجد شخصيات محفوظة بعد. تُحفظ الشخصية عندما تُرسم للعبتكم.', charactersRetry: 'المحاولة مرة أخرى', characterNoName: 'شخصية بلا اسم',
     characterNoPicture: 'لا توجد صورة للعرض', characterSavedOn: 'حُفظت في', characterNoMotions: 'لا توجد حركات محفوظة', characterMotions: 'الحركات المحفوظة:',
     characterDelete: 'حذف', characterDeleteNamed: 'حذف الشخصية', characterDeleteTitle: 'حذف الشخصية', characterKeep: 'إبقاؤها', characterDeleteYes: 'حذف',
-    characterDeleteWhat: 'ستُحذف الصورة والحركات المحفوظة لهذه الشخصية، ولن تستخدمها الألعاب القادمة. الألعاب التي بُنيت تستمر في العمل لأن الملفات موجودة داخلها. لا يمكن التراجع عن الحذف.',
+    characterDeleteWhat: 'ستُحذف الصورة والحركات المحفوظة لهذه الشخصية، ولن تستخدمها الألعاب القادمة. الألعاب التي بُنيت تستمر في العمل لأن الملفات موجودة داخلها. لا يمكن التراجع عن الحذف. مواصلة لعبة سابقة استخدمت هذه الشخصية قد تحفظها من جديد، وتلك اللعبة تحتفظ بنسختها الخاصة.',
     characterDeleting: 'جارٍ الحذف…', characterDeleted: 'حُذفت الشخصية.', characterUnconfirmed: 'لا يُعرف إن كانت الشخصية قد حُذفت. أُعيد تحميل القائمة.',
     characterKinds: { hero: 'بطل', enemy: 'عدو', boss: 'زعيم', npc: 'شخصية ثانوية' },
     characterMotionNames: { idle: 'وقوف', walk: 'مشي', run: 'ركض', jump: 'قفز', crouch: 'انحناء', block: 'صد', 'strike-a': 'ضربة 1', 'strike-b': 'ضربة 2', attack: 'هجوم', special: 'حركة خاصة', hit: 'تلقي ضربة', win: 'فوز', fall: 'سقوط', 'get-up': 'نهوض' } },
 };
 for (const [lang, words] of Object.entries(CHARACTER_WORDS)) Object.assign(T[lang], words);
 let charactersAsked = 0;          // a list that answers after another screen was opened draws nothing
+let characterFailure = null;          // of a deletion whose answer arrived after its screen was closed
 const charactersOpen = asked => asked === charactersAsked && $('workspaceDialog').open && Boolean($('characterList'));
 const characterName = c => c.name || t('characterNoName');
 const charactersSaid = err => (err && err.detail && err.detail.messages && err.detail.messages[S.lang]) || explain(err);
+const characterFailed = err => (err.status === 0 ? t('characterUnconfirmed') : charactersSaid(err));
 function characterStatus(text, bad) {
   const line = $('characterStatus');
   line.textContent = text; line.hidden = !text; line.className = bad ? 'msg' : 'hint';
@@ -1955,6 +1958,7 @@ async function loadCharacters() {
   $('characterLoading').hidden = true;
   $('characterEmpty').hidden = characters.length > 0;
   list.replaceChildren(...characters.map(characterCard));
+  if (characterFailure) { characterStatus(characterFailed(characterFailure), true); characterFailure = null; }
 }
 function characterScreen(body) {
   body.replaceChildren(
@@ -1982,7 +1986,12 @@ async function deleteCharacter(c) {
   let failed = null;
   try { await api(`/api/v28/me/characters/${encodeURIComponent(c.id)}`, { method: 'DELETE' }); }
   catch (e) { failed = e; }
-  if (!charactersOpen(asked)) return;
+  if (!charactersOpen(asked)) {
+    if (!failed) return;
+    characterFailure = failed;                            // said when the screen is opened again, or now if it already is
+    if ($('workspaceDialog').open && $('characterList')) await loadCharacters();
+    return;
+  }
   if (!failed) {
     Array.from($('characterList').children).find(li => li.dataset.character === c.id)?.remove();
     $('characterEmpty').hidden = $('characterList').children.length > 0;
@@ -1990,7 +1999,7 @@ async function deleteCharacter(c) {
     characterStatus(t('characterDeleted'));
     return;
   }
-  characterStatus(failed.status === 0 ? t('characterUnconfirmed') : charactersSaid(failed), true);
+  characterStatus(characterFailed(failed), true);
   await loadCharacters();                                 // what is left, as the server has it
 }
 function openWorkspaceDialog(view) {

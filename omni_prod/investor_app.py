@@ -1810,10 +1810,15 @@ def _me_outputs(account_id: str) -> dict:
 
 def _characters_screen(account_id: str) -> dict:
     """{'saved_characters': True} where the character library runs (the gate of worker_tasks: game_video.video_enabled), else
-    nothing. The flag is read for the owner's account only, so a bad value in this process stops no other customer."""
+    nothing. As voice.screen: a mistyped flag must not break sign-in, so it is logged and the screen is not offered."""
     from . import game_video as GV
     from .pricing import owner_account
-    return {'saved_characters': True} if owner_account(account_id) and GV.video_enabled(account_id) else {}
+    try:
+        on = owner_account(account_id) and GV.video_enabled(account_id)
+    except ValueError as exc:
+        logging.getLogger(__name__).error('SAVED_CHARACTERS_FLAG_INVALID %s', exc)
+        return {}
+    return {'saved_characters': True} if on else {}
 
 
 @app.get('/api/v28/me')
