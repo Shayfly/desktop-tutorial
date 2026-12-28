@@ -49,7 +49,7 @@ def chromium():
         raise unittest.SkipTest('no Chromium')
 
 
-class ThePictureIsOnTheScreen(unittest.TestCase):
+class _Chromium(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if sync_playwright is None:
@@ -63,6 +63,7 @@ class ThePictureIsOnTheScreen(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
 
+class ThePictureIsOnTheScreen(_Chromium):
     def change(self, repository, words, picture, n):
         att = attachment(n, picture)
         planned = OC.plan(repository, words, [att], choose=None)
@@ -122,22 +123,9 @@ MENU = 'אתר למסעדה. תפריט:\nספגטי אליו אוליו 52 ₪\
 SENT = {'he': 'איפה לשים', 'en': 'Where should', 'ar': 'أين نضع'}
 
 
-class TheShippedScreen(unittest.TestCase):
+class TheShippedScreen(_Chromium):
     """The shipped index.html, app.js and visual-edit.js in Chromium; the API is answered here by the platform's own code:
     the real conversation supervisor before the build, the real change planner and question after it."""
-
-    @classmethod
-    def setUpClass(cls):
-        if sync_playwright is None:
-            if REQUIRED:
-                raise AssertionError('Playwright is required')
-            raise unittest.SkipTest('no Playwright')
-        cls.pw, cls.browser = chromium()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.pw.stop()
 
     def open(self, lang: str, *, version: bool = False, fail_upload: int = 0):
         from omni_prod.conversation.store import MemoryConversationStore
