@@ -130,10 +130,10 @@ def message_for(*, build_id: str, error_code: str | None, billing: str | None, l
         parts.append(T['refunded'])
     if not customer and written_anew:           # the saved step is the plan alone: what the next try does is said instead
         parts.append(T['written_anew'])
-    if error_code == 'site_request_not_read':
-        final = T['read_again']
     elif not customer and resume_available:
         parts.append(T['retry_pictures' if keeps_pictures else 'retry_saved'])
+    if error_code == 'site_request_not_read':
+        final = T['read_again']
     parts.append(final or (T['needs_input'] if customer else T['retry']))
     action = ({'type': 'edit_requirements', 'build_id': build_id} if customer
               else {'type': 'retry_build', 'build_id': build_id})
