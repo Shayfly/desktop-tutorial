@@ -991,8 +991,8 @@ def change_control_for(jobs, modification_id: str, request: dict) -> BuildContro
 
 def _addition_evidence(exc: BaseException) -> dict:
     """What an addition to a game bought before it ended (continue_game.build puts it on what it raises): the customer reads it on a failed and on a stopped change."""
-    got = getattr(exc, 'addition_receipt', None)
-    return {} if got is None else {'game_addition': {'receipt': got, 'lines': [got['text']]}}
+    got = getattr(exc, 'addition_ending', None)
+    return {} if got is None else {'game_addition': got}
 
 
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
@@ -3264,8 +3264,10 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     art_plan = None
     if CG.enabled(is_owner):          # OMNI_GAME_CONTINUE=owner: the one road of a change that may buy pictures (an approved addition)
         from . import investor_app
+        from .modification_repository import PostgresModificationRepository
         from .providers.image_provider import PostgresSubmissionJournal
         art_plan = CG.art_plans(gateway, account_id=request.get('user_id'), rows=lambda: PostgresSubmissionJournal(getattr(investor_app, '_v28_pool', None)),
+                                standing=lambda journal: PostgresModificationRepository(getattr(investor_app, '_v28_pool', None)).addition_standing(request['project_id'], journal),
                                 store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None))
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,

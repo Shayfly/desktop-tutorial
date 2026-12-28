@@ -9,8 +9,13 @@ It is a road of the game change (edit.py), in two steps that use the two answers
      picture, sprite, depth and video functions and their journal. New stages are data in their own files (packs.py): the first addition with stages changes
      the code ONCE so that it reads them (its first run is compared with the game before); every later one writes only its new pack and the index. An
      addition with no new stage (an enemy, a background) is a normal change of the code. Up to packs.MAX_STAGES stages in one game.
-Money: the journal of an addition is named by the game it continues (the sha256 of its game.js), so a restart, a second attempt or a refused candidate asks
-and pays nothing again; pictures and video are held in it before each request (game_video.BuildBudgetJournal: 20 USD; the video provider's own limit 10 USD).
+Money: every request of his gets its own journal (plan['asked_by'], addition_id); pictures and video are held in it before each request (game_video.BuildBudgetJournal:
+20 USD; the video provider's own limit 10 USD). ONE rule for what was bought:
+  - an addition that FAILED, was STOPPED or whose worker was LOST: "try again with the same plan" (AGAIN) offers the same plan with a NEW estimate (what arrived is not
+    bought again, what is missing is), and only his approval of it buys. It keeps the journal of the plan;
+  - a candidate he REJECTED: its pictures are never used again (art_plans.standing), and its plan is not offered again;
+  - a new request, also in the same words, buys new pictures, and its estimate says so when an earlier plan of this version bought some.
+Rollout: flag.continue_enabled.
 Everything the version already holds stays byte for byte (_same_files). Nothing is drawn by code.
 """
 from __future__ import annotations
@@ -40,7 +45,25 @@ from . import packs_probe as PP
 
 FILE = '.omni/addition.json'
 SCHEMA = '148ai.game-addition/1'
-MARK = re.compile(r'\[\[148ai-game-add:([0-9a-f]{64})\]\]')
+MARK = re.compile(r'\[\[148ai-game-add:([0-9a-f]{64})\]\]')          # build the plan he approved: written by the server when he accepts a proposal
+AGAIN = re.compile(r'\[\[148ai-game-add-again:([0-9a-f]{64})\]\]')          # the same plan once more: a new estimate, nothing is bought
+
+
+def mark(digest: str) -> str:
+    return f'[[148ai-game-add:{digest}]]'
+
+
+def again_mark(digest: str) -> str:
+    return f'[[148ai-game-add-again:{digest}]]'
+
+
+def digest_in(followup: str | None) -> str | None:
+    """The plan that a message names (either mark), or None for words."""
+    text = (followup or '').strip()
+    found = MARK.fullmatch(text) or AGAIN.fullmatch(text)
+    return found[1] if found else None
+
+
 PACK_S = 120          # one portion of stages, an estimate (the longest seen in the review's model double); the run then uses what it measures
 PACK_RESERVE_S = 480  # kept after the last portion for the checks and the save of the change, so what was written is delivered
 PICTURE_S, CLIP_S = 60, 180          # estimates, used only to say in the proposal how many stages will fit this time
@@ -77,6 +100,13 @@ PACK_SYSTEM = ('You write the data of more stages for a finished game. The engin
 
 class Refused(RuntimeError):
     """An addition that cannot be made as asked, or whose art failed. failure_code: game_addition; the message is what the customer reads, in the game's language."""
+
+
+class Missing(Refused):
+    """Planned pictures the addition did not get: what is missing is never also said to be there (receipt)."""
+    def __init__(self, missing: list, message: str):
+        super().__init__(message)
+        self.missing = missing
 
 
 class Question(Refused):
@@ -322,12 +352,48 @@ def digest_of(plan: dict) -> str:
 
 
 def addition_id(repository: dict, plan: dict) -> str:
-    """The build id of the journal, the pictures and the video of THIS plan on THIS version: the same plan keeps it for every attempt (so nothing is paid twice),
-    and a plan that asks for other art gets its own (so a picture he rejected never comes back). It reads the code, the pictures' record, the packs' index and
-    the art the plan asks for."""
-    art = json.dumps([plan['backgrounds'], [[r['role'], r.get('kind'), r.get('look')] for r in plan['roles']], plan['motions']], ensure_ascii=False, sort_keys=True)
+    """The build id of the journal, the pictures and the video of THIS plan on THIS version. `asked_by` is the change that proposed the plan: the plan offered again
+    keeps it (so nothing that arrived is paid twice), and every new request has its own (so a picture he rejected never comes back, also in the same words)."""
+    art = json.dumps([plan['asked_by'], plan['backgrounds'], [[r['role'], r.get('kind'), r.get('look')] for r in plan['roles']], plan['motions']], ensure_ascii=False, sort_keys=True)
     text = '\x00'.join([*(repository.get(p) or '' for p in (B.CODE_FILE, B.ART_FILE, PK.INDEX)), art])
     return 'gadd-' + hashlib.sha256(text.encode('utf-8')).hexdigest()[:32]
+
+
+# ---- what a plan bought ---------------------------------------------------------------------------------------------------------------------------------
+NOTHING = {'pictures': frozenset(), 'unanswered': (), 'clips': {}, 'requests': 0, 'usd': Decimal('0'), 'video_usd': Decimal('0')}
+
+
+def purchases(journal, build_id: str) -> dict:
+    """What the journal of one addition holds, each request once: 'pictures' (the key roles whose picture arrived and is stored), 'unanswered' (the key role of every
+    picture request that ended with no answer), 'clips' {name: did its file arrive}, 'requests' (picture requests), 'usd' and 'video_usd'."""
+    from ..game_video import video_prefix
+    art, video = GA.art_prefix(build_id), video_prefix(build_id)
+    pictures, unanswered, clips, requests, video_usd = set(), [], {}, 0, Decimal('0')
+    for key in sorted(journal.keys_with_prefix(art)):
+        requests += 1
+        role = key[len(art):].rsplit(':', 1)[0].removesuffix(GA.NEW_KEY)
+        row = journal.row(key)
+        if row is not None and row.provider_task_id:          # written after the picture was stored (google_image.submit)
+            pictures.add(role)
+        else:
+            unanswered.append(role)
+    for key in sorted(journal.keys_with_prefix(video)):
+        name, _, usd = key.partition(BuildBudgetJournal.MARK)
+        clips[name[len(video):]] = journal.clip_arrived(name, journal.row(key))
+        video_usd += Decimal(usd)
+    return {'pictures': frozenset(pictures), 'unanswered': tuple(unanswered), 'clips': clips, 'requests': requests, 'usd': journal.spent_usd(), 'video_usd': video_usd}
+
+
+def left_to_buy(plan: dict, repository: dict, owner: bool, got: dict) -> dict:
+    """The parts of the plan that no stored picture and no ordered clip covers: {'backgrounds', 'layers', 'roles', 'motions', 'loops'}, how many of each."""
+    have = len(B.art_paths(repository)['stages'])
+    numbers = [have + i + 1 for i in range(len(plan['backgrounds']))]
+    has_video = 'video' in (json.loads(repository[B.NOTES_FILE]).get('generated_art') or {})
+    return {'backgrounds': sum(f'stage-{n}' not in got['pictures'] for n in numbers),
+            'layers': sum(f'layer-{n}-{x}' not in got['pictures'] for n in numbers for x in GL.LAYERS) if _has_layers(repository, owner) else 0,
+            'roles': sum(f"sprite-{r['role']}" not in got['pictures'] for r in plan['roles']),
+            'motions': sum(GM._role_name(role, motion) not in got['clips'] for role, motion in plan['motions']),
+            'loops': sum(bool(b['moving']) and GM._role_name('stage', n - 1, 'loop') not in got['clips'] for n, b in zip(numbers, plan['backgrounds'])) if has_video else 0}
 
 
 # ---- the room and the money -----------------------------------------------------------------------------------------------------------------------------
@@ -369,47 +435,47 @@ def _unit(p: dict) -> Decimal:
     return max((x for x in (p['picture'], p['sprite']) if x is not None), default=Decimal('0'))
 
 
-def estimate(plan: dict, repository: dict, owner: bool, env, *, unknown: int = 0) -> dict:
-    """{'total', 'video', 'pictures', 'lines'} for this plan; raises Refused when a price is not configured (no estimate, so nothing is offered).
-    `unknown`: requests of an earlier attempt that ended without an answer; this plan asks them once more, and he is told they may be charged twice."""
+def estimate(plan: dict, repository: dict, owner: bool, env, *, got: dict = NOTHING) -> dict:
+    """{'total', 'video', 'pictures', 'lines'} of what is LEFT to buy for this plan; raises Refused when a price is not configured (no estimate, so nothing is offered).
+    `got`: what an earlier attempt of the same plan bought (purchases). A picture of it that ended without an answer is asked once more, and he is told it may be charged twice."""
     from ..game_video import MAX_BUILD_USD
     p = prices(env)
     lang = json.loads(repository[B.NOTES_FILE]).get('lang') or 'he'
     if (plan['backgrounds'] and p['picture'] is None) or (plan['roles'] and p['sprite'] is None):
         raise Refused(_say(lang, 'אין מחיר מוגדר לתמונה, ולכן אי אפשר לתת הערכה. לא נקנה דבר.', 'No picture price is configured, so no estimate can be given. Nothing was bought.',
                            'لا يوجد سعر محدد للصورة، لذلك لا يمكن تقديم تقدير. لم يتم شراء أي شيء.'))
-    backgrounds, layers = len(plan['backgrounds']), len(GL.LAYERS) * len(plan['backgrounds']) if _has_layers(repository, owner) else 0
+    left = left_to_buy(plan, repository, owner, got)
+    backgrounds, layers, roles, clips, loops = (left[k] for k in ('backgrounds', 'layers', 'roles', 'motions', 'loops'))
     unit = _unit(p)
-    pictures = (backgrounds + layers + len(plan['roles'])) * unit
+    pictures = (backgrounds + layers + roles) * unit
     has_video = 'video' in (json.loads(repository[B.NOTES_FILE]).get('generated_art') or {})
-    loops = sum(1 for b in plan['backgrounds'] if b['moving']) if has_video else 0
-    clips = len(plan['motions'])
     video = clips * p['clip'] + loops * p['loop']
     if p['video_cap'] is not None:
-        video = min(video, p['video_cap'])
+        video = min(video, max(Decimal('0'), p['video_cap'] - got['video_usd']))
     total = pictures + video
-    if total > MAX_BUILD_USD:
+    if got['usd'] + total > MAX_BUILD_USD:
         raise Refused(_say(lang, f'התוספת הזאת גדולה מהתקרה של {MAX_BUILD_USD}$. בקשו פחות בפעם אחת. לא נקנה דבר.', f'This addition is over the {MAX_BUILD_USD} USD cap. Ask for less at a time. Nothing was bought.',
                            f'هذه الإضافة تتجاوز السقف البالغ {MAX_BUILD_USD}$. اطلبوا أقل في كل مرة. لم يتم شراء أي شيء.'))
     cap = p['video_cap']
     lines = [_say(lang, f"שלבים: {plan['new_stages']} נכתבים כנתונים, בלי עלות תמונה מעבר למה שלמטה.", f"Stages: {plan['new_stages']}, written as data, no picture price beyond what is below.",
                   f"المراحل: {plan['new_stages']} تُكتب كبيانات، بدون تكلفة صور تتجاوز ما هو مذكور أدناه."),
-             _say(lang, f"תמונות (הערכה): ({backgrounds} רקעים + {layers} שכבות עומק + {len(plan['roles'])} דמויות/חפצים) × {unit}$ = {pictures}$",
-                  f"Pictures (estimate): ({backgrounds} backgrounds + {layers} depth layers + {len(plan['roles'])} characters/items) x {unit} USD = {pictures} USD",
-                  f"الصور (تقدير): ({backgrounds} خلفيات + {layers} طبقات عمق + {len(plan['roles'])} شخصيات/عناصر) × {unit}$ = {pictures}$"),
+             _say(lang, f"תמונות (הערכה): ({backgrounds} רקעים + {layers} שכבות עומק + {roles} דמויות/חפצים) × {unit}$ = {pictures}$",
+                  f"Pictures (estimate): ({backgrounds} backgrounds + {layers} depth layers + {roles} characters/items) x {unit} USD = {pictures} USD",
+                  f"الصور (تقدير): ({backgrounds} خلفيات + {layers} طبقات عمق + {roles} شخصيات/عناصر) × {unit}$ = {pictures}$"),
              _say(lang, f"וידאו (הערכה): {clips} תנועות × {p['clip']}$ ועוד {loops} רקעים נעים × {p['loop']}$ = {video}$" + (f" (תקרה לתוספת: {cap}$; מה שמעבר לה לא ייקנה)" if cap is not None else ''),
                   f"Video (estimate): {clips} motions x {p['clip']} USD and {loops} moving backgrounds x {p['loop']} USD = {video} USD" + (f" (cap of one addition: {cap} USD; nothing is bought past it)" if cap is not None else ''),
                   f"الفيديو (تقدير): {clips} حركات × {p['clip']}$ و {loops} خلفيات متحركة × {p['loop']}$ = {video}$" + (f" (سقف الإضافة الواحدة: {cap}$، ولا يُشترى شيء بعده)" if cap is not None else '')),
              _say(lang, f'סה"כ הערכה: {total}$. הבסיס: המחירים המוגדרים במערכת, לא מדידה; לא כולל את שיחות המודל שכותב את הקוד. זו גם התקרה: על תמונות ווידאו לא יוצא יותר מזה. שום דבר לא נקנה לפני שתאשרו.',
                   f'Total, an estimate (הערכה): {total} USD. Basis: the configured prices, not a measurement; the calls of the code-writing model are not included. It is also the limit: no more than this is spent on pictures and video. Nothing is bought before you approve.',
                   f'المجموع، تقدير: {total}$. الأساس: الأسعار المعرّفة في النظام وليس قياساً، ولا يشمل استدعاءات النموذج الذي يكتب الشيفرة. وهو أيضاً الحد الأقصى للإنفاق على الصور والفيديو. لا يُشترى أي شيء قبل موافقتكم.')]
+    unknown = len(set(got['unanswered']) - got['pictures'])
     if unknown:
         lines.append(_say(lang, f'{unknown} בקשות תמונה מניסיון קודם הסתיימו בלי תשובה, ואולי כבר חויבו (עד {unknown * unit}$, הערכה). אישור ישלח אותן שוב, ולכן ייתכן חיוב כפול עליהן.',
                           f'{unknown} picture requests of an earlier attempt ended without an answer and may already have been charged (up to {unknown * unit} USD, an estimate). Approving sends them again, so they may be charged twice.',
                           f'{unknown} من طلبات الصور في محاولة سابقة انتهت بدون رد وربما تم تحصيل ثمنها (حتى {unknown * unit}$، تقدير). الموافقة ترسلها مرة أخرى، لذلك قد يُحصَّل ثمنها مرتين.'))
     if plan['motions'] == [] and plan['roles'] and not has_video:
         lines.append(_say(lang, 'המשחק נבנה בלי וידאו, ולכן התוספת תהיה תמונות בלבד.', 'The game was made without video, so the addition is pictures only.', 'صُنعت اللعبة بدون فيديو، لذلك تقتصر الإضافة على الصور.'))
-    seconds = (backgrounds + layers + len(plan['roles'])) * PICTURE_S + (clips + loops) * CLIP_S
+    seconds = (backgrounds + layers + roles) * PICTURE_S + (clips + loops) * CLIP_S
     from ..queueing import OWNER_BUILD_CEILING_SECONDS
     fits = max(0, int((OWNER_BUILD_CEILING_SECONDS - PACK_RESERVE_S - seconds) // PACK_S)) * PK.PORTION
     if plan['new_stages'] > fits:
@@ -427,6 +493,34 @@ def record(repository: dict) -> dict | None:
     if got.get('schema') != SCHEMA:
         raise ValueError(f'{FILE} is not of schema {SCHEMA}')
     return got
+
+
+def waiting_plan(repository: dict) -> dict | None:
+    """The record of a plan he approved that is not in the game yet: its build ended without a version he took, or is still running."""
+    rec = record(repository)
+    ok = rec is not None and rec['status'] == 'proposed' and rec['plan']['of'] == hashlib.sha256(repository[B.CODE_FILE].encode('utf-8')).hexdigest()
+    return rec if ok else None
+
+
+def _approved(repository: dict, digest: str, lang: str) -> dict:
+    rec = waiting_plan(repository)
+    if rec is None or rec['digest'] != digest:
+        raise Refused(_say(lang, 'ההצעה הזאת כבר לא תקפה (המשחק השתנה או שהתוספת כבר נבנתה). בקשו שוב את התוספת. לא נקנה דבר.',
+                           'This proposal no longer holds (the game changed, or the addition was built). Ask for the addition again. Nothing was bought.',
+                           'هذا الاقتراح لم يعد صالحاً (تغيّرت اللعبة أو سبق تنفيذ الإضافة). اطلبوا الإضافة مرة أخرى. لم يتم شراء أي شيء.'))
+    return rec
+
+
+def _not_turned_down(engine, build_id: str, lang: str) -> None:
+    """A version of this plan that he rejected, or that still waits for his answer, ends the plan: its pictures are used by nothing else."""
+    standing = set() if engine.art_plan is None else engine.art_plan.standing(build_id)
+    if 'REJECTED' in standing:
+        raise Refused(_say(lang, 'דחיתם גרסה של התוכנית הזאת, ולכן התמונות שלה לא ישמשו שוב. כתבו בקשה חדשה, ותקבלו הערכה לתמונות חדשות. לא נקנה דבר.',
+                           'You rejected a version of this plan, so its pictures are not used again. Write a new request and you get an estimate for new pictures. Nothing was bought.',
+                           'لقد رفضتم نسخة من هذه الخطة، لذلك لن تُستخدم صورها مرة أخرى. اكتبوا طلباً جديداً وستحصلون على تقدير لصور جديدة. لم يتم شراء أي شيء.'))
+    if 'READY_FOR_REVIEW' in standing:
+        raise Refused(_say(lang, 'גרסה של התוכנית הזאת כבר מוכנה ומחכה להחלטה שלכם. לא נקנה דבר.', 'A version of this plan is ready and waits for your answer. Nothing was bought.',
+                           'هناك نسخة جاهزة من هذه الخطة بانتظار قراركم. لم يتم شراء أي شيء.'))
 
 
 def _written(plan: dict, status: str) -> str:
@@ -454,23 +548,86 @@ class Outcome(CandidateOutcome):
 def proposal(engine, *, spec, repository: dict, state, answer: dict, followup: str) -> CandidateOutcome:
     """Step 1: the candidate is the same game and the plan. Nothing is bought, nothing is billed."""
     plan = plan_of(answer, repository, state, followup)
+    plan['asked_by'] = engine.modification_id
     art = B.art_paths(repository)
     if (plan['backgrounds'] or plan['roles']) and not (art['hero'] or art['stages'] or art['sprites']):
         raise Refused(_say(state.lang, 'המשחק הזה נבנה בלי תמונות שנוצרו, ולכן אי אפשר להוסיף לו ציורים באותו סגנון.', 'This game was made without generated pictures, so nothing can be added in its style.', 'صُنعت هذه اللعبة بدون صور مولدة.'))
+    each = 1 + (len(GL.LAYERS) if _has_layers(repository, state.owner) else 0)          # a background and its depth layers
+    asked = each * len(plan['backgrounds']) + len(plan['roles'])
+    slots = GA.MAX_IMAGES - (GL.KEPT_PICTURES if each > 1 and plan['backgrounds'] else 0)          # what draw_layers leaves free
+    if asked > slots:
+        deep = _say(state.lang, f' (כל רקע במשחק הזה הוא {each} תמונות, עם שכבות העומק)', f' (each background of this game is {each} pictures, with its depth layers)', f' (كل خلفية في هذه اللعبة هي {each} صور مع طبقات العمق)') if each > 1 else ''
+        raise Refused(_say(state.lang, f'בתוספת אחת נכנסות עד {slots} תמונות חדשות, וביקשתם {asked}{deep}. בקשו פחות בפעם אחת. לא נקנה דבר.',
+                           f'One addition holds up to {slots} new pictures and you asked for {asked}{deep}. Ask for fewer at a time. Nothing was bought.',
+                           f'تتسع الإضافة الواحدة لما يصل إلى {slots} صورة جديدة، وقد طلبتم {asked}{deep}. اطلبوا أقل في كل مرة. لم يتم شراء أي شيء.'))
     need, left, fit = room(repository, plan, state.owner)
     if need > left:
         raise Refused(_say(state.lang, f'המשחק כמעט מלא: יש בו מקום לעוד {fit} רקעים בלבד (ביקשתם {len(plan["backgrounds"])}). לא נקנה דבר, ומה שיש נשאר כמו שהוא.',
                            f'The game is nearly full: there is room for {fit} more backgrounds (you asked for {len(plan["backgrounds"])}). Nothing was bought and the game is as it was.',
                            f'اللعبة شبه ممتلئة: هناك مكان لـ {fit} خلفيات أخرى فقط. لم يتم شراء أي شيء.'))
-    build_id = addition_id(repository, plan)
-    spent, unknown = getattr(engine.art_plan, 'spent', None), getattr(engine.art_plan, 'unknown', None)          # what an earlier attempt of this plan already bought
-    guess = estimate(plan, repository, state.owner, os.environ, unknown=unknown(build_id) if unknown else 0)
-    plan['limit_usd'], plan['spent_before'] = str(guess['total']), str(spent(build_id) if spent else 0)          # the accepted total comes on top of it, never more
-    candidate = {**repository, FILE: _written(plan, 'proposed')}
+    guess = estimate(plan, repository, state.owner, os.environ)
+    earlier, retry = _earlier(engine, repository, state.lang)
     missed = uncovered(followup, [*plan['quotes'], *plan['also']]) if plan['quotes'] else []
+    return _offer(spec, repository, plan, state.lang, guess, NOTHING, missed=missed, more=earlier, retry=retry)
+
+
+def propose_again(engine, *, spec, repository: dict, state, digest: str) -> CandidateOutcome:
+    """"Try again with the same plan": the plan he approved, whose build failed, was stopped or lost its worker, offered once more. The estimate is new: what arrived is
+    named and not bought again, what is missing is priced. No model is asked and nothing is bought; accepting it is a new approval."""
+    lang, plan = state.lang, dict(_approved(repository, digest, state.lang)['plan'])
+    build_id = addition_id(repository, plan)
+    _not_turned_down(engine, build_id, lang)
+    got = dict(NOTHING) if engine.art_plan is None else engine.art_plan.purchases(build_id)
+    left = left_to_buy(plan, repository, state.owner, got)
+    if left['backgrounds'] + left['roles'] > GA.MAX_IMAGES - got['requests']:
+        raise Refused(_say(lang, f"לתוכנית הזאת כבר נשלחו {got['requests']} בקשות תמונה מתוך {GA.MAX_IMAGES}, ולא נשאר מקום לתמונות החסרות. כתבו בקשה חדשה וקטנה יותר. לא נקנה דבר.",
+                           f"This plan already sent {got['requests']} of its {GA.MAX_IMAGES} picture requests, so the missing pictures do not fit. Write a new, smaller request. Nothing was bought.",
+                           f"أُرسل لهذه الخطة {got['requests']} من أصل {GA.MAX_IMAGES} طلب صورة، ولا مكان للصور الناقصة. اكتبوا طلباً جديداً أصغر. لم يتم شراء أي شيء."))
+    kept = _names([*got['pictures'], *(name for name, arrived in got['clips'].items() if arrived)])
+    ordered = _names(name for name, arrived in got['clips'].items() if not arrived)
+    more = [_say(lang, 'זו אותה תוכנית שאישרתם, עם הערכה חדשה.', 'This is the plan you approved, with a new estimate.', 'هذه هي الخطة التي وافقتم عليها، مع تقدير جديد.'),
+            _say(lang, f"כבר נקנו והגיעו, ולא ישולמו שוב: {kept or 'אין'}.", f"Already bought and arrived, not paid again: {kept or 'none'}.", f"تم شراؤها ووصلت، ولن يُدفع ثمنها مرة أخرى: {kept or 'لا شيء'}.")]
+    if ordered:
+        more.append(_say(lang, f'וידאו שכבר הוזמן והקובץ שלו לא הגיע (לא יוזמן שוב): {ordered}.', f'Video already ordered whose file did not arrive (not ordered again): {ordered}.',
+                         f'فيديو سبق طلبه ولم يصل ملفه (لن يُطلب مرة أخرى): {ordered}.'))
+    more.append(_say(lang, 'מה שנשאר לשלם מופיע כאן:', 'What is left to pay is here:', 'ما تبقى للدفع مذكور هنا:'))
+    return _offer(spec, repository, plan, lang, estimate(plan, repository, state.owner, os.environ, got=got), got, missed=[], more=more, retry=None)
+
+
+def _earlier(engine, repository: dict, lang: str) -> tuple[list, str | None]:
+    """What a NEW request says when this version holds a plan he approved that bought something and is not in the game: (lines, the digest "try again" may use)."""
+    rec = waiting_plan(repository)
+    if rec is None or engine.art_plan is None:
+        return [], None
+    build_id = addition_id(repository, rec['plan'])
+    got = engine.art_plan.purchases(build_id)
+    if not got['requests'] and not got['clips']:
+        return [], None
+    names, standing = _names([*got['pictures'], *got['unanswered'], *got['clips']]), engine.art_plan.standing(build_id)
+    if 'REJECTED' in standing:
+        return [_say(lang, f'התמונות של הגרסה שדחיתם לא ישמשו כאן ({names}). הבקשה הזאת קונה תמונות חדשות, והן בהערכה.',
+                     f'The pictures of the version you rejected are not used here ({names}). This request buys new ones, and they are in the estimate.',
+                     f'لن تُستخدم هنا صور النسخة التي رفضتموها ({names}). هذا الطلب يشتري صوراً جديدة، وهي ضمن التقدير.')], None
+    said = _say(lang, f"שימו לב: לתוספת קודמת כבר נשלחו בקשות בתשלום ({names}; {got['usd']}$, הערכה). הבקשה החדשה לא משתמשת בהן, ולכן ייתכן שתקנה שוב.",
+                f"Note: paid requests were already sent for an earlier addition ({names}; {got['usd']} USD, an estimate). This new request does not use them, so it may buy again.",
+                f"انتبهوا: أُرسلت بالفعل طلبات مدفوعة لإضافة سابقة ({names}؛ {got['usd']}$، تقدير). الطلب الجديد لا يستخدمها، لذلك قد يشتري مرة أخرى.")
+    if 'READY_FOR_REVIEW' in standing:
+        return [said], None
+    return [said + _say(lang, ' כדי להשתמש בהן, לחצו במקום זה על "לנסות שוב עם אותה תוכנית". אישור של הבקשה החדשה מחליף את התוכנית הקודמת.',
+                        ' To use them, press "Try again with the same plan" instead. Approving this new request replaces the earlier plan.',
+                        ' لاستخدامها اضغطوا بدلاً من ذلك على "المحاولة مجدداً بالخطة نفسها". الموافقة على الطلب الجديد تستبدل الخطة السابقة.')], rec['digest']
+
+
+def _names(keys) -> str:
+    return ', '.join(sorted({k.removeprefix('sprite-') for k in keys}))
+
+
+def _offer(spec, repository: dict, plan: dict, lang: str, guess: dict, got: dict, *, missed: list, more: list, retry: str | None) -> CandidateOutcome:
+    """The proposal he reads and accepts. What the plan spent before stays in its money limit; the accepted total comes on top of it, never more."""
+    plan['limit_usd'], plan['spent_before'] = str(guess['total']), str(got['usd'])
+    candidate = {**repository, FILE: _written(plan, 'proposed')}
     roles = ', '.join(r['role'] for r in plan['roles'])
     cannot = ', '.join(f'{r}/{m}' for r, m in plan['impossible'])
-    lang = state.lang
     lines = [plan['summary'] or _say(lang, 'תוספת למשחק', 'An addition to the game', 'إضافة إلى اللعبة'),
              _say(lang, f"שלבים חדשים: {plan['new_stages']}. רקעים חדשים: {len(plan['backgrounds'])}. דמויות וחפצים חדשים: {roles or 'אין'}.",
                   f"New stages: {plan['new_stages']}. New backgrounds: {len(plan['backgrounds'])}. New characters and items: {roles or 'none'}.",
@@ -481,11 +638,11 @@ def proposal(engine, *, spec, repository: dict, state, answer: dict, followup: s
              *([_say(lang, f'לא אפשרי (המשחק נבנה בלי וידאו): התנועות {cannot}. הן לא ייעשו.', f'Not possible (the game was made without video): the motions {cannot}. They will not be made.',
                      f'غير ممكن (صُنعت اللعبة بدون فيديو): الحركات {cannot}. لن تُنفَّذ.')] if cannot else []),
              *([_say(lang, 'החלקים בהודעה שלכם שאף סעיף לא מכסה: ', 'Parts of your message that no item covers: ', 'أجزاء من رسالتكم لا يغطيها أي بند: ') + ' | '.join(f'"{p}"' for p in missed)] if missed else []),
-             _say(lang, 'מה שלא מופיע כאן לא ייעשה.', 'What is not listed here will not be done.', 'ما ليس مذكوراً هنا لن يُنفَّذ.'), *guess['lines'],
+             _say(lang, 'מה שלא מופיע כאן לא ייעשה.', 'What is not listed here will not be done.', 'ما ليس مذكوراً هنا لن يُنفَّذ.'), *more, *guess['lines'],
              _say(lang, 'אישור = להתחיל. השלבים והתמונות הקיימים לא משתנים ולא משולמים שוב.', 'Approve = start. What exists does not change and is not paid again.',
                   'الموافقة = البدء. ما هو موجود لا يتغير ولا يُدفع ثمنه مرة أخرى.')]
     return Outcome('ready_for_review', ChangeAssessment('change_request', 'an addition to a game, proposed and estimated (game_free/continue_game.py): nothing was bought', (), False),
-                   repository, spec, candidate, spec, 0, None, None, None, False, 'game_edit').with_lines(proposal=digest_of(plan), lines=lines)
+                   repository, spec, candidate, spec, 0, None, None, None, False, 'game_edit').with_lines(proposal=digest_of(plan), lines=lines, **({'again': retry} if retry else {}), **({'kept': True} if got is not NOTHING else {}))
 
 
 # ---- the purchase ---------------------------------------------------------------------------------------------------------------------------------------
@@ -526,7 +683,7 @@ def _stage_pictures(state, plan: dict, *, build_id: str, english: str) -> None:
 
 
 def _videos(state, plan: dict, *, have_stages: int, tick, stop, time_left) -> None:
-    """Exactly the planned motions and the loops of the new backgrounds: every other (role, motion) and stage is marked done, so nothing of before is asked."""
+    """Exactly the planned motions and the loops of the new backgrounds: every other (role, motion) is marked done and the stages of before have nothing that moves (None), so nothing of before is asked."""
     from .flag import clips_enabled
     art, studio = state.art, state.art_plan.video
     video = art.report.get('video') or {}
@@ -537,7 +694,6 @@ def _videos(state, plan: dict, *, have_stages: int, tick, stop, time_left) -> No
         kind = next((r.get('kind') for r in art.report.get('roles', []) if r['role'] == role), None)
         every = {*trial, *GM.DESCRIBE, *(m for by in GM.MOTIONS.values() for m in ([by] if isinstance(by, str) else by)), *MV.wanted(art.report, role, kind, video.get('genre') or 'action')}
         art.video_done |= {(role, m) for m in every if (role, m) not in wanted}
-    art.video_done |= {('stage', n) for n in range(have_stages)}
     backgrounds = [None] * have_stages + [b['moving'] for b in plan['backgrounds']]
     looks = {r['role']: r['look'] for r in plan['roles']}
     if not wanted and not any(backgrounds):
@@ -581,7 +737,7 @@ def buy(state, plan: dict, repository: dict, *, build_id: str, control=None, jou
     made = [p for p in art.stages[have_stages:]] + [art.sprites[r] for r in art.sprites if r not in have_sprites]
     if missing:
         logging.getLogger(__name__).warning('GAME_ADDITION_ART_MISSING: %s', json.dumps([f for f in art.report.get('failed', []) if f.get('role') in missing], default=str)[:600])
-        raise Refused(_say(lang, f"התוספת לא הושלמה. חסרות התמונות: {', '.join(missing)}. המשחק נשאר כמו שהיה.",
+        raise Missing(missing, _say(lang, f"התוספת לא הושלמה. חסרות התמונות: {', '.join(missing)}. המשחק נשאר כמו שהיה.",
                            f"The addition was not completed. These pictures are missing: {', '.join(missing)}. The game is as it was.",
                            f"لم تكتمل الإضافة. الصور الناقصة: {', '.join(missing)}. اللعبة كما كانت."))
     layers_before = art.report.pop('layers', None)
@@ -650,9 +806,9 @@ def write_packs(gateway, repository: dict, plan: dict, state, *, control=None) -
             started = control.time_left()
             if started < PACK_RESERVE_S + last:
                 if not made:
-                    raise Refused(_say(state.lang, 'לא נשאר זמן לכתוב שלבים בפעם הזאת. מה שנקנה שמור; בקשו שוב את השלבים. המשחק כמו שהיה.',
-                                       'No time was left to write stages this time. What was bought is kept; ask for the stages again. The game is as it was.',
-                                       'لم يبقَ وقت لكتابة المراحل هذه المرة. ما تم شراؤه محفوظ، فاطلبوا المراحل مرة أخرى. اللعبة كما كانت.'))
+                    raise Refused(_say(state.lang, 'לא נשאר זמן לכתוב שלבים בפעם הזאת. המשחק כמו שהיה.',
+                                       'No time was left to write stages this time. The game is as it was.',
+                                       'لم يبقَ وقت لكتابة المراحل هذه المرة. اللعبة كما كانت.'))
                 why = 'time'
                 break
             control.log('info', _say(state.lang, f"כותב את שלבים {made + 1}-{made + count} מתוך {plan['new_stages']}", f"Writing stages {made + 1}-{made + count} of {plan['new_stages']}",
@@ -675,9 +831,9 @@ def write_packs(gateway, repository: dict, plan: dict, state, *, control=None) -
             logging.getLogger(__name__).warning('GAME_STAGES_NOT_WRITTEN: %s: %s', type(exc).__name__, str(exc)[:300])
             why = 'model'
             if not made:
-                raise Refused(_say(state.lang, 'לא הצלחנו לכתוב את השלבים החדשים. מה שנקנה שמור לניסיון הבא, והמשחק כמו שהיה.',
-                                   'The new stages could not be written. What was bought is kept for the next attempt and the game is as it was.',
-                                   'تعذرت كتابة المراحل الجديدة. ما تم شراؤه محفوظ للمحاولة القادمة، واللعبة كما كانت.')) from exc
+                raise Refused(_say(state.lang, 'לא הצלחנו לכתוב את השלבים החדשים. המשחק כמו שהיה.',
+                                   'The new stages could not be written. The game is as it was.',
+                                   'تعذرت كتابة المراحل الجديدة. اللعبة كما كانت.')) from exc
             break
         repository, index = PK.add(repository, index, stages)
         previous, made = stages[-2:], made + count
@@ -793,51 +949,72 @@ def played(repository: dict) -> dict:
     return {p: c for p, c in repository.items() if p == B.PAGE_FILE or p.startswith(('assets/', 'packs/'))}
 
 
-def journal_of(rows, build_id: str, limit_usd, *, env=None, asker: str | None = None):
+def journal_of(rows, build_id: str, limit_usd, *, store=None, env=None, asker: str | None = None):
     """The journal of one addition over the durable `rows`. `asker` (the change that builds it): a request that an earlier change sent and that ended with no
     answer is sent once more under its own row, as a continued build does (ContinuedJournal); within one change it is never sent twice."""
     from .. import game_video as GV
+    durable = rows
     if asker:
         rows = ContinuedJournal(rows, build_id=asker, prefixes=(GA.art_prefix(build_id),))
-    return GV.budget_journal(rows, build_id=build_id, env=os.environ if env is None else env, picture_cap=GA.MAX_IMAGES, cap_usd=limit_usd, kind=AdditionJournal)
+    journal = GV.budget_journal(rows, build_id=build_id, env=os.environ if env is None else env, picture_cap=GA.MAX_IMAGES, cap_usd=limit_usd, kind=AdditionJournal)
+    journal.row, journal.store = durable.find, store          # a row by its own full key, whoever asked it
+    return journal
 
 
-def receipt(journal, build_id: str | None, before_usd, lang: str) -> dict:
-    """What an addition bought, read from its journal: said at every ending (a candidate, a failure, a stop, a deadline)."""
-    from ..game_video import video_prefix
-    usd, names = Decimal('0'), []
+def receipt(journal, build_id: str | None, before_usd, lang: str, *, missing=(), again: bool = False, candidate: bool = False) -> dict:
+    """What an addition bought, read from its journal and said at every ending (a candidate, a failure, a stop, a deadline, a lost worker): what arrived ('items') apart from
+    what was sent and got no answer ('unanswered'). A picture in `missing` that did arrive could not be used, and is said so, never "kept"."""
+    usd, got = Decimal('0'), NOTHING
     if journal is not None:
         try:
-            art, video = GA.art_prefix(build_id), video_prefix(build_id)
-            names = sorted({k[len(art):].rsplit(':', 1)[0].removesuffix(GA.NEW_KEY).removeprefix('sprite-') for k in journal.keys_with_prefix(art)}
-                           | {k[len(video):].split('|')[0] for k in journal.keys_with_prefix(video)})
-            usd = max(Decimal('0'), journal.spent_usd() - Decimal(before_usd))
+            got = purchases(journal, build_id)
+            usd = max(Decimal('0'), got['usd'] - Decimal(before_usd))
         except Exception:          # noqa: BLE001 -- the ending itself must still be told
             logging.getLogger(__name__).warning('GAME_ADDITION_RECEIPT_UNREADABLE %s', build_id, exc_info=True)
-            return {'usd': None, 'items': [], 'text': _say(lang, 'לא הצלחנו לקרוא כרגע מה נקנה לתוספת הזאת.', 'What was bought for this addition could not be read just now.', 'تعذرت الآن قراءة ما تم شراؤه لهذه الإضافة.')}
-    if not names and not usd:
+            return {'usd': None, 'items': [], 'unanswered': [], 'text': _say(lang, 'לא הצלחנו לקרוא כרגע מה נקנה לתוספת הזאת.', 'What was bought for this addition could not be read just now.', 'تعذرت الآن قراءة ما تم شراؤه لهذه الإضافة.')}
+    lost = {k if k.startswith('stage-') else f'sprite-{k}' for k in missing}
+    arrived = sorted({k.removeprefix('sprite-') for k in [*(got['pictures'] - lost), *(n for n, there in got['clips'].items() if there)]})
+    unanswered = sorted([k.removeprefix('sprite-') for k in got['unanswered']] + [n for n, there in got['clips'].items() if not there])
+    useless = sorted(k.removeprefix('sprite-') for k in got['pictures'] & lost)
+    parts = []
+    if arrived:
+        parts.append(_say(lang, f"תמונות ווידאו שנקנו לתוספת הזאת והגיעו: {', '.join(arrived)}.", f"Pictures and video bought for this addition that arrived: {', '.join(arrived)}.", f"الصور والفيديو التي تم شراؤها لهذه الإضافة ووصلت: {', '.join(arrived)}."))
+    if unanswered:
+        parts.append(_say(lang, f"בקשות שנשלחו ולא הגיעה להן תוצאה, וייתכן שחויבו: {', '.join(unanswered)}.", f"Requests that were sent and got no result, and may have been charged: {', '.join(unanswered)}.", f"طلبات أُرسلت ولم تصل نتيجتها، وربما تم تحصيل ثمنها: {', '.join(unanswered)}."))
+    if useless:
+        parts.append(_say(lang, f"הגיעו ואי אפשר היה להשתמש בהן: {', '.join(useless)}.", f"Arrived and could not be used: {', '.join(useless)}.", f"وصلت ولم يكن بالإمكان استخدامها: {', '.join(useless)}."))
+    if not parts:
         text = _say(lang, 'לתוספת הזאת לא נקנו תמונות או וידאו (0$).', 'No picture or video was bought for this addition (0 USD).', 'لم يتم شراء أي صورة أو فيديو لهذه الإضافة (0$).')
     else:
-        items = ', '.join(names)
-        text = _say(lang, f'תמונות ווידאו שנקנו לתוספת הזאת ושמורים לה: {items}. העלות באישור הזה (הערכה, לפי המחירים המוגדרים): {usd}$.',
-                    f'Pictures and video bought for this addition and kept for it: {items}. Cost under this approval (an estimate, by the configured prices): {usd} USD.',
-                    f'الصور والفيديو التي تم شراؤها لهذه الإضافة ومحفوظة لها: {items}. التكلفة ضمن هذه الموافقة (تقدير حسب الأسعار المعرّفة): {usd}$.')
-    return {'usd': str(usd), 'items': names, 'text': text}
+        parts.append(_say(lang, f'העלות באישור הזה (הערכה, לפי המחירים המוגדרים): {usd}$.', f'Cost under this approval (an estimate, by the configured prices): {usd} USD.', f'التكلفة ضمن هذه الموافقة (تقدير حسب الأسعار المعرّفة): {usd}$.'))
+        if again and arrived:
+            parts.append(_say(lang, 'מה שהגיע ישמש רק ב"לנסות שוב עם אותה תוכנית". בקשה חדשה לא משתמשת בו, ועלולה לקנות שוב.',
+                              'What arrived is used only by "Try again with the same plan". A new request does not use it and may buy again.',
+                              'ما وصل يُستخدم فقط عند "المحاولة مجدداً بالخطة نفسها". الطلب الجديد لا يستخدمه وقد يشتري مرة أخرى.'))
+        if candidate and arrived:
+            parts.append(_say(lang, 'אם תדחו את הגרסה הזאת, הן לא ישמשו שוב, ובקשה חדשה תקנה חדשות.', 'If you reject this version they are not used again, and a new request buys new ones.',
+                              'إذا رفضتم هذه النسخة فلن تُستخدم مرة أخرى، والطلب الجديد يشتري غيرها.'))
+        text = ' '.join(parts)
+    return {'usd': str(usd), 'items': arrived, 'unanswered': unanswered, 'text': text}
 
 
-def receipt_for(repository: dict, followup: str, rows, *, env=None) -> dict | None:
-    """The receipt of an addition whose job ended without saying (the worker was lost): from the version it started on and the durable journal."""
-    mark, rec = MARK.fullmatch((followup or '').strip()), record(repository)
-    if not mark or rec is None or rec['digest'] != mark[1]:
+def ending_of(repository: dict, followup: str, rows, *, store=None, env=None) -> dict | None:
+    """The evidence of an addition whose job ended without saying (the worker was lost): the receipt, from the version it started on and the durable journal, and the
+    digest "try again with the same plan" uses. None when the change is no addition of this version's plan."""
+    digest, rec = digest_in(followup), waiting_plan(repository)
+    if digest is None or rec is None or rec['digest'] != digest:
         return None
+    if AGAIN.fullmatch(followup.strip()):          # only the new estimate was lost: it bought nothing
+        return {'again': digest}
     build_id = addition_id(repository, rec['plan'])
     lang = json.loads(repository[B.NOTES_FILE]).get('lang') or 'he'
-    return receipt(journal_of(rows, build_id, 1, env=env), build_id, rec['plan']['spent_before'], lang)
+    got = receipt(journal_of(rows, build_id, 1, store=store, env=env), build_id, rec['plan']['spent_before'], lang, again=True)
+    return {'receipt': got, 'lines': [got['text']], 'again': digest}
 
 
-def art_plans(gateway, *, account_id, rows, store, env=None, urlopen=None):
+def art_plans(gateway, *, account_id, rows, store, standing, env=None, urlopen=None):
     """build id -> the builder.ArtPlan of an addition (None when generated art is off for this account): the build's own wiring (worker_tasks.game_engine_for),
-    with the journal named by the addition. `rows()` gives the durable submission journal."""
+    with the journal named by the addition. `rows()` gives the durable submission journal, `standing(build id)` the statuses of the changes that built its pictures into a version."""
     def make(build_id: str, *, limit_usd, stop=None, asker: str | None = None):
         from .. import game_video as GV
         from ..game_look_choice import GAME_TRANSLATION_TOKENS
@@ -847,7 +1024,7 @@ def art_plans(gateway, *, account_id, rows, store, env=None, urlopen=None):
         values = os.environ if env is None else env
         if not GA.art_enabled(account_id):
             return None
-        journal = journal_of(rows(), build_id, limit_usd, env=values, asker=asker)
+        journal = journal_of(rows(), build_id, limit_usd, store=store, env=values, asker=asker)
         journal.stop = stop
         with_video = GV.video_enabled(account_id, values)
         provider = build_image_provider(values, journal=journal, artifact_store=store, **({'urlopen': urlopen} if urlopen else {}))
@@ -858,18 +1035,8 @@ def art_plans(gateway, *, account_id, rows, store, env=None, urlopen=None):
                           characters=Characters(store, account_id=account_id) if with_video and store is not None and account_id else None)
         return plan, journal
 
-    def unknown(build_id: str) -> int:
-        """Picture roles with a request that ended with no answer and no other request that did answer."""
-        inner, prefix = rows(), GA.art_prefix(build_id)
-        by_role: dict = {}
-        for key in inner.keys_with_prefix(prefix):
-            role = key[len(prefix):].rsplit(':', 1)[0].removesuffix(GA.NEW_KEY)
-            row = inner.find(key)
-            by_role[role] = by_role.get(role, False) or bool(row and row.provider_task_id)
-        return sum(1 for answered_ in by_role.values() if not answered_)
-
-    make.spent = lambda build_id: journal_of(rows(), build_id, 1, env=env).spent_usd()
-    make.unknown = unknown
+    make.purchases = lambda build_id: purchases(journal_of(rows(), build_id, 1, store=store, env=env), build_id)
+    make.standing = standing
     return make
 
 
@@ -878,6 +1045,23 @@ class AdditionJournal(BuildBudgetJournal):
     are asked BEFORE each purchase, and the money cap is the total he accepted. What was raised is kept and raised again on the build's own thread."""
     stop = None
     halted = None
+    row = store = None          # journal_of
+
+    def clip_arrived(self, name: str, row) -> bool:
+        """The provider accepted the clip and its finished file is in the store (the providers' own manifest)."""
+        if row is None or not row.provider_task_id or self.store is None:
+            return False
+        from ..media_store import _absent
+        from ..providers.google_video import GoogleVideoProvider
+        from ..providers.venice_video import NAME, VeniceVideoProvider
+        provider = VeniceVideoProvider if row.provider == NAME else GoogleVideoProvider
+        key = f'provider-results/{provider.folder}/' + hashlib.sha256((provider.name + '\0' + name).encode()).hexdigest() + '/manifest.json'
+        try:
+            return bool(self.store.get_bytes(key))
+        except Exception as exc:          # noqa: BLE001 -- only "absent" is an answer
+            if isinstance(exc, (KeyError, FileNotFoundError)) or _absent(exc):
+                return False
+            raise
 
     def _ask(self) -> None:
         if self.halted is None and self.stop is not None:
@@ -947,26 +1131,24 @@ def _recorded(engine, repository: dict, state) -> dict:
 
 def build(engine, *, spec, repository: dict, digest: str, state, target_markets: tuple, rights_evidence: tuple) -> CandidateOutcome:
     """Step 2: the customer approved the plan with this digest. Every ending says what was bought: a candidate in its lines, anything raised in
-    `addition_receipt`, which the worker writes on the change."""
+    `addition_ending`, which the worker writes on the change (with the digest that "try again with the same plan" uses, once the plan was taken up)."""
     held: dict = {}
     try:
         return _build(engine, spec=spec, repository=repository, digest=digest, state=state, target_markets=target_markets, rights_evidence=rights_evidence, held=held)
     except BaseException as exc:
-        exc.addition_receipt = receipt(held.get('journal'), held.get('build_id'), held.get('before', 0), state.lang)
+        again = 'journal' in held
+        got = receipt(held.get('journal'), held.get('build_id'), held.get('before', 0), state.lang, missing=getattr(exc, 'missing', ()), again=again)
+        exc.addition_ending = {'receipt': got, 'lines': [got['text']], **({'again': digest} if again else {})}
         raise
 
 
 def _build(engine, *, spec, repository: dict, digest: str, state, target_markets: tuple, rights_evidence: tuple, held: dict) -> CandidateOutcome:
     """Buy the new art, write the stages (and, once, the code that reads them), verify."""
     from . import edit as E
-    lang, rec = state.lang, record(repository)
-    if (rec is None or rec['digest'] != digest or rec['status'] != 'proposed'
-            or rec['plan']['of'] != hashlib.sha256(repository[B.CODE_FILE].encode('utf-8')).hexdigest()):
-        raise Refused(_say(lang, 'ההצעה הזאת כבר לא תקפה (המשחק השתנה או שהתוספת כבר נבנתה). בקשו שוב את התוספת. לא נקנה דבר.',
-                           'This proposal no longer holds (the game changed, or the addition was built). Ask for the addition again. Nothing was bought.',
-                           'هذا الاقتراح لم يعد صالحاً (تغيّرت اللعبة أو سبق تنفيذ الإضافة). اطلبوا الإضافة مرة أخرى. لم يتم شراء أي شيء.'))
-    plan, control = rec['plan'], engine.control
+    lang = state.lang
+    plan, control = _approved(repository, digest, lang)['plan'], engine.control
     build_id = addition_id(repository, plan)
+    _not_turned_down(engine, build_id, lang)
     if control is not None:
         control.checkpoint()
     from ..game_video import MAX_BUILD_USD
@@ -1050,9 +1232,10 @@ def _build(engine, *, spec, repository: dict, digest: str, state, target_markets
     ready = gates.passed and (candidate[B.CODE_FILE] != repository[B.CODE_FILE] or made > 0 or bool(changed))
     if plan['stage_edits']:
         missed = [e['stage'] for e in plan['stage_edits'] if e['stage'] not in changed]
-        lines.append(_say(lang, f"שלבים ששונו: {changed or 'אין'}." + (f' לא שונו: {missed}.' if missed else ''),
-                          f"Stages changed: {changed or 'none'}." + (f' Not changed: {missed}.' if missed else ''),
-                          f"المراحل التي تغيرت: {changed or 'لا شيء'}." + (f' لم تتغير: {missed}.' if missed else '')))
+        late = why_not == 'time' and missed
+        lines.append(_say(lang, f"שלבים ששונו: {changed or 'אין'}." + (f' לא שונו: {missed}.' if missed else '') + (' נגמר הזמן של הפעם הזאת; בקשו אותם שוב.' if late else ''),
+                          f"Stages changed: {changed or 'none'}." + (f' Not changed: {missed}.' if missed else '') + (' The time of this run ended; ask for them again.' if late else ''),
+                          f"المراحل التي تغيرت: {changed or 'لا شيء'}." + (f' لم تتغير: {missed}.' if missed else '') + (' انتهى وقت هذا التشغيل؛ اطلبوها مرة أخرى.' if late else '')))
     if plan['new_stages'] and made:
         rest = plan['new_stages'] - made
         stopped = {'time': _say(lang, ' נגמר הזמן של הפעם הזאת.', ' The time of this run ended.', ' انتهى وقت هذا التشغيل.'),
@@ -1060,8 +1243,8 @@ def _build(engine, *, spec, repository: dict, digest: str, state, target_markets
         lines.append(_say(lang, f"נכתבו {made} מתוך {plan['new_stages']} שלבים; במשחק {PK.total(candidate)} שלבים." + (f'{stopped} בקשו להוסיף עוד {rest} שלבים, והוא ימשיך מכאן.' if rest else ''),
                           f"{made} of {plan['new_stages']} stages were written; the game has {PK.total(candidate)}." + (f'{stopped} Ask to add {rest} more stages; it continues from here.' if rest else ''),
                           f"تمت كتابة {made} من {plan['new_stages']} مرحلة، وفي اللعبة الآن {PK.total(candidate)}." + (f'{stopped} اطلبوا إضافة {rest} مرحلة أخرى وسيستمر من هنا.' if rest else '')))
-    got = receipt(journal, build_id, plan['spent_before'], lang)
+    got = receipt(journal, build_id, plan['spent_before'], lang, again=not ready, candidate=ready)
     lines.append(got['text'])
     assessment = ChangeAssessment('change_request', 'an approved addition to a game (game_free/continue_game.py)', (), ready)
     return Outcome('ready_for_review' if ready else 'failed', assessment, repository, spec, candidate, spec, result.repair_rounds if result is not None else 0, report, gates,
-                   diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=spec), ready, 'game_edit').with_lines(lines=lines, made=made, receipt=got)
+                   diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=spec), ready, 'game_edit').with_lines(lines=lines, made=made, receipt=got, journal=build_id, **({} if ready else {'again': digest}))

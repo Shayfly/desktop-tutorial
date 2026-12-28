@@ -64,6 +64,51 @@ def test_the_old_game_is_played_until_it_saves_and_wins(built):
     assert got['won'] is True and PP.saved_shape(got['save']) == {'save': {'level': 'number'}} and got['resume']['hits'] == 1, got
 
 
+def in_a_sandbox(payload):
+    """The sandbox's side: the snapshot's files as the runner writes them (a picture as its bytes), and the command really run there."""
+    import subprocess
+    import sys
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as root:
+        for path, text in payload['repository'].items():
+            target = Path(root) / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(file_bytes(path, text))
+        done = subprocess.run([sys.executable, *payload['argv'][1:]], cwd=root, capture_output=True, text=True, timeout=150)
+    return {'returncode': done.returncode, 'stdout': done.stdout, 'stderr': done.stderr}
+
+
+OLD_PLACED = OLD_GAME.replace('s.p = { x: 40 }; g.track', 's.p = { x: 40 + s.level * 30 }; g.track')          # where he stands says which stage was loaded
+NEW_PLACED = NEW_GAME.replace('s.p = { x: 40 }; g.track', 's.p = { x: 40 + s.level * 30 }; g.track')
+# the same save key and the same shape, and another meaning: a new save is read right and an old player's is not
+MISREADS = NEW_PLACED.replace("g.save('save', { level: s.level })", "g.save('save', { level: s.level + 100 })").replace(
+    "s.level = g.load('save', { level: 0 }).level;", "s.level = Math.max(0, g.load('save', { level: 100 }).level - 100);")
+
+
+@pytest.mark.parametrize('code, kept', [(NEW_PLACED, True), (MISREADS, False)], ids=['reads-it', 'misreads-it'])
+def test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script(built, flags, code, kept):
+    """The production road: the real remote executor with its request policy and the script's own __main__, in a process of its own. A save of the old version has
+    the same key and shape for both games; only trying it tells them apart."""
+    from tests.sandbox_double import RealPolicySandbox
+    from tests.test_game_free_edit import OK_PROBE, engine
+    assert len({OLD_PLACED, OLD_GAME, NEW_PLACED, NEW_GAME, MISREADS}) == 5
+    notes = json.loads(built[B.NOTES_FILE])
+    old = {**built, B.CODE_FILE: OLD_PLACED, B.PAGE_FILE: B.build_page(OLD_PLACED, title=notes['title'], lang=notes['lang'], art=B.art_paths(built), max_chars=B.limits_for(True)[0])}
+    model, bought, box = Model(plan=addition(stages=3), code=code), Bought(), RealPolicySandbox(in_a_sandbox)
+
+    def ask(repo, words):
+        e = engine(model, lambda page, files=None: OK_PROBE, owner=True, art_plan=bought.plans(model), sandbox=box)
+        return e.propose(spec=SPEC, repository=repo, followup=words)
+    first = ask(old, 'add three stages')
+    out = ask(first.candidate_repository, CG.mark(first.to_evidence_dict()['game_addition']['proposal']))
+    if kept:
+        assert out.status == 'ready_for_review', out.to_evidence_dict()['verification']
+    else:
+        assert out.status == 'failed' and 'saved by the old version does not continue the same' in json.dumps(out.to_evidence_dict()['verification']), out.to_evidence_dict()['verification']
+    assert box.requests and all(len(r['argv']) < 5 for r in box.requests)
+
+
 def test_a_game_that_is_won_only_by_holding_a_direction_is_still_seen_to_be_winnable(built):
     slow = OLD_GAME.replace('900 * dt', '100 * dt')
     assert slow != OLD_GAME
@@ -91,6 +136,9 @@ def test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_r
     repo[B.PAGE_FILE] = B.build_page(NEW_GAME, title=notes['title'], lang=notes['lang'], art=B.art_paths(repo), max_chars=B.limits_for(True)[0])
     got = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(repo).items()}, trace=False, stages=[], bot=[0, 1, 9, 11], script=_bot(960, 540))
     assert [(r['k'], r['finished']) for r in got['bot']] == [(0, True), (1, False), (9, True), (11, True)], got
+    from tests.sandbox_double import RealPolicySandbox
+    there = CG.stages_check(CG.played(repo), RealPolicySandbox(in_a_sandbox), trace=False, stages=[], bot=[0, 1], script=_bot(960, 540))
+    assert [(r['k'], r['finished']) for r in there['bot']] == [(0, True), (1, False)], 'the player walks in the sandbox too'
 
 
 def test_the_games_own_probe_is_given_the_pack_files(built):

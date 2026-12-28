@@ -5,6 +5,7 @@ Mutations: tests/negative_controls/game_free_continue.json."""
 from __future__ import annotations
 
 import io
+import itertools
 import json
 from decimal import Decimal
 
@@ -113,13 +114,19 @@ class Bought:
 
     def __init__(self, fail_on=()):
         self.transport, self.journal, self.store = Transport(fail_on=fail_on), Durable(), MemoryArtifactStore()
+        self.standing = {}          # {journal: statuses of the changes that built it}; the real query runs in tests/test_game_free_continue_pg.py
 
     def plans(self, gateway):
-        return CG.art_plans(gateway, account_id=OWNER, rows=lambda: self.journal, store=self.store, urlopen=self.transport)
+        return CG.art_plans(gateway, account_id=OWNER, rows=lambda: self.journal, store=self.store, urlopen=self.transport,
+                            standing=lambda build_id: set(self.standing.get(build_id, ())))
+
+
+CHANGES = itertools.count(1)
 
 
 def change(repo, followup, model, bought=None, probe=lambda page, files=None: OK_PROBE):
     e = engine(model, probe, owner=True, art_plan=None if bought is None else bought.plans(model))
+    e.modification_id = f'mod_change_{next(CHANGES)}'          # every change has its own id, as on the server
     return e.propose(spec=SPEC, repository=repo, followup=followup)
 
 
@@ -348,7 +355,7 @@ def test_the_stop_is_asked_before_every_purchase(built, flags, monkeypatch):
     def after_first(req, **kw):
         control.at = control.asked + 1          # the owner presses stop while the first picture is made
         return real(req, **kw)
-    plans = CG.art_plans(Model(plan=THREE), account_id=OWNER, rows=lambda: bought.journal, store=bought.store, urlopen=after_first)
+    plans = CG.art_plans(Model(plan=THREE), account_id=OWNER, rows=lambda: bought.journal, store=bought.store, urlopen=after_first, standing=lambda build_id: set())
     e = engine(Model(plan=THREE), lambda page, files=None: OK_PROBE, owner=True, art_plan=plans, control=control)
     first = change(built, 'add to the game', Model(plan=THREE), bought)
     with pytest.raises(BuildCancelled):
@@ -397,8 +404,9 @@ def test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_cont
 def test_two_additions_that_leave_the_code_alone_are_two_journals_and_a_second_attempt_is_one(built, flags):
     packed = {**built, PK.INDEX: PK.index_text(PK.new_index(3, FORMAT, EXAMPLE))}
     grown_ = PK.add(packed, PK.read(packed), [stage_data(1)])[0]
-    none = {'backgrounds': [], 'roles': [], 'motions': []}
+    none = {'asked_by': 'mod_a', 'backgrounds': [], 'roles': [], 'motions': []}
     assert CG.addition_id(packed, none) == CG.addition_id(dict(packed), none) and CG.addition_id(grown_, none) != CG.addition_id(packed, none)
+    assert CG.addition_id(packed, {**none, 'asked_by': 'mod_b'}) != CG.addition_id(packed, none), 'the same words asked again are another purchase'
 
 
 def test_an_addition_keeps_the_action_buttons_of_the_game(built, flags, monkeypatch):
@@ -611,12 +619,14 @@ def test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bough
     mark = f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]"
     with pytest.raises(CG.Refused) as said:
         change(first.candidate_repository, mark, model, bought)
-    assert 'pictures are missing: owl' in str(said.value) and said.value.addition_receipt['items'] == ['bear']
-    assert 'bear' in said.value.addition_receipt['text']
+    got = said.value.addition_ending['receipt']
+    assert 'pictures are missing: owl' in str(said.value) and got['items'] == ['bear'] and got['unanswered'] == [] and 'bear' in got['text']
     bears = lambda: sum('brown bear' in p for p in bought.transport.prompts())
     assert bears() == 1
     bought.transport.down = False
-    out = change(first.candidate_repository, mark, model, bought)
+    again = change(first.candidate_repository, CG.again_mark(said.value.addition_ending['again']), model, bought)
+    assert bears() == 1 and again.status == 'ready_for_review'
+    out = change(again.candidate_repository, CG.mark(again.to_evidence_dict()['game_addition']['proposal']), model, bought)
     assert bears() == 1, 'the bear of the first attempt is reused, not paid again'
     assert out.status == 'ready_for_review' and 'assets/148ai-sprite-owl.png' in out.candidate_repository
 

@@ -305,6 +305,14 @@ class PostgresModificationRepository:
                 row = cur.fetchone()
         return self.get_details(row[0], project_id) if row else None
 
+    def addition_standing(self, project_id: str, journal: str) -> set[str]:
+        """The statuses of the changes of this project that built the pictures of one journal into a version (game_free/continue_game.py writes the journal's name in
+        their evidence): a REJECTED one means those pictures are never used again."""
+        with self.pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT DISTINCT status FROM modification_requests WHERE project_id = %s AND evidence_json->'game_addition'->>'journal' = %s", (project_id, journal))
+                return {row[0] for row in cur.fetchall()}
+
     def get_candidate(self, modification_id: str, project_id: str) -> dict:
         """Tenant-scoped read of the pending candidate stored by `complete()`
         for a READY_FOR_REVIEW modification -- used both by a review UI and

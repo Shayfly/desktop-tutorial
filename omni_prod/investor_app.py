@@ -4664,6 +4664,10 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
+    from .game_free import continue_game as CG
+    addition = CG.digest_in(followup)          # "try again with the same plan": his page sends the mark of the plan he approved
+    if addition:
+        _addition_needs_the_flag(account.id)
     if not req.shot_fix and not followup.startswith('[['):
         followup = _answering(mods, key, account.id, version_id, followup)
     rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])]
@@ -4675,9 +4679,11 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
         with conn.transaction():
             with conn.cursor() as cur:
                 _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
-                queued = _pending_addition(cur, key, followup, _lang(request) if followup.startswith(_ADDITION_MARK) else 'he')
-                if queued:          # accepting the proposal already queued it: the same change, never a second purchase beside it
-                    return JSONResponse(status_code=202, content={"status": "queued", "modification_id": queued, "dispatch": "enqueued"})
+                if addition:
+                    queued = _pending_addition(cur, key, CG.mark(addition), _lang(request))
+                    if queued:          # accepting the proposal already queued it: the same change, never a second purchase beside it
+                        return JSONResponse(status_code=202, content={"status": "queued", "modification_id": queued, "dispatch": "enqueued"})
+                    followup = CG.again_mark(addition)          # not queued: the plan is offered again with a new estimate; only accepting that builds
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
@@ -4723,6 +4729,20 @@ def _change_limits(followup: str, account_id: str) -> dict:
 _ADDITION_MARK = '[[148ai-game-add:'
 
 
+def _addition_needs_the_flag(account_id: str) -> None:
+    """An addition this host does not serve (OMNI_GAME_CONTINUE is off here while the worker that wrote the proposal has it on; flag.continue_enabled has the
+    order) is refused aloud: nothing is accepted, queued or bought."""
+    from .game_free import continue_game as CG
+    from .pricing import owner_account
+    if CG.enabled(owner_account(account_id)):
+        return
+    logging.getLogger(__name__).error('GAME_ADDITION_FLAG_OFF_HERE account %s: OMNI_GAME_CONTINUE is off on the web host; the addition was not started', account_id)
+    raise HTTPException(503, detail={'error': 'addition_not_started', 'message': 'The addition was not started: adding to a game is turned off on this server.', 'messages': {
+        'he': 'התוספת לא התחילה: ההוספה למשחק כבויה כרגע בשרת. לא נבנה ולא נקנה דבר, וההצעה נשמרה. נסו שוב מאוחר יותר.',
+        'en': 'The addition was not started: adding to a game is turned off on the server right now. Nothing was built or bought, and the proposal is kept. Try again later.',
+        'ar': 'لم تبدأ الإضافة: الإضافة إلى الألعاب متوقفة حالياً على الخادم. لم يُبنَ ولم يُشترَ أي شيء، والاقتراح محفوظ. حاولوا لاحقاً.'}})
+
+
 def _pending_addition(cur, key: str, followup: str, lang: str) -> str | None:
     """OMNI_GAME_CONTINUE: one addition of a project is bought at a time. The same one that is already queued or running is answered with its id;
     another is refused until it ends. Serialized per project with a transaction advisory lock."""
@@ -4745,25 +4765,21 @@ def _addition_after_accept(mods, modification_id: str, request: Request, key: st
     """OMNI_GAME_CONTINUE: accepting a proposal IS the approval of its plan and estimate, so the change that builds it is admitted and written in the
     accept's own transaction: one server action, and a page closed after it loses nothing. (the hook for accept(), what it queued)."""
     from .game_free import continue_game as CG
-    from .pricing import owner_account
     queued: dict = {}
-    if not CG.enabled(True):                       # off: nothing more is read than before
-        return None, queued
-    account, _key = _v28.resolve_project_key(token=_v28_bearer(request), project_id=project_id)
-    if not CG.enabled(owner_account(account.id)):
-        return None, queued
-    lang = _lang(request)
     details = mods.get_details(modification_id, key)
     digest = ((details.evidence or {}).get('game_addition') or {}).get('proposal')
-    if details.status != 'READY_FOR_REVIEW' or not digest:
+    if details.status != 'READY_FOR_REVIEW' or not digest:          # any other change: accepted as before
         return None, queued
+    account, _key = _v28.resolve_project_key(token=_v28_bearer(request), project_id=project_id)
+    _addition_needs_the_flag(account.id)
+    lang = _lang(request)
     asked = mods.get_request(modification_id)
     from .modification_admission import admit_modification
     from .qa_budget import QABudgetDenied
     qa_policy, internal_qa = _internal_qa_funding(account.id)
 
     def then(cur, version_id: str) -> None:
-        followup, build_id = f'{_ADDITION_MARK}{digest}]]', f'mod_{uuid.uuid4().hex}'
+        followup, build_id = CG.mark(digest), f'mod_{uuid.uuid4().hex}'
         _hold_project(cur, account.id, project_id)
         if _pending_addition(cur, key, followup, lang):
             return
@@ -4784,22 +4800,24 @@ def _addition_after_accept(mods, modification_id: str, request: Request, key: st
 
 
 def _addition_ending(d, key: str) -> dict:
-    """The evidence of an ended change that builds an addition and says nothing about what was bought (its worker was lost): read from the journal."""
+    """The evidence of an ended change that builds an addition and says nothing about what was bought (its worker was lost): read from the journal, with the plan
+    that "try again" uses. A change that ended with the addition's own words (game_addition) said all there is."""
     evidence = d.evidence
-    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition'):
+    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition') or d.error_code == 'game_addition':
         return evidence
     try:
         followup = PostgresModificationRepository(_v28_pool).get_request(d.id)['followup']
-        if not followup.startswith(_ADDITION_MARK):
-            return evidence
         from .game_free import continue_game as CG
+        if CG.digest_in(followup) is None:
+            return evidence
         from .providers.image_provider import PostgresSubmissionJournal
-        repository = _v28.engine.workspace.get(project_id=key, version_id=d.source_version_id).repository
-        got = CG.receipt_for(repository, followup, PostgresSubmissionJournal(_v28_pool))
+        workspace = _v28.engine.workspace
+        repository = workspace.get(project_id=key, version_id=d.source_version_id).repository()
+        got = CG.ending_of(repository, followup, PostgresSubmissionJournal(_v28_pool), store=workspace.storage)
     except Exception:          # noqa: BLE001 -- the status itself must still be answered
         logging.getLogger(__name__).warning('the receipt of addition %s could not be read', d.id, exc_info=True)
         return evidence
-    return evidence if got is None else {**(evidence or {}), 'game_addition': {'receipt': got, 'lines': [got['text']]}}
+    return evidence if got is None else {**(evidence or {}), 'game_addition': got}
 
 
 @app.get('/api/v28/projects/{project_id}/modifications/latest')

@@ -24,12 +24,16 @@ from omni_prod.pricing import OWNER_ACCOUNT_ID
 from tests.test_game_free_continue import (BEAR, FORMAT, EXAMPLE, NEW_GAME, Bought, Model, Stopper, addition, approve, built, change, engine,  # noqa: F401
                                            flags, no_browser, ran, stage_data)
 from tests.test_game_free_edit import OK_PROBE, SPEC
+from tests.sandbox_double import RealPolicySandbox
 from tests.test_game_free_sprites import Transport
 from tests.test_modification_failure_words import LANGS, _const, _fn, run_js
 
 ROOT = Path(__file__).resolve().parents[1]
 APP = (ROOT / 'omni_prod' / 'assets' / 'app.js').read_text(encoding='utf-8')
 FOREST = [{'about': 'a night forest', 'moving': None}]
+
+
+REAL_CHECK = CG.stages_check
 
 
 def quiet(page, files=None):
@@ -46,6 +50,18 @@ def run(repo, followup, model, bought, *, asker='mod_1', control=None):
     return e.propose(spec=SPEC, repository=repo, followup=followup)
 
 
+def again(repo, digest, model, bought):
+    """What the server sends when he presses "try again with the same plan": a new estimate of the plan, with nothing bought and no model asked."""
+    asked, called = len(bought.transport.calls), len(model.calls)
+    out = change(repo, CG.again_mark(digest), model, bought)
+    assert len(bought.transport.calls) == asked and len(model.calls) == called and out.billable is False
+    return out
+
+
+def digest(first):
+    return first.to_evidence_dict()['game_addition']['proposal']
+
+
 def lines(out):
     return out.to_evidence_dict()['game_addition']['lines']
 
@@ -54,18 +70,117 @@ def plan_in(repo):
     return json.loads(repo[CG.FILE])['plan']
 
 
-# ---- 1: a new request never gets the picture he rejected ------------------------------------------------------------------------------------------------
-def test_a_plan_that_asks_for_other_art_has_its_own_journal_and_the_same_plan_keeps_it(built, flags):
+# ---- 1: ONE rule for what was bought ---------------------------------------------------------------------------------------------------------------------
+def journal_in(repo):
+    return CG.addition_id(repo, plan_in(repo))
+
+
+def test_a_rejected_candidates_pictures_are_never_used_again_not_even_for_the_same_words(built, flags):
     bought = Bought()
     brown = Model(plan=addition(roles=[BEAR]))
-    first, _ = approve(built, brown, bought)          # its candidate is rejected: the version stays `built`
+    first, made = approve(built, brown, bought)
     asked = len(bought.transport.calls)
-    white = Model(plan=addition(roles=[{**BEAR, 'look': 'a white polar bear'}]))
-    second, _ = approve(built, white, bought)
-    assert len(bought.transport.calls) == asked + 1 and 'white polar bear' in bought.transport.prompts()[-1]
-    assert CG.addition_id(built, plan_in(first.candidate_repository)) != CG.addition_id(built, plan_in(second.candidate_repository))
-    approve(built, brown, bought)          # the plan he had before: what it bought is used, nothing is asked again
+    assert made.status == 'ready_for_review' and asked == 1
+    kept = made.to_evidence_dict()['game_addition']
+    assert kept['journal'] == journal_in(first.candidate_repository) and 'again' not in kept and 'If you reject this version they are not used again' in kept['receipt']['text']
+    bought.standing[kept['journal']] = {'REJECTED'}
+    version = first.candidate_repository          # what he has after the reject: the version that holds the accepted plan
+    second = change(version, 'add to the game', brown, bought)          # the same words
+    said = ' '.join(lines(second))
+    assert 'The pictures of the version you rejected are not used here (bear)' in said and '0.0336 USD' in said and 'again' not in second.to_evidence_dict()['game_addition']
+    done = run(second.candidate_repository, mark_of(second), brown, bought, asker='mod_new')
+    assert done.status == 'ready_for_review' and len(bought.transport.calls) == asked + 1, 'a new picture was bought'
+    for mark in (CG.again_mark(digest(first)), mark_of(first)):          # and the rejected plan itself is over, whichever way it is asked for
+        with pytest.raises(CG.Refused) as over:
+            change(version, mark, brown, bought)
+        assert 'You rejected a version of this plan' in str(over.value)
     assert len(bought.transport.calls) == asked + 1
+
+
+def test_a_plan_whose_version_waits_for_an_answer_is_not_offered_again(built, flags):
+    bought = Bought()
+    model = Model(plan=addition(roles=[BEAR]))
+    first, made = approve(built, model, bought)
+    bought.standing[made.to_evidence_dict()['game_addition']['journal']] = {'READY_FOR_REVIEW'}
+    with pytest.raises(CG.Refused) as said:
+        change(first.candidate_repository, CG.again_mark(digest(first)), model, bought)
+    assert 'waits for your answer' in str(said.value)
+    assert 'again' not in change(first.candidate_repository, 'add a bear', model, bought).to_evidence_dict()['game_addition']
+
+
+def test_a_stopped_addition_is_tried_again_with_what_it_bought_and_a_new_request_is_told_it_may_buy_again(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    bought = Bought()
+    model = Model(plan=addition(backgrounds=[{'about': f'forest {i}', 'moving': None} for i in range(3)]))
+    first = change(built, 'three places', model, bought)
+    repo = first.candidate_repository
+    with pytest.raises(BuildCancelled) as stopped:
+        run(repo, mark_of(first), model, bought, control=Stopper(at=4))
+    had = len(bought.transport.calls)
+    ending = stopped.value.addition_ending
+    assert 0 < had < 3 and ending['again'] == digest(first) and 'only by "Try again with the same plan"' in ending['receipt']['text']
+    fresh = change(repo, 'three places', model, bought)          # he writes a new request instead
+    told = ' '.join(lines(fresh))
+    assert 'it may buy again' in told and 'press "Try again with the same plan" instead' in told and fresh.to_evidence_dict()['game_addition']['again'] == digest(first)
+    assert Decimal(plan_in(fresh.candidate_repository)['limit_usd']) == Decimal(plan_in(repo)['limit_usd']) and plan_in(fresh.candidate_repository)['spent_before'] == '0'
+    offer = again(repo, ending['again'], model, bought)
+    said, unit = ' '.join(lines(offer)), Decimal(plan_in(repo)['limit_usd']) / 3
+    assert 'Already bought and arrived, not paid again: stage-6' in said and 'What is left to pay' in said and offer.to_evidence_dict()['game_addition']['kept'] is True
+    assert Decimal(plan_in(offer.candidate_repository)['limit_usd']) == unit * (3 - had) and f'{unit * (3 - had)} USD' in said
+    done = run(offer.candidate_repository, mark_of(offer), model, bought, asker='mod_2')
+    assert done.status == 'ready_for_review' and len(bought.transport.calls) == 3, 'only what was missing was bought'
+    assert Decimal(done.to_evidence_dict()['game_addition']['receipt']['usd']) == unit * (3 - had), 'the receipt holds what THIS approval cost'
+
+
+def test_an_offer_that_was_not_approved_buys_nothing(built, flags, monkeypatch):
+    """The new estimate is a new plan record: the mark of the first approval no longer opens it, and the new one opens only its own version."""
+    no_browser(monkeypatch)
+    bought = Bought(fail_on=(1,))
+    model = Model(plan=addition(roles=[BEAR]))
+    first = change(built, 'add a bear', model, bought)
+    with pytest.raises(CG.Refused):
+        run(first.candidate_repository, mark_of(first), model, bought)
+    offer = again(first.candidate_repository, digest(first), model, bought)
+    asked = len(bought.transport.calls)
+    for repo, mark in ((first.candidate_repository, mark_of(offer)), (offer.candidate_repository, mark_of(first))):
+        with pytest.raises(CG.Refused) as said:
+            run(repo, mark, model, bought, asker='mod_x')
+        assert 'no longer holds' in str(said.value)
+    assert len(bought.transport.calls) == asked
+
+
+def test_a_plan_with_no_picture_requests_left_for_what_is_missing_is_not_offered_again(built, flags):
+    bought = Bought(fail_on=(1,))
+    model = Model(plan=addition(roles=[BEAR]))
+    first = change(built, 'add a bear', model, bought)
+    with pytest.raises(CG.Refused):
+        run(first.candidate_repository, mark_of(first), model, bought)
+    from omni_prod import game_studio_art as GA
+    prefix = GA.art_prefix(journal_in(first.candidate_repository))
+    for i in range(GA.MAX_IMAGES - 1):
+        bought.journal.begin(f'{prefix}layer-{i}-mid:0', provider='google_image')
+    with pytest.raises(CG.Refused) as said:
+        change(first.candidate_repository, CG.again_mark(digest(first)), model, bought)
+    assert f'{GA.MAX_IMAGES} of its {GA.MAX_IMAGES}' in str(said.value) and len(bought.transport.calls) == 1
+
+
+# ---- 5: more pictures than one addition holds ----------------------------------------------------------------------------------------------------------
+def test_more_pictures_than_the_slots_are_refused_before_any_money_with_how_many_fit(built, flags, monkeypatch):
+    from omni_prod import game_studio_art as GA
+    bought = Bought()
+    crowd = lambda n: Model(plan=addition(roles=[{**BEAR, 'role': f'beast-{i}'} for i in range(n)]))
+    for lang, words in (('en', 'holds up to 40 new pictures and you asked for 41'), ('he', 'נכנסות עד 40 תמונות חדשות, וביקשתם 41'), ('ar', 'يصل إلى 40 صورة جديدة، وقد طلبتم 41')):
+        repo = {**built, B.NOTES_FILE: json.dumps({**json.loads(built[B.NOTES_FILE]), 'lang': lang})}
+        with pytest.raises(CG.Refused) as said:
+            change(repo, 'a crowd', crowd(41), bought)
+        assert words in str(said.value) and bought.transport.calls == [] and bought.journal.keys_with_prefix('') == set()
+    assert change(built, 'a crowd', crowd(40), bought).status == 'ready_for_review'
+    monkeypatch.setattr(CG, '_has_layers', lambda repository, owner: True)          # a game with depth: a background is three pictures, and draw_layers leaves five
+    places = lambda n: Model(plan=addition(backgrounds=[{'about': f'forest {i}', 'moving': None} for i in range(n)]))
+    with pytest.raises(CG.Refused) as said:
+        change(built, 'places', places(12), bought)
+    assert 'up to 35 new pictures and you asked for 36 (each background of this game is 3 pictures' in str(said.value)
+    assert change(built, 'places', places(11), bought).status == 'ready_for_review' and bought.transport.calls == [] and GA.MAX_IMAGES == 40
 
 
 # ---- 2: a request with no answer is sent again only under a new approval --------------------------------------------------------------------------------
@@ -73,31 +188,32 @@ def test_a_request_that_ended_with_no_answer_is_sent_once_more_only_under_a_new_
     bought = Bought(fail_on=(1,))          # the request ends with no answer; the accepted total holds one picture, so the run cannot ask it a second time
     model = Model(plan=addition(roles=[BEAR]))
     first = change(built, 'add a bear', model, bought)
-    with pytest.raises(CG.Refused):
+    with pytest.raises(CG.Refused) as said:
         run(first.candidate_repository, mark_of(first), model, bought, asker='mod_build_1')
-    assert len(bought.transport.calls) == 1
+    got = said.value.addition_ending['receipt']
+    assert len(bought.transport.calls) == 1 and got['items'] == [] and got['unanswered'] == ['bear'] and 'may have been charged: bear' in got['text'] and 'arrived' not in got['text']
     with pytest.raises(CG.Refused):          # the same change again (a redelivered job): never sent twice
         run(first.candidate_repository, mark_of(first), model, bought, asker='mod_build_1')
     assert len(bought.transport.calls) == 1
-    again = change(built, 'add a bear', model, bought)
-    said = ' '.join(lines(again))
-    assert '1 picture requests of an earlier attempt ended without an answer' in said and 'charged twice' in said
-    done = run(again.candidate_repository, mark_of(again), model, bought, asker='mod_build_2')
+    offer = again(first.candidate_repository, digest(first), model, bought)
+    told = ' '.join(lines(offer))
+    assert '1 picture requests of an earlier attempt ended without an answer' in told and 'charged twice' in told and 'not paid again: none' in told
+    done = run(offer.candidate_repository, mark_of(offer), model, bought, asker='mod_build_2')
     assert done.status == 'ready_for_review' and len(bought.transport.calls) == 2, done.to_evidence_dict()
 
 
 def test_what_an_earlier_attempt_spent_comes_on_top_of_the_accepted_total(built, flags, monkeypatch):
     no_browser(monkeypatch)
     plan = addition(backgrounds=[{'about': 'forest a', 'moving': None}, {'about': 'forest b', 'moving': None}])
-    bought = Bought(fail_on=(2, 3))          # one picture is bought, the other ends with no answer twice
+    bought = Bought(fail_on=(2,))          # one picture is bought, the other ends with no answer; the new estimate holds only that one
     model = Model(plan=plan)
     first = change(built, 'two places', model, bought)
     with pytest.raises(CG.Refused):
         run(first.candidate_repository, mark_of(first), model, bought, asker='mod_a')
-    again = change(built, 'two places', model, bought)
-    assert Decimal(plan_in(again.candidate_repository)['spent_before']) > 0
-    done = run(again.candidate_repository, mark_of(again), model, bought, asker='mod_b')
-    assert done.status == 'ready_for_review' and len(bought.transport.calls) == 4, done.to_evidence_dict()
+    offer = again(first.candidate_repository, digest(first), model, bought)
+    assert Decimal(plan_in(offer.candidate_repository)['spent_before']) > 0
+    done = run(offer.candidate_repository, mark_of(offer), model, bought, asker='mod_b')
+    assert done.status == 'ready_for_review' and len(bought.transport.calls) == 3, done.to_evidence_dict()
 
 
 # ---- 3: every ending says what was bought ---------------------------------------------------------------------------------------------------------------
@@ -108,9 +224,9 @@ def test_a_stop_after_a_purchase_says_what_was_bought_and_what_it_cost(built, fl
     first = change(built, 'three places', model, bought)
     with pytest.raises(BuildCancelled) as stopped:
         run(first.candidate_repository, mark_of(first), model, bought, control=Stopper(at=4))
-    got = stopped.value.addition_receipt
+    got = stopped.value.addition_ending['receipt']
     assert got['items'] and Decimal(got['usd']) > 0 and got['usd'] in got['text'] and got['items'][0] in got['text']
-    assert worker_tasks._addition_evidence(stopped.value) == {'game_addition': {'receipt': got, 'lines': [got['text']]}}
+    assert worker_tasks._addition_evidence(stopped.value) == {'game_addition': {'receipt': got, 'lines': [got['text']], 'again': digest(first)}}
     assert worker_tasks._addition_evidence(RuntimeError('x')) == {}
 
 
@@ -121,7 +237,7 @@ def test_a_failure_after_the_pictures_says_no_raw_words_and_lists_the_pictures(b
     with pytest.raises(CG.Refused) as said:
         approve(built, model, bought)
     assert 'busy' not in str(said.value) and 'RuntimeError' not in str(said.value)
-    assert said.value.addition_receipt['items'] == ['stage-6'], said.value.addition_receipt
+    assert said.value.addition_ending['receipt']['items'] == ['stage-6'], said.value.addition_ending
 
 
 def test_a_candidate_lists_what_was_bought_too(built, flags, monkeypatch):
@@ -131,26 +247,61 @@ def test_a_candidate_lists_what_was_bought_too(built, flags, monkeypatch):
     assert got['items'] and got['text'] in lines(out)
 
 
-def test_a_change_whose_worker_was_lost_still_says_what_was_bought(built, flags, monkeypatch):
+def test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan(built, flags, monkeypatch):
+    from omni_prod.workspace import MemoryProjectWorkspace
     bought = Bought()
     model = Model(plan=addition(roles=[BEAR]))
     first, _ = approve(built, model, bought)
-    repo = first.candidate_repository
+    workspace = MemoryProjectWorkspace()          # the real workspace and its real version object: .repository is a method
+    workspace.storage = bought.store
+    version = workspace.commit(project_id='key', repository=first.candidate_repository, message='the plan')
+    followup = [mark_of(first)]
 
     class Mods:
         def __init__(self, pool):
             pass
 
         def get_request(self, modification_id):
-            return {'followup': mark_of(first)}
+            return {'followup': followup[0]}
     monkeypatch.setattr(investor_app, 'PostgresModificationRepository', Mods)
-    monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=SimpleNamespace(get=lambda **k: SimpleNamespace(repository=repo)))))
+    monkeypatch.setattr(investor_app, '_v28', SimpleNamespace(engine=SimpleNamespace(workspace=workspace)))
     monkeypatch.setattr('omni_prod.providers.image_provider.PostgresSubmissionJournal', lambda pool: bought.journal)
-    d = SimpleNamespace(id='mod_x', status='FAILED', evidence={}, source_version_id='v1')
-    got = investor_app._addition_ending(d, 'key')['game_addition']['receipt']
-    assert got['items'] == ['bear'] and Decimal(got['usd']) > 0
-    d.status = 'QUEUED'
+    d = SimpleNamespace(id='mod_x', status='FAILED', evidence={}, source_version_id=version.id, error_code='worker_lost')
+    got = investor_app._addition_ending(d, 'key')['game_addition']
+    assert got['receipt']['items'] == ['bear'] and Decimal(got['receipt']['usd']) > 0 and got['again'] == digest(first)
+    followup[0] = CG.again_mark(digest(first))          # the worker was lost while it only made the new estimate
+    assert investor_app._addition_ending(d, 'key')['game_addition'] == {'again': digest(first)}
+    d.error_code = 'game_addition'          # it ended with its own words: nothing is added to them
     assert investor_app._addition_ending(d, 'key') == {}
+    d.status, d.error_code = 'QUEUED', None
+    assert investor_app._addition_ending(d, 'key') == {}
+
+
+def test_a_receipt_keeps_what_arrived_apart_from_what_got_no_answer_and_never_calls_one_picture_both(built, flags):
+    """The rows are the ones the real journal writes: an arrived picture has its task id, a request without an answer has none, a clip arrived when its file is stored."""
+    import hashlib
+    from omni_prod import game_studio_art as GA, game_video as GV
+    bought = Bought()
+    build_id = 'gadd-' + 'a' * 32
+    journal = CG.journal_of(bought.journal, build_id, Decimal('10'), store=bought.store, asker='mod_1')
+    art = GA.art_prefix(build_id)
+    for role in ('sprite-bear', 'sprite-owl', 'stage-6'):
+        journal.begin(f'{art}{role}:0', provider='google_image')
+    for role in ('sprite-bear', 'stage-6'):
+        journal.record_task(f'{art}{role}:0', 'stored')
+    video = GV.video_prefix(build_id)
+    for name in ('bear-walk', 'bear-jump', 'bear-hit'):
+        journal.begin_priced(video + name, provider='google_video', usd=Decimal('0.15'))
+    for name in ('bear-walk', 'bear-jump'):
+        journal.record_task(video + name, 'operation-1')
+    from omni_prod.providers.google_video import GoogleVideoProvider as P
+    bought.store.put_bytes(f'provider-results/{P.folder}/' + hashlib.sha256((P.name + '\0' + video + 'bear-walk').encode()).hexdigest() + '/manifest.json', b'{}')
+    got = CG.receipt(journal, build_id, 0, 'en', missing=['stage-6', 'owl'])
+    assert got['items'] == ['bear', 'bear-walk'] and got['unanswered'] == ['bear-hit', 'bear-jump', 'owl'], got
+    text = got['text']
+    assert 'that arrived: bear, bear-walk.' in text and 'may have been charged: bear-hit, bear-jump, owl.' in text and 'could not be used: stage-6.' in text
+    assert set(got['items']).isdisjoint({'owl', 'stage-6'} | set(got['unanswered']))
+    assert Decimal(got['usd']) == journal.spent_usd() > Decimal('0.45')
 
 
 def _screen(m, lang):
@@ -164,7 +315,7 @@ def _screen(m, lang):
              'const box = { replaceChildren: (...k) => { const walk = (n) => { if (typeof n === "string") out.push(n); else if (n) (n.kids || []).forEach(walk); }; k.forEach(walk); } };',
              'const $ = (id) => id === "modifyState" ? box : id === "followup" ? { value: "" } : {}; const currentVersionId = () => "v1"; const modActive = () => false; const decideMod = () => {}; const cancelMod = () => {};',
              *(_const(source, c) for c in ('NOT_CHARGED_BILLING', 'NOT_CHARGED_CODES', 'CHARGE_UNKNOWN_CODES', 'MOD_GATE_CODES', 'MOD_WORDS_AS', 'MOD_FAIL_ACTION', 'LOGGED_NO_WORDS')),
-             *(_fn(source, f) for f in ('noWordsFor', 'notChargedFor', 'ownerView', 'modFailureView', 'modOutcomeView', 'reviewWords', 'renderMod')),
+             *(_fn(source, f) for f in ('noWordsFor', 'notChargedFor', 'ownerView', 'modFailureView', 'modOutcomeView', 'reviewWords', 'againOf', 'retryAddition', 'againRow', 'renderMod')),
              'renderMod(); console.log(JSON.stringify(out));']
     done = subprocess.run(['node', '-'], input='\n'.join(parts), capture_output=True, text=True, timeout=50)
     assert done.returncode == 0, done.stderr[-1500:]
@@ -181,6 +332,8 @@ def test_the_screen_shows_what_was_bought_on_a_failed_and_on_a_stopped_change_an
     assert RECEIPT['text'] in failed and words[2] in failed and words[0] not in failed and words[1] not in failed and 'raw' not in failed
     stopped = _screen({'status': 'CANCELLED', 'evidence': {'game_addition': {'receipt': RECEIPT}}}, lang)
     assert RECEIPT['text'] in stopped
+    unanswered = _screen({'status': 'FAILED', 'error_code': 'verification_failed', 'evidence': {'billing': 'RELEASED', 'game_addition': {'receipt': {**RECEIPT, 'items': [], 'unanswered': ['bear']}}}}, lang)
+    assert RECEIPT['text'] in unanswered and words[0] not in unanswered and words[1] not in unanswered, 'a request that may have been charged is never "not charged"'
     plain = _screen({'status': 'FAILED', 'error_code': 'build_timeout', 'evidence': {'billing': {}}}, lang)
     assert RECEIPT['text'] not in plain and words[1] in plain
 
@@ -192,6 +345,48 @@ def test_a_proposal_is_never_said_to_have_passed_checks(lang):
     assert plan_words in proposal and passed not in proposal
     change_ = _screen({'status': 'READY_FOR_REVIEW', 'evidence': {}}, lang)
     assert passed in change_ and plan_words not in change_
+
+
+@pytest.mark.parametrize('lang', LANGS)
+def test_an_ended_addition_offers_the_same_plan_again_and_a_plain_change_does_not(lang):
+    button, hint, words, plan_again, plan_words = run_js("[t('modAgain'), t('modAgainHint'), t('modFailNext').retry(t('modifySend')), t('modPlanAgain'), t('modPlanReview')]", lang=lang)[0]
+    added = {'receipt': {**RECEIPT, 'unanswered': []}, 'again': 'a' * 64}
+    for m in ({'status': 'FAILED', 'error_code': 'worker_lost', 'evidence': {'game_addition': added}}, {'status': 'CANCELLED', 'evidence': {'game_addition': added}},
+              {'status': 'READY_FOR_REVIEW', 'evidence': {'game_addition': {'proposal': 'b' * 64, 'lines': ['x'], 'again': 'a' * 64}}}):
+        said = _screen(m, lang)
+        assert button in said and hint in said and words not in said, m['status']
+    for m in ({'status': 'FAILED', 'error_code': 'worker_lost', 'evidence': {}}, {'status': 'CANCELLED', 'evidence': {'game_addition': {'receipt': RECEIPT}}}):
+        assert button not in _screen(m, lang)
+    offer = _screen({'status': 'READY_FOR_REVIEW', 'evidence': {'game_addition': {'proposal': 'b' * 64, 'lines': ['x'], 'kept': True}}}, lang)
+    assert plan_again in offer and plan_words not in offer
+
+
+def _page(functions, state, script):
+    parts = [f'const calls = []; const S = {json.dumps(state)}; S.timers = {{}};', "const pid = () => 'p'; const currentVersionId = () => 'v1'; const renderMod = () => {}; const pollMod = () => calls.push('poll'); const explain = (e) => String(e);",
+             *(_fn(APP, f) for f in functions), script]
+    done = subprocess.run(['node', '-'], input='\n'.join(parts), capture_output=True, text=True, timeout=50)
+    assert done.returncode == 0, done.stderr[-800:]
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize('status, refused', [('FAILED', False), ('CANCELLED', False), ('READY_FOR_REVIEW', True)])
+def test_the_button_sends_the_mark_of_the_plan_and_refuses_a_new_request_that_waits(status, refused):
+    state = {'mod': {'id': 'mod_old', 'status': status, 'evidence': {'game_addition': {'again': 'a' * 64}}}}
+    calls, mod = _page(('againOf', 'retryAddition'), state, "const api = async (url, o) => { calls.push([url, o.body.followup || '']); return { modification_id: 'mod_new' }; };"
+                       "retryAddition().then(() => console.log(JSON.stringify([calls, S.mod])));")
+    sent = [['/api/v28/projects/p/modifications/mod_old/reject', '']] if refused else []
+    assert calls == [*sent, ['/api/v28/projects/p/versions/v1/modifications', '[[148ai-game-add:' + 'a' * 64 + ']]'], 'poll'] and mod['id'] == 'mod_new' and mod['status'] == 'QUEUED'
+
+
+def test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change():
+    """What was bought and "try again" are in the status of an ended addition: after a reload the page must ask for it (mutant M15)."""
+    def reloaded(**latest):
+        row = {'modification_id': 'mod_x', 'source_version_id': 'v1', 'status': 'FAILED', 'error_code': 'worker_lost', **latest}
+        return _page(('restoreMod',), {'mod': None}, f"const api = async () => ({json.dumps(row)}); restoreMod().then(() => console.log(JSON.stringify([calls, S.mod])));")
+    calls, mod = reloaded(addition_ended=True)
+    assert calls == ['poll'] and mod['id'] == 'mod_x'
+    assert reloaded(addition_ended=True, status='CANCELLED')[0] == ['poll']
+    assert reloaded() == [[], None] and reloaded(addition_ended=True, source_version_id='v0') == [[], None]
 
 
 # ---- 4: the owner's limits, and what was written is delivered -------------------------------------------------------------------------------------------
@@ -335,6 +530,116 @@ def test_what_was_not_checked_is_said(built, flags, monkeypatch):
     assert 'Winning was not checked' in said and 'the game saved nothing' in said
 
 
+# ---- many stages at once: what is played, and the sandbox's own limits ----------------------------------------------------------------------------------
+def played_all(payload):
+    """The sandbox's answer for a game whose every stage plays: it reads what to play where the script reads it."""
+    asked = json.loads(payload['repository'][PP.ASK_FILE])
+    got = {'trace': ran() if asked['trace'] else None, 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in asked['stages']],
+           'bot': [{'k': k, 'finished': True} for k in asked['bot']]}
+    return {'returncode': 0, 'stdout': PP.PREFIX + json.dumps(got), 'stderr': ''}
+
+
+def asked_of(box):
+    return [json.loads(r['repository'][PP.ASK_FILE]) for r in box.requests]
+
+
+def test_three_hundred_stages_are_asked_within_the_sandboxs_own_request_policy():
+    """The real executor and its real policy (64 arguments): the list of stages is a file, and a run holds PER_RUN stages."""
+    box = RealPolicySandbox(played_all)
+    got = CG.stages_check({'index.html': 'x'}, box, trace=True, stages=list(range(297)), bot=list(range(297)), script=[[0, 'right', True]], save='{"a":"1"}')
+    assert [r['k'] for r in got['stages']] == list(range(297)) and len(got['bot']) == 297 and got['trace'] is not None
+    asked = asked_of(box)
+    assert max(len(a['stages']) for a in asked) == PP.PER_RUN and sum(a['trace'] for a in asked) == 1 and [bool(a['bot']) for a in asked] == [True] + [False] * (len(asked) - 1)
+    assert asked[0]['save'] == '{"a":"1"}' and all(r['profile'] == 'browser' for r in box.requests)
+
+
+class Rewrites(Model):
+    def complete_json(self, **kw):
+        user = json.loads(kw['user'])
+        if isinstance(user.get('stages_now'), list):
+            return {'stages': [{**e['data'], 'door': 0.95} for e in user['stages_now']]}
+        return super().complete_json(**kw)
+
+
+def edits(*stages):
+    return {**addition(), 'stage_changes': [{'stage': n, 'change': 'harder', 'quote': 'harder'} for n in stages]}
+
+
+def grown(built, stages):
+    _, out = approve(built, Model(plan=addition(stages=stages)), Bought())
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    return out.candidate_repository
+
+
+def edited(repo, stages, monkeypatch, control=None):
+    first = change(repo, 'harder', Rewrites(plan=edits(*stages)), Bought())
+    box = RealPolicySandbox(played_all)
+    monkeypatch.setattr(CG, 'stages_check', REAL_CHECK)
+    model = Rewrites(plan=edits(*stages))
+    e = engine(model, quiet, owner=True, art_plan=Bought().plans(model), control=control, sandbox=box)
+    return e.propose(spec=SPEC, repository=first.candidate_repository, followup=mark_of(first)), box
+
+
+def test_every_changed_stage_is_played_also_outside_the_sample_and_seventy_of_them_do_not_fail_after_the_work(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    repo = grown(built, 80)
+    stages = list(range(5, 75))          # seventy stages: as arguments of a command they were refused after the model had written them all
+    out, box = edited(repo, stages, monkeypatch)
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    played = {k for a in asked_of(box) for k in a['stages']}
+    assert {n - 4 for n in stages} <= played, 'the game has three stages of its own: stage n is added stage n - 4 (from zero)'
+    assert 8 in played and 8 not in PP.sample_of(80, 0)
+
+
+def test_changed_stages_that_do_not_fit_the_time_are_named_and_the_others_are_delivered(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    repo = grown(built, 30)
+    control = Clock(left=CG.PACK_RESERVE_S + CG.PACK_S + 30, portion=0)
+    real = Clock.progress
+
+    def slower(self):          # each written pack takes the time of a portion
+        self.left -= CG.PACK_S
+        real(self)
+    monkeypatch.setattr(Clock, 'progress', slower)
+    first = change(repo, 'harder', Rewrites(plan=edits(5, 15, 25)), Bought())
+    model = Rewrites(plan=edits(5, 15, 25))
+    out = run(first.candidate_repository, mark_of(first), model, Bought(), control=control)
+    said = ' '.join(lines(out))
+    assert out.status == 'ready_for_review' and 'Stages changed: [5]. Not changed: [15, 25]. The time of this run ended' in said, said
+
+
+# ---- the moving backgrounds he already has --------------------------------------------------------------------------------------------------------------
+def test_only_the_new_background_is_asked_as_video_never_the_loops_of_before(flags, monkeypatch):
+    from omni_prod import game_motion as GM
+    from tests.test_game_free_motion import build as with_video
+    from tests.test_game_free_sprites import GAME
+    _, _, before, fake = with_video(monkeypatch, bg=('a flag waves', None, 'smoke rises'))
+    had = len(fake.calls)
+    bought = Bought()
+    real = bought.plans
+
+    def plans(gateway):
+        make = real(gateway)
+
+        def with_studio(build_id, **kw):
+            plan, journal = make(build_id, **kw)
+            plan.video = 'studio'
+            return plan, journal
+        with_studio.purchases, with_studio.standing = make.purchases, make.standing
+        return with_studio
+    bought.plans = plans
+    model = Model(plan=addition(backgrounds=[{'about': 'a harbour', 'moving': 'the sea moves'}]), code=GAME + '\n// a harbour', answer_extra=False)
+    monkeypatch.setattr(CG, 'estimate', lambda *a, **k: {'total': Decimal('1'), 'lines': []})
+    first = change(before, 'a harbour', model, bought)
+    try:
+        run(first.candidate_repository, mark_of(first), model, bought)
+    except CG.Refused:
+        pass          # the end of this build is not what is proved here
+    new = [c['role'] if isinstance(c, dict) else c for c in fake.calls[had:]]
+    stages = len(B.art_paths(before)['stages'])
+    assert new == [GM._role_name('stage', stages, 'loop')], new
+
+
 # ---- 7, 8, 9: nothing he asked for is dropped or called done --------------------------------------------------------------------------------------------
 class Both(Model):
     def complete_json(self, **kw):
@@ -440,7 +745,7 @@ class Route:
     """v28_modification_accept and the propose route's queue guard, over one stand-in table of changes."""
 
     def __init__(self, monkeypatch, evidence, status='READY_FOR_REVIEW'):
-        self.rows, self.outbox, self.sent, self.marked = [], [], [], []
+        self.rows, self.outbox, self.sent, self.marked, self.accepted = [], [], [], [], []
         route = self
 
         class Cur:
@@ -469,6 +774,7 @@ class Route:
                 return {'target_markets': ('IL',), 'rights_evidence': []}
 
             def accept(self, mod, key, *, then=None, **kw):
+                route.accepted.append(mod)
                 if then is not None:
                     then(Cur(), 'v2')
                 return {'accepted': True, 'new_version_id': 'v2', 'forced': False}
@@ -509,6 +815,21 @@ def test_accepting_a_proposal_queues_its_build_on_the_server(flags, monkeypatch)
     with pytest.raises(HTTPException) as other:
         investor_app._pending_addition(route.cur(), 'key', '[[148ai-game-add:' + 'c' * 64 + ']]', 'en')
     assert other.value.status_code == 409 and len(route.rows) == 1
+
+
+@pytest.mark.parametrize('value', ['off', None])
+def test_accepting_an_addition_where_the_flag_is_off_says_loudly_that_nothing_was_started(flags, monkeypatch, value):
+    """The worker that wrote the proposal has the flag on, this web host does not (mutant M13): never accepted:true with nothing queued."""
+    from fastapi import HTTPException
+    monkeypatch.delenv('OMNI_GAME_CONTINUE') if value is None else monkeypatch.setenv('OMNI_GAME_CONTINUE', value)
+    route = Route(monkeypatch, {'game_addition': {'proposal': 'b' * 64}})
+    with pytest.raises(HTTPException) as said:
+        route.accept()
+    detail = said.value.detail
+    assert said.value.status_code == 503 and detail['error'] == 'addition_not_started' and 'was not started' in detail['messages']['en'] and set(detail['messages']) == {'he', 'en', 'ar'}
+    assert route.accepted == [] and route.rows == [] and route.outbox == [] and route.sent == [], 'the proposal stays as it was'
+    other = Route(monkeypatch, {})          # an ordinary change is accepted as before
+    assert other.accept()['accepted'] is True and other.accepted == ['mod_p'] and other.rows == []
 
 
 def test_accepting_any_other_change_queues_nothing(flags, monkeypatch):

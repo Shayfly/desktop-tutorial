@@ -176,6 +176,8 @@ class FreeGameEditEngine:
         state.buttons = B.BUTTONS_MARK in repository[B.PAGE_FILE]          # and so for its action buttons (OMNI_GAME_BUTTONS)
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         if CG.enabled(self.owner):          # OMNI_GAME_CONTINUE: an addition is proposed first, and built only for the mark of the approved plan
+            if (again := CG.AGAIN.fullmatch(followup.strip())):          # the same plan once more: a new estimate, no model and no purchase
+                return CG.propose_again(self, spec=spec, repository=repository, state=state, digest=again[1])
             if (mark := CG.MARK.fullmatch(followup.strip())):
                 return CG.build(self, spec=spec, repository=repository, digest=mark[1], state=state, target_markets=target_markets, rights_evidence=rights_evidence)
             try:
