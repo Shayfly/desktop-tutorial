@@ -225,7 +225,7 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": ":{digest}:{request_key or \"-\"}'[:290]",
+     "old": ":{digest}'[:290]",
      "new": ":{digest}:{__import__(\"uuid\").uuid4().hex}'[:290]"
     }
    ],
@@ -262,7 +262,7 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "seconds=ML.LED_TURN_WAIT_SECONDS",
+     "old": "seconds=ML.LED_TURN_WAIT_SECONDS if wait_seconds is None else wait_seconds",
      "new": "seconds=interpreter.wait"
     }
    ],
@@ -294,6 +294,23 @@
    ],
    "expect_failed": [
     "test_a_change_that_is_more_than_the_swap_reserves_the_credits"
+   ]
+  },
+  {
+   "id": "OPG16",
+   "what": "a late reading is paid for again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": ":{digest}'[:290]",
+     "new": ":{digest}:{time.monotonic()}'[:290]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_late_reading_is_asked_and_not_paid_for_twice"
+   ],
+   "expect_failed": [
+    "test_a_late_reading_is_asked_and_not_paid_for_twice"
    ]
   }
  ]

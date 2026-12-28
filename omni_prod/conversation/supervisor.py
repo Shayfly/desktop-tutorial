@@ -1601,6 +1601,8 @@ class ConversationSupervisor:
             if own_enabled(account_id) and own_website(row.brief if row is not None else None):
                 intent = 'modify'
         # the customer's pictures at the places they name (own_pictures.py), before a first version exists
+        from ..own_pictures import turn_unbounded
+        turn_unbounded()
         own = None if answers or ctx.get('latest_version_id') else \
             self._own_pictures_read(project_id, account_id, row, message, attachments, request_key)
         _OWN_CLAIMED.set(frozenset(own['claimed']) if own else frozenset())
@@ -1790,8 +1792,9 @@ class ConversationSupervisor:
             return None                                      # websites only: before any brief, the first request says it
         places = OP.brief_places('\n'.join([*([d.customer_text(row.brief)] if row is not None else []), *said, message]))
         spent: dict = {}
+        OP.turn_begins()                                     # the reading and the reply share one deadline
         choose = OP.chooser(self._interpreter(project_id, account_id, request_key), account_id=account_id,
-                            project_id=project_id, request_key=request_key, spent=spent)
+                            project_id=project_id, spent=spent, wait_seconds=OP.reading_seconds())
         own = {'spent': spent, 'groups': [], 'unsure': [], 'cancel': False, 'left': False, 'asked': 1,
                'choices': [p['name'] for p in places], 'mode': 'background' if OP.background(message) else 'picture',
                'quote': message[:200]}
@@ -3380,7 +3383,8 @@ class ConversationSupervisor:
     def _led_wait(source) -> None:
         """The calls of a led turn share ONE wait (ML.LED_TURN_WAIT_SECONDS), counted from here: a slow answer is waited for, not asked for again."""
         if hasattr(source, 'wait_until'):                  # the worker route; a source that never waits has no such time
-            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS
+            from ..own_pictures import reply_seconds      # a turn that read pictures has one end for both
+            source.wait_until = source.clock() + reply_seconds(ML.LED_TURN_WAIT_SECONDS)
 
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT

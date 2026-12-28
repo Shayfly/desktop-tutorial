@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -782,9 +783,46 @@ class TheDeltaReview(unittest.TestCase):
         self.assertIsNone(OP.answer_of('Shoes?', ['Shoes', 'Bags'], self.PLACES))
 
     def test_only_a_part_of_the_name_is_asked_and_one_half_of_and_is_enough(self):
-        got = self.got('זה למכונות קפה', 1, ('מכונות כביסה', 'למכונות'))
+        two = places_of('מכונות כביסה', 'מכונות תפירה')                             # the part fits both
+        got = OP.read('זה למכונות קפה', 1, two, model(('מכונות כביסה', 'למכונות')))
         self.assertEqual((outcome(got), got['candidates']), (('ask', [1]), []))                  # the whole list
         self.assertEqual(outcome(self.got('זה לטלוויזיות', 1, ('מסכים וטלוויזיות', None))), ('ok', {1: 'מסכים וטלוויזיות'}))
+
+    def test_a_title_or_a_typo_with_one_possible_place_is_one_button(self):
+        lawyers = places_of('עו״ד דנה לוי', 'עו״ד יוסף חורי', 'ד״ר אמיר כהן', 'Peregrine falcon', 'Harris hawk')
+        for words, quote, place in (('זה יוסף חורי', 'יוסף חורי', 'עו״ד יוסף חורי'),
+                                    ('זה עו״ד כהן', 'עו״ד כהן', 'ד״ר אמיר כהן'),
+                                    ('the peregrin falcon', 'peregrin falcon', 'Peregrine falcon')):
+            with self.subTest(words):
+                got = OP.read(words, 1, lawyers, model((place, quote)))
+                self.assertEqual((outcome(got), [p['name'] for p in got['candidates']]), (('ask', [1]), [place]))
+
+    def test_one_turn_has_one_deadline_for_the_reading_and_the_reply(self):
+        from omni_prod.conversation.supervisor import ConversationSupervisor
+        from omni_prod.intake import model_led as ML
+        clock, waits = [1000.0], []
+
+        def chooser(*a, wait_seconds, **k):
+            waits.append(wait_seconds)
+            return None                                                   # the reading ran out: nothing was read
+        source = SimpleNamespace(wait_until=None, clock=lambda: clock[0])
+        screen = int(re.search(r'ctl\.abort\(\), (\d+)\)', (Path(OP.__file__).parent / 'assets' / 'app.js')
+                               .read_text(encoding='utf-8'))[1]) / 1000
+        s, briefs = self.conversation()
+        self.addCleanup(OP.turn_unbounded)
+        with mock.patch.dict('os.environ', ON), mock.patch.object(OP, '_now', lambda: clock[0]), \
+                mock.patch.object(OP, 'chooser', chooser):
+            t = self.turn(s, 'זאת מנת הספגטי', 1)
+            self.assertEqual(waits, [OP.TURN_SECONDS - ML.LED_TURN_WAIT_SECONDS])
+            self.assertLess(OP.TURN_SECONDS, screen)
+            self.assertTrue(t.reply)                                       # asked, and the reply still came
+            self.assertIn(OP.PENDING_KEY, self.assets(briefs))
+            clock[0] += 40                                                 # the reading and the rest took long
+            ConversationSupervisor._led_wait(source)
+        self.assertEqual(source.wait_until - clock[0], OP.TURN_SECONDS - 40)
+        OP.turn_unbounded()
+        ConversationSupervisor._led_wait(source)                           # a turn with no pictures keeps its own wait
+        self.assertEqual(source.wait_until - clock[0], ML.LED_TURN_WAIT_SECONDS)
 
     def test_no_shared_word_is_one_question_with_one_button(self):
         got = self.got('put it under footwear', 1, ('Shoes', 'under footwear'))

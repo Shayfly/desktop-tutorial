@@ -19,10 +19,12 @@ value raises.
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 import os
 import re
+import time
 import unicodedata
 
 _LOG = logging.getLogger(__name__)
@@ -35,6 +37,7 @@ PENDING_KEY = 'place_pictures_pending'        # brief.assets: the one question t
 PROMPT_VERSION = 'own-pictures/3'
 READ_MAX = 12000                              # the change route's longest message: read whole, else asked, never cut
 RETRIES = 10                                  # how many times one message is sent again after calls that failed
+TURN_SECONDS = 115.0                          # one chat turn, reading and reply; the screen gives up at 125 s (app.js)
 SHOWN = 40                                    # choices listed in a question; the rest are counted and can be typed
 UNDER = ' › '                                 # one name in two places: "parent › name"
 
@@ -56,6 +59,32 @@ def enabled(account_id, env=None) -> bool:
     """The account is checked FIRST: the flag is read only for the owner, so a typo in it can fail only his request."""
     from .pricing import owner_account
     return owner_account(account_id) and mode(env) == 'owner'
+
+
+# ---------------------------------------------------------------------------------------------- one turn, one deadline
+_ENDS: contextvars.ContextVar = contextvars.ContextVar('own_pictures_turn_ends', default=None)
+_now = time.monotonic
+
+
+def turn_begins() -> None:
+    _ENDS.set(_now() + TURN_SECONDS)
+
+
+def turn_unbounded() -> None:
+    _ENDS.set(None)
+
+
+def reading_seconds() -> float:
+    """What the reading may wait: what is left after keeping the reply's own wait."""
+    from .intake import model_led as ML
+    ends = _ENDS.get()
+    return ML.LED_TURN_WAIT_SECONDS if ends is None else max(0.0, ends - _now() - ML.LED_TURN_WAIT_SECONDS)
+
+
+def reply_seconds(normal: float) -> float:
+    """The reply's wait, never past the turn's end. A turn with no reading keeps its own."""
+    ends = _ENDS.get()
+    return normal if ends is None else max(0.0, min(normal, ends - _now()))
 
 
 # ---------------------------------------------------------------------------------------------- words
@@ -178,6 +207,7 @@ _AND = frozenset(words('and but אבל'))
 _ALSO = frozenset(words('also then plus גם ثم أيضا'))
 # words of a place's name that say nothing by themselves
 _SMALL = frozenset(words('a an the of our for to in and של את'))
+_TITLES = frozenset(words('עו״ד ד״ר רו״ח פרופ אדריכל אינג Dr Mr Mrs Ms Prof Adv'))
 _QUESTION = re.compile(r'[?؟？]')
 
 
@@ -301,6 +331,12 @@ SYSTEM = (
     "put this instead) is none, or goes in rest. Never guess. Do not judge what a picture shows.")
 
 
+def _only(places: list[dict], chosen: dict, quote: str) -> bool:
+    """Whether no other place could be meant by these words; a title before a name says nothing about which."""
+    said = ' '.join(w for w in words(quote) if w not in _TITLES)
+    return [p['name'] for p in places if _said(p, said) != 'nothing'] == [chosen['name']]
+
+
 def _said(place: dict, quote: str) -> str:
     """How much of the place's name the quote holds: 'whole' (the name, one of its other names, or one half of
     "X and Y"), 'part' or 'nothing'. It reads no meaning: it only says when to ask."""
@@ -356,10 +392,10 @@ def _checked(entry: dict, n: int, message: str, hay: list[str], parts: list[dict
         if twins and UNDER in chosen and _span(chosen.split(UNDER)[0], hay, loose=True) is None:
             return None                                   # one name in two places: the parent decides
         held = _said(places[i - 1], quote)
-        if held == 'part':
-            return None                                   # only a part of the name was written: asked
-        if held == 'nothing':
-            return {'confirm': places[i - 1]}             # no word of the name was written: "is it this one?"
+        if held == 'part' and not _only(places, places[i - 1], quote):
+            return None                                   # only a part of the name, and it fits others too: asked
+        if held != 'whole':
+            return {'confirm': places[i - 1]}             # the name was not written, one place fits: "is it this one?"
         return {'place': chosen, 'new': False}
     new = entry.get('new_name')
     if not (isinstance(new, str) and key(new) and len(new.strip()) <= MAX_NAME and _span(new, hay, loose=True) is not None):
@@ -575,11 +611,11 @@ def bindings(prompt: str) -> list[dict]:
 
 
 # ---------------------------------------------------------------------------------------------- the one model call
-def chooser(interpreter, *, account_id: str, project_id: str, request_key, spent: dict):
+def chooser(interpreter, *, account_id: str, project_id: str, spent: dict, wait_seconds: float | None = None):
     """One small call through the same durable reservation every conversation call takes (quote, reserve, the worker
     calls, settle). None when this host has no such route: the customer is then asked. `spent` receives the call's
     reservation and cost."""
-    if not (hasattr(interpreter, 'svc') and hasattr(interpreter, 'enqueue')):
+    if not (hasattr(interpreter, 'svc') and hasattr(interpreter, 'enqueue')) or wait_seconds == 0:
         return None
 
     def choose(system: str, user: str, max_tokens: int):
@@ -595,9 +631,9 @@ def chooser(interpreter, *, account_id: str, project_id: str, request_key, spent
             quote = B.quote(system=system, user=user, max_tokens=max_tokens, task='conversation',
                             venice_profile=interpreter.venice_profile)
             digest = hashlib.sha256(user.encode('utf-8')).hexdigest()[:24]
-            # the same request asked again (a retry, a click on its question) is the same reservation: paid once. One
-            # that failed is not an answer: the next attempt is a new call.
-            first = f'own-pictures:{account_id}:{project_id}:{digest}:{request_key or "-"}'[:290]
+            # the same words about the same places are the same reservation (a retry, a click on its question, a message
+            # sent again after its reading came late): paid once. One that failed is not an answer: a new call.
+            first = f'own-pictures:{account_id}:{project_id}:{digest}'[:290]
             for attempt in range(RETRIES):
                 r = interpreter.svc.reserve(
                     idempotency_key=f'{first}:retry{attempt}' if attempt else first,
@@ -617,8 +653,8 @@ def chooser(interpreter, *, account_id: str, project_id: str, request_key, spent
             except Exception as exc:  # noqa: BLE001 -- nothing was sent: the money is given back
                 interpreter.svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}')
                 return None
-        # waited for as long as a led turn's answer is; given up at once when no worker is there to take it
-        current = B.wait_until_final(interpreter.svc, r.id, account_id=account_id, seconds=ML.LED_TURN_WAIT_SECONDS,
+        # waited for as long as the turn allows; given up at once when no worker is there to take it
+        current = B.wait_until_final(interpreter.svc, r.id, account_id=account_id, seconds=ML.LED_TURN_WAIT_SECONDS if wait_seconds is None else wait_seconds,
                                      sleep=interpreter.sleep, clock=interpreter.clock,
                                      give_up=interpreter._nobody_there())
         if current is not None and current.state in (B.RESERVED, B.CLAIMED) \

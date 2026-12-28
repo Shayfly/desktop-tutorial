@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import os
 import threading
+import time
 from decimal import Decimal
 from types import SimpleNamespace
 import sys
@@ -373,7 +374,7 @@ def test_the_one_model_call_goes_through_the_real_reservation(owner):
             account_id=owner.account_id, project_id=owner.project, request_key=uuid.uuid4().hex,
             caps=B.Caps(project_usd=Decimal('0.15'), daily_usd=Decimal('5')), wait_seconds=5)
         spent = {}
-        choose = OP.chooser(interpreter, account_id=owner.account_id, project_id=owner.project, request_key=interpreter.request_key, spent=spent)
+        choose = OP.chooser(interpreter, account_id=owner.account_id, project_id=owner.project, spent=spent)
         got = OP.read(words, 1, places, choose)
         again = OP.read(words, 1, places, choose)                        # a retry: the same reservation, no second call
     assert [g['place'] for g in got['groups']] == ['Hawk walks'], (got, spent)
@@ -382,7 +383,7 @@ def test_the_one_model_call_goes_through_the_real_reservation(owner):
     print('OWN_PICTURES_CALL_COST', spent)
 
 
-def _real_route(owner, gateway, enqueue=None):
+def _real_route(owner, gateway, enqueue=None, **wait):
     """The chooser over the real reservation service and the real worker function; `gateway` is the provider."""
     from omni_prod import own_pictures as OP
     from omni_prod.intake import budget as B
@@ -394,7 +395,7 @@ def _real_route(owner, gateway, enqueue=None):
     interpreter = WR.ReservedWorkerInterpreter(B.ReservationService(IA._v28_pool), enqueue or work, account_id=owner.account_id,
                                                project_id=owner.key, request_key=None, wait_seconds=0.01,
                                                caps=B.Caps(project_usd=Decimal('1'), daily_usd=Decimal('1000')))
-    return OP.chooser(interpreter, account_id=owner.account_id, project_id=owner.key, request_key=None, spent={}), work
+    return OP.chooser(interpreter, account_id=owner.account_id, project_id=owner.key, spent={}, **wait), work
 
 
 class _Model:
@@ -426,6 +427,27 @@ def test_a_slow_reading_is_waited_for(owner):
     choose, work = _real_route(owner, gateway, enqueue=later)
     assert choose('s', 'slow', 100) == {'n': 2}                  # longer than the interpreter's own short wait
     started[0].join(10)
+
+
+def test_a_late_reading_is_asked_and_not_paid_for_twice(owner):
+    gateway, started = _Model({'n': 3}), []
+    answer = gateway.complete_json
+
+    def slow(**kw):
+        time.sleep(1.5)
+        return answer(**kw)
+    gateway.complete_json = slow
+
+    def in_thread(rid):
+        started.append(threading.Thread(target=work, args=(rid,)))
+        started[-1].start()
+    short, work = _real_route(owner, gateway, enqueue=in_thread, wait_seconds=0.5)
+    assert short('s', 'late', 100) is None                       # the turn's time ran out: the place is asked
+    again, _ = _real_route(owner, gateway, enqueue=in_thread)    # the same words sent again
+    assert again('s', 'late', 100) == {'n': 3}
+    for t in started:
+        t.join(10)
+    assert gateway.calls == 1
 
 
 def test_a_change_that_is_more_than_the_swap_reserves_the_credits(owner):

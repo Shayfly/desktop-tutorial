@@ -4599,7 +4599,7 @@ def _own_pictures_followup(project_id: str, account_id: str, key: str, version_i
     if not OP.website(row.brief if row is not None else None):
         return None                                     # websites only: a game keeps the change road as it was
     choose = OP.chooser(supervisor._interpreter(project_id, account_id, None), account_id=account_id,
-                        project_id=project_id, request_key=None, spent=spent)
+                        project_id=project_id, spent=spent)
     repository = _version_repository(key, version_id)
     from .game_free.edit import is_free_game
     if is_free_game(repository):

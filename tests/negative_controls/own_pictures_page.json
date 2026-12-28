@@ -549,7 +549,7 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "        if held == 'part':\n",
+     "old": "        if held == 'part' and not _only(places, places[i - 1], quote):\n",
      "new": "        if False:\n"
     }
    ],
@@ -583,7 +583,7 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "        if held == 'nothing':\n",
+     "old": "        if held != 'whole':\n",
      "new": "        if False:\n"
     }
    ],
@@ -1000,6 +1000,74 @@
    ],
    "expect_failed": [
     "test_a_place_has_one_background_the_last"
+   ]
+  },
+  {
+   "id": "OP92",
+   "what": "a name one place fits is asked with the whole list",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if held == 'part' and not _only(places, places[i - 1], quote):",
+     "new": "if held == 'part':"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ],
+   "expect_failed": [
+    "test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ]
+  },
+  {
+   "id": "OP93",
+   "what": "a shared title makes every holder of it possible",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if w not in _TITLES)",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ],
+   "expect_failed": [
+    "test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ]
+  },
+  {
+   "id": "OP94",
+   "what": "the reading waits the whole turn and the reply has nothing left",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "wait_seconds=OP.reading_seconds())",
+     "new": "wait_seconds=None or 100.0)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ],
+   "expect_failed": [
+    "test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ]
+  },
+  {
+   "id": "OP95",
+   "what": "the reply waits past the end of the turn",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "reply_seconds(ML.LED_TURN_WAIT_SECONDS)",
+     "new": "ML.LED_TURN_WAIT_SECONDS"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ],
+   "expect_failed": [
+    "test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
    ]
   }
  ]
