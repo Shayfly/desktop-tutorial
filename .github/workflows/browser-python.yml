@@ -1244,10 +1244,27 @@ jobs:
         run: python scripts/run_negative_controls.py saved_characters
 
   # The owner's button into his own product (the owner, 2026-12-28): the shipped page and its real Content-Security-Policy at
-  # phone width (tests/test_owner_access_button_browser.py; no database), with its browser controls. A skip fails here too.
+  # phone width (tests/test_owner_access_button_browser.py), and end to end on a private preview with PostgreSQL, redis, the
+  # router and the product module (tests/test_owner_access_button_e2e_browser.py), with its browser controls. A skip fails here too.
   owner-access:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      M4D2_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+      OMNI_TEST_REDIS_URL: redis://127.0.0.1:6379/0
     steps:
       - uses: actions/checkout@v4
         with:
@@ -1261,15 +1278,24 @@ jobs:
         run: |
           sudo bash scripts/ci_drop_broken_apt_sources.sh
           bash scripts/ci_install_chromium.sh 160 "the owner button tests cannot run" python -m playwright install --with-deps chromium
+      - name: Apply repository migrations
+        timeout-minutes: 3
+        env:
+          OMNI_DATABASE_URL: postgresql://postgres:ci-only@127.0.0.1:5432/postgres
+        run: python -m omni_prod.migrate
       - name: Owner button tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=owneraccess.xml tests/test_owner_access_button_browser.py
+      - name: One tap on a private preview, through the router, into the product module (its own process)
+        if: always()
+        timeout-minutes: 4
+        run: python -m pytest -q -rs --junitxml=owneraccess-e2e.xml tests/test_owner_access_button_e2e_browser.py
       - name: No test may be skipped
         if: always()
         run: |
           python - <<'PY'
           import sys, xml.etree.ElementTree as ET
-          cases = list(ET.parse('owneraccess.xml').getroot().iter('testcase'))
+          cases = [c for f in ('owneraccess.xml', 'owneraccess-e2e.xml') for c in ET.parse(f).getroot().iter('testcase')]
           skipped = [f"{c.get('classname')}.{c.get('name')}" for c in cases if c.find('skipped') is not None]
           failed = [f"{c.get('classname')}.{c.get('name')}" for c in cases
                     if c.find('failure') is not None or c.find('error') is not None]

@@ -273,6 +273,26 @@
    "expect_failed": [
     "test_a_tickets_folder_the_product_made_is_taken_over"
    ]
+  },
+  {
+   "id": "NC15",
+   "what": "on a private preview the claim post gets no preview cookie: the redirect into the product is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_inspector.py",
+     "old": "if from_query and self._authorized():",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_e2e_browser.py"
+   ],
+   "expect_failed": [
+    "test_one_tap_signs_the_owner_into_his_private_preview_and_again_after_a_restart"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }
