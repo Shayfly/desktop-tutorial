@@ -570,12 +570,110 @@ class TheProbe(unittest.TestCase):
     def test_without_the_flag_the_checks_are_the_old_ones(self):
         self.assertEqual(self.kinds(game('dpad', 'p.y = input.up ? 60 : 0; ', size='40'), phone=False)[0], {})
 
+    def test_a_player_held_after_an_action_is_a_finding_and_a_short_one_is_not(self):
+        held = "if (input.pressed('action')) p.until = g.time + %s; if (g.time < (p.until || 0)) p.x -= input.x * 240 * dt; "
+        found, result = self.kinds(game('lr', held % '1.2'))
+        self.assertEqual(list(found), ['input_locked'], result['measures'].get('after_a_tap'))
+        self.assertIn('the stick is ignored for', found['input_locked'])
+        self.assertEqual(self.kinds(game('lr', held % '0.4'))[0], {})
+
+    def test_the_kits_own_fighter_is_free_in_time_and_stays_clear_of_the_controls(self):
+        punch = FIGHT.replace("if (input.pressed('action')) {", "if (input.pressed('action')) { s.p.act('punch', { follow: 1.5 });")
+        found, result = self.kinds(punch)
+        self.assertNotIn('input_locked', found, result['measures'].get('after_a_tap'))
+        self.assertNotIn('fighter_under_controls', found)
+        self.assertEqual({r['struck'] for r in result['measures']['after_a_tap']}, {'punch'})
+        # the same fight with nothing that keeps him in: he walks under the buttons
+        found, _ = self.kinds(punch.replace('s.fight = true;', 's.fight = false;'))
+        self.assertIn('fighter_under_controls', found)
+
     def test_the_playtest_of_a_phone_game_plays_it_turned_and_finds_nothing(self):
         result = P.probe_html(page_of(game('dpad', DUCK_AND_JUMP)), passes=('phone_sideways',), bot=False, play=True)
         pt = result['measures']['playtest']
         self.assertEqual(pt['status'], 'done', pt)
         self.assertEqual(pt['measures']['before']['H'], 420)
         self.assertEqual([i['kind'] for i in pt['info']], [])
+
+
+# ---- the owner's fighting game of 2026-12-28: a zoomed iPhone, words stacked on each other, fighters under the buttons, a score panel over the play ------------------------------------------
+
+FIGHT = ("Studio.game({ title: 't', lang: 'en', texts: { start: 's', win: 'w', lose: 'l' }, controls: { move: 'lr', pointer: null, buttons: [{ name: 'action', label: 'A', aria: 'hit' }] }, "
+         "init: function (g) { var s = g.state; s.p = Studio.actor(g, 'hero', { x: 400, y: 380, tall: 160, left: -4000, right: 4000 }); g.track(s.p); s.e = Studio.actor(g, 'enemy', { x: 1400, y: 380, tall: 160 }); s.foes = Studio.foes(g); s.fight = true; }, "
+         "update: function (g, dt, input) { var s = g.state; s.p.go(input.x); if (s.fight) { s.foes.step(dt, [s.e], s.p); s.e.update(dt); } s.p.update(dt); if (input.pressed('action')) { g.floatText(400, 200, 'not yet'); g.floatText(400, 160, '+10'); } }, "
+         "draw: function (g, c) { c.fillStyle = '#000'; c.fillRect(0, 0, g.W, g.H); } });")
+
+
+def held(page, way, seconds):
+    st = page.evaluate(P._STICK_RECT)
+    cdp = page.context.new_cdp_session(page)
+    P._touch(page, cdp, 'touchStart', [(st['x'], st['y'])])
+    P._touch(page, cdp, 'touchMove', [(st['x'] + way * 48, st['y'])])
+    page.wait_for_timeout(int(seconds * 1000))
+
+
+def where(page):
+    return page.evaluate("() => ({ x: window.__studio.declared().tracked[0].x, safe: window.__studio.stats().phone.safe, W: window.__studio.world().W, camX: window.__studio.stats().phone.camX })")
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class AFightOnAPhone(unittest.TestCase):
+    def test_the_player_is_never_walked_under_the_buttons_while_a_fight_is_on(self):
+        for way in (1, -1):
+            with self.subTest(way=way), opened(FIGHT) as page:
+                held(page, way, 5)
+                w = where(page)
+                self.assertGreater(w['safe']['left'], 0)
+                self.assertGreaterEqual(w['x'] - w['camX'], w['safe']['left'], w)
+                self.assertLessEqual(w['x'] - w['camX'], w['W'] - w['safe']['right'], w)
+
+    def test_with_no_opponent_left_the_whole_screen_is_his(self):
+        with opened(FIGHT.replace('s.fight = true;', 's.fight = false;')) as page:
+            held(page, 1, 5)
+            w = where(page)
+            self.assertGreater(w['x'] - w['camX'], w['W'] - w['safe']['right'], w)
+
+    def test_the_same_words_still_on_the_screen_are_written_once_and_numbers_each_time(self):
+        with opened(FIGHT) as page:
+            page.evaluate("""() => { const cx = document.getElementById('game').getContext('2d'), own = cx.fillText; window.__said = {};
+              cx.fillText = function (t) { window.__said[t] = (window.__said[t] || 0) + 1; return own.apply(this, arguments); }; }""")
+            for _ in range(4):
+                page.tap('#touch .act')
+                page.wait_for_timeout(80)
+            seen = page.evaluate("""() => new Promise(res => requestAnimationFrame(() => { window.__said = {}; requestAnimationFrame(() => res(window.__said)); }))""")
+            self.assertEqual(seen.get('not yet'), 1, seen)
+            self.assertEqual(sum(n for t, n in seen.items() if '+10' in t), 4, seen)
+
+    def test_a_touch_on_the_play_or_a_game_button_is_refused_to_the_browser_and_the_pause_button_still_works(self):
+        with opened(FIGHT) as page:
+            page.evaluate("() => { window.__refused = []; document.addEventListener('touchstart', e => window.__refused.push(e.defaultPrevented), { passive: true }); }")
+            cdp = page.context.new_cdp_session(page)
+            button = page.evaluate(P._CONTROL_RECTS)[0]
+            for point in ((420, 200), (button['x'], button['y'])):
+                P._touch(page, cdp, 'touchStart', [point])
+                P._touch(page, cdp, 'touchEnd', [])
+                page.wait_for_timeout(500)
+            page.tap('#pausebtn')
+            page.wait_for_timeout(200)
+            self.assertEqual(page.evaluate('() => window.__refused'), [True, True, False])
+            self.assertEqual(page.evaluate(STATUS), 'paused')
+            self.assertEqual(page.evaluate("() => getComputedStyle(document.getElementById('game')).position"), 'fixed')
+
+    def test_a_zoom_asked_to_be_undone_twice_in_a_moment_is_undone_the_second_time_too(self):
+        with opened(FIGHT) as page:
+            n = page.evaluate("""() => new Promise(res => { let n = 0; const meta = document.querySelector('meta[name=viewport]');
+              new MutationObserver(ms => ms.forEach(() => { if (meta.content.indexOf('maximum-scale=1.01') >= 0) n += 1; })).observe(meta, { attributes: true });
+              Object.defineProperty(window.visualViewport, 'scale', { configurable: true, get: () => 2 });
+              window.visualViewport.dispatchEvent(new Event('resize'));
+              setTimeout(() => window.visualViewport.dispatchEvent(new Event('resize')), 100);
+              setTimeout(() => res(n), 800); })""")
+            self.assertEqual(n, 2)
+
+    def test_the_score_panel_on_a_phone_is_two_lines_at_most(self):
+        code = FIGHT.replace("init: function (g) { var s = g.state;", "init: function (g) { var s = g.state; g.hud.line('a', 'Round one of the great city tournament'); g.hud.line('b', 'Beat every guard before the boss'); "
+                             "g.hud.line('c', 'Special move charges with every hit'); g.hud.line('d', 'Three hits make a double score');")
+        with opened(code) as page:
+            page.wait_for_timeout(400)
+            self.assertLessEqual(page.evaluate('() => window.__studio.stats().hud.box.rows'), 2)
 
 
 if __name__ == '__main__':

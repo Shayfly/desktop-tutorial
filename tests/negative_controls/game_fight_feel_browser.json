@@ -1,0 +1,169 @@
+{
+ "pr": "game-fight-feel-browser",
+ "sha256": [
+  "tests/test_game_phone_play_browser.py",
+  "tests/test_game_free_motion_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "FB1",
+   "what": "a fight does not keep the player clear of the buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return right - left > Math.max(120, 6 * half) ? { left: left, right: right } : null; };",
+     "new": "return null; };"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightOnAPhone::test_the_player_is_never_walked_under_the_buttons_while_a_fight_is_on"
+   ],
+   "expect_failed": [
+    "test_the_player_is_never_walked_under_the_buttons_while_a_fight_is_on"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB2",
+   "what": "the same words are stacked on themselves",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (floats[i].text === said) { floats[i] = f; return; }",
+     "new": "if (floats[i].text === null) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightOnAPhone::test_the_same_words_still_on_the_screen_are_written_once_and_numbers_each_time"
+   ],
+   "expect_failed": [
+    "test_the_same_words_still_on_the_screen_are_written_once_and_numbers_each_time"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB3",
+   "what": "a touch on the game is left to the browser, which zooms",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (e.cancelable && (t === canvas || (t.closest && t.closest('.tb')))) e.preventDefault();",
+     "new": "if (t === null) return;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightOnAPhone::test_a_touch_on_the_play_or_a_game_button_is_refused_to_the_browser_and_the_pause_button_still_works"
+   ],
+   "expect_failed": [
+    "test_a_touch_on_the_play_or_a_game_button_is_refused_to_the_browser_and_the_pause_button_still_works"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB4",
+   "what": "a zoom asked to be undone too soon is forgotten",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (resetLater === null) resetLater = setTimeout",
+     "new": "if (resetLater === 0) resetLater = setTimeout"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightOnAPhone::test_a_zoom_asked_to_be_undone_twice_in_a_moment_is_undone_the_second_time_too"
+   ],
+   "expect_failed": [
+    "test_a_zoom_asked_to_be_undone_twice_in_a_moment_is_undone_the_second_time_too"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB5",
+   "what": "the score panel of a phone grows over the play",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (isTouchScreen() && lines.length + xrows.length > 2) {",
+     "new": "if (lines.length + xrows.length > 99) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::AFightOnAPhone::test_the_score_panel_on_a_phone_is_two_lines_at_most"
+   ],
+   "expect_failed": [
+    "test_the_score_panel_on_a_phone_is_two_lines_at_most"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB6",
+   "what": "the probe does not see a player held after a tap",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if word != 'heavy' and still > (LOCK_SPECIAL_S if word == 'special' else LOCK_S):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_a_player_held_after_an_action_is_a_finding_and_a_short_one_is_not"
+   ],
+   "expect_failed": [
+    "test_a_player_held_after_an_action_is_a_finding_and_a_short_one_is_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB7",
+   "what": "the probe does not see a fighter under the controls",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "if x['left'] > 0 and not x['left'] - 1 <= x['at'] <= x['right'] + 1:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_phone_play_browser.py::TheProbe::test_the_kits_own_fighter_is_free_in_time_and_stays_clear_of_the_controls"
+   ],
+   "expect_failed": [
+    "test_the_kits_own_fighter_is_free_in_time_and_stays_clear_of_the_controls"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "FB8",
+   "what": "a role named in mirror is drawn as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return MIRROR[base] === true || MIRROR[role] === true; }",
+     "new": "return false; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_motion_browser.py::ARoleNamedInMirrorIsDrawnFlipped::test_the_video_frames_and_the_standing_picture_are_both_flipped"
+   ],
+   "expect_failed": [
+    "test_the_video_frames_and_the_standing_picture_are_both_flipped"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}
