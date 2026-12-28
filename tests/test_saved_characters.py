@@ -428,7 +428,7 @@ def web(kept, monkeypatch):
     clients, ids = [], []
     for _ in range(2):
         client = TestClient(IA.app, base_url='https://testserver', headers={'Origin': 'https://testserver', 'Sec-Fetch-Site': 'same-origin'})
-        reg = client.post('/api/v28/auth/register', json={'email': f'{uuid.uuid4().hex[:10]}@characters.example', 'password': 'saved-characters-test-1'})
+        reg = client.post('/api/v28/auth/register', json={'email': f'{uuid.uuid4().hex[:10]}@characters.example', 'password': uuid.uuid4().hex})
         assert reg.status_code == 200, reg.text
         clients.append(client)
         ids.append(reg.json()['user']['id'])
