@@ -573,7 +573,7 @@ class Hardening(Base):
 
         def changed_meanwhile(*args):
             good = real(*args)
-            self.rows("UPDATE users SET password = 'scrypt$2$1$1$00$00'")
+            self.rows("UPDATE users SET password = ?", "scrypt$2$1$1$00$00")
             return good
         self.product.access._matches = changed_meanwhile
         self.assertEqual(self.client().post("/owner/signin", {"name": "Dana", "password": password})[0], 401)
