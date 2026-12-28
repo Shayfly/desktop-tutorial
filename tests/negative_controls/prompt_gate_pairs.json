@@ -9,7 +9,8 @@
     "omni_prod/site_content/css_guard.py",
     "omni_prod/site_content/design_brief.py",
     "omni_prod/site_content/page_reviewer.py",
-    "omni_prod/brand_logo/palette.py"
+    "omni_prod/brand_logo/palette.py",
+    "omni_prod/game_free/buttons.py"
   ],
   "controls": [
     {
@@ -129,6 +130,40 @@
       ],
       "expect_failed": [
         "test_every_limit_the_prompt_states_is_checked_or_excused"
+      ]
+    },
+    {
+      "id": "NC8",
+      "what": "the reader takes three buttons while the prompt allows four",
+      "mutations": [
+        {
+          "file": "omni_prod/game_free/buttons.py",
+          "old": "MOST = 4\n",
+          "new": "MOST = 3\n"
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_buttons"
+      ],
+      "expect_failed": [
+        "test_pair_game_buttons"
+      ]
+    },
+    {
+      "id": "NC9",
+      "what": "the prompt offers a motion the reader does not know",
+      "mutations": [
+        {
+          "file": "omni_prod/game_free/buttons.py",
+          "old": "\"crouch\", \"dash\", \"throw\" or null",
+          "new": "\"crouch\", \"dash\", \"throw\", \"slide\" or null"
+        }
+      ],
+      "targets": [
+        "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_buttons"
+      ],
+      "expect_failed": [
+        "test_pair_game_buttons"
       ]
     }
   ]
