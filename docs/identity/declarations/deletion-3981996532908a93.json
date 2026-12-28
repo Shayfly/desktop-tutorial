@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "docs/design/build-file-split.md",
+ "deleted_sha256": "b03a8bfb467653ed538fa5080e9d2f6cb93421ac6daff83725cb2dd1da46921b",
+ "reason": "rule 9 says that the hash list has four files and names preview_jobs.py; the rule itself stays",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a deploy also checks that the preview code of the rollback image is the code that runs, so a return to the previous version is safe"
+}

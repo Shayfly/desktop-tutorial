@@ -226,6 +226,13 @@ jobs:
         working-directory: infra/worker-host
         run: docker compose run --rm --no-deps -T preview-worker python -m omni_prod.preview_network selftest
 
+      # 2026-12-25 (E14 step 2): a worker that cannot use the server-wide lock for cutting game videos builds every game without
+      # video. New image + new volume (this command creates it on the first deploy), before the drain. No model is called.
+      - name: Prove the lock for cutting game videos works
+        id: video_cut_lock
+        working-directory: infra/worker-host
+        run: docker compose run --rm --no-deps -T worker python -m omni_prod.video_cut_lock
+
       # Directive 2026-10-09 §18: never replace a worker in the middle of a build
       # or change. `docker stop` sends SIGTERM; an RQ worker then makes a warm
       # shutdown -- it takes no new job and finishes the one it is running. We

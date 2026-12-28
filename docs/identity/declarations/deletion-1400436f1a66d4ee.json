@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_deploy_rollback_snapshot.py",
+ "deleted_sha256": "6f25b5a20cf9168c3c7b4e9720963e69bdd4bcf0be5545256bf62766ebe26a24",
+ "reason": "two expected messages say 4 hashes, as the script now does; no check is dropped",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a deploy also checks that the preview code of the rollback image is the code that runs, so a return to the previous version is safe"
+}

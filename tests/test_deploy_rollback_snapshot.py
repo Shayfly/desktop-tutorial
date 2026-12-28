@@ -159,9 +159,18 @@ class SnapshotLadderTests(unittest.TestCase):
         r, calls, tmp, rev = run({**ALL_GONE, 'label_rev': '@REV@', 'built_hash': 'H-different'})
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn('::error title=snapshot::NO SAFE ROLLBACK, nothing was stopped', r.stdout)
-        self.assertIn('does not match the running code (3 hashes); not accepted', r.stdout)
+        self.assertIn('does not match the running code (4 hashes); not accepted', r.stdout)
         self.assertFalse([c for c in calls if c.startswith('tag sha256:built-')])
         self.assertNothingStopped(tmp)
+
+    def test_the_running_code_and_the_rebuilt_image_are_both_hashed_over_every_file(self):
+        r, calls, tmp, rev = run({**ALL_GONE, 'label_rev': '@REV@'})
+        self.assertEqual(r.returncode, 0, r.stdout)
+        for verb in ('exec', 'run'):
+            hashed = self.only(calls, verb)
+            self.assertTrue(hashed, verb)
+            for call in hashed:
+                self.assertTrue(call.endswith(' omni_prod/worker_tasks.py omni_prod/preview_jobs.py omni_prod/model_gateway.py omni_prod/preview_router.py'), call)
 
     def test_no_revision_anywhere_fails_loudly(self):
         r, calls, tmp, _ = run(ALL_GONE)
@@ -177,7 +186,7 @@ class SnapshotLadderTests(unittest.TestCase):
         r, calls, tmp, _ = run({**ALL_GONE, 'rollback_exists': list(SERVICES), 'rollback_hash': 'H-run', 'label_rev': '@REV@'})
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertFalse(self.only(calls, 'build'))
-        self.assertIn('has the same 3 code hashes as the running container, kept', r.stdout)
+        self.assertIn('has the same 4 code hashes as the running container, kept', r.stdout)
 
 
 class WorkflowOrderTests(unittest.TestCase):

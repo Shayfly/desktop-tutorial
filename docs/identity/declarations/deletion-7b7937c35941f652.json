@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_worker_deploy_recovery.py",
+ "deleted_sha256": "0250a29821b37da30a74b030dd45a36bf99e3416bfcd6946370ca5b9dd4b358e",
+ "reason": "two lines of a docstring name preview_jobs.py too; no check is dropped",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a deploy also checks that the preview code of the rollback image is the code that runs, so a return to the previous version is safe"
+}

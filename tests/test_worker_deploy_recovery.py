@@ -528,8 +528,8 @@ class _RqFree:
 
 class VerifiedExistingRollbackTests(unittest.TestCase):
     """2026-10-19: a running consumer whose image object is gone may be drained only if an existing
-    omni-rollback/<svc>:prev carries a revision label and its worker_tasks.py, model_gateway.py and
-    preview_router.py hash identically to the running container. Anything else refuses as before."""
+    omni-rollback/<svc>:prev carries a revision label and its worker_tasks.py, preview_jobs.py, model_gateway.py
+    and preview_router.py hash identically to the running container. Anything else refuses as before."""
 
     REV = '2a2bba6645bb05f4889420760f11127441a0d253'
     HASH = 'aaa bbb ccc'
@@ -552,6 +552,17 @@ class VerifiedExistingRollbackTests(unittest.TestCase):
             self.assertIn(f'{s}: its image object is gone; using the existing omni-rollback/{s}:prev (revision {self.REV}', r.stdout)
         # the image check runs offline
         self.assertIn('run --rm --network none --entrypoint python omni-rollback/worker:prev', log.read_text())
+
+    def test_the_container_and_the_image_are_both_hashed_over_every_file(self):
+        r, log, st = run('drain.sh', self.cfg())
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('4 code hashes match the running container', r.stdout)
+        calls = log.read_text().splitlines()
+        for start in ('exec cid-', 'run --rm --network none --entrypoint python omni-rollback/'):
+            hashed = [c for c in calls if c.startswith(start) and 'hashlib' in c]
+            self.assertEqual(len(hashed), len(SERVICES), start)
+            for call in hashed:
+                self.assertTrue(call.endswith(' omni_prod/worker_tasks.py omni_prod/preview_jobs.py omni_prod/model_gateway.py omni_prod/preview_router.py'), call)
 
     def test_each_unverified_condition_refuses_and_stops_nothing(self):
         cases = (

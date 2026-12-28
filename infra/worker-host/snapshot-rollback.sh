@@ -7,10 +7,10 @@
 #   0. omni-rollback/<svc>:prev already IS the running image                       -> done (idempotent)
 #   1. tag    the running container's image                                       -> fast and exact
 #   2. commit the running container (--pause=false) when the image content exists but the tag fails
-#   -  keep   an existing omni-rollback/<svc>:prev whose 3 code hashes match the running container (idempotent rerun)
+#   -  keep   an existing omni-rollback/<svc>:prev whose code hashes (VERIFY_FILES) match the running container (idempotent rerun)
 #   3. rebuild from the REVISION OF THE RUNNING CONTAINER (never the checked-out HEAD) when the image content is gone:
-#      `git archive <rev>` of this repository, `docker build` without secrets or build args, accepted ONLY if the 3
-#      code hashes match the running container; otherwise ::error.
+#      `git archive <rev>` of this repository, `docker build` without secrets or build args, accepted ONLY if the
+#      same code hashes match the running container; otherwise ::error.
 # Revision source: the container's org.opencontainers.image.revision label; containers built before that label existed
 # carry it only as OMNI_SOURCE_COMMIT in their own environment (written by write-env.sh at their deploy) -- used as the
 # fallback, with a warning. No revision -> no rebuild.
@@ -20,7 +20,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 REPO_ROOT="${SNAPSHOT_REPO_ROOT:-$(cd ../.. && pwd)}"
 SERVICES=(worker intake-worker intake-maintain preview-worker)
-VERIFY_FILES=(omni_prod/worker_tasks.py omni_prod/model_gateway.py omni_prod/preview_router.py)
+VERIFY_FILES=(omni_prod/worker_tasks.py omni_prod/preview_jobs.py omni_prod/model_gateway.py omni_prod/preview_router.py)
 HASH_PY='import hashlib,sys;from pathlib import Path;print(" ".join(hashlib.sha256(Path("/app",p).read_bytes()).hexdigest() for p in sys.argv[1:]))'
 dockerfile_of() { [ "$1" = preview-worker ] && echo infra/preview-worker/Dockerfile || echo Dockerfile; }
 oneline() { printf '%s' "$1" | tr '\n' ' ' | tail -c 300; }
@@ -86,7 +86,7 @@ for s in "${SERVICES[@]}"; do
   # an existing rollback image with the same code is kept (a rerun after a rebuild does not rebuild again)
   if ! run_h=$(running_hash "$cid") || [ -z "$run_h" ]; then failed+=("$s: cannot hash the code of the running container"); continue; fi
   if [ -n "$have" ] && [ "$(image_hash "$ref" || true)" = "$run_h" ]; then
-    echo "::notice title=snapshot::$s: existing $ref has the same 3 code hashes as the running container, kept"; continue
+    echo "::notice title=snapshot::$s: existing $ref has the same ${#VERIFY_FILES[@]} code hashes as the running container, kept"; continue
   fi
   # rung 3: rebuild from the running container's revision
   if ! rev=$(revision_of "$cid"); then
@@ -99,10 +99,10 @@ for s in "${SERVICES[@]}"; do
   if ! iid=$(rebuild "$rev" "$(dockerfile_of "$s")"); then failed+=("$s: rebuild from revision ${rev:0:7} failed ($iid)"); continue; fi
   img_h=$(image_hash "$iid" || true)
   if [ "$img_h" != "$run_h" ]; then
-    failed+=("$s: rebuilt image from revision ${rev:0:7} does not match the running code (3 hashes); not accepted"); continue
+    failed+=("$s: rebuilt image from revision ${rev:0:7} does not match the running code (${#VERIFY_FILES[@]} hashes); not accepted"); continue
   fi
   if ! err=$(docker tag "$iid" "$ref" 2>&1); then failed+=("$s: cannot tag the rebuilt image ($(oneline "$err"))"); continue; fi
-  echo "::warning title=snapshot::$s: rebuilt rollback from revision ${rev:0:7} (3 code hashes match the running container)"
+  echo "::warning title=snapshot::$s: rebuilt rollback from revision ${rev:0:7} (${#VERIFY_FILES[@]} code hashes match the running container)"
 done
 
 if [ "${#failed[@]}" -gt 0 ]; then

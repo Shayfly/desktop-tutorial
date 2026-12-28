@@ -72,6 +72,8 @@ class Studio:
     sleep: object = time.sleep
     clock: object = time.monotonic
     library: object = None          # game_motion_library.Library, or None: no clip is kept or looked for
+    loops: object = None            # the Studio of the moving backgrounds when another provider than `provider` makes them (Google beside the Venice trial); same journal, so one cap
+    loops_off: str = ''             # why there is none: the backgrounds stay still pictures
 
 
 def video_mode(env=None) -> str:
@@ -135,7 +137,14 @@ def open_studio(build_id: str, *, env, journal, artifact_store, urlopen=None, sl
             raise ValueError(f'OMNI_GAME_VIDEO_RESOLUTION must be one of {[*PRICES, venice_resolution]}, not {asked!r}')
         venice = VeniceVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)
         journal.limit_video(*venice.trial_limits)
-        return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep, library=library)
+        # The owner 2026-12-27: the moving backgrounds are made by Google (a loop needs an end frame), under the SAME journal, so the one video cap above holds for both providers.
+        loops, off = None, ''
+        try:
+            google = GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)
+            loops = Studio(google, build_id, resolution=asked if asked in PRICES else DEFAULT_RESOLUTION, sleep=sleep)          # `asked` may be the trial's own size, which Google has no price for
+        except ValueError as exc:          # no usable GEMINI_API_KEY: the characters are still bought, and the report says why no background moves
+            off = str(exc)[:300]
+        return Studio(resolve('video', media_registry([venice]), env), build_id, resolution=venice.resolution, sleep=sleep, library=library, loops=loops, loops_off=off)
     registry = media_registry([GoogleVideoProvider(env, journal=journal, artifact_store=artifact_store, urlopen=urlopen, sleep=sleep)])
     return Studio(resolve('video', registry, env), build_id, resolution=video_resolution(env), sleep=sleep, library=library)
 

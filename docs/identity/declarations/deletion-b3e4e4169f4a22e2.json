@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/preview_jobs.json",
+ "deleted_sha256": "31a1ff7c98a5c281d40037ea1fa9cc8debf002b5d78698a2dfe048024491b45d",
+ "reason": "one line is written again because it gets a comma: two test files follow it in the evidence list; the controls gain PJ4 and PJ5 and none is dropped",
+ "pr": "claude/preview-verify-files",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-27",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system: a deploy also checks that the preview code of the rollback image is the code that runs, so a return to the previous version is safe"
+}
