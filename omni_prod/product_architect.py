@@ -251,7 +251,7 @@ def _shared_tool_said(prompt: str) -> bool:
     from .persistence import _MARKER
     flat = " ".join((prompt or "").split())
     blocks = list(_MARKER.finditer(flat))
-    return bool(blocks) and SHARED_TOOL_LINE in flat[blocks[-1].end():]
+    return len(blocks) == 1 and SHARED_TOOL_LINE in flat[blocks[-1].end():]   # a second marker was typed by somebody: opens nothing
 
 
 # A WhatsApp *link* (wa.me / "קישור לוואטסאפ" / "whatsapp button") is a plain hyperlink, not a messaging

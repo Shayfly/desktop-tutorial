@@ -345,6 +345,19 @@ def asks_sign_in(text: str) -> bool:
     return False
 
 
+_OWNER_ONLY = re.compile(
+    r"(?<![א-ת])ו?(?:רק\s+)?(?:אני|ה?מנהל(?:ת)?|בעל(?:ת)?\s+העסק)\s+(?:(?:יכול|יכולה|אוכל)\s+)?(?:נכנס|נכנסת|מתחבר|מתחברת|להיכנס|להתחבר)(?![א-ת])"
+    r"|(?<![a-z])(?:I|the\s+owner|the\s+admin)\s+(?:(?:can|will|may|should)\s+)?(?:log|sign)s?\s*-?\s*in(?![a-z])", re.I)
+_CONTACT_PAGE = re.compile(r"טופס|לידים|(?<![a-z])(?:contact\s+form|leads)(?![a-z])", re.I)
+
+
+def only_the_owner_signs_in(text: str) -> bool:
+    """A contact page whose leads only the owner opens: the contract's admin-only management sign-in already covers it, and
+    a general sign-in for "all users" would say less about who may read."""
+    said = _own_words(text)
+    return bool(_OWNER_ONLY.search(said) and _CONTACT_PAGE.search(said))
+
+
 def waives_sign_in(text: str) -> bool:
     return bool(_SIGN_WAIVED.search(_MANDATORY.sub(" . ", _own_words(text))))
 

@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
-from .intent_terms import asks_sign_in, readers_need_no_sign_in
+from .intent_terms import asks_sign_in, only_the_owner_signs_in, readers_need_no_sign_in
 
 # the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
 # it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
@@ -491,7 +491,8 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
         hints['audience'] = 'both'
     # 2026-12-25: a sign-in the request asks for is never closed as "none": under "you decide" the brief then told the
     # builders to add no sign-in at all. The question is then asked, and _recommended pre-selects "simple".
-    if asks_sign_in(prompt or ''):
+    # with the owner's door off this stays main's reading (byte for byte); with it on, no wording removes a sign-in that was asked for
+    if asks_sign_in(prompt or '') and (switched_on() or not only_the_owner_signs_in(prompt or '')):
         if (known.get('login') or {}).get('value') == 'none':
             del known['login']
     known.update(_game_facts(prompt))
@@ -715,7 +716,7 @@ def _ctx(brief: 'Brief') -> dict:
     v = brief.values()
     v['_family'] = 'website' if is_website(brief) else 'other'
     v['_game'] = is_game(brief)                                # a game asks game questions, none of a site's
-    v['_sign_in_said'] = asks_sign_in(brief.prompt)          # a sign-in is mentioned: ask who signs in, never decide it
+    v['_sign_in_said'] = switched_on() and asks_sign_in(brief.prompt)          # a sign-in is mentioned: ask who signs in, never decide it
     v['_own_audience'] = (brief.fields.get('audience') or {}).get('source') == 'answer'
     v['_own_personal'] = (brief.fields.get('personal_data') or {}).get('source') in ('answer', 'message')
     from .persistence import strong_cues
@@ -936,7 +937,9 @@ def _game_screens(prompt: str, limit: int = 300) -> str:
 
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
     # read from the request here, not stored as a hint: a stored one changes the fingerprint of every such brief
-    if q.field == 'login' and hints.get(q.field) in (None, 'none') and asks_sign_in(brief.prompt):
+    if q.field == 'login' and asks_sign_in(brief.prompt) and (
+            hints.get(q.field) in (None, 'none') if switched_on()
+            else q.field not in hints and not only_the_owner_signs_in(brief.prompt)):
         return 'simple'                       # words may only ADD a sign-in; a typed answer is the only thing that turns one off
     if q.recommended == '__from_request__':
         if q.field == 'goal':                    # the first business sentence, never a pasted technical line
@@ -1128,10 +1131,20 @@ def next_group(brief: Brief, limit: int = 4) -> tuple[str | None, list[Question]
     return None, []
 
 
+# the account whose request is being served, set by the web app where it reads the account. With OMNI_OWNER_ACCESS = owner the new
+# question and lines are the owner's account only; no account (a worker, a test) counts as not the owner.
+ASKING: contextvars.ContextVar = contextvars.ContextVar('owner_access_asking', default=None)
+
+
+def switched_on() -> bool:
+    from .owner_access import enabled
+    return enabled(ASKING.get())
+
+
 def access_scope_newly_asked(v: Mapping) -> bool:
     """Records of people are kept, nobody signs in and the customer never said who uses it (design 14.2): an assumed
     'internal' opens nothing, so the question is asked. Where it closes unanswered, the records stay private."""
-    return bool(v.get('login') == 'none' and v.get('personal_data') == 'yes' and v.get('audience') not in ('public', 'both')
+    return bool(switched_on() and v.get('login') == 'none' and v.get('personal_data') == 'yes' and v.get('audience') not in ('public', 'both')
                 and not v.get('_own_audience') and (v.get('_own_personal') or v.get('_strong')))
 
 
@@ -1642,8 +1655,7 @@ def public_display_quote(brief: 'Brief') -> str | None:
 
 # The lines the platform alone writes into the block. The block also repeats the customer's words, and the readers of these lines cannot
 # tell the two apart: the same words inside a repeated value are broken up, so a request can neither switch privacy off nor grant display.
-_TYPED_WORDS = ((re.compile(r'---(?=\s*Approved\s+project\s+brief)'), '- -'),
-                (re.compile(r'Shared\s+tool(?=\s+\(the\s+customer)'), 'Shared-tool'),
+_TYPED_WORDS = ((re.compile(r'Shared\s+tool(?=\s+\(the\s+customer)'), 'Shared-tool'),
                 (re.compile(r'PUBLIC\s+DISPLAY(?=\s*:)'), 'PUBLIC-DISPLAY'))
 
 
@@ -1655,7 +1667,7 @@ def _not_typed(line: str) -> str:
 
 def typed_lines(brief: 'Brief', family: str, records: bool) -> list[str]:
     """`records`: the approved block binds that the product stores records."""
-    if family == 'game':
+    if family == 'game' or not switched_on():        # off: the block is main's, byte for byte
         return []
     out = []
     shared = shared_tool(brief)
@@ -1845,7 +1857,9 @@ def requirements_text(brief: Brief) -> str:
     from .window_catalog import prompt_lines, rejected_lines   # A2 step 8: the spec of every approved window
     lines.extend(prompt_lines(approved_windows(brief)))
     lines.extend(rejected_lines(rejected_windows(brief)))      # owner 2026-11-16: a rejected window is not built
-    return '\n'.join(line if n == 1 or line in typed else _not_typed(line) for n, line in enumerate(lines))
+    if switched_on():
+        lines = [line if n == 1 or line in typed else _not_typed(line) for n, line in enumerate(lines)]
+    return '\n'.join(lines)
 
 
 # The owner, 2026-11-26 (WAREHOUSE 136, option a): the build prompt was cut at 12,000 characters, and the approved
@@ -1921,7 +1935,7 @@ def request_cut_message(cut: dict | None, lang: str = 'he') -> str | None:
 def _owner_door(brief: Brief, account_id) -> bool:
     """Whether the platform's own administrator door is part of this product (owner_access; the flag is off by default)."""
     from .owner_access import enabled
-    if not enabled(account_id) or is_game(brief) or shared_tool(brief):
+    if not enabled(account_id or ASKING.get()) or is_game(brief) or shared_tool(brief):
         return False
     v = brief.values()
     return (not _content_only(v, v.get('login', 'none')) and v.get('personal_data') != 'no' and v.get('access_scope') != 'no_personal'

@@ -281,6 +281,7 @@ _v28=_build_v28_platform()
 _profiles=ProfileService(PostgresProfileRepository(_v28_pool) if _v28_pool is not None else MemoryProfileRepository())
 
 def _founder(account_id) -> bool:
+    _asked_by(account_id)
     from .pricing import m5_founder_account
     return m5_founder_account(account_id)
 
@@ -2335,7 +2336,7 @@ def _lang(request: Request) -> str:
     return 'en' if lang.startswith('en') else 'ar' if lang.startswith('ar') else 'he'
 
 
-def _discovery_view(row, lang: str, account_id: str | None = None) -> dict:
+def _discovery_view(row, lang: str) -> dict:
     from . import discovery as d
     brief = row.brief
     group, questions = d.panel_group(brief)        # warehouse 113: the chat's own next question, one source
@@ -2351,10 +2352,16 @@ def _discovery_view(row, lang: str, account_id: str | None = None) -> dict:
         'questions': [{**q.to_dict(lang), 'suggested': brief.hints.get(q.field)} for q in questions],
         'answered': answered, 'complete': row.complete,
         'progress': {'answered': len(answered), 'remaining': len(d.pending(brief))},
-        'summary': d.summary(brief, lang, account_id) if row.complete else None,
+        'summary': d.summary(brief, lang) if row.complete else None,
         'photos': _photo_view(brief, lang),
         'logo': _logo_view(brief, lang),
     }
+
+
+def _asked_by(account_id) -> None:
+    """Who is asking, for what depends on it while the owner's door is the owner's only (discovery.ASKING). A request's context is its own."""
+    from .discovery import ASKING
+    ASKING.set(account_id)
 
 
 def _discovery_account(request: Request, project_id: str):
@@ -2363,6 +2370,7 @@ def _discovery_account(request: Request, project_id: str):
         account, _ = _v28.resolve_project_key(token=token, project_id=project_id)
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    _asked_by(account.id)
     return account
 
 
@@ -2384,17 +2392,17 @@ def v28_discovery_start(project_id: str, req: V28DiscoveryStart, request: Reques
                         expected_revision=expected, request_key=req.request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    return _discovery_view(row, _lang(request), account.id)
+    return _discovery_view(row, _lang(request))
 
 
 @app.get('/api/v28/projects/{project_id}/discovery')
 def v28_discovery_get(project_id: str, request: Request) -> dict:
     """The latest brief revision: a refresh or another device resumes here."""
-    account = _discovery_account(request, project_id)
+    _discovery_account(request, project_id)
     row = _brief_repo().latest(project_id)
     if row is None:
         raise HTTPException(404, detail={'error': 'no_discovery'})
-    return _discovery_view(row, _lang(request), account.id)
+    return _discovery_view(row, _lang(request))
 
 
 @app.post('/api/v28/projects/{project_id}/discovery/answers')
@@ -2412,8 +2420,7 @@ def v28_discovery_answer(project_id: str, req: V28DiscoveryAnswers, request: Req
         if req.request_key:
             try:  # a retried submission returns the revision it already made
                 return _discovery_view(repo.save(project_id=project_id, account_id=account.id, brief=current.brief,
-                                                 expected_revision=-1, request_key=req.request_key), _lang(request),
-                                       account.id)
+                                                 expected_revision=-1, request_key=req.request_key), _lang(request))
             except StaleBrief:
                 pass
         raise HTTPException(409, detail={'error': 'brief_stale', 'revision': current.revision,
@@ -2427,7 +2434,7 @@ def v28_discovery_answer(project_id: str, req: V28DiscoveryAnswers, request: Req
                         request_key=req.request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    return _discovery_view(row, _lang(request), account.id)
+    return _discovery_view(row, _lang(request))
 
 
 # ---- photos from Unsplash: the customer picks (the owner, 2026-11-30; omni_prod/photo_picker.py) ----------------------
@@ -2590,7 +2597,7 @@ def v28_photos_choice(project_id: str, req: V28PhotoChoice, request: Request) ->
                         request_key=req.request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    return _discovery_view(row, _lang(request), account.id)
+    return _discovery_view(row, _lang(request))
 
 
 # ---- the logo: three cheap sketches, the customer picks one (the owner, 2026-11-30; omni_prod/logo_picker.py) ----------
@@ -2804,7 +2811,7 @@ def _logo_step(project_id: str, request: Request, revision: int, request_key, fn
                         request_key=request_key)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    return {'view': _discovery_view(row, _lang(request), account.id), **(out or {})}
+    return {'view': _discovery_view(row, _lang(request)), **(out or {})}
 
 
 @app.post('/api/v28/projects/{project_id}/logo/offer')
@@ -3006,8 +3013,7 @@ def _conversation_message(m: dict) -> dict:
             'led': bool((m.get('interpretation') or {}).get('led'))}
 
 
-def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bool = False,
-                       account_id: str | None = None) -> dict:
+def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bool = False) -> dict:
     from .conversation.store import history_page
     store, repo = _conversation_store(), _brief_repo()
     row = repo.latest(project_id)
@@ -3026,7 +3032,7 @@ def _conversation_view(project_id: str, lang: str | None, turn=None, founder: bo
         'messages': page['messages'],
         'history': {'has_older': page['has_older'], 'before': page['before']},
         'limits': {'message_chars': CONVERSATION_MESSAGE_MAX_CHARS},   # the screen's counter reads this
-        'discovery': _discovery_view(row, lang, account_id) if row else None,
+        'discovery': _discovery_view(row, lang) if row else None,
         'plan': _plan_view(plan['plan'], founder) if plan else None, 'plan_id': plan['id'] if plan else None,
         # what will actually answer the next message (never 'model' just because a switch is on)
         'interpreter': _intake_mode(project_id).mode,
@@ -3091,7 +3097,7 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang, founder=_founder(account.id), account_id=account.id)   # a retried send: no second turn
+        return _conversation_view(project_id, lang, founder=_founder(account.id))   # a retried send: no second turn
     if req.brief_revision is not None:
         latest = _brief_repo().latest(project_id)
         if latest is None or latest.revision != req.brief_revision:
@@ -3104,7 +3110,7 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
     except ValueError as exc:
         raise HTTPException(422, detail={'error': 'invalid_answer', 'message': str(exc)}) from exc
-    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id), account_id=account.id)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 # ---- direction sketches (S6.3): the card in the conversation. Three routes, each starting with _owner(): a sketch id of
@@ -3309,7 +3315,7 @@ def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang, founder=_founder(account.id), account_id=account.id)   # a retried click: no second approval
+        return _conversation_view(project_id, lang, founder=_founder(account.id))   # a retried click: no second approval
     from .window_catalog import CATALOG as _WINDOWS
     unknown = sorted(set(req.windows or {}) - set(_WINDOWS))
     if unknown:   # a window id the catalogue does not know is refused out loud, never dropped
@@ -3321,7 +3327,7 @@ def v28_spec_approval(project_id: str, req: V28SpecApproval, request: Request) -
                                                          canon_ack=req.canon_ack, windows=req.windows)
     except StaleBrief as exc:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
-    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id), account_id=account.id)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 class V28ProposalEdit(BaseModel):
@@ -3379,7 +3385,7 @@ def v28_proposal_undo(project_id: str, req: V28ProposalUndo, request: Request) -
 @app.get('/api/v28/projects/{project_id}/conversation')
 def v28_conversation_get(project_id: str, request: Request) -> dict:
     account = _discovery_account(request, project_id)
-    return _conversation_view(project_id, request.query_params.get('lang') and _lang(request), founder=_founder(account.id), account_id=account.id)
+    return _conversation_view(project_id, request.query_params.get('lang') and _lang(request), founder=_founder(account.id))
 
 
 @app.get('/api/v28/projects/{project_id}/conversation/messages')
@@ -3701,7 +3707,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
         inputs = _m5_cost_inputs(contract, tenant_id=account.id, project_id=project_id)
         quote = _m5_build_economics_quote(plan, credits=build_credits, cost_inputs=inputs,
                                           funding='internal_qa' if internal_qa else None, cost_class=build_class,
-                                          founder=_founder(account.id), account_id=account.id)
+                                          founder=_founder(account.id))
     except CostQuoteUnknown as exc:
         raise HTTPException(402, detail={'error': 'cost_quote_unknown',
                                          'unpriced': unpriced_capabilities(exc.unknown)}) from exc
@@ -4008,7 +4014,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
             economics_quote, cost_components = _m5_build_economics_quote(
                 plan, credits=credits, cost_inputs=cost_inputs, with_components=True,
                 funding='internal_qa' if internal_qa else None, cost_class=cost_class,
-                founder=_founder(account.id), account_id=account.id)
+                founder=_founder(account.id))
         except CostQuoteUnknown as exc:
             logging.getLogger(__name__).info('build %s: cost quote unknown: %s', project_id, list(exc.unknown))
             raise HTTPException(402, detail={'error': 'cost_quote_unknown',
@@ -5250,13 +5256,13 @@ def v28_attachment_reading(project_id: str, attachment_id: str, req: V28ReadingR
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang, founder=_founder(account.id), account_id=account.id)     # a retried click: no second reading
+        return _conversation_view(project_id, lang, founder=_founder(account.id))     # a retried click: no second reading
     # the API host builds no model gateway (paid calls run on the worker): 'off' here, and 'gateway' fails loudly
     reader = MR.reader_from_env(gateway=None)
     turn = _supervisor(key, account.id).read_attachment(project_id=project_id, account_id=account.id,
                                                         attachment=public(row), data=data, purpose=req.purpose,
                                                         reader=reader, lang=lang, request_key=req.request_key)
-    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id), account_id=account.id)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Request, approve: bool) -> dict:
@@ -5267,7 +5273,7 @@ def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Req
     lang = _lang(request) if request.query_params.get('lang') else None
     store = _conversation_store()
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang, founder=_founder(account.id), account_id=account.id)
+        return _conversation_view(project_id, lang, founder=_founder(account.id))
     sup = _supervisor(key, account.id)
     try:
         if approve:
@@ -5282,7 +5288,7 @@ def _reading_decision(project_id: str, draft_fingerprint: str, req, request: Req
                                        draft_fingerprint=draft_fingerprint, lang=lang, request_key=req.request_key)
     except KeyError:
         raise HTTPException(404, detail={'error': 'draft_not_found'})
-    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id), account_id=account.id)
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
 # ---- warehouse 124: the customer sees the build in the conversation, takes a screenshot of it, and the model fixes the exact
@@ -5308,7 +5314,7 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
     store = _conversation_store()
     lang = _lang(request) if request.query_params.get('lang') else None
     if req.request_key and store.find_reply(project_id, req.request_key):
-        return _conversation_view(project_id, lang, founder=_founder(account.id), account_id=account.id)              # a retried upload: no second round
+        return _conversation_view(project_id, lang, founder=_founder(account.id))              # a retried upload: no second round
     try:
         details = PostgresBuildRepository(_v28_pool).get_details(build_id, internal_project_id=key)   # isolation: this project's
     except KeyError:
@@ -5335,7 +5341,7 @@ def v28_build_shot(project_id: str, build_id: str, req: V28ShotRequest, request:
                     lang=lang or 'he', repo=repo, reader=reader, store=store, request_key=req.request_key)
     except (AttachmentError, SF.ShotError) as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': SF.upload_words(exc.code, lang or 'he')}) from exc
-    return _conversation_view(project_id, lang, founder=_founder(account.id), account_id=account.id)
+    return _conversation_view(project_id, lang, founder=_founder(account.id))
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}/shots')

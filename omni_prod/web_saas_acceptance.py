@@ -330,8 +330,8 @@ def _keeps_private(contract: Mapping[str, Any] | None) -> bool:
 def _public_granted(contract: Mapping[str, Any] | None) -> bool:
     """A PUBLIC DISPLAY line inside the LAST approved block: words of the request above it grant nothing."""
     text = str((contract or {}).get('prompt') or '')
-    at = text.rfind('--- Approved project brief (binding; fingerprint ')
-    return at >= 0 and ('\n' + _PUBLIC_GRANT) in text[at:]
+    marker = '--- Approved project brief (binding; fingerprint '
+    return text.count(marker) == 1 and ('\n' + _PUBLIC_GRANT) in text[text.find(marker):]   # a second marker opens nothing
 
 
 def _marked(body, value: str, longest_only: bool = False):

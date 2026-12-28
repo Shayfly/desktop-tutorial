@@ -143,6 +143,37 @@ def test_the_model_may_grant_public_display_only_with_a_verbatim_quote_and_only_
     assert interpreter._public_records_offered()
 
 
+def test_off_the_reading_and_the_questions_are_mains(built, monkeypatch):
+    from omni_prod import intent_terms as it
+    text = 'A landing page with a contact form. Only I can log in to see the leads.'
+    assert it.only_the_owner_signs_in(text)
+    assert sign_in_line(built(text, flag='off')[1]).startswith('Sign-in: NONE')
+    assert not sign_in_line(built(text)[1]).startswith('Sign-in: NONE')        # on: no wording removes a sign-in
+    values = {'login': 'none', 'personal_data': 'yes', 'audience': 'internal', '_own_personal': True}
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
+    assert not d.access_scope_newly_asked(values)
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'on')
+    assert d.access_scope_newly_asked(values)
+    off = built('A shared task list for our team', {'audience': 'internal', 'login': 'none', 'personal_data': 'yes'}, flag='off')[1]
+    assert not any(line in off for line in (d.PRIVATE_RECORDS_LINE, d.SHARED_TOOL_LINE, d.PUBLIC_DISPLAY_PREFIX))
+    assert [q.id for q in d.pending(d.start(M2[0], d.GUIDED)) if q.field == 'login'] in ([], ['login'])
+
+
+def test_owner_only_means_the_account_that_is_asking(monkeypatch):
+    from omni_prod import investor_app as app
+    from omni_prod.pricing import owner_account
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'owner')
+    before = d.ASKING.set(None)
+    try:
+        assert not d.switched_on()
+        app._founder('usr_somebody_else')
+        assert not d.switched_on()
+        app._founder('usr_GCWlMxENgr9vpwph')
+        assert owner_account('usr_GCWlMxENgr9vpwph') and d.switched_on()
+    finally:
+        d.ASKING.reset(before)
+
+
 def test_the_summary_says_whose_door_it_is(built):
     brief = built('אתר להזמנת תורים למספרה', {'personal_data': 'yes'})[0]
     said = lambda b: json.dumps(d.summary(b, 'he', account_id='usr_x'), ensure_ascii=False)
