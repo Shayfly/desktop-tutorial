@@ -2059,8 +2059,16 @@ async function openNewProject(_event, prompt = '') {
 // The project's name, from the customer's first message: its first phrase without "I want", at most 40 characters.
 const TITLE_LEADS = [/^(אני\s+)?(רוצה|צריך|צריכה|מחפש|מחפשת)\s+/, /^(תבנו|בנו|תעשו|עשו)\s+לי\s+/,
   /^i\s+(want|need|would like)\s+(to\s+have\s+)?/i, /^(please\s+)?(build|make|create)\s+(me\s+)?/i];
+// A request written as a form ("field: value" lines, the owner 2026-12-28: his game was named after the label of "name of the game: ...") is named by the VALUE of its first line.
+// Structural only, no list of labels: at least two such lines, and the first line is one of them.
+const FIELD_LINE = /^[^:\n]{1,30}:[ \t]+(\S.*)$/;
+function fieldValue(text) {
+  const lines = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
+  const first = lines.length ? lines[0].match(FIELD_LINE) : null;
+  return first && first[1].length <= 60 && lines.filter(line => FIELD_LINE.test(line)).length >= 2 ? first[1] : null;
+}
 function titleFrom(text) {
-  let one = String(text || '').replace(/\s+/g, ' ').trim();
+  let one = String(fieldValue(text) || text || '').replace(/\s+/g, ' ').trim();
   for (const lead of TITLE_LEADS) one = one.replace(lead, '');
   one = (one.split(/[,.;:!?\n]/)[0] || '').trim();
   if (!one) return t('untitled');
