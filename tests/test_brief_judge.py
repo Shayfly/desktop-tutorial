@@ -533,11 +533,60 @@ class AGame(unittest.TestCase):
             self.build(env={'OMNI_BRIEF_JUDGE': 'yes'})
 
 
+class TwoReportsOnOneScreen(unittest.TestCase):
+    """settle(): the play of the action buttons and the look at the pictures never contradict each other."""
+
+    def told(self, asked, stage, **more):
+        record = {'asked': asked, 'lang': 'en', **more}
+        record['lines'] = BJ.lines(record, 'en')
+        core = SimpleNamespace(brief_judge_record=record, game_buttons_return=None if stage is None else SimpleNamespace(record=stage))
+        before = list(record['lines'])
+        BJ.settle(SimpleNamespace(core=core))
+        return before, record['lines']
+
+    READING = {'count': 3, 'quotes': ['three action buttons: punch, kick']}
+
+    def test_all_is_seen_is_not_said_beside_a_fault_of_the_buttons(self):
+        asked = [{'quote': 'a dark street', 'seen': 'yes'}, {'quote': 'three action buttons', 'seen': 'yes'}]
+        before, after = self.told(asked, {'said': ['Action buttons you asked for: 3. In the game: 2.'], 'measured': True, 'reading': self.READING})
+        self.assertEqual((before, after), ([BJ.WORDS['en']['all_seen']], []))
+        self.assertEqual(self.told(asked, {'said': [], 'measured': True, 'reading': self.READING})[1], before)
+
+    def test_what_the_play_measured_is_not_told_as_not_seen(self):
+        asked = [{'quote': 'Three action buttons,', 'seen': 'no'}, {'quote': 'a dark street', 'seen': 'no'}]
+        before, after = self.told(asked, {'said': [], 'measured': True, 'reading': self.READING})
+        self.assertIn('Three action buttons', before[0])
+        self.assertEqual(after, [BJ.WORDS['en']['missing'].format(BJ._quoted(['a dark street']))])
+
+    def test_a_longer_wish_that_only_mentions_the_buttons_stays(self):
+        asked = [{'quote': 'a night fight on the roof of a tower in the rain with three action buttons', 'seen': 'no'}]
+        before, after = self.told(asked, {'said': [], 'measured': True, 'reading': {'quotes': ['three action buttons']}})
+        self.assertEqual(after, before)
+
+    def test_buttons_nobody_measured_or_nobody_listed_leave_the_judge_as_it_was(self):
+        asked = [{'quote': 'three action buttons', 'seen': 'no'}]
+        for stage in (None, {'status': 'installed'}, {'said': [], 'measured': False, 'reading': self.READING}, {'said': [], 'measured': True, 'reading': None}):
+            with self.subTest(stage=stage):
+                before, after = self.told(asked, stage)
+                self.assertEqual(after, before)
+                self.assertEqual(len(after), 1)
+
+    def test_a_dead_button_is_told_once(self):
+        rows = [{'button': 'action', 'label': 'Kick', 'changed': False}]
+        before, after = self.told([], {'said': ['There is no motion video for a kick yet'], 'measured': True, 'pressed_dead': True}, buttons=rows)
+        self.assertEqual((len(before), after), (1, []))
+        self.assertEqual(self.told([], {'said': ['x'], 'measured': True, 'pressed_dead': False}, buttons=rows)[1], before)
+
+    def test_a_record_it_cannot_read_changes_nothing(self):
+        before, after = self.told([{'quote': 'a street', 'seen': 'no'}], {'said': [], 'measured': True, 'reading': 'broken'})
+        self.assertEqual(after, before)
+
+
 class TheWorkerAndTheScreen(unittest.TestCase):
     def test_the_worker_installs_runs_and_records_the_judge(self):
         source = (ROOT / 'omni_prod/worker_tasks.py').read_text(encoding='utf-8')
         order = [source.index(s) for s in ('design_review_on = install_design_critic', 'attach_brief_judge(engine, request, prompt, build_id=build_id)',
-                                           'result = run_picture_returns(', 'result = run_buttons_return(', 'result = run_brief_judge(', 'result = collect_paid_videos(',
+                                           'result = run_picture_returns(', 'result = run_buttons_return(', 'result = run_brief_judge(', 'result = collect_paid_videos(', 'say_buttons(engine, result)', 'settle_brief_judge(engine)',
                                            'evidence.update(brief_judge_report(engine))')]
         self.assertEqual(order, sorted(order))
 

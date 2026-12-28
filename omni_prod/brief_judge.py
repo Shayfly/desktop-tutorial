@@ -236,7 +236,7 @@ def lines(record: dict, lang: str) -> list[str]:
     """The summary, in the build's language (he / ar / en). Built from the record only."""
     w = WORDS[lang if lang in WORDS else 'en']
     out = []
-    items = record.get('asked') or []
+    items = [i for i in record.get('asked') or [] if not i.get('measured_by')]          # settle(): what a play measured is said once, by the step that measured it
     missing, unsure = [i['quote'] for i in items if i['seen'] == 'no'], [i['quote'] for i in items if i['seen'] == 'cannot_tell' and not i.get('doubt')]
     doubt = [i['quote'] for i in [*items, *(record.get('style_not_as_asked') or [])] if i.get('doubt')]
     if missing:
@@ -253,6 +253,8 @@ def lines(record: dict, lang: str) -> list[str]:
     if text:
         out.append(w['text'].format(', '.join(text)))
     for b in record.get('buttons') or []:
+        if b.get('changed') is False and record.get('dead_said'):
+            continue
         if b.get('changed') is False:
             out.append(w['dead_label'].format(_quoted([_button_name(b)])))
         elif b.get('does_label') == 'no':
@@ -275,7 +277,7 @@ def lines(record: dict, lang: str) -> list[str]:
         skipped.append({'what': 'asked', 'why': 'partial'})
     if any(r.get('why', '').startswith('a style') for r in refused) or any(x.get('seen') == 'cannot_tell' for x in record.get('style_not_as_asked') or []):
         skipped.append({'what': 'style_what', 'why': 'partial'})
-    if items and not missing and not unsure and not doubt and not style and not any(s['what'] in ('asked', 'style_what') for s in skipped):
+    if items and not record.get('faults_said') and not missing and not unsure and not doubt and not style and not any(s['what'] in ('asked', 'style_what') for s in skipped):
         out.insert(0, w['all_seen'])
     out += list(dict.fromkeys(w['not_checked'].format(w[s['what']], w[s['why']]) for s in skipped))
     return out
@@ -480,6 +482,33 @@ def run(engine, result, *, resumed_stage: str | None = None, recovered: bool = F
         record['lines'] = [words['not_checked'].format(words['asked'], words['invalid'])]
     _LOG.info('BRIEF_JUDGE kind=%s lines=%s not_checked=%s', record['kind'], len(record['lines']), [s['what'] for s in record.get('not_checked') or []])
     return result
+
+
+def _same_words(quote: str, other: str) -> bool:
+    """The two quotes are about the same words of the request: one holds the other, and the shorter is at least half of the longer."""
+    a, b = _words(quote), _words(other)
+    short, long = sorted((a, b), key=len)
+    return bool(short) and 2 * len(short) >= len(long) and f" {' '.join(short)} " in f" {' '.join(long)} "
+
+
+def settle(engine) -> None:
+    """Called after the action buttons said their lines (game_free/buttons.py): the two reports are read on one screen, and a play with a finger on every button knows more of them than
+    a look at pictures. What that play measured is said by it alone, and "everything is seen" is not said beside a fault it told. Only the lines change; the record keeps every look."""
+    core = getattr(engine, 'core', engine)
+    record, stage = getattr(core, 'brief_judge_record', None), getattr(core, 'game_buttons_return', None)
+    said = getattr(stage, 'record', None)
+    if not isinstance(record, dict) or not isinstance(said, dict) or not isinstance(said.get('said'), list) or not isinstance(record.get('lines'), list):
+        return
+    try:
+        if said.get('measured'):
+            quotes = (said.get('reading') or {}).get('quotes') or []
+            for item in record.get('asked') or []:
+                if any(_same_words(item['quote'], q) for q in quotes):
+                    item['measured_by'] = 'game_buttons'
+        record['faults_said'], record['dead_said'] = bool(said['said']), bool(said.get('pressed_dead'))
+        record['lines'] = lines(record, record.get('lang') or 'en')
+    except Exception as exc:        # noqa: BLE001 -- report only: the lines stay as they were
+        _LOG.warning('BRIEF_JUDGE_SETTLE %s', type(exc).__name__)
 
 
 def evidence(engine) -> dict:

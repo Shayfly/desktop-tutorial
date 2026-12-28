@@ -61,7 +61,8 @@ def read(data, request: str) -> dict | None:
     count = max(len(listed), number or 0)
     if not count:
         return None
-    return {'count': min(count, MOST), 'asked': count, 'words': [str(r.get('does') or r['name']).strip()[:60] for r in listed], 'kinds': [r['motion'] for r in listed if r.get('motion') in MOTIONS]}
+    return {'count': min(count, MOST), 'asked': count, 'words': [str(r.get('does') or r['name']).strip()[:60] for r in listed], 'kinds': [r['motion'] for r in listed if r.get('motion') in MOTIONS],
+            'quotes': [' '.join(str(r['quote']).split())[:200] for r in [*listed, *([stated] if number else [])]]}
 
 
 # ---- the motions they need ------------------------------------------------------------------------------------------------------------------------------------
@@ -260,6 +261,8 @@ class ButtonsReturn(X.PictureReturns):
         said = lines(self._measures(), repo.get(CODE_FILE) or '', self._reading(), lang=state.lang, video=bool(art is not None and getattr(art, 'motions', None)), ball=self._ball())
         self.record['reading'] = self._reading()
         self.record['said'] = said
+        self.record['measured'] = presses(self._measures()) is not None          # what brief_judge.settle leaves to this step
+        self.record['pressed_dead'] = bool(without_clip(self._measures())) or any(f['kind'] == 'button_dead' for f in findings(self._measures(), repo.get(CODE_FILE) or '', self._reading(), ball=self._ball()))
         if row and said:
             before = list(row.get('customer_lines') or [])
             if set(said) & _no_clip_lines(state.lang, without_clip(self._measures())):          # one line per button: ours names the motion, the video step's "shows no movement" is the same fault

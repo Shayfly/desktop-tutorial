@@ -1960,12 +1960,13 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .game_free.buttons import evidence as buttons_evidence, run as run_buttons_return, say as say_buttons
         result = run_buttons_return(engine, result, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))
         # what of the request is seen, and the controls that do not work (brief_judge.py, OMNI_BRIEF_JUDGE): report only, the same result back
-        from .brief_judge import run as run_brief_judge
+        from .brief_judge import run as run_brief_judge, settle as settle_brief_judge
         result = run_brief_judge(engine, result, resumed_stage=resumed_stage, recovered=bool(claim and claim.get('epoch')))
         # a continued build that only delivers a finished game takes the clips the first build paid for and never received (game_free/collect_videos.py)
         from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos
         result = collect_paid_videos(engine, result, resumed_stage=resumed_stage, continues=bool(source_build), recovered=bool(claim and claim['epoch']))
         say_buttons(engine, result)          # last: a check of the collected clips writes the behaviour row anew
+        settle_brief_judge(engine)          # the two reports are read on one screen: they do not contradict each other
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')

@@ -96,7 +96,7 @@ class TheReading(unittest.TestCase):
 
     def test_more_than_four_is_four_and_the_number_asked_is_kept(self):
         got = BT.read(said(6, '6 כפתורי פעולה'), 'משחק עם 6 כפתורי פעולה')
-        self.assertEqual((got['count'], got['asked']), (4, 6))
+        self.assertEqual((got['count'], got['asked'], got['quotes']), (4, 6, ['6 כפתורי פעולה']))
 
 
 class TheFlag(unittest.TestCase):
@@ -335,6 +335,15 @@ class TheOneReturn(unittest.TestCase):
         self.assertEqual((result.status, result.report.passed, self.record['status'], len(self.gateway.asked)), ('ready', True, 'revision_rejected', 2))
         self.assertNotIn('action3', result.repository[B.CODE_FILE])
         self.assertEqual(len(self.said), 2, self.said)
+        from omni_prod import brief_judge as BJ          # the other report on the same screen, about the same game: it does not say "everything is seen", nor that the counted buttons were not
+        quote = self.record['reading']['quotes'][0]
+        for seen in ('yes', 'no'):
+            core = getattr(self.engine, 'core', self.engine)
+            core.brief_judge_record = record = {'asked': [{'quote': quote, 'seen': seen}], 'lang': 'en'}
+            record['lines'] = BJ.lines(record, 'en')
+            self.assertEqual(len(record['lines']), 1)
+            BJ.settle(self.engine)
+            self.assertEqual(record['lines'], [])
 
     def test_a_good_game_costs_no_call(self):
         result = self.build(THREE, plays=[GOOD])
