@@ -3099,7 +3099,7 @@ function modFailureView(m) {
   const known = own.call(words, key) ? words[key] : null;
   if (!known) noWordsFor('modFailureView', m.error_code);
   const action = own.call(MOD_FAIL_ACTION, code) ? MOD_FAIL_ACTION[code] : 'retry';
-  const own_words = code === 'game_addition' && /^Refused: /.test(m.error_message || '') ? m.error_message.slice(9) : '';   // an addition to a game says what was bought and what was missing
+  const own_words = code === 'game_addition' && /^(?:Refused|Missing): /.test(m.error_message || '') ? m.error_message.slice(9) : '';   // an addition to a game says what was bought and what was missing
   const receipt = m.evidence && m.evidence.game_addition && m.evidence.game_addition.receipt;          // what an addition to a game bought before it ended
   const bought = Boolean(receipt && [...(receipt.items || []), ...(receipt.unanswered || [])].length);          // never "not charged, nothing saved" over a purchase, or over a request that may have been charged
   const text = [own_words || known || t('modFailUnknown'), !bought && notChargedFor(code, m.evidence) ? t('failNotCharged') : '', bought ? t('modStayedBought') : t('modStayed'),
