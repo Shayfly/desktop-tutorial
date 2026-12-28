@@ -3,12 +3,14 @@ to 300 stages, is opened, played across pack boundaries, saved, reloaded and con
 numbers say what the STRUCTURE costs, not what a rich game costs. Mutations: tests/negative_controls/game_free_continue_browser.json."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import time
 
 import pytest
 
-pytest.importorskip('playwright.sync_api')
+# a mark, not a skip at import: the unittest shards import every test module on a machine without Playwright
+pytestmark = pytest.mark.skipif(importlib.util.find_spec('playwright') is None, reason='needs Playwright')
 
 from omni_prod.game_free import builder as B  # noqa: E402
 from omni_prod.game_free import continue_game as CG  # noqa: E402
