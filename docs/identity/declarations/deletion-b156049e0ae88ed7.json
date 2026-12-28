@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "59aee75a8cde41b9d11160e8449210c7ba39f1b0024125fbf105497349480e7e",
+ "reason": "own pictures (2026-12-28): each removed line is replaced by the same line with the feature's case added (a condition, a parameter, or an accumulator starting from the pictures' own lines); with OMNI_OWN_PICTURES off the behaviour is main's",
+ "pr": "own-pictures (claude/own-pictures-by-item)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waiting for the owner"
+}
