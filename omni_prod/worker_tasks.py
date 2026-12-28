@@ -1818,7 +1818,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .design_review import install_design_critic
         design_review_on = install_design_critic(engine, request, prompt)
         from .brief_judge import attach as attach_brief_judge      # OMNI_BRIEF_JUDGE=owner: report only; nothing with the flag off
-        attach_brief_judge(engine, request, prompt)
+        attach_brief_judge(engine, request, prompt, build_id=build_id)
         install_rejected_json_sink(gateway, workspace, build_id)
         set_acceptance_scope(engine, build_contract.to_dict() if build_contract is not None else None)
         from .behavior_acceptance import bind_account

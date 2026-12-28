@@ -24,25 +24,25 @@ _LOG = logging.getLogger(__name__)
 REQUEST_CHARS = 6000              # the request in the look's prompt, after the redaction
 LOOK_MAX_TOKENS = 2500
 BUTTON_MAX_TOKENS = 600
-MIN_BUILD_SECONDS_LEFT = 600      # the judge is not started with less: the sandbox run (150 s at most), three requests of 60 s, and the build's own gates after it
+MIN_BUILD_SECONDS_LEFT = 600      # the judge is not started with less: the sandbox run (its client waits up to 240 s, RemoteSandboxConfig.timeout_seconds), requests of
+                                  # 60 s each, and the build's own gates after it
 JUDGE_SECONDS = 330               # no new request is started after this long in the judge
 MAX_STYLE, MAX_UNREADABLE = 4, 3
 
 LOOK_SYSTEM = (
-    'You look at three small pictures of a game a program built, taken on a phone: "open" (just started, phone upright: the play is turned a quarter on purpose, never a '
-    'fault), "sideways" (the phone turned) and "after_taps". customer_request is what the customer asked for, in their words. You report only; nothing is changed by your answer.\n'
+    'You look at pictures of a game a program built. customer_request is what the customer asked for, in their words. You report only; nothing is changed by your answer.\n'
     'Answer ONE JSON object and nothing else: {"asked": [{"quote": "<their exact words, copied letter for letter from customer_request>", "seen": "yes"|"no"|"cannot_tell", '
     '"picture": "<open|sideways|after_taps or \\"\\">"}], "style_not_as_asked": [{"quote": "<their exact words about the look or style>", "picture": "..."}], '
     '"unreadable_text": [{"picture": "..."}]}.\n'
-    '"asked": one entry for each concrete thing they asked for that a player could SEE. Never an entry for something they asked NOT to have. "cannot_tell" for what a still '
-    f'picture cannot show (sound, rules, behaviour, later levels) and whenever you are not sure. At most {BJ.MAX_ITEMS} entries.\n'
+    '"asked": one entry for each concrete thing they asked for that a player could SEE. Never an entry for something they asked NOT to have. "cannot_tell" whenever you '
+    f'are not sure. At most {BJ.MAX_ITEMS} entries.\n'
     '"style_not_as_asked": only when they asked for a look or a style in words and the pictures clearly do not have it. Never your own taste.\n'
-    '"unreadable_text": only a picture with words or numbers that a player on a phone cannot read.')
+    '"unreadable_text": only a picture with words or numbers that a player on a phone cannot read.' + BJ.GAME_RULES + BJ.CONTENT_RULE)
 BUTTON_SYSTEM = (
     'Each picture is a strip of three moments of a game: before an on-screen button was pressed, just after, and a little later. The pictures are in the order of "buttons" '
     'in the user message, which gives each button\'s label and name. Say for each whether what happens looks like what the label says (a "kick" button: the character kicks). '
     'Answer ONE JSON object and nothing else: {"buttons": [{"button": "<the button id given>", "does_label": "yes"|"no"|"cannot_tell"}]}. "no" only when anyone would '
-    'agree; "cannot_tell" when the pictures cannot show it, when the label is only a symbol you cannot read, or you are not sure.')
+    'agree; "cannot_tell" when the pictures cannot show it, when the label is only a symbol you cannot read, or you are not sure.' + BJ.CONTENT_RULE)
 
 
 class GameJudge(R.PlaytestReviewer):
@@ -59,6 +59,7 @@ class GameJudge(R.PlaytestReviewer):
                 return None, 'budget', blocked, ''
         kwargs = dict(system=system, user=user, max_tokens=max_tokens, images=images)
         call_id = ''
+        self.spent += worst          # held before anything is sent; _count puts the real cost in its place
         try:
             if getattr(self.gateway, 'accepts_task_tag', False):
                 kwargs['task'] = R.TASK
@@ -81,7 +82,7 @@ class GameJudge(R.PlaytestReviewer):
         cost, basis = priced if priced is not None else R._spent(usage, self._day())
         if basis.startswith('estimate'):
             cost = worst
-        self.spent += cost
+        self.spent += cost - worst
         self.calls += 1
 
     @staticmethod
@@ -187,7 +188,8 @@ def run_game(core, result, record: dict) -> str | None:
     if executor.review_gateway is None:
         BJ.not_checked(record, 'asked', 'off', 'no gateway for a look on this build')
         return lang
-    request = R._redacted(B._req(state, state.request or ''))[:REQUEST_CHARS]
+    whole_request = R._redacted(B._req(state, state.request or ''))
+    request = whole_request[:REQUEST_CHARS]
     prior = _prior(core, executor)
     judge = GameJudge(executor.review_gateway, journal=executor.review_journal or B._review_journal(), build_id=state.build_id)
     judge.spent = prior.spent if prior is not None else Decimal('0')
@@ -215,9 +217,13 @@ def run_game(core, result, record: dict) -> str | None:
                 quote = row.get('quote') if isinstance(row, dict) else None
                 if isinstance(quote, str) and BJ.said(quote, request):
                     style.append({'quote': R._redacted(' '.join(quote.split()))[:BJ.QUOTE_CHARS], 'picture': row['picture'] if row.get('picture') in names else '',
-                                  'seen': 'no', 'looks': ['no']})
+                                  'seen': 'no', 'looks': ['no'], **({'seen': 'cannot_tell', 'doubt': True} if BJ.negated(quote, request) else {})})
                 else:
                     record['refused'].append({'why': 'a style finding with no quote of the request'})
+            if len(whole_request) > len(request):
+                BJ.not_checked(record, 'asked', 'partial')
+            if len(data['style_not_as_asked']) > MAX_STYLE:
+                BJ.not_checked(record, 'style_what', 'partial')
             record['unreadable_text'] = [{'picture': u['picture']} for u in data['unreadable_text'][:MAX_UNREADABLE] if isinstance(u, dict) and u.get('picture') in names]
             if not items:
                 BJ.not_checked(record, 'asked', 'none')
@@ -233,10 +239,21 @@ def run_game(core, result, record: dict) -> str | None:
         for b in pressed:
             b['does_label'] = said.get(b['button']) if said.get(b['button']) in BJ.SEEN else None
         record['buttons_look'] = {'model': model}
+        doubted = [b for b in pressed if b['does_label'] == 'no']
+        if doubted:          # "does not do what it says" is told only when a second, blind look says it too
+            data, why, detail, model = ask(BUTTON_SYSTEM, {'buttons': [{'button': b['button'], 'label': b['label'], 'name': b['aria']} for b in doubted]},
+                                           tuple(strips[b['button']] for b in doubted), BUTTON_MAX_TOKENS)
+            rows = data.get('buttons') if isinstance(data, dict) else None
+            again = {r.get('button'): r.get('does_label') for r in rows if isinstance(r, dict)} if isinstance(rows, list) else {}
+            for b in doubted:
+                if again.get(b['button']) != 'no':
+                    b['does_label'] = 'cannot_tell'
+                    BJ.not_checked(record, 'buttons', why or ('partial' if again.get(b['button']) in BJ.SEEN else 'invalid'), detail)
+            record['buttons_second_look'] = {'model': model}
 
     no = [i for i in [*items, *style] if i['seen'] == 'no']
     if no:
-        data, why, detail, model = ask(BJ.SECOND_SYSTEM, {'requests': list(dict.fromkeys(i['quote'] for i in no)), 'pictures': list(names)},
+        data, why, detail, model = ask(BJ.SECOND_SYSTEM + BJ.GAME_RULES + BJ.CONTENT_RULE, BJ.second_user(no, request, names),
                                        tuple(shots[n] for n in names), BJ.SECOND_MAX_TOKENS)
         got = BJ.check_asked(data.get('asked') if isinstance(data, dict) else None, request, names)
         second = None if why or got is None else got[0]

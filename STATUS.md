@@ -1,8 +1,9 @@
 # 2026-12-28 - The brief judge, stage 1: report only (Claude Code; branch `claude/brief-judge-report`; a new task to upgrade the results the customer sees; the owner 2026-12-28 "כן")
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION, behind `OMNI_BRIEF_JUDGE` (code default off; `write-env.sh` writes `owner`): for the owner's own build, the summary says what of his request was not seen or could not be judged, style not as asked, unreadable text, buttons that change nothing or do not look like their label, the pause button, response time, and the dead buttons and menus `click_flow` found. Nothing here fails or repairs a build.
-- VERIFIED LOCALLY with SCRIPTED model answers only (the plumbing, NOT the quality of a model's judgement): `tests/test_brief_judge.py`; `tests/test_brief_judge_browser.py` (real Chromium, real touch); specs `brief_judge` 22/22 and `game_free_playtest_judge` 4/4.
+- VERIFIED LOCALLY with SCRIPTED model answers only (the plumbing, NOT the quality of a model's judgement): `tests/test_brief_judge.py`; `tests/test_brief_judge_browser.py` (real Chromium, real touch); specs `brief_judge` 45/45 and `game_free_playtest_judge` 4/4.
 - NOT VERIFIED: any live model call, any live build, the run without a model inside the real sandbox (the same script ran as a plain subprocess).
+- AFTER THE INDEPENDENT REVIEW (same day): a site has its own look at the end (one request, no fallback, 0.10 USD for both looks, held before sending); the design critic's request is the base's again; doubt of a negation is "cannot tell"; a site's "no" while a page was not shown is "cannot tell"; a second look before a button is said not to do its label.
 - LIMITS: a menu drawn on a game's canvas is not found; a change made after the build (edit) is not judged; a resumed build is "not checked".
 
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
