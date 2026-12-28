@@ -53,6 +53,7 @@ class TheLimitsAndTheirRoutes(unittest.TestCase):
             'verification_send_account': (5, 3600, 'account'), 'verification_send_ip': (20, 3600, 'ip'),
             'one_time_token_ip': (30, 900, 'ip'), 'password_change_account': (10, 900, 'account'),
             'password_change_ip': (50, 900, 'ip'), 'oauth_start_ip': (20, 600, 'ip'), 'oauth_callback_ip': (30, 60, 'ip'),
+            'owner_entry_account': (10, 300, 'account'), 'owner_entry_ip': (30, 300, 'ip'),
             'shot_account': (30, 3600, 'account'), 'shot_ip': (120, 3600, 'ip')})
         for limit in R.LIMITS:
             self.assertGreater(len(limit.reason), 60, limit.name)

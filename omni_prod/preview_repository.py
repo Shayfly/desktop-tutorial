@@ -206,6 +206,16 @@ class PostgresPreviewRepository:
         return {'status': row[0], 'container_id': row[1], 'runtime_host': row[2],
                 'workdir': row[3], 'cleaned_at': _iso(row[4])}
 
+    def owner_entry_target(self, preview_id: str) -> dict | None:
+        """Internal (preview-host side), not tenant-scoped, like get_runtime: the owner-entry task only ever receives a
+        preview_id the API already authorized (omni_prod.owner_entry)."""
+        with self.pool.connection() as conn:
+            row = conn.execute('SELECT status, runtime_host, project_id, data_storage FROM project_previews WHERE id = %s',
+                               (preview_id,)).fetchone()
+        if not row:
+            return None
+        return {'status': row[0], 'runtime_host': row[1], 'project_id': row[2], 'data_storage': row[3]}
+
     def mark_cleaned(self, preview_id: str) -> None:
         with self.pool.connection() as conn:
             with conn.transaction():
