@@ -5120,6 +5120,13 @@ function wireWorkspace() {
     }
   });
   $('sbSearch').addEventListener('input', renderSidebarProjects);
+  const menuMore = () => {
+    const sb = $('sidebar'), foot = sb.querySelector('.sbFoot'), links = sb.querySelector('.sbLinks');
+    sb.classList.toggle('more', links.getBoundingClientRect().bottom > foot.getBoundingClientRect().top + 4);
+  };
+  $('sidebar').addEventListener('scroll', menuMore, { passive: true });
+  window.addEventListener('resize', menuMore);
+  if (window.ResizeObserver) { const seen = new ResizeObserver(menuMore); for (const n of [$('sidebar'), $('sidebar').querySelector('.sbScroll'), $('sidebar').querySelector('.sbFoot')]) seen.observe(n); }
   $('sbAll').addEventListener('click', () => openWorkspaceDialog('allProjects'));
   $('sbTemplates').addEventListener('click', () => openWorkspaceDialog('workspaceTemplates'));
   $('sbDomains').addEventListener('click', () => openWorkspaceDialog('workspaceDomains'));
