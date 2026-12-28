@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "dbf0cfe9c35a788959ecd74f644d7e0280882fe2bd7f79468b95c43c80cf67be",
+ "reason": "lines extended for the rights card (the photo question's condition is named apart); with no rights question from the server the page behaves as before",
+ "pr": "rights-by-meaning",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

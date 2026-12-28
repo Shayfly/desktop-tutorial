@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_rights_card_browser.py",
+ "line_sha256": "ecf4dfd1c01b013de846e7af0361374cbff4b8c1a1ee869c608e43c0202f4b9e",
+ "count": 1,
+ "reason": "a new browser test, skipped only where Python playwright is absent; browser-python runs it and fails on a skip",
+ "pr": "rights-by-meaning",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
