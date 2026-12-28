@@ -316,6 +316,9 @@ class PreviewReadyExecutor:
         # (the served page at that path is longer) is trimmed to its last complete section (served_cut) before any
         # check reads it. None elsewhere: every other route reads it as before.
         self.trim_cut = None
+        # The full page route (site_content.full_page) sets this to its page's path: its fixed server serves that file as
+        # it is, so the checks read the whole of it, not the first SERVED_CUT characters the smoke prints.
+        self.whole_page = None
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -359,6 +362,8 @@ class PreviewReadyExecutor:
                 served = repository.get(self.trim_cut)
                 self.last_pages = {**self.last_pages, '/': served_cut(
                     self.last_pages['/'], full_length=len(served) if isinstance(served, str) else None)}
+            if self.whole_page and self.last_pages and isinstance(repository.get(self.whole_page), str):
+                self.last_pages = {**self.last_pages, '/': repository[self.whole_page]}
             return report
         self.last_pages = None
         self.last_smoke = {'status': 'FAIL'}
