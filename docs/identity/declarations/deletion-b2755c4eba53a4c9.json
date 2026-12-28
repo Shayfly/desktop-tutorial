@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/a4/__init__.py",
+ "deleted_sha256": "932189cf12ff861ac9eec4c2064ddbc994345e428b1f5727e252d105c44f3b1e",
+ "reason": "Website engine P2: the evidence line of A4 gains the engine's picture-id check; the other keys are unchanged.",
+ "pr": "claude/site-engine-pictures (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaits the owner's signature"
+}

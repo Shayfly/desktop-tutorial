@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "236b436ed4d15189503fda7a13a2af30c89426935b004ed11f862123c66167c9",
+ "reason": "Website engine P2: the shape guard takes the brief schema and the SITE profile is added; the /1 profiles send the same system prompt and token cap.",
+ "pr": "claude/site-engine-pictures (no PR yet)",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaits the owner's signature"
+}
