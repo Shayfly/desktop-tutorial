@@ -3248,6 +3248,9 @@ function iconFromLogoLine(ev) {
 Object.assign(T.he, { ownNotPlaced: 'התמונה שביקשתם עבור "{place}" לא שובצה באתר: לא היה עמוד להציב אותה בו. התמונה שמורה אצלנו.' });
 Object.assign(T.en, { ownNotPlaced: 'Your picture for "{place}" is not on the site: there was no page to put it on. The picture is kept.' });
 Object.assign(T.ar, { ownNotPlaced: 'صورتكم لـ"{place}" غير موجودة في الموقع: لم تكن هناك صفحة لوضعها فيها. الصورة محفوظة.' });
+Object.assign(T.he.errCodes, { own_pictures_off: 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא בנינו בלעדיהן. לא נוצר כלום.' });
+Object.assign(T.en.errCodes, { own_pictures_off: 'Placing your pictures is switched off right now, so we did not build without them. Nothing was made.' });
+Object.assign(T.ar.errCodes, { own_pictures_off: 'وضع صوركم متوقف حاليًا، لذلك لم نبنِ بدونها. لم يُنشأ أي شيء.' });
 function ownPictureLines(ev) {
   const rows = ev && ev.own_pictures && Array.isArray(ev.own_pictures.not_placed) ? ev.own_pictures.not_placed : [];
   return rows.map(place => t('ownNotPlaced').replace('{place}', () => place));

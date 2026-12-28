@@ -696,7 +696,7 @@ class V28ModificationRequest(BaseModel):
     # never the browser's
     shot_fix: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
     # own_pictures: the place the customer chose from the question's list (it must be a place of this version's pages)
-    picture_place: str | None = Field(default=None, max_length=80)
+    picture_place: str | None = Field(default=None, max_length=200)
     _own_free: bool = PrivateAttr(default=False)        # set by the server only, never read from the body
 
 class V28ModificationAcceptRequest(BaseModel):
@@ -4595,9 +4595,15 @@ def _own_pictures_followup(project_id: str, account_id: str, key: str, version_i
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
     supervisor, spent = _supervisor(key, account_id), {}
+    row = supervisor.briefs.latest(project_id)
+    if not OP.website(row.brief if row is not None else None):
+        return None                                     # websites only: a game keeps the change road as it was
     choose = OP.chooser(supervisor._interpreter(project_id, account_id, None), account_id=account_id,
                         project_id=project_id, request_key=None, spent=spent)
     repository = _version_repository(key, version_id)
+    from .game_free.edit import is_free_game
+    if is_free_game(repository):
+        return None
     lang = _lang(request)
     try:
         planned = OC.plan(repository, req.followup, attachments, choose=choose, picked=req.picture_place)
@@ -4606,8 +4612,8 @@ def _own_pictures_followup(project_id: str, account_id: str, key: str, version_i
     if planned['status'] == 'pass':
         return None
     if planned['status'] == 'ask':
-        raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': planned['choices'],
-                                         'message': OP.question(lang, planned['count'], planned['choices'])})
+        raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': planned['choices'][:OP.SHOWN],
+                                         'message': OP.question(lang, planned['count'], planned['choices'], planned['numbers'])})
     if planned['status'] == 'ask_add':
         raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': [],
                                          'message': OC.sentence('several_pictures', lang)})
@@ -4685,6 +4691,8 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
         if _refuses_shot_mark(followup):
             raise _shot_mark_refused(request)
+        if _refuses_own_mark(followup):                 # an image's note is the customer's text too
+            raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)

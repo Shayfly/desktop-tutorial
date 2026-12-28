@@ -570,6 +570,9 @@ def failure_code(exc: BaseException) -> str:
         return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
+    from .own_pictures_build import SwitchedOff
+    if isinstance(exc, SwitchedOff):               # placing the customer's pictures was switched off after the approval
+        return 'own_pictures_off'
     from .site_content.page_developer import DesignCeiling
     if isinstance(exc, DesignCeiling):             # the page developer's own ceiling: money or calls, not the content (a SiteContentInvalid by class)
         return 'model_budget_exhausted'
@@ -1689,8 +1692,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
         # 2026-12-28: the customer's pictures at the places they named (own_pictures.py): placed and checked by the platform
         from .own_pictures_build import install as install_own_pictures
+        from .game_kit.builder import is_game_build as own_pictures_game
         install_own_pictures(engine, prompt=prompt, pool=attempt_pool, store=getattr(workspace, 'storage', None),
-                             project_id=request.get('public_project_id'), account_id=str(request['user_id']))
+                             project_id=request.get('public_project_id'), account_id=str(request['user_id']),
+                             game=own_pictures_game(request))
         # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
         from .logo_picker import install as install_logo_kit
         install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),

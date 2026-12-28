@@ -12,11 +12,19 @@ from .attachments import AttachmentRepository
 _LOG = logging.getLogger(__name__)
 
 
-def install(engine, *, prompt: str, pool, store, project_id, account_id: str) -> list[dict]:
-    """Nothing for a request with no such line, and nothing with the flag off for this account: main's behaviour."""
+class SwitchedOff(ValueError):
+    """The approved request places the customer's pictures and the flag was switched off before the build."""
+
+
+def install(engine, *, prompt: str, pool, store, project_id, account_id: str, game: bool = False) -> list[dict]:
+    """Nothing for a request with no such line, and nothing for a game (websites only: a game keeps its own pictures).
+    Switched off after the approval: a named failure before anything is generated, never a build without the pictures."""
+    from .pricing import owner_account
     found = OP.bindings(prompt)
-    if not found or not OP.enabled(account_id):
+    if not found or game or getattr(engine, 'handles_uploaded_photos', False) or not owner_account(account_id):
         return []
+    if not OP.enabled(account_id):
+        raise SwitchedOff(f'own_pictures_off: the approved request places {len(found)} picture(s) and {OP.FLAG} is off')
     if pool is None or store is None:
         raise ValueError('the customer\'s pictures require durable attachment storage')
     repo = AttachmentRepository(pool, store)
@@ -29,10 +37,10 @@ def install(engine, *, prompt: str, pool, store, project_id, account_id: str) ->
                              new=b['new'], op='replace' if b['mode'] == 'picture' and sum(
                                  OP.key(x['place']) == OP.key(b['place']) for x in found) == 1 else 'add', index=b['n']))
     core = getattr(engine, 'core', engine)
-    transform = core.repository_transform = _Replacing(getattr(core, 'repository_transform', None), items)
+    transform = core.repository_transform = _InBuild(getattr(core, 'repository_transform', None), items)
     core.executor = PG.PicturesExecutor(core.executor, items, transform)
     core.own_picture_items = items
-    core.own_picture_places = tuple(dict.fromkeys(i['place'] for i in items))     # site_art buys no picture for these
+    core.own_picture_places = tuple(dict.fromkeys(OP.leaf(i['place']) for i in items))     # site_art buys no picture for these
     _LOG.info('OWN_PICTURES project=%s pictures=%d places=%d', project_id, len(items), len(core.own_picture_places))
     return items
 
@@ -53,15 +61,6 @@ def evidence(engine, repository) -> dict:
                              'not_placed': list(dict.fromkeys(lost))}}
 
 
-class _Replacing(PG.Transform):
-    """In a build, a part that shows several pictures keeps them and gets the customer's beside them, and a place the
-    pages do not have gets a section of its own."""
+class _InBuild(PG.Transform):
+    """In a build, a place the pages do not have gets a section of its own."""
     own_section = True
-
-    def __call__(self, repo):
-        try:
-            return super().__call__(repo)
-        except PG.PlaceError:
-            for it in self.items:
-                it['op'] = 'add'
-            return super().__call__(repo)
