@@ -1,3 +1,9 @@
+# 2026-12-28 - Website engine P4: estimate, trial record, effects (Claude Code; branch `claude/site-engine-reading`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION: before the build button the owner reads one line of dollars and minutes for a free-page build (caps until 3 builds are measured: up to 28 USD and 90 minutes); `scripts/site_engine_trial.py` writes one line per trial build (read-only); `site_route.effects` is derived from the build's own records.
+- VERIFIED LOCALLY, no paid call: `tests/test_site_estimate.py` 14/14; spec `site_estimate` 9/9.
+- NOT VERIFIED: the trial script against a real build (none exists yet). The pictures' `changed` effect is written as unknown until the per-picture check of package P2 records it.
+
 # 2026-12-28 - Website engine P1: the reading, the approval rows, the choice of mechanism (Claude Code; branch `claude/site-engine-reading`; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION (owner's account only, behind `OMNI_SITE_FULL_PAGE=owner`, code default off): the reading model also answers seven `site.*` questions with the customer's quoted words; the approval card says what he gets ("אתר למסעדה, עמוד אחד, בלי הזמנות") and each decision; an unclear point is asked at most twice, then a declared choice is written; `site_content.decide` chooses the mechanism from the approved reading (`omni_prod/site_content/reading.py`); a half-set engine refuses before any paid call.

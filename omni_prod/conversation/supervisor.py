@@ -1946,6 +1946,10 @@ class ConversationSupervisor:
                              {'type': 'edit_requirements', 'brief_revision': row.revision}]
         elif plan.get('executable'):
             parts.extend(AF.budget_lines(cmp, lang, plan.get('complexity')))
+            from ..site_content.estimate import line_for as _engine_line      # the website engine: dollars and minutes, with their basis
+            engine_line = _engine_line(row.brief, account_id, lang)
+            if engine_line:
+                parts.append(engine_line)
             parts.append(t['gate2'])
             turn.actions += [{'type': 'show_plan', 'brief_revision': row.revision},
                              {'type': 'approve_build', 'brief_revision': row.revision, 'cost': cmp}]

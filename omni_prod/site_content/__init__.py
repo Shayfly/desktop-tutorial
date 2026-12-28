@@ -869,4 +869,11 @@ def report(engine) -> dict | None:
             out['crew'] = {'schema': 'not restored', 'brief': None, 'resumed_from': core.resumed_from,
                            'note': 'the design brief written before the stop is not in this record: the palette and contract '
                                    'named here are the table\'s, not the ones the page was rendered with'}
+    if route.reading is not None:           # the website engine: what each agent and skill did, from this build's own records
+        try:
+            from .estimate import effects_of
+            out['effects'] = effects_of(core, out)
+        except Exception as exc:            # evidence never fails a build; the failure is recorded, not hidden
+            _LOG.warning('SITE_EFFECTS_NOT_DERIVED %s: %s', type(exc).__name__, exc)
+            out['effects'] = {'error': f'{type(exc).__name__}: {exc}'[:300]}
     return out

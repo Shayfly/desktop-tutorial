@@ -1,0 +1,163 @@
+{
+ "pr": "site-estimate",
+ "sha256": [
+  "tests/test_site_estimate.py"
+ ],
+ "controls": [
+  {
+   "id": "SE1",
+   "what": "an unrecorded price is written as a zero",
+   "mutations": [
+    {
+     "file": "scripts/site_engine_trial.py",
+     "old": "        stages[name] = str(cost['value']) if full else None\n        if full:\n            total += cost['value']\n        else:\n            whole = False\n",
+     "new": "        stages[name] = str(cost['value'] or 0)\n        total += cost['value'] or 0\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheTrialLine"
+   ],
+   "expect_failed": [
+    "test_a_cost_that_is_not_recorded_is_null_never_zero"
+   ]
+  },
+  {
+   "id": "SE2",
+   "what": "a zero or missing price counts as a measured build",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "    return out if out.is_finite() and out > 0 else None\n",
+     "new": "    return out if out.is_finite() else None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEstimate"
+   ],
+   "expect_failed": [
+    "test_an_unknown_price_is_no_measurement_and_never_a_zero"
+   ]
+  },
+  {
+   "id": "SE3",
+   "what": "the estimate has no basis",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "    if found['basis'] == 'caps':\n        p = found['parts']\n",
+     "new": "    if found['basis'] == 'caps':\n        return f'הערכה: עד {_usd(high)} דולר ועד {m_high} דקות.'\n        p = found['parts']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEstimate"
+   ],
+   "expect_failed": [
+    "test_before_three_builds_the_line_is_the_caps_and_says_so",
+    "test_the_owner_reads_it_before_the_build_button_and_nobody_else_does"
+   ]
+  },
+  {
+   "id": "SE4",
+   "what": "an effect is reported with no adopted change",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "        if returned.get('gates_passed') is not True or len(looks) <= i + 1:\n",
+     "new": "        if len(looks) <= i + 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEffects"
+   ],
+   "expect_failed": [
+    "test_a_reviewer_without_an_adopted_change_has_no_effect"
+   ]
+  },
+  {
+   "id": "SE5",
+   "what": "a director whose brief holds nothing is said to have changed the page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "    if not crew.get('gate_relocked'):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEffects"
+   ],
+   "expect_failed": [
+    "test_the_director_changed_the_result_only_through_a_locked_contract_of_its_own"
+   ]
+  },
+  {
+   "id": "SE6",
+   "what": "the owner sees no estimate before the build button",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "                parts.append(engine_line)\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEstimate"
+   ],
+   "expect_failed": [
+    "test_the_owner_reads_it_before_the_build_button_and_nobody_else_does"
+   ]
+  },
+  {
+   "id": "SE7",
+   "what": "another account reads the estimate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "    if not reading.on(account_id):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEstimate"
+   ],
+   "expect_failed": [
+    "test_the_owner_reads_it_before_the_build_button_and_nobody_else_does"
+   ]
+  },
+  {
+   "id": "SE8",
+   "what": "one measured build is called a measurement",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "MEASURED_MIN = 3\n",
+     "new": "MEASURED_MIN = 1\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEstimate"
+   ],
+   "expect_failed": [
+    "test_before_three_builds_the_line_is_the_caps_and_says_so",
+    "test_the_owner_reads_it_before_the_build_button_and_nobody_else_does"
+   ]
+  },
+  {
+   "id": "SE9",
+   "what": "the build evidence carries no effects",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            out['effects'] = effects_of(core, out)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEffects"
+   ],
+   "expect_failed": [
+    "test_the_build_evidence_carries_them_for_a_read_request_only"
+   ]
+  }
+ ]
+}
