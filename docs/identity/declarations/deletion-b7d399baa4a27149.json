@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": "omni_prod/investor_app.py",
  "deleted_sha256": "2398bb7f111097b096255319782637a9ce69360d36c4cc23f15b6989d320c90a",
- "reason": "one line extended: the recorded rights decision joins the rights evidence of the build row; [] with the flag off",
+ "reason": "one line extended: the recorded rights decision joins the rights evidence of the build row; [] with the flag off. Upgrade: the rights question comes before any money is spent, and the build keeps the answer",
  "pr": "rights-by-meaning",
  "author": "claude-code",
  "reviewer": "pending",
