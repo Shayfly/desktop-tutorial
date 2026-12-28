@@ -747,7 +747,7 @@
     var OWN = window.__ownMotions === true, motionsAsked = [];
     g.ownMotions = OWN;
     function askedNow(by, word, own, shown) { if (OWN && motionsAsked.length < 400 && !motionsAsked.some(function (r) { return r.by === by && r.w === word; })) motionsAsked.push({ by: by, w: word, own: own, m: shown || null }); }
-    g.noteAct = function (actor, word, found) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, found.own, found.own ? found.state : null); };          // `shown`: the motion whose video find() chose
+    g.noteAct = function (actor, word, found) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, found.own, found.own ? (motionImgs[actor.role] ? motionName(motionImgs[actor.role], found.state) : found.state) : null); };          // `shown`: the video that plays ("attack" may be the video of the punch)
     // ---- what the game declares so the probe can check the REAL game and not the kit: the playing area (g.play = {x, y, w, h} in world units: the pitch, the arena, the board)
     // and the things the player moves (g.track(obj, ['x', 'y']): the player, the ball, the aim). Both are emptied before every play; init, update or draw sets them again.
     var tracked = [];

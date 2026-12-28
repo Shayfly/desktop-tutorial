@@ -155,7 +155,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons_browser.py"
+    "tests/test_game_buttons_browser.py::ThePress::test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons"
    ],
    "expect_failed": [
     "test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons"
@@ -175,7 +175,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons_browser.py"
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_an_attack_with_no_punch_clip_is_not_the_kick"
    ],
    "expect_failed": [
     "test_an_attack_with_no_punch_clip_is_not_the_kick"
@@ -186,16 +186,16 @@
   },
   {
    "id": "BB10",
-   "what": "the kit records the word and not the video it chose",
+   "what": "the kit records the state asked of it and not the video that plays",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "found.own ? found.state : null",
-     "new": "null"
+     "old": "found.own ? (motionImgs",
+     "new": "found.own ? (false && motionImgs"
     }
    ],
    "targets": [
-    "tests/test_game_buttons_browser.py"
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_two_buttons_that_play_one_clip_are_found_in_the_page"
    ],
    "expect_failed": [
     "test_two_buttons_that_play_one_clip_are_found_in_the_page"

@@ -67,10 +67,12 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheReading::test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
+    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
    ],
    "expect_failed": [
-    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
+    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
+    "test_nothing_is_guessed"
    ]
   },
   {
@@ -84,7 +86,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheReading::test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
    ],
    "expect_failed": [
     "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
@@ -441,10 +443,12 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheReading::test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
+    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
    ],
    "expect_failed": [
-    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
+    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
+    "test_nothing_is_guessed"
    ]
   },
   {
@@ -458,7 +462,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheReading::test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
    ],
    "expect_failed": [
     "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
@@ -475,7 +479,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheReading::test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
    ],
    "expect_failed": [
     "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
@@ -492,7 +496,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheReading::test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
    ],
    "expect_failed": [
     "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
@@ -509,7 +513,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheFindings::test_two_words_that_play_one_clip_are_one_motion"
    ],
    "expect_failed": [
     "test_two_words_that_play_one_clip_are_one_motion"
@@ -526,7 +530,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheFindings::test_a_ball_game_whose_pass_has_no_clip_of_its_own_is_no_fault"
    ],
    "expect_failed": [
     "test_a_ball_game_whose_pass_has_no_clip_of_its_own_is_no_fault"
@@ -543,7 +547,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheOneReturn::test_a_crash_while_the_play_is_read_never_stops_the_game"
    ],
    "expect_failed": [
     "test_a_crash_while_the_play_is_read_never_stops_the_game"
@@ -560,7 +564,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheOneReturn::test_the_customer_line_is_written_after_the_collected_clips_were_checked"
    ],
    "expect_failed": [
     "test_the_customer_line_is_written_after_the_collected_clips_were_checked"
@@ -577,7 +581,7 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py"
+    "tests/test_game_buttons.py::TheOneReturn::test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line"
    ],
    "expect_failed": [
     "test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line"
