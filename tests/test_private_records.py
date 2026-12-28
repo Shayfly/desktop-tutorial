@@ -897,3 +897,15 @@ def test_m4_the_owner_is_told_in_plain_words():
     assert report_lines.lines(none) is None and report_lines.lines([]) is None
     shared = report_lines.lines([{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'why_code': 'shared'}])
     assert 'כל מי שיש לו את הקישור' in shared['he'][0]
+
+
+# ---- review S2: the finding has an owner and words the customer reads -------------------------------------------------
+@pytest.mark.parametrize('code', ['CHANGED', 'BYPASSED', 'NOT_USED'])
+def test_s2_a_placement_finding_has_an_owner_and_words(code):
+    from omni_prod import gate_words
+    from omni_prod.owner_access import placement
+    from omni_prod.site_content import owners
+    finding = placement.ACCEPTANCE_PREFIX + code
+    assert owners.owner_of(finding) == 'platform' == owners.owner_of(placement.REQUIREMENT)
+    key = gate_words.key_of(finding, 'app.py holds "/owner/"')
+    assert 'הכניסה של בעל העסק לרשומות' in json.dumps(gate_words.words(key, 'he'), ensure_ascii=False), key
