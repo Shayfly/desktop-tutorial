@@ -219,6 +219,7 @@ class OneModelCall(unittest.TestCase):
                {'pictures': [{**good, 'place': '3'}], 'rest': []},
                {'pictures': [{**good, 'quote': 'משהו שלא נאמר'}], 'rest': []},                    # not their words
                {'pictures': [{**good, 'quote': 'מקרר'}], 'rest': []},                             # part of a word
+               {'pictures': [{**good, 'quote': 'שים את זה למקררים'}], 'rest': []},                # more than they wrote
                {'pictures': [{**good, 'answer': 'unsure'}], 'rest': []},
                {'pictures': [{'n': 1, 'answer': 'new', 'new_name': 'ויטרינה', 'quote': words}], 'rest': []}]
         for raw in bad:
@@ -229,10 +230,14 @@ class OneModelCall(unittest.TestCase):
 
     def test_one_quote_for_two_places_is_believed_for_neither(self):
         self.assertEqual(self.read('זה לפה וזה לפה', 2, ('מקררים', 'לפה'), ('Shoes', 'לפה')), ('ask', [1, 2]))
+        # one word that is half of two names is no more one place than the other
+        halves = places_of('Shoes and bags', 'Shoes and hats')
+        got = OP.read('for the shoes', 2, halves, model(('Shoes and bags', 'the shoes'), ('Shoes and hats', 'the shoes')))
+        self.assertEqual(outcome(got), ('ask', [1, 2]))
         self.assertEqual(self.read('שתיהן למקררים', 2, ('מקררים', 'למקררים')), ('ok', {1: 'מקררים', 2: 'מקררים'}))
 
     def test_words_that_name_another_place_are_not_taken(self):
-        self.assertEqual(self.read('זה למקררים', 1, ('Shoes', 'למקררים')), ('ask', [1]))
+        self.assertEqual(self.read('זה ל-Shoes ולמקררים', 1, ('Shoes', 'זה ל-Shoes ולמקררים')), ('ask', [1]))
 
     def test_order_words_are_respected(self):
         for words, count, places in (
