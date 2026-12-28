@@ -533,7 +533,7 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
                 out.append(f'a tel: link to a number the customer did not give: {url[:40]}')
             if tag in ('a', 'area') and key == 'href':
                 if (re.match(r'[a-z][a-z0-9+.-]*:|//', flat) and not flat.startswith(('tel:', 'mailto:'))
-                        and _host(url) != 'wa.me' and url.strip() not in said_by_customer):
+                        and _host(url) != 'wa.me' and not _said_address(url.strip(), said_by_customer)):
                     out.append(f'a link to an address the customer did not give: {url[:80]}')
             elif tag != 'link' and key not in ('action', 'formaction'):
                 parts = url.split(',') if key.endswith('srcset') else [url]
@@ -568,6 +568,23 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
         if tag == 'img' and a.get('src', '').strip().lower().startswith('data:'):
             out.append('a picture drawn by code: an <img> whose src is data:, not a picture file of the site')
     return list(dict.fromkeys(out))
+
+
+_SAID_URL = re.compile(r'(?:https?:)?//[^\s"\'<>()]+|www\.[^\s"\'<>()]+', re.I)
+
+
+def _address(url: str) -> tuple:
+    """(host without www, path without a closing slash or a sentence's punctuation, query) of an address."""
+    url = url.rstrip('.,;:!?')
+    parsed = urlparse(url if '//' in url else '//' + url)
+    return (parsed.hostname or '').removeprefix('www.'), parsed.path.rstrip('/'), parsed.query
+
+
+def _said_address(url: str, said: str) -> bool:
+    """The customer wrote this address: compared as host and path, never as a piece of a longer one."""
+    if not url.lower().startswith(('http:', 'https:', '//')):
+        return url in said.split()
+    return _address(url) in {_address(found) for found in _SAID_URL.findall(said)}
 
 
 def _calls_window_open(code: str) -> bool:

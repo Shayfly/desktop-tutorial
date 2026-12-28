@@ -29,7 +29,7 @@ _CITY2 = r"(?:תל|באר|ראש|כפר|בית|קריית|קרית|נווה|רמ
 _STREET = re.compile(r"(?:רחוב|רח['\u05F3]|ר[\"\u05F4]ח|שדרות|שד['\u05F3]|דרך|סמטת|כיכר)\s+(?:[\u0590-\u05FF\"'\u05F3\u05F4-]+\s+){0,3}?\d{1,4}"
                      r"(?:\s*,\s*(?:" + _CITY2 + r"|[\u0590-\u05FF]{2,})"
                      r"|\s+(?:" + _CITY2 + r"|[\u0590-\u05FF]{2,})(?=\s*[,.;\n]|$))?")
-_HOURS = re.compile(r"(?:[א-ת]['\u05F3]?\s*(?:[-–]\s*[א-ת]['\u05F3]?\s*)?)?\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}")
+_HOURS = re.compile(r"(?:(?<![א-ת])[א-ת]['\u05F3]?\s*(?:[-–]\s*[א-ת]['\u05F3]?\s*)?)?\d{1,2}:\d{2}\s*[-–]\s*\d{1,2}:\d{2}")
 # A name also ends where the next label of a one-line form starts. The doors rehearsal (runs 45702506669 and 45702519795,
 # 2026-11-25) wrote "שם העסק: 148 דלתות בהנהלת: נסים אוחנה טלפון: ...": no comma came before "בהנהלת:", so no name was
 # read and the agent asked for it twice. The labels are a closed list: an unknown word before a colon never cuts a name.
