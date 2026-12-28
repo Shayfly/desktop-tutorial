@@ -130,6 +130,11 @@ grep -q '^OMNI_PROJECT_MEMORY=' .env || echo "OMNI_PROJECT_MEMORY=record" >> .en
 # The owner 2026-11-29 (games for him first): the 2D game builder is on for HIS account only (OMNI_OUTPUT_GAME=owner; the
 # code default is off, `all` is a separate decision). A value from WORKER_ENV or a secret wins. OMNI_GAME_ART: see the Google
 # image block below (2026-12-14, `owner`).
+# The owner 2026-12-28 (what is missing in uploading to a site: his own video and PDF files): customer files are on for HIS
+# account only (OMNI_CUSTOMER_FILES=owner; the code default is off, there is no `all`, an unknown value raises). The API
+# host needs the same variable. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy
+# turns it off.
+grep -q '^OMNI_CUSTOMER_FILES=.' .env || echo "OMNI_CUSTOMER_FILES=owner" >> .env
 grep -q '^OMNI_OUTPUT_GAME=.' .env || echo "OMNI_OUTPUT_GAME=owner" >> .env
 # The owner 2026-12-15 ("מאשר תמיד לגבי הדגל כי אם אין בניה אין תשלום ורק מתי שאני בונה יש תשלום"): the web-app design-and-code contract (omni_prod/app_design) is on for
 # HIS account only (OMNI_WEBAPP_QUALITY=owner; the code default is off, `all` is a separate decision). A value from WORKER_ENV or a

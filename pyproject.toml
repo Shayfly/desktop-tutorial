@@ -13,5 +13,6 @@ dependencies = [
   "vtracer==1.0.0",
   "fonttools==4.69.1",
   "numpy==2.5.3",
-  "boto3==1.43.94"
+  "boto3==1.43.94",
+  "pypdf==6.17.0"
 ]

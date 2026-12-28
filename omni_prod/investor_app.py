@@ -1818,6 +1818,8 @@ def v28_me(request: Request) -> dict:
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
         payload.update(_me_outputs(a.id))
+        if _customer_files_on(a.id):                # absent for everyone else: the payload is what it was
+            payload['customer_files'] = True
         from .intake import voice
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
@@ -5133,6 +5135,96 @@ def v28_attachment_delete(project_id: str, attachment_id: str, request: Request)
         raise HTTPException(404, 'attachment not found')
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+
+
+# ---- the customer's PDF and video (omni_prod/customer_files, OMNI_CUSTOMER_FILES; docs/design/customer-files.md) -------------
+# A larger file arrives in bounded parts. Every route resolves the project's owner first; the file store can build no key
+# outside that account and project.
+
+def _customer_files_on(account_id) -> bool:
+    from .customer_files import allowed
+    return allowed(account_id)
+
+
+def _customer_files(project_id: str, request: Request):
+    from .customer_files import FileStore
+    account, _ = _owner(project_id, request)
+    if not _customer_files_on(account.id):
+        raise HTTPException(404, detail={'error': 'files_not_enabled'})
+    store = getattr(_v28.engine.workspace, 'storage', None)
+    if store is None or getattr(store, 'client', None) is None:
+        raise HTTPException(503, detail={'error': 'files_unavailable', 'message': 'files need durable object storage'})
+    return FileStore(store, account_id=account.id, project_id=project_id)
+
+
+def _files_call(call):
+    from .customer_files import FileError
+    try:
+        return call()
+    except FileError as exc:
+        raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+
+
+class V28FileStart(BaseModel):
+    name: str = Field(default='', max_length=300)
+    size: int = Field(ge=1, le=41_943_040)          # = customer_files.MAX_UPLOAD['video']
+
+
+class V28FileUse(BaseModel):
+    link: bool = False
+    show: bool = False
+    text: str = Field(default='', max_length=8000)
+    place: str = Field(default='', max_length=80)
+
+
+def _file_view(meta: dict) -> dict:
+    from .customer_files import public
+    return {**public(meta), 'text': meta.get('text') or ''}
+
+
+@app.post('/api/v28/projects/{project_id}/files')
+def v28_file_start(project_id: str, req: V28FileStart, request: Request) -> dict:
+    files = _customer_files(project_id, request)
+    from .customer_files import PART_BYTES
+    return {**_file_view(_files_call(lambda: files.start(name=req.name, size=req.size))), 'part_bytes': PART_BYTES}
+
+
+@app.put('/api/v28/projects/{project_id}/files/{file_id}/parts/{number}')
+async def v28_file_part(project_id: str, file_id: str, number: int, request: Request) -> dict:
+    from starlette.concurrency import run_in_threadpool
+    from .customer_files import PART_BYTES
+    files = await run_in_threadpool(_customer_files, project_id, request)     # the owner, before a byte of the body
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > PART_BYTES:
+            raise HTTPException(413, detail={'error': 'part_too_large', 'message': 'a part is at most 3 MB'})
+    return await run_in_threadpool(_files_call, lambda: files.put_part(file_id, number, bytes(data)))
+
+
+@app.post('/api/v28/projects/{project_id}/files/{file_id}/complete')
+def v28_file_complete(project_id: str, file_id: str, request: Request) -> dict:
+    files = _customer_files(project_id, request)
+    return _file_view(_files_call(lambda: files.complete(file_id)))
+
+
+@app.put('/api/v28/projects/{project_id}/files/{file_id}/use')
+def v28_file_use(project_id: str, file_id: str, req: V28FileUse, request: Request) -> dict:
+    files = _customer_files(project_id, request)
+    return _file_view(_files_call(lambda: files.approve(file_id, link=req.link, text=req.text, show=req.show,
+                                                        place=req.place)))
+
+
+@app.get('/api/v28/projects/{project_id}/files')
+def v28_file_list(project_id: str, request: Request) -> dict:
+    files = _customer_files(project_id, request)
+    return {'files': [_file_view(m) for m in _files_call(files.list)]}
+
+
+@app.delete('/api/v28/projects/{project_id}/files/{file_id}')
+def v28_file_delete(project_id: str, file_id: str, request: Request) -> dict:
+    files = _customer_files(project_id, request)
+    return _files_call(lambda: files.delete(file_id))
 
 
 # ---- warehouse 128: a stored image is read into a DRAFT the customer approves before anything is built ----------------

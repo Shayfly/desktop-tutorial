@@ -1,0 +1,256 @@
+"""The customer's PDF and video (owner, 2026-12-28): the upload routes of the real app, the real cleaning, the real
+object store class. docs/design/customer-files.md."""
+import json
+import os
+from types import SimpleNamespace
+
+import pytest
+from fastapi.testclient import TestClient
+
+import omni_prod.customer_files as CF
+from omni_prod import investor_app as IA
+from omni_prod import pricing
+from omni_prod.customer_files import FileError, FileStore
+from omni_prod.customer_files import video as V
+from tests.customer_files_support import bucket, pdf, video
+
+
+@pytest.fixture()
+def app(monkeypatch):
+    """Two real accounts of the app, one project each; the first is the owner's; a part is 700 bytes."""
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'owner')
+    monkeypatch.setattr(CF, 'PART_BYTES', 700)
+    store = bucket()
+    monkeypatch.setattr(IA._v28.engine.workspace, 'storage', store, raising=False)
+    client = TestClient(IA.app)
+    people = []
+    for n in range(2):
+        made = client.post('/api/v28/auth/register', json={'email': f'cf{n}-{os.urandom(6).hex()}@example.com',
+                                                             'password': 'Secret-password-123!'})
+        assert made.status_code == 200, made.text
+        head = {'Authorization': 'Bearer ' + made.json()['token']}
+        me = client.get('/api/v28/me', headers=head).json()
+        project = client.post('/api/v28/projects', headers=head, json={'title': f'site {n}'})
+        assert project.status_code == 200, project.text
+        body = project.json()
+        pid = body.get('id') or body.get('project', body).get('id') or body.get('project_id')
+        client.cookies.clear()
+        people.append(SimpleNamespace(head=head, id=me['id'], project=pid,
+                                      url=f'/api/v28/projects/{pid}/files'))
+    monkeypatch.setattr(pricing, 'OWNER_ACCOUNT_ID', people[0].id)
+    return SimpleNamespace(client=client, store=store, owner=people[0], other=people[1])
+
+
+def send(app, data, name='menu.pdf', who=None):
+    who = who or app.owner
+    started = app.client.post(who.url, headers=who.head, json={'name': name, 'size': len(data)})
+    if started.status_code != 200:
+        return started
+    fid, part = started.json()['id'], started.json()['part_bytes']
+    for n in range(started.json()['parts']):
+        sent = app.client.put(f'{who.url}/{fid}/parts/{n}', headers=who.head, content=data[n * part:(n + 1) * part])
+        if sent.status_code != 200:
+            return sent
+    return app.client.post(f'{who.url}/{fid}/complete', headers=who.head)
+
+
+def keys(app):
+    return sorted(app.store.client.objects)
+
+
+# ---- the flag ----
+
+def test_off_every_route_is_404_and_nothing_is_stored(app, monkeypatch):
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'off')
+    assert send(app, pdf()).status_code == 404
+    assert app.client.get(app.owner.url, headers=app.owner.head).status_code == 404
+    assert 'customer_files' not in app.client.get('/api/v28/me', headers=app.owner.head).json()
+    assert keys(app) == []
+
+
+def test_the_default_is_off_and_an_unknown_value_raises(monkeypatch):
+    monkeypatch.delenv('OMNI_CUSTOMER_FILES', raising=False)
+    assert CF.allowed(pricing.OWNER_ACCOUNT_ID) is False
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'all')
+    with pytest.raises(ValueError, match='OMNI_CUSTOMER_FILES'):
+        CF.allowed(pricing.OWNER_ACCOUNT_ID)
+
+
+def test_owner_only(app):
+    assert app.client.get('/api/v28/me', headers=app.owner.head).json()['customer_files'] is True
+    assert 'customer_files' not in app.client.get('/api/v28/me', headers=app.other.head).json()
+    assert send(app, pdf(), who=app.other).status_code == 404
+
+
+def test_the_worker_host_writes_the_flag_for_the_owner():
+    script = open(os.path.join(os.path.dirname(__file__), '..', 'infra', 'worker-host', 'write-env.sh'),
+                  encoding='utf-8').read()
+    assert 'grep -q \'^OMNI_CUSTOMER_FILES=.\' .env || echo "OMNI_CUSTOMER_FILES=owner" >> .env' in script
+
+
+# ---- the road of a file ----
+
+def test_a_pdf_arrives_in_parts_is_cleaned_read_and_the_parts_are_gone(app):
+    data = pdf()
+    assert len(data) > 700
+    done = send(app, data)
+    assert done.status_code == 200, done.text
+    body = done.json()
+    assert body['state'] == 'ready' and body['kind'] == 'pdf' and body['ref'] == f'148ai-file:{body["id"]}'
+    assert 'Fettuccine Alfredo $12' in body['text'] and body['info'] == {'pages': 1, 'has_text': True}
+    assert [k.rsplit('/', 1)[-1] for k in keys(app)] == ['data', 'meta.json']
+    assert keys(app)[0].startswith(f'customer-files/{app.owner.id}/{app.owner.project}/cf_')
+
+
+def test_another_account_cannot_touch_the_file(app, monkeypatch):
+    fid = send(app, pdf()).json()['id']
+    monkeypatch.setattr(pricing, 'OWNER_ACCOUNT_ID', app.other.id)        # even with the feature on for that account
+    before = keys(app)
+    for call in (lambda u: app.client.get(u, headers=app.other.head),
+                 lambda u: app.client.delete(f'{u}/{fid}', headers=app.other.head),
+                 lambda u: app.client.put(f'{u}/{fid}/use', headers=app.other.head, json={'link': True})):
+        assert call(app.owner.url).status_code == 403                      # the owner's project is not theirs
+    assert app.client.delete(f'{app.other.url}/{fid}', headers=app.other.head).status_code == 404
+    assert app.client.put(f'{app.other.url}/{fid}/use', headers=app.other.head, json={'link': True}).status_code == 404
+    assert app.client.get(app.other.url, headers=app.other.head).json() == {'files': []}
+    assert keys(app) == before
+
+
+def test_delete_removes_every_object(app):
+    fid = send(app, pdf()).json()['id']
+    half = app.client.post(app.owner.url, headers=app.owner.head, json={'name': 'x', 'size': 1500}).json()['id']
+    app.client.put(f'{app.owner.url}/{half}/parts/0', headers=app.owner.head, content=(pdf() * 2)[:700])
+    for one in (fid, half):                                               # a finished file and a cancelled upload
+        assert app.client.delete(f'{app.owner.url}/{one}', headers=app.owner.head).json()['deleted'] is True
+    assert keys(app) == []
+
+
+def test_the_type_is_the_bytes_and_a_refused_file_is_not_kept(app):
+    for data, code in ((b'MZ' + b'\0' * 900, 'unsupported_type'), (b'\x1aE\xdf\xa3' + b'\0' * 900, 'webm_not_supported'),
+                       (b'%PDF-1.7 broken' + b'\0' * 900, 'unreadable_pdf')):
+        got = send(app, data, name='menu.pdf')
+        assert got.status_code in (415, 422) and got.json()['detail']['error'] == code, got.text
+    assert [k for k in keys(app) if k.endswith('/data')] == []
+
+
+def test_the_bounds_of_the_road(app, monkeypatch):
+    files = FileStore(app.store, account_id='a', project_id='p')
+    with pytest.raises(FileError) as big:
+        files.start(name='v', size=CF.MAX_UPLOAD['video'] + 1)
+    assert big.value.code == 'too_large'
+    monkeypatch.setitem(CF.MAX_UPLOAD, 'pdf', 500)
+    assert send(app, pdf()).json()['detail']['error'] == 'too_large'
+    meta = files.start(name='x', size=900)
+    with pytest.raises(FileError) as short:
+        files.put_part(meta['id'], 0, b'%PDF-' + b'0' * 10)
+    assert short.value.code == 'bad_part'
+    over = app.client.put(f'{app.owner.url}/{meta["id"]}/parts/0', headers=app.owner.head, content=b'0' * 701)
+    assert over.status_code == 413
+    with pytest.raises(FileError) as missing:
+        files.complete(meta['id'])
+    assert missing.value.code == 'incomplete'
+    for _ in range(CF.MAX_FILES - 1):
+        files.start(name='x', size=900)
+    with pytest.raises(FileError) as many:
+        files.start(name='x', size=900)
+    assert many.value.code == 'too_many'
+
+
+# ---- PDF ----
+
+def stored(app, fid):
+    return next(v[0] for k, v in app.store.client.objects.items() if k.endswith(f'{fid}/data'))
+
+
+def test_scripts_and_attached_files_are_not_carried(app):
+    raw = pdf(active=True)
+    assert b'/JavaScript' in raw and b'/EmbeddedFile' in raw
+    out = stored(app, send(app, raw).json()['id'])
+    for mark in (b'/JavaScript', b'/EmbeddedFile', b'app.alert', b'MZ payload', b'/OpenAction'):
+        assert mark not in out
+
+
+def test_encrypted_and_too_long_pdfs_are_refused(app):
+    locked = send(app, pdf(password='secret'))
+    assert locked.status_code == 422 and locked.json()['detail']['error'] == 'encrypted'
+    long = send(app, pdf(lines=(), pages=31))
+    assert long.json()['detail']['error'] == 'too_many_pages'
+
+
+def test_a_scan_without_text_is_said_to_be_one(app):
+    body = send(app, pdf(lines=())).json()
+    assert body['info']['has_text'] is False and body['text'] == ''
+    got = app.client.put(f'{app.owner.url}/{body["id"]}/use', headers=app.owner.head, json={'text': 'Pizza $1'})
+    assert got.json()['detail']['error'] == 'no_text'
+
+
+def test_nothing_goes_into_the_site_before_the_customer_says_so(app):
+    body = send(app, pdf()).json()
+    assert body['use'] == {}
+    used = app.client.put(f'{app.owner.url}/{body["id"]}/use', headers=app.owner.head,
+                          json={'link': True, 'text': 'Pizza $1\n\n', 'place': '<b>menu</b>'}).json()
+    assert used['use'] == {'link': True, 'read': 'Pizza $1'} and used['place'] == 'bmenub'
+
+
+def test_the_download_link_is_bounded(app, monkeypatch):
+    ids = [send(app, pdf()).json()['id'] for _ in range(3)]
+    use = lambda fid: app.client.put(f'{app.owner.url}/{fid}/use', headers=app.owner.head, json={'link': True})
+    assert use(ids[0]).status_code == 200 and use(ids[1]).status_code == 200
+    assert use(ids[2]).json()['detail']['error'] == 'too_many_links'
+    monkeypatch.setattr(CF, 'LINK_MAX_BYTES', 100)
+    assert use(ids[0]).json()['detail']['error'] == 'link_too_large'
+
+
+# ---- video ----
+
+def test_the_location_of_a_video_is_removed_and_the_video_still_plays(app, tmp_path):
+    raw = video(tmp_path, data_track=True, name='phone.mov')
+    assert b'+32.0853' in raw and b'tmcd' in raw
+    body = send(app, raw, name='phone.mov').json()
+    assert body['kind'] == 'video' and body['info']['seconds'] == 1.0 and body['info']['codec'] == 'avc1'
+    out = stored(app, body['id'])
+    assert len(out) == len(raw) and b'+32.0853' not in out
+    mp4, poster, width, height = V.transcode(out, seconds=1, max_bytes=300_000)       # it decodes, and fits
+    assert len(mp4) <= 300_000 and poster[:3] == b'\xff\xd8\xff' and (width, height) == (96, 64)
+    assert b'+32.0853' not in mp4 and V.looks_clean_mp4(mp4) and not V.looks_clean_mp4(raw)
+
+
+def test_the_samples_of_a_data_track_are_zeroed(tmp_path):
+    raw = video(tmp_path, data_track=True, name='phone.mov')
+    cleaned, _ = V.scrub(raw)
+    zeroed = []
+    real = V._zero_samples
+    V._zero_samples = lambda data, tables: zeroed.append(sorted(tables)) or real(data, tables)
+    try:
+        V.scrub(raw)
+    finally:
+        V._zero_samples = real
+    assert len(zeroed) == 1 and b'stsz' in zeroed[0]
+    # the track is gone from the file's structure: one track box left, and it is the picture
+    assert [bytes(cleaned[b + 8:b + 12]) for k, _, b, _ in V._walk(cleaned, 0, len(cleaned), [0])
+            if k == b'hdlr' and bytes(cleaned[b + 4:b + 8]) != b'dhlr'] == [b'vide']
+
+
+def test_a_video_over_the_length_is_refused(app, tmp_path):
+    got = send(app, video(tmp_path, seconds=61, location=False))
+    assert got.status_code == 413 and got.json()['detail']['error'] == 'video_too_long'
+
+
+def test_a_video_with_no_written_length_or_no_picture_is_refused(tmp_path):
+    raw = bytearray(video(tmp_path, location=False))
+    at = raw.index(b'mvhd') + 4
+    raw[at + 16:at + 20] = b'\0\0\0\0'
+    with pytest.raises(FileError) as none:
+        V.scrub(bytes(raw))
+    assert none.value.code == 'video_no_length'
+    with pytest.raises(FileError) as cut:
+        V.scrub(video(tmp_path, location=False)[:400])
+    assert cut.value.code == 'unreadable_video'
+
+
+def test_one_video_in_a_site_the_last_one_chosen(app, tmp_path):
+    ids = [send(app, video(tmp_path), name=f'{n}.mp4').json()['id'] for n in range(2)]
+    for fid in ids:
+        app.client.put(f'{app.owner.url}/{fid}/use', headers=app.owner.head, json={'show': True})
+    listed = app.client.get(app.owner.url, headers=app.owner.head).json()['files']
+    assert {f['id']: f['use'] for f in listed} == {ids[0]: {}, ids[1]: {'show': True}}
