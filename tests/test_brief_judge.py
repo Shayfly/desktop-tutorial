@@ -137,6 +137,15 @@ class TheAskedList(unittest.TestCase):
         record = {'asked': BJ.check_asked([ask('blood', 'no')], 'a forest game, avoid blood', ())[0]}
         self.assertEqual(BJ.lines(record, 'en'), ['Not judged, as your words may say you do not want it: "blood"'])
 
+    def test_a_doubtful_thing_that_was_seen_is_not_told_and_never_makes_everything_seen(self):
+        for request in ('Not too busy, with a hero photo of bread, a menu and a map', 'שלא נראה כמו כולם, עם תמונה של לחם, תפריט ומפה'):
+            quotes = [q for q in ('a menu', 'a map', 'תפריט', 'ומפה') if q in request]
+            self.assertEqual(len(quotes), 2)
+            self.assertEqual(BJ.lines({'asked': BJ.check_asked([ask(q, 'yes') for q in quotes], request, ())[0]}, 'en'), [], request)
+            for seen in ('no', 'cannot_tell'):
+                record = {'asked': BJ.check_asked([ask(quotes[0], 'yes'), ask(quotes[1], seen)], request, ())[0]}
+                self.assertEqual(BJ.lines(record, 'en'), [f'Not judged, as your words may say you do not want it: "{quotes[1]}"'], seen)
+
     def test_no_needs_two_looks_that_agree(self):
         def looks(second):
             items, _ = BJ.check_asked([ask('a referee', 'no')], REQUEST, ())
@@ -497,6 +506,13 @@ class AGame(unittest.TestCase):
         judge.spent = R.REVIEW_CAP_USD - Decimal('0.01')
         self.assertEqual(judge.call(system, user, (b'1',), 2500)[1], 'budget')
         self.assertEqual(len(gw.calls), 1)
+
+    def test_a_look_that_failed_keeps_its_held_cost(self):
+        judge = J.GameJudge(Gw(RuntimeError('timed out')), journal=FakeJournal(), build_id='b')
+        worst = judge.worst_of('s', 'u', (b'1',), 2500)
+        self.assertEqual(judge.call('s', 'u', (b'1',), 2500)[1], 'outage')
+        self.assertGreater(worst, 0)
+        self.assertEqual(judge.spent, worst, 'the provider may have been paid: the cap must keep counting it')
 
     def test_no_time_left_starts_nothing(self):
         record = self.build(left=100)

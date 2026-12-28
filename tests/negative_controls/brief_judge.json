@@ -775,6 +775,40 @@
    "expect_failed": [
     "test_the_visual_check_keeps_what_its_pictures_are_of"
    ]
+  },
+  {
+   "id": "BJ48",
+   "what": "a thing that was seen is told as maybe not wanted",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": " and i.get('looks', ['no'])[0] != 'yes']",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheAskedList"
+   ],
+   "expect_failed": [
+    "test_a_doubtful_thing_that_was_seen_is_not_told_and_never_makes_everything_seen"
+   ]
+  },
+  {
+   "id": "BJ49",
+   "what": "a look that failed gives its held cost back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "            self._count(None, call_id, worst)\n",
+     "new": "            self.spent -= worst\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_a_look_that_failed_keeps_its_held_cost"
+   ]
   }
  ]
 }

@@ -3,7 +3,7 @@
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "controls": {
-  "brief_judge.json": 45,
+  "brief_judge.json": 47,
   "a2_approved_research.json": 9,
   "a2_live_search.json": 27,
   "a4_asset_plan.json": 10,
@@ -548,7 +548,7 @@
   "write_env_build_incidents.json": 2
  },
  "costs": {
-  "brief_judge.json": 71,
+  "brief_judge.json": 74,
   "a2_approved_research.json": 9,
   "a2_live_search.json": 447,
   "a4_asset_plan.json": 39,

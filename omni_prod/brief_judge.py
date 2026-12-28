@@ -243,8 +243,9 @@ def lines(record: dict, lang: str) -> list[str]:
         out.append(w['missing'].format(_quoted(missing)))
     if unsure:
         out.append(w['unsure'].format(_quoted(unsure)))
-    if doubt:
-        out.append(w['negated'].format(_quoted(doubt)))
+    told = [i['quote'] for i in [*items, *(record.get('style_not_as_asked') or [])] if i.get('doubt') and i.get('looks', ['no'])[0] != 'yes']
+    if told:            # what the look DID see is not told as "you may not want it": it only keeps "everything was seen" from being said
+        out.append(w['negated'].format(_quoted(told)))
     style = [s['quote'] for s in record.get('style_not_as_asked') or [] if s.get('seen') == 'no']
     if style:
         out.append(w['style'].format(_quoted(style)))
