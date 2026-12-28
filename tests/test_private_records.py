@@ -654,3 +654,42 @@ def test_the_worker_installs_guards_and_reports():
     for line in ('install_owner_access(engine', 'executor = guard_owner_change(executor, repository)',
                  "evidence['owner_access'] = _owner_access"):
         assert line in source, line
+
+
+# ---- the reviewer's mutants whose code survived the rewrite -----------------------------------------------------------
+@pytest.mark.parametrize('status,shown', [(200, True), (203, True), (206, True), (404, False), (500, False)])
+def test_a_record_shown_by_any_success_answer_is_shown(status, shown):
+    assert ws._shows_marker(ws.HttpResponse(status, {}, b'call me pv-x'), 'pv-x') is shown
+
+
+def test_nothing_is_said_about_private_records_where_the_customer_keeps_no_details(monkeypatch):
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'on')
+    said = {'personal_data': 'yes', 'login': 'simple'}          # something is kept: customers sign in
+    start = d.start('Contact form for my business', d.RECOMMEND)
+    assert d.PRIVATE_RECORDS_LINE in d.build_prompt(d.answer(start, said))[0]
+    refused = d.answer(start, {**said, 'access_scope': 'no_personal'})
+    assert d.PRIVATE_RECORDS_LINE not in d.build_prompt(refused)[0]
+
+
+def test_the_question_who_signs_in_recommends_that_customers_do(monkeypatch):
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'on')
+    asked = [q for q in d.pending(d.start(M2[0], d.GUIDED)) if q.id == 'login_who']
+    assert [q.recommended for q in asked] == ['simple']
+
+
+def test_a_product_with_the_business_kit_is_left_to_the_kits_own_check():
+    from omni_prod import business_kit
+
+    class Capture(PassedInner):
+        def _run(self, staged, argv, label):
+            self.config = json.loads(staged['.omni/_behavior_run.json'])
+            raise RuntimeError('captured')
+
+    spec = SimpleNamespace(acceptance=[SimpleNamespace(id=i) for i in ('A1', 'A2', 'A3')], requirements=[])
+    for kit, kept in ((False, True), (True, False)):
+        repo = built_product(**({business_kit.FILE: f'"""{business_kit.TITLE}"""\n'} if kit else {}))
+        inner = Capture()
+        executor = BehaviorAcceptanceExecutor(inner)
+        executor.scope = scope()
+        executor.execute(repository=repo, spec=spec)
+        assert ('private_submissions' in inner.config['scope']['defaults']) is kept, kit

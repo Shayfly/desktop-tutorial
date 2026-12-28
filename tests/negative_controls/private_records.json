@@ -911,6 +911,58 @@
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = getattr(access, \"_ad\" + \"min\")]",
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = vars(access)]"
    ]
+  },
+  {
+   "id": "NC52",
+   "what": "a record shown by 203 is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "200 <= response.status < 300 and _text",
+     "new": "response.status == 200 and _text"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_a_record_shown_by_any_success_answer_is_shown[203-True]",
+    "test_a_record_shown_by_any_success_answer_is_shown[206-True]"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "the question recommends that nobody else signs in",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "             _o('simple', 'גם לקוחות', 'Customers too')),\n    recommended='simple')",
+     "new": "             _o('simple', 'גם לקוחות', 'Customers too')),\n    recommended='none')"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_the_question_who_signs_in_recommends_that_customers_do"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "the kit product is asked twice",
+   "mutations": [
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "if kit and config['scope']:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py"
+   ],
+   "expect_failed": [
+    "test_a_product_with_the_business_kit_is_left_to_the_kits_own_check"
+   ]
   }
  ]
 }
