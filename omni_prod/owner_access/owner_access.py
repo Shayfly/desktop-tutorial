@@ -590,6 +590,9 @@ def _first_entry(text, name, has_password):
             f'<button class="quiet" type="button" data-later>{text["later"]}</button></section>')
 
 
+ADDRESS = '<bdi dir="ltr">/owner</bdi>'       # kept left to right inside Hebrew and Arabic
+
+
 def _staff_section(text, staff):
     rows = "".join(
         f'<li><bdi>{html.escape(p["name"])}</bdi><button class="quiet" type="button" data-remove="{p["id"]}" '
@@ -599,7 +602,7 @@ def _staff_section(text, staff):
     return (f'<section><h2>{text["staff"]}</h2>{listing}'
             f'<form data-post="/owner/staff" method="post" action="/owner/staff"><button type="submit">{text["add_staff"]}</button></form>'
             f'<div id="code" role="status" hidden><p>{text["code"]}</p><output dir="ltr"></output>'
-            f'<p class="help">{text["code_help"]}</p></div></section>')
+            f'<p class="help">{text["code_help"].replace("/owner", ADDRESS)}</p></div></section>')
 
 
 def _change_password(text, name):
@@ -675,7 +678,7 @@ _TEXTS = {
         "password_help": "כדי להיכנס גם ישירות מכתובת האתר.", "save": "שמור", "later": "אחר כך",
         "you_admin": "אתה מחובר כמנהל", "you_staff": "אתה מחובר כאיש צוות", "staff": "אנשי צוות", "no_staff": "עוד אין אנשי צוות.",
         "add_staff": "הוסף איש צוות", "remove": "הסר", "remove_sure": "להסיר את איש הצוות?",
-        "code_help": "תקף 48 שעות ולאדם אחד. שלח אותו לעובד. הוא נכנס לכתובת האתר ואחריה /owner, לוחץ \"יש לי קוד הצטרפות\" ובוחר סיסמה. שם עם אותו קוד אי אפשר להיכנס פעמיים.",
+        "code_help": "תקף 48 שעות ולאדם אחד. שלח אותו לעובד. הוא נכנס לכתובת האתר ואחריה /owner, לוחץ \"יש לי קוד הצטרפות\" ובוחר סיסמה.",
         "change_password": "החלפת סיסמה", "sign_out": "יציאה",
         "bad_ticket": "קישור הכניסה לא תקף או שכבר השתמשו בו. לחץ שוב \"כניסה כמנהל האתר\".",
         "wrong": "שם המשתמש או הסיסמה שגויים", "wrong_current": "הסיסמה הנוכחית שגויה", "bad_code": "קוד ההצטרפות לא תקף",
