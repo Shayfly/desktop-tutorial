@@ -261,11 +261,15 @@ def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, 
             media_timing.mark(provider, 'accepted')
         else:
             quoted = provider.journal.priced_at(key)
-        if wait:
-            _wait(studio, handle, None if deadline is None else max(0.0, deadline - studio.clock()), tick)
-        else:
-            _collect_only(studio, handle)
-        return provider.collect(handle), handle, quoted, reused
+        try:
+            if wait:
+                _wait(studio, handle, None if deadline is None else max(0.0, deadline - studio.clock()), tick)
+            else:
+                _collect_only(studio, handle)
+            return provider.collect(handle), handle, quoted, reused
+        except Exception as exc:        # noqa: BLE001 -- the request was sent and no file came of it: said so, unless the provider says it gave the money back
+            named = exc if isinstance(exc, VideoError) else _named(exc)
+            raise (named if 'credits_refunded' in named.reason else VideoError(named.code, f'sent, no file, may be charged: {named.reason}'[:500], data=named.data)) from exc
     except VideoError:
         raise
     except Exception as exc:        # noqa: BLE001 -- every failure of the provider leaves here under a name, never as a missing file
