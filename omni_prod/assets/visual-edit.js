@@ -139,6 +139,41 @@ Object.assign(T.he, { pickElement: 'בחירת חלק לשינוי', edPickHint:
 Object.assign(T.en, { pickElement: 'Pick a part to change', edPickHint: 'Press "Pick a part to change", then click the part you want to change. On a phone, tap it.' });
 Object.assign(T.ar, { pickElement: 'اختيار جزء لتغييره', edPickHint: 'اضغطوا "اختيار جزء لتغييره" ثم على الجزء الذي تريدون تغييره. على الهاتف — المسوه.' });
 
+// The customer's PDF and video (2026-12-28): shown only to an account the server says may use them (S.me.customer_files).
+Object.assign(T.he, {
+  cfAttach: 'צירוף תמונה, PDF או סרטון', cfNeedProject: 'כתבו קודם מה לבנות, ואז צרפו את הקובץ.', cfUploading: 'מעלה', cfCancel: 'ביטול', cfDelete: 'מחיקה',
+  cfLink: 'כפתור להורדת הקובץ באתר', cfLinkBig: 'לכפתור הורדה הקובץ צריך להיות עד 1.5MB.', cfRead: 'להכניס לאתר את הטקסט מהקובץ', cfCheck: 'זה מה שקראנו מהקובץ. בדקו ותקנו לפני האישור.',
+  cfScan: 'ה-PDF הזה הוא סריקה בלי טקסט. לא ניחשנו מה כתוב בו.', cfShow: 'להציג את הסרטון באתר עם נגן', cfWhere: 'איפה באתר?', cfEnd: 'בסוף העמוד', cfTop: 'בתחילת העמוד',
+  cfSection: 'באזור בשם…', cfSectionName: 'שם האזור, למשל: תפריט', cfApprove: 'אישור', cfSaved: 'נשמר. הקובץ ייכנס לאתר בבנייה הבאה.',
+  cfErr: { unsupported_type: 'אפשר לצרף PDF, ‏MP4 או MOV.', webm_not_supported: 'סרטון WebM עדיין לא נתמך. שמרו אותו כ-MP4.', too_large: 'הקובץ גדול מדי (PDF עד 8MB, סרטון עד 40MB).',
+    encrypted: 'ה-PDF מוגן בסיסמה. שמרו אותו בלי סיסמה.', too_many_pages: 'PDF של עד 30 עמודים.', active_content: 'ב-PDF יש קוד או קבצים מוטמעים שלא הצלחנו להסיר.', unreadable_pdf: 'לא הצלחנו לקרוא את ה-PDF.',
+    unreadable_video: 'לא הצלחנו לקרוא את הסרטון.', video_too_long: 'סרטון של עד 60 שניות.', video_no_length: 'אורך הסרטון לא רשום בקובץ. שמרו אותו מחדש כ-MP4.', video_location: 'לא הצלחנו להסיר את המיקום מהסרטון.',
+    too_many: 'אפשר לשמור עד 10 קבצים בפרויקט. מחקו אחד.', too_many_links: 'באתר אפשר להציע להורדה עד 2 קבצים.', link_too_large: 'לכפתור הורדה הקובץ צריך להיות עד 1.5MB.', text_too_long: 'הטקסט ארוך מדי (עד 6,000 תווים).', no_text: 'אין בקובץ טקסט שאפשר לקרוא.' },
+  cfFailed: 'ההעלאה לא הצליחה. נסו שוב.',
+});
+Object.assign(T.en, {
+  cfAttach: 'Attach a picture, PDF or video', cfNeedProject: 'First write what to build, then attach the file.', cfUploading: 'Uploading', cfCancel: 'Cancel', cfDelete: 'Delete',
+  cfLink: 'A download button on the site', cfLinkBig: 'For a download button the file must be under 1.5 MB.', cfRead: 'Put the text of the file on the site', cfCheck: 'This is what we read from the file. Check and correct it before approving.',
+  cfScan: 'This PDF is a scan without text. We did not guess what it says.', cfShow: 'Show the video on the site with a player', cfWhere: 'Where on the site?', cfEnd: 'At the end of the page', cfTop: 'At the top of the page',
+  cfSection: 'In the section named…', cfSectionName: 'Section name, for example: menu', cfApprove: 'Approve', cfSaved: 'Saved. The file goes into the site at the next build.',
+  cfErr: { unsupported_type: 'You can attach PDF, MP4 or MOV.', webm_not_supported: 'WebM videos are not supported yet. Save it as MP4.', too_large: 'The file is too large (PDF up to 8 MB, video up to 40 MB).',
+    encrypted: 'The PDF is password protected. Save it without a password.', too_many_pages: 'A PDF of at most 30 pages.', active_content: 'The PDF holds code or attached files we could not remove.', unreadable_pdf: 'We could not read the PDF.',
+    unreadable_video: 'We could not read the video.', video_too_long: 'A video of at most 60 seconds.', video_no_length: 'The length is not written in the video. Export it again as MP4.', video_location: 'We could not remove the location from the video.',
+    too_many: 'A project keeps at most 10 files. Delete one.', too_many_links: 'A site offers at most 2 files for download.', link_too_large: 'For a download button the file must be under 1.5 MB.', text_too_long: 'The text is too long (6,000 characters at most).', no_text: 'There is no readable text in the file.' },
+  cfFailed: 'The upload did not succeed. Try again.',
+});
+Object.assign(T.ar, {
+  cfAttach: 'إرفاق صورة أو ملف PDF أو فيديو', cfNeedProject: 'اكتبوا أولًا ما تريدون بناءه، ثم أرفقوا الملف.', cfUploading: 'جارٍ الرفع', cfCancel: 'إلغاء', cfDelete: 'حذف',
+  cfLink: 'زر لتنزيل الملف في الموقع', cfLinkBig: 'لزر التنزيل يجب أن يكون الملف أقل من 1.5MB.', cfRead: 'إدخال نص الملف في الموقع', cfCheck: 'هذا ما قرأناه من الملف. راجعوه وصحّحوه قبل الموافقة.',
+  cfScan: 'ملف PDF هذا صورة ممسوحة بلا نص. لم نخمّن ما فيه.', cfShow: 'عرض الفيديو في الموقع مع مشغّل', cfWhere: 'أين في الموقع؟', cfEnd: 'في آخر الصفحة', cfTop: 'في أول الصفحة',
+  cfSection: 'في القسم المسمّى…', cfSectionName: 'اسم القسم، مثلًا: قائمة الطعام', cfApprove: 'موافقة', cfSaved: 'تم الحفظ. سيدخل الملف إلى الموقع في البناء القادم.',
+  cfErr: { unsupported_type: 'يمكنكم إرفاق PDF أو MP4 أو MOV.', webm_not_supported: 'فيديو WebM غير مدعوم بعد. احفظوه بصيغة MP4.', too_large: 'الملف كبير جدًا (PDF حتى 8MB، فيديو حتى 40MB).',
+    encrypted: 'ملف PDF محمي بكلمة مرور. احفظوه بدونها.', too_many_pages: 'ملف PDF حتى 30 صفحة.', active_content: 'في الملف شيفرة أو ملفات مضمّنة لم نستطع إزالتها.', unreadable_pdf: 'لم نستطع قراءة ملف PDF.',
+    unreadable_video: 'لم نستطع قراءة الفيديو.', video_too_long: 'فيديو حتى 60 ثانية.', video_no_length: 'مدة الفيديو غير مسجّلة فيه. صدّروه من جديد بصيغة MP4.', video_location: 'لم نستطع إزالة الموقع الجغرافي من الفيديو.',
+    too_many: 'يحفظ المشروع حتى 10 ملفات. احذفوا واحدًا.', too_many_links: 'يعرض الموقع حتى ملفين للتنزيل.', link_too_large: 'لزر التنزيل يجب أن يكون الملف أقل من 1.5MB.', text_too_long: 'النص طويل جدًا (حتى 6,000 حرف).', no_text: 'لا يوجد في الملف نص يمكن قراءته.' },
+  cfFailed: 'لم ينجح الرفع. حاولوا مرة أخرى.',
+});
+
 const VE = (() => {
   const MAX_IMAGES = 6, MAX_BYTES = 3 * 1024 * 1024, MAX_SIDE = 2000;
   const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -182,7 +217,104 @@ const VE = (() => {
   async function upload(blob, kind, annotation) {
     return api(`/api/v28/projects/${pid()}/attachments`, { method: 'POST', body: { kind, data_base64: await b64(blob), annotation: annotation || null } });
   }
+  /* ---------- the customer's PDF and video (S.me.customer_files only) ---------- */
+  const PICTURES = 'image/png,image/jpeg,image/webp';
+  const filesOn = () => Boolean(S.me && S.me.customer_files);
+  const isOther = f => /\.(pdf|mp4|m4v|mov|webm)$/i.test(f.name || '') || /^(application\/pdf|video\/)/.test(f.type || '');
+  const filesUrl = (project, rest = '') => `/api/v28/projects/${project}/files${rest}`;
+  const fileError = e => (e && e.detail && t('cfErr')[e.detail.error]) || (e && e.status === 0 ? explain(e) : t('cfFailed'));
+  function fileList() {
+    let box = $('fileCards');
+    if (!box) { box = h('div', { class: 'fileCards', id: 'fileCards', 'aria-live': 'polite' }); $('attachTray').before(box); }
+    return box;
+  }
+  async function sendPart(url, blob, signal) {
+    let res;
+    try { res = await fetch(url, { method: 'PUT', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream' }, body: blob, signal }); }
+    catch (e) { throw e.name === 'AbortError' ? e : new ApiError(0, t('errNet')); }
+    if (!res.ok) { const data = await res.json().catch(() => null); throw new ApiError(res.status, data && data.detail); }
+  }
+  async function uploadFile(file) {
+    const project = pid(), stop = new AbortController();
+    const bar = h('progress', { max: 100, value: 0, 'aria-label': `${t('cfUploading')} ${file.name}` });
+    const said = h('p', { class: 'msg', role: 'status' });
+    let id = null;
+    const card = h('section', { class: 'fileCard' }, h('strong', { dir: 'auto' }, file.name), bar, said,
+      h('button', { type: 'button', class: 'ghost', onclick: async () => {
+        stop.abort(); card.remove();
+        if (id) await api(filesUrl(project, `/${id}`), { method: 'DELETE' }).catch(() => {});
+      } }, t('cfCancel')));
+    fileList().append(card);
+    try {
+      const made = await api(filesUrl(project), { method: 'POST', body: { name: file.name, size: file.size } });
+      id = made.id;
+      for (let n = 0; n < made.parts; n++) {
+        if (stop.signal.aborted) return;
+        await sendPart(filesUrl(project, `/${id}/parts/${n}`), file.slice(n * made.part_bytes, (n + 1) * made.part_bytes), stop.signal);
+        bar.value = Math.round(95 * (n + 1) / made.parts);
+      }
+      const done = await api(filesUrl(project, `/${id}/complete`), { method: 'POST' });
+      if (!stop.signal.aborted && project === pid()) card.replaceWith(fileCard(project, done)); else card.remove();
+    } catch (e) {
+      if (stop.signal.aborted) return;
+      bar.remove(); said.className = 'msg err'; said.textContent = fileError(e);
+      if (id) await api(filesUrl(project, `/${id}`), { method: 'DELETE' }).catch(() => {});
+    }
+  }
+  function fileCard(project, f) {
+    const used = f.use || {}, video = f.kind === 'video', scan = !video && !(f.info && f.info.has_text);
+    const check = (on, label, off) => { const box = h('input', { type: 'checkbox' }); box.checked = on; box.disabled = Boolean(off); return { box, el: h('label', { class: 'fileChoice' }, box, ' ' + label) }; };
+    const big = !video && f.size > 1.5 * 1024 * 1024;
+    const show = check(Boolean(used.show), t('cfShow')), link = check(Boolean(used.link), t('cfLink'), big), read = check(Boolean(used.read), t('cfRead'), scan);
+    const text = h('textarea', { rows: 6, maxlength: 6000, dir: 'auto', 'aria-label': t('cfCheck') });
+    text.value = used.read || f.text || '';
+    const reading = h('div', { class: 'fileRead' }, h('p', { class: 'hint' }, t('cfCheck')), text);
+    reading.hidden = !read.box.checked;
+    read.box.addEventListener('change', () => { reading.hidden = !read.box.checked; });
+    const where = h('select', { 'aria-label': t('cfWhere') }, h('option', { value: 'end' }, t('cfEnd')), h('option', { value: 'top' }, t('cfTop')), h('option', { value: 'section' }, t('cfSection')));
+    const name = h('input', { type: 'text', maxlength: 40, placeholder: t('cfSectionName'), 'aria-label': t('cfSectionName'), dir: 'auto' });
+    const named = f.place && !['end', 'top'].includes(f.place);
+    where.value = named ? 'section' : (f.place || 'end'); name.value = named ? f.place : ''; name.hidden = !named;
+    where.addEventListener('change', () => { name.hidden = where.value !== 'section'; });
+    const said = h('p', { class: 'msg', role: 'status' });
+    const card = h('section', { class: 'fileCard' }, h('strong', { dir: 'auto' }, `${video ? '🎬' : '📄'} ${f.name}`),
+      video ? show.el : h('div', {}, link.el, big ? h('p', { class: 'hint' }, t('cfLinkBig')) : null, read.el, scan ? h('p', { class: 'hint' }, t('cfScan')) : null, reading),
+      h('label', { class: 'fileChoice' }, t('cfWhere') + ' ', where), name,
+      h('div', { class: 'fileButtons' },
+        h('button', { type: 'button', onclick: async () => {
+          said.className = 'msg'; said.textContent = '';
+          try {
+            await api(filesUrl(project, `/${f.id}/use`), { method: 'PUT', body: { link: link.box.checked, show: show.box.checked,
+              text: read.box.checked ? text.value : '', place: where.value === 'section' ? name.value : where.value } });
+            said.textContent = t('cfSaved');
+          } catch (e) { said.className = 'msg err'; said.textContent = fileError(e); }
+        } }, t('cfApprove')),
+        h('button', { type: 'button', class: 'ghost', onclick: async () => {
+          try { await api(filesUrl(project, `/${f.id}`), { method: 'DELETE' }); card.remove(); }
+          catch (e) { said.className = 'msg err'; said.textContent = fileError(e); }
+        } }, t('cfDelete'))), said);
+    return card;
+  }
+  async function showFiles() {
+    const project = filesOn() && S.projectId ? pid() : '';
+    if (st.filesOf === project) return;
+    st.filesOf = project;
+    if ($('fileCards')) $('fileCards').replaceChildren();
+    if (!project) return;
+    try {
+      const got = await api(filesUrl(project));
+      if (st.filesOf !== project) return;
+      for (const f of got.files) if (f.state === 'ready') fileList().append(fileCard(project, f));
+    } catch (e) { st.filesOf = null; $('composerMsg').textContent = fileError(e); }
+  }
   async function addFiles(files) {
+    if (filesOn()) {
+      const others = [...files].filter(isOther);
+      files = [...files].filter(f => !isOther(f));
+      if (others.length && !S.projectId) $('composerMsg').textContent = t('cfNeedProject');
+      else { if (others.length) await showFiles(); others.forEach(uploadFile); }
+      if (!files.length) return;
+    }
     const visit = st.visit;
     $('composerMsg').textContent = '';
     for (const f of files) {
@@ -471,6 +603,7 @@ const VE = (() => {
     box.hidden = !kids.length; box.replaceChildren(...kids);
   }
   function render() {
+    if (filesOn()) showFiles();
     if (!$('editor')) return;
     const running = S.preview && S.preview.status === 'RUNNING';
     const canPick = Boolean(running && currentVersionId());
@@ -490,17 +623,22 @@ const VE = (() => {
   }
   function onChangeAccepted() { st.lastStatus = null; watch(); renderResult(); }
   function reset() {
+    if ($('fileCards')) { $('fileCards').replaceChildren(); st.filesOf = null; }
     if (!S.keepAttachments) clearPending();       // the first message creates its project: its pictures go with it
     clearInterval(st.timer);
     Object.assign(st, { inspecting: false, ready: false, selection: null, located: null, chosen: null, describe: false, shot: null, compare: false });
     if ($('annot')) { $('annot').hidden = true; $('stage').classList.remove('comparing'); $('cmpPane').hidden = true; $('cmpAfterLabel').hidden = true;
       $('inspectBar').hidden = true; $('edInstruction').value = ''; $('edMsg').textContent = ''; }
+    showFiles();
   }
 
   function wire() {
     window.addEventListener('message', onMessage);
     $('previewFrame').addEventListener('load', () => { st.ready = false; st.inspecting = false; hello(); setTimeout(hello, 600); render(); });
-    $('attachBtn').addEventListener('click', () => $('attachInput').click());
+    $('attachBtn').addEventListener('click', () => {
+      $('attachInput').accept = filesOn() ? `${PICTURES},application/pdf,video/mp4,video/quicktime,.pdf,.mp4,.mov` : PICTURES;
+      $('attachInput').click();
+    });
     $('attachInput').addEventListener('change', e => { addFiles([...e.target.files]); e.target.value = ''; });
     // Paste or drop a screenshot straight into the conversation.
     $('chatInput').addEventListener('paste', e => {
