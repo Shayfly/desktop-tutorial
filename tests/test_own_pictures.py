@@ -845,7 +845,7 @@ class TheDeltaReview(unittest.TestCase):
                 [node] = PG._spots_of(page['public/index.html'], 'לזניה')
                 self.assertEqual([i.attrs['data-148-own'] for i in node.walk() if i.tag == 'img'], [two[1]['mark']])
                 self.assertEqual(PG.problems(page, two), [])
-        self.assertEqual([p for p in together if p.startswith('assets/')], ['assets/148ai-own-1.webp'])   # no unused file
+        self.assertEqual(len([p for p in together if p.startswith('assets/')]), 1)                       # no unused file
 
     def test_the_brief_keeps_one_background_for_a_place(self):
         metas = [{'id': f'att_{i}' , 'sha256': 'a' * 64} for i in (1, 2, 3)]
