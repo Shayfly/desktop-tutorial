@@ -843,7 +843,9 @@
     function zoomed() { var v = window.visualViewport; return !!v && v.scale > 1.01; }
     var viewMeta = document.querySelector('meta[name=viewport]'), VIEW_OK = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover', resetAt = 0;
     function resetZoom() {
-      var now = Date.now(); if (!viewMeta || now - resetAt < 400) return; resetAt = now;
+      if (!viewMeta) return; var now = Date.now();
+      if (now - resetAt < 400) { if (resetLater === null) resetLater = setTimeout(function () { resetLater = null; if (zoomed()) resetZoom(); }, 400 - (now - resetAt)); return; }      // asked again too soon: once more when the pause ends, if the page is still zoomed
+      resetAt = now;
       viewMeta.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1.01'); window.scrollTo(0, 0);
       setTimeout(function () { viewMeta.setAttribute('content', VIEW_OK); }, 60); }
     function fit() {
@@ -857,6 +859,7 @@
       var W, H;
       var small = PHONE && moves && isTouchScreen() && Math.min(cw, ch) < PHONE_MAX_SIDE;      // cw, ch: of the page, which is turned when the phone is upright
       if (small) { H = PHONE_BASE; W = clamp(Math.round(PHONE_BASE * asp), 560, 1500); }      // a phone held sideways: a nearer view, or a character is a thumbnail there
+    var resetLater = null;
       else { H = BASE; W = clamp(Math.round(BASE * asp), 800, 1500); }
       if (lock && (lock.W !== W || lock.H !== H)) { if (def.relayout) { pendingPrev = lock; lock = { W: W, H: H }; } else { W = lock.W; H = lock.H; } }
       canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr); canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
@@ -928,6 +931,10 @@
     });
     canvas.addEventListener('pointermove', function (e) {
       var p = toWorld(e.clientX, e.clientY), ptr = input.pointer; ptr.dx += p.x - ptr.x; ptr.dy += p.y - ptr.y; ptr.x = p.x; ptr.y = p.y;
+    // iOS zooms on a double tap and on a tap with a second finger before any touchend can stop it: the touch is refused at its start, on the playing surface and the game's own buttons ONLY.
+    // Pointer events (what the kit reads) still come; the pause, sound and screen buttons keep their click.
+    document.addEventListener('touchstart', function (e) { var t = e.target; if (e.cancelable && (t === canvas || (t.closest && t.closest('.tb')))) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchend', function () { g.sound.unlock(); }, { capture: true, passive: true });          // a refused touchstart gives no click: the end of the touch starts the sound
       if (stick.on && e.pointerId === stick.id) { var q = toLocal(e.clientX, e.clientY), dx = q.x - stick.ox, dy = q.y - stick.oy, r = 56, d, k; if (PHONE && stickAxis === 'x' && !ROSTER) dy = 0; d = Math.hypot(dx, dy) || 1; k = Math.min(1, d / r);
         stick.x = dx / d * k; stick.y = dy / d * k; moveKnob(); }
     });
