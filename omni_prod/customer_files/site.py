@@ -54,6 +54,12 @@ _APP_EDITS = (
 )
 
 
+# a page written whole (site_content/full_page.py) carries its own policy, which lets no media load: with a video on it,
+# the policy lets the site's own media load, and nothing else changes
+_NO_MEDIA = "img-src 'self' data:; connect-src 'none'; media-src 'none'; frame-src"
+_OWN_MEDIA = "img-src 'self' data:; connect-src 'none'; media-src 'self'; frame-src"
+
+
 def _server(source: str, *, add: bool) -> str:
     if _APP_MARK not in source:
         return source
@@ -189,6 +195,8 @@ class Carried:
             return self.remove(out)
         self._tell('')
         out[page] = insert(out[page], self.entries, self.sig)
+        if any(e['kind'] == 'video' for e in self.entries):
+            out[page] = out[page].replace(_NO_MEDIA, _OWN_MEDIA, 1)
         out['app.py'] = server
         out.update(self.files)
         return out
@@ -198,7 +206,7 @@ class Carried:
         out = {p: t for p, t in repo.items() if not CUSTOMER_FILE.fullmatch(p)}
         for page in PAGES:
             if page in out:
-                out[page] = _BLOCK.sub('', out[page])
+                out[page] = _BLOCK.sub('', out[page]).replace(_OWN_MEDIA, _NO_MEDIA, 1)
         if 'app.py' in out:
             out['app.py'] = _server(out['app.py'], add=False)
         return out

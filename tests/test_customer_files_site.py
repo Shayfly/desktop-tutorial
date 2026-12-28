@@ -457,3 +457,57 @@ def test_the_workers_loader_reads_only_the_changes_own_project_and_only_when_on(
     out = engine.propose(spec=SPEC, repository=small_site(), followup=CF.followup_of('x', 'prj_1', True))
     assert out.status == 'failed' and not out.billable and out.gates.detail == f'customer_files:{code}'
     assert out.candidate_repository == small_site()
+
+
+# the policy a page written whole carries (claude/free-site-engine, site_content/full_page.csp_of)
+FULL_PAGE_CSP = ("default-src 'none'; script-src 'self'; style-src 'unsafe-inline' https://fonts.googleapis.com; "
+                 "font-src https://fonts.gstatic.com data:; img-src 'self' data:; connect-src 'none'; media-src 'none'; "
+                 "frame-src 'none'; object-src 'none'; base-uri 'none'; form-action https://wa.me https://api.whatsapp.com")
+
+
+def test_on_a_page_with_its_own_policy_the_video_may_load_and_without_it_the_page_is_as_before(built):
+    from omni_prod.customer_files import change as CF
+    store, carried = built
+    page = PAGE.replace('<head>', f'<head><meta http-equiv="Content-Security-Policy" content="{FULL_PAGE_CSP}">')
+    repo = {**content_repository(), 'public/index.html': page}
+    out = carried.place(repo)
+    assert FULL_PAGE_CSP.replace("media-src 'none'", "media-src 'self'") in out['public/index.html']
+    assert carried.remove(out) == repo
+    kept = CF.Kept(out)
+    assert kept.remove(out)['public/index.html'].count("media-src 'none'") == 1 and kept.place(kept.remove(out)) == out
+
+
+def test_the_published_site_answers_a_range_of_the_video(built):
+    """serve.serve itself, with the publication's own manifest and object keys."""
+    import hashlib
+    _, carried = built
+    snap = SN.build(carried.place(content_repository()), version_id='v1', repository_sha256='0' * 64)
+    manifest = json.dumps(snap.manifest).encode()
+    objects = {'m': manifest, **{f'sites/files/{f["sha256"]}': snap.files[f['path']] for f in snap.manifest['files']}}
+    store = SimpleNamespace(
+        site_for_serving=lambda label: (SimpleNamespace(id='s', state='published', live_release_id='r'), False),
+        release=lambda _: SimpleNamespace(id='r', status='LIVE', manifest_key='m',
+                                          manifest_sha256=hashlib.sha256(manifest).hexdigest()))
+    ask = lambda **kw: sv.serve(store, SimpleNamespace(get_bytes=objects.__getitem__), 'shop.sites.example.net',
+                                '/assets/148ai-cfvideo-1.mp4', 'sites.example.net', **kw)
+    body = snap.files['/assets/148ai-cfvideo-1.mp4']
+    status, headers, part = ask(range_header='bytes=2-5')
+    assert (status, part, headers['Content-Range']) == (206, body[2:6], f'bytes 2-5/{len(body)}')
+    assert ask()[0] == 200 and ask()[2] == body
+
+
+def test_the_video_gets_only_what_the_pdf_left_of_the_three_megabytes(tmp_path, monkeypatch):
+    from omni_prod.customer_files import video as V
+    store = bucket()
+    files = files_of(store, tmp_path)
+    size = next(m['size'] for m in files.list() if m['kind'] == 'pdf')
+    monkeypatch.setattr(S, 'CARRIED_MAX_BYTES', S.POSTER_ROOM + size + 600_000)
+    asked = []
+
+    def transcode(data, *, seconds, max_bytes):
+        asked.append(max_bytes)
+        return b'v', b'p', 2, 2
+
+    monkeypatch.setattr(V, 'transcode', transcode)
+    S.collect(files)
+    assert asked == [600_000]

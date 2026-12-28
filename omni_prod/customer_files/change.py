@@ -171,6 +171,8 @@ class Kept:
                     at = end.start() if end else len(text)
                     text = text[:at] + mark + text[at:]
                 text = text.replace(mark, block, 1)
+            if any(p.endswith('.mp4') for p in self.files):
+                text = text.replace(S._NO_MEDIA, S._OWN_MEDIA, 1)
             out[page] = text
         if self.files:
             if 'app.py' not in out or S._APP_MARK not in out['app.py']:
