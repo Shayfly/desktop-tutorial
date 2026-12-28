@@ -523,6 +523,10 @@ def _decide_read(found, prompt: str, request, *, plan_governed: bool, year: str 
     missing = [f'{flag}=owner' for flag, value in ((FULL_PAGE_FLAG, full_page_mode()), (CREW_FLAG, crew_mode()),
                                                    (CREW_CODE_FLAG, crew_code_mode()),
                                                    (CREW_CODE_REVIEW_FLAG, crew_code_review_mode())) if value != 'owner']
+    if found.mechanism == reading.FREE_PAGE:       # the pictures and the logo he approved are Google's: without the flag the page would have none
+        from .. import site_art
+        if site_art.site_art_mode() != 'owner':
+            missing.append('OMNI_SITE_ART=owner')
     if missing:             # the account is the owner's (decide() read the line only for him)
         raise reading.SiteEngineNotConfigured('מנוע האתרים לא מוגדר במלואו: חסר ' + ', '.join(missing))
     if found.mechanism == reading.CODE:

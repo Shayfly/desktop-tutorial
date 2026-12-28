@@ -149,10 +149,6 @@ FALLBACK = {
 }
 ITEM_FALLBACK = 'the item stays without a picture (nothing is drawn in its place)'
 _NO_PICTURES = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)|no (?:images|pictures|photos)|without (?:images|pictures|photos)', re.I)
-# A customer who refuses STOCK photographs refuses a stock library, not pictures (the owner's requirement 6: original pictures). Read only on an engine build.
-_STOCK_ONLY = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)\s+(?:של\s+)?(?:מלאי|סטוק|(?:מה|מ)(?:מאגר|מאגרים|אינטרנט))'
-                         r'|(?:no|without)\s+(?:any\s+)?(?:generic\s+)?stock[\s-]+(?:photos?|photography|images?|pictures?)'
-                         r'|(?:no|without)\s+(?:images|pictures|photos)\s+from\s+(?:a\s+)?stock', re.I)
 _SITE_WORDS = re.compile(r'אתר|דף נחיתה|עמוד נחיתה|website|landing page|web site|homepage', re.I)
 _CONTENT_SITE = 'Product kind: CONTENT-ONLY website'
 
@@ -771,8 +767,12 @@ def _story_taken(core, prompt: str) -> bool:
 
 
 def engine_no_pictures(prompt: str) -> bool:
-    """Did the customer refuse pictures altogether? A refusal of stock pictures only is not one."""
-    return bool(_NO_PICTURES.search(_STOCK_ONLY.sub(' ', customer_words(prompt))))
+    """Did the customer refuse pictures altogether? ONE owner of that decision on an engine build: the approved reading
+    (site_content.reading.wants_no_pictures; the customer approved it on the screen, and "no stock photos" is not it). A request
+    that was not read keeps the rule of every other site."""
+    from .site_content.reading import wants_no_pictures
+    found = wants_no_pictures(prompt)
+    return bool(_NO_PICTURES.search(customer_words(prompt))) if found is None else found
 
 
 def needs_for(core, *, prompt: str, no_pictures: bool | None = None) -> Needs:

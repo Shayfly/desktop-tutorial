@@ -142,12 +142,12 @@
   },
   {
    "id": "P9",
-   "what": "no stock photos reads as no pictures",
+   "what": "the picture plan reads the words itself, not the approved reading's decision about pictures",
    "mutations": [
     {
      "file": "omni_prod/site_art.py",
-     "old": "    return bool(_NO_PICTURES.search(_STOCK_ONLY.sub(' ', customer_words(prompt))))",
-     "new": "    return bool(_NO_PICTURES.search(customer_words(prompt)))"
+     "old": "    found = wants_no_pictures(prompt)\n",
+     "new": "    found = None\n"
     }
    ],
    "targets": [
@@ -342,6 +342,57 @@
    ],
    "expect_failed": [
     "test_the_page_shows_each_planned_picture_at_its_place"
+   ]
+  },
+  {
+   "id": "P21",
+   "what": "a build approved for the engine goes on with no picture maker",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        if art is None and plan is not None and plan.get('mechanism') == 'free_page':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ],
+   "expect_failed": [
+    "test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ]
+  },
+  {
+   "id": "P22",
+   "what": "a resume with no picture maker drops the pictures silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    if engine_brief and art is None:     # the build that stopped",
+     "new": "    if False:     # the build that stopped"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ],
+   "expect_failed": [
+    "test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ]
+  },
+  {
+   "id": "P23",
+   "what": "an unread request is built without pictures by the plain word rule",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        if art is not None and plan is None and art.bounds()['no_pictures']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_an_unread_request_is_never_left_without_pictures_by_the_words_alone"
+   ],
+   "expect_failed": [
+    "test_an_unread_request_is_never_left_without_pictures_by_the_words_alone"
    ]
   }
  ]

@@ -207,7 +207,9 @@ _WITH = {'catalogue': ('עם קטלוג', 'with a catalogue', 'مع كتالوج
          'stored': ('עם שמירת פרטים של מבקרים', "that keeps visitors' details", 'يحفظ تفاصيل الزوار'),
          'no_booking': ('בלי הזמנות', 'no bookings', 'بدون حجوزات'),
          'per_item': ('עם תמונה לכל פריט', 'a picture for every item', 'صورة لكل عنصر'),
-         'none': ('בלי תמונות', 'no pictures', 'بدون صور')}
+         'none': ('בלי תמונות', 'no pictures', 'بدون صور'),
+         'originals': ('עם תמונות מקוריות ולוגו', 'with original pictures and a logo', 'مع صور أصلية وشعار'),
+         'logo_only': ('בלי תמונות, עם לוגו', 'no pictures, with a logo', 'بدون صور، مع شعار')}
 # what is not built as a free page, by name (never a route name)
 _NAMED = {'several': ('כמה עמודים', 'Several pages', 'عدة صفحات'), 'catalogue': ('קטלוג', 'A catalogue', 'الكتالوج'),
           'shop': ('חנות', 'A shop', 'المتجر'), 'booking': ('הזמנות אונליין', 'Online booking', 'الحجز عبر الإنترنت'),
@@ -291,7 +293,9 @@ def line(found: Plan, prompt: str, lang: str) -> str:
     parts += [_WITH[f][at] for f in ('shop', 'booking', 'owner_edits', 'signin', 'stored') if f in found.features]
     if not {'shop', 'booking'} & set(found.features):
         parts.append(_WITH['no_booking'][at])
-    if found.pictures != 'wanted':
+    if found.mechanism == FREE_PAGE:       # in place: the engine makes original pictures and a logo, or the build stops (never without)
+        parts.append(_WITH['logo_only' if found.pictures == 'none' else 'originals'][at])
+    elif found.pictures != 'wanted':
         parts.append(_WITH[found.pictures][at])
     return ', '.join(parts)
 
@@ -323,13 +327,19 @@ def rows(decisions, lang: str, labels: dict) -> list[tuple[str, str, bool]]:
     at = _AT[lg]
     said = {'required': ('כן', 'Yes', 'نعم'), 'not_required': ('לא', 'No', 'لا'),
             'uncertain': ('צריך הבהרה', 'Needs clarification', 'يحتاج توضيحًا')}
-    return [(labels[d['key']][at], f'{said[d["decision"]][at]}, כתבתם: "{str(d["evidence"])[:160]}"' if lg == 'he'
-             else f'{said[d["decision"]][at]}: "{str(d["evidence"])[:160]}"', False)
+    def answer(d):
+        # "how many pages" is answered by the number of pages, not by yes or no
+        if d['key'] == 'site.pages.several' and d['decision'] != 'uncertain':
+            return (_SEVERAL if d['decision'] == 'required' else _ONE)[lg]
+        return said[d['decision']][at]
+
+    return [(labels[d['key']][at], f'{answer(d)}, כתבתם: "{str(d["evidence"])[:160]}"' if lg == 'he'
+             else f'{answer(d)}: "{str(d["evidence"])[:160]}"', False)
             for d in decisions or () if d.get('key') in labels]
 
 
 LABELS = {
-    'site.pages.several': ('כמה עמודים', 'Several pages', 'عدة صفحات'),
+    'site.pages.several': ('כמה עמודים', 'Pages', 'عدد الصفحات'),
     'site.catalogue': ('קטלוג', 'Catalogue', 'كتالوج'),
     'site.shop': ('הזמנה ותשלום באתר', 'Ordering on the site', 'الطلب من الموقع'),
     'site.booking': ('הזמנת מקום או תור באתר', 'Booking on the site', 'الحجز من الموقع'),

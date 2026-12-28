@@ -41,6 +41,9 @@ BUILDER = 'code'
 REQUIREMENT = 'DESIGN-BRIEF-CODE'
 # The engine's pictures (site_art.EngineArt), as the writer reads them: non-mandatory, beside the brief (brief /2 only).
 ASSETS_REQUIREMENT = 'SITE-ASSETS'
+NOT_READ = ('מנוע האתרים לא מוגדר במלואו: הבקשה אושרה בלי קריאת האתר (OMNI_SITE_FULL_PAGE לא זהה בשרת המאשר ובשרת הבונה), '
+            'ולכן לא ברור אם ביקשתם אתר בלי תמונות. הבנייה נעצרה; אשרו את הבקשה מחדש')
+NO_ENGINE_PICTURES = 'מנוע האתרים לא מוגדר במלואו: יוצר התמונות לא הותקן לבנייה הזאת (OMNI_SITE_ART או מזהה הבנייה), ולכן היא נעצרה'
 _LOG = logging.getLogger(__name__)
 _SCREENS = re.compile(r'(?m)^Screens: (.+)$')
 _STYLE = re.compile(r'(?m)^Design: style ([\w-]+);')
@@ -174,6 +177,18 @@ class CrewSpecArchitect:
             raise SiteRenderDefect(f'the approved brief cannot be read for the art director: {exc}') from exc
         offered = {name: 'required' for name in fixed} if fixed else None
         art = getattr(core, 'site_engine_art', None)         # the engine's pictures (site_art.EngineArt); None: the brief /1, as ever
+        plan = getattr(getattr(core, 'site_route', None), 'reading', None)
+        if art is None and plan is not None and plan.get('mechanism') == 'free_page':
+            # approved for the engine, and no picture maker was installed (no build id, or the pictures are switched off): never a page without them
+            record.update(status='failed', calls=director.calls, defect=NO_ENGINE_PICTURES)
+            from .reading import SiteEngineNotConfigured
+            raise SiteEngineNotConfigured(NO_ENGINE_PICTURES)
+        if art is not None and plan is None and art.bounds()['no_pictures']:
+            # the worker builds with the engine, the request was approved without the site reading (OMNI_SITE_FULL_PAGE is not the
+            # same on the API host), and the words alone would leave the page without pictures: refused, he approves it again
+            record.update(status='failed', calls=director.calls, defect=NOT_READ)
+            from .reading import SiteEngineNotConfigured
+            raise SiteEngineNotConfigured(NOT_READ)
 
         def check(candidate):
             if art is not None:
@@ -362,7 +377,11 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
     core.site_brief = stored
     core.site_brief = readers_view(core.site_brief)
     art = getattr(core, 'site_engine_art', None)
-    if engine_brief and art is not None:
+    if engine_brief and art is None:     # the build that stopped had pictures: going on without the maker would deliver a page without them
+        record.update(status='failed', calls=calls, defect=NO_ENGINE_PICTURES, restored_from_spec=True)
+        from .reading import SiteEngineNotConfigured
+        raise SiteEngineNotConfigured(NO_ENGINE_PICTURES)
+    if engine_brief:
         art.restore(stored)          # the pictures the build already paid for, read and placed again; none is asked
     record.update(status='applied', restored_from_spec=True, calls=calls, brief=stored,
                   fingerprint=DB.fingerprint(stored), contract=contract['fingerprint'], gate_relocked=relocked,

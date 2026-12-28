@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import a4, autonomous_agents as AA, site_art as SA
+from omni_prod import semantic_capabilities as SEM
 from omni_prod import worker_tasks as W
 from omni_prod import site_content as SC
 from omni_prod.generated_images import without_site_art_item_pictures
@@ -26,6 +27,7 @@ from omni_prod.site_content import art_director as AD
 from omni_prod.site_content import crew_stage as CS
 from omni_prod.site_content import design_brief as DB
 from omni_prod.site_content import facts as Fx
+from omni_prod.site_content import reading as SR
 from omni_prod.site_content import full_page as FP
 from tests import test_site_crew_code as H
 from tests.test_site_art import Durable, png
@@ -61,7 +63,8 @@ Initial content: דג שלם על הגריל, סביצ'ה, מרק דגים של 
 Visual references (inspiration only): כחול ים וחול
 Language: Hebrew, right-to-left; dates shown as DD/MM/YYYY.
 Design: style warm; primary colour #0b4f6c; palette #0b4f6c, #f4e3c1; requested colour description 'כחול ים, חול'; font 'Heebo', system-ui, sans-serif (load it from Google Fonts with a system fallback); define these as CSS custom properties.
-Logo: a text logo with the product name in the header."""
+Logo: a text logo with the product name in the header.
+""" + SEM.encode_site([])      # the request was read on the approval screen: an engine build is approved with its reading
 
 SECTION_IDS = ['hero', 'dishes', 'catch', 'story', 'contact']
 # (role, subject, ratio, section, the customer's words)
@@ -268,8 +271,14 @@ class Validator(unittest.TestCase):
         self.assertIn('PICTURES_REFUSED', [p['code'] for p in problems_of(brief2(), no_pictures=True)])
 
     def test_stock_photos_refused_is_not_pictures_refused(self):
-        self.assertFalse(SA.engine_no_pictures('אתר למסעדה. בלי תמונות מלאי.'))
-        self.assertFalse(SA.engine_no_pictures('a restaurant site, no stock photos'))
+        # one owner of the decision: the approved reading (the interpreter is told "no stock photos" is not "no pictures")
+        self.assertIn('בלי תמונות מלאי', PROMPT)
+        self.assertFalse(SA.engine_no_pictures(PROMPT))
+        refused = PROMPT.split(SEM.SITE_LINE_PREFIX)[0] + SEM.encode_site(
+            [{'key': 'site.pictures.none', 'decision': 'required', 'evidence': 'בלי תמונות', 'reason': 'said so'}])
+        self.assertTrue(SA.engine_no_pictures(refused))
+        self.assertFalse(SA.engine_no_pictures(refused.split(SEM.SITE_LINE_PREFIX)[0] + SEM.encode_site([])))
+        # a request that was not read keeps the rule of every other site
         self.assertTrue(SA.engine_no_pictures('אתר למסעדה, בלי תמונות'))
         self.assertTrue(SA.engine_no_pictures('a restaurant site, no photos at all'))
 
@@ -384,11 +393,30 @@ class TheBuild(unittest.TestCase):
         repo = core_of(second).repository_transform({'public/index.html': '<img src="148ai-asset://image/1">'})
         self.assertTrue(any(p.startswith('assets/148ai-image-') for p in repo), list(repo)[:8])
 
+    def test_an_approved_engine_build_never_goes_on_without_its_picture_maker(self):
+        world = World()
+        _, first, _ = world.run()
+        checkpoint = H.spec_checkpoint(first, world.store, source='bld_1')
+        for resume in (None, (world.store, checkpoint)):              # a first run, and a resume after a crash
+            world.log.clear()
+            with mock.patch.object(SA, 'install', lambda engine, **kw: kw['prompt']):
+                world.run(resume_from=resume, raises=SR.SiteEngineNotConfigured)
+            self.assertNotIn('generator', world.log, resume is not None)
+            self.assertNotIn('director', world.log, resume is not None)
+
+    def test_an_unread_request_is_never_left_without_pictures_by_the_words_alone(self):
+        world = World()                                               # the API host did not ask for the reading; the worker builds with the engine
+        unread = PROMPT.split(SEM.SITE_LINE_PREFIX)[0]                # "בלי תמונות מלאי": the plain word rule reads it as no pictures
+        world.run(prompt=unread, raises=SR.SiteEngineNotConfigured)
+        self.assertNotIn('generator', world.log)
+        self.assertEqual(world.transport.bodies, [])
+
     def test_another_account_and_the_flag_off_keep_the_brief_of_main(self):
         legacy = {**ENV, 'OMNI_SITE_LIBRARY': 'off'}
         for account, env in ((CUSTOMER, legacy), (OWNER, {**legacy, 'OMNI_SITE_FULL_PAGE': 'off'})):
             world = World()
-            h, engine, _ = world.run(account=account, env=env, briefs=(H.code_brief(idea='הדף נראה כמו בוקר בנמל, כי דגים טריים מהסירה הם הסיבה שבאים', sections=[{'key': s, 'goal': f'המבקר מבין את {s} תוך שנייה'}
+            # no reading in either case: neither was asked for it (a read request with the engine off is refused, not rebuilt)
+            h, engine, _ = world.run(account=account, env=env, prompt=PROMPT.split(SEM.SITE_LINE_PREFIX)[0], briefs=(H.code_brief(idea='הדף נראה כמו בוקר בנמל, כי דגים טריים מהסירה הם הסיבה שבאים', sections=[{'key': s, 'goal': f'המבקר מבין את {s} תוך שנייה'}
                                                                              for s in SCREENS], quote='דגים טריים מהסירה',
                                                                   palette={'primary': '#0b4f6c', 'accent': '#8a3b08', 'background': '#f4e3c1', 'ink': '#10212b'}),))
             self.assertIsNone(getattr(core_of(engine), 'site_engine_art', None), account)

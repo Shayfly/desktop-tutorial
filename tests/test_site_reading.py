@@ -70,7 +70,7 @@ class _Built(unittest.TestCase):
         cls.prompt = prompt_of(cls.one)
 
     def decide(self, prompt=None, account=OWNER_ACCOUNT_ID, req=None, **changes):
-        with env(**changes):
+        with env(**{'OMNI_SITE_ART': 'owner', **changes}):      # the engine needs its picture maker (the integration of P2)
             return SC.decide(prompt or self.prompt, req or request(account), year='2026')
 
     def with_decisions(self, *decisions, **replace):
@@ -86,8 +86,8 @@ class TheRows(_Built):
     def test_the_card_says_what_he_gets_and_quotes_him(self):
         turn = L.summary_turns(self.turns)[-1]
         rows = rows_of(turn)
-        self.assertEqual(rows['מה תקבלו'], 'אתר למסעדה, עמוד אחד, בלי הזמנות')
-        self.assertEqual(rows['כמה עמודים'], 'לא, כתבתם: "עמוד אחד"')
+        self.assertEqual(rows['מה תקבלו'], 'אתר למסעדה, עמוד אחד, בלי הזמנות, עם תמונות מקוריות ולוגו')
+        self.assertEqual(rows['כמה עמודים'], 'עמוד אחד, כתבתם: "עמוד אחד"')
         self.assertEqual(list(rows)[0], 'מה תקבלו')
         self.assertEqual([a['type'] for a in turn.actions], ['approve_spec'])           # the same one button
         for word in ('library', 'section_library', 'legacy', 'free_page', 'מסלול'):
@@ -95,7 +95,7 @@ class TheRows(_Built):
 
     def test_the_plan_screen_summary_says_the_same(self):
         summary = d.summary(self.one, 'he')
-        self.assertEqual(summary['what_you_get'], 'אתר למסעדה, עמוד אחד, בלי הזמנות')
+        self.assertEqual(summary['what_you_get'], 'אתר למסעדה, עמוד אחד, בלי הזמנות, עם תמונות מקוריות ולוגו')
         self.assertIn(('כמה עמודים', 'עמוד אחד'), [(x['label'], x['evidence']) for x in summary['semantic_review']])
 
     def test_the_approved_block_carries_the_reading_and_nothing_else_changed(self):
@@ -134,7 +134,7 @@ class TheQuestion(unittest.TestCase):
         self.assertEqual(sum(question in t.reply for t in turns), SR.ASK_AT_MOST)
         summary = L.summary_turns(turns)[0]
         self.assertIn('לא היה לי ברור כמה עמודים אתם רוצים, אז כתבתי עמוד אחד.', summary.reply)
-        self.assertEqual(rows_of(summary)['מה תקבלו'], 'אתר למסעדה, עמוד אחד, בלי הזמנות')
+        self.assertEqual(rows_of(summary)['מה תקבלו'], 'אתר למסעדה, עמוד אחד, בלי הזמנות, עם תמונות מקוריות ולוגו')
         self.assertEqual(SR.plan_of_brief(brief).mechanism, SR.FREE_PAGE)
 
     def test_words_the_reading_did_not_cover_are_asked_about_never_chosen(self):
@@ -245,7 +245,7 @@ class TheMechanism(_Built):
         self.assertEqual(self.decide(prompt).reason, 'owner_full_page')
 
     def test_a_half_set_engine_refuses_before_anything_is_paid(self):
-        for flag in ('OMNI_SITE_FULL_PAGE', 'OMNI_SITE_CREW', 'OMNI_SITE_CREW_CODE', 'OMNI_SITE_CREW_CODE_REVIEW'):
+        for flag in ('OMNI_SITE_FULL_PAGE', 'OMNI_SITE_CREW', 'OMNI_SITE_CREW_CODE', 'OMNI_SITE_CREW_CODE_REVIEW', 'OMNI_SITE_ART'):
             with self.assertRaises(SR.SiteEngineNotConfigured) as caught:
                 self.decide(**{flag: 'off'})
             self.assertIn('מנוע האתרים לא מוגדר במלואו', str(caught.exception))

@@ -225,6 +225,57 @@
    "expect_failed": [
     "test_several_pages_are_never_one_page"
    ]
+  },
+  {
+   "id": "SR13",
+   "what": "the engine is taken on with the pictures switched off",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            missing.append('OMNI_SITE_ART=owner')\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheMechanism::test_a_half_set_engine_refuses_before_anything_is_paid"
+   ],
+   "expect_failed": [
+    "test_a_half_set_engine_refuses_before_anything_is_paid"
+   ]
+  },
+  {
+   "id": "SR14",
+   "what": "the card answers how many pages with yes or no",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "        if d['key'] == 'site.pages.several' and d['decision'] != 'uncertain':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheRows::test_the_card_says_what_he_gets_and_quotes_him"
+   ],
+   "expect_failed": [
+    "test_the_card_says_what_he_gets_and_quotes_him"
+   ]
+  },
+  {
+   "id": "SR15",
+   "what": "the card does not say the pictures and the logo the engine makes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "    if found.mechanism == FREE_PAGE:       # in place",
+     "new": "    if False:       # in place"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheRows::test_the_card_says_what_he_gets_and_quotes_him"
+   ],
+   "expect_failed": [
+    "test_the_card_says_what_he_gets_and_quotes_him"
+   ]
   }
  ]
 }
