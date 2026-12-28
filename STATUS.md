@@ -1,3 +1,10 @@
+# 2026-12-28 - The customer's own pictures at the places they name (Claude Code; branch `claude/own-pictures-by-item`; a new task to upgrade the results the customer sees, own session)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION, flag `OMNI_OWN_PICTURES` (off|owner; code default off; write-env.sh writes owner; the API host needs `owner` too): a picture goes to any place the site's own headings and lists name (or the request's lines); exact and near-exact names in code, else one small call on the conversation's model that may only pick from the real list, else one question. Before the build the binding is a line of the approved request; the platform places the picture, checks it, and site_art buys none for that place. After a build a plain swap asks no model, costs no credits and makes a version to accept.
+- VERIFIED LOCALLY with no paid or live call: `tests/test_own_pictures.py`, `tests/test_own_pictures_pg.py` (real routes, worker and PostgreSQL), controls `own_pictures` 25/25 and `own_pictures_pg` 6/6. NOT VERIFIED: a live model's reading of words, a real build or change on the worker, the full local suite (CI runs it).
+- LIMITS: the choice buttons appear in the change panel, not as chips in the chat before the build (there the customer types the name or number); no browser test of those buttons; the site engine's branch (`claude/free-site-engine`) is not merged, its marks are followed but not tested against its pages; games are not covered.
+- OPEN: the deletion and weakening records are unsigned (reviewer pending).
+
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 
 - DEPLOYED 2026-12-27: #1048 (head 6b594107, merge f8e0ba94): worker run 52180251332 green, main checks 118 green and 4 skipped, the web app redeployed with `OMNI_VOICE_TRANSCRIBE=owner`. NOT VERIFIED: any live Venice call, any live recording.
