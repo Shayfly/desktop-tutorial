@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/modification_engine.py",
+ "deleted_sha256": "9d2e3827ede4621db0171c4cb0dd894d423d64a8b0c2179e6e6ba722a16a312f",
+ "reason": "Two signature lines are replaced by the same lines with a new optional argument each (customer_files, files_done); no behaviour is removed.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "Prepared for the owner to sign; not signed."
+}

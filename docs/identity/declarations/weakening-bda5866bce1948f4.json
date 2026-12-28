@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_customer_files_pg.py",
+ "line_sha256": "097c3f075a7c32becdd103acc1855cc28feb9118ce9e63c60e343fae1cbe3f73",
+ "count": 1,
+ "reason": "A new PostgreSQL test file that is skipped without a database, as the other pg files are; it runs in intake-budget-pg with a real database.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "Prepared for the owner to sign; not signed."
+}

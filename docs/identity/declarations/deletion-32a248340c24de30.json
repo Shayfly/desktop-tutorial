@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/investor_app.py",
+ "deleted_sha256": "dc9dc10debbd64099eed2c4cef3cc511ee8ca33d53e005c67646f7cabb43947e",
+ "reason": "Two lines are replaced: the pydantic import gains PrivateAttr, and the visual-edit branch also requires that the change is not a customer-files change (which code handles); every other request takes it as before.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "Prepared for the owner to sign; not signed."
+}
