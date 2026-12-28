@@ -21,7 +21,8 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
-from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, only_the_owner_signs_in, shop_orders, technician_works
+from .owner_access import enabled as owner_access_enabled
+from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -228,21 +229,29 @@ def _collects_visitor_contact_data(prompt: str) -> bool:
     return any(term in low for term in capture) or lead_form(low)
 
 
-# The line discovery.requirements_text writes when no details of people are kept.
-NO_PEOPLE_LINE = "Do not store personal or contact details of people."
 # acceptance reads this default (web_saas_acceptance.PRIVATE_DEFAULT, the same word; a test keeps them equal)
 PRIVATE_DEFAULT = "private_submissions"
 
 
 def private_requirement(request: str) -> str:
-    """Who reads what people leave, whatever the request's words are: nobody is parsed, the request itself goes with the rule."""
-    return ("Private submissions: what people leave about themselves (a message, lead, booking, order, application, RSVP or "
-            "survey answer) is read by nobody without a session; a signed-in person reads only their own; the whole list is "
-            "read by the administrator and by the people the request names, in its own words, never narrowed to the "
-            "administrator alone. Public sign-up never creates an administrator, not even the first registration. In the "
-            "acceptance plan one such record is created with ${marker} inside its free text and then read back by the "
-            "administrator with a GET; the platform reads that address with no session and as newly registered accounts, "
-            "and the text must not be there. The request, as written: " + request)
+    """Who reads what visitors send. It reads nobody's words: the request itself goes with the rule."""
+    return ("Private submissions: a record that a visitor with no session can create is read only by the administrator and the "
+            "staff, through owner_access.py (the platform places it in a Python product: use it for them, leave it as written, "
+            "and write no sign-up, seed or password for them); by the one who sent it (their own session, or an unguessable code "
+            "of 16 characters or more that they were given); and by everybody only where the approved brief has a PUBLIC DISPLAY "
+            'line and that create step is marked "public": true. No other account reads it, the first one that registers '
+            "included: public sign-up never creates an administrator. In the acceptance plan, the GET by which the "
+            'administrator reads such a record is marked "session": "administrator"; the platform signs in for it. The '
+            "request, as written: " + request)
+
+
+def _shared_tool_said(prompt: str) -> bool:
+    """The customer's own answer that everyone with the link sees and changes, as the LAST approved block records it."""
+    from .discovery import SHARED_TOOL_LINE
+    from .persistence import _MARKER
+    flat = " ".join((prompt or "").split())
+    blocks = list(_MARKER.finditer(flat))
+    return bool(blocks) and SHARED_TOOL_LINE in flat[blocks[-1].end():]
 
 
 # A WhatsApp *link* (wa.me / "קישור לוואטסאפ" / "whatsapp button") is a plain hyperlink, not a messaging
@@ -590,8 +599,12 @@ class ProductArchitect:
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
         collects = _collects_visitor_contact_data(intent)
-        owner_alone = only_the_owner_signs_in(prompt)
-        operator_login_required = no_login_early and (collects or owner_alone)
+        # What visitors send is private wherever the product stores records at all, unless the customer's own answer makes it a
+        # shared tool: a fact of the product, not of its wording. Only with the owner's door switched on (default off).
+        from .intake.families import read_output_type as _output_type
+        private = (owner_access_enabled(self.account_id) and resolved.persistence == P.RECORDS
+                   and _output_type(clean) != 'game' and not _shared_tool_said(clean))
+        operator_login_required = no_login_early and (collects or private)
         if withdrawn:
             operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
@@ -607,9 +620,6 @@ class ProductArchitect:
                    else MANAGED_WEB_SAAS_V1)
         if any(r.kind == "object_storage" for r in infrastructure):           # the self-contained profile has no such kind
             profile = MANAGED_WEB_SAAS_V1
-        # What people leave is private wherever the product has a sign-in: accounts are records, and the management sign-in
-        # exists only for what is saved. A site with neither gets no rule. No new word list.
-        private = (not withdrawn and NO_PEOPLE_LINE not in clean and (operator_login_required or not no_login_early))
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
                                       operator_login_required=operator_login_required,
@@ -676,8 +686,7 @@ class ProductArchitect:
         defaults = tuple(role_defaults + static_default + [profile.key, "vercel_release_target"])
         if not known:
             defaults += (KN.NOT_KEPT_DEFAULT,)
-        # the gate proves it where a form of visitors is a known fact; records alone may be shared work (a team's list)
-        if private and (collects or owner_alone):
+        if private:
             defaults += (PRIVATE_DEFAULT,)
         security = tuple(s for s in (
             "tenant_isolation",
