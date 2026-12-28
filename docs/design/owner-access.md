@@ -59,7 +59,13 @@ who = access.user(self)               # None, or {"id", "name", "role": "admin" 
   single use; the file is then removed if the folder allows). Answer: an administrator session. With a password it
   also sets or replaces the administrator's password and ends every older session.
 - Passwords: scrypt with the kit's parameters (`business_kit/business_kit.py:403-408`); cookie `HttpOnly; Secure;
-  SameSite=Lax` as the kit's (`:1201`); sessions stored as hashes; 5 sign-ins a minute; `hmac.compare_digest`.
+  SameSite=Lax` as the kit's (`:1201`); sessions stored as hashes; 5 sign-ins a minute; `hmac.compare_digest`. Over
+  https the cookie is `__Host-owner_access`, so a sibling site cannot set it; signing in over plain http works on
+  localhost only, and elsewhere the page says that https is needed.
+- A password set after a ticket, and a terminal reset, also cancel the open joining codes; the administrator may cancel
+  them at any time. At most 20 are open: a new one replaces the oldest.
+- A damaged `access.db` never stops the product: nobody is signed in, `/owner` answers 503, the log says why, and the
+  file is left as it is.
 - Staff: the administrator makes a one-time joining code (10 characters, 48 hours, 5 tries), sent in a request body,
   never in an address. Staff cannot invite, remove or reset anybody. At least one administrator always remains.
 - No public function creates an administrator. The command line (`admin`, `reset`) runs only when standard input is a
@@ -116,7 +122,7 @@ take the same ticket door later (section 9, W7); until then it stays the excepti
 | 8 | Generated code makes its own administrator or ticket | static check (section 5, W2): the file's bytes, no mention of `owner-access` or `/owner/` in product code, no call outside `handle`/`user`, start command does not run the module |
 | 9 | Generated code special-cases the gate | the gate enters through the same door as the owner |
 | 10 | A file-reading bug shows `DATA_DIR` | it finds scrypt hashes and hashes of sessions and tickets, no key |
-| 11 | A file-writing bug in generated code | residual: it could write a ticket file or replace `access.db` (and `app.db`). Hardening in W4: on the host the `tickets` folder belongs to root, mode 0755 (the product runs as 65534, `preview_runtime.py:65`) |
+| 11 | A file-writing bug in generated code | residual: it could write a ticket file or replace `access.db` (and `app.db`). The writer makes `tickets` root's, 0755, but that stops no hostile product: `owner-access` is the product's (65534, `preview_runtime.py:65`), so it can rename `tickets` aside, and it can write `access.db` anyway. No barrier against the product is claimed |
 | 12 | Staff raises itself | only `admin` may invite, remove or reset; the last administrator cannot be removed |
 | 13 | A page of another site posts to `/owner/*` | JSON content type required, except `claim`, which the ticket itself protects; `SameSite=Lax` |
 | 14 | Password guessing | 5 a minute per name and overall; a dummy hash for unknown names |

@@ -9,8 +9,11 @@ preview host writes the file the product's owner_access.py reads (the fixed cont
 The ticket itself is never stored, never logged and never in an address: the queue holds its hash.
 
 The data folder belongs to the product (uid 65534), so its content is hostile: every step below is relative to an open
-directory handle, follows no symbolic link, and the file is renamed into place. `tickets` belongs to root, 0755, so the
-running product cannot add or change a ticket there. `owner-access` stays the product's (its access.db lives in it).
+directory handle, follows no symbolic link, and the file is renamed into place. `tickets` is made root's, 0755, so the
+running product cannot change a ticket in it. That is NOT a barrier against the product: `owner-access` is the product's
+(its access.db lives in it), so it can rename `tickets` aside, make its own and put a ticket there. It gains nothing it
+does not have -- it can write access.db itself. A hostile product is inside its own administrator's trust boundary; what
+this writer protects is the host, which writes as root into a folder the product controls.
 
 A worker image without this module (rolled back or older) fails the job; no worker in time leaves it queued. Both are
 answered to the owner as an error, never as success: the API waits for the job a bounded time.

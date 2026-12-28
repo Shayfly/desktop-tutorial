@@ -549,8 +549,8 @@
   "workflow_secrets_trust_323.json": 34,
   "workspace_tests_in_ci.json": 11,
   "write_env_build_incidents.json": 2,
-  "owner_access_module.json": 18,
-  "owner_access_button.json": 5,
+  "owner_access_module.json": 41,
+  "owner_access_button.json": 6,
   "private_records.json": 45
  },
  "costs": {

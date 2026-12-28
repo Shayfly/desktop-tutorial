@@ -255,7 +255,7 @@ def test_one_tap_signs_the_owner_into_his_private_preview_and_again_after_a_rest
     if SHOT:
         tab.screenshot(path=str(Path(SHOT) / 'owner-signed-in.png'))
     cookies = {c['name']: c for c in phone.context.cookies(first.url)}
-    assert cookies['owner_access']['secure'] and cookies['owner_access']['sameSite'] == 'Lax'
+    assert cookies['__Host-owner_access']['secure'] and cookies['__Host-owner_access']['sameSite'] == 'Lax'
     assert COOKIE in cookies
     # the folder is root's: the running product (the preview's user) reads the ticket and cannot add or remove one
     tickets = first.data / 'owner-access' / 'tickets'
@@ -271,6 +271,21 @@ def test_one_tap_signs_the_owner_into_his_private_preview_and_again_after_a_rest
     tab.wait_for_url(second.url + '/owner')
     assert tab.evaluate("fetch('/owner/me').then(r => r.json()).then(u => u.role)") == 'admin'
     second.process.kill()
+    router.shutdown()
+    phone.browser.close()
+
+
+def test_a_claim_that_fails_leaves_no_link_token_in_the_address_bar(site, pw, monkeypatch):
+    router = _router(site, preview_inspector.make_inspecting_handler)
+    phone = Phone(pw, site, router, monkeypatch)
+    preview = Preview(site, phone.key, phone.version)
+    real = IA.owner_entry.request_ticket
+    monkeypatch.setattr(IA.owner_entry, 'request_ticket', lambda *a, **k: (real(*a, **k), 'n' * 43)[1])   # no file for it
+    tab = phone.press(preview)
+    tab.locator('h1').wait_for()
+    tab.wait_for_function('() => location.pathname === "/owner" && location.search === ""')
+    assert 'לא תקף' in tab.locator('h1').text_content()
+    preview.process.kill()
     router.shutdown()
     phone.browser.close()
 

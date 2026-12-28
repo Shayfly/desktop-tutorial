@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import stat
 import tempfile
+import threading
 import unittest
 import uuid
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from omni_prod import owner_access, owner_entry, pricing
+from omni_prod import owner_access, owner_entry, preview_inspector, pricing
 from omni_prod.preview_runtime import PREVIEW_UID, project_data_dir
 from omni_prod.web_security import configure_web_security
 
@@ -194,3 +197,33 @@ class ThePage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_header_with_a_line_break_in_it_is_never_sent():
+    """The inspector's one place for every header: the product's own answer included (a folded header holds a CR LF)."""
+    upstream = socket.socket()
+    upstream.bind(('127.0.0.1', 0))
+    upstream.listen(1)
+
+    def answer():
+        conn, _ = upstream.accept()
+        with conn:
+            conn.recv(65536)
+            conn.sendall(b'HTTP/1.1 200 OK\r\nX-Folded: a\r\n X-Injected: 1\r\nX-Kept: yes\r\nContent-Length: 2\r\n\r\nok')
+    threading.Thread(target=answer, daemon=True).start()
+
+    class Routes:
+        def port_for(self, preview_id):
+            return upstream.getsockname()[1]
+    router = ThreadingHTTPServer(('127.0.0.1', 0), preview_inspector.make_inspecting_handler(Routes(), 'preview.test'))
+    threading.Thread(target=router.serve_forever, daemon=True).start()
+    with socket.create_connection(('127.0.0.1', router.server_address[1]), timeout=20) as sock:
+        sock.sendall(b'GET / HTTP/1.1\r\nHost: prv-0123456789abcdef.preview.test\r\nConnection: close\r\n\r\n')
+        said = b''
+        while b'\r\n\r\nok' not in said:
+            piece = sock.recv(65536)
+            assert piece, said
+            said += piece
+    router.shutdown()
+    upstream.close()
+    assert b'X-Kept: yes' in said and b'X-Folded' not in said and b'X-Injected' not in said, said

@@ -2954,6 +2954,7 @@ async function requestPreviewAccess(p) {
 // version that holds owner_access.py). A check that fails draws no button and is asked once.
 function renderOwnerEntry(p) {
   const btn = $('ownerEntryBtn'); if (!btn) return;
+  if (!(S.me && S.me.owner_entry === true)) { btn.hidden = true; return; }   // nothing is asked for anyone else
   const known = p && S.ownerEntry && S.ownerEntry.id === p.id ? S.ownerEntry : null;
   btn.hidden = !(known && known.available);
   if (p && !known) askOwnerEntry(p);
