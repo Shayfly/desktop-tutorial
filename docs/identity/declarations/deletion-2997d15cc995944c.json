@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intent_terms.py",
+ "deleted_sha256": "bf19e25b4206b136b3d399917685b1379440bf327dddebcf4da5763ba9d2c66b",
+ "reason": "Lines of omni_prod/intent_terms.py replaced by the fix of who reads what visitors send (owner-only readings and the admin-only messages rule); nothing is removed without a replacement",
+ "pr": "owner-only-sign-in",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waiting for the owner"
+}
