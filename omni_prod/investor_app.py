@@ -4264,7 +4264,8 @@ def v28_build_latest(project_id: str, request: Request) -> dict:
     if not _v28_pool:
         raise HTTPException(503, "Durable build status requires OMNI_CREATOR_PERSISTENCE=postgres")
     latest = PostgresBuildRepository(_v28_pool).latest_for_project(key)
-    return {'build': latest}
+    from .brief_repository import PostgresBriefRepository
+    return {'build': latest, 'used_approval': PostgresBriefRepository(_v28_pool).used_approval(project_id)}
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}')

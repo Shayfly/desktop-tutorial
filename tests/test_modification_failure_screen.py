@@ -186,5 +186,66 @@ class ThePlanScreenBlockers(unittest.TestCase):
         self.assertEqual(len(set(got)), 2, got)
 
 
+
+# ---- an approval a build already used (the owner, 2026-12-28: the chat of a built game still offered "approve and start building") -----------------------------------
+USED = {'brief_revision': 2, 'brief_fingerprint': 'f' * 32, 'build_contract_id': 'bc1', 'build_id': 'bld_1'}
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to execute the screen')
+class TheApprovalABuildAlreadyUsed(unittest.TestCase):
+    """The server's record of the consumed approval is in tests/test_discovery_and_approval.py (PostgreSQL); here the shipped screen shows it."""
+    @classmethod
+    def setUpClass(cls):
+        cls.pw = sync_playwright().start()
+        cls.browser = _launch(cls.pw)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+
+    def chat_buttons(self, used, status='ready', revision=2):
+        page = self.browser.new_page(viewport={'width': 390, 'height': 740})
+
+        def answer(route):
+            path = '/' + route.request.url.split('?')[0].split('//', 1)[1].split('/', 1)[1]
+            j = lambda body: route.fulfill(content_type='application/json', body=json.dumps(body))   # noqa: E731
+            if path == '/fixture':
+                return route.fulfill(content_type='text/html', body=(ASSETS / 'index.html').read_text(encoding='utf-8'))
+            if path.startswith('/assets/'):
+                f = ASSETS / path[len('/assets/'):]
+                ctype = 'application/javascript' if f.suffix == '.js' else 'text/css' if f.suffix == '.css' else None
+                return route.fulfill(path=str(f), **({'content_type': ctype} if ctype else {}))
+            if path == '/api/v28/me':
+                return j({'email': 'customer@example.test'})
+            if path == '/api/v28/m5/status':
+                return j({'blockers': []})
+            if path == '/api/v28/projects':
+                return j({'projects': [{'id': 'p1', 'title': 'Game'}]})
+            if path.endswith('/conversation'):
+                return j({'messages': [{'role': 'assistant', 'content': 'press approve', 'actions': [{'type': 'approve_build', 'brief_revision': revision}]}], 'turn': {'actions': []}})
+            if path.endswith('/builds/latest'):
+                return j({'build': {'build_id': 'bld_1', 'status': status}, 'used_approval': used})
+            if path.endswith('/builds/bld_1'):
+                return j({'build_id': 'bld_1', 'status': status, 'evidence': {}})
+            if path.startswith('/api/'):
+                return j({})
+            return route.fulfill(status=404, body='')
+
+        try:
+            page.route('**/*', answer)
+            page.goto('http://platform.test/fixture#project=p1')
+            page.wait_for_function('() => typeof S === "object" && S.build && S.build.id === "bld_1" && S.chat && document.querySelector("#thread .bubble button")')
+            page.wait_for_timeout(200)
+            return page.evaluate('() => [...document.querySelectorAll("#thread .bubble button")].map(b => [b.textContent, b.disabled])')
+        finally:
+            page.close()
+
+    def test_it_is_shown_as_done_and_a_new_or_failed_one_is_still_offered(self):
+        done = self.chat_buttons(USED)
+        self.assertEqual([(b[1], b[0].startswith('✓')) for b in done], [(True, True)])
+        for offered in (self.chat_buttons(None), self.chat_buttons(USED, revision=3), self.chat_buttons(USED, status='failed')):
+            self.assertEqual([(b[1], b[0].startswith('✓')) for b in offered], [(False, False)])
+
 if __name__ == '__main__':
     unittest.main()
