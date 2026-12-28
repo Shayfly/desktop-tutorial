@@ -168,9 +168,17 @@ def spots(source: str) -> list[tuple[str, Node]]:
     return out
 
 
+def _parent_of(node: Node, found: list) -> str:
+    """The name of the nearest named part that holds this one."""
+    holds = [(outer.end - outer.start, name) for name, outer in found
+             if outer.start <= node.start and node.end <= outer.end and (outer.start, outer.end) != (node.start, node.end)]
+    return min(holds)[1] if holds else ''
+
+
 def page_places(repository: dict) -> list[dict]:
-    """The places of the built site, one per name: {'name', 'aliases', 'within'}."""
-    out: dict[str, dict] = {}
+    """The places of the built site: {'name', 'aliases', 'within'}. One name that two different parts hold under two
+    different parents is two places, each named "parent › name"."""
+    seen: list[tuple] = []                                   # (name, parent, aliases, every part around it)
     for path in pages(repository):
         source = repository[path]
         found = spots(source)
@@ -179,21 +187,32 @@ def page_places(repository: dict) -> list[dict]:
             if n.tag == 'a' and n.attrs.get('href', '').startswith('#') and n.text():
                 labels[n.attrs['href'][1:]] = n.text()
         for name, node in found:
-            p = out.setdefault(OP.key(name), {'name': name, 'aliases': [], 'within': []})
-            alias = labels.get(node.attrs.get('id', ''))
+            if any(other is not node and OP.key(n2) == OP.key(name) and node.start <= other.start and other.end <= node.end
+                   for n2, other in found):
+                continue                                     # a section and its only card of that name: the card
+            around = [n2 for n2, outer in found if outer is not node and outer.start <= node.start and node.end <= outer.end
+                      and (outer.start, outer.end) != (node.start, node.end) and OP.key(n2) != OP.key(name)]
+            parent = _parent_of(node, [(n2, o) for n2, o in found if OP.key(n2) != OP.key(name)])
+            seen.append((name, parent, [labels.get(node.attrs.get('id', ''))], around))
+    out: dict[str, dict] = {}
+    for name, parent, aliases, around in seen:
+        twice = len({OP.key(p) for n, p, _, _ in seen if OP.key(n) == OP.key(name) and p}) > 1
+        full = f'{parent}{OP.UNDER}{name}' if twice and parent else name
+        p = out.setdefault(OP.key(full), {'name': full, 'aliases': [], 'within': []})
+        for alias in aliases:
             if alias and OP.key(alias) != OP.key(name) and alias not in p['aliases']:
                 p['aliases'].append(alias)
-            for other, outer in found:
-                if outer is not node and outer.start <= node.start and node.end <= outer.end \
-                        and (outer.start, outer.end) != (node.start, node.end) and other not in p['within']:
-                    p['within'].append(other)
-    return list(out.values())[:OP.MAX_PLACES]
+        p['within'] += [a for a in ([parent] if parent else []) + around if a not in p['within']]
+    return list(out.values())
 
 
 def _spots_of(source: str, place: str) -> list[Node]:
-    found = [node for name, node in spots(source) if OP.key(name) == OP.key(place)]
-    if not found:
-        found = [node for name, node in spots(source) if OP.same_name(name, place)]
+    every = spots(source)
+    *parents, name = place.split(OP.UNDER)
+    found = [node for n, node in every if OP.key(n) == OP.key(name)] or [node for n, node in every if OP.same_name(n, name)]
+    if parents:
+        found = [node for node in found if OP.same_name(_parent_of(node, [(n, o) for n, o in every if OP.key(n) != OP.key(name)]),
+                                                        parents[-1])]
     # one part inside another of the same name (a section and its only card): the inner one
     return [n for n in found if not any(m is not n and n.start <= m.start and m.end <= n.end and (m.start, m.end) != (n.start, n.end)
                                         for m in found)]
@@ -205,8 +224,33 @@ def _decorative(img: Node) -> bool:
             or 'brand-logo' in a.get('class', '') or (a.get('width', '').isdigit() and int(a['width']) <= 64))
 
 
+def _an_item(node: Node) -> bool:
+    return 'data-148-item' in node.attrs or node.tag in ('li', 'article', 'tr') and bool(_named_field(node) or node.text())
+
+
+def _own_nodes(node: Node):
+    """The part itself, without the entries inside it: a section is not its items."""
+    yield node
+    for c in node.children:
+        if not (_an_item(c) and c.tag != 'figure'):
+            yield from _own_nodes(c)
+
+
 def content_pictures(node: Node) -> list[Node]:
-    return [n for n in node.walk() if n.tag == 'img' and not _decorative(n)]
+    """The pictures that are this part's own (not an entry's inside it)."""
+    return [n for n in _own_nodes(node) if n.tag == 'img' and not _decorative(n)]
+
+
+_DRAWN = re.compile(r'background(-image)?\s*:[^;]*url\(')
+
+
+def css_pictures(node: Node) -> list[Node]:
+    """The part's own elements that draw a picture with an inline CSS background."""
+    return [n for n in _own_nodes(node) if _DRAWN.search(n.attrs.get('style', ''))]
+
+
+def shows(node: Node) -> int:
+    return len(content_pictures(node)) + len(css_pictures(node))
 
 
 def _attr(v) -> str:
@@ -232,26 +276,33 @@ def _figure(item: dict) -> str:
     return f'<figure style="margin:0">{_tag("img", {**_img_attrs(item), "style": _PICTURE_STYLE})}</figure>'
 
 
+def _without_background(style: str) -> str:
+    return ';'.join(x.strip() for x in style.split(';') if x.strip() and not re.match(r'\s*background(-image)?\s*:', x)
+                    and x.strip() != 'position:relative' and x.strip() != 'isolation:isolate')
+
+
 def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op: str = 'add') -> str:
     """One page with the pictures at this element; nothing else changes. Pictures already there stay as they are.
     `op`: 'replace' puts one picture in the place of the one the part shows; 'add' adds beside what it shows."""
-    there = {n.attrs.get('data-148-own') for n in node.walk() if n.tag == 'img'}
+    there = {n.attrs.get('data-148-own') for n in _own_nodes(node) if n.tag == 'img'}
     items = [i for i in items if i['mark'] not in there]
     if not items:
         return source
     edits: list[tuple[int, int, str]] = []
     shown = content_pictures(node)
-    album = next((n for n in node.walk() if 'data-148-album' in n.attrs), None)
+    album = next((n for n in _own_nodes(node) if 'data-148-album' in n.attrs), None)
     if mode == 'background':
-        style = node.attrs.get('style', '').rstrip('; ')
-        style = (style + ';' if style else '') + 'position:relative;isolation:isolate'
+        # one background: the one before (a picture of ours, or a CSS one) goes
+        edits += [(n.start, n.end, '') for n in node.children if n.tag == 'img' and 'data-148-own' in n.attrs
+                  and 'position:absolute' in n.attrs.get('style', '')]
+        style = _without_background(node.attrs.get('style', ''))
+        style = ';'.join(x for x in (style, 'position:relative;isolation:isolate;background-image:none') if x)
         edits.append((node.start, node.open_end, _tag(node.tag, {**node.attrs, 'style': style})
-                      + ''.join(_tag('img', {**_img_attrs(i), 'style': _BACK_STYLE}) for i in items)))
-    elif op == 'replace' and shown:
-        if len(shown) != 1 or len(items) != 1:
-            raise PlaceError('several_pictures', f'{len(shown)} pictures there, {len(items)} given')
+                      + ''.join(_tag('img', {**_img_attrs(i), 'style': _BACK_STYLE}) for i in items[-1:])))
+    elif op == 'replace' and len(shown) == 1 and len(items) == 1:          # several are never replaced: added beside
         old, item = shown[0], items[0]
-        kept = {k: v for k, v in old.attrs.items() if k not in ('src', 'srcset', 'sizes', 'alt', 'width', 'height')}
+        kept = {k: v for k, v in old.attrs.items()                             # no other file may stay named on the tag
+                if not ('src' in k or 'sizes' in k or k in ('alt', 'width', 'height', 'data-original', 'data-lazy'))}
         new = {**kept, **_img_attrs(item)}
         if old.attrs.get('data-148-asset'):
             new['data-148-asset'] = old.attrs['data-148-asset']          # the same asset record, a new file
@@ -279,7 +330,11 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
             at = kids[0]
         edits.append((at.close_start, at.close_start,
                       f'<div data-148-album style="{_ALBUM_STYLE}">{"".join(map(_figure, items))}</div>'))
-    for start, end, text in sorted(edits, reverse=True):
+    if mode != 'background' and op == 'replace' and not shown:          # a picture drawn by CSS: it is replaced, not stacked
+        for n in css_pictures(node):
+            style = _without_background(n.attrs.get('style', ''))
+            edits.append((n.start, n.open_end, _tag(n.tag, {**n.attrs, 'style': style})))
+    for start, end, text in sorted(edits, key=lambda e: (e[0], e[1]), reverse=True):
         source = source[:start] + text + source[end:]
     return source
 
@@ -313,7 +368,7 @@ def item(data: bytes, mime: str, *, attachment: str, place: str, mode: str = 'pi
     sha = hashlib.sha256(r['data']).hexdigest()
     return {'data': r['data'], 'mime': r['mime'], 'sha256': sha, 'mark': sha[:12], 'asset_id': f'own-{sha[:12]}',
             'width': r['width'], 'height': r['height'], 'attachment': attachment, 'place': place, 'mode': mode,
-            'new': new, 'op': op, 'alt': place}
+            'new': new, 'op': op, 'alt': OP.leaf(place)}
 
 
 def _file(repository: dict, it: dict) -> str:
@@ -390,7 +445,9 @@ def apply(repository: dict, items: list[dict], *, create: bool = True, own_secti
             for i in range(count):
                 found = _placed_at(out[path], place)
                 if i < len(found):
-                    prefix = '/' if re.search(r'<img[^>]+src="/assets/', out[path]) else ''
+                    # relative to where this page is served from: a page in a folder reaches up to assets/
+                    prefix = '/' if re.search(r'<img[^>]+src="/assets/', out[path]) \
+                        else '../' * path.removeprefix('public/').count('/')
                     shown = [{**it, 'path': prefix + it['file']} for it in group]
                     out[path] = put(out[path], found[i], shown, mode=mode, op=op)
                     for it, s in zip(group, shown):
