@@ -835,9 +835,10 @@
     "tests/test_site_full_page.py::TheEnginesGate"
    ],
    "expect_failed": [
+    "test_a_broken_link_toggle_or_repeated_id_is_refused",
+    "test_a_picture_drawn_by_code_is_refused",
     "test_taste_advises_and_never_refuses",
-    "test_what_was_refused_and_should_not_have_been",
-    "test_a_broken_link_toggle_or_repeated_id_is_refused"
+    "test_what_was_refused_and_should_not_have_been"
    ]
   },
   {
@@ -940,8 +941,7 @@
     "tests/test_site_full_page.py::TheEnginesGate"
    ],
    "expect_failed": [
-    "test_what_was_refused_and_should_not_have_been",
-    "test_the_sample_page_passes_the_gate"
+    "test_what_was_refused_and_should_not_have_been"
    ]
   },
   {
@@ -1194,7 +1194,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_panel_that_does_not_close_with_escape"
    ],
    "expect_failed": [
     "test_a_panel_that_does_not_close_with_escape"
@@ -1214,7 +1214,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_focus_that_does_not_return_to_the_button"
    ],
    "expect_failed": [
     "test_focus_that_does_not_return_to_the_button"
@@ -1234,7 +1234,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_drawer_that_stays_reachable_when_closed"
    ],
    "expect_failed": [
     "test_a_drawer_that_stays_reachable_when_closed"
@@ -1254,7 +1254,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_button_that_does_nothing"
    ],
    "expect_failed": [
     "test_a_button_that_does_nothing"
@@ -1274,7 +1274,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_menu_that_does_not_open"
    ],
    "expect_failed": [
     "test_a_menu_that_does_not_open"
@@ -1294,7 +1294,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_content_that_only_a_script_shows"
    ],
    "expect_failed": [
     "test_content_that_only_a_script_shows"
@@ -1314,7 +1314,7 @@
     }
    ],
    "targets": [
-    "tests/test_site_full_page.py::TheControlsPressed"
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_large_drawing_by_code"
    ],
    "expect_failed": [
     "test_a_large_drawing_by_code"
