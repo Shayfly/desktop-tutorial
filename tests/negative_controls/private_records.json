@@ -800,6 +800,24 @@
    "expect_failed": [
     "test_the_worker_installs_guards_and_reports"
    ]
+  },
+  {
+   "id": "NC46",
+   "what": "the worker host is not told the owner sign-in flag",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_OWNER_ACCESS=.' .env || echo \"OMNI_OWNER_ACCESS=owner\" >> .env",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py"
+   ],
+   "expect_failed": [
+    "test_each_written_value_reaches_the_owner_and_no_other_account",
+    "test_every_new_default_is_written_once"
+   ]
   }
  ]
 }
