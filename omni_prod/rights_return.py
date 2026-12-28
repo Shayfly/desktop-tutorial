@@ -17,6 +17,7 @@ class _Road(X.PictureReturns):
 
     def __init__(self, gateway, stage, meaning):
         super().__init__(gateway, stage)
+        self.meaning = meaning
         self.failures_for = lambda verdict: meaning.failures(verdict['findings'])
         self.record = {'returns': [], 'result': 'unchanged'}
 
@@ -25,6 +26,13 @@ class _Road(X.PictureReturns):
 
     def _look_is_not_a_gain(self, look: dict, agreed: list, known: list, entry: dict) -> str:
         return ''
+
+    def _not_a_gain(self, repo: dict, candidate: dict, before: dict, chain: list, chain_after: list) -> str:
+        return self.no_fewer_names(repo, candidate) or super()._not_a_gain(repo, candidate, before, chain, chain_after)
+
+    def no_fewer_names(self, repo: dict, candidate: dict) -> str:
+        was, now = self.meaning.borrowed_count(repo), self.meaning.borrowed_count(candidate)
+        return '' if now < was else f'the revision does not have fewer borrowed names ({was} before, {now} now)'
 
 
 def _why_not(road: _Road, core, result, *, resumed_stage, recovered: bool) -> str:
@@ -72,7 +80,12 @@ def run(meaning, engine, result, found: list[dict], *, gateway, resumed_stage=No
             taken = road._one_return(core, result, repository, found, [], road._measures())
             adopted = taken and (taken[0], taken[1])
         else:
+            chain = CR._chain_state(core.executor)
             passed, candidate, report = road._return(core, result.spec, repository, {'findings': found}, result)
+            if passed and (why := road.no_fewer_names(repository, candidate)):          # it passed, and did not do what it was returned for: the version before it stays
+                CR._restore(chain)
+                road.record['returns'][-1].update(rejected=why, evidence='restored to the version that ships')
+                passed = False
             adopted = (candidate, report) if passed else None
     except Exception as exc:  # noqa: BLE001 -- the version that passed everything is delivered; the owner's stop goes up
         from .verification_verdict import reraise_control

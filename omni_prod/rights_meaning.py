@@ -10,7 +10,8 @@ checks that each quote and name is really in the text, and that every passage th
   exact / a person / unclear    one card before the money: "make an original one" or "I hold the right";
   everything else      goes on.
 
-A reading that failed is never a silent yes: the old gate answers for that text, before the money (`basis: floor`), and what it stops on is asked, with the same card.
+A reading that failed is never a silent yes and never a question: what the old gate stops on is told to the builder as possibly somebody else's, to be made original
+(`basis: floor`), and the customer is told that the request was not read.
 The decision travels in the server's own item inside the build's `rights_evidence` (the customer's route cannot write that key), bound to the text, the project and
 the account. Nothing here or in rights_product.py changes a word of the request or of the product. OMNI_RIGHTS_BY_MEANING = off (the code default) | owner | on. Off: nothing runs. Design: docs/design/rights-by-meaning.md."""
 from __future__ import annotations
@@ -26,7 +27,7 @@ from datetime import datetime, timezone
 _LOG = logging.getLogger(__name__)
 FLAG, MODES = 'OMNI_RIGHTS_BY_MEANING', ('off', 'owner', 'on')
 PROMPT_VERSION = 'rights-meaning/2'
-WORDS_VERSION = 'v2'
+WORDS_VERSION = 'v3'
 SUBJECT = '148ai.rights_meaning'            # the subject of the server's item; an older worker sees an evidence row about nothing it knows
 MAX_TEXT, MAX_REFERENCES, MAX_TOKENS, CALLS_PER_TEXT = 60_000, 20, 3000, 2
 MAX_DECISIONS = 50
@@ -140,6 +141,12 @@ def find(name: str, text: str) -> list[tuple[int, int]]:
         if m.group(0) == name or not first.isascii() or first.isupper():
             out.append(m.span())
     return out
+
+
+def find_joined(name: str, text: str) -> list[tuple[int, int]]:
+    """Where the name MAY stand: after one or two joined Hebrew letters ("לפוקימון"). Only for saying so: a whole word of another meaning can look the same."""
+    joined = re.compile(r'(?<!\w)[והבכלמש]{1,2}' + _pattern(name).pattern.removeprefix(r'(?<!\w)'), re.I)
+    return [m.span() for m in joined.finditer(text)]
 
 
 def blank(text: str, parts) -> str:
@@ -318,6 +325,10 @@ def _hold_keys(project_key: str, ref: dict) -> list[str]:
     return [f"{_folder(project_key, 'holds')}/{hashlib.sha256(json.dumps(w, ensure_ascii=False).encode()).hexdigest()[:32]}.json" for w in what]
 
 
+def _own_key(project_key: str) -> str:
+    return _hold_keys(project_key, {'kind': OWN, 'names': [], 'quote': ''})[0]
+
+
 def _decisions(store, folder: str) -> list[dict]:
     out = []
     for n in range(1, MAX_DECISIONS + 1):
@@ -346,9 +357,13 @@ def _floor_references(text: str) -> list[dict]:
 
 
 def _card(row: dict, waiting: list[int], *, can_retry: bool) -> dict:
-    """What the screen shows: every open item at once, so there is one card and no chain of questions."""
+    """What the screen shows: every open item at once, so there is one card and no chain of questions. The customer's own things are one item: one press."""
     items = [{'i': i, 'kind': row['references'][i]['kind'], 'quote': row['references'][i]['quote'][:160],
               'name': (row['references'][i]['names'] or [''])[0]} for i in waiting]
+    mine = [x for x in items if x['kind'] == OWN]
+    if len(mine) > 1:
+        mine[0]['quote'] = '", "'.join(x['quote'] for x in mine)[:320]
+        items = [x for x in items if x['kind'] != OWN or x is mine[0]]
     return {'digest': row['digest'], 'basis': row['basis'], 'version': WORDS_VERSION, 'items': items, 'can_retry': bool(can_retry), 'text': QUESTION}
 
 
@@ -379,6 +394,8 @@ def _open(store, row: dict, folder: str) -> tuple[dict, list[int]]:
         if ref['kind'] not in (INSPIRATION, *ASKED) or str(i) in answers:
             continue
         held = [_get(store, k) for k in _hold_keys(row['project_key'], ref)]
+        if ref['kind'] == OWN and (mine := _get(store, _own_key(row['project_key']))) is not None:          # "it is mine" was pressed once in this project
+            held = [mine]
         if all(isinstance(h, dict) and (h.get('project_key'), h.get('account_id')) == (row['project_key'], row['account_id']) for h in held):
             h = held[0]
             answers[str(i)] = {'choice': HOLDS, 'at': h['at'], 'words': h['version'], 'lang': h['lang'], 'reused': True}
@@ -415,7 +432,7 @@ def admit(store, interpreter, *, text: str, account_id: str, project_id: str, pr
             if refs:
                 row = _put(store, f'{folder}/floor.json', row)
     answers, waiting = _open(store, row, folder)
-    if waiting:
+    if waiting and row['basis'] != 'floor':          # a pattern's finding is never a question: the builder is told it may belong to somebody, and to make an original
         raise RightsQuestion(_card(row, waiting, can_retry=can_retry))
     return _item(row, answers, project_id=project_id)
 
@@ -443,6 +460,10 @@ def answer(store, *, account_id: str, project_id: str, project_key: str, text_di
         clean[str(int(i))] = {'choice': choice}
     if not clean:
         raise RightsMeaningError('no answer')
+    mine = [str(j) for j, ref in enumerate(row['references']) if ref['kind'] == OWN]
+    for i in [i for i in clean if i in mine]:          # the card shows them as one item
+        for j in mine:
+            clean.setdefault(j, clean[i])
     kept = {**{k: row[k] for k in ('project_key', 'account_id', 'digest', 'basis')}, 'project_id': str(project_id), 'answers': clean, 'version': version, 'lang': lang,
             'words_sha256': hashlib.sha256(json.dumps(QUESTION[lang], ensure_ascii=False, sort_keys=True).encode()).hexdigest(), 'at': _now()}
     n = len(_decisions(store, folder)) + 1
@@ -453,7 +474,7 @@ def answer(store, *, account_id: str, project_id: str, project_key: str, text_di
     for i, a in clean.items():
         ref = row['references'][int(i)]
         if a['choice'] == HOLDS:
-            for key in _hold_keys(project_key, ref):
+            for key in [*_hold_keys(project_key, ref), *([_own_key(project_key)] if ref['kind'] == OWN else [])]:
                 _put(store, key, {**{k: v for k, v in kept.items() if k != 'answers'}, 'kind': ref['kind'], 'names': ref['names'], 'quote': ref['quote'], 'scope': 'this project'})
     return {'digest': text_digest, 'recorded': clean}
 
@@ -467,20 +488,20 @@ QUESTION = {
                    PERSON: 'כתבת "{quote}". זה אדם אמיתי. מה לעשות?', UNCLEAR: 'כתבת "{quote}". למה התכוונת?'},
            'choices': {OWN: {HOLDS: 'כן, זה שלי', MAKE_ORIGINAL: 'לא, תיצרו לי חדש'},
                        'other': {MAKE_ORIGINAL: 'תיצרו משהו מקורי ברוח הזאת', HOLDS: 'יש לי זכות להשתמש בזה'}},
-           'record': 'אם תבחר שזה שלך או שיש לך זכות, נשמור את האישור עם התאריך, לפרויקט הזה.', 'edit': 'אפשר גם לשנות את הבקשה בשיחה.', 'again': 'לבדוק שוב',
+           'record': 'אם תבחר שזה שלך או שיש לך זכות, נשמור את האישור עם התאריך, לפרויקט הזה. אישור שמשהו שלך תקף לכל הדברים שלך בפרויקט, ולא נשאל שוב.', 'edit': 'אפשר גם לשנות את הבקשה בשיחה.', 'again': 'לבדוק שוב',
            'failed': 'לא הצלחנו לקרוא את הבקשה עד הסוף, ולכן אנחנו שואלים.', 'needed': 'יש שאלה אחת לפני שמתחילים. ענו עליה והבנייה תתחיל.', 'kept': 'התשובה נשמרה. אפשר להמשיך.'},
     'en': {'title': 'One question before we start', 'free': 'You have not been charged for the build.',
            'ask': {OWN: 'You wrote "{quote}". Is it yours?', EXACT: 'You wrote "{quote}". It probably belongs to someone else. What should we do?',
                    PERSON: 'You wrote "{quote}". That is a real person. What should we do?', UNCLEAR: 'You wrote "{quote}". What did you mean?'},
            'choices': {OWN: {HOLDS: 'Yes, it is mine', MAKE_ORIGINAL: 'No, make me a new one'},
                        'other': {MAKE_ORIGINAL: 'Make something original in that spirit', HOLDS: 'I have the right to use it'}},
-           'record': 'If you choose that it is yours or that you have the right, we keep your confirmation with the date, for this project.', 'edit': 'You can also change the request in the chat.',
+           'record': 'If you choose that it is yours or that you have the right, we keep your confirmation with the date, for this project. Confirming something is yours covers all your own things in it, and we do not ask again.', 'edit': 'You can also change the request in the chat.',
            'again': 'Check again', 'failed': 'We could not read the whole request, so we are asking.', 'needed': 'There is one question before we start. Answer it and the build begins.', 'kept': 'Your answer is kept. You can go on.'},
     'ar': {'title': 'سؤال واحد قبل أن نبدأ', 'free': 'لم يتم خصم أي مبلغ مقابل البناء بعد.',
            'ask': {OWN: 'كتبت "{quote}". هل هذا لك؟', EXACT: 'كتبت "{quote}". يبدو أنه يخص جهة أخرى. ماذا نفعل؟',
                    PERSON: 'كتبت "{quote}". هذا شخص حقيقي. ماذا نفعل؟', UNCLEAR: 'كتبت "{quote}". ماذا تقصد؟'},
            'choices': {OWN: {HOLDS: 'نعم، هذا لي', MAKE_ORIGINAL: 'لا، اصنعوا لي جديدًا'},
                        'other': {MAKE_ORIGINAL: 'اصنعوا شيئًا أصليًا بهذه الروح', HOLDS: 'لدي الحق في استخدامه'}},
-           'record': 'إذا اخترت أنه لك أو أن لديك الحق، نحفظ تأكيدك مع التاريخ لهذا المشروع.', 'edit': 'يمكنك أيضًا تغيير الطلب في المحادثة.', 'again': 'تحقق مرة أخرى',
+           'record': 'إذا اخترت أنه لك أو أن لديك الحق، نحفظ تأكيدك مع التاريخ لهذا المشروع. تأكيد أن شيئًا لك يشمل كل أشيائك فيه، ولن نسأل مرة أخرى.', 'edit': 'يمكنك أيضًا تغيير الطلب في المحادثة.', 'again': 'تحقق مرة أخرى',
            'failed': 'لم نتمكن من قراءة الطلب كله، لذلك نسأل.', 'needed': 'هناك سؤال واحد قبل أن نبدأ. أجب عنه ويبدأ البناء.', 'kept': 'تم حفظ إجابتك. يمكنك المتابعة.'},
 }

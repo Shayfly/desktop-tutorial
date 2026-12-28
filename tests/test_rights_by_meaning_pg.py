@@ -56,15 +56,13 @@ class OnTheRealRail(IRPG.PG):
         self.admit()
         self.assertEqual((len(Transport.calls), len(self.rows())), (1, 1))
 
-    def test_a_wrong_answer_settles_what_it_cost_and_the_old_gate_asks(self):
-        with self.assertRaises(RM.RightsQuestion) as ctx:
-            self.admit({'references': [{**GOOD['references'][0], 'quote': 'a game like Zelda'}]})
-        self.assertEqual(ctx.exception.card['basis'], 'floor')
+    def test_a_wrong_answer_settles_what_it_cost_and_nothing_is_asked(self):
+        item = self.admit({'references': [{**GOOD['references'][0], 'quote': 'a game like Zelda'}]})
+        self.assertEqual(item['meaning']['basis'], 'floor')
         self.assertEqual([r[0] for r in self.rows()], ['SETTLED'] * RM.CALLS_PER_TEXT)
 
     def test_a_queue_that_is_down_holds_no_money(self):
-        with self.assertRaises(RM.RightsQuestion):
-            self.admit(enqueue=mock.Mock(side_effect=ConnectionError('down')))
+        self.assertEqual(self.admit(enqueue=mock.Mock(side_effect=ConnectionError('down')))['meaning']['basis'], 'floor')
         self.assertEqual([r[0] for r in self.rows()], ['RELEASED'])
         self.assertEqual(self.admit()['meaning']['basis'], 'model')
 

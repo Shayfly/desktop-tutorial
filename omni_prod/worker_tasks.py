@@ -1683,7 +1683,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         media_timing.watch(gateway, capability_stage)          # E13: time only
         if meaning is not None:
             meaning.tell(gateway)                       # every model of this build gets the facts beside the request
-            meaning.watch_pictures(engine, capability_stage, gateway)      # and no picture is bought from a description that names what belongs to somebody else
+            meaning.watch_pictures(engine, capability_stage, gateway)      # a picture's description that names what belongs to somebody else goes back once
         # The content-document route (omni_prod/site_content; OMNI_SITE_LIBRARY, off by default): decided on every
         # build, logged and kept for the evidence; on the route it replaces the architect, generator and repairer --
         # before any install below wraps the architect.
