@@ -463,16 +463,15 @@ def test_the_location_tables_cannot_cost_more_than_the_file(tmp_path):
         V._zero_samples(data, tables)
 
 
-@pytest.mark.parametrize('cut', ['mvhd', 'tkhd', 'stsd'])
-def test_a_malformed_video_is_refused_not_a_server_error(app, tmp_path, cut):
-    raw = bytearray(video(tmp_path))
-    at = raw.index(cut.encode()) - 4
-    size = int.from_bytes(raw[at:at + 4], 'big')
-    raw[at + 8:at + size] = b'\x01' + b'\0' * (size - 9)       # the box is there and says nothing
-    raw[at:at + 4] = (9).to_bytes(4, 'big')                      # and claims to be 9 bytes long
-    raw[at + 9:at + 9] = b''
-    with pytest.raises(FileError):
-        V.scrub(bytes(raw[:at + 9]))
+def box(kind: bytes, body: bytes = b'') -> bytes:
+    return (8 + len(body)).to_bytes(4, 'big') + kind + body
+
+
+@pytest.mark.parametrize('inside', [b'', b'\x00', b'\x01\x00\x00\x00'], ids=['empty', 'version', 'long'])
+def test_a_malformed_video_is_refused_not_a_server_error(app, inside):
+    raw = box(b'ftyp', b'isom' + b'\0' * 4) + box(b'moov', box(b'mvhd', inside))   # a box that says less than it must
+    got = send(app, raw, name='clip.mp4')
+    assert got.status_code == 422 and got.json()['detail']['error'] == 'unreadable_video', got.text
 
 
 def test_a_picture_larger_than_4k_is_refused_before_ffmpeg(app, tmp_path, monkeypatch):

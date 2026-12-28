@@ -83,7 +83,8 @@
     "tests/test_customer_files_ui.py"
    ],
    "expect_failed": [
-    "test_a_locked_pdf_is_said_in_the_customers_language"
+    "test_a_locked_pdf_is_said_in_the_customers_language",
+    "test_a_phone_video_over_the_limit_is_said_before_a_byte_is_sent"
    ]
   },
   {
@@ -104,6 +105,46 @@
    ],
    "expect_failed": [
     "test_a_game_project_keeps_the_button_as_it_was"
+   ]
+  },
+  {
+   "id": "CFU6",
+   "what": "the browser sends a file the server will refuse",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "      if (why) throw new ApiError(422, { error: why });",
+     "new": "      if (why && false) throw new ApiError(422, { error: why });"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_a_phone_video_over_the_limit_is_said_before_a_byte_is_sent"
+   ]
+  },
+  {
+   "id": "CFU7",
+   "what": "the button changes the site without saying it places files",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "body: { followup: t('cfApplyText'), customer_files: true } });",
+     "new": "body: { followup: t('cfApplyText') } });"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_after_the_site_exists_the_card_says_so_and_one_button_puts_the_file_in"
    ]
   }
  ]

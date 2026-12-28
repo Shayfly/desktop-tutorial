@@ -1,0 +1,80 @@
+{
+ "pr": "customer-files",
+ "sha256": [
+  "omni_prod/investor_app.py",
+  "tests/test_customer_files_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "CFP1",
+   "what": "placing the files is charged",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        return 0                                    # the customer's own files",
+     "new": "        return _MODIFICATION_CREDITS                # the customer's own files"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_comes_out_again",
+    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+   ],
+   "expect_failed_pg": [
+    "test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_comes_out_again",
+    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+   ]
+  },
+  {
+   "id": "CFP2",
+   "what": "two file changes may wait at once",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "                    if cur.fetchone() is not None:\n                        raise HTTPException(409, detail={'error': 'customer_files_pending',",
+     "new": "                    if False:\n                        raise HTTPException(409, detail={'error': 'customer_files_pending',"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_comes_out_again"
+   ],
+   "expect_failed_pg": [
+    "test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_comes_out_again"
+   ]
+  },
+  {
+   "id": "CFP3",
+   "what": "a customer may type the mark the server writes",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if CF.carries_mark(f'{req.followup} {req.target or \"\"}'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+   ],
+   "expect_failed_pg": [
+    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+   ]
+  }
+ ]
+}

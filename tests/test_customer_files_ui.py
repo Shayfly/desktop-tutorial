@@ -156,12 +156,14 @@ class TheAttachButton(unittest.TestCase):
 
     def test_a_phone_video_over_the_limit_is_said_before_a_byte_is_sent(self):
         with sync_playwright() as p:
-            page, seen, tmp, store = self.open(p, 'owner')
+            page, _, tmp, store = self.open(p, 'owner')
             with open(tmp / 'phone.mp4', 'wb') as f:
                 f.truncate(48 * 1024 * 1024)
+            posted = []
+            page.on('request', lambda r: posted.append(r.url) if r.method == 'POST' else None)
             self.attach(page, tmp / 'phone.mp4')
             page.get_by_text('הקובץ גדול מדי').wait_for()
-            self.assertEqual([u for u in seen if u.endswith('/files') and 'parts' in u], [])
+            self.assertEqual(posted, [])                  # not even the upload was opened
             self.assertEqual(self.keys(store), [])
 
     def test_after_the_site_exists_the_card_says_so_and_one_button_puts_the_file_in(self):

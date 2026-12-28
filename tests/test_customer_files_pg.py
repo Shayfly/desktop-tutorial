@@ -166,8 +166,9 @@ def owner():
         yield customer
 
 
-def used_credits(customer):
-    return _one('SELECT credits_used FROM creator_subscriptions WHERE user_id = %s', customer.account_id)[0]
+def reserved(mid):
+    """What the change reserved of the customer's plan (the owner is exempt from caps, so the balance says nothing)."""
+    return _one('SELECT credits_reserved FROM credit_reservations WHERE build_id = %s', mid)[0]
 
 
 def accept(customer, mid):
@@ -188,7 +189,6 @@ def test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_
     fid = owner.upload(pdf())
     owner.use(fid, link=True, text='Fettuccine $12')
     assert owner.outdated(owner.version) is True
-    before = used_credits(owner)
     _Executor.seen.clear()
     mid = apply(owner, owner.version, customer_files=True)
     again = owner.change('עדכון', customer_files=True)
@@ -198,7 +198,7 @@ def test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_
     new = owner.repository(v2)
     assert 'assets/148ai-cfdoc-1.pdf' in new and '<span>Fettuccine</span><bdi>$12</bdi>' in new['public/index.html']
     assert owner.repository(owner.version) == owner.files                   # the version to go back to
-    assert used_credits(owner) == before and owner.outdated(v2) is False
+    assert reserved(mid) == 0 and owner.outdated(v2) is False
     nothing = owner.change('עדכון', v2, customer_files=True)
     assert nothing.status_code == 409 and nothing.json()['detail']['error'] == 'customer_files_nothing_to_change'
     assert owner.browser.delete(owner.url(f'/{fid}')).status_code == 200    # deleted: the same button takes it out
@@ -214,9 +214,8 @@ def test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_bill
     said = owner.change('תוסיף את התפריט PDF לאתר')
     assert said.status_code == 409 and said.json()['detail']['error'] == 'customer_files_approve_first', said.text[:300]
     owner.use(fid, link=True)
-    before = used_credits(owner)
     mid = apply(owner, owner.version, 'תוסיף את התפריט PDF לאתר')
-    assert used_credits(owner) == before
+    assert reserved(mid) == 0
     v2 = accept(owner, mid)
     assert 'assets/148ai-cfdoc-1.pdf' in owner.repository(v2)
     for words in ('תגדיל את הקובץ', 'תוריד את ה-PDF'):
