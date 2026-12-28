@@ -1,0 +1,798 @@
+{
+ "pr": "owner-only-sign-in",
+ "sha256": [
+  "tests/test_owner_only_sign_in.py",
+  "omni_prod/intent_terms.py",
+  "omni_prod/product_architect.py",
+  "omni_prod/discovery.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u05d0-\u05ea])\u05d5?(?:\u05e8\u05e7\\s+)?{_WHO_HE}\\s+{_MAY_HE}{_ENTERS_HE}(?![\u05d0-\u05ea])\",",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u05d0-\u05ea])\u05d5?(?:\u05e8\u05e7\\s+)?{_WHO_HE}\\s+{_MAY_HE}{_ENTERS_HE}(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d3\\u05e3 \\u05e0\\u05d7\\u05d9\\u05ea\\u05d4 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05dc\\u05d9\\u05d3\\u05d9\\u05dd, \\u05d4\\u05dc\\u05d9\\u05d3\\u05d9\\u05dd \\u05e0\\u05e9\\u05de\\u05e8\\u05d9\\u05dd \\u05d5\\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1\\u05ea \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05d5\\u05ea\\u05dd-OWNER]",
+    "test_who_reads_what_visitors_send[\\u05d3\\u05e3 \\u05e0\\u05d7\\u05d9\\u05ea\\u05d4 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05dc\\u05d9\\u05d3\\u05d9\\u05dd. \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05dc\\u05d9\\u05d3\\u05d9\\u05dd-OWNER]"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![a-z])(?<!not )(?:only\\s+)?{_WHO_EN}\\s+{_MAY_EN}(?:log|sign)s?\\",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![a-z])(?<!not )(?:only\\s+)?{_WHO_EN}\\s+{_MAY_EN}(?:log|sign)s?\\s*-?\\s*in(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[A landing page with a contact form. Only I can log in to see the leads.-OWNER]",
+    "test_who_reads_what_visitors_send[Landing page with contact form, leads are saved, only I log in to see them-OWNER]",
+    "test_who_reads_what_visitors_send[Only the manager logs in. The clinic website has a contact form that everyone can fill.-OWNER]",
+    "test_who_reads_what_visitors_send[Website for a dentist with a contact form. Not everyone should see the messages, only the manager logs in.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u05d0-\u05ea])(?<!\u05dc\u05d0 )\u05d5?\u05e9?\u05e8\u05e7\\s+{_WHO_HE}\\s+{_MAY_HE}(?:{_SEES_HE}|{_ENT",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u05d0-\u05ea])(?<!\u05dc\u05d0 )\u05d5?\u05e9?\u05e8\u05e7\\s+{_WHO_HE}\\s+{_MAY_HE}(?:{_SEES_HE}|{_ENTERS_HE})(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d3\\u05e3 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05db\\u05d5\\u05dc\\u05dd \\u05d9\\u05db\\u05d5\\u05dc\\u05d9\\u05dd \\u05dc\\u05de\\u05dc\\u05d0, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05d7\\u05e8\\u05d9 \\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u05d0-\u05ea])\u05d5?{_WHO_HE}\\s+(?:\u05d4)?\u05d9\u05d7\u05d9\u05d3(?:\u05d4)?\\s+\u05e9{_SEES_HE}(?![\u05d0-\u05ea])\",",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u05d0-\u05ea])\u05d5?{_WHO_HE}\\s+(?:\u05d4)?\u05d9\u05d7\u05d9\u05d3(?:\u05d4)?\\s+\u05e9{_SEES_HE}(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e1\\u05d8\\u05d5\\u05d3\\u05d9\\u05d5 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05e6\\u05d5\\u05e8 \\u05e7\\u05e9\\u05e8. \\u05d0\\u05e0\\u05d9 \\u05d4\\u05d9\\u05d7\\u05d9\\u05d3 \\u05e9\\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea \\u05d0\\u05d7\\u05e8\\u05d9 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u05d0-\u05ea])(?<!\u05dc\u05d0 )\u05d5?\u05e9?\u05e8\u05e7\\s+{_TO_HE}\\s+(?:\u05d9\u05e9|\u05ea\u05d4\u05d9\u05d4|\u05d9\u05d4\u05d9\u05d4)\\s+(?:\u05d2\u05d9\u05e9\u05d4|\u05d0\u05e4",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u05d0-\u05ea])(?<!\u05dc\u05d0 )\u05d5?\u05e9?\u05e8\u05e7\\s+{_TO_HE}\\s+(?:\u05d9\u05e9|\u05ea\u05d4\u05d9\u05d4|\u05d9\u05d4\u05d9\u05d4)\\s+(?:\u05d2\u05d9\u05e9\u05d4|\u05d0\u05e4\u05e9\u05e8\u05d5\u05ea)(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05d1\\u05d0\\u05ea\\u05e8, \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea. \\u05e8\\u05e7 \\u05dc\\u05d9 \\u05d9\\u05e9 \\u05d2\\u05d9\\u05e9\\u05d4 \\u05dc\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u05d0-\u05ea])[\u05d5\u05e9\u05d4]{{0,2}}(?:\u05d2\u05dc\u05d5\u05d9|\u05d2\u05dc\u05d5\u05d9\u05d4|\u05d2\u05dc\u05d5\u05d9\u05d9\u05dd|\u05d2\u05dc\u05d5\u05d9\u05d5\u05ea|\u05e0\u05d2\u05d9\u05e9|\u05e0\u05d2\u05d9\u05e9\u05d4|\u05e0\u05d2\u05d9\u05e9\u05d9\u05dd",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u05d0-\u05ea])[\u05d5\u05e9\u05d4]{{0,2}}(?:\u05d2\u05dc\u05d5\u05d9|\u05d2\u05dc\u05d5\u05d9\u05d4|\u05d2\u05dc\u05d5\u05d9\u05d9\u05dd|\u05d2\u05dc\u05d5\u05d9\u05d5\u05ea|\u05e0\u05d2\u05d9\u05e9|\u05e0\u05d2\u05d9\u05e9\u05d4|\u05e0\u05d2\u05d9\u05e9\u05d9\u05dd|\u05e0\u05d2\u05d9\u05e9\u05d5\u05ea|\u05d2\u05d9\u05e9\u05d4|\u05de\u05d2\u05d9\u05e2\u05d5\u05ea|\u05de\u05d2\u05d9\u05e2\u05d9\u05dd|\u05d9\u05d2\u05d9\u05e2\u05d5)(?:\\s+\u05dc(?:\u05db\u05dc\\s+)?(?:\u05d4)?(?:\u05e4\u05e0\u05d9\u05d5\u05ea|\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea|\u05dc\u05d9\u05d3\u05d9\u05dd|\u05e4\u05e8\u05d8\u05d9\u05dd))?\\s+(?:\u05d0\u05da\\s+\u05d5)?\u05e8\u05e7\\s+{_TO_HE}(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d2\\u05df \\u05d9\\u05dc\\u05d3\\u05d9\\u05dd \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05e4\\u05e0\\u05d9\\u05d9\\u05d4. \\u05d4\\u05d2\\u05d9\\u05e9\\u05d4 \\u05dc\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea \\u05e8\\u05e7 \\u05dc\\u05de\\u05e0\\u05d4\\u05dc\\u05ea, \\u05d0\\u05d7\\u05e8\\u05d9 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![a-z])(?<!not )only\\s+{_WHO_EN}\\s+{_MAY_EN}(?:{_SEES_EN}|ha(?:v",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![a-z])(?<!not )only\\s+{_WHO_EN}\\s+{_MAY_EN}(?:{_SEES_EN}|ha(?:ve|s)\\s+access)(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Shop site. Customers log in and write to us. Only I see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Site with a contact form. Only the business owner can see the messages, behind a password protected page.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![a-z])(?:visible|readable|accessible|available|shown|sent|go(?:",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![a-z])(?:visible|readable|accessible|available|shown|sent|go(?:es)?)\\s+(?:only\\s+to|to\\s+{_WHO_EN}\\s+only)\"\n    rf\"(?:\\s+{_WHO_EN})?(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Site with a contact form. Messages are visible only to me after sign in.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![a-z])(?:nobody|no\\s+one|no-one)\\s+(?:but|except|besides|other\\",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![a-z])(?:nobody|no\\s+one|no-one)\\s+(?:but|except|besides|other\\s+than)\\s+{_WHO_EN}\\s+{_MAY_EN}{_SEES_EN}(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Contact form, sign in with a password. Nobody but me sees the messages.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u0621-\u064a])\u0648?{_WHO_AR}\\s+(?:\u0647\u0648\\s+)?(?:\u0627\u0644\u0648\u062d\u064a\u062f\\s+\u0627\u0644\u0630\u064a\\s+)?\u0641\u0642\u0637\\s+(?:(?:",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u0621-\u064a])\u0648?{_WHO_AR}\\s+(?:\u0647\u0648\\s+)?(?:\u0627\u0644\u0648\u062d\u064a\u062f\\s+\u0627\u0644\u0630\u064a\\s+)?\u0641\u0642\u0637\\s+(?:(?:\u0645\u0646\\s+)?(?:\u064a\u0645\u0643\u0646\u0647|[\u0623\u0627]\u0633\u062a\u0637\u064a\u0639|\u064a\u0633\u062a\u0637\u064a\u0639)\\s+)?(?:[\u0623\u0627]\u0646\\s+)?{_SEES_AR}\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0635\\u0641\\u062d\\u0629 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644 \\u0628\\u0639\\u062f \\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-OWNER]",
+    "test_who_reads_what_visitors_send[\\u0635\\u0641\\u062d\\u0629 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644. \\u0627\\u0644\\u062c\\u0645\\u064a\\u0639 \\u064a\\u0645\\u0643\\u0646\\u0647\\u0645 \\u0627\\u0644\\u062a\\u0639\\u0628\\u0626\\u0629\\u060c \\u0648\\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0644\\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-OWNER]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0644\\u0637\\u0628\\u064a\\u0628 \\u0623\\u0633\\u0646\\u0627\\u0646 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644 \\u0628\\u0639\\u062f \\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u0621-\u064a])\u0641\u0642\u0637\\s+{_WHO_AR}\\s+(?:{_SEES_AR}|(?:\u064a\u0645\u0643\u0646\u0647|\u064a\u0633\u062a\u0637\u064a\u0639)\\s+)\",",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u0621-\u064a])\u0641\u0642\u0637\\s+{_WHO_AR}\\s+(?:{_SEES_AR}|(?:\u064a\u0645\u0643\u0646\u0647|\u064a\u0633\u062a\u0637\u064a\u0639)\\s+)\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0641\\u0642\\u0637 \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644. \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u0621-\u064a])\u0644\u0627\\s+(?:[\u0623\u0627]\u062d\u062f\\s+)?(?:\u064a\u0631\u0649|\u064a\u0642\u0631[\u0623\u0627]|\u064a\u0637\u0644\u0639|\u064a\u0634\u0627\u0647\u062f)(?:\\s+[^\\s.,",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u0621-\u064a])\u0644\u0627\\s+(?:[\u0623\u0627]\u062d\u062f\\s+)?(?:\u064a\u0631\u0649|\u064a\u0642\u0631[\u0623\u0627]|\u064a\u0637\u0644\u0639|\u064a\u0634\u0627\u0647\u062f)(?:\\s+[^\\s.,;:!?\u060c]+){{0,2}}?\\s+(?:\u0625\u0644\u0627|\u0627\u0644\u0627|\u063a\u064a\u0631|\u0633\u0648\u0649)\\s+{_WHO_AR}\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0644\\u0627 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644 \\u0625\\u0644\\u0627 \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a phrase that says only the owner signs in or reads is not read: rf\"(?<![\u0621-\u064a])(?:\u064a\u0645\u0643\u0646\\s+)?(?:\u0644\u0644(?:\u0645\u062f\u064a\u0631|\u0645\u0627\u0644\u0643|\u0645\u0633\u0624\u0648\u0644)|\u0644\u064a)\\s+\u0641\u0642\u0637\\s+(?:\u0628)?(?",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u0621-\u064a])(?:\u064a\u0645\u0643\u0646\\s+)?(?:\u0644\u0644(?:\u0645\u062f\u064a\u0631|\u0645\u0627\u0644\u0643|\u0645\u0633\u0624\u0648\u0644)|\u0644\u064a)\\s+\u0641\u0642\u0637\\s+(?:\u0628)?(?:\u0631\u0624\u064a\u0629|\u0645\u0634\u0627\u0647\u062f\u0629|\u0642\u0631\u0627\u0621\u0629|\u0627\u0644\u0648\u0635\u0648\u0644)\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0644\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a phrase that says others have a sign-in of their own is not read: rf\"{_PEOPLE_HE}{_GAP_HE}\\s+(?:[\u05d5\u05e9\u05d4]{{0,2}}(?:\u05de\u05ea\u05d7\u05d1\u05e8|\u05de\u05ea\u05d7\u05d1\u05e8\u05ea|\u05de\u05ea\u05d7\u05d1\u05e8\u05d9\u05dd|\u05de\u05ea\u05d7\u05d1",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"{_PEOPLE_HE}{_GAP_HE}\\s+(?:[\u05d5\u05e9\u05d4]{{0,2}}(?:\u05de\u05ea\u05d7\u05d1\u05e8|\u05de\u05ea\u05d7\u05d1\u05e8\u05ea|\u05de\u05ea\u05d7\u05d1\u05e8\u05d9\u05dd|\u05de\u05ea\u05d7\u05d1\u05e8\u05d5\u05ea|\u05d9\u05ea\u05d7\u05d1\u05e8|\u05d9\u05ea\u05d7\u05d1\u05e8\u05d5|\u05dc\u05d4\u05ea\u05d7\u05d1\u05e8|\u05e0\u05e8\u05e9\u05dd|\u05e0\u05e8\u05e9\u05de\u05ea|\u05e0\u05e8\u05e9\u05de\u05d9\u05dd|\u05e0\u05e8\u05e9\u05de\u05d5\u05ea|\u05d9\u05d9\u05e8\u05e9\u05dd|\u05d9\u05e8\u05e9\u05de\u05d5|\u05dc\u05d4\u05d9\u05e8\u05e9\u05dd)\"\n    rf\"(?![\u05d0-\u05ea])(?!\\s+\u05dc(?:\u05e0\u05d9\u05d5\u05d6\u05dc\u05d8\u05e8|\u05d3\u05d9\u05d5\u05d5\u05e8|\u05e2\u05d3\u05db\u05d5\u05e0\u05d9\u05dd|\u05e8\u05e9\u05d9\u05de\u05ea|\u05d7\u05d5\u05d2|\u05e7\u05d5\u05e8\u05e1|\u05d0\u05d9\u05e8\u05d5\u05e2|\u05e9\u05d9\u05e2\u05d5\u05e8|\u05e1\u05d3\u05e0\u05d4|\u05d0\u05d9\u05de\u05d5\u05df|\u05ea\u05d5\u05e8))|\"\n    rf\"(?:\u05e0\u05db\u05e0\u05e1|\u05e0\u05db\u05e0\u05e1\u05ea|\u05e0\u05db\u05e0\u05e1\u05d9\u05dd|\u05e0\u05db\u05e0\u05e1\u05d5\u05ea|\u05dc\u05d4\u05d9\u05db\u05e0\u05e1|\u05d9\u05d9\u05db\u05e0\u05e1|\u05d9\u05d9\u05db\u05e0\u05e1\u05d5|\u05d9\u05db\u05e0\u05e1\u05d5)\\s+(?:(?:\u05e2\u05dd|\u05d1\u05d0\u05de\u05e6\u05e2\u05d5\u05ea|\u05d3\u05e8\u05da)\\s+|\u05dc(?:\u05d7\u05e9\u05d1\u05d5\u05df|\u05d0\u05d6\u05d5\u05e8|\u05de\u05e2\u05e8\u05db\u05ea)))\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d4\\u05d4\\u05d5\\u05e8\\u05d9\\u05dd \\u05e0\\u05e8\\u05e9\\u05de\\u05d9\\u05dd \\u05dc\\u05d0\\u05ea\\u05e8.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a phrase that says others have a sign-in of their own is not read: rf\"{_PEOPLE_HE}{_GAP_HE}\\s+(?:(?:\u05d7\u05e9\u05d1\u05d5\u05df|\u05d0\u05d6\u05d5\u05e8\\s+\u05d0\u05d9\u05e9\u05d9|\u05e1\u05d9\u05e1\u05de\u05d4|\u05e1\u05d9\u05e1\u05de\u05d0|\u05e9\u05dd\\s+\u05de\u05e9",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"{_PEOPLE_HE}{_GAP_HE}\\s+(?:(?:\u05d7\u05e9\u05d1\u05d5\u05df|\u05d0\u05d6\u05d5\u05e8\\s+\u05d0\u05d9\u05e9\u05d9|\u05e1\u05d9\u05e1\u05de\u05d4|\u05e1\u05d9\u05e1\u05de\u05d0|\u05e9\u05dd\\s+\u05de\u05e9\u05ea\u05de\u05e9)(?![\u05d0-\u05ea])|(?:\u05d4)?(?:\u05d4\u05d6\u05de\u05e0\u05d5\u05ea|\u05ea\u05d5\u05e8\u05d9\u05dd)\\s+\u05e9\u05dc(?:\u05d5|\u05d4|\u05d4\u05dd)(?![\u05d0-\u05ea]))\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05db\\u05dc \\u05de\\u05d8\\u05d5\\u05e4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05ea\\u05d5\\u05e8\\u05d9\\u05dd \\u05e9\\u05dc\\u05d5.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a phrase that says others have a sign-in of their own is not read: r\"(?<![\u05d0-\u05ea])(?:\u05d7\u05e9\u05d1\u05d5\u05df|\u05d7\u05e9\u05d1\u05d5\u05e0\u05d5\u05ea|\u05d0\u05d6\u05d5\u05e8\\s+\u05d0\u05d9\u05e9\u05d9|\u05d4\u05e8\u05e9\u05de\u05d4|\u05d4\u05ea\u05d7\u05d1\u05e8\u05d5\u05ea|\u05db\u05e0\u05d9\u05e1\u05d4)\\s+(?:\u05d0\u05d9\u05e9",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"(?<![\u05d0-\u05ea])(?:\u05d7\u05e9\u05d1\u05d5\u05df|\u05d7\u05e9\u05d1\u05d5\u05e0\u05d5\u05ea|\u05d0\u05d6\u05d5\u05e8\\s+\u05d0\u05d9\u05e9\u05d9|\u05d4\u05e8\u05e9\u05de\u05d4|\u05d4\u05ea\u05d7\u05d1\u05e8\u05d5\u05ea|\u05db\u05e0\u05d9\u05e1\u05d4)\\s+(?:\u05d0\u05d9\u05e9\u05d9\\s+)?(?:\u05dc(?:\u05db\u05dc\\s+)?|\u05d4?\u05e9\u05dc\\s+\u05d4?)(?:\u05dc\u05e7\u05d5\u05d7|\u05dc\u05e7\u05d5\u05d7\u05d5\u05ea|\u05de\u05e9\u05ea\u05de\u05e9|\u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd|\u05d7\u05d1\u05e8\u05d9\u05dd|\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd|\u05de\u05d8\u05d5\u05e4\u05dc\u05d9\u05dd|\u05ea\u05dc\u05de\u05d9\u05d3\u05d9\u05dd|\u05d4\u05d5\u05e8\u05d9\u05dd)(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05db\\u05d5\\u05df \\u05db\\u05d5\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d0\\u05d6\\u05d5\\u05e8 \\u05d0\\u05d9\\u05e9\\u05d9 \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05d5\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a phrase that says others have a sign-in of their own is not read: r\"(?<![\u05d0-\u05ea])(?:\u05d4\u05e8\u05e9\u05de\u05ea|\u05d4\u05ea\u05d7\u05d1\u05e8\u05d5\u05ea|\u05db\u05e0\u05d9\u05e1\u05ea)\\s+(?:\u05d4)?(?:\u05dc\u05e7\u05d5\u05d7\u05d5\u05ea|\u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd|\u05d7\u05d1\u05e8\u05d9\u05dd|\u05e2\u05d5",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"(?<![\u05d0-\u05ea])(?:\u05d4\u05e8\u05e9\u05de\u05ea|\u05d4\u05ea\u05d7\u05d1\u05e8\u05d5\u05ea|\u05db\u05e0\u05d9\u05e1\u05ea)\\s+(?:\u05d4)?(?:\u05dc\u05e7\u05d5\u05d7\u05d5\u05ea|\u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd|\u05d7\u05d1\u05e8\u05d9\u05dd|\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd)(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d9\\u05e9 \\u05d4\\u05e8\\u05e9\\u05de\\u05ea \\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a phrase that says others have a sign-in of their own is not read: rf\"{_PEOPLE_EN}{_GAP_EN}\\s+(?:(?:log|sign)(?:s|ed|ging|ning)?[\\s\\-]?(?",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"{_PEOPLE_EN}{_GAP_EN}\\s+(?:(?:log|sign)(?:s|ed|ging|ning)?[\\s\\-]?(?:in|up|on|into)(?![a-z])|registers?(?![a-z])(?!\\s+(?:for|to)(?![a-z]))|\"\n    rf\"(?:has|have|gets?|creates?|opens?)\\s+(?:an?\\s+|their\\s+(?:own\\s+)?)?(?:accounts?|passwords?|logins?)(?![a-z])|\"\n    rf\"sees?\\s+(?:only\\s+)?(?:his|her|their)\\s+own(?![a-z]))\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Contact form. The manager logs in, and each worker logs in to see the shifts.-INBOX]",
+    "test_who_reads_what_visitors_send[Every member logs in to book a class. There is a contact form; only I log in to see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Gym site. Every customer signs in and sees their own orders. Contact form, only I see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Shop site. Customers log in and write to us. Only I see the messages.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a phrase that says others have a sign-in of their own is not read: r\"(?<![a-z])(?<!no )(?<!without )(?:customer|client|user|member|patien",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"(?<![a-z])(?<!no )(?<!without )(?:customer|client|user|member|patient|student|employee|staff)\\s+\"\n    r\"(?:accounts?|logins?|portal|registration|sign[\\s\\-]?(?:in|up))(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Shop with customer accounts and a contact form. Only the manager sees the messages, the manager logs in.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a phrase that says others have a sign-in of their own is not read: r\"(?<![a-z])(?:accounts?|logins?)\\s+for\\s+(?:(?:the|our|each|every|all",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"(?<![a-z])(?:accounts?|logins?)\\s+for\\s+(?:(?:the|our|each|every|all)\\s+)?(?:customers?|clients?|users?|members?|employees|staff|patients?|students?)(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Contact form, only I log in to see the messages. We want accounts for our customers.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a phrase that says others have a sign-in of their own is not read: rf\"{_PEOPLE_AR}{_GAP_AR}\\s+(?:(?:\u064a\u0633\u062c\u0644|\u064a\u0633\u062c\u0644\u0648\u0646|\u062a\u0633\u062c\u0644)\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644|(?:\u0644\u062f",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"{_PEOPLE_AR}{_GAP_AR}\\s+(?:(?:\u064a\u0633\u062c\u0644|\u064a\u0633\u062c\u0644\u0648\u0646|\u062a\u0633\u062c\u0644)\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644|(?:\u0644\u062f\u064a\u0647|\u0644\u062f\u064a\u0647\u0645|\u0644\u0647|\u0644\u0647\u0645)\\s+\u062d\u0633\u0627\u0628|\u062d\u0633\u0627\u0628|\"\n    r\"\u062a\u0633\u062c\u064a\u0644\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644)\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0645\\u062a\\u062c\\u0631 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0648\\u064a\\u0631\\u0649 \\u0637\\u0644\\u0628\\u0627\\u062a\\u0647. \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0639\\u0636\\u0648 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a phrase that says others have a sign-in of their own is not read: rf\"(?<![\u0621-\u064a])(?:\u062d\u0633\u0627\u0628|\u062d\u0633\u0627\u0628\u0627\u062a|\u062a\u0633\u062c\u064a\u0644\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644)\\s+(?:\u0644\u0643\u0644\\s+|\u062e\u0627\u0635\\s+\u0628)?",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?<![\u0621-\u064a])(?:\u062d\u0633\u0627\u0628|\u062d\u0633\u0627\u0628\u0627\u062a|\u062a\u0633\u062c\u064a\u0644\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644)\\s+(?:\u0644\u0643\u0644\\s+|\u062e\u0627\u0635\\s+\u0628)?(?:\u0644\u0644|\u0644)?{_PEOPLE_AR}\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644\\u060c \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0644\\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644. \\u062d\\u0633\\u0627\\u0628 \\u0644\\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a phrase that names others who read what is sent is not read: rf\"(?:{_PEOPLE_HE}|(?<![\u05d0-\u05ea])[\u05d5\u05d1\u05d4\u05dc\u05e9\u05de\u05db]{{0,3}}(?:\u05db\u05d5\u05dc\u05dd|\u05de\u05d6\u05db\u05d9\u05e8\u05d4|\u05de\u05d6\u05db\u05d9\u05e8)(?![",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?:{_PEOPLE_HE}|(?<![\u05d0-\u05ea])[\u05d5\u05d1\u05d4\u05dc\u05e9\u05de\u05db]{{0,3}}(?:\u05db\u05d5\u05dc\u05dd|\u05de\u05d6\u05db\u05d9\u05e8\u05d4|\u05de\u05d6\u05db\u05d9\u05e8)(?![\u05d0-\u05ea])){_GAP_HE}\\s+\"\n    rf\"(?:[\u05d5\u05e9\u05d4]{{0,2}}(?:\u05e8\u05d5\u05d0\u05d4|\u05e8\u05d5\u05d0\u05d9\u05dd|\u05e8\u05d5\u05d0\u05d5\u05ea|\u05d9\u05e8\u05d0\u05d4|\u05d9\u05e8\u05d0\u05d5|\u05dc\u05e8\u05d0\u05d5\u05ea|\u05e7\u05d5\u05e8\u05d0|\u05e7\u05d5\u05e8\u05d0\u05d9\u05dd|\u05e7\u05d5\u05e8\u05d0\u05d5\u05ea|\u05d9\u05e7\u05e8\u05d0\u05d5|\u05dc\u05e7\u05e8\u05d5\u05d0|\u05de\u05e7\u05d1\u05dc|\u05de\u05e7\u05d1\u05dc\u05d9\u05dd|\u05de\u05e7\u05d1\u05dc\u05d5\u05ea|\u05d9\u05e7\u05d1\u05dc\u05d5|\u05de\u05d8\u05e4\u05dc|\u05de\u05d8\u05e4\u05dc\u05d9\u05dd|\u05de\u05d8\u05e4\u05dc\u05ea|\u05d9\u05d8\u05e4\u05dc\u05d5|\u05dc\u05d8\u05e4\u05dc|\u05de\u05e0\u05d4\u05dc|\u05de\u05e0\u05d4\u05dc\u05d9\u05dd|\u05dc\u05e0\u05d4\u05dc)\\s+){_SENT}\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05db\\u05dc \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05de\\u05ea\\u05d7\\u05d1\\u05e8\\u05d9\\u05dd \\u05d5\\u05db\\u05d5\\u05dc\\u05dd \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-ACCOUNTS]"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a phrase that names others who read what is sent is not read: rf\"{_SENT}[^.;:!?,]{{0,20}}?(?<![\u05d0-\u05ea])(?:\u05d2\u05dc\u05d5\u05d9\u05d5\u05ea|\u05d2\u05dc\u05d5\u05d9\u05d9\u05dd|\u05e4\u05ea\u05d5\u05d7\u05d5\u05ea|\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd|\u05e0",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"{_SENT}[^.;:!?,]{{0,20}}?(?<![\u05d0-\u05ea])(?:\u05d2\u05dc\u05d5\u05d9\u05d5\u05ea|\u05d2\u05dc\u05d5\u05d9\u05d9\u05dd|\u05e4\u05ea\u05d5\u05d7\u05d5\u05ea|\u05e4\u05ea\u05d5\u05d7\u05d9\u05dd|\u05e0\u05d2\u05d9\u05e9\u05d5\u05ea|\u05e0\u05d2\u05d9\u05e9\u05d9\u05dd)\\s+(?:\u05dc)(?:\u05db\u05d5\u05dc\u05dd|\u05db\u05dc\\s+(?:\u05d4)?(?:\u05e6\u05d5\u05d5\u05ea|\u05e2\u05d5\u05d1\u05d3\u05d9\u05dd|\u05de\u05e9\u05ea\u05de\u05e9\u05d9\u05dd)|\u05e6\u05d5\u05d5\u05ea)(?![\u05d0-\u05ea])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05d1\\u05d0\\u05ea\\u05e8, \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea. \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea \\u05e4\\u05ea\\u05d5\\u05d7\\u05d5\\u05ea \\u05dc\\u05db\\u05dc \\u05d4\\u05e6\\u05d5\\u05d5\\u05ea.-ACCOUNTS]"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "a phrase that names others who read what is sent is not read: rf\"(?:{_PEOPLE_EN}|(?<![a-z])(?:receptionist|secretary|sales))(?![a-z]",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?:{_PEOPLE_EN}|(?<![a-z])(?:receptionist|secretary|sales))(?![a-z]){_GAP_EN}\\s+(?:sees?|reads?|views?|handles?|manages?|gets?|receives?|access(?:es)?)\\s+{_SENT}\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Contact form. Each agent logs in with their own password; the agents handle the enquiries.-ACCOUNTS]",
+    "test_who_reads_what_visitors_send[Website with a contact form. The whole team logs in and everyone sees the messages.-ACCOUNTS]"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a phrase that names others who read what is sent is not read: r\"(?<![a-z])(?<!not )(?:visible|open|available|shown)\\s+to\\s+(?:(?:the",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"(?<![a-z])(?<!not )(?:visible|open|available|shown)\\s+to\\s+(?:(?:the\\s+)?(?:whole\\s+|entire\\s+)?(?:team|staff)|everyone|everybody|all\\s+(?:users|members|employees))(?![a-z])\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Website with a contact form and a password protected area. Enquiries are visible to the whole team.-ACCOUNTS]"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "a phrase that names others who read what is sent is not read: rf\"(?:{_PEOPLE_AR}|(?<![\u0621-\u064a])\u0648?\u0627\u0644\u062c\u0645\u064a\u0639){_GAP_AR}\\s+(?:\u064a\u0631\u0649|\u064a\u0631\u0648\u0646|\u062a\u0631\u0649|\u064a\u0642\u0631[",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    rf\"(?:{_PEOPLE_AR}|(?<![\u0621-\u064a])\u0648?\u0627\u0644\u062c\u0645\u064a\u0639){_GAP_AR}\\s+(?:\u064a\u0631\u0649|\u064a\u0631\u0648\u0646|\u062a\u0631\u0649|\u064a\u0642\u0631[\u0623\u0627]|\u064a\u0642\u0631[\u0623\u0627]\u0648\u0646|\u064a\u0634\u0627\u0647\u062f\u0648\u0646)\\s+{_SENT}\",",
+     "new": "    r\"(?!x)x\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644. \\u0627\\u0644\\u0645\\u0648\\u0638\\u0641\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644\\u0648\\u0646 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644\\u060c \\u0648\\u0627\\u0644\\u062c\\u0645\\u064a\\u0639 \\u064a\\u0631\\u0648\\u0646 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-ACCOUNTS]"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "others signing in no longer keep the sign-in theirs",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return owner_reads_alone(text) and not others_sign_in(text)\n",
+     "new": "    return owner_reads_alone(text)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Contact form, only I log in to see the messages. We want accounts for our customers.-INBOX]",
+    "test_who_reads_what_visitors_send[Contact form. The manager logs in, and each worker logs in to see the shifts.-INBOX]",
+    "test_who_reads_what_visitors_send[Every member logs in to book a class. There is a contact form; only I log in to see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Gym site. Every customer signs in and sees their own orders. Contact form, only I see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Shop site. Customers log in and write to us. Only I see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Shop with customer accounts and a contact form. Only the manager sees the messages, the manager logs in.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea, \\u05db\\u05dc \\u05dc\\u05e7\\u05d5\\u05d7 \\u05de\\u05ea\\u05d7\\u05d1\\u05e8 \\u05d5\\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05e9\\u05dc\\u05d5. \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05db\\u05d5\\u05df \\u05db\\u05d5\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d0\\u05d6\\u05d5\\u05e8 \\u05d0\\u05d9\\u05e9\\u05d9 \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05d5\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d4\\u05d4\\u05d5\\u05e8\\u05d9\\u05dd \\u05e0\\u05e8\\u05e9\\u05de\\u05d9\\u05dd \\u05dc\\u05d0\\u05ea\\u05e8.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d9\\u05e9 \\u05d4\\u05e8\\u05e9\\u05de\\u05ea \\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05db\\u05dc \\u05de\\u05d8\\u05d5\\u05e4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05ea\\u05d5\\u05e8\\u05d9\\u05dd \\u05e9\\u05dc\\u05d5.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u062a\\u062c\\u0631 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0648\\u064a\\u0631\\u0649 \\u0637\\u0644\\u0628\\u0627\\u062a\\u0647. \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0639\\u0636\\u0648 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644\\u060c \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0644\\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644. \\u062d\\u0633\\u0627\\u0628 \\u0644\\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "a negated phrase is read as said",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return any(not _NOT_BEFORE.search(said[:m.start()]) for m in pattern.finditer(said))\n",
+     "new": "    return any(True for m in pattern.finditer(said))\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea. \\u05dc\\u05d0 \\u05db\\u05dc \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a contact form with a sign-in gets no default",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    return bool(form or _INBOX_FORM.search(said)) and not _said_of(_OTHERS_READ, said)\n",
+     "new": "    return False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Booking website with a contact form. Customers log in to book.-INBOX]",
+    "test_who_reads_what_visitors_send[Website for a clinic with a contact form and sign in with a password.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e9\\u05e8\\u05d3 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05d5\\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea. \\u05dc\\u05d0 \\u05db\\u05dc \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "what the request says about the owner is not enough for the inbox rule",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    if owner_reads_alone(text):\n        return True\n",
+     "new": "    if False:\n        return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Shop site. Customers log in and write to us. Only I see the messages.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "messages and requests are not what a page receives",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "\u05d8\u05d5\u05e4\u05e1|\u05dc\u05d9\u05d3\u05d9\u05dd|\u05e4\u05e0\u05d9\u05d5\u05ea|\u05d4\u05d5\u05d3\u05e2\u05d5\u05ea|",
+     "new": "\u05d8\u05d5\u05e4\u05e1|\u05dc\u05d9\u05d3\u05d9\u05dd|"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d4\\u05d0\\u05ea\\u05e8 \\u05de\\u05e7\\u05d1\\u05dc \\u05e4\\u05e0\\u05d9\\u05d5\\u05ea \\u05de\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea. \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "an Arabic sign-in is not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"|(?:\u064a\u0633\u062c\u0644|\u064a\u0633\u062c\u0644\u0648\u0646|\u062a\u0633\u062c\u0644|[\u0623\u0627]\u0633\u062c\u0644)\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644|(?<![\u0621-\u064a])(?:\u0648|\u0628|\u0644|\u0628\u0639\u062f\\s+)?(?:\u0627\u0644)?\u062a\u0633\u062c\u064a\u0644\\s+(?:\u0627\u0644)?\u062f\u062e\u0648\u0644\", re.I)\n",
+     "new": "    , re.I)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0645\\u062a\\u062c\\u0631 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0648\\u064a\\u0631\\u0649 \\u0637\\u0644\\u0628\\u0627\\u062a\\u0647. \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0639\\u0636\\u0648 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644. \\u0627\\u0644\\u0645\\u0648\\u0638\\u0641\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644\\u0648\\u0646 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644\\u060c \\u0648\\u0627\\u0644\\u062c\\u0645\\u064a\\u0639 \\u064a\\u0631\\u0648\\u0646 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-ACCOUNTS]",
+    "test_who_reads_what_visitors_send[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644\\u060c \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0644\\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644. \\u062d\\u0633\\u0627\\u0628 \\u0644\\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "a Hebrew \"every customer connects\" is not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "    r\"(?:\u05de\u05ea\u05d7\u05d1\u05e8|\u05de\u05ea\u05d7\u05d1\u05e8\u05ea|\u05de\u05ea\u05d7\u05d1\u05e8\u05d9\u05dd|\u05de\u05ea\u05d7\u05d1\u05e8\u05d5\u05ea)(?![\u05d0-\u05ea])(?!\\s+\u05dc(?!\u05de\u05e2\u05e8\u05db\u05ea|\u05d0\u05ea\u05e8|\u05d7\u05e9\u05d1\u05d5\u05df|\u05d0\u05e4\u05dc\u05d9\u05e7\u05e6\u05d9\u05d4|\u05d0\u05d6\u05d5\u05e8))\"\n",
+     "new": "    r\"(?!x)x\"\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea, \\u05db\\u05dc \\u05dc\\u05e7\\u05d5\\u05d7 \\u05de\\u05ea\\u05d7\\u05d1\\u05e8 \\u05d5\\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05e9\\u05dc\\u05d5. \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05db\\u05dc \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05de\\u05ea\\u05d7\\u05d1\\u05e8\\u05d9\\u05dd \\u05d5\\u05db\\u05d5\\u05dc\\u05dd \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-ACCOUNTS]"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "an Arabic refusal of a sign-in is read as asked",
+   "mutations": [
+    {
+     "file": "omni_prod/intent_terms.py",
+     "old": "\u0628\u062f\u0648\u0646 \u0628\u0644\u0627 \u062f\u0648\u0646 \u0648\u0628\u062f\u0648\u0646 \u0644\u0627 \u0648\u0644\u0627 \u0644\u064a\u0633 \u0648\u0644\u064a\u0633\".split())",
+     "new": "\".split())"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0644\\u0645\\u062e\\u0628\\u0632\\u064a \\u0644\\u0644\\u0639\\u0631\\u0636 \\u0641\\u0642\\u0637. \\u0644\\u0627 \\u062d\\u0627\\u062c\\u0629 \\u0644\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-NOSIGN]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0644\\u0645\\u062e\\u0628\\u0632\\u064a\\u060c \\u0628\\u062f\\u0648\\u0646 \\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-NOSIGN]"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the contract has no rule about who reads what is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "            requirements.append(Requirement(\"platform-inbox\", INBOX_ADMIN_ONLY, \"security\"))\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[Booking website with a contact form. Customers log in to book.-INBOX]",
+    "test_who_reads_what_visitors_send[Contact form, only I log in to see the messages. We want accounts for our customers.-INBOX]",
+    "test_who_reads_what_visitors_send[Contact form. The manager logs in, and each worker logs in to see the shifts.-INBOX]",
+    "test_who_reads_what_visitors_send[Every member logs in to book a class. There is a contact form; only I log in to see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Gym site. Every customer signs in and sees their own orders. Contact form, only I see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Shop site. Customers log in and write to us. Only I see the messages.-INBOX]",
+    "test_who_reads_what_visitors_send[Shop with customer accounts and a contact form. Only the manager sees the messages, the manager logs in.-INBOX]",
+    "test_who_reads_what_visitors_send[Website for a clinic with a contact form and sign in with a password.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea, \\u05db\\u05dc \\u05dc\\u05e7\\u05d5\\u05d7 \\u05de\\u05ea\\u05d7\\u05d1\\u05e8 \\u05d5\\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05e9\\u05dc\\u05d5. \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05db\\u05d5\\u05df \\u05db\\u05d5\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d0\\u05d6\\u05d5\\u05e8 \\u05d0\\u05d9\\u05e9\\u05d9 \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05d5\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e9\\u05e8\\u05d3 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05d5\\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea. \\u05dc\\u05d0 \\u05db\\u05dc \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d4\\u05d4\\u05d5\\u05e8\\u05d9\\u05dd \\u05e0\\u05e8\\u05e9\\u05de\\u05d9\\u05dd \\u05dc\\u05d0\\u05ea\\u05e8.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d9\\u05e9 \\u05d4\\u05e8\\u05e9\\u05de\\u05ea \\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05db\\u05dc \\u05de\\u05d8\\u05d5\\u05e4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05ea\\u05d5\\u05e8\\u05d9\\u05dd \\u05e9\\u05dc\\u05d5.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u062a\\u062c\\u0631 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0648\\u064a\\u0631\\u0649 \\u0637\\u0644\\u0628\\u0627\\u062a\\u0647. \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0639\\u0636\\u0648 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.-INBOX]",
+    "test_who_reads_what_visitors_send[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644\\u060c \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0644\\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644. \\u062d\\u0633\\u0627\\u0628 \\u0644\\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646.-INBOX]"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a brief that keeps no details of people gets the inbox rule",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "not withdrawn and NO_PEOPLE_LINE not in clean\n",
+     "new": "not withdrawn\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_a_brief_that_keeps_no_details_of_people_gets_no_inbox_rule"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_keeps_no_details_of_people_gets_no_inbox_rule"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "the approved block does not say who reads what is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        lines.append('Access: what visitors send through the contact or lead forms is read by the administrator only, whatever '\n                     'the sign-in line says about rights; no other signed-in account reads it.')\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_where_others_sign_in_only_the_administrator_reads_the_messages"
+   ],
+   "expect_failed": [
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Booking website with a contact form. Customers log in to book.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Contact form, only I log in to see the messages. We want accounts for our customers.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Contact form. The manager logs in, and each worker logs in to see the shifts.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Every member logs in to book a class. There is a contact form; only I log in to see the messages.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Gym site. Every customer signs in and sees their own orders. Contact form, only I see the messages.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Shop site. Customers log in and write to us. Only I see the messages.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Shop with customer accounts and a contact form. Only the manager sees the messages, the manager logs in.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[Website for a clinic with a contact form and sign in with a password.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d7\\u05e0\\u05d5\\u05ea, \\u05db\\u05dc \\u05dc\\u05e7\\u05d5\\u05d7 \\u05de\\u05ea\\u05d7\\u05d1\\u05e8 \\u05d5\\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d6\\u05de\\u05e0\\u05d5\\u05ea \\u05e9\\u05dc\\u05d5. \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05db\\u05d5\\u05df \\u05db\\u05d5\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d0\\u05d6\\u05d5\\u05e8 \\u05d0\\u05d9\\u05e9\\u05d9 \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea \\u05d5\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05de\\u05e9\\u05e8\\u05d3 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05d5\\u05db\\u05e0\\u05d9\\u05e1\\u05d4 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8 \\u05e2\\u05dd \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05dc\\u05de\\u05e2\\u05e8\\u05db\\u05ea. \\u05dc\\u05d0 \\u05db\\u05dc \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d4\\u05d4\\u05d5\\u05e8\\u05d9\\u05dd \\u05e0\\u05e8\\u05e9\\u05de\\u05d9\\u05dd \\u05dc\\u05d0\\u05ea\\u05e8.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d9\\u05e9 \\u05d4\\u05e8\\u05e9\\u05de\\u05ea \\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05db\\u05dc \\u05de\\u05d8\\u05d5\\u05e4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05ea\\u05d5\\u05e8\\u05d9\\u05dd \\u05e9\\u05dc\\u05d5.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u0645\\u062a\\u062c\\u0631 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0648\\u064a\\u0631\\u0649 \\u0637\\u0644\\u0628\\u0627\\u062a\\u0647. \\u0627\\u0644\\u0645\\u062f\\u064a\\u0631 \\u0641\\u0642\\u0637 \\u064a\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644. \\u0643\\u0644 \\u0639\\u0636\\u0648 \\u064a\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644. \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0631\\u0649 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u0645\\u0648\\u0642\\u0639 \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u062a\\u0648\\u0627\\u0635\\u0644 \\u0648\\u062a\\u0633\\u062c\\u064a\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644.]",
+    "test_where_others_sign_in_only_the_administrator_reads_the_messages[\\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644\\u060c \\u0623\\u0646\\u0627 \\u0641\\u0642\\u0637 \\u0623\\u0633\\u062c\\u0644 \\u0627\\u0644\\u062f\\u062e\\u0648\\u0644 \\u0644\\u0631\\u0624\\u064a\\u0629 \\u0627\\u0644\\u0631\\u0633\\u0627\\u0626\\u0644. \\u062d\\u0633\\u0627\\u0628 \\u0644\\u0643\\u0644 \\u0632\\u0628\\u0648\\u0646.]"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the approved block says it when no details of people are kept",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    if (login != 'none' and scope != 'no_personal' and v.get('personal_data') != 'no'\n",
+     "new": "    if (login != 'none'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_a_brief_that_keeps_no_details_of_people_gets_no_inbox_rule"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_keeps_no_details_of_people_gets_no_inbox_rule"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the owner saying only they read brings no management sign-in",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "_collects_visitor_contact_data(intent) or owner_reads_alone(intent))",
+     "new": "_collects_visitor_contact_data(intent))"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05d2\\u05df \\u05d9\\u05dc\\u05d3\\u05d9\\u05dd \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05e4\\u05e0\\u05d9\\u05d9\\u05d4. \\u05d4\\u05d2\\u05d9\\u05e9\\u05d4 \\u05dc\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea \\u05e8\\u05e7 \\u05dc\\u05de\\u05e0\\u05d4\\u05dc\\u05ea, \\u05d0\\u05d7\\u05e8\\u05d9 \\u05d4\\u05ea\\u05d7\\u05d1\\u05e8\\u05d5\\u05ea \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-OWNER]",
+    "test_who_reads_what_visitors_send[\\u05d4\\u05d0\\u05ea\\u05e8 \\u05de\\u05e7\\u05d1\\u05dc \\u05e4\\u05e0\\u05d9\\u05d5\\u05ea \\u05de\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea. \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1 \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the Arabic and short contact forms collect nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "               \"\u05d8\u05d5\u05e4\u05e1 \u05e6\u05d5\u05e8 \u05e7\u05e9\u05e8\", \"\u0646\u0645\u0648\u0630\u062c \u0627\u062a\u0635\u0627\u0644\", \"\u0646\u0645\u0648\u0630\u062c \u062a\u0648\u0627\u0635\u0644\", \"\u0646\u0645\u0648\u0630\u062c \u0627\u0644\u0627\u062a\u0635\u0627\u0644\", \"\u0646\u0645\u0648\u0630\u062c \u0627\u0644\u062a\u0648\u0627\u0635\u0644\")\n",
+     "new": "               )\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_who_reads_what_visitors_send"
+   ],
+   "expect_failed": [
+    "test_who_reads_what_visitors_send[\\u05d0\\u05ea\\u05e8 \\u05dc\\u05e2\\u05e1\\u05e7 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05e6\\u05d5\\u05e8 \\u05e7\\u05e9\\u05e8.-OWNER]",
+    "test_who_reads_what_visitors_send[\\u0645\\u0648\\u0642\\u0639 \\u0644\\u0645\\u062e\\u0628\\u0632\\u064a \\u0645\\u0639 \\u0646\\u0645\\u0648\\u0630\\u062c \\u0627\\u062a\\u0635\\u0627\\u0644.-OWNER]"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the product kit lets every signed-in role read every table",
+   "mutations": [
+    {
+     "file": "omni_prod/business_kit/business_kit.py",
+     "old": "        if given != \"*\" and action not in given.get(table, ()):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_the_business_kit_refuses_the_messages_to_a_signed_in_user_who_is_not_the_administrator"
+   ],
+   "expect_failed": [
+    "test_the_business_kit_refuses_the_messages_to_a_signed_in_user_who_is_not_the_administrator"
+   ]
+  }
+ ]
+}

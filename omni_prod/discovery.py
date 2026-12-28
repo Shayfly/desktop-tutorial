@@ -24,7 +24,7 @@ from dataclasses import dataclass, field, replace
 from typing import Callable, Mapping, Sequence
 
 from . import vocabulary as _vocab
-from .intent_terms import asks_sign_in, only_the_owner_signs_in, readers_need_no_sign_in
+from .intent_terms import asks_sign_in, lead_form, only_the_owner_signs_in, readers_need_no_sign_in, submissions_admin_only
 
 # the language of the conversation being served (set by the supervisor around a turn): a default that follows the customer's language reads
 # it from here and never from `brief.prompt`, which grows with the platform's own Hebrew lines
@@ -1625,6 +1625,10 @@ def requirements_text(brief: Brief) -> str:
             and readers_need_no_sign_in(brief.prompt)):
         lines.append('Access: sign-in is only for the people the request says sign in; everyone else uses the public pages '
                      'without signing in. Stored records and personal data stay behind the sign-in.')
+    if (login != 'none' and scope != 'no_personal' and v.get('personal_data') != 'no'
+            and submissions_admin_only(brief.prompt, form=lead_form(brief.prompt.casefold()))):
+        lines.append('Access: what visitors send through the contact or lead forms is read by the administrator only, whatever '
+                     'the sign-in line says about rights; no other signed-in account reads it.')
     if scope == 'internal_link':
         lines.append('Access: internal tool; only the owner gets the link (no public pages).')
     if scope == 'declared_default' and (brief.assets.get('lead_explicit') or {}).get('defaults', {}).get('access_scope'):

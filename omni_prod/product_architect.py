@@ -21,7 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
-from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
+from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, owner_reads_alone, shop_orders, submissions_admin_only, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
 # stdlib-only dependency policy #25): real embedded persistence, verified by
@@ -224,7 +224,8 @@ def _collects_visitor_contact_data(prompt: str) -> bool:
     capture = ("טופס הרשמה", "טופס יצירת קשר", "טופס לידים",
                "newsletter signup", "newsletter form", "signup form",
                "lead capture", "lead form", "contact form",
-               "collect email", "collect phone", "collect leads")
+               "collect email", "collect phone", "collect leads",
+               "טופס צור קשר", "نموذج اتصال", "نموذج تواصل", "نموذج الاتصال", "نموذج التواصل")
     return any(term in low for term in capture) or lead_form(low)
 
 
@@ -238,6 +239,13 @@ _WA_LINK = re.compile(
 
 def strip_whatsapp_links(text: str) -> str:
     return _WA_LINK.sub(" ", text or "")
+
+
+# The line discovery.requirements_text writes when no details of people are kept.
+NO_PEOPLE_LINE = "Do not store personal or contact details of people."
+INBOX_ADMIN_ONLY = ("Admin-only: what visitors send through the contact or lead forms is read by the administrator; the server "
+                    "answers 403 to any other signed-in account, customers included, and the acceptance plan proves it with "
+                    "such an account. This is about these submissions only: other accounts and their own records stay as asked")
 
 
 _CONTENT_ONLY_PROMPT = ("Product kind: CONTENT-ONLY website", "Sign-in: NONE", "Do not store personal or contact details of people.")
@@ -572,9 +580,13 @@ class ProductArchitect:
         # "No visitor sign-in" does not remove the admin-only management
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
-        operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
+        operator_login_required = no_login_early and (_collects_visitor_contact_data(intent) or owner_reads_alone(intent))
         if withdrawn:
             operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
+        # Where a sign-in exists, "signed in" is not "may read what visitors send" (2026-12-28). Not for a request whose
+        # approved block keeps no details of people: there is nothing to read.
+        inbox_admin_only = (not no_login_early and not withdrawn and NO_PEOPLE_LINE not in clean
+                            and submissions_admin_only(prompt, form=lead_form(intent.casefold())))
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
                                                semantic_decisions, intent)     # the customer's words, never our own note about them ("excluded online payment")
         integrations_found = _without_released(integrations_found, dismissed_infra)
@@ -590,7 +602,8 @@ class ProductArchitect:
             profile = MANAGED_WEB_SAAS_V1
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
-                                      operator_login_required=operator_login_required)
+                                      operator_login_required=operator_login_required,
+                                      inbox_admin_only=inbox_admin_only)
         if withdrawn:
             stores = P.read_decision(clean).persistence == P.RECORDS
             left, known = KN.data_left(resolved.data_requirements, intent, stores)
@@ -739,7 +752,7 @@ class ProductArchitect:
     @staticmethod
     def _floor_spec(prompt: str, decision, *, self_contained: bool = False,
                     content_only: bool = False, no_login: bool = False,
-                    operator_login_required: bool = False) -> ProductSpec:
+                    operator_login_required: bool = False, inbox_admin_only: bool = False) -> ProductSpec:
         title = decision.plan.title or prompt[:80]
         if content_only:
             return ProductArchitect._content_only_spec(prompt, title)
@@ -777,6 +790,8 @@ class ProductArchitect:
                 if r.id in ("platform-auth", "platform-rbac") else r
                 for r in requirements
             ]
+        if inbox_admin_only:
+            requirements.append(Requirement("platform-inbox", INBOX_ADMIN_ONLY, "security"))
         existing = {r.id for r in requirements}
         for module in decision.plan.modules:
             rid = "module-" + re.sub(r"[^a-z0-9]+", "-", module.lower()).strip("-")
