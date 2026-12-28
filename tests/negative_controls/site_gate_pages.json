@@ -1,0 +1,127 @@
+{
+ "pr": "site-gate-pages",
+ "sha256": [
+  "tests/test_site_gate_pages.py"
+ ],
+ "controls": [
+  {
+   "id": "GP1",
+   "what": "a block in another language passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out += _other_language(page.visible, said_by_customer) + _signed_praise(html, said_by_customer)\n",
+     "new": "    out += _signed_praise(html, said_by_customer)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_bad_words_are_refused"
+   ]
+  },
+  {
+   "id": "GP2",
+   "what": "praise with a name and no quotation marks passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out += _other_language(page.visible, said_by_customer) + _signed_praise(html, said_by_customer)\n",
+     "new": "    out += _other_language(page.visible, said_by_customer)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_bad_words_are_refused"
+   ]
+  },
+  {
+   "id": "GP3",
+   "what": "a brand or a picture caption is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if not _SIGNATURE.search(inside) or _PICTURED.search(inside):\n",
+     "new": "        if not _SIGNATURE.search(inside):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_good_pages_hold_no_such_finding"
+   ]
+  },
+  {
+   "id": "GP4",
+   "what": "contrast is not measured",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    for text, ratio in painted[\"low\"]:\n",
+     "new": "    for text, ratio in []:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheBrowser::test_text_almost_the_colour_of_its_background_is_refused"
+   ],
+   "expect_failed": [
+    "test_text_almost_the_colour_of_its_background_is_refused"
+   ]
+  },
+  {
+   "id": "GP5",
+   "what": "a named panel need only change an attribute",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if named is not None and not named[\"showing\"]:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheBrowser::test_a_button_whose_panel_never_appears_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_button_whose_panel_never_appears_is_refused"
+   ]
+  },
+  {
+   "id": "GP6",
+   "what": "a second button of a panel is not pressed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if t[\"id\"] in done:                        # a second button of one panel: it must open it too\n",
+     "new": "        if t[\"id\"] in done:\n            continue\n        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheBrowser::test_a_second_button_that_does_not_open_its_drawer_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_second_button_that_does_not_open_its_drawer_is_refused"
+   ]
+  },
+  {
+   "id": "GP7",
+   "what": "a disabled control is pressed and called dead",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    && !b.disabled && !b.matches('[aria-disabled=\"true\"], [aria-selected=\"true\"], [aria-pressed=\"true\"], [aria-current]:not([aria-current=\"false\"])'),",
+     "new": "    ,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_gate_pages.py::TheBrowser::test_controls_that_rightly_do_nothing_are_not_dead"
+   ],
+   "expect_failed": [
+    "test_controls_that_rightly_do_nothing_are_not_dead"
+   ]
+  }
+ ]
+}

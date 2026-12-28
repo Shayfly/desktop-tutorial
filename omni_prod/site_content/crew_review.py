@@ -101,6 +101,8 @@ SYSTEM = (
     "- Every finding points at something visible: its picture, and the visible_text copied exactly from that picture. "
     "Never a finding that could be said of any page ('improve the design', 'make it more modern'). Judge it against the "
     "brief_point you name.\n"
+    "- A block of text in another language than the rest of the site, or praise signed by a person who looks invented, is "
+    "also a finding: name it.\n"
     "- Only the LOOK (layout, type, colour within the brief's palette, spacing, imagery, ornament). Never ask for "
     "different words, facts, prices, a feature, a screen or a colour outside the palette: those are not yours to change.\n"
     "- `pass` only when every score is at least %d and findings is empty. Otherwise `fix`, with 1 to %d findings, the "

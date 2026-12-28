@@ -431,6 +431,35 @@ def _served(url: str) -> bool:
     return url.lstrip('./').startswith('assets/') and f'"{name}"' in APP_PY
 
 
+OTHER_LANGUAGE_WORDS = 5        # a shorter run of Latin or Arabic words is a brand, a dish's or a foreign term's name
+_FOREIGN_WORD = re.compile(r'[A-Za-z]{2,}|[\u0621-\u064a]{2,}')
+_FIGURE = re.compile(r'<figure\b[^>]*>(.*?)</figure>', re.I | re.S)
+_SIGNATURE = re.compile(r'<(figcaption|cite)\b[^>]*>.*?</\1>', re.I | re.S)
+_PICTURED = re.compile(r'<(?:img|picture|svg|video|iframe|canvas)\b', re.I)
+_ANY_TAG = re.compile(r'<[^>]*>')
+
+
+def _other_language(blocks, said: str) -> list[str]:
+    """A block of the Hebrew page written wholly in another language, unless the customer wrote it."""
+    theirs = said.casefold()
+    return [f'a block of text in another language than the page: {" ".join(t.split())[:80]!r}; write it in Hebrew' for t in blocks
+            if not _HEBREW.search(t) and len(_FOREIGN_WORD.findall(t)) >= OTHER_LANGUAGE_WORDS
+            and ' '.join(t.split()).casefold() not in theirs]
+
+
+def _signed_praise(html: str, said: str) -> list[str]:
+    """Words signed with a name (a figure with a caption or a citation and no picture) that the customer did not write:
+    praise nobody gave, also without quotation marks."""
+    out = []
+    for inside in _FIGURE.findall(html):
+        if not _SIGNATURE.search(inside) or _PICTURED.search(inside):
+            continue
+        words = ' '.join(_ANY_TAG.sub(' ', _SIGNATURE.sub(' ', inside)).split())
+        if len(words.split()) >= 4 and words not in said:
+            out.append(f'signed words the customer did not write: {words[:80]!r}; show praise only as he wrote it')
+    return out
+
+
 def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[str]:
     """What is wrong with the page, as sentences; [] is a pass. `scripts`: {path: text} of the page's own script files."""
     from .legal import FORM_FIELDS
@@ -459,6 +488,7 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
         texts += [t for found in _JS_TEXT.findall(code) for t in found
                   if _SAYS.search(t) and '<' not in t and not _CSS_VALUE.fullmatch(t) and not _POSITION.fullmatch(t)]
     out += _claims(dict.fromkeys(texts), canon)
+    out += _other_language(page.visible, said_by_customer) + _signed_praise(html, said_by_customer)
     for quote in page.quoted:
         if quote and quote not in said_by_customer:
             out.append(f'a quotation the customer did not write: {quote[:80]!r}')
@@ -1071,37 +1101,42 @@ class FullPageGate:
             if self.changed is not None:
                 findings += self.changed(html)
             findings += self.tried(repository, html, report)
-            self.record['advice'] = advice(html, brief)[:MAX_FINDINGS]
+            self.record['advice'] = (advice(html, brief) + getattr(self, 'weak', []))[:MAX_FINDINGS]
         self.record['rounds'] = self.record.get('rounds', 0) + 1
         self.record['findings'] = findings[:MAX_FINDINGS]
         if not findings:
             return report
         _LOG.warning('SITE_FULL_PAGE_GATE findings=%s first=%s', len(findings), findings[0][:200])
         failures = tuple(AcceptanceFailure(GATE_ID, f, 'change public/index.html') for f in findings[:MAX_FINDINGS])
+        failures += tuple(AcceptanceFailure(GATE_ID, w, 'change public/index.html') for w in getattr(self, 'weak', [])[:2])
         return replace(report, passed=False, failures=tuple(report.failures) + failures)
 
 
     def tried(self, repository, html: str, report) -> list[str]:
         """The controls pressed in a real browser (PROBE_SCRIPT). A page that passed everything else and could not be
         tried is a finding: never a silent pass. Without a sandbox the chain itself says it verified nothing."""
+        self.weak = []
         run = getattr(self._inner, '_run', None)
         if not callable(run):
             self.record['controls'] = {'status': 'NOT_RUN', 'reason': 'no sandbox runner'}
             return []
         from ..verification_verdict import reraise_control
-        findings, why = [], ''
+        findings, why, weak = [], '', []
         for viewport in PROBE_VIEWPORTS:
             try:
                 staged, argv = staged_script(repository, 'full_page_probe', PROBE_SCRIPT, viewport)
                 result = run(staged, argv, f'full-page-{viewport}', profile=BROWSER_PROFILE)
                 line = next(x for x in reversed(str(result.get('stdout', '')).splitlines()) if x.startswith(PROBE_MARK))
-                got = json.loads(line[len(PROBE_MARK):])['findings']
+                answer = json.loads(line[len(PROBE_MARK):])
+                got = answer['findings']
+                weak += [w for w in answer.get('advice') or () if w not in weak]
                 width = PROBE_VIEWPORTS[viewport][0]
                 findings += [f'at {width}px: {text}' for text in got]
             except Exception as exc:      # the sandbox or the script, not the page
                 reraise_control(exc)      # a cancel, a deadline or a budget stop ends the build
                 why = f'{type(exc).__name__}: {str(exc)[:160]}'
                 _LOG.warning('SITE_FULL_PAGE_PROBE_NOT_RUN %s %s', viewport, why)
+        self.weak = weak
         self.record['controls'] = {'status': 'NOT_RUN', 'reason': why} if why else {'status': 'RUN', 'findings': len(findings)}
         if why and report.passed:
             findings.append(f'the controls of the page could not be tried in a browser ({why})')
@@ -1367,6 +1402,44 @@ CUT_JS = r"""(width) => { const out = [];
       const over = Math.max(r.left < -2 && r.right > 2 ? -r.left : 0, r.right > width + 2 && r.left < width - 2 ? r.right - width : 0);
       if (over) { out.push([own.slice(0, 30), Math.round(over)]); continue text; } } }
   return out.slice(0, 4); }"""
+# text against what is painted behind it (WCAG's ratio). Text over a picture or a gradient is not measured here: the look
+# review judges it. Under 3:1 refuses; from 3 to 4.5 on text of normal size is advice.
+CONTRAST_JS = r"""() => { const low = [], weak = [];
+  const pixel = document.createElement('canvas'); pixel.width = pixel.height = 1;
+  const ctx = pixel.getContext('2d', {willReadFrequently: true});
+  const rgba = (css) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = css; ctx.fillRect(0, 0, 1, 1);
+    const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3]));
+  const lum = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const pictures = [...document.querySelectorAll('img, video, canvas, picture, iframe')].filter(e => e.checkVisibility())
+    .map(e => e.getBoundingClientRect());
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  text: for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const own = node.textContent.trim(), el = node.parentElement;
+    if (own.length < 2 || el.closest('[aria-hidden="true"], [hidden], [disabled], [aria-disabled="true"], script, style, noscript, svg, details:not([open])')) continue;
+    if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    const range = document.createRange(); range.selectNodeContents(node);
+    const r = range.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    if (pictures.some(p => p.left < r.right && p.right > r.left && p.top < r.bottom && p.bottom > r.top)) continue;
+    const layers = []; let opaque = false;
+    for (let e = el; e && !opaque; e = e.parentElement) {
+      const style = getComputedStyle(e);
+      if (style.backgroundImage !== 'none') continue text;
+      for (const pseudo of ['::before', '::after']) if (getComputedStyle(e, pseudo).backgroundImage !== 'none') continue text;
+      const colour = rgba(style.backgroundColor);
+      if (colour[3] > 0) { layers.push(colour); opaque = colour[3] >= 0.99; }
+    }
+    let back = [255, 255, 255];
+    for (const layer of layers.reverse()) back = over(layer, back);
+    const style = getComputedStyle(el), ink = over(rgba(style.color), back);
+    const a = lum(ink), b = lum(back), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    const size = parseFloat(style.fontSize), large = size >= 24 || (size >= 18.66 && parseInt(style.fontWeight) >= 700);
+    if (ratio < 3) low.push([own.slice(0, 30), ratio.toFixed(1)]);
+    else if (ratio < 4.5 && !large) weak.push([own.slice(0, 30), ratio.toFixed(1)]);
+  }
+  return {low: low.slice(0, 4), weak: weak.slice(0, 4)}; }"""
 PROBE_SCRIPT = r'''
 import json, os, subprocess, sys, time, urllib.request
 VIEW = %(views)r[sys.argv[1]]
@@ -1374,6 +1447,8 @@ MARK = %(mark)r
 MIN_LETTERS = %(letters)d
 NARROW = 360
 CUT = %(cut)r
+CONTRAST = %(contrast)r
+WEAK = []
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
@@ -1413,8 +1488,11 @@ STATE = r"""(id) => { const p = document.getElementById(id); if (!p) return null
 TOGGLES = r"""() => [...document.querySelectorAll('button[aria-controls][aria-expanded]')].map((b, i) => ({i,
   id: b.getAttribute('aria-controls').split(' ')[0], name: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 30),
   seen: b.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})})).filter(t => t.seen)"""
-BUTTONS = r"""() => [...document.querySelectorAll('button')].map((b, i) => ({i, name: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 30),
-  plain: !b.hasAttribute('aria-controls') && !b.hasAttribute('data-148-close') && !(b.closest('form') && b.type === 'submit'),
+# every control a visitor can press that the panel pass above did not; a disabled one and the tab already chosen do nothing by right
+BUTTONS = r"""() => [...document.querySelectorAll('button, [role="button"], summary')].map((b, i) => ({i, name: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 30),
+  id: (b.getAttribute('aria-controls') || '').split(' ')[0],
+  plain: !(b.hasAttribute('aria-controls') && b.hasAttribute('aria-expanded')) && !b.hasAttribute('data-148-close') && !(b.closest('form') && b.type === 'submit')
+    && !b.disabled && !b.matches('[aria-disabled="true"], [aria-selected="true"], [aria-pressed="true"], [aria-current]:not([aria-current="false"])'),
   seen: b.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})})).filter(b => b.plain && b.seen)"""
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
@@ -1445,6 +1523,10 @@ with sync_playwright() as p:
         page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", n * (VIEW[1] // 2))
         page.wait_for_timeout(60)
     page.wait_for_timeout(1500)
+    painted = page.evaluate(CONTRAST)
+    for text, ratio in painted["low"]:
+        add("text that cannot be read: %%r has a contrast of %%s:1 against what is behind it (at least 4.5:1)" %% (text, ratio))
+    WEAK.extend("low contrast %%s:1 on %%r: raise it to 4.5:1" %% (ratio, text) for text, ratio in painted["weak"])
     lost = page.evaluate(HIDDEN)["lost"]
     if lost:
         add("with reduced motion some content stays invisible: %%s" %% "; ".join(lost[:3]))
@@ -1475,7 +1557,14 @@ with sync_playwright() as p:
     page = opened(ctx)
     done = set()
     for t in page.evaluate(TOGGLES)[:12]:
-        if t["id"] in done:
+        if t["id"] in done:                        # a second button of one panel: it must open it too
+            page = opened(ctx)
+            other = page.locator("button[aria-controls][aria-expanded]").nth(t["i"])
+            other.scroll_into_view_if_needed()
+            if not (state(page, t["id"]) or {}).get("showing") and press(other, "the button %%r" %% t["name"]):
+                page.wait_for_timeout(800)
+                if not (state(page, t["id"]) or {}).get("showing"):
+                    add("the button %%r does not open the panel #%%s it names" %% (t["name"], t["id"]))
             continue
         done.add(t["id"])
         page = opened(ctx)
@@ -1543,7 +1632,7 @@ with sync_playwright() as p:
         page = opened(ctx)
         popups = []
         page.on("popup", lambda popup: popups.append(popup))
-        button = page.locator("button").nth(b["i"])
+        button = page.locator('button, [role="button"], summary').nth(b["i"])
         what = "the button %%r" %% b["name"]
         button.scroll_into_view_if_needed()
         page.wait_for_timeout(700)
@@ -1552,6 +1641,8 @@ with sync_playwright() as p:
           .observe(document.documentElement, {subtree: true, childList: true, attributes: true, characterData: true});
           window.__at = [scrollX, scrollY, location.href];
           window.__scrolls = 0; addEventListener('scroll', () => window.__scrolls++, true); }""")
+        button.evaluate("b => { window.__pressed = b; }")
+        named = state(page, b["id"]) if b["id"] else None
         if not press(button, what):
             continue
         page.wait_for_timeout(700)
@@ -1560,13 +1651,16 @@ with sync_playwright() as p:
         if page.url.split("#")[0] != base:
             add("%%s leaves the page" %% what)
             continue
-        if not popups and not page.evaluate("""() => window.__changes > 0 || window.__scrolls > 0 || location.href !== window.__at[2]
-            || (document.activeElement !== document.body && document.activeElement.tagName !== 'BUTTON')"""):
+        if named is not None and not named["showing"]:        # it names a panel that is closed: the panel must appear
+            if not (state(page, b["id"]) or {}).get("showing"):
+                add("%%s does not open the panel #%%s it names (a dead button)" %% (what, b["id"]))
+        elif not popups and not page.evaluate("""() => window.__changes > 0 || window.__scrolls > 0 || location.href !== window.__at[2]
+            || (document.activeElement !== document.body && document.activeElement !== window.__pressed)"""):
             add("%%s does nothing when pressed (a dead button)" %% what)
     browser.close()
 srv.terminate()
-print(MARK + json.dumps({"findings": FOUND[:12]}, ensure_ascii=False), flush=True)
-''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS}
+print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
+''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS}
 
 
 # ---- money -----------------------------------------------------------------------------------------------------------
