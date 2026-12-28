@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/gate_words_132.json",
+ "deleted_sha256": "56ea97e1adf2d9ae9dce7a5cbaa0f65fef419d43930bf25dd0108307957a23d2",
+ "reason": "The control is re-anchored to the line as this branch rewrote it; it breaks the same rule, none removed.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

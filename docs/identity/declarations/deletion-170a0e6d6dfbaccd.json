@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/crash_resume.json",
+ "deleted_sha256": "7883d4d17fc7206667c7a1113d532eac96a44d27cbd71409919d4d29cd3e600e",
+ "reason": "The control is re-anchored to the line as this branch rewrote it; it breaks the same rule, none removed.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
