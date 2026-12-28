@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "cd09022b88fa46c2ede8df7c3c57abc789f28e727c0790e80c87f250c26d65b6",
+ "reason": "Game continue (owner 2026-12-28): the lines are rewritten for a change that continues a built game; no check is removed.",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}

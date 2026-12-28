@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "0ac956bb42e9d2af95aec85a39f27cdd54fe1c25b32e080b4c4b329a1763a465",
+ "reason": "Game continue: the change panel's failed, stopped, review and accept lines are rewritten to show what an addition bought, to word a proposal as a proposal and to follow the build the server queued.",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}
