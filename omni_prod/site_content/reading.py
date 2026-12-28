@@ -19,7 +19,7 @@ and its approved block a `Site reading v1:` line; every other brief is byte for 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .. import semantic_capabilities as SC_
 from .render import SiteRenderDefect
@@ -89,6 +89,7 @@ class Plan:
     pictures: str                      # 'wanted' | 'per_item' | 'none'
     unclear: tuple                     # site keys still to ask about, in MATERIAL order
     content_only: bool
+    language: str = ''                 # '' Hebrew (the only language built as a free page); else 'en' | 'he_en' from the approved brief
 
     def to_dict(self) -> dict:
         return {'mechanism': self.mechanism, 'pages': self.pages, 'page_count': self.page_count, 'catalogue': self.catalogue,
@@ -162,10 +163,12 @@ def plan_of_prompt(prompt: str) -> Plan | None:
     from ..product_architect import content_only_approved
     from . import facts as Fx
     block = SC_._approved_block(prompt) or ''
-    return plan(decisions, text=Fx.customer_text(prompt), content_only=content_only_approved(prompt),
-                hebrew=rtl_language(prompt) == 'he',
+    said = re.search(r'(?m)^Language: ([^;\n]+)', block or prompt)       # the language the customer approved, not the one he typed in
+    language = {'English': 'en', 'Hebrew (RTL) with an English switch': 'he_en'}.get(said[1].strip(), '') if said else ''
+    return replace(plan(decisions, text=Fx.customer_text(prompt), content_only=content_only_approved(prompt),
+                hebrew=rtl_language(prompt) == 'he' and not language,
                 signin=bool(re.search(r'(?m)^Sign-in: (?:simple sign-in|users with different roles)', block)),
-                stored=P.read_decision(prompt).persistence == P.RECORDS)
+                stored=P.read_decision(prompt).persistence == P.RECORDS), language=language)
 
 
 def prompt_of_brief(brief) -> str:
@@ -214,7 +217,9 @@ _WITH = {'catalogue': ('עם קטלוג', 'with a catalogue', 'مع كتالوج
          'per_item': ('עם תמונה לכל פריט', 'a picture for every item', 'صورة لكل عنصر'),
          'none': ('בלי תמונות', 'no pictures', 'بدون صور'),
          'originals': ('עם תמונות מקוריות ולוגו', 'with original pictures and a logo', 'مع صور أصلية وشعار'),
-         'logo_only': ('בלי תמונות, עם לוגו', 'no pictures, with a logo', 'بدون صور، مع شعار')}
+         'logo_only': ('בלי תמונות, עם לוגו', 'no pictures, with a logo', 'بدون صور، مع شعار'),
+         'en': ('באנגלית', 'in English', 'بالإنجليزية'),
+         'he_en': ('בעברית עם מעבר לאנגלית', 'in Hebrew with an English switch', 'بالعبرية مع تبديل للإنجليزية')}
 # what is not built as a free page, by name (never a route name)
 _NAMED = {'several': ('כמה עמודים', 'Several pages', 'عدة صفحات'), 'catalogue': ('קטלוג', 'A catalogue', 'الكتالوج'),
           'shop': ('חנות', 'A shop', 'المتجر'), 'booking': ('הזמנות אונליין', 'Online booking', 'الحجز عبر الإنترنت'),
@@ -293,6 +298,8 @@ def line(found: Plan, prompt: str, lang: str) -> str:
     else:
         pages = _SEVERAL[lg]
     parts = [subject, pages]
+    if found.language:
+        parts.append(_WITH[found.language][at])
     if found.catalogue:
         parts.append(_WITH['catalogue'][at])
     parts += [_WITH[f][at] for f in ('shop', 'booking', 'owner_edits', 'signin', 'stored') if f in found.features]

@@ -48,5 +48,30 @@ class TheSameValueInAnotherForm(unittest.TestCase):
         self.assertTrue(claims('<p>30% הנחה</p>'))
 
 
+class TheApprovedLanguage(unittest.TestCase):
+    """reading.plan_of_prompt takes the language from the approved brief's Language line: a site asked for in Hebrew words
+    but to be written in English is not written as a Hebrew free page, and the card says which language it will be."""
+
+    def plan_of(self, request: str, line: str):
+        from omni_prod import semantic_capabilities as SEM
+        from omni_prod.product_architect import _CONTENT_ONLY_PROMPT
+        from omni_prod.site_content import reading as SR
+        block = f'--- Approved project brief (binding; fingerprint {"a" * 16}) ---\nLanguage: {line}; dates shown as DD/MM/YYYY.\n' + ' '.join(_CONTENT_ONLY_PROMPT)
+        prompt = f'{request}\n\n{block}\n' + SEM.encode_site([])
+        return SR, SR.plan_of_prompt(prompt), prompt
+
+    def test_an_english_or_bilingual_site_is_not_a_hebrew_free_page_and_the_card_says_so(self):
+        for line, said in (('English', 'באנגלית'), ('Hebrew (RTL) with an English switch', 'בעברית עם מעבר לאנגלית')):
+            with self.subTest(line):
+                SR, found, prompt = self.plan_of('אתר למסעדה שלי באנגלית', line)
+                self.assertNotEqual(found.mechanism, SR.FREE_PAGE)
+                self.assertIn(said, SR.line(found, prompt, 'he'))
+
+    def test_a_hebrew_site_stays_as_it_was(self):
+        SR, found, prompt = self.plan_of('אתר למסעדה שלי', 'Hebrew, right-to-left')
+        self.assertEqual((found.language, found.mechanism), ('', SR.FREE_PAGE))
+        self.assertNotIn('באנגלית', SR.line(found, prompt, 'he'))
+
+
 if __name__ == '__main__':
     unittest.main()
