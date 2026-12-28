@@ -779,7 +779,10 @@
       for (var i = 0; i < n; i++) { var a = a0 + (g.fx() - 0.5) * spread, v = sp * (0.35 + g.fx() * 0.65);
         parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: o.gravity === undefined ? 600 : o.gravity, t: life * (0.6 + g.fx() * 0.4), life: life,
                      s: (o.size || 5) * (0.6 + g.fx() * 0.8), c: Array.isArray(o.color) ? o.color[Math.floor(g.fx() * o.color.length)] : (o.color || theme.accent), shape: o.shape || 'circle', glow: !!o.glow }); } };
-    g.floatText = function (x, y, text, o) { o = o || {}; floats.push({ x: x, y: y, text: String(text).replace(/^[+\-\u2212]\d+([.,]\d+)?/, '\u2066$&\u2069'), t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 }); };
+    g.floatText = function (x, y, text, o) { o = o || {}; var said = String(text).replace(/^[+\-\u2212]\d+([.,]\d+)?/, '\u2066$&\u2069'), f = { x: x, y: y, text: said, t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 };
+      // the same WORDS said again while they are still on the screen refresh that one (a button pressed five times wrote five on top of each other); a number is a count and every one of them shows
+      if (!/\d/.test(said)) for (var i = 0; i < floats.length; i++) if (floats[i].text === said) { floats[i] = f; return; }
+      floats.push(f); };
     g.shake = function (amount) { shakeT = Math.min(1, shakeT + (amount === undefined ? 0.4 : amount)); };
     g.hitstop = function (ms) { hitstop = Math.max(hitstop, (ms || 60) / 1000); };
     // g.impact(x, y, {power, color}): a hit the player SEES on a small screen. The frame holds on the moment of contact, the view moves in on it and back out, a shake and sparks. x, y: where the fist meets.
