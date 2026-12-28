@@ -1224,12 +1224,9 @@ def rights_picture_problems(description) -> list[str]:
     from types import SimpleNamespace
 
     from omni_prod import rights_product as RP
-    row = {'digest': '0' * 64, 'references': [{**rights_reference(), 'i': 0}]}
+    row = {'digest': '0' * 64, 'basis': 'model', 'references': [{**rights_reference(), 'i': 0}]}
     meaning = RP.Meaning({'meaning': row}, 'k', RIGHTS_REQUEST)
-    try:
-        bought = meaning.described('A Pokemon with moss ears runs through a painted field, seen from the side.', SimpleNamespace(complete=lambda **kw: description))
-    except RP.PictureNameRefused as exc:
-        return [str(exc)]
+    bought = meaning.described('A Pokemon with moss ears runs through a painted field, seen from the side.', SimpleNamespace(complete=lambda **kw: description))
     return [] if bought == description else ['another description would be bought']
 
 
