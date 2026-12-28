@@ -1,0 +1,461 @@
+{
+ "pr": "private-records",
+ "sha256": [
+  "tests/test_private_records.py",
+  "omni_prod/discovery.py",
+  "omni_prod/product_architect.py",
+  "omni_prod/web_saas_acceptance.py",
+  "omni_prod/behavior_acceptance.py",
+  "omni_prod/owner_access/gate_script.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "records stop being private",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "private = (owner_access_enabled(self.account_id) and",
+     "new": "private = (False and"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m3_and_m6_records_are_private_however_it_was_said"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the flag no longer gates the rule",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "private = (owner_access_enabled(self.account_id) and",
+     "new": "private = (True and"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m3_and_m6_records_are_private_however_it_was_said"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the customer's shared tool is made private",
+   "mutations": [
+    {
+     "file": "omni_prod/product_architect.py",
+     "old": "and not _shared_tool_said(clean))",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_shared_tool_only_by_the_customers_answer"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a repeated word writes a typed line",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        line = pattern.sub(instead, line)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_customers_words_cannot_write_a_typed_line"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the mentioned sign-in is recommended away",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "q.field == 'login' and hints.get(q.field) in (None, 'none') and asks_sign_in(brief.prompt)",
+     "new": "q.field == 'login' and False"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m2_nobody_loses_a_sign_in_that_was_mentioned"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "the public display answer is not written",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "if quote and records:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_public_display_is_the_customers_own_choice"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the model is asked about public display with the switch off",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "return (os.getenv(FLAG) or 'off').strip().lower() != 'off'",
+     "new": "return True"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_model_may_grant_public_display_only_with_a_verbatim_quote_and_only_when_switched_on"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a quote nobody said grants display",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/lead.py",
+     "old": "if len(quote) < 8 or quote.lower() not in",
+     "new": "if len(quote) < 8 and quote.lower() not in"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_model_may_grant_public_display_only_with_a_verbatim_quote_and_only_when_switched_on"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the summary does not say whose door it is",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "if door:                    # design 16",
+     "new": "if False:                    # design 16"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_summary_says_whose_door_it_is"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "words above the approved block grant display",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "return at >= 0 and ('\\n' + _PUBLIC_GRANT) in text[at:]",
+     "new": "return _PUBLIC_GRANT in text"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_public_display_is_the_customers_own_choice"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a public record needs no grant",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                if granted:\n                    continue\n",
+     "new": "                if True:\n                    continue\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_public_display_needs_the_grant"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "the record is not asked by its number",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                others[record['path'] + '/' + str(value)] = True\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m4_a_leak_is_failed_and_named"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "the admin page is not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        others.setdefault('/admin', False)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m4_a_leak_is_failed_and_named"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "the export is not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        others.setdefault(record['path'] + '/export', False)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m4_a_leak_is_failed_and_named"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a request that failed counts as not shown",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        if errors:\n            self.add(check, 'NOT_PROVEN'",
+     "new": "        if False:\n            self.add(check, 'NOT_PROVEN'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_request_that_could_not_be_made_is_not_proven"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "only five addresses are asked",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        for path, guessable in addresses.items():\n            shown, error",
+     "new": "        for path, guessable in list(addresses.items())[:5]:\n            shown, error"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_every_address_of_the_plan_is_asked_however_many"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "a token named accessToken is not known",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "('token', 'access_token', 'accessToken', 'jwt', 'id_token')",
+     "new": "('token', 'access_token', 'jwt', 'id_token')"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_leak_to_an_account_with_a_token_named_access_token_is_seen"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the first account is never tried",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        self._first_account(private, variables, seen)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m4_a_leak_is_failed_and_named"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "what the product printed is not read",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        if any(s in output for s in self.secrets):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_door_is_tried_as_an_intruder_would"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a used ticket is not tried again",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "            if again.status != 403:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_door_is_tried_as_an_intruder_would"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "a wrong ticket is not tried",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                if got.status != 403:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_door_is_tried_as_an_intruder_would"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "a new account let in as staff is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                if me.status == 200:\n                    self.add('new_account'",
+     "new": "                if False:\n                    self.add('new_account'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_door_is_tried_as_an_intruder_would"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "the restart sign-in is not judged",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "            if got.status == 200:\n                self.add('after_restart'",
+     "new": "            if True:\n                self.add('after_restart'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_door_is_tried_as_an_intruder_would"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "absence proves although nobody was shown the record",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        elif not proven_by:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_what_could_not_be_proven_is_said_and_never_passed"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "the administrator reads through the sender's own code",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        paths = list(addresses)          #",
+     "new": "        paths = list(addresses) + [p for r in private for p in self._addresses(r, {})[1]]          #"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_administrator_must_be_shown_what_was_sent"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a refused sign-up is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                    return None, None, ('NOT_PROVEN', f'the product refused the sign-up with {answer.status}')",
+     "new": "                    break"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_what_could_not_be_proven_is_said_and_never_passed"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "an account with no credential is called tried",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "        if not headers and not cookie:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_what_could_not_be_proven_is_said_and_never_passed"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "a check that broke says nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "            self.add('gate', 'NOT_PROVEN', f'the check stopped",
+     "new": "            str(f'the check stopped"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_check_that_breaks_is_reported_and_never_silent"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "shaped values are marked too",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "elif isinstance(node, str) and not _NOT_FREE_TEXT.match(node) and '${' not in node:",
+     "new": "elif isinstance(node, str) and '${' not in node:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_marks_go_on_free_text_and_leave_shaped_values"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a plan credential is tried by others",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "                    continue                    # a credential of the plan's",
+     "new": "                    pass                    # a credential of the plan's"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_an_address_that_holds_a_credential_of_the_plan_is_not_asked_by_others"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "the sandbox runner is not the operator",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/gate_script.py",
+     "old": "'build_contract=cfg[\"scope\"], hooks=_HOOKS)'",
+     "new": "'build_contract=cfg[\"scope\"])'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_runner_shipped_into_the_sandbox_is_the_operator_too"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "the build does not say why nothing was checked",
+   "mutations": [
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "return [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'reason': why, 'request': ''}]",
+     "new": "return None"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_build_says_why_who_reads_was_not_checked"
+   ]
+  }
+ ]
+}
