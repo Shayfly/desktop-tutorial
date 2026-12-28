@@ -151,13 +151,13 @@ class NothingIsMissingInArabic(unittest.TestCase):
             self.assertIn('ar', table)
 
     def test_every_question_and_option_of_the_catalog_is_in_arabic(self):
-        for q in list(d.QUESTIONS) + list(d.IMAGE_QUESTIONS):
+        for q in list(d.QUESTIONS) + list(d.IMAGE_QUESTIONS) + [d.WHO_SIGNS_IN]:
             with self.subTest(question=q.id):
                 self.assertIn(q.id, CATALOG_AR)
                 self.assertTrue(q.text('ar') and q.why('ar'))
                 for o in q.options:
                     self.assertTrue(q.label(o, 'ar'))
-        self.assertEqual(set(CATALOG_AR) - {q.id for q in list(d.QUESTIONS) + list(d.IMAGE_QUESTIONS)}, set())
+        self.assertEqual(set(CATALOG_AR) - {q.id for q in list(d.QUESTIONS) + list(d.IMAGE_QUESTIONS) + [d.WHO_SIGNS_IN]}, set())
 
     def test_no_arabic_text_carries_a_hebrew_letter(self):
         texts = [v for v in AR.TXT.values() if isinstance(v, str)] + list(AR.SHORT.values())
