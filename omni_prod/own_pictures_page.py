@@ -227,10 +227,11 @@ def _decorative(img: Node) -> bool:
 def _an_item(node: Node, title: Node | None = None) -> bool:
     if 'data-148-item' in node.attrs or node.tag in ('li', 'article', 'tr') and bool(_named_field(node) or node.text()):
         return True
-    # a card written any other way: its own heading and its own picture, and not the holder of the part's title
+    # a card written any other way: words and a picture of its own (an img or a CSS background), and not the holder of
+    # the part's title. In doubt it is an entry: a picture is then added beside it, never put over it unasked.
     inside = list(node.walk())
-    return title is not None and title not in inside and any(n.tag in _LEVEL for n in inside) \
-        and any(n.tag == 'img' for n in inside)
+    return title not in inside and bool(node.text()) and any(
+        n.tag == 'img' and not _decorative(n) or _DRAWN.search(n.attrs.get('style', '')) for n in inside)
 
 
 def _own_nodes(node: Node, title: Node | None = None):
@@ -298,7 +299,7 @@ def _without_background(style: str) -> str:
 def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op: str = 'add') -> str:
     """One page with the pictures at this element; nothing else changes. Pictures already there stay as they are.
     `op`: 'replace' puts one picture in the place of the one the part shows; 'add' adds beside what it shows."""
-    there = {n.attrs.get('data-148-own') for n in _own_nodes(node) if n.tag == 'img'}
+    there = {n.attrs.get('data-148-own') for n in node.walk() if n.tag == 'img'}            # as problems() looks
     items = [i for i in items if i['mark'] not in there]
     if not items:
         return source
@@ -473,9 +474,19 @@ def apply(repository: dict, items: list[dict], *, create: bool = True, own_secti
 
 
 def _hidden(node: Node) -> bool:
-    """Not seen: it or a part around it is hidden in its own tag (a stylesheet's rules are not read)."""
-    return any('hidden' in n.attrs or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', n.attrs.get('style', ''))
-               for n in (node, *node.up()))
+    """Not seen by its own tag (a stylesheet's rules are not read)."""
+    return 'hidden' in node.attrs or bool(re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', node.attrs.get('style', '')))
+
+
+def in_closed_parts(repository: dict, items: list[dict]) -> list[str]:
+    """Places whose picture stands only inside a part that is hidden in its tag (a tab, a drawer): said, not failed."""
+    out = []
+    for it in items:
+        imgs = [n for p in pages(repository) for n in parse(repository[p]).walk()
+                if n.tag == 'img' and n.attrs.get('data-148-own') == it['mark']]
+        if imgs and all(any(_hidden(a) for a in img.up()) for img in imgs):
+            out.append(it['place'])
+    return list(dict.fromkeys(out))
 
 
 def problems(repository: dict, items: list[dict]) -> list[str]:
@@ -495,7 +506,7 @@ def problems(repository: dict, items: list[dict]) -> list[str]:
         if not imgs:
             out.append(f'{label} is not shown there')
             continue
-        if all(_hidden(img) for img in imgs):
+        if all(_hidden(img) for img in imgs):                 # a closed tab or drawer around it is not a failure
             out.append(f'{label} is hidden')
         for img in imgs:
             if not img.attrs.get('alt', '').strip():

@@ -364,7 +364,7 @@ def test_the_one_model_call_goes_through_the_real_reservation(owner):
     from tests.test_shot_fix_pg import Transport, gateway_with
     places = [{'name': 'Our birds', 'within': ()}, {'name': 'Hawk walks', 'within': ()}]
     words = 'these are from the walks with the hawks'
-    transport = Transport(doc={'pictures': [{'n': 1, 'answer': 'place', 'place': 2, 'quote': 'from the walks with the hawks'}], 'rest': []})
+    transport = Transport(doc={'pictures': [{'n': 1, 'answer': 'place', 'place': 2, 'quote': 'from the walks with the hawks'}], 'outside': []})
     Transport.calls = []
     env = {'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1',
            'OMNI_INTAKE_MODEL_BUDGET_USD': '0.15', 'OMNI_INTAKE_DAILY_BUDGET_USD': '5', 'GEMINI_API_KEY': 'test-only-not-a-key'}

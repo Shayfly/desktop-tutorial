@@ -85,7 +85,7 @@ PLAIN = [
 
 
 def plan(repository, words, atts_, *answers, **over):
-    choose = model(*answers, **{k: over.pop(k) for k in ('rest', 'cancel', 'seen') if k in over}) if answers else None
+    choose = model(*answers, **{k: over.pop(k) for k in ('rest', 'courtesy', 'cancel', 'seen') if k in over}) if answers else None
     return OC.plan(repository, words, atts_, choose=choose, **over)
 
 
@@ -214,19 +214,19 @@ class OneModelCall(unittest.TestCase):
         words = 'זה למקררים'
         good = {'n': 1, 'answer': 'place', 'place': 3, 'quote': words}
         bad = [None, 'nonsense', {}, {'pictures': [good]},                                        # no rest
-               {'pictures': [], 'rest': []}, {'pictures': [good, good], 'rest': []},              # a picture missed, twice
-               {'pictures': [{**good, 'n': 2}], 'rest': []},
-               {'pictures': [{**good, 'place': 99}], 'rest': []}, {'pictures': [{**good, 'place': 0}], 'rest': []},
-               {'pictures': [{**good, 'place': '3'}], 'rest': []},
-               {'pictures': [{**good, 'quote': 'משהו שלא נאמר'}], 'rest': []},                    # not their words
-               {'pictures': [{**good, 'quote': 'מקרר'}], 'rest': []},                             # part of a word
-               {'pictures': [{**good, 'quote': 'שים את זה למקררים'}], 'rest': []},                # more than they wrote
-               {'pictures': [{**good, 'answer': 'unsure'}], 'rest': []},
-               {'pictures': [{'n': 1, 'answer': 'new', 'new_name': 'ויטרינה', 'quote': words}], 'rest': []}]
+               {'pictures': [], 'outside': []}, {'pictures': [good, good], 'outside': []},              # a picture missed, twice
+               {'pictures': [{**good, 'n': 2}], 'outside': []},
+               {'pictures': [{**good, 'place': 99}], 'outside': []}, {'pictures': [{**good, 'place': 0}], 'outside': []},
+               {'pictures': [{**good, 'place': '3'}], 'outside': []},
+               {'pictures': [{**good, 'quote': 'משהו שלא נאמר'}], 'outside': []},                    # not their words
+               {'pictures': [{**good, 'quote': 'מקרר'}], 'outside': []},                             # part of a word
+               {'pictures': [{**good, 'quote': 'שים את זה למקררים'}], 'outside': []},                # more than they wrote
+               {'pictures': [{**good, 'answer': 'unsure'}], 'outside': []},
+               {'pictures': [{'n': 1, 'answer': 'new', 'new_name': 'ויטרינה', 'quote': words}], 'outside': []}]
         for raw in bad:
             with self.subTest(raw=raw):
                 self.assertEqual(outcome(OP.read(words, 1, self.PLACES, lambda *a: raw)), ('ask', [1]))
-        self.assertEqual(outcome(OP.read(words, 1, self.PLACES, lambda *a: {'pictures': [good], 'rest': []})),
+        self.assertEqual(outcome(OP.read(words, 1, self.PLACES, lambda *a: {'pictures': [good], 'outside': []})),
                          ('ok', {1: 'מקררים'}))
 
     def test_one_quote_for_two_places_is_believed_for_neither(self):
@@ -728,8 +728,10 @@ class TheRestOfTheMessage(unittest.TestCase):
             self.assertEqual(self.assets(briefs)[OP.PENDING_KEY]['asked'], 2)
             last = self.turn(s, 'לפסטה כלשהי')
         self.assertIn(SAID['he'], second.reply)
-        self.assertNotIn(OP.PENDING_KEY, self.assets(briefs))
+        self.assertIn(OP.PENDING_KEY, self.assets(briefs))                      # kept, never dropped
+        self.assertEqual(len(self.assets(briefs)[OP.PENDING_KEY]['metas']), 1)
         self.assertIn(OP.TEXT['he']['left'], last.reply)
+        self.assertTrue([a for a in last.actions if a['type'] == 'picture_place'])
 
     def test_a_background_stays_a_background_after_the_question(self):
         s, briefs = self.conversation()
@@ -936,11 +938,125 @@ class TheDeltaReview(unittest.TestCase):
         for bad in (page.replace('<section id="menu"', '<section hidden id="menu"'),
                     page.replace('<section id="menu"', '<section style="display:none" id="menu"')):
             self.assertNotEqual(bad, page)
+            closed = {**after, 'public/index.html': bad}                        # a closed panel: said, not failed
+            self.assertEqual((PG.problems(closed, [it]), PG.in_closed_parts(closed, [it])), ([], ['לזניה']))
+            engine = SimpleNamespace(core=SimpleNamespace(own_picture_items=[it]))
+            self.assertEqual(OB.evidence(engine, closed)['own_pictures']['in_closed_parts'], ['לזניה'])
+        for bad in (page.replace('<img ', '<img hidden ', 1), page.replace('object-fit:cover', 'object-fit:cover;display:none')):
             self.assertIn('is hidden', ' '.join(PG.problems({**after, 'public/index.html': bad}, [it])))
+        self.assertEqual(PG.in_closed_parts(after, [it]), [])
 
     def test_a_data_url_in_a_style_is_removed_whole(self):
         style = "color:red;background-image:url(data:image/png;base64,AAAA);margin:0;background:url('a;b.png')"
         self.assertEqual(PG._without_background(style), 'color:red;margin:0')
+
+    def test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not(self):
+        before = repo(SITES['restaurant'])
+        kind = plan(before, 'היי זה ללזניה תודה', atts(), ('לזניה', 'זה ללזניה'), courtesy=['היי', 'תודה'])
+        self.assertEqual((kind['status'], kind['plain']), ('ok', True), kind)
+        words = 'התמונה הזאת ללזניה תשנה את המחיר ל 50'
+        for said_ in ({'rest': ['תשנה את המחיר ל 50']}, {}, {'courtesy': ['תשנה']}):    # named, or left out of every quote
+            with self.subTest(said_):
+                planned = plan(before, words, atts(), ('לזניה', 'התמונה הזאת ללזניה'), **said_)
+                self.assertEqual((planned['status'], planned['plain']), ('ok', False), planned)
+        bad = {'pictures': [{'n': 1, 'answer': 'none'}], 'outside': [{'quote': 'זה', 'kind': 'nice'}]}
+        self.assertIsNone(OP.read_model(bad, 'זה', 1, self.PLACES))
+
+    def test_a_card_without_a_heading_or_drawn_by_css_is_an_entry(self):
+        cards_ = ('<div class="card"><img src="assets/a.webp" alt="Sony"><p>Sony 55</p></div>',
+                  '<div class="card" style="background-image:url(assets/a.webp)"><p>Sony 55</p></div>',
+                  '<div class="card" style="background:url(assets/a.webp)"><h3>Sony</h3></div>')
+        for card in cards_:
+            with self.subTest(card):
+                page = site('חנות', [('tv', 'טלוויזיות', f'<div class="grid">{card}</div>')])
+                planned = plan(repo(page), 'זה לטלוויזיות', atts(), ('טלוויזיות', None))
+                self.assertEqual((planned['status'], planned['items'][0]['op']), ('ok', 'add'), planned)
+                items = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
+                after, _ = PG.apply(repo(page), items)
+                self.assertIn(card, after['public/index.html'])
+
+    def test_a_picture_is_not_added_twice_inside_a_part_with_no_heading(self):
+        source = '<main><section data-148-part="tv"><div><p>x</p></div></section></main>'
+        [node] = [n for n in PG.parse(source).walk() if n.tag == 'section']
+        [it] = self.items(('tv', 'picture', 'add'))
+        once = PG.put(source, node, [{**it, 'path': 'assets/x.webp'}])
+        [node] = [n for n in PG.parse(once).walk() if n.tag == 'section']
+        self.assertEqual(PG.put(once, node, [{**it, 'path': 'assets/x.webp'}]), once)
+
+    def test_a_build_replaces_only_for_the_one_picture_of_a_place(self):
+        rows = [{'id': f'att_{i:032x}', 'sha256': f'{i}' * 64, 'place': place, 'new': False, 'mode': 'picture', 'quote': 'q'}
+                for i, place in ((1, 'לזניה'), (2, 'טירמיסו'), (3, 'טירמיסו'))]
+
+        class Store:
+            def __init__(self, *_): pass
+            def get(self, *, attachment_id, **_):
+                return {'sha256': attachment_id[-1] * 64, 'mime': 'image/png'}
+            def read(self, row):
+                return PHOTOS[int(row['sha256'][0]) - 1]
+        engine = SimpleNamespace(core=SimpleNamespace(executor=None, repository_transform=None))
+        with mock.patch.object(OB, 'AttachmentRepository', Store), mock.patch.dict('os.environ', ON):
+            items = OB.install(engine, prompt='\n'.join(OP.brief_lines({OP.ASSET_KEY: rows})), pool=1, store=1,
+                               project_id='p', account_id=OWNER)
+        self.assertEqual([i['op'] for i in items], ['replace', 'add', 'add'])
+
+    def test_a_range_of_pictures_means_every_one_between(self):
+        words = 'picture 1-3 to Shoes, picture 4 to Bags'
+        right = [('Shoes', 'picture 1-3 to Shoes')] * 3 + [('Bags', 'picture 4 to Bags')]
+        self.assertEqual(outcome(self.got(words, 4, *right)), ('ok', {1: 'Shoes', 2: 'Shoes', 3: 'Shoes', 4: 'Bags'}))
+        wrong = right[:1] + right[3:] + right[2:3] + right[:1]                    # picture 2 put with the second part
+        self.assertEqual(outcome(self.got(words, 4, *wrong))[0], 'ask')
+
+    def test_a_new_name_that_is_already_a_place_is_asked(self):
+        self.assertEqual(outcome(self.got('open a new part Shoes', 1, ('+Shoes', None))), ('ask', [1]))
+
+    def test_the_first_picture_message_replaces_a_stale_approval(self):
+        s, briefs = self.conversation()
+        row = briefs.latest('p')
+        row.complete = True
+        turn = SimpleNamespace(brief_row=row, gate='spec', actions=[{'type': 'approve_spec', 'old': True}], reply='x',
+                               reservation_id=None, led=False)
+        own = {'spent': {}, 'groups': [{'pictures': [1], 'place': 'לזניה', 'new': False, 'mode': 'picture', 'quote': 'q'}],
+               'unsure': [], 'cancel': False, 'left': False, 'claimed': set(), 'metas': atts()}
+        with mock.patch.object(s, '_own_pictures_record', lambda *a: row), \
+                mock.patch.object(s, '_feasibility', lambda r: {'buildable': True}), \
+                mock.patch.object(s, '_gate1', lambda t, r, lang: t.actions.append({'type': 'approve_spec'}) or []), \
+                mock.patch.object(OP, 'website', lambda *a: True):
+            s._own_pictures_say(turn, 'p', OWNER, own, 'he', atts())
+        self.assertEqual(turn.actions, [{'type': 'approve_spec'}])
+
+    # -- the answer to the one-button question ----------------------------------------------------------
+    def one_button(self):
+        s, briefs = self.conversation()
+        with mock.patch.dict('os.environ', ON), self.reads(('לזניה', 'the pasta sheets one')):
+            t = self.turn(s, 'the pasta sheets one', 1)
+        self.assertEqual(self.assets(briefs)[OP.PENDING_KEY]['choices'], ['לזניה'])
+        self.assertTrue([a for a in t.actions if a.get('choice') == 'לזניה'])
+        return s, briefs
+
+    def test_a_bare_yes_is_the_one_choice(self):
+        for word in ('כן', 'Yes!', 'نعم'):
+            with self.subTest(word):
+                s, briefs = self.one_button()
+                with mock.patch.dict('os.environ', ON), self.reads(None):
+                    self.turn(s, word)
+                self.assertEqual([p['place'] for p in self.assets(briefs)[OP.ASSET_KEY]], ['לזניה'])
+                self.assertNotIn(OP.PENDING_KEY, self.assets(briefs))
+
+    def test_a_bare_no_offers_the_whole_list(self):
+        s, briefs = self.one_button()
+        with mock.patch.dict('os.environ', ON), self.reads(None):
+            t = self.turn(s, 'לא')
+        self.assertGreater(len(self.assets(briefs)[OP.PENDING_KEY]['choices']), 1)
+        self.assertIn('ספגטי בולונז', t.reply)
+        self.assertNotIn(OP.ASSET_KEY, self.assets(briefs))
+
+    def test_agreement_in_other_words_needs_no_shared_word(self):
+        s, briefs = self.one_button()
+        seen = []
+        with mock.patch.dict('os.environ', ON), self.reads(('לזניה', 'אחלה לשם'), seen=seen):
+            self.turn(s, 'אחלה לשם')
+        self.assertEqual(seen[0]['PLACES'][seen[0]['ASKED'] - 1]['name'], 'לזניה')
+        self.assertEqual([p['place'] for p in self.assets(briefs)[OP.ASSET_KEY]], ['לזניה'])
 
     # -- the conversation --------------------------------------------------------------------------------
     conversation = TheConversationBeforeTheBuild.conversation

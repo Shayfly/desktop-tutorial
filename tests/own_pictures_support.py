@@ -9,7 +9,7 @@ import json
 from PIL import Image
 
 
-def model(*answers, rest=(), cancel=False, seen=None):
+def model(*answers, rest=(), courtesy=(), cancel=False, seen=None):
     """The one model call, scripted: one answer per picture. None: not a placement; '?': unsure; (name, quote[, mode]):
     that listed place; ('+Title', quote): a new place; ([names], quote): unsure between them. A list with one answer is
     repeated for every picture."""
@@ -36,7 +36,8 @@ def model(*answers, rest=(), cancel=False, seen=None):
                     out.append({'n': n, 'answer': 'new', 'new_name': where[1:], 'quote': quote, 'mode': mode})
                 else:
                     out.append({'n': n, 'answer': 'place', 'place': index[where], 'quote': quote, 'mode': mode})
-        return {'pictures': out, 'rest': list(rest), 'cancel': cancel}
+        outside = [{'quote': q, 'kind': 'order'} for q in rest] + [{'quote': q, 'kind': 'courtesy'} for q in courtesy]
+        return {'pictures': out, 'outside': outside, 'cancel': cancel}
     return choose
 
 

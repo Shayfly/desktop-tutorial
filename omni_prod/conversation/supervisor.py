@@ -1822,12 +1822,15 @@ class ConversationSupervisor:
         hit = OP.answer_of(message, pending['choices'], places)
         if hit and hit.get('cancel'):
             own['cancel'] = True
+        elif hit and hit.get('no'):                           # "no" to the one place offered: the whole list
+            own.update(unsure=everything, choices=[p['name'] for p in places], asked=pending['asked'])
         elif hit:
             own['groups'] = [{'pictures': everything, 'mode': pending['mode'], 'quote': pending['quote'], **hit}]
         else:
             if choose is None:
                 return None                                      # not a click: the question stays as it is
-            got = OP.read(message, count, places, choose, open_question=True)
+            got = OP.read(message, count, places, choose, open_question=True,
+                          asked=pending['choices'][0] if len(pending['choices']) == 1 else None)
             if got['cancel']:
                 own['cancel'] = True
             elif got['rest'] is None or not (got['groups'] or got['unsure']):
@@ -1845,7 +1848,7 @@ class ConversationSupervisor:
         from .. import own_pictures as OP
         brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
         OP.record(brief.assets, own['metas'], own['groups'])
-        if own['unsure'] and not own['left']:
+        if own['unsure']:                                    # it stays waiting: a picture is never dropped unsaid
             brief.assets[OP.PENDING_KEY] = {'metas': [own['metas'][n - 1] for n in own['unsure']], 'choices': own['choices'],
                                             'quote': own['quote'], 'mode': own['mode'], 'asked': own['asked']}
         elif not own.get('keep'):
@@ -1874,11 +1877,10 @@ class ConversationSupervisor:
             lines.append(OP.said(lang, own['groups']))
         if own['cancel']:
             lines.append(OP._t(lang)['cancelled'])
-        elif own['unsure'] and own['left']:
-            lines.append(OP._t(lang)['left'])
         elif own['unsure']:
             partly = len(own['unsure']) < len(own['metas'])
-            lines.append(OP.question(lang, len(own['unsure']), own['choices'], own['unsure'] if partly else None))
+            lines.append(OP._t(lang)['left'] if own['left'] else           # asked twice: not asked again, kept
+                         OP.question(lang, len(own['unsure']), own['choices'], own['unsure'] if partly else None))
             turn.actions += [{'type': 'picture_place', 'choice': c}              # the same choice as buttons, and a way out
                              for c in [*own['choices'][:OP.SHOWN], OP.cancel_words(lang)]]
         turn.reply = '\n\n'.join(x for x in (turn.reply, *lines) if x)

@@ -821,8 +821,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "return title is not None and title not in inside",
-     "new": "return False and title not in inside"
+     "old": "return title not in inside and bool(node.text()) and any(",
+     "new": "return False and any("
     }
    ],
    "targets": [
@@ -868,12 +868,12 @@
   },
   {
    "id": "OP82",
-   "what": "a picture inside a hidden part counts as placed",
+   "what": "a picture in a closed panel fails the build",
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "for n in (node, *node.up()))",
-     "new": "for n in (node,))"
+     "old": "if all(_hidden(img) for img in imgs):",
+     "new": "if all(any(_hidden(a) for a in (img, *img.up())) for img in imgs):"
     }
    ],
    "targets": [
@@ -1068,6 +1068,261 @@
    ],
    "expect_failed": [
     "test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ]
+  },
+  {
+   "id": "OP96",
+   "what": "a hidden picture counts as placed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if all(_hidden(img) for img in imgs):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_hidden_place_does_not_count"
+   ],
+   "expect_failed": [
+    "test_a_hidden_place_does_not_count"
+   ]
+  },
+  {
+   "id": "OP97",
+   "what": "a closed panel is not said in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "**({'in_closed_parts': closed} if closed else {})",
+     "new": "**{}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_hidden_place_does_not_count"
+   ],
+   "expect_failed": [
+    "test_a_hidden_place_does_not_count"
+   ]
+  },
+  {
+   "id": "OP98",
+   "what": "a bare yes is not understood",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return {'place': choices[0], 'new': False}\n        if key",
+     "new": "return None\n        if key"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_bare_yes_is_the_one_choice"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_is_the_one_choice"
+   ]
+  },
+  {
+   "id": "OP99",
+   "what": "a bare no does not offer the list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own.update(unsure=everything, choices=[p['name'] for p in places], asked=pending['asked'])",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_bare_no_offers_the_whole_list"
+   ],
+   "expect_failed": [
+    "test_a_bare_no_offers_the_whole_list"
+   ]
+  },
+  {
+   "id": "OP100",
+   "what": "the model is not told which place was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "asked=pending['choices'][0] if len(pending['choices']) == 1 else None)",
+     "new": "asked=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_agreement_in_other_words_needs_no_shared_word"
+   ],
+   "expect_failed": [
+    "test_agreement_in_other_words_needs_no_shared_word"
+   ]
+  },
+  {
+   "id": "OP101",
+   "what": "a confirmation needs a word of the name",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "held = 'whole' if chosen == asked else _said(",
+     "new": "held = _said("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_agreement_in_other_words_needs_no_shared_word"
+   ],
+   "expect_failed": [
+    "test_agreement_in_other_words_needs_no_shared_word"
+   ]
+  },
+  {
+   "id": "OP102",
+   "what": "courtesy makes the swap a paid change",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if o['kind'] != 'courtesy' and",
+     "new": "if"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ],
+   "expect_failed": [
+    "test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ]
+  },
+  {
+   "id": "OP103",
+   "what": "words left out of every quote are lost",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return bool(left)",
+     "new": "return False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ],
+   "expect_failed": [
+    "test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ]
+  },
+  {
+   "id": "OP104",
+   "what": "an unknown kind is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": " and o.get('kind') in _KINDS for o in outside)",
+     "new": " for o in outside)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ],
+   "expect_failed": [
+    "test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ]
+  },
+  {
+   "id": "OP105",
+   "what": "a card without words of its own heading is overwritten",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "or _DRAWN.search(n.attrs.get('style', ''))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_card_without_a_heading_or_drawn_by_css_is_an_entry"
+   ],
+   "expect_failed": [
+    "test_a_card_without_a_heading_or_drawn_by_css_is_an_entry"
+   ]
+  },
+  {
+   "id": "OP106",
+   "what": "a picture is added twice",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "for n in node.walk() if n.tag == 'img'}            # as",
+     "new": "for n in _own_nodes(node) if n.tag == 'img'}            # as"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_picture_is_not_added_twice_inside_a_part_with_no_heading"
+   ],
+   "expect_failed": [
+    "test_a_picture_is_not_added_twice_inside_a_part_with_no_heading"
+   ]
+  },
+  {
+   "id": "OP107",
+   "what": "several pictures of one place each replace",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "OP.key(x['place']) == OP.key(b['place']) for x in found) == 1 else 'add'",
+     "new": "OP.key(x['place']) == OP.key(b['place']) for x in found) >= 1 else 'add'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_build_replaces_only_for_the_one_picture_of_a_place"
+   ],
+   "expect_failed": [
+    "test_a_build_replaces_only_for_the_one_picture_of_a_place"
+   ]
+  },
+  {
+   "id": "OP108",
+   "what": "a range means only its ends",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "group = set(range(numbers[0], numbers[-1] + 1)) if len(numbers) == 2 else set(numbers)\n            step = end - i",
+     "new": "group = set(numbers)\n            step = end - i"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_range_of_pictures_means_every_one_between"
+   ],
+   "expect_failed": [
+    "test_a_range_of_pictures_means_every_one_between"
+   ]
+  },
+  {
+   "id": "OP109",
+   "what": "a new place with the name of one that is there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": " or any(same_name(new, p['name']) for p in places)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_new_name_that_is_already_a_place_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_new_name_that_is_already_a_place_is_asked"
+   ]
+  },
+  {
+   "id": "OP110",
+   "what": "a stale approval stays after the pictures joined",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "stale = late and turn.gate == 'spec'",
+     "new": "stale = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_the_first_picture_message_replaces_a_stale_approval"
+   ],
+   "expect_failed": [
+    "test_the_first_picture_message_replaces_a_stale_approval"
    ]
   }
  ]

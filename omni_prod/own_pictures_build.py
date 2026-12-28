@@ -57,8 +57,9 @@ def evidence(engine, repository) -> dict:
     lost = [i['place'] for i in items if i not in shown]
     if lost:
         _LOG.error('OWN_PICTURE_NOT_PLACED places=%d', len(set(lost)))
+    closed = PG.in_closed_parts(repository or {}, shown)
     return {'own_pictures': {'placed': len(shown), 'own_sections': list(dict.fromkeys(own)),
-                             'not_placed': list(dict.fromkeys(lost))}}
+                             'not_placed': list(dict.fromkeys(lost)), **({'in_closed_parts': closed} if closed else {})}}
 
 
 class _InBuild(PG.Transform):
