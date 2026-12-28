@@ -1,0 +1,28 @@
+{
+ "pr": "rights-by-meaning",
+ "sha256": [
+  "tests/test_rights_card_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "RBMB1",
+   "what": "the card stays on the screen with its buttons off when nothing can start after the answer",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "else S.buildAdmissionError = words; redraw(); go(); };",
+     "new": "go(); };"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_card_browser.py::TheRightsCard::test_the_card_leaves_the_screen_and_says_the_answer_was_kept_when_nothing_can_start_now"
+   ],
+   "expect_failed": [
+    "test_the_card_leaves_the_screen_and_says_the_answer_was_kept_when_nothing_can_start_now"
+   ]
+  }
+ ]
+}

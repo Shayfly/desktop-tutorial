@@ -1290,6 +1290,13 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py wh70_modification_failure_words
+      - name: Negative controls (browser, rights card)
+        if: always()
+        timeout-minutes: 1
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+        run: python scripts/run_negative_controls.py rights_card_browser
 
 
   # Warehouse 155 (2026-11-28): the customer's channels as icons are checked in real Chromium -- every channel of the registry
