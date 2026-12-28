@@ -1,12 +1,11 @@
 """The owner's button on the real path (2026-12-28): the served app, PostgreSQL, the real queue, the real worker process
 (`python -m omni_prod.worker` on the preview host's own queue), the real preview router with its inspector, and a small
-stand-in product that honours the ticket contract (the real owner_access.py is another package of work).
+product over the real module, omni_prod/owner_access/owner_access.py.
 
 Needs M4D2_DATABASE_URL (migrated) and OMNI_TEST_REDIS_URL; run this file alone, it imports the served app."""
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import os
 import subprocess
@@ -19,7 +18,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib import error, request
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -58,6 +57,7 @@ if _SKIP is None:
     from omni_prod import investor_app as IA
     from omni_prod import owner_entry, preview_inspector, preview_router, pricing
     from omni_prod.memory_adapters import MemoryArtifactStore
+    from omni_prod.owner_access.owner_access import OwnerAccess
     from omni_prod.preview_access import COOKIE, PreviewAccess
     from omni_prod.preview_repository import PostgresPreviewRepository
     from omni_prod.preview_runtime import project_data_dir
@@ -77,33 +77,27 @@ if _SKIP is None:
 
 
 class Product(BaseHTTPRequestHandler):
-    """The contract's other side: /owner/claim takes a ticket whose hash has a live file under DATA_DIR."""
-    data_dirs: dict[str, str] = {}       # preview port -> DATA_DIR
+    """A product as the module asks for it: `handle` first on every request, `user` for who is asking."""
+    apps: dict = {}                      # preview port -> the module's OwnerAccess over that preview's DATA_DIR
     posts: list = []
 
     def log_message(self, *args):
         pass
 
-    def answer(self, status, text, headers=()):
-        body = text.encode()
-        self.send_response(status)
-        for k, v in headers:
-            self.send_header(k, v)
+    def do_GET(self):
+        access = Product.apps[self.server.server_address[1]]
+        if access.handle(self):
+            return
+        body = (access.user(self) or {}).get('role', 'visitor').encode()
+        self.send_response(200)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
-    def do_GET(self):
-        self.answer(200, 'admin' if 'owner_session=yes' in (self.headers.get('Cookie') or '') else 'visitor')
-
     def do_POST(self):
-        form = parse_qs(self.rfile.read(int(self.headers['Content-Length'])).decode())
         Product.posts.append((self.path, self.headers.get('Cookie')))
-        digest = hashlib.sha256(form['ticket'][0].encode()).hexdigest()
-        path = Path(Product.data_dirs[str(self.server.server_address[1])]) / 'owner-access' / 'tickets' / f'{digest}.json'
-        if not path.is_file() or not time.time() < json.loads(path.read_text())['expires'] <= time.time() + 900:
-            return self.answer(403, 'no')
-        self.answer(303, '', [('Location', '/'), ('Set-Cookie', 'owner_session=yes; Path=/; HttpOnly; Secure')])
+        if not Product.apps[self.server.server_address[1]].handle(self):
+            self.send_error(404)
 
 
 def serve(handler):
@@ -132,7 +126,7 @@ class Owner:
         port = self.app.server_address[1]
         self.data = project_data_dir(DATA_ROOT, self.key)
         os.makedirs(self.data)
-        Product.data_dirs[str(port)] = self.data
+        Product.apps[port] = OwnerAccess(os.path.join(self.data, 'owner-access'))
         self.preview = f'prv_{uuid.uuid4().hex}'
         self.host = self.preview.replace('_', '-') + '.' + SUFFIX
         repo = PostgresPreviewRepository(IA._v28_pool)
@@ -209,9 +203,9 @@ def test_the_owner_gets_in_and_the_ticket_is_nowhere_but_the_answer(owner, worke
     port, parts = router.server_address[1], urlsplit(claim)
     status, headers, _ = _send(port, owner.host, 'POST', parts.path + '?' + parts.query, f'ticket={ticket}'.encode(),
                                {'Content-Type': 'application/x-www-form-urlencoded', 'Origin': 'null'})
-    assert (status, headers['Location']) == (303, '/')
+    assert (status, headers['Location']) == (303, '/owner')
     cookies = headers.get_all('Set-Cookie')
-    assert any(c.startswith(COOKIE + '=') for c in cookies) and any(c.startswith('owner_session=') for c in cookies), cookies
+    assert any(c.startswith(COOKIE + '=') for c in cookies) and any(c.startswith('owner_access=') for c in cookies), cookies
     assert Product.posts[-1] == ('/owner/claim', None)        # the link token never reached the product
     jar = '; '.join(c.split(';')[0] for c in cookies)
     assert _send(port, owner.host, 'GET', '/', headers={'Cookie': jar})[::2] == (200, 'admin')
