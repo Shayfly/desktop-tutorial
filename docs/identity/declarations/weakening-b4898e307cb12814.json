@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_owner_access_button_pg.py",
+ "line_sha256": "83cce81de5448ab99245836070f362aa94ba70d4842727444e3b87d023d3e554",
+ "count": 1,
+ "reason": "New PostgreSQL test file: skipped without a database and Redis, as the other _pg files are; intake-budget-pg runs it in its own process and fails on a skip; nothing existing is skipped.",
+ "pr": "claude/owner-access-button",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
