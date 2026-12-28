@@ -5004,7 +5004,8 @@ def _rights_by_meaning(text: str, *, project_id: str, account_id: str, request: 
     """OMNI_RIGHTS_BY_MEANING (rights_meaning.py): [the recorded rights decision of this text], before a quote, an approval or a reservation exists; [] with the flag off
     or for another account. A request that needs an answer raises 409 `rights_question` with the one card the screen shows."""
     from . import rights_meaning as RM
-    if not RM.enabled(account_id):
+    from . import rights_product
+    if not RM.enabled(account_id) or rights_product.is_mark(text):      # a mark names a plan: the decision is the one of the change that proposed it (rights_product.for_original)
         return []
     key = key or _owner(project_id, request)[1]
     try:

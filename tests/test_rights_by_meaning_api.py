@@ -99,6 +99,11 @@ class Api(unittest.TestCase):
         self.assertIsNone(RM.item_of([row]))
         self.assertNotIn('meaning', row)
 
+    def test_the_mark_of_an_addition_is_never_read(self):
+        for mark in ('[[148ai-game-add:' + 'a' * 64 + ']]', '[[148ai-game-add-again:' + 'a' * 64 + ']]'):
+            self.assertEqual(IA._rights_by_meaning(mark, project_id=P, account_id=OWNER_ACCOUNT_ID, request=None, key=KEY), [])
+        self.assertEqual((self.rail.asked, self.store.objects), ([], {}))
+
     def test_a_continued_build_of_the_same_request_takes_the_same_decision_with_no_second_reading(self):
         text = 'A game like Pokemon'
         self.rail = Rail([ref(text, 'inspiration', ['Pokemon'], 'a creature game')])

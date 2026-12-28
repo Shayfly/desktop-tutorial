@@ -962,6 +962,34 @@ class AChange(Case):
         self.assertEqual((h.jobs.final['status'], h.jobs.final['error_code'], read['user'], read['system']), ('FAILED', 'rights', 'add a hero like Mario', 'You change it.'))
 
 
+class AnApprovedAddition(Case):
+    """The change that builds an approved addition to a game has a mark for its text. The worker finds the change that proposed it and hands this code that change's own text
+    and rights evidence."""
+    ASKED = 'continue the game with a boss like Mario'
+    MARK = '[[148ai-game-add:' + 'a' * 64 + ']]'
+
+    def item(self):
+        return self.admit(self.ASKED, [ref('like Mario', 'inspiration', ['Mario'], 'a plumber')])
+
+    def original(self, text, item, **kw):
+        return RP.for_original(text, [item], **{'account_id': OWNER_ACCOUNT_ID, 'project_key': KEY, 'store': self.store, **kw})
+
+    def test_the_decision_of_the_request_that_asked_for_the_addition_is_the_one_that_holds(self):
+        m = self.original(self.ASKED, self.item())
+        self.assertEqual((list(m.names), m.assessment(self.MARK, markets=('US',)).status), (['Mario'], GateStatus.CLEAR))
+        self.assertIn('like Mario', m.facts())
+        self.assertIsNone(RP.for_original(self.ASKED, [{'subject': 'x'}], account_id=OWNER_ACCOUNT_ID, project_key=KEY))
+
+    def test_a_mark_another_request_another_project_and_another_account_are_refused(self):
+        item = self.item()
+        of_a_mark = {**item, 'meaning': {**item['meaning'], 'digest': RM.digest(self.MARK)}}
+        for why, text, carried, kw in (('a mark', self.MARK, of_a_mark, {}), ('a mark offered again', self.MARK.replace('add:', 'add-again:'), {**item, 'meaning': {**item['meaning'], 'digest': RM.digest(self.MARK.replace('add:', 'add-again:'))}}, {}),
+                                       ('another request', 'continue with Zelda', item, {}), ('another project', self.ASKED, item, {'project_key': 'tenant_b'}),
+                                       ('another account', self.ASKED, item, {'account_id': 'usr_other'})):
+            with self.subTest(why), mock.patch.dict(os.environ, {RM.FLAG: 'on'}), self.assertRaises(RM.RightsMeaningError):
+                self.original(text, carried, **kw)
+
+
 class OnePressForTheCustomersOwn(Case):
     TEXT = 'A site with the logo of Nova Cafe, my business, and my picture'
     TWO = [ref('the logo of Nova Cafe', 'own_asset', ['Nova Cafe']), ref('my picture', 'own_asset')]

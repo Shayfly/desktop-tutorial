@@ -1284,6 +1284,57 @@
    "expect_failed": [
     "test_a_rewrite_that_did_not_work_never_stops_the_picture_and_is_not_kept"
    ]
+  },
+  {
+   "id": "RBM76",
+   "what": "a mark is taken for the request that asked for the addition",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "    if is_mark(original):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AnApprovedAddition::test_a_mark_another_request_another_project_and_another_account_are_refused"
+   ],
+   "expect_failed": [
+    "test_a_mark_another_request_another_project_and_another_account_are_refused"
+   ]
+  },
+  {
+   "id": "RBM77",
+   "what": "the decision of the proposing change is not handed over",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "    return for_worker({'user_id': account_id, 'rights_evidence': evidence}, original, project_key=project_key, store=store)",
+     "new": "    return None"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AnApprovedAddition::test_the_decision_of_the_request_that_asked_for_the_addition_is_the_one_that_holds"
+   ],
+   "expect_failed": [
+    "test_the_decision_of_the_request_that_asked_for_the_addition_is_the_one_that_holds"
+   ]
+  },
+  {
+   "id": "RBM78",
+   "what": "the mark of an addition is read as a request",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": " or rights_product.is_mark(text):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_the_mark_of_an_addition_is_never_read"
+   ],
+   "expect_failed": [
+    "test_the_mark_of_an_addition_is_never_read"
+   ]
   }
  ]
 }

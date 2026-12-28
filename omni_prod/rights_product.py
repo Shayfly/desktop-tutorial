@@ -460,6 +460,20 @@ def for_worker(request: dict, text: str, *, project_key: str, store=None) -> Mea
     return Meaning(item, project_key, text, store if callable(getattr(store, 'put_bytes', None)) else None)
 
 
+def is_mark(text) -> bool:
+    """The text of a change that names the plan of an addition to a game. It is not the customer's words: it is never read, and no decision is of it."""
+    return bool(_MARK.fullmatch(str(text or '')))
+
+
+def for_original(original: str, evidence, *, account_id: str, project_key: str, store=None) -> Meaning | None:
+    """For the change that builds what an earlier change proposed (an addition to a game): the decision recorded for that earlier change's own text. The caller passes the
+    text and the rights evidence of that row, never the mark. None: the flag is off here, or that row has no decision. A mark, the decision of another request and one of
+    another project or account are refused."""
+    if is_mark(original):
+        raise RightsMeaningError('a mark is not a request: pass the text of the change that proposed the addition')
+    return for_worker({'user_id': account_id, 'rights_evidence': evidence}, original, project_key=project_key, store=store)
+
+
 class RecordedRights:
     """In place of the rights engine of a change: the recorded decision answers, for the followup it was recorded for."""
 
