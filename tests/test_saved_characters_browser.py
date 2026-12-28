@@ -105,7 +105,7 @@ class Screen:
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         email = f'chars-{uuid.uuid4().hex[:10]}@example.test'
-        got = page.request.post(base + '/api/v28/auth/register', data={'email': email, 'password': 'saved-characters-test-1'}, headers={'Origin': base})
+        got = page.request.post(base + '/api/v28/auth/register', data={'email': email, 'password': uuid.uuid4().hex}, headers={'Origin': base})
         assert got.ok, got.text()
         account = got.json()['user']['id']
         if owner:
