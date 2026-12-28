@@ -1,0 +1,660 @@
+{
+ "pr": "customer-files",
+ "sha256": [
+  "omni_prod/customer_files/__init__.py",
+  "omni_prod/customer_files/pdf.py",
+  "omni_prod/customer_files/video.py",
+  "omni_prod/customer_files/site.py",
+  "tests/test_customer_files.py",
+  "tests/test_customer_files_site.py",
+  "tests/customer_files_support.py"
+ ],
+ "controls": [
+  {
+   "id": "CF1",
+   "what": "the flag off no longer refuses",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "    if value == 'off':\n        return False",
+     "new": "    if value == 'off':\n        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_default_is_off_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "CF2",
+   "what": "an unknown flag value is read as off",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "    if value not in ('off', 'owner'):",
+     "new": "    if value == 'nothing':"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_default_is_off_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "CF3",
+   "what": "every account gets the files",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "    return owner_account(account_id)",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_owner_only"
+   ]
+  },
+  {
+   "id": "CF4",
+   "what": "a route stops resolving the project owner",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    account, _ = _owner(project_id, request)\n    if not _customer_files_on",
+     "new": "    account = _v28.account(_v28_bearer(request))\n    if not _customer_files_on"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_another_account_cannot_touch_the_file"
+   ]
+  },
+  {
+   "id": "CF5",
+   "what": "delete leaves the bytes behind",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "        for key in sorted(keys, key=lambda k: k.endswith('/meta.json')):",
+     "new": "        for key in [k for k in keys if k.endswith('/meta.json')]:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_delete_removes_every_object"
+   ]
+  },
+  {
+   "id": "CF6",
+   "what": "WebM is read as an unknown type",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "    if head[:4] == b'\\x1aE\\xdf\\xa3':",
+     "new": "    if head[:4] == b'webm':"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
+   ]
+  },
+  {
+   "id": "CF7",
+   "what": "a refused file stays in the bucket",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "            self.delete(file_id)                           # a refused file is not kept\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_type_is_the_bytes_and_a_refused_file_is_not_kept"
+   ]
+  },
+  {
+   "id": "CF8",
+   "what": "a part of any length is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "        if len(data) != expected:",
+     "new": "        if len(data) > 10 ** 9:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_bounds_of_the_road"
+   ]
+  },
+  {
+   "id": "CF9",
+   "what": "a part body has no bound",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if len(data) > PART_BYTES:",
+     "new": "        if len(data) > 10 ** 9:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_bounds_of_the_road"
+   ]
+  },
+  {
+   "id": "CF10",
+   "what": "a project keeps any number of files",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "        if len(live) >= MAX_FILES:",
+     "new": "        if len(live) >= 10 ** 9:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_bounds_of_the_road"
+   ]
+  },
+  {
+   "id": "CF11",
+   "what": "an encrypted PDF is opened",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "    if reader.is_encrypted:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_encrypted_and_too_long_pdfs_are_refused"
+   ]
+  },
+  {
+   "id": "CF12",
+   "what": "a PDF of any length is read",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "    if len(reader.pages) > MAX_PAGES:",
+     "new": "    if len(reader.pages) > 10 ** 6:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_encrypted_and_too_long_pdfs_are_refused"
+   ]
+  },
+  {
+   "id": "CF13",
+   "what": "the PDF is cloned with its scripts and attachments",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "    writer = PdfWriter()\n    for page in reader.pages:",
+     "new": "    writer = PdfWriter(clone_from=reader)\n    for page in []:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_scripts_and_attached_files_are_not_carried"
+   ]
+  },
+  {
+   "id": "CF14",
+   "what": "text is approved for a scan that has none",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "                if not meta['info'].get('has_text'):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_a_scan_without_text_is_said_to_be_one"
+   ]
+  },
+  {
+   "id": "CF15",
+   "what": "a read text is used without approval",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "        meta.update(kind=kind, state='ready', size=len(data), info=info, text=text,",
+     "new": "        meta.update(kind=kind, state='ready', size=len(data), info=info, text=text, use={'read': text},"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_nothing_goes_into_the_site_before_the_customer_says_so"
+   ]
+  },
+  {
+   "id": "CF16",
+   "what": "the download link has no size bound",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "                if meta['size'] > LINK_MAX_BYTES:",
+     "new": "                if meta['size'] > 10 ** 9:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_download_link_is_bounded"
+   ]
+  },
+  {
+   "id": "CF17",
+   "what": "any number of downloads",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "                if len(others) >= LINK_MAX_FILES:",
+     "new": "                if len(others) >= 99:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_download_link_is_bounded"
+   ]
+  },
+  {
+   "id": "CF18",
+   "what": "the location boxes stay in the video",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/video.py",
+     "old": "        if kind in _PRIVATE:",
+     "new": "        if kind == b'none':"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_location_of_a_video_is_removed_and_the_video_still_plays"
+   ]
+  },
+  {
+   "id": "CF19",
+   "what": "the samples of a data track stay",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/video.py",
+     "old": "            _zero_samples(data, {k: (b, e) for k, _, b, e in inside})\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_samples_of_a_data_track_are_zeroed"
+   ]
+  },
+  {
+   "id": "CF20",
+   "what": "a video of any length",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/video.py",
+     "old": "    if seconds > MAX_SECONDS:",
+     "new": "    if seconds > 10 ** 6:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_a_video_over_the_length_is_refused"
+   ]
+  },
+  {
+   "id": "CF21",
+   "what": "a video with no written length passes",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/video.py",
+     "old": "    if seconds is None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_a_video_with_no_written_length_or_no_picture_is_refused"
+   ]
+  },
+  {
+   "id": "CF22",
+   "what": "two videos stay chosen",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/__init__.py",
+     "old": "                    self._save({**other, 'use': {}})",
+     "new": "                    pass"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_one_video_in_a_site_the_last_one_chosen"
+   ]
+  },
+  {
+   "id": "CF23",
+   "what": "the worker host stops writing the flag",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_CUSTOMER_FILES=owner\" >> .env",
+     "new": "echo \"OMNI_CUSTOMER_FILES=off\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_the_flag_for_the_owner"
+   ]
+  },
+  {
+   "id": "CF24",
+   "what": "the approved text is put on the page unescaped",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "            out.append(f'<p>{html.escape(line)}</p>')",
+     "new": "            out.append(f'<p>{line}</p>')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load_by_itself"
+   ]
+  },
+  {
+   "id": "CF25",
+   "what": "the player loads the video with the page",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "controls preload=\"none\" playsinline",
+     "new": "controls preload=\"auto\" autoplay playsinline"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_section_is_written_by_code_escaped_with_a_player_that_does_not_load_by_itself"
+   ]
+  },
+  {
+   "id": "CF26",
+   "what": "the customer words for the place are ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "                if place.lower() in label.lower():",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_choose_the_place"
+   ]
+  },
+  {
+   "id": "CF27",
+   "what": "the worker no longer installs the files",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        build_prompt = install_customer_files(engine,",
+     "new": "        build_prompt = (lambda engine, **k: k['prompt'])(engine,"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_install_adds_the_files_and_off_it_changes_nothing"
+   ]
+  },
+  {
+   "id": "CF28",
+   "what": "a game gets the files section",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "or not applicable or store is None",
+     "new": "or store is None"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_a_game_gets_no_files"
+   ]
+  },
+  {
+   "id": "CF29",
+   "what": "the gates judge the site with the customer text in it",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "        report = self._inner.execute(repository=self.files.remove(repository), spec=spec)",
+     "new": "        report = self._inner.execute(repository=repository, spec=spec)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_content_site_serves_the_files_and_the_gates_never_see_them"
+   ]
+  },
+  {
+   "id": "CF30",
+   "what": "a server that does not serve the files passes",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "if lines != ['FILES-CHECK OK']:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_a_server_that_does_not_serve_the_files_fails_the_build"
+   ]
+  },
+  {
+   "id": "CF31",
+   "what": "a site with no page file passes without the files",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "        if not self.files.page_of(repository):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_a_site_with_no_page_file_fails_by_name"
+   ]
+  },
+  {
+   "id": "CF32",
+   "what": "the site server answers no byte ranges",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "'        self.send_response(206 if partial else 200)\\n'",
+     "new": "'        self.send_response(200)\\n'"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_content_site_serves_the_files_and_the_gates_never_see_them"
+   ]
+  },
+  {
+   "id": "CF33",
+   "what": "no bound on what a version carries",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "            if room < MIB // 2:",
+     "new": "            if room < -10 ** 9:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_files_too_heavy_together_stop_the_build"
+   ]
+  },
+  {
+   "id": "CF34",
+   "what": "the publication drops the files",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/snapshot.py",
+     "old": "        if CUSTOMER_FILE.fullmatch(path):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_publication_carries_the_files_and_answers_a_range"
+   ]
+  },
+  {
+   "id": "CF35",
+   "what": "the public address answers no range",
+   "mutations": [
+    {
+     "file": "omni_prod/site_publish/serve.py",
+     "old": "    part = data[first:last + 1]",
+     "new": "    return 200, headers, data"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_publication_carries_the_files_and_answers_a_range"
+   ]
+  },
+  {
+   "id": "CF36",
+   "what": "the ledger cannot account for the files",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "        if CUSTOMER_FILE.fullmatch(path):               #",
+     "new": "        if False:                                       #"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_part_ledger_names_the_files_as_the_customers_upload"
+   ]
+  },
+  {
+   "id": "CF37",
+   "what": "an export with a PDF cannot be read back",
+   "mutations": [
+    {
+     "file": "omni_prod/part_ledger.py",
+     "old": "            if CUSTOMER_FILE.fullmatch(info.filename):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_export_is_read_back"
+   ]
+  },
+  {
+   "id": "CF38",
+   "what": "any name may carry a PDF",
+   "mutations": [
+    {
+     "file": "omni_prod/repository_assets.py",
+     "old": "    ours = CUSTOMER_FILE.fullmatch(path or '') is not None",
+     "new": "    ours = True"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py"
+   ],
+   "expect_failed": [
+    "test_the_export_holds_real_files_and_only_our_names_carry_them"
+   ]
+  }
+ ]
+}

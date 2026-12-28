@@ -111,14 +111,47 @@ def _check_kind(data: bytes, mime: str, what: str) -> None:
         raise AssetCarryError(f'{what} says {mime} but its bytes are {found}')
 
 
+# The customer's own files (customer_files, 2026-12-28): a PDF, a video and its poster, under fixed names of their own. Only
+# these names carry a PDF, and only these an MP4 that is not the hero's one layout.
+CUSTOMER_FILE = re.compile(r'assets/148ai-cf(?:doc-\d{1,2}\.pdf|video-\d{1,2}\.mp4|poster-\d{1,2}\.jpg)')
+_CF_HEAD = re.compile(r'148ai-binary:v1;mime=(application/pdf|video/mp4|image/jpeg);sha256=([0-9a-f]{64});base64,')
+_CF_MIME = {'.pdf': 'application/pdf', '.mp4': 'video/mp4', '.jpg': 'image/jpeg'}
+_PDF_ACTIVE = (b'/JavaScript', b'/Launch', b'/EmbeddedFile', b'/OpenAction')
+
+
+def _check_customer_file(data: bytes, mime: str, what: str) -> None:
+    if len(data) > MAX_ASSET_BYTES:
+        raise AssetCarryError(f'{what}: a file of {len(data):,} bytes is over {MAX_ASSET_BYTES:,}; it cannot be carried')
+    if mime == 'application/pdf':
+        if not data.startswith(b'%PDF-') or any(mark in data for mark in _PDF_ACTIVE):
+            raise AssetCarryError(f'{what} is not a cleaned PDF')
+    elif mime == 'video/mp4':
+        from .customer_files.video import looks_clean_mp4
+        if not looks_clean_mp4(data):
+            raise AssetCarryError(f'{what} is not a cleaned H.264 MP4')
+    else:
+        _check_kind(data, mime, what)
+
+
+def customer_envelope(path: str, data: bytes) -> str:
+    """The repository text of one of the customer's files at its fixed name."""
+    if not CUSTOMER_FILE.fullmatch(path):
+        raise AssetCarryError(f'{path}: not a name a customer file is carried under')
+    mime = _CF_MIME[PurePosixPath(path).suffix]
+    _check_customer_file(bytes(data), mime, path)
+    return (f'{PREFIX}mime={mime};sha256={hashlib.sha256(data).hexdigest()};base64,'
+            + base64.b64encode(bytes(data)).decode('ascii'))
+
+
 def decode(path: str, content: str) -> bytes:
     """The bytes of one envelope, checked: its place, its type, its digest. Raises AssetCarryError."""
-    m = _HEAD.match(content or '')
+    ours = CUSTOMER_FILE.fullmatch(path or '') is not None
+    m = (_CF_HEAD if ours else _HEAD).match(content or '')
     if not m:
         raise AssetCarryError(f'{path}: a 148ai-binary entry with an unreadable header')
     mime, digest = m.group(1), m.group(2)
     p = PurePosixPath(path)
-    if p.parts[:1] != (ASSET_DIR,) or EXT_MIME.get(p.suffix.lower()) != mime:
+    if p.parts[:1] != (ASSET_DIR,) or (_CF_MIME if ours else EXT_MIME).get(p.suffix.lower()) != mime:
         raise AssetCarryError(f'{path}: a {mime} image may only be carried under {ASSET_DIR}/ with its own extension')
     try:
         data = base64.b64decode(content[m.end():], validate=True)
@@ -126,7 +159,7 @@ def decode(path: str, content: str) -> bytes:
         raise AssetCarryError(f'{path}: the image bytes are not valid base64') from exc
     if hashlib.sha256(data).hexdigest() != digest:
         raise AssetCarryError(f'{path}: the image bytes do not match their sha256')
-    _check_kind(data, mime, path)
+    (_check_customer_file if ours else _check_kind)(data, mime, path)
     return data
 
 

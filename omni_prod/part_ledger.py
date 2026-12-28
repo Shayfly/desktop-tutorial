@@ -280,12 +280,20 @@ def _bytes_state(file_sha: str, mime: str, bound_sha: str) -> str | None:
 
 
 def _images(L: _Ledger, brief: _Brief | None) -> None:
-    from .repository_assets import EXT_MIME, AssetCarryError, decode, is_envelope
+    from .repository_assets import CUSTOMER_FILE, EXT_MIME, AssetCarryError, decode, is_envelope
     from .uploaded_assets import _BINDING, _IMAGE_BINDING
     L.parts['images']['source'] = ('assets/148ai-*: the logo and photos bound by the approved brief, generated images '
                                    'linked to the asset manifest')
     files, carried = {}, {}
     for path in sorted(L.repo):
+        if CUSTOMER_FILE.fullmatch(path):               # the customer's own PDF, video and poster (customer_files)
+            try:
+                sha = hashlib.sha256(decode(path, L.repo[path])).hexdigest()
+            except AssetCarryError as exc:
+                L.unresolve(path, f'not a verified customer file: {exc}')
+                continue
+            L.item('images', 'customer_upload', path=path, sha256=sha, bound_to='customer_file')
+            continue
         m = _IMAGE_PATH.fullmatch(path)
         if not m:
             if path.startswith('assets/') and is_envelope(L.repo[path]):
@@ -646,7 +654,7 @@ def item_count(view: dict) -> int:
 def read_zip(data: bytes) -> dict[str, str]:
     """An export zip back as a repository: text as text, an image under assets/ as its envelope (its sha256 computed
     from the file's bytes, its type checked against its extension -- repository_assets.envelope raises otherwise)."""
-    from .repository_assets import ASSET_DIR, EXT_MIME, envelope
+    from .repository_assets import ASSET_DIR, CUSTOMER_FILE, EXT_MIME, customer_envelope, envelope
     repo = {}
     with zipfile.ZipFile(io.BytesIO(data)) as zf:
         for info in zf.infolist():
@@ -656,7 +664,9 @@ def read_zip(data: bytes) -> dict[str, str]:
                 raise ValueError(f'{info.filename}: the zip holds this path twice')
             raw = zf.read(info)
             p = PurePosixPath(info.filename)
-            if p.parts[:1] == (ASSET_DIR,) and p.suffix.lower() in EXT_MIME:
+            if CUSTOMER_FILE.fullmatch(info.filename):
+                repo[info.filename] = customer_envelope(info.filename, raw)
+            elif p.parts[:1] == (ASSET_DIR,) and p.suffix.lower() in EXT_MIME:
                 repo[info.filename] = envelope(raw, EXT_MIME[p.suffix.lower()])
             else:
                 repo[info.filename] = raw.decode('utf-8')

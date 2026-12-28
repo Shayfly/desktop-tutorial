@@ -2780,6 +2780,11 @@ class BuildGates:
         from .game_kit.builder import is_game_build
         build_prompt = install_apple_gate(engine, prompt=build_prompt, applicable=not is_game_build(request),   # a game has no web design contract
                                           gateway=_ReviewGateway(getattr(gateway, '_inner', gateway), 'review'))
+        # the customer's PDF and video (customer_files; OMNI_CUSTOMER_FILES): last, so every gate above judges the site without them
+        from .customer_files.site import install as install_customer_files
+        build_prompt = install_customer_files(engine, prompt=build_prompt, store=getattr(workspace, 'storage', None),
+                                              project_id=request.get('public_project_id'), account_id=str(request.get('user_id')),
+                                              applicable=not is_game_build(request))
         return build_prompt
 
 

@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.parse import unquote, urlsplit
 
+from ..repository_assets import CUSTOMER_FILE, AssetCarryError, decode
+
 ROOT = 'public/'
 MARKER = 'content/site.json'
 INDEX = '/index.html'
@@ -34,6 +36,8 @@ TYPES = {
     '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.txt': 'text/plain; charset=utf-8',
     '.xml': 'application/xml; charset=utf-8', '.webmanifest': 'application/manifest+json; charset=utf-8',
 }
+# the served types, with those only a customer's own file may have (a public/ file of them is still refused)
+CONTENT_TYPES = {**TYPES, '.pdf': 'application/pdf', '.mp4': 'video/mp4', '.jpg': 'image/jpeg'}
 _EXTERNAL = re.compile(r'^(?:https?:)?//|^(?:mailto|tel|sms|whatsapp|data|geo):', re.I)
 _PROGRAM = re.compile(r'\b(?:XMLHttpRequest|sendBeacon|WebSocket|EventSource)\b|\bfetch\s*\(', re.I)
 
@@ -156,6 +160,12 @@ def build(repository: dict, *, version_id: str, repository_sha256: str) -> Snaps
         files['/' + rel] = content.encode('utf-8')
         if len(files) > MAX_FILES:
             raise Ineligible('too_many_files', str(MAX_FILES), str(MAX_FILES))
+    for path in sorted(repository):            # the customer's PDF, video and poster live beside public/, as their real bytes
+        if CUSTOMER_FILE.fullmatch(path):
+            try:
+                files['/' + path] = decode(path, repository[path])
+            except AssetCarryError as exc:
+                raise Ineligible('unreadable_page', path, '/' + path) from exc
     if INDEX not in files:
         raise Ineligible('no_page', ROOT + 'index.html')
     if sum(len(b) for b in files.values()) > MAX_BYTES:
@@ -169,7 +179,7 @@ def build(repository: dict, *, version_id: str, repository_sha256: str) -> Snaps
             raise Ineligible('page_sends_data', path, path)
     manifest = {
         'schema': SCHEMA, 'version_id': version_id, 'repository_sha256': repository_sha256,
-        'files': [{'path': p, 'sha256': sha256(b), 'size': len(b), 'content_type': TYPES[posixpath.splitext(p)[1].lower()]}
+        'files': [{'path': p, 'sha256': sha256(b), 'size': len(b), 'content_type': CONTENT_TYPES[posixpath.splitext(p)[1].lower()]}
                   for p, b in sorted(files.items())],
     }
     raw = canonical(manifest)

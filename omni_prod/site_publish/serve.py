@@ -64,7 +64,21 @@ def label_of(host: str, domain: str) -> str | None:
     return label if names.allowed(label) else None
 
 
-def serve(store, objects, host: str, path: str, domain: str, *, method: str = 'GET') -> tuple[int, dict, bytes]:
+def _ranged(headers: dict, data: bytes, wanted: str) -> tuple[int, dict, bytes]:
+    """A video is asked for in parts (a phone plays none without it). One range; anything else gets the whole file."""
+    headers = {**headers, 'Accept-Ranges': 'bytes'}
+    found = re.fullmatch(r'bytes=(\d{1,12})-(\d{0,12})', (wanted or '').strip())
+    if not found:
+        return 200, headers, data
+    first, last = int(found[1]), min(int(found[2] or len(data) - 1), len(data) - 1)
+    if first > last:
+        return 200, headers, data
+    part = data[first:last + 1]
+    return 206, {**headers, 'Content-Range': f'bytes {first}-{last}/{len(data)}', 'Content-Length': str(len(part))}, part
+
+
+def serve(store, objects, host: str, path: str, domain: str, *, method: str = 'GET',
+          range_header: str = '') -> tuple[int, dict, bytes]:
     label = label_of(host, domain)
     if label is None:
         return _page(404, 'visitor_unknown')
@@ -111,4 +125,7 @@ def serve(store, objects, host: str, path: str, domain: str, *, method: str = 'G
         return _page(502, 'visitor_broken')
     headers = {**_BASE, 'Content-Type': entry['content_type'], 'Cache-Control': CACHE, 'ETag': f'"{entry["sha256"]}"',
                'Content-Length': str(len(data)), 'Content-Security-Policy': PAGE_CSP}
-    return 200, headers, (b'' if method == 'HEAD' else data)
+    status = 200
+    if entry['content_type'] == 'video/mp4':
+        status, headers, data = _ranged(headers, data, range_header)
+    return status, headers, (b'' if method == 'HEAD' else data)
