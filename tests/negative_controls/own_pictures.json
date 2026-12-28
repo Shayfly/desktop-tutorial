@@ -2,6 +2,7 @@
  "pr": "own-pictures",
  "sha256": [
   "tests/own_pictures_support.py",
+  "tests/own_pictures_sentences.py",
   "tests/test_own_pictures.py"
  ],
  "controls": [
@@ -41,36 +42,36 @@
   },
   {
    "id": "OP3",
-   "what": "a shared part of two names picks one without asking",
+   "what": "code guesses a place from part of the message",
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "    certain = len(top) == 1 and (len(scored) == 1 or best >= 2)",
-     "new": "    certain = True"
+     "old": "if text and text in {key(n) for n in (p['name'], *p.get('aliases', ()))}}",
+     "new": "if text and any(key(n) in text for n in (p['name'], *p.get('aliases', ())))}"
     }
    ],
    "targets": [
     "tests/test_own_pictures.py::TheWords"
    ],
    "expect_failed": [
-    "test_a_name_that_fits_two_places_is_asked_never_guessed"
+    "test_code_alone_decides_only_an_exact_full_name"
    ]
   },
   {
    "id": "OP4",
-   "what": "an unsure model answer is believed",
+   "what": "an answer that skips or repeats a picture is taken",
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "if not isinstance(g, dict) or g.get('sure') is not True:",
-     "new": "if not isinstance(g, dict):"
+     "old": "            and sorted(e['n'] for e in entries) == list(range(1, count + 1))):",
+     "new": "            ):"
     }
    ],
    "targets": [
     "tests/test_own_pictures.py::OneModelCall"
    ],
    "expect_failed": [
-    "test_not_sure_an_invented_place_or_an_invented_quote_is_asked"
+    "test_an_unusable_answer_is_asked"
    ]
   },
   {
@@ -79,49 +80,49 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "if not key(quote) or key(quote) not in said:",
-     "new": "if not key(quote):"
+     "old": "at = _span(quote, hay) if isinstance(quote, str) else None",
+     "new": "at = 0 if isinstance(quote, str) else None"
     }
    ],
    "targets": [
     "tests/test_own_pictures.py::OneModelCall"
    ],
    "expect_failed": [
-    "test_not_sure_an_invented_place_or_an_invented_quote_is_asked"
+    "test_an_unusable_answer_is_asked"
    ]
   },
   {
    "id": "OP6",
-   "what": "a place the customer asks to add is not recognised",
+   "what": "a place number outside the list is taken",
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "    if not m or not _ASKS_NEW.search(line):",
-     "new": "    if True:"
+     "old": "if type(i) is not int or not 1 <= i <= len(places):",
+     "new": "if type(i) is not int or i > len(places) + 100:"
     }
    ],
    "targets": [
-    "tests/test_own_pictures.py::TheWords"
+    "tests/test_own_pictures.py::OneModelCall"
    ],
    "expect_failed": [
-    "test_a_new_place_is_marked_new"
+    "test_an_unusable_answer_is_asked"
    ]
   },
   {
    "id": "OP7",
-   "what": "a logo is taken as a picture of a place",
+   "what": "with no model the message is dropped instead of asked",
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "if not 0 < count <= MAX_PICTURES or _LOGO.search(message) or _HERO_WORDS.search(message):",
-     "new": "if not 0 < count <= MAX_PICTURES:"
+     "old": "    if choose is None:\n        return ask\n",
+     "new": "    if choose is None:\n        return {**ask, 'unsure': [], 'rest': []}\n"
     }
    ],
    "targets": [
     "tests/test_own_pictures.py::TheWords"
    ],
    "expect_failed": [
-    "test_a_logo_or_a_main_image_is_left_to_the_road_that_has_it"
+    "test_no_model_is_a_question_for_every_message_that_is_not_a_name"
    ]
   },
   {
@@ -301,19 +302,19 @@
   },
   {
    "id": "OP18",
-   "what": "a message asking for more is treated as a plain swap",
+   "what": "every order beside a picture is done for free",
    "mutations": [
     {
      "file": "omni_prod/own_pictures_change.py",
-     "old": "    return len(left) <= 2",
-     "new": "    return True"
+     "old": "plain = rest == [] and everything and not",
+     "new": "plain = everything and not"
     }
    ],
    "targets": [
-    "tests/test_own_pictures.py::TheChange::test_an_order_that_asks_for_more_takes_the_normal_road_with_the_picture_placed"
+    "tests/test_own_pictures.py::ThePageHolds"
    ],
    "expect_failed": [
-    "test_an_order_that_asks_for_more_takes_the_normal_road_with_the_picture_placed"
+    "test_a_replacement_in_natural_words_is_free_and_an_order_beside_it_is_not"
    ]
   },
   {
@@ -373,16 +374,14 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            OP.record(brief.assets, own['metas'], own['groups'])",
-     "new": "            pass"
+     "old": "        OP.record(brief.assets, own['metas'], own['groups'])\n",
+     "new": ""
     }
    ],
    "targets": [
     "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
    ],
    "expect_failed": [
-    "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it",
-    "test_the_first_message_can_carry_the_picture",
     "test_the_words_with_the_picture_bind_it_to_the_place"
    ]
   },
@@ -392,12 +391,12 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "            if own_enabled(account_id):\n                intent = 'modify'",
-     "new": "            if False:\n                intent = 'modify'"
+     "old": "if own_enabled(account_id) and own_website(row.brief if row is not None else None):",
+     "new": "if False:"
     }
    ],
    "targets": [
-    "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_after_a_version_the_words_and_the_picture_are_offered_as_a_change"
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
    ],
    "expect_failed": [
     "test_after_a_version_the_words_and_the_picture_are_offered_as_a_change"
@@ -405,19 +404,19 @@
   },
   {
    "id": "OP24",
-   "what": "a whole request is read as naming every entry in it",
+   "what": "the way out of the question is not recognised",
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "    if about and len(lines) != count:",
+     "old": "    if text in {t['cancel'] for t in TEXT.values()}:",
      "new": "    if False:"
     }
    ],
    "targets": [
-    "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_the_first_message_can_carry_the_picture"
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
    ],
    "expect_failed": [
-    "test_the_first_message_can_carry_the_picture"
+    "test_the_question_can_be_cancelled_by_button_or_in_words"
    ]
   },
   {
@@ -437,158 +436,605 @@
     "test_the_worker_host_writes_owner"
    ]
   },
- {
-  "id": "OP26",
-  "what": "before the build the unclear place is asked in words only, with no buttons",
-  "mutations": [
-   {
-    "file": "omni_prod/conversation/supervisor.py",
-    "old": "turn.actions += [{'type': 'picture_place', 'choice': c} for c in own.get('choices', [])]",
-    "new": "pass"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it"
-  ],
-  "expect_failed": [
-   "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it"
-  ]
- },
- {
-  "id": "OP27",
-  "what": "the name a button sends is matched loosely and asked again",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures.py",
-    "old": "    if text in choices:",
-    "new": "    if False:"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::OneModelCall::test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
-  ],
-  "expect_failed": [
-   "test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
-  ]
- },
- {
-  "id": "OP28",
-  "what": "a build whose page lacks the heading gives the picture no section of its own",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_build.py",
-    "old": "    own_section = True\n",
-    "new": "    own_section = False\n"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
-  ],
-  "expect_failed": [
-   "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
-  ]
- },
- {
-  "id": "OP29",
-  "what": "a model reads the platform's own section and may rewrite it",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_page.py",
-    "old": "'data-148-own-section' in n.attrs or ",
-    "new": ""
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
-  ],
-  "expect_failed": [
-   "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
-  ]
- },
- {
-  "id": "OP30",
-  "what": "a picture that cannot be placed anywhere fails the whole build",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_page.py",
-    "old": "if i['mark'] not in impossible]",
-    "new": "if True]"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
-  ],
-  "expect_failed": [
-   "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
-  ]
- },
- {
-  "id": "OP31",
-  "what": "a build passes with a picture that has a place and is not shown there",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_page.py",
-    "old": "impossible = [i['mark'] for i in getattr(self.transform, 'missing', ())]",
-    "new": "impossible = [i['mark'] for i in self.items]"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
-  ],
-  "expect_failed": [
-   "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
-  ]
- },
- {
-  "id": "OP32",
-  "what": "a picture that is nowhere is dropped without a word",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_build.py",
-    "old": "lost = [i['place'] for i in items if i not in shown]",
-    "new": "lost = []"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
-  ],
-  "expect_failed": [
-   "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
-  ]
- },
- {
-  "id": "OP33",
-  "what": "a title no heading rule reads leaves its own section empty",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_page.py",
-    "old": " or [n for n in parse(source).walk() if n.attrs.get('data-148-part') == _part_id(place)]",
-    "new": ""
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
-  ],
-  "expect_failed": [
-   "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
-  ]
- },
- {
-  "id": "OP34",
-  "what": "the build's evidence says nothing of the customer's pictures",
-  "mutations": [
-   {
-    "file": "omni_prod/worker_tasks.py",
-    "old": "            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),\n",
-    "new": ""
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures.py::TheBuild::test_the_built_evidence_carries_it"
-  ],
-  "expect_failed": [
-   "test_the_built_evidence_carries_it"
-  ]
- }
-]
+  {
+   "id": "OP26",
+   "what": "before the build the unclear place is asked in words only, with no buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "turn.actions += [{'type': 'picture_place', 'choice': c}",
+     "new": "turn.actions += [{'type': 'picture_words', 'choice': c}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
+   ],
+   "expect_failed": [
+    "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it"
+   ]
+  },
+  {
+   "id": "OP27",
+   "what": "the name a button sends is matched loosely and asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if text in choices:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall::test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
+   ],
+   "expect_failed": [
+    "test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
+   ]
+  },
+  {
+   "id": "OP28",
+   "what": "a build whose page lacks the heading gives the picture no section of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "    own_section = True\n",
+     "new": "    own_section = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP29",
+   "what": "a model reads the platform's own section and may rewrite it",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "'data-148-own-section' in n.attrs or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP30",
+   "what": "a picture that cannot be placed anywhere fails the whole build",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if i['mark'] not in impossible]",
+     "new": "if True]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP31",
+   "what": "a build passes with a picture that has a place and is not shown there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "impossible = [i['mark'] for i in getattr(self.transform, 'missing', ())]",
+     "new": "impossible = [i['mark'] for i in self.items]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP32",
+   "what": "a picture that is nowhere is dropped without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "lost = [i['place'] for i in items if i not in shown]",
+     "new": "lost = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP33",
+   "what": "a title no heading rule reads leaves its own section empty",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or [n for n in parse(source).walk() if n.attrs.get('data-148-part') == _part_id(place)]",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP34",
+   "what": "the build's evidence says nothing of the customer's pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_the_built_evidence_carries_it"
+   ],
+   "expect_failed": [
+    "test_the_built_evidence_carries_it"
+   ]
+  },
+  {
+   "id": "OP35",
+   "what": "a picture is placed out of a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if any(w in _REFUSALS or",
+     "new": "    if False and any(w in _REFUSALS or"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_nothing_is_placed_out_of_a_refusal"
+   ]
+  },
+  {
+   "id": "OP36",
+   "what": "swapped order words are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if any(c['pictures'] and n not in c['pictures'] for c in mine) \\\n",
+     "new": "    if False and any(c['pictures'] and n not in c['pictures'] for c in mine) \\\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_order_words_are_respected"
+   ]
+  },
+  {
+   "id": "OP37",
+   "what": "the listed number answers the next place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return {'place': choices[int(m[1]) - 1], 'new': False}",
+     "new": "return {'place': choices[int(m[1]) % len(choices)], 'new': False}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_the_open_question_is_answered_by_a_click_a_number_a_name_or_the_way_out"
+   ]
+  },
+  {
+   "id": "OP38",
+   "what": "one quote used for two places is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "            unsure.append(n)\n    groups: list[dict] = []",
+     "new": "            pass\n    groups: list[dict] = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_one_quote_for_two_places_is_believed_for_neither"
+   ]
+  },
+  {
+   "id": "OP39",
+   "what": "words that name another place are taken",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return None                                   # the words name another place",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_words_that_name_another_place_are_not_taken"
+   ]
+  },
+  {
+   "id": "OP40",
+   "what": "the model alone makes a picture a background",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if e.get('mode') == 'background' and _BACKGROUND.search(message) else 'picture'",
+     "new": "if e.get('mode') == 'background' else 'picture'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_a_background_only_when_the_message_says_background"
+   ]
+  },
+  {
+   "id": "OP41",
+   "what": "one name in two places is one place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "full = f'{parent}{OP.UNDER}{name}' if twice and parent else name",
+     "new": "full = name"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_one_name_in_two_places_is_two_places_and_the_parent_decides"
+   ]
+  },
+  {
+   "id": "OP42",
+   "what": "places beyond eighty are cut silently",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return [p for p in out.values() if not p.get('twice')]",
+     "new": "return [p for p in out.values() if not p.get('twice')][:80]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_no_place_is_cut_silently"
+   ]
+  },
+  {
+   "id": "OP43",
+   "what": "the header and the menu hold places",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "_CHROME = ('nav', 'header', ",
+     "new": "_CHROME = ("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_the_header_and_the_menu_are_not_places"
+   ]
+  },
+  {
+   "id": "OP44",
+   "what": "naming a section replaces the picture of its product",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not (_an_item(c) and c.tag != 'figure'):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_section_is_not_its_item"
+   ]
+  },
+  {
+   "id": "OP45",
+   "what": "srcset and data-src stay on a replaced picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not ('src' in k or 'sizes' in k or k in",
+     "new": "if not (k == 'src' or k in"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_no_other_file_stays_named_on_a_replaced_picture"
+   ]
+  },
+  {
+   "id": "OP46",
+   "what": "a source of the old picture stays",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "edits += [(c.start, c.end, '') for c in old.parent.children if c.tag == 'source']",
+     "new": "edits += []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_no_other_file_stays_named_on_a_replaced_picture"
+   ]
+  },
+  {
+   "id": "OP47",
+   "what": "several pictures are replaced by one without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "elif op == 'replace' and len(shown) == 1 and len(items) == 1:",
+     "new": "elif op == 'replace' and shown:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_several_pictures_are_never_replaced_by_one"
+   ]
+  },
+  {
+   "id": "OP48",
+   "what": "a CSS background stays under the new picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        style = _without_background(node.attrs.get('style', ''))\n",
+     "new": "        style = node.attrs.get('style', '')\n"
+    },
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        for n in css_pictures(node):\n",
+     "new": "        for n in []:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_css_background_is_replaced_not_stacked"
+   ]
+  },
+  {
+   "id": "OP49",
+   "what": "only the first page that holds the place gets the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "for path, count in where:",
+     "new": "for path, count in where[:1]:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_every_page_that_holds_the_place_gets_it"
+   ]
+  },
+  {
+   "id": "OP50",
+   "what": "a page in a folder names a file that is not there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "else '../' * path.removeprefix('public/').count('/')",
+     "new": "else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_every_page_that_holds_the_place_gets_it"
+   ]
+  },
+  {
+   "id": "OP51",
+   "what": "the customers words go into the page unescaped",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "f'<h2 dir=\"auto\">{html.escape(name)}</h2></div></section>\\n')",
+     "new": "f'<h2 dir=\"auto\">{name}</h2></div></section>\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_escaped"
+   ]
+  },
+  {
+   "id": "OP52",
+   "what": "an open question swallows the next message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "return None                                      # about something else (or no usable reading)",
+     "new": "own['unsure'] = everything"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_an_open_question_swallows_nothing"
+   ]
+  },
+  {
+   "id": "OP53",
+   "what": "the customer is asked for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own['left'] = pending['asked'] >= 2",
+     "new": "own['left'] = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_it_is_asked_twice_at_most"
+   ]
+  },
+  {
+   "id": "OP54",
+   "what": "the model reading a cancel is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if got['cancel']:\n                own['cancel'] = True",
+     "new": "            if False:\n                own['cancel'] = True"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_the_question_can_be_cancelled_by_button_or_in_words"
+   ]
+  },
+  {
+   "id": "OP55",
+   "what": "a background is forgotten after the question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own['groups'] = [{'pictures': everything, 'mode': pending['mode'],",
+     "new": "own['groups'] = [{'pictures': everything, 'mode': 'picture',"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_a_background_stays_a_background_after_the_question"
+   ]
+  },
+  {
+   "id": "OP56",
+   "what": "a changed request is not offered for approval",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row is not None and (own['groups'] or stale) and row.complete",
+     "new": "        if False and row.complete"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_a_changed_request_is_offered_for_approval_again"
+   ]
+  },
+  {
+   "id": "OP57",
+   "what": "a games picture is taken as a place picture in the chat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if not OP.website(row.brief if row is not None else None, [*said, message][0]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_a_game_keeps_its_own_road"
+   ]
+  },
+  {
+   "id": "OP58",
+   "what": "a game build takes the own-picture road",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "if not found or game or getattr",
+     "new": "if not found or getattr"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_a_game_build_is_left_alone"
+   ]
+  },
+  {
+   "id": "OP59",
+   "what": "switched off after approval builds without the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "        raise SwitchedOff(",
+     "new": "        return []\n        raise SwitchedOff("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made"
+   ]
+  },
+  {
+   "id": "OP60",
+   "what": "that failure is reported as an internal error",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "return 'own_pictures_off'",
+     "new": "return 'worker_exception'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made"
+   ]
+  }
+ ]
 }

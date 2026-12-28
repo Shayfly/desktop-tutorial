@@ -145,45 +145,96 @@
     "test_the_one_model_call_goes_through_the_real_reservation"
    ]
   },
- {
-  "id": "OPG8",
-  "what": "the installed check does not know what could not be placed",
-  "mutations": [
-   {
-    "file": "omni_prod/own_pictures_build.py",
-    "old": "PG.PicturesExecutor(core.executor, items, transform)",
-    "new": "PG.PicturesExecutor(core.executor, items)"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures_pg.py::test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so"
-  ],
-  "envs": [
-   "pg"
-  ],
-  "expect_failed": [
-   "test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so"
-  ]
- },
- {
-  "id": "OPG9",
-  "what": "the composer is not told how many pictures a message takes",
-  "mutations": [
-   {
-    "file": "omni_prod/investor_app.py",
-    "old": "payload['max_images_per_message'] = MAX_PER_MESSAGE",
-    "new": "pass"
-   }
-  ],
-  "targets": [
-   "tests/test_own_pictures_pg.py::test_with_the_flag_off_the_change_is_as_before"
-  ],
-  "envs": [
-   "pg"
-  ],
-  "expect_failed": [
-   "test_with_the_flag_off_the_change_is_as_before"
-  ]
- }
-]
+  {
+   "id": "OPG8",
+   "what": "the installed check does not know what could not be placed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "PG.PicturesExecutor(core.executor, items, transform)",
+     "new": "PG.PicturesExecutor(core.executor, items)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so"
+   ]
+  },
+  {
+   "id": "OPG9",
+   "what": "the composer is not told how many pictures a message takes",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "payload['max_images_per_message'] = MAX_PER_MESSAGE",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_with_the_flag_off_the_change_is_as_before"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_change_is_as_before"
+   ]
+  },
+  {
+   "id": "OPG10",
+   "what": "a game takes the own-picture road in the change route",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if is_free_game(repository):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_game_keeps_the_change_road_as_it_was"
+   ],
+   "expect_failed": [
+    "test_a_game_keeps_the_change_road_as_it_was"
+   ]
+  },
+  {
+   "id": "OPG11",
+   "what": "the server mark in a pictures note is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if _refuses_own_mark(followup):                 # an image's note is the customer's text too\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_mark_in_a_pictures_note_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_mark_in_a_pictures_note_is_refused"
+   ]
+  },
+  {
+   "id": "OPG12",
+   "what": "a retried change pays the model call again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": ":{digest}:{request_key or \"-\"}'[:300]",
+     "new": ":{digest}:{__import__(\"uuid\").uuid4().hex}'[:300]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_one_model_call_goes_through_the_real_reservation"
+   ],
+   "expect_failed": [
+    "test_the_one_model_call_goes_through_the_real_reservation"
+   ]
+  }
+ ]
 }
