@@ -1634,7 +1634,7 @@
   {
    "id": "private-records-2026-12-28",
    "from_digest": "96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07",
-   "to_digest": "bfc31788f4effcc514e6ed457e1d0907e613476a0e72c502dc05e81271cbac62",
+   "to_digest": "ca384e4d37889cbc6082f225c51732a4b2dba50d33e987ef6f581a515e33a7da",
    "added": [
     "omni_prod/owner_access/__init__.py",
     "omni_prod/owner_access/gate_script.py",
