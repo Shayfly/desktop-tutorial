@@ -203,7 +203,7 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "        found = problems(repository, self.items)\n",
+     "old": "        found = problems(repository, [i for i in self.items if i['mark'] not in impossible])\n",
      "new": "        found = []\n"
     }
    ],

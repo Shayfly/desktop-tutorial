@@ -152,11 +152,11 @@ class OneModelCall(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
     def test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place(self):
-        places = [{'name': 'ספגטי', 'aliases': [], 'within': []}, {'name': 'ספגטי בולונז', 'aliases': [], 'within': []},
-                  {'name': '2024', 'aliases': [], 'within': []}]
-        for choice in ('ספגטי', 'ספגטי בולונז', '2024'):
+        names = ['ספגטי בולונז', 'A new area for kids', 'אזור חדש לילדים', 'ספגטי']        # two read as "add a new one"
+        places = [{'name': n, 'aliases': [], 'within': []} for n in names]
+        for choice in names:
             with self.subTest(choice):
-                self.assertEqual(OP.answer_of(choice, ['ספגטי בולונז', '2024', 'ספגטי'], places), {'place': choice, 'new': False})
+                self.assertEqual(OP.answer_of(choice, names, places), {'place': choice, 'new': False})
 
     def test_exact_words_call_no_model(self):
         called = []
