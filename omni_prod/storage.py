@@ -114,6 +114,13 @@ class S3ArtifactStore:
             if callable(close):
                 close()
 
+    def list_objects(self, prefix: str) -> list:
+        """[(key, last modified or None)] of everything under `prefix`, every page of it. A failed listing raises."""
+        out = []
+        for page in self.client.get_paginator('list_objects_v2').paginate(Bucket=self.bucket, Prefix=prefix):
+            out += [(o['Key'], o.get('LastModified')) for o in page.get('Contents', [])]
+        return out
+
     def presign_get(self, key: str, *, expires_seconds: int) -> str:
         """A time-limited GET link of this bucket (S13.2). The caller decides who may ask for one and for how long."""
         if not 1 <= int(expires_seconds) <= 3600:

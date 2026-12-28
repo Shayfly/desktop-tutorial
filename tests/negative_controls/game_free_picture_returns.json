@@ -1268,8 +1268,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "recovered=bool((claim or {}).get('epoch')))",
-     "new": "recovered=False)"
+     "old": "result = run_picture_returns(engine, result, resumed_stage=resumed_stage,\n                                     recovered=bool((claim or {}).get('epoch')))",
+     "new": "result = run_picture_returns(engine, result, resumed_stage=resumed_stage,\n                                     recovered=False)"
     }
    ],
    "targets": [

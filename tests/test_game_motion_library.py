@@ -10,6 +10,7 @@ from omni_prod import game_video as GV
 from omni_prod.game_motion_library import Library, MATCH_ENV
 from omni_prod.memory_adapters import MemoryArtifactStore
 from omni_prod.pricing import OWNER_ACCOUNT_ID
+from omni_prod.providers import venice_video as VV
 from tests.test_game_free_art import Durable
 from tests.test_venice_video import ENV, OK, Art, Venice, sprite
 
@@ -26,6 +27,13 @@ def cut(monkeypatch):
     monkeypatch.setattr(GM, '_ffmpeg_version', lambda exe: 'test')
     monkeypatch.setattr(GM, '_ffmpeg', lambda: 'ffmpeg')
     return refused
+
+
+@pytest.fixture(autouse=True)
+def scarce(monkeypatch):
+    """A scarce budget for the tests of the ORDER the money buys in (the cap of 2026-12-27: 3 USD, 20 clips). The cap of today is held at its edge in
+    test_venice_video.test_ten_dollars_of_video_is_the_edge_of_a_build."""
+    monkeypatch.setattr(VV.VeniceVideoProvider, 'trial_limits', (20, Decimal('3.00')))
 
 
 def build(store, build_id, *, env=ENV, picture=None, look='a fighter'):

@@ -1,0 +1,642 @@
+{
+ "pr": "game-action-buttons",
+ "sha256": [
+  "tests/test_game_buttons.py",
+  "omni_prod/game_free/buttons.py"
+ ],
+ "controls": [
+  {
+   "id": "GB1",
+   "what": "the flag reaches every account and takes any value",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "OMNI_GAME_BUTTONS must be one of {list(MODES)}, not {raw!r}')\n    return raw != 'off' and bool(is_owner)",
+     "new": "OMNI_GAME_BUTTONS must be one of {list(MODES)}, not {raw!r}')\n    return raw != 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFlag::test_off_is_the_default_the_owner_alone_and_an_unknown_value_raises_before_anything_is_paid"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_the_owner_alone_and_an_unknown_value_raises_before_anything_is_paid"
+   ]
+  },
+  {
+   "id": "GB2",
+   "what": "the code writer is not told the two more names",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "return system + BT.SYSTEM_BUTTONS if _buttons(state) else system",
+     "new": "return system"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFlag::test_with_the_flag_the_code_writer_is_asked_for_the_list_beside_its_code"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_the_code_writer_is_asked_for_the_list_beside_its_code"
+   ]
+  },
+  {
+   "id": "GB3",
+   "what": "the list the model read is not kept",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "state.buttons_asked = BT.read(data, state.request or '') or BT.read(data, _req(state, state.request or ''))",
+     "new": "state.buttons_asked = None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFlag::test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
+   ],
+   "expect_failed": [
+    "test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
+   ]
+  },
+  {
+   "id": "GB4",
+   "what": "a quote that is not in the request is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": " and _words(quote) in said",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_does_not_hold_gives_no_count"
+   ]
+  },
+  {
+   "id": "GB5",
+   "what": "a list of more than four is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "len(listed) > MOST or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_does_not_hold_gives_no_count"
+   ]
+  },
+  {
+   "id": "GB6",
+   "what": "one name twice counts as two buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if len({_words(r['name']) for r in listed}) != len(listed):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_does_not_hold_gives_no_count"
+   ]
+  },
+  {
+   "id": "GB7",
+   "what": "six buttons are asked of a kit that has four",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "'count': min(count, MOST),",
+     "new": "'count': count,"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading::test_more_than_four_is_four_and_the_number_asked_is_kept"
+   ],
+   "expect_failed": [
+    "test_more_than_four_is_four_and_the_number_asked_is_kept"
+   ]
+  },
+  {
+   "id": "GB8",
+   "what": "a continued build loses the buttons of its stored page",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "self.state.buttons = BUTTONS_MARK in (repository.get(PAGE_FILE) or '')",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFlag::test_a_continued_build_keeps_the_buttons_of_its_stored_page"
+   ],
+   "expect_failed": [
+    "test_a_continued_build_keeps_the_buttons_of_its_stored_page"
+   ]
+  },
+  {
+   "id": "GB9",
+   "what": "a page of the other flag value is played as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "elif (BUTTONS_MARK in page_in_repo) != (BUTTONS_MARK in page):",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFlag::test_a_page_of_the_other_flag_value_is_not_the_page_that_is_played"
+   ],
+   "expect_failed": [
+    "test_a_page_of_the_other_flag_value_is_not_the_page_that_is_played"
+   ]
+  },
+  {
+   "id": "GB10",
+   "what": "a ball game's kick is bought as the throw",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "_SPORT_MOTION = {'kick': 'strike-a', 'throw': 'strike-b'}",
+     "new": "_SPORT_MOTION = {'throw': 'strike-b'}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheClips::test_the_sports_kick_is_the_clip_asked_as_a_strike_a"
+   ],
+   "expect_failed": [
+    "test_the_sports_kick_is_the_clip_asked_as_a_strike_a"
+   ]
+  },
+  {
+   "id": "GB11",
+   "what": "the video step is not told what the buttons need",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "state.art.report['button_motions'] = BT.needed(",
+     "new": "_unused = BT.needed("
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheClips::test_the_video_step_is_told_the_motions_of_the_buttons"
+   ],
+   "expect_failed": [
+    "test_the_video_step_is_told_the_motions_of_the_buttons"
+   ]
+  },
+  {
+   "id": "GB12",
+   "what": "a motion of a button is not wanted in a kind of game that would not ask it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_moves.py",
+     "old": "states += tuple(m for m in report.get('button_motions') or () if m not in states)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheClips::test_a_motion_a_button_needs_is_wanted_also_in_a_kind_of_game_that_would_not_ask_it"
+   ],
+   "expect_failed": [
+    "test_a_motion_a_button_needs_is_wanted_also_in_a_kind_of_game_that_would_not_ask_it"
+   ]
+  },
+  {
+   "id": "GB13",
+   "what": "the clips of the buttons wait behind the others",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "(0 if motion in needed else 100)",
+     "new": "100"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::test_the_clips_of_the_buttons_are_bought_before_the_others_under_the_same_cap"
+   ],
+   "expect_failed": [
+    "test_the_clips_of_the_buttons_are_bought_before_the_others_under_the_same_cap"
+   ]
+  },
+  {
+   "id": "GB14",
+   "what": "without a trial the motions of the buttons come after the stage loops",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": " and not (j[1] == 'hero' and j[3] in needed)]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::test_a_route_without_a_trial_buys_the_buttons_motions_before_the_stage_loops"
+   ],
+   "expect_failed": [
+    "test_a_route_without_a_trial_buys_the_buttons_motions_before_the_stage_loops"
+   ]
+  },
+  {
+   "id": "GB15",
+   "what": "a missing button is no finding",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if count and len(buttons) < count:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_two_buttons_that_only_punch_when_three_were_asked"
+   ],
+   "expect_failed": [
+    "test_two_buttons_that_only_punch_when_three_were_asked"
+   ]
+  },
+  {
+   "id": "GB16",
+   "what": "two buttons with one motion are no finding",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if len(names) > 1 and not ball:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_two_buttons_that_only_punch_when_three_were_asked"
+   ],
+   "expect_failed": [
+    "test_two_buttons_that_only_punch_when_three_were_asked"
+   ]
+  },
+  {
+   "id": "GB17",
+   "what": "a button that waits for a ball is called dead",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": " and not _read_by_the_code(b['button'], code)]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_a_button_that_needs_a_ball_or_a_pickup_is_no_fault_when_the_code_reads_it"
+   ],
+   "expect_failed": [
+    "test_a_button_that_needs_a_ball_or_a_pickup_is_no_fault_when_the_code_reads_it"
+   ]
+  },
+  {
+   "id": "GB18",
+   "what": "what the actor does by itself answers a press",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": " and (r['by'], r['w']) not in idle]\n    return {_SAME.get(r.get('m')",
+     "new": "]\n    return {_SAME.get(r.get('m')"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_what_the_actor_does_by_itself_is_no_answer_to_a_press"
+   ],
+   "expect_failed": [
+    "test_what_the_actor_does_by_itself_is_no_answer_to_a_press"
+   ]
+  },
+  {
+   "id": "GB19",
+   "what": "a missing motion video is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "    if video:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_the_customer_line"
+   ],
+   "expect_failed": [
+    "test_the_customer_line"
+   ]
+  },
+  {
+   "id": "GB20",
+   "what": "a revision that changed nothing is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "return '' if len(now) < len(before) else 'the buttons are as they were'",
+     "new": "return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_fault_that_stays_is_delivered_and_said_and_not_sent_again"
+   ],
+   "expect_failed": [
+    "test_a_fault_that_stays_is_delivered_and_said_and_not_sent_again"
+   ]
+  },
+  {
+   "id": "GB21",
+   "what": "the customer is not told what remains",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "        if row and said:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_fault_that_stays_is_delivered_and_said_and_not_sent_again"
+   ],
+   "expect_failed": [
+    "test_a_fault_that_stays_is_delivered_and_said_and_not_sent_again"
+   ]
+  },
+  {
+   "id": "GB22",
+   "what": "the stage is installed with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "if buttons and nightly is False:",
+     "new": "if nightly is False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_with_the_flag_off_there_is_no_stage"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_there_is_no_stage"
+   ]
+  },
+  {
+   "id": "GB23",
+   "what": "a crash of the customer line stops the delivery",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "            stage._failed(exc)",
+     "new": "            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_crash_of_the_step_never_stops_the_game"
+   ],
+   "expect_failed": [
+    "test_a_crash_of_the_step_never_stops_the_game"
+   ]
+  },
+  {
+   "id": "GB24",
+   "what": "the worker never runs the return",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "result = run_buttons_return(engine, result, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheWorkersJob::test_the_repaired_buttons_are_committed_and_the_evidence_tells_it"
+   ],
+   "expect_failed": [
+    "test_the_repaired_buttons_are_committed_and_the_evidence_tells_it"
+   ]
+  },
+  {
+   "id": "GB25",
+   "what": "the worker host does not turn it on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "grep -q '^OMNI_GAME_BUTTONS=.' .env || echo \"OMNI_GAME_BUTTONS=owner\" >> .env\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_bundle_flags.py::TheDefaults::test_every_new_default_is_written_once"
+   ],
+   "expect_failed": [
+    "test_every_new_default_is_written_once"
+   ]
+  },
+  {
+   "id": "GB26",
+   "what": "any value is taken for the number stated",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if type(number) is not int or not 1 <= number <= 20:",
+     "new": "if number is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_does_not_hold_gives_no_count"
+   ]
+  },
+  {
+   "id": "GB27",
+   "what": "the number stated is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "count = max(len(listed), number or 0)",
+     "new": "count = len(listed)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading::test_more_than_four_is_four_and_the_number_asked_is_kept",
+    "tests/test_game_buttons.py::TheReading::test_the_count_is_what_the_model_read_and_quoted"
+   ],
+   "expect_failed": [
+    "test_the_count_is_what_the_model_read_and_quoted",
+    "test_more_than_four_is_four_and_the_number_asked_is_kept"
+   ]
+  },
+  {
+   "id": "GB28",
+   "what": "a game with more buttons than asked is returned",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if count and len(buttons) < count:",
+     "new": "if count and len(buttons) != count:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_a_game_is_never_returned_for_having_more_buttons_than_asked"
+   ],
+   "expect_failed": [
+    "test_a_game_is_never_returned_for_having_more_buttons_than_asked"
+   ]
+  },
+  {
+   "id": "GB29",
+   "what": "the reading is not stored with the game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "**({'action_buttons': state.buttons_asked} if getattr(state, 'buttons_asked', None) else {}),",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFlag::test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
+   ],
+   "expect_failed": [
+    "test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
+   ]
+  },
+  {
+   "id": "GB30",
+   "what": "two words that play one clip pass as two motions",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "words = frozenset(_shown(b['asked'], idle))",
+     "new": "words = frozenset(_words_of(b['asked'], idle))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_two_words_that_play_one_clip_are_one_motion"
+   ],
+   "expect_failed": [
+    "test_two_words_that_play_one_clip_are_one_motion"
+   ]
+  },
+  {
+   "id": "GB31",
+   "what": "a ball game shared kick is sent to repair",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "if len(names) > 1 and not ball:",
+     "new": "if len(names) > 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheFindings::test_in_a_ball_game_a_shared_motion_is_no_fault",
+    "tests/test_game_buttons.py::TheOneReturn::test_a_ball_game_is_not_returned_for_a_shared_kick"
+   ],
+   "expect_failed": [
+    "test_in_a_ball_game_a_shared_motion_is_no_fault",
+    "test_a_ball_game_is_not_returned_for_a_shared_kick"
+   ]
+  },
+  {
+   "id": "GB32",
+   "what": "a crash while the play is read fails the build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "a control exception goes up from _failed\n            self._failed(exc)\n            return result",
+     "new": "a control exception goes up from _failed\n            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_crash_while_the_play_is_read_never_stops_the_game"
+   ],
+   "expect_failed": [
+    "test_a_crash_while_the_play_is_read_never_stops_the_game"
+   ]
+  },
+  {
+   "id": "GB33",
+   "what": "the customer line is said before the collected clips are checked",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos\n",
+     "new": "        say_buttons(engine, result)\n        from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_the_customer_line_is_written_after_the_collected_clips_were_checked"
+   ],
+   "expect_failed": [
+    "test_the_customer_line_is_written_after_the_collected_clips_were_checked"
+   ]
+  },
+  {
+   "id": "GB34",
+   "what": "an English move name stands inside the Hebrew line",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "said['no_clip'].format(what=names.get(w, names[None])) for w in without_clip(measures)",
+     "new": "said['no_clip'].format(what=names.get(w, w)) for w in without_clip(measures)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line"
+   ],
+   "expect_failed": [
+    "test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line"
+   ]
+  },
+  {
+   "id": "GB35",
+   "what": "a ball game is not known from its request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "return GM.genre_of(self.stage.state.request or '') == 'sport'",
+     "new": "return False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_ball_game_is_not_returned_for_a_shared_kick"
+   ],
+   "expect_failed": [
+    "test_a_ball_game_is_not_returned_for_a_shared_kick"
+   ]
+  },
+  {
+   "id": "GB36",
+   "what": "one button with no video gets two lines",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "before = [x for x in before if x != GL.LINES.get(state.lang, GL.LINES['he'])['dead_button']]",
+     "new": "before = before"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_one_line_for_one_button_that_has_no_video"
+   ],
+   "expect_failed": [
+    "test_one_line_for_one_button_that_has_no_video"
+   ]
+  },
+  {
+   "id": "GB37",
+   "what": "a number its own quote contradicts is used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "    return not held or number in held or number == sum(held)\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading"
+   ],
+   "expect_failed": [
+    "test_a_number_its_own_quote_contradicts_is_not_used"
+   ]
+  }
+ ]
+}

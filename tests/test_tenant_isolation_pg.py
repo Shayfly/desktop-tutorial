@@ -163,11 +163,11 @@ class Customer:
         return shared, self.headers(gen)
 
     def objects(self) -> set[str]:
-        """This customer's objects now: the repositories of every version of the project, and the attachments."""
+        """This customer's objects now: the repositories of every version of the project, the attachments and the saved characters."""
         with IA._v28_pool.connection() as conn:
             repositories = {r[0] for r in conn.execute('SELECT artifact_key FROM project_versions WHERE project_id = %s',
                                                        (self.ids['internal_key'],)).fetchall()}
-        return repositories | {k for k in STORE.objects if k.startswith(f"attachments/{self.account['id']}/")}
+        return repositories | {k for k in STORE.objects if k.startswith((f"attachments/{self.account['id']}/", f"tenants/{self.account['id']}/"))}
 
     def headers(self, gen: str = 'v28') -> dict:
         return {'Authorization': 'Bearer ' + self.tokens[gen]}
@@ -233,6 +233,13 @@ def _seed_v28(client, customer: Customer) -> None:
                           json={'kind': 'image', 'data_base64': base64.b64encode(_png()).decode()}))
     customer.ids['attachment_id'] = att['id']
     customer.ids['attachment_sha256'] = att['sha256']
+    # a saved game character, kept by the real library the worker uses
+    from omni_prod.game_motion_library import Characters
+    saved = Characters(STORE, account_id=customer.account['id'])
+    character_key = saved.key(kind='hero', name=customer.marker, description='a girl pilot', style=None)
+    saved.save(character_key, _png(), {'role': customer.marker, 'kind': 'hero', 'mime': 'image/png'})
+    customer.ids['character_id'] = 'c-' + character_key
+
     # S6.3: a direction sketch of this customer's project (the words reserved by the model are not needed here: its page is)
     from omni_prod import direction_sketch as DS
     from omni_prod import discovery as D
@@ -371,6 +378,7 @@ _SHAPES = {
     'preview_id': lambda gen: f'prv_{uuid.uuid4().hex}', 'modification_id': lambda gen: f'mod_{uuid.uuid4().hex}',
     'attachment_id': lambda gen: f'att_{uuid.uuid4().hex}', 'sketch_id': lambda gen: 'skt_' + uuid.uuid4().hex[:24],
     'build_contract_id': lambda gen: 'bc_' + uuid.uuid4().hex[:24],
+    'character_id': lambda gen: 'c-' + secrets.token_hex(32),
     'session_id': lambda gen: 'ses_' + secrets.token_urlsafe(18), 'draft_fingerprint': lambda gen: secrets.token_hex(32),
     'evidence_id': lambda gen: f'evidence-{secrets.randbelow(10 ** 6):06d}', 'account_id': lambda gen: 'usr_' + secrets.token_urlsafe(12),
     'deployment_id': lambda gen: f'dep_{uuid.uuid4().hex[:12]}',
@@ -711,6 +719,9 @@ def test_the_destructive_routes_work_for_their_owner(world):
     call('DELETE /api/v28/projects/{project_id}/attachments/{attachment_id}',
          f"/api/v28/projects/{pid}/attachments/{c.ids['attachment_id']}", (200,))
     assert key_before and not key_before & set(STORE.objects), 'the attachment\'s object is not gone'
+    saved = {k for k in STORE.objects if k.startswith(f"tenants/{c.account['id']}/")}
+    call('DELETE /api/v28/me/characters/{character_id}', f"/api/v28/me/characters/{c.ids['character_id']}", (200,))
+    assert saved and not saved & set(STORE.objects), 'the saved character is not gone'
     other_device = _browser()
     _ok(other_device.post('/api/v28/auth/login', json={'email': c.account['email'], 'password': 'Tenant-isolation-123!'}))
     assert other_device.get('/api/v28/me').status_code == 200

@@ -189,6 +189,8 @@ def wanted(report: dict, role: str, kind, genre: str) -> tuple:
         if kind in EXTRA_KINDS:
             states += tuple(m for m in EXTRA if m not in states)
         states = tuple(m for m in states if m in CAT.GENRES[kind_of_game]['states'])
+    if role == 'hero' or kind == 'hero' and genre not in GENRES:          # OMNI_GAME_BUTTONS: what the customer's buttons do is bought also when the kind of game would not ask it
+        states += tuple(m for m in report.get('button_motions') or () if m not in states)
     return states + tuple(MOVE_PREFIX + m['name'] for m in rec['moves'])
 
 
@@ -216,7 +218,7 @@ def said(motion: str) -> str:
     return SAID.get(motion, motion.removeprefix(MOVE_PREFIX))
 
 
-_BUTTON = re.compile(r"""\bname\s*:\s*['"]action2?['"]""")
+_BUTTON = re.compile(r"""\bname\s*:\s*['"]action[234]?['"]""")
 _NOT_A_PRESS = ('idle', 'walk', 'run', 'win', 'hit', 'fall', 'get-up')      # motions no button of a player asks for: they do not make a button visible
 _PLAYS = re.compile(r"""['"](punch|kick|strike-a|strike-b|attack|special|action|jump|crouch)['"]""")
 

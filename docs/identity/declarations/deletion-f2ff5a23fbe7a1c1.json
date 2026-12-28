@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/physics.js",
+ "deleted_sha256": "8c89079356fe80c13f6f980bef81fa221d9d17a208cbefad7d12338dbdb51767",
+ "reason": "Action buttons (owner 2026-12-28, \"כן\"): five lines rewritten so a press is recorded with the clip it plays and a strike with no video of its own is not shown as another strike.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a game gets every action button the customer asked for, each with its own motion, up to 10 USD of video a build (the owner, 2026-12-28), a report-only check of what was asked against what was made, a screen where the owner sees and deletes his saved characters, and enough control shards for them (the owner, 2026-12-28: 'כן, מאשר להגדיל ל-55 חלקים'); no rule or test is removed"
+}
