@@ -399,6 +399,17 @@ def without_site_art_item_pictures(plan, *, engine, request: dict, prompt: str =
     can fail only the owner's build). Said in a plan note, never silently; the planner's gallery and hero pictures are not touched."""
     from . import site_art
     from .a4 import ITEM_PURPOSE
+    every = [r for r in getattr(plan, 'requirements', ()) or () if r.key == IMAGE_CAPABILITY]
+    if every and site_art.site_art_enabled((request or {}).get('user_id')) and site_art.is_engine_build(getattr(engine, 'core', engine)):
+        # the website engine: no picture is asked before the brief (docs/design/site-engine.md), and the brief's plan holds every picture
+        gone = {r.id for r in every}
+        needing = [r.id for r in plan.requirements if r.id not in gone and gone & set(r.dependency_ids or ())]
+        if needing:
+            raise ValueError(f'requirements {needing} depend on a picture the website engine plans itself: refused, not guessed')
+        _LOG.warning('IMAGE_TO_SITE_ENGINE count=%d: the engine makes the pictures after its brief', len(every))
+        import dataclasses
+        return dataclasses.replace(plan, requirements=tuple(r for r in plan.requirements if r.id not in gone),
+                                   notes=tuple(plan.notes) + (f'site-engine-draws-pictures: {len(every)} planner picture(s) not asked',))
     images = [r for r in getattr(plan, 'requirements', ()) or () if r.key == IMAGE_CAPABILITY and r.purpose == ITEM_PURPOSE]
     if not images or not site_art.site_art_enabled((request or {}).get('user_id')):
         return plan

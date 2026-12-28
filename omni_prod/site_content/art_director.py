@@ -105,6 +105,27 @@ CODE_SYSTEM = (
     "Return only the JSON object."
 )
 
+# The website engine's brief /2 (docs/design/site-engine.md): the same director, correction and failure, on the SITE profile. Its rules are the code
+# builder's and what /1 lacked.
+SITE_SYSTEM = CODE_SYSTEM.replace('Return only the JSON object.', '') + (
+    "The brief is schema 148ai.design_brief/2. A writer then writes the page from it and the platform makes its pictures from your picture plan.\n"
+    "- `pages`: ONE page, id \"home\", with its sections, each {id, name, job}. The names are the approved screens when screens_fixed_order is given; "
+    "the ids are short Latin names.\n"
+    "- `navigation` {kind: bar, side, drawer or none; items [{label, to}]; why}: chosen for this business, `to` is a section id. `motion` {intent, "
+    "moments [{where, what}]}: what moves and why, never decoration for its own sake.\n"
+    "- `components` [{id, name, job, binds}]: this site's OWN parts. `binds` is one of functions or null: you cannot invent a server ability.\n"
+    "- `art_direction`: ONE English sentence -- photography or illustration style, light, lens or medium, colour grading in your palette, "
+    "composition -- that every picture of this site shares, so that one photographer or illustrator seems to have made them all.\n"
+    "- `assets`: the picture plan, between picture_bounds.min_pictures and picture_bounds.max_entries entries, one logo included when "
+    "picture_bounds.need_logo, one hero picture when picture_bounds.need_hero, at most one story picture. Each {id, kind: image or logo, role: "
+    "hero, story, picture, or symbol for the logo; subject: English, what this picture shows of THIS business, concrete and different from every "
+    "other; alt: a short description in the customer's language; quote: the customer's own words it rests on, verbatim; ratio: one of "
+    "choices.ratios; place: \"home/<section id>\" (the logo may be \"home/header\"); must: true only for the hero and the logo}. No person "
+    "of the business, no face, no award, certificate, rating, sign or text, and nothing the customer did not say.\n"
+    "Return only the JSON object."
+)
+
+
 GAME_SYSTEM = (
     "You are the art director of 148AI, for one small 2D browser game. You are a designer, not a template selector. You "
     "write the DESIGN BRIEF as ONE JSON object in the exact shape you are given; a game designer then writes the game's "
@@ -152,10 +173,10 @@ class DesignBriefInvalid(SiteContentInvalid):
     the evidence (site_route.crew)."""
 
 
-def brief_shape_guard(data) -> None:
+def brief_shape_guard(data, schema: str = DB.SCHEMA) -> None:
     """A document that is not a design brief is rejected as model output, so the router moves on to its next model."""
     from ..model_gateway import ModelJSONRejected
-    if not isinstance(data, dict) or data.get('schema') != DB.SCHEMA:
+    if not isinstance(data, dict) or data.get('schema') != schema:
         raise ModelJSONRejected('not a design brief: no schema', raw='',
                                 diagnostic={'reason': 'brief_shape', 'keys': sorted(data)[:12] if isinstance(data, dict) else []})
 
@@ -219,6 +240,30 @@ def build_code_payload(sheet, *, start: dict, locked: dict | None, script: str, 
                       'not': ['what this product will not be', 'a second thing it will not be']}}
 
 
+def build_site_payload(sheet, *, start: dict, locked: dict | None, script: str, screens: list[str] | None, functions, min_pictures: int,
+                       no_pictures: bool, need_logo: bool, need_hero: bool) -> dict:
+    """What the director reads for the engine's brief /2: the code builder's payload, the platform's functions and the bounds of the picture plan."""
+    out = build_code_payload(sheet, start=start, locked=locked, script=script, screens=screens)
+    out['functions'] = list(functions)
+    out['picture_bounds'] = {'min_pictures': 0 if no_pictures else min_pictures, 'max_entries': DB.MAX_ASSETS, 'need_logo': need_logo,
+                             'need_hero': need_hero and not no_pictures, 'no_pictures': no_pictures}
+    out['choices']['ratios'] = list(DB.ASSET_RATIOS)
+    out['choices']['navigation'] = list(DB.NAV_KINDS)
+    out['limits']['characters'].update({'art_direction': list(DB.ART_DIRECTION), 'asset_subject': list(DB.SUBJECT_TEXT),
+                                        'asset_alt': list(DB.ALT_TEXT)})
+    out['shape'] = {'schema': DB.SCHEMA2, 'idea': 'one sentence', 'quote': "the customer's words, verbatim", 'direction': 'one of choices.direction',
+                    'palette': {r: '#rrggbb' for r in DB.COLOUR_ROLES}, 'fonts': {'display': 'family', 'body': 'family'},
+                    'pages': [{'id': 'home', 'job': 'the one job of the page', 'sections': [{'id': 'hero', 'name': 'the screen name', 'job': 'its one job'}]}],
+                    'navigation': {'kind': 'one of choices.navigation', 'items': [{'label': 'short', 'to': 'a section id'}], 'why': 'why this one'},
+                    'motion': {'intent': 'what moves and why', 'moments': [{'where': 'a section id, header or page', 'what': 'what happens'}]},
+                    'components': [{'id': 'short', 'name': 'its name', 'job': 'its one job', 'binds': None}],
+                    'art_direction': 'one English sentence every picture shares',
+                    'assets': [{'id': 'hero-shot', 'kind': 'image', 'role': 'hero', 'subject': 'English, concrete', 'alt': "the customer's language",
+                                'quote': "the customer's words, verbatim", 'ratio': '16:9', 'place': 'home/hero', 'must': True}],
+                    'signature': 'one sentence', 'voice': 'how this business speaks', 'not': ['what this product will not be', 'a second thing it will not be']}
+    return out
+
+
 def build_game_payload(customer: str, *, locked, colour_words: str | None, script: str) -> dict:
     """What the director reads on the game builder: the customer's own words, the colours they stated (locked) and how they
     said them, the contrast minima, and the shape of the game profile."""
@@ -236,7 +281,8 @@ def build_game_payload(customer: str, *, locked, colour_words: str | None, scrip
                       'not': ['what this game will not be', 'a second thing it will not be']}}
 
 
-_SYSTEMS = {DB.LIBRARY: SYSTEM, DB.CODE: CODE_SYSTEM, DB.GAME: GAME_SYSTEM}
+_SYSTEMS = {DB.LIBRARY: SYSTEM, DB.CODE: CODE_SYSTEM, DB.GAME: GAME_SYSTEM, DB.SITE: SITE_SYSTEM}
+SITE_MAX_TOKENS = 24_000       # the /2 brief carries up to 30 picture entries
 
 
 class ArtDirector:
@@ -257,8 +303,15 @@ class ArtDirector:
         self.usage: list[dict] = []               # every call, measured (site_route.content_usage)
         self.rounds: list[dict] = []              # what the correction was asked, for the evidence
 
+    def site_engine(self) -> None:
+        """From here the director writes the engine's brief /2 (the SITE profile): the same calls, one correction, the same failure."""
+        self.profile, self.system = DB.SITE, _SYSTEMS[DB.SITE]
+
     def _ask(self, user: str, role: str) -> dict:
         self.calls += 1
+        if self.profile == DB.SITE:          # the /2 brief: its schema and its longer answer
+            return _complete(self.gateway, system=self.system, user=user, max_tokens=SITE_MAX_TOKENS,
+                             guard=lambda data: brief_shape_guard(data, DB.SCHEMA2), exact_cap=True, role=role, usage=self.usage)
         return _complete(self.gateway, system=self.system, user=user, max_tokens=MAX_TOKENS, guard=brief_shape_guard,
                          usage=self.usage, role=role, exact_cap=True)
 

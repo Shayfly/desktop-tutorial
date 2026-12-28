@@ -149,6 +149,10 @@ FALLBACK = {
 }
 ITEM_FALLBACK = 'the item stays without a picture (nothing is drawn in its place)'
 _NO_PICTURES = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)|no (?:images|pictures|photos)|without (?:images|pictures|photos)', re.I)
+# A customer who refuses STOCK photographs refuses a stock library, not pictures (the owner's requirement 6: original pictures). Read only on an engine build.
+_STOCK_ONLY = re.compile(r'(?:בלי|ללא|אין)\s+(?:אף\s+)?(?:תמונות|תמונה|צילומים)\s+(?:של\s+)?(?:מלאי|סטוק|(?:מה|מ)(?:מאגר|מאגרים|אינטרנט))'
+                         r'|(?:no|without)\s+(?:any\s+)?(?:generic\s+)?stock[\s-]+(?:photos?|photography|images?|pictures?)'
+                         r'|(?:no|without)\s+(?:images|pictures|photos)\s+from\s+(?:a\s+)?stock', re.I)
 _SITE_WORDS = re.compile(r'אתר|דף נחיתה|עמוד נחיתה|website|landing page|web site|homepage', re.I)
 _CONTENT_SITE = 'Product kind: CONTENT-ONLY website'
 
@@ -386,7 +390,7 @@ ITEM_UNKNOWN_STOP = 3     # review of #910: one picture of an unknown outcome (a
 SPEND_LOCK = threading.RLock()       # one lock for every picture's caps and counts (item pictures are asked in parallel)
 
 
-def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, spend: dict, note: dict) -> tuple[bytes, str]:
+def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio: str, spend: dict, note: dict, size: str | None = None) -> tuple[bytes, str]:
     """One picture through the provider seam. A picture this build's key already holds is used as it is (no quote, no spend, nothing sent);
     otherwise the count cap and the spend caps first, then submit with `<build>:site-art:<role>`, poll, collect."""
     from .capabilities import CapabilityRequirement
@@ -400,7 +404,7 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
         note['source'] = 'stored'                  # paid by an earlier attempt of this build: not counted again
         return _collected(provider, handle, role)
     req = CapabilityRequirement(id=f'site-art-{role}', key=IMAGE_CAPABILITY, purpose=purpose, required=False,
-                                constraints={'prompt': prompt, 'aspect_ratio': ratio})
+                                constraints={'prompt': prompt, 'aspect_ratio': ratio, **({'image_size': size} if size else {})})
     with SPEND_LOCK:                                 # the item pictures are asked ITEM_WORKERS at a time: the count, the running total and the price record are one step
         if used_images(spend) >= MAX_SITE_IMAGES:
             raise SiteArtError(f'{role} refused before any request: {used_images(spend)} of {MAX_SITE_IMAGES} site pictures of this build are used')
@@ -434,11 +438,13 @@ def ask(provider, *, build_id: str, role: str, purpose: str, prompt: str, ratio:
     return _collected(provider, handle, role)
 
 
-def ask_retrying(provider, *, role: str, **kw) -> tuple[bytes, str]:
+def ask_retrying(provider, *, role: str, retries: int | None = None, **kw) -> tuple[bytes, str]:
     """ask(), and for the hero ONE more try (HERO_RETRIES) when the provider failed it definitely and before anything was paid: that is the one error
     ask() gives the count back for (refused_before_sending: type CapabilityProviderFailure exactly), so the retry is the same key at no second cost.
     A picture that came back and was paid for (unknown outcome, a bad picture, a failed poll) is never asked again."""
     tries = 1 + (HERO_RETRIES if role == 'hero' else ITEM_RETRIES if role in ITEM_ROLES else 0)
+    if retries is not None:                  # the engine's pictures: its own count
+        tries = 1 + retries
     for n in range(tries):
         try:
             return ask(provider, role=role, **kw)
@@ -764,7 +770,12 @@ def _story_taken(core, prompt: str) -> bool:
     return 'story' in PP.picks_from_prompt(prompt)
 
 
-def needs_for(core, *, prompt: str) -> Needs:
+def engine_no_pictures(prompt: str) -> bool:
+    """Did the customer refuse pictures altogether? A refusal of stock pictures only is not one."""
+    return bool(_NO_PICTURES.search(_STOCK_ONLY.sub(' ', customer_words(prompt))))
+
+
+def needs_for(core, *, prompt: str, no_pictures: bool | None = None) -> Needs:
     from .generated_images import _kind
     skipped = []
     generated = list(getattr(core, 'generated_images', None) or ())
@@ -775,7 +786,8 @@ def needs_for(core, *, prompt: str) -> Needs:
     has_hero = has_hero or any(getattr(i, 'place', None) == 'hero' for i in uploaded)
     from . import photo_picker as PP
     has_hero = has_hero or 'hero' in PP.picks_from_prompt(prompt)
-    no_pictures = bool(_NO_PICTURES.search(customer_words(prompt)))
+    if no_pictures is None:
+        no_pictures = bool(_NO_PICTURES.search(customer_words(prompt)))
     hero = not has_hero and not no_pictures
     if has_hero:
         skipped.append({'role': 'hero', 'reason': 'the page already has a main picture'})
@@ -959,6 +971,332 @@ def generate(provider, *, build_id: str, prompt: str, needs: Needs, translate, p
                    'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
     return out
 
+
+
+# ---- the website engine's pictures (docs/design/site-engine.md sections 2 and 10; the owner, 2026-12-28: 20 to 30 original pictures and a logo,
+# at least 780 px, one look, his account only) --------------------------------------------------------------------------------------------
+ENGINE_BUDGET_SECONDS = 600.0        # no NEW request starts after it: far under the janitor's 900 s progress window and the 90-minute build ceiling
+ENGINE_BRIEF_REQUIREMENT = 'site-art-brief'
+ENGINE_BRIEF_FILE = 'brief.json'
+# The short side Google's 1K picture has for the ratios where it is under 780 (16:9 is 1376x768); every other ratio we ask is over 780 at 1K.
+ONE_K_SHORT = {'16:9': 768, '9:16': 768, '21:9': 672}
+ENGINE_PURPOSE = 'site picture'
+
+
+def is_engine_build(core) -> bool:
+    """This build is written by the website engine's free page: the route says so (site_content.full_page.REASON) and the art director is installed
+    (without it there is no picture plan, and the pictures are asked as on any other site)."""
+    from .site_content.full_page import REASON
+    route = getattr(core, 'site_route', None)
+    return getattr(route, 'reason', None) == REASON and getattr(core, 'site_crew_director', None) is not None
+
+
+def engine_size(ratio: str) -> str | None:
+    """'2K' for a picture whose 1K short side is under 780 (the size is asked per request; no setting changes); None: the configured 1K."""
+    from .web_rendition import MIN_SHORT_SIDE
+    return '2K' if ONE_K_SHORT.get(ratio, MIN_SHORT_SIDE) < MIN_SHORT_SIDE else None
+
+
+def engine_prompt(asset: dict, brief: dict, business: str, exclusions: tuple = ()) -> str:
+    """One picture's prompt: the art direction of THIS business first (the same words in every picture, so the set looks made by one hand),
+    then what this picture shows. A logo carries the brand's colours and the mood instead of a photographic direction."""
+    never = ''
+    if exclusions:
+        never = f' The picture must not show any of: {", ".join(exclusions)}.'
+    look = brief['art_direction'].rstrip(' .')
+    subject = asset['subject'].rstrip(' .')
+    if asset['kind'] == 'logo':
+        palette = brief['palette']
+        return (f'A simple, bold brand symbol for this business: {business.rstrip(".")}. It shows: {subject}. One centred emblem, flat colours '
+                f'({palette["primary"]}, {palette["accent"]}), clean geometric shapes that stay readable at 16 pixels, generous empty margin, on a plain '
+                f'flat white background. Mood of the brand: {look}. No letters, no words.' + never + ' ' + NEGATIVE)
+    return (f'Art direction of this whole set: {look}. This picture shows: {subject}. For the website of this business: {business.rstrip(".")}. '
+            'One picture of a consistent set made by one photographer or illustrator: the same light, colour treatment, lens and finish as every '
+            'other. No people\'s faces, no identifiable real person, no certificates, awards, trophies, ratings, signs or text, no copyrighted logos or '
+            'characters.' + never + ' ' + NEGATIVE)
+
+
+def engine_roles(assets: list) -> list:
+    """The journal role of each planned asset, from its place in the plan alone: a restarted worker asks under the same keys."""
+    out, n = [], 0
+    for a in assets:
+        if a['role'] in ('hero', 'symbol', 'story'):
+            out.append(a['role'])
+        else:
+            out.append(FEATURE_ROLES[n])
+            n += 1
+    return out
+
+
+class EngineArt:
+    """The pictures of an engine build, made from the brief's plan (`assets`): after the brief, before the writer, through the same seam, the
+    same `<build>:site-art:<role>` keys, the same caps and price records as every site picture. It binds what was made like any generated picture
+    (core.generated_images, a file under assets/) and leaves the records on core.site_assets: id, role, file, sha256, alt, subject, source, width,
+    height, place, lazy and bytes. A `must` picture (the hero, the logo) that cannot be made stops the build before the writer is paid; any other
+    stays out, with its reason, and nothing is drawn in its place. A restarted worker reads the stored pictures and pays for none twice."""
+
+    def __init__(self, engine, *, provider_factory, build_id: str, store, project_id, prompt: str, planner_spend, report: dict,
+                 clock=time.monotonic, workers: int = ITEM_WORKERS, budget: float = ENGINE_BUDGET_SECONDS):
+        self.engine, self.core = engine, getattr(engine, 'core', engine)
+        self.provider_factory, self.build_id, self.store, self.project_id = provider_factory, build_id, store, project_id
+        self.prompt, self.planner_spend, self.report, self.clock = prompt, planner_spend, report, clock
+        self.workers, self.budget = max(1, int(workers)), budget
+        self.records: list = []
+        self._needs = None
+
+    # -- what the site lacks, and the bounds of the plan
+    def needs(self) -> Needs:
+        if self._needs is None:
+            self._needs = needs_for(self.core, prompt=self.prompt, no_pictures=engine_no_pictures(self.prompt))
+            if getattr(self.core, 'only_delivering', None) is True:
+                self._needs.no_new = 'the pictures of this build are decided (it is only being delivered, or it continues a saved build): no picture is asked for'
+        return self._needs
+
+    def bounds(self) -> dict:
+        from .site_content.design_brief import MIN_PICTURES
+        needs, uploads = self.needs(), len(getattr(self.core, 'uploaded_images', None) or ())
+        return {'no_pictures': engine_no_pictures(self.prompt), 'need_logo': needs.symbol, 'need_hero': needs.hero,
+                'min_pictures': max(0, MIN_PICTURES - uploads)}
+
+    # -- the brief, kept before the first picture: a restarted worker plans the same pictures and asks the director nothing
+    def _brief_key(self) -> str:
+        from .artifact_keys import build_capability_artifact_key
+        return build_capability_artifact_key(project_id=str(self.project_id or 'none'), build_id=self.build_id,
+                                             requirement_id=ENGINE_BRIEF_REQUIREMENT, filename=ENGINE_BRIEF_FILE)
+
+    def stored_brief(self) -> dict | None:
+        """The brief this build kept, or None. A store that cannot be read raises: a second brief could ask for pictures that were already paid."""
+        if self.store is None:
+            return None
+        import json
+        try:
+            data = self.store.get_bytes(self._brief_key())
+        except (KeyError, FileNotFoundError):
+            return None
+        except Exception as exc:  # noqa: BLE001 -- an object store's "no such key" is None, everything else is loud
+            detail = getattr(exc, 'response', None)
+            if isinstance(detail, dict) and detail.get('Error', {}).get('Code') in {'NoSuchKey', '404', 'NotFound'}:
+                return None
+            raise SiteArtError(f'the brief kept for this build could not be read: {type(exc).__name__}') from exc
+        return json.loads(data)
+
+    def keep_brief(self, brief: dict) -> None:
+        if self.store is None:
+            _LOG.warning('SITE_ART_BRIEF_NOT_KEPT build=%s: no object store; a restarted worker would plan again', self.build_id)
+            return
+        import json
+        try:
+            self.store.put_bytes(self._brief_key(), json.dumps(brief, sort_keys=True, ensure_ascii=False).encode('utf-8'))
+        except KeyError:                  # written by an earlier attempt: the same build, the same brief
+            pass
+
+    # -- making
+    def make(self, brief: dict) -> None:
+        """Make every picture of the plan the site lacks, bind them, and leave the records. Raises SiteArtHeroFailed when a `must` picture is missing."""
+        self._run(brief, ask=self.needs().no_new is None)
+
+    def restore(self, brief: dict) -> None:
+        """A resumed build: the pictures the build already holds are read and placed again; none is asked for."""
+        self._run(brief, ask=False)
+
+    def _spend(self, provider) -> dict:
+        """The spend of this build so far, read as generate() reads it: earlier attempts at their kept prices, the planner's pictures, the caps."""
+        totals = {'quoted': Decimal('0'), 'calls': 0}
+        planner_images, planner_usd = read_planner_spend(self.planner_spend, self.build_id)
+        self.report['planner'] = {'images': planner_images, 'usd': str(planner_usd), 'source': PLANNER_SOURCE}
+        asked = earlier_requests(provider, self.build_id, ALL_ROLES)
+        kept_paid, kept_usd = earlier_spend(provider, self.store, self.project_id, self.build_id, ALL_ROLES, asked)
+        unsettled = {r for r in kept_paid if not asked[r][1]}
+        totals.update(earlier=kept_usd + planner_usd, earlier_roles=unsettled,
+                      earlier_more=sum(len(who) for who, _ in asked.values()) - len(unsettled),
+                      record=price_recorder(self.store, self.project_id, self.build_id, asker_of(provider)))
+        return totals
+
+    def _run(self, brief: dict, *, ask: bool) -> None:
+        from .capability_executor import CapabilityOutcomeUnknown
+        from .providers.image_provider import ProviderRateLimited
+        needs, rep, started = self.needs(), self.report, self.clock()
+        no_pictures = engine_no_pictures(self.prompt)
+        assets = list(brief['assets'])
+        jobs = []
+        for position, (asset, role) in enumerate(zip(assets, engine_roles(assets))):
+            why = None
+            if asset['role'] == 'symbol' and not needs.symbol:
+                why = 'the site has a logo already (a kit, an upload or a planned icon): none is drawn'
+            elif asset['role'] != 'symbol' and no_pictures:
+                why = 'the customer asked for no pictures'
+            elif asset['role'] == 'hero' and not needs.hero:
+                why = 'the page already has a main picture'
+            elif asset['role'] == 'story' and not needs.story:
+                why = 'the story section already has a picture'
+            if why:
+                rep['skipped'].append({'id': asset['id'], 'role': asset['role'], 'reason': why})
+                continue
+            jobs.append({'asset': asset, 'role': role, 'position': position, 'note': {'role': role, 'id': asset['id']},
+                         'must': asset['must'] is True or asset['role'] in ('hero', 'symbol')})
+        jobs.sort(key=lambda j: (not j['must'], j['position']))        # the must pictures first, one after the other
+        state = {'stop': needs.no_new if ask is False else None, 'unknown_in_a_row': 0}
+        if not ask and state['stop'] is None:
+            state['stop'] = 'the build was resumed: no new picture is asked for'
+        provider, unavailable = None, None
+        if jobs:
+            try:
+                provider = self.provider_factory()
+                if provider is None:
+                    raise SiteArtError('no image provider is configured')
+                rep['provider'] = getattr(provider, 'name', type(provider).__name__)
+            except Exception as exc:  # noqa: BLE001 -- not configured: said for every picture, a must one stops the build below
+                provider, unavailable = None, f'{type(exc).__name__}: {str(exc)[:200]}'
+        spend = {'quoted': Decimal('0'), 'calls': 0, 'earlier': Decimal('0')}
+        if provider is not None and state['stop'] is None:
+            try:
+                spend = self._spend(provider)
+            except Exception as exc:  # noqa: BLE001 -- the spend cannot be read: nothing NEW is asked (stored pictures are still read)
+                state['stop'] = f'the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'
+        business = subject_of(self.prompt)
+        general = dietary_exclusions(self.prompt)
+
+        def fetch(job: dict) -> None:
+            asset, role, note = job['asset'], job['role'], job['note']
+            job.pop('error', None)
+            job.pop('got', None)
+            try:
+                if provider is None:
+                    raise SiteArtError(unavailable or 'no image provider')
+                paid = stored_handle(provider, idempotency_key(self.build_id, role)) is not None
+                if not paid:
+                    if state['stop'] is None and self.clock() - started >= self.budget:
+                        state['stop'] = f'the pictures used their {self.budget:.0f} s budget before this one was asked'
+                    if state['stop'] is not None:
+                        raise SiteArtError(state['stop'])
+                ratio = asset['ratio']
+                data, mime = ask_retrying(provider, build_id=self.build_id, role=role, retries=1, purpose=ENGINE_PURPOSE,
+                                          prompt=engine_prompt(asset, brief, business, item_exclusions(general, asset['subject'], asset['subject'])),
+                                          ratio=ratio, size=engine_size(ratio), spend=spend, note=note)
+                note['size_asked'] = engine_size(ratio) or '1K'
+                arrived = _open(data).size
+                note['arrived'] = list(arrived)
+                if asset['kind'] == 'image' and min(arrived) < MIN_SHORT_SIDE:
+                    note['under_780'] = True
+                    _LOG.warning('SITE_ART_UNDER_780 build=%s id=%s arrived=%sx%s', self.build_id, asset['id'], *arrived)
+                place = 'icon' if asset['kind'] == 'logo' else {'hero': 'hero', 'story': 'story'}.get(asset['role'], 'gallery')
+                job['got'] = _checked_noted(note, data, mime, role=role, place=place)
+                with SPEND_LOCK:
+                    state['unknown_in_a_row'] = 0
+            except Exception as exc:  # noqa: BLE001 -- recorded with its reason by the caller
+                job['error'] = exc
+                if isinstance(exc, CapabilityOutcomeUnknown):
+                    with SPEND_LOCK:
+                        state['unknown_in_a_row'] += 1
+                        if state['unknown_in_a_row'] >= ITEM_UNKNOWN_STOP and state['stop'] is None:
+                            state['stop'] = f'{state["unknown_in_a_row"]} pictures in a row ended with an unknown outcome; no further picture is asked'
+        from .web_rendition import MIN_SHORT_SIDE
+        musts = [j for j in jobs if j['must']]
+        for job in musts:
+            fetch(job)
+            if 'got' not in job:
+                reason = f'{type(job["error"]).__name__}: {str(job["error"])[:200]}'
+                rep['failed'].append({'id': job['asset']['id'], 'role': job['role'], 'reason': reason})
+                rep['fallbacks'].append({'id': job['asset']['id'], 'role': job['role'], 'kept': 'the build stops: the page writer is not paid', 'reason': reason})
+                rep['hero_failed' if job['asset']['role'] == 'hero' else 'logo_failed'] = reason
+                raise SiteArtHeroFailed(f'the {"hero picture" if job["asset"]["role"] == "hero" else "logo"} of the site could not be made: {reason}')
+        rest = [j for j in jobs if not j['must']]
+        if len(rest) > 1 and self.workers > 1:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=self.workers) as pool:
+                list(pool.map(fetch, rest))
+        else:
+            for job in rest:
+                fetch(job)
+        for job in rest:                  # once more, one at a time, for the rate-limited ones: a 429 created and charged nothing
+            if isinstance(job.get('error'), ProviderRateLimited):
+                job['note']['retried_after_rate_limit'] = True
+                job['note'].pop('sent', None)
+                fetch(job)
+        self._bind(brief, jobs, spend, started)
+
+    def _bind(self, brief: dict, jobs: list, spend: dict, started: float) -> None:
+        """Bind what was made, in the plan's order, under the index its place in the plan gives (the same after a restart), and leave the records."""
+        from .generated_images import GeneratedImage, add_generated
+        rep, core = self.report, self.core
+        first = brief['pages'][0]['sections'][0]['id']
+        total = len(brief['assets'])
+        base = max((getattr(i, 'index', 0) for i in getattr(core, 'generated_images', None) or ()), default=0)
+        bound, records, files, symbol_png, hero_bytes = [], [], {}, None, None
+        for job in sorted(jobs, key=lambda j: j['position']):
+            asset, role, note = job['asset'], job['role'], job['note']
+            if 'got' not in job:
+                exc = job.get('error')
+                reason = f'{type(exc).__name__}: {str(exc)[:200]}'
+                rep['failed'].append({'id': asset['id'], 'role': role, 'reason': reason, **({'quote': note['quote']} if 'quote' in note else {})})
+                rep['fallbacks'].append({'id': asset['id'], 'role': role, 'kept': ITEM_FALLBACK, 'reason': reason})
+                _LOG.warning('SITE_ART_ITEM_FAILED build=%s id=%s %s', self.build_id, asset['id'], reason)
+                continue
+            data, mime, w, h = job['got']
+            index = base + 1 + job['position']
+            purpose = HERO_PURPOSE if asset['role'] == 'hero' else ENGINE_PURPOSE
+            if asset['kind'] == 'logo':
+                symbol_png = _png_of(data)
+                files.update({p: (b, 'image/png') for p, b in icons_from_symbol(symbol_png).items()})
+                logo, why = header_symbol(symbol_png)
+                if logo is None:
+                    rep['header_logo'] = {'used': False, 'reason': why}
+                    rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'place': 'icons only'})
+                    continue
+                data, mime, purpose = logo, 'image/png', HEADER_SYMBOL_PURPOSE
+                w = h = _open(logo).width
+                rep['header_logo'] = {'used': True}
+            elif asset['role'] == 'hero':
+                hero_bytes = data
+            image = GeneratedImage(index=index, requirement_id=f'site-art-{role}', purpose=purpose, mime=mime, width=w, height=h,
+                                   sha256=hashlib.sha256(data).hexdigest(), alt=asset['alt'], data=data)
+            bound.append(image)
+            section = asset['place'].partition('/')[2]
+            records.append({'id': asset['id'], 'kind': asset['kind'], 'role': asset['role'], 'file': image.uri, 'marker': image.marker,
+                            'sha256': image.sha256, 'alt': asset['alt'], 'subject': asset['subject'], 'source': 'generated', 'width': w, 'height': h,
+                            'bytes': len(data), 'place': asset['place'], 'lazy': not (asset['role'] in ('hero', 'symbol') or section in (first, 'header'))})
+            rep['images'].append({**note, 'place': asset['place'], 'sha256': image.sha256, 'bytes': len(data)})
+        if bound:
+            add_generated(self.engine, bound, self.prompt)
+        needs = self.needs()
+        if needs.share and hero_bytes is not None:       # the link-preview picture is the hero with the real mark on it: no second request
+            mark = needs.lockup if needs.lockup is not None else (_open(symbol_png) if symbol_png else None)
+            files[OG_PATH] = (share_image(hero_bytes, mark, needs.panel), 'image/jpeg')
+        if files:
+            core.repository_transform = SiteArtTransform(getattr(core, 'repository_transform', None), files,
+                                                         kit_og=getattr(core, 'logo_kit_files', None) is not None)
+            rep['files'] = sorted(files)
+        for upload in getattr(core, 'uploaded_images', None) or ():
+            data = getattr(upload, 'data', b'') or b''
+            records.append({'id': f'upload-{upload.index}', 'kind': 'image', 'role': getattr(upload, 'place', None), 'file': getattr(upload, 'uri', None),
+                            'marker': upload.marker, 'sha256': hashlib.sha256(data).hexdigest(), 'alt': getattr(upload, 'alt', ''), 'subject': None,
+                            'source': 'uploaded', 'width': getattr(upload, 'width', None), 'height': getattr(upload, 'height', None),
+                            'bytes': len(data), 'place': None, 'lazy': getattr(upload, 'place', None) != 'hero'})
+        self.records = core.site_assets = records
+        asked, made = len(jobs), sum(1 for j in jobs if 'got' in j)
+        rep['planned'], rep['delivered'] = asked, made
+        if made < asked:
+            rep['message'] = f'נמסר עם {made} מתוך {asked} תמונות'
+        rep['weight'] = {'total_bytes': sum(r['bytes'] for r in records), 'first_screen_bytes': sum(r['bytes'] for r in records if not r['lazy'])}
+        build = spend['earlier'] + spend['quoted']
+        rep['cost'] = {'quoted_usd': str(spend['quoted']) if spend['quoted'] else '0', 'calls': spend['calls'],
+                       'build_upper_bound_usd': ((str(build) if build else '0') if 'planner' in rep else 'unknown'),
+                       'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
+        rep['seconds'] = round(self.clock() - started, 3)
+        _LOG.info('SITE_ART_ENGINE build=%s planned=%d delivered=%d bytes=%d first_screen=%d seconds=%s', self.build_id, asked, made,
+                  rep['weight']['total_bytes'], rep['weight']['first_screen_bytes'], rep['seconds'])
+
+    def writer_text(self) -> str:
+        """What the page writer is told (the spec requirement SITE-ASSETS): the pictures that EXIST, each with its place; never a missing one."""
+        import json
+        rows = [{'id': r['id'], 'src': r['marker'], 'alt': r['alt'], 'width': r['width'], 'height': r['height'], 'role': r['role'], 'place': r['place'],
+                 'loading': 'lazy' if r['lazy'] else 'eager'} for r in self.records if r['source'] == 'generated']
+        if not rows:
+            return ('No picture was made for this page: place no picture of your own and draw none in code.')
+        return ('The pictures of this page, already made (JSON). Put each one in an <img> with exactly this src, alt, width and height, with '
+                'data-148-asset="<id>", inside the section whose id is the part of `place` after the "/" (the logo in the header), and add '
+                'loading="lazy" where `loading` says lazy (never on the others). Use no other picture and draw none in code:\n'
+                + json.dumps(rows, ensure_ascii=False))
 
 NO_BUILD_ID = 'the build has no id to key its pictures by, so nothing was asked (the worker sets site_art_build_id before the gates)'
 
@@ -1486,6 +1824,15 @@ def install(engine, *, request: dict, prompt: str, build_id: str, translate, pro
         return prompt
     core = getattr(engine, 'core', engine)
     from .game_kit.builder import is_game_build
+    if is_engine_build(core) and not is_game_build(request):
+        # The website engine (docs/design/site-engine.md): NOTHING is asked here. The art director's brief holds the picture plan, and the
+        # pictures are made from it between the brief and the writer (EngineArt.make, called by crew_stage).
+        core.site_art = {'engine': True, 'skipped': [], 'failed': [], 'images': [], 'fallbacks': []}
+        core.site_engine_art = EngineArt(engine, provider_factory=provider_factory, build_id=build_id, store=store,
+                                         project_id=request.get('public_project_id'), prompt=prompt, planner_spend=planner_spend, report=core.site_art, clock=clock)
+        from .a4 import install_asset_check
+        install_asset_check(engine)
+        return f'{prompt}\n\n{OWNER_RULE}'
     if is_game_build(request) or not is_site(request.get('prompt') or prompt):
         core.site_art = {'skipped': [{'role': r, 'reason': 'not a website or landing page'} for r in ROLES]}
         return prompt
