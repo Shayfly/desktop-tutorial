@@ -175,6 +175,7 @@ class Preview:
                                         env={'DATA_DIR': data, 'PATH': os.environ['PATH'], 'PYTHONDONTWRITEBYTECODE': '1'},
                                         **user)
         port = int(self.process.stdout.readline())
+        self.port = port
         self.data = Path(data)
         self.id = f'prv_{uuid.uuid4().hex}'
         self.url = f'https://{self.id.replace("_", "-")}.{SUFFIX}'
@@ -283,6 +284,64 @@ def test_the_router_alone_leaves_the_owner_outside_his_private_preview(site, pw,
     tab = phone.press(preview)
     tab.wait_for_url(preview.url + '/owner')
     assert 'התצוגה הזאת פרטית' in tab.locator('h1').text_content()
+    preview.process.kill()
+    router.shutdown()
+    phone.browser.close()
+
+
+def test_a_built_site_gets_the_module_the_button_and_shows_what_visitors_send_to_the_owner_alone(site, pw, monkeypatch, tmp_path):
+    """The whole chain (2026-12-28): the owner's brief -> the approved contract keeps visitors' records private -> the build's
+    placement puts owner_access.py in the generated files -> the button shows for that version -> one tap signs him in -> he
+    reads what a visitor sent, and a stranger and a new account do not."""
+    import json
+    import urllib.error
+    import urllib.request
+
+    from omni_prod import discovery as d
+    from omni_prod import product_architect as pa
+    from omni_prod.owner_access import placement
+    from tests.test_private_records import PRODUCT as MESSAGES
+    router = _router(site, preview_inspector.make_inspecting_handler)
+    phone = Phone(pw, site, router, monkeypatch)
+    account = pricing.OWNER_ACCOUNT_ID                          # the phone's own user: Phone made it the owner
+    brief = d.answer(d.start('Contact form for my clinic', d.RECOMMEND), {'personal_data': 'yes'})
+    contract = pa.ProductArchitect(account_id=account).compile(d.build_prompt(brief)[0], project_id=phone.project,
+                                                               contract_version=1)
+    engine = type('Engine', (), {})()
+    engine.executor = engine.repository_transform = None
+    engine.architect = object()
+    assert placement.install(engine, contract=contract.to_dict(), account_id=account) == 'on'
+    files = engine.repository_transform({'app.py': MESSAGES.replace(
+        'http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()',
+        'server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)\n'
+        'print(server.server_address[1], flush=True)\nserver.serve_forever()')})
+    assert placement.check(files) == []
+    code = Path(tempfile.mkdtemp(prefix='owner-built-'))
+    code.chmod(0o755)
+    for name, text in files.items():
+        (code / name).write_text(text)
+        (code / name).chmod(0o644)
+    phone.version = IA._v28.engine.workspace.commit(project_id=phone.key, repository=files, message='built').id
+    preview = Preview(dict(site, code=code), phone.key, phone.version)
+    direct = f'http://127.0.0.1:{preview.port}'            # past the preview's own privacy: what the product itself answers
+
+    def ask(method, path, body=None):
+        request = urllib.request.Request(direct + path, method=method, data=json.dumps(body).encode() if body else None,
+                                         headers={'Content-Type': 'application/json'})
+        try:
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=10) as answer:
+                return answer.status, answer.read().decode()
+        except urllib.error.HTTPError as no:
+            return no.code, no.read().decode()
+    said = 'call-me-' + uuid.uuid4().hex
+    assert ask('POST', '/api/messages', {'text': said})[0] == 201
+    assert ask('POST', '/api/signup', {'email': 'new@x.example', 'password': uuid.uuid4().hex})[0] == 201
+    for path in ('/api/messages', '/owner/me', '/admin', '/api/messages/export'):
+        status, text = ask('GET', path)
+        assert said not in text and (status in (401, 404) or path == '/admin'), (path, status)
+    tab = phone.press(preview)                                  # waits for #ownerEntryBtn: it shows for this version
+    tab.wait_for_url(preview.url + '/owner')
+    assert said in tab.evaluate("fetch('/api/messages').then(r => r.text())")
     preview.process.kill()
     router.shutdown()
     phone.browser.close()
