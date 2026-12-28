@@ -1,0 +1,148 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/test_own_pictures_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "OPB1",
+   "what": "the composer keeps a limit of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "(S.me && S.me.max_images_per_message) || Infinity;",
+     "new": "6;"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ]
+  },
+  {
+   "id": "OPB2",
+   "what": "one failed picture stops the others from going up",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "why = explain(err); renderTray(); continue; }",
+     "new": "why = explain(err); renderTray(); break; }"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ]
+  },
+  {
+   "id": "OPB3",
+   "what": "the message is sent without the picture that failed",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "if (failed.length && st.visit === visit) throw",
+     "new": "if (false) throw"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ]
+  },
+  {
+   "id": "OPB4",
+   "what": "the upload of many pictures does not say which one is going up",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": ".replace('{i}', at).replace('{n}', total);",
+     "new": ".replace('{i}', 1).replace('{n}', total);"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ]
+  },
+  {
+   "id": "OPB5",
+   "what": "a retry uploads again what is already up",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "if(!p.uploadedId)p.uploadedId=",
+     "new": "p.uploadedId="
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_twenty_pictures_go_up_with_their_number_said_and_one_failure_loses_none"
+   ]
+  },
+  {
+   "id": "OPB6",
+   "what": "the chat shows the question without its buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (a.type === 'picture_place') out.push(",
+     "new": "if (a.type === 'no_picture_place') out.push("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_before_the_build_the_unclear_place_is_a_button"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_before_the_build_the_unclear_place_is_a_button"
+   ]
+  },
+  {
+   "id": "OPB7",
+   "what": "the button of the change panel does not say which place was chosen",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "sendModification({ ...(m.extra || {}), picture_place: c })",
+     "new": "sendModification(m.extra)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_after_the_build_the_unclear_place_is_a_button_in_the_change_panel"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_after_the_build_the_unclear_place_is_a_button_in_the_change_panel"
+   ]
+  }
+ ]
+}

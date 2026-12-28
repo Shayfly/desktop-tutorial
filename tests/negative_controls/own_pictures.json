@@ -436,6 +436,159 @@
    "expect_failed": [
     "test_the_worker_host_writes_owner"
    ]
-  }
- ]
+  },
+ {
+  "id": "OP26",
+  "what": "before the build the unclear place is asked in words only, with no buttons",
+  "mutations": [
+   {
+    "file": "omni_prod/conversation/supervisor.py",
+    "old": "turn.actions += [{'type': 'picture_place', 'choice': c} for c in own.get('choices', [])]",
+    "new": "pass"
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it"
+  ],
+  "expect_failed": [
+   "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it"
+  ]
+ },
+ {
+  "id": "OP27",
+  "what": "the name a button sends is matched loosely and asked again",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures.py",
+    "old": "    if text in choices:",
+    "new": "    if False:"
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::OneModelCall::test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
+  ],
+  "expect_failed": [
+   "test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
+  ]
+ },
+ {
+  "id": "OP28",
+  "what": "a build whose page lacks the heading gives the picture no section of its own",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures_build.py",
+    "old": "    own_section = True\n",
+    "new": "    own_section = False\n"
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+  ],
+  "expect_failed": [
+   "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+  ]
+ },
+ {
+  "id": "OP29",
+  "what": "a model reads the platform's own section and may rewrite it",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures_page.py",
+    "old": "'data-148-own-section' in n.attrs or ",
+    "new": ""
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+  ],
+  "expect_failed": [
+   "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+  ]
+ },
+ {
+  "id": "OP30",
+  "what": "a picture that cannot be placed anywhere fails the whole build",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures_page.py",
+    "old": "if i['mark'] not in impossible]",
+    "new": "if True]"
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+  ],
+  "expect_failed": [
+   "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+  ]
+ },
+ {
+  "id": "OP31",
+  "what": "a build passes with a picture that has a place and is not shown there",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures_page.py",
+    "old": "impossible = [i['mark'] for i in getattr(self.transform, 'missing', ())]",
+    "new": "impossible = [i['mark'] for i in self.items]"
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+  ],
+  "expect_failed": [
+   "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+  ]
+ },
+ {
+  "id": "OP32",
+  "what": "a picture that is nowhere is dropped without a word",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures_build.py",
+    "old": "lost = [i['place'] for i in items if i not in shown]",
+    "new": "lost = []"
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+  ],
+  "expect_failed": [
+   "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+  ]
+ },
+ {
+  "id": "OP33",
+  "what": "a title no heading rule reads leaves its own section empty",
+  "mutations": [
+   {
+    "file": "omni_prod/own_pictures_page.py",
+    "old": " or [n for n in parse(source).walk() if n.attrs.get('data-148-part') == _part_id(place)]",
+    "new": ""
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+  ],
+  "expect_failed": [
+   "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+  ]
+ },
+ {
+  "id": "OP34",
+  "what": "the build's evidence says nothing of the customer's pictures",
+  "mutations": [
+   {
+    "file": "omni_prod/worker_tasks.py",
+    "old": "            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),\n",
+    "new": ""
+   }
+  ],
+  "targets": [
+   "tests/test_own_pictures.py::TheBuild::test_the_built_evidence_carries_it"
+  ],
+  "expect_failed": [
+   "test_the_built_evidence_carries_it"
+  ]
+ }
+]
 }

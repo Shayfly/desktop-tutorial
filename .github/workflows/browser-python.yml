@@ -1260,6 +1260,14 @@ jobs:
         env:
           A2_REQUIRE_BROWSER: '1'
         run: python -m pytest -q -rs tests/test_own_pictures_browser.py
+      - name: Own picture screens, their negative controls
+        if: always()
+        timeout-minutes: 8
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          A2_REQUIRE_BROWSER: '1'
+        run: python scripts/run_negative_controls.py own_pictures_browser
       - name: No test may be skipped
         if: always()
         run: |
