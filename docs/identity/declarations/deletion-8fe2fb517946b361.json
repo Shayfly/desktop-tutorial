@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/providers/venice_video.py",
+ "deleted_sha256": "7518401026d864418c30f228e2c50425e5115d03c2baa00f466c42904884b22d",
+ "reason": "10 USD video cap per game build (owner 2026-12-28): TRIAL_MAX_USD 3.00 replaced by 10.00 and the texts that stated 3 USD.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

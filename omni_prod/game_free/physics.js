@@ -78,7 +78,7 @@
                 punch: ['strike-a', 'attack', 'strike-b'], kick: ['strike-b', 'strike-a', 'attack'], 'strike-a': ['strike-a', 'attack', 'strike-b'], 'strike-b': ['strike-b', 'strike-a', 'attack'],
                 attack: ['attack', 'strike-a', 'strike-b'], action: ['strike-a', 'attack', 'strike-b'], special: ['special', 'strike-a', 'attack'], 'throw': ['strike-b', 'strike-a', 'attack'] };
   var SPORT_KICK = ['strike-a', 'strike-b', 'attack'];      // in a ball game Google is asked for a kick as strike-a and for a throw as strike-b (game_motion.SPORT_STRIKES): the option sport
-  var OTHER_STRIKE = { punch: 'strike-b', 'strike-a': 'strike-b', action: 'strike-b', kick: 'strike-a', 'strike-b': 'strike-a', special: 'strike-a', 'throw': 'strike-a', 'sport-kick': 'strike-b' };
+  var OTHER_STRIKE = { punch: 'strike-b', 'strike-a': 'strike-b', action: 'strike-b', kick: 'strike-a', 'strike-b': 'strike-a', special: 'strike-a', 'throw': 'strike-a', attack: 'strike-b', 'sport-kick': 'strike-b' };
   var NOT_A_STRIKE = ['idle', 'walk', 'run', 'jump', 'block', 'crouch', 'win', 'hit', 'fall', 'get-up'], HELD = ['block', 'crouch', 'win'];
   // where a body is and what a strike covers, in shares of the character's height (`tall`): [how far in front of his feet, from this high, to this high]. Choices, not measured on Google's pictures
   // JUMP: how high he jumps, so that at the top he is over a kick (0.7) and a punch (0.88)
@@ -121,14 +121,14 @@
     a.go = function (x, y, run) { goX = clamp(number(x, 'go x', -Infinity), -1, 1); goY = clamp(number(y === undefined ? 0 : y, 'go y', -Infinity), -1, 1); var n = Math.hypot(goX, goY); if (n < DEAD) goX = goY = 0; if (n > 1) { goX /= n; goY /= n; } fast = !!run; went = true; };
     // a strike, or a move of the role's own. true: it began; false: he is busy, and the press is kept for a moment (on the ground it is not)
     a.act = function (word, p) {
-      known(word); if (g.ownMotions) g.noteAct(a, word, find(word).own); if (NOT_A_STRIKE.indexOf(word) >= 0) no('act is for a strike or a move of the role, not ' + word); p = p || {}; options(p, ['windup', 'follow', 'moving', 'firm'], 'act'); var q = { word: word, left: BUFFER, firm: !!p.firm };          // firm: it begins also in the middle of a blow taken, and until it lands a blow does not stop it
+      known(word); if (g.ownMotions) g.noteAct(a, word, find(word)); if (NOT_A_STRIKE.indexOf(word) >= 0) no('act is for a strike or a move of the role, not ' + word); p = p || {}; options(p, ['windup', 'follow', 'moving', 'firm'], 'act'); var q = { word: word, left: BUFFER, firm: !!p.firm };          // firm: it begins also in the middle of a blow taken, and until it lands a blow does not stop it
       ['windup', 'follow', 'moving'].forEach(function (k) { q[k] = number(p[k] === undefined ? C[k] : p[k], k, 0); });
       if (q.firm && act && act.kind === 'hurt') { act = null; pushX = 0; ends = (ends + 1) % TRACKS; }
       if (!act) { strike(q); return true; }
       if (!a.down) want = q; return false; };
-    a.hold = function (word) { known(word); if (HELD.indexOf(word) < 0) no('hold takes block, crouch or win, not ' + word); if (g.ownMotions) g.noteAct(a, word, find(word).own); if (!held || held.word !== word) held = { word: word, since: g.time - 1e-6 }; held.now = true; };      // kept while it is called in every step: 'block', 'crouch', 'win'
+    a.hold = function (word) { known(word); if (HELD.indexOf(word) < 0) no('hold takes block, crouch or win, not ' + word); if (g.ownMotions) g.noteAct(a, word, find(word)); if (!held || held.word !== word) held = { word: word, since: g.time - 1e-6 }; held.now = true; };      // kept while it is called in every step: 'block', 'crouch', 'win'
     // a jump: true when it began. The kit takes him up and down: a.lift is how high he is above his feet's place (x, y), which go on being his place on the ground
-    a.jump = function (speed) { if (g.ownMotions) g.noteAct(a, 'jump', find('jump').own); if (act || held && held.now || a.air || a.lift > 0) return false; rise = number(speed === undefined ? C.jump : speed, 'jump', 0); a.lift = rise > 0 ? 1e-6 : 0; return rise > 0; };
+    a.jump = function (speed) { if (g.ownMotions) g.noteAct(a, 'jump', find('jump')); if (act || held && held.now || a.air || a.lift > 0) return false; rise = number(speed === undefined ? C.jump : speed, 'jump', 0); a.lift = rise > 0 ? 1e-6 : 0; return rise > 0; };
     a.lookAt = function (x) { looked = true; if (!act && Math.abs(number(x, 'lookAt', -Infinity) - a.x) > 1) a.face = x > a.x ? 1 : -1; };          // never turns in the middle of a strike, a blow or a fall
     // a blow taken. false: he is on the ground or getting up, and nothing happened
     a.hurt = function (p) {

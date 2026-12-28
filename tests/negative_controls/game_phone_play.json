@@ -265,8 +265,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "max_chars=limits_for(state.owner)[0], phone=_phone_play(state)))",
-     "new": "max_chars=limits_for(state.owner)[0]))"
+     "old": "max_chars=limits_for(state.owner)[0], phone=_phone_play(state), buttons=_buttons(state)))",
+     "new": "max_chars=limits_for(state.owner)[0], buttons=_buttons(state)))"
     }
    ],
    "targets": [
@@ -976,8 +976,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "returns = {**size_return_evidence(engine), **picture_returns_evidence(engine), **written_anew_evidence(engine)}",
-     "new": "returns = {**picture_returns_evidence(engine), **written_anew_evidence(engine)}"
+     "old": "returns = {**size_return_evidence(engine), **picture_returns_evidence(engine), **buttons_evidence(engine), **written_anew_evidence(engine)}",
+     "new": "returns = {**picture_returns_evidence(engine), **buttons_evidence(engine), **written_anew_evidence(engine)}"
     }
    ],
    "targets": [

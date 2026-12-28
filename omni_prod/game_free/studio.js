@@ -746,8 +746,8 @@
     // OMNI_GAME_BUTTONS (window.__ownMotions): what the game asked the PLAYER's character to do in this play, so that the probe judges a button by the motion it was asked for, not by pixels.
     var OWN = window.__ownMotions === true, motionsAsked = [];
     g.ownMotions = OWN;
-    function askedNow(by, word, own) { if (OWN && motionsAsked.length < 400 && !motionsAsked.some(function (r) { return r.by === by && r.w === word; })) motionsAsked.push({ by: by, w: word, own: own }); }
-    g.noteAct = function (actor, word, own) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, own); };
+    function askedNow(by, word, own, shown) { if (OWN && motionsAsked.length < 400 && !motionsAsked.some(function (r) { return r.by === by && r.w === word; })) motionsAsked.push({ by: by, w: word, own: own, m: shown || null }); }
+    g.noteAct = function (actor, word, found) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, found.own, found.own ? (motionImgs[actor.role] ? motionName(motionImgs[actor.role], found.state) : found.state) : null); };          // `shown`: the video that plays ("attack" may be the video of the punch)
     // ---- what the game declares so the probe can check the REAL game and not the kit: the playing area (g.play = {x, y, w, h} in world units: the pitch, the arena, the board)
     // and the things the player moves (g.track(obj, ['x', 'y']): the player, the ball, the aim). Both are emptied before every play; init, update or draw sets them again.
     var tracked = [];
@@ -889,11 +889,13 @@
     // ---- keyboard, pointer, on-screen controls
     window.addEventListener('keydown', function (e) {
       if (e.code === 'KeyP' || e.code === 'Escape') { if (!e.repeat) togglePause(); e.preventDefault(); return; }
-      var k = KEYS[e.code]; if (!k) return; e.preventDefault(); g.sound.unlock();
+      var k = KEYS[e.code]; if (!k) return;
+      if ((k === 'action3' || k === 'action4') && (e.ctrlKey || e.metaKey || e.altKey || !(ctl.buttons || []).some(function (b) { return b.name === k; }))) return;          // C, V, L and ; stay the browser's (copy, paste) unless the page has the button
+      e.preventDefault(); g.sound.unlock();
       if (!held[k]) edge[k] = true; held[k] = true;
       if (g.status === 'title' && (k === 'action')) begin();
     });
-    window.addEventListener('keyup', function (e) { var k = KEYS[e.code]; if (k) { held[k] = false; e.preventDefault(); } });
+    window.addEventListener('keyup', function (e) { var k = KEYS[e.code]; if (k) { var was = held[k]; held[k] = false; if (was || (k !== 'action3' && k !== 'action4')) e.preventDefault(); } });
     window.addEventListener('blur', function () { held = {}; });
     document.addEventListener('visibilitychange', function () { if (document.hidden && g.status === 'playing') togglePause(); });
     // What the page refuses so that fast taps and two thumbs never zoom it (the viewport meta and touch-action:none are not enough on iOS, which zooms by pinch and double tap whatever they say):

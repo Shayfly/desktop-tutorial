@@ -120,6 +120,19 @@ class ThePress(unittest.TestCase):
                 page.keyboard.up(key)
             self.assertEqual(sorted(page.evaluate('() => window.__held')), ['action3', 'action4'])
 
+    def test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons(self):
+        watch = "() => { window.__eaten = []; window.addEventListener('keydown', e => window.__eaten.push([e.code, e.ctrlKey, e.defaultPrevented])); }"
+        for n, ctrl, eaten in ((4, False, True), (4, True, False), (2, False, False)):
+            for buttons in (True,) if n == 4 else (True, False):
+                with self.subTest(n=n, ctrl=ctrl, buttons=buttons), opened(page_of(code(n), buttons=buttons)) as page:
+                    page.evaluate(watch)
+                    if ctrl:
+                        page.keyboard.down('Control')
+                    for key in ('KeyC', 'KeyV', 'KeyL', 'Semicolon'):
+                        page.keyboard.press(key)
+                    got = page.evaluate("() => window.__eaten.filter(x => !x[0].startsWith('Control'))")
+                    self.assertEqual([x[2] for x in got], [eaten] * 4, got)
+
     def test_the_probe_reads_what_each_finger_asked_of_the_player(self):
         for n, want in ((3, ['punch', 'kick', 'jump']), (4, ['punch', 'kick', 'jump', 'special'])):
             with self.subTest(n):
@@ -166,6 +179,47 @@ class NoStrikeForAnother(unittest.TestCase):
                 return page.evaluate('() => window.__pose')
             finally:
                 browser.close()
+
+    def measured(self, first, second, videos, sport=False):
+        """The findings of a real play of two buttons, a hero with the videos named."""
+        from tests.test_game_free_motion_browser import IDLE, SPRITE, WALK, entry, still, strip
+        body = f"if (input.pressed('action')) a.act('{first}'); if (input.pressed('action2')) a.act('{second}');"
+        source = code(2, body)
+        if sport:
+            source = source.replace("{ x: 200, y: 300 }", "{ x: 200, y: 300, sport: true }")
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'motions': {'hero': {m: entry(m, 4, False) for m in videos}}}
+        files = {SPRITE: still(IDLE), **{f'assets/148ai-motion-hero-{m}.webp': strip(WALK) for m in videos}}
+        with tempfile.TemporaryDirectory() as d, served(d), sync_playwright() as p:
+            (Path(d) / 'index.html').write_text(page_of(source, art=art), encoding='utf-8')
+            for name, data in files.items():
+                (Path(d) / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(d) / name).write_bytes(data)
+            browser = P._launch(p)
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 700})
+                page.goto(f'http://127.0.0.1:{served.port}/index.html')
+                page.wait_for_function("() => window.__studio && (s => s.loaded === s.declared)(window.__studio.stats().art.sprites)")
+                rows = []
+                for button, key in (('action', 'KeyZ'), ('action2', 'KeyX')):
+                    page.evaluate('() => window.__studio.start()')
+                    page.wait_for_timeout(400)
+                    page.keyboard.down(key)
+                    page.wait_for_timeout(150)
+                    page.keyboard.up(key)
+                    page.wait_for_timeout(100)
+                    rows.append({'button': button, 'asked': page.evaluate('() => window.__studio.motionsAsked()')})
+            finally:
+                browser.close()
+        return [f['kind'] for f in BT.findings({'computer': {'button_actions': {'idle': [], 'buttons': rows}}}, source, None)]
+
+    def test_two_buttons_that_play_one_clip_are_found_in_the_page(self):
+        for first, second, videos, sport, want in (('punch', 'attack', ['strike-a'], False, ['buttons_same_motion']), ('kick', 'throw', ['strike-b'], False, ['buttons_same_motion']),
+                                                   ('punch', 'kick', ['strike-a'], True, [])):          # a ball game: a shared motion is never a finding
+            with self.subTest((first, second, sport)):
+                self.assertEqual(self.measured(first, second, videos, sport), want)
+
+    def test_an_attack_with_no_punch_clip_is_not_the_kick(self):
+        self.assertEqual(self.measured('attack', 'kick', ['strike-b']), [])
 
     def test_a_kick_without_its_clip_does_not_punch(self):
         self.assertEqual(self.shown(False), 'strike-a', 'a game of before plays what it played')

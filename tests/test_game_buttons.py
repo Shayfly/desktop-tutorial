@@ -8,6 +8,7 @@ import json
 import os
 import types
 import unittest
+from pathlib import Path
 from decimal import Decimal
 from unittest import mock
 
@@ -52,28 +53,59 @@ GOOD = measures(press('action', 'punch'), press('action2', 'kick'), press('actio
 TWO_PUNCHES = measures(press('action', 'punch'), press('action2', 'punch'))
 
 
-class TheReading(unittest.TestCase):
-    def test_a_clear_number_in_three_languages(self):
-        for text, count, kinds in (('ביקשתי במשחק 3 כפתורי פעולה', 3, []), ('שלושה כפתורים: אגרוף, בעיטה, קפיצה', 3, ['punch', 'kick', 'jump']), ('משחק מכות עם 3 כפתורים', 3, []),
-                                   ('עם 3 כפתורי פעולה - אחד לאגרוף, אחד לבעיטה ואחד להגנה', 3, ['punch', 'kick', 'block']), (ASKED, 3, ['punch', 'kick', 'jump']), ('3 buttons (punch, kick, block)', 3, ['punch', 'kick', 'block']),
-                                   ('لعبة قتال مع ثلاثة أزرار: لكمة، ركلة، قفز', 3, ['punch', 'kick', 'jump']), ('٣ أزرار حركة', 3, []), ('زرين للحركة', 2, []), ('משחק עם 4 כפתורי כיוון ו-2 כפתורי פעולה', 2, [])):
-            with self.subTest(text):
-                got = BT.asked(text)
-                self.assertEqual((got['count'], got['kinds']), (count, kinds), got)
+def button(name, quote, motion=None):
+    return {'name': name, 'does': name, 'motion': motion, 'quote': quote}
 
-    def test_named_buttons_without_a_number_give_the_names_and_no_number(self):
-        for text in ('כפתור קפיצה וכפתור ירי', 'a jump button and a fire button'):
-            got = BT.asked(text)
-            self.assertEqual((got['count'], got['kinds']), (None, ['jump', 'shoot']), text)
+
+def said(number, quote):
+    return {'action_button_count': {'number': number, 'quote': quote}}
+
+
+def reading(count, *kinds, asked=None):
+    return {'count': count, 'asked': asked or count, 'words': list(kinds), 'kinds': list(kinds)}
+
+
+THE_THREE = [button('punch', 'punch', 'punch'), button('kick', 'kick', 'kick'), button('jump', 'jump', 'jump')]
+
+
+class TheReading(unittest.TestCase):
+    """The model reads the request (scripted answers here); code only verifies. The sentences are the ones word patterns read wrongly (release review, 2026-12-28)."""
+
+    def test_the_count_is_what_the_model_read_and_quoted(self):
+        four = [button('a', '3 כפתורי פעולה'), button('b', '3 כפתורי פעולה'), button('c', '3 כפתורי פעולה'), button('jump', 'כפתור קפיצה', 'jump')]
+        for request, answer, count in (
+                ('בפעם הקודמת קיבלתי 2 כפתורי פעולה. אני רוצה 3 כפתורים', said(3, 'אני רוצה 3 כפתורים'), 3),
+                ('3 כפתורי פעולה. צריך גם כפתור קפיצה', {'action_buttons': four}, 4),
+                ('instead of 2 action buttons make it 3', said(3, 'make it 3'), 3),
+                ('level 2 action buttons light up', {}, None),
+                ('a home screen with two big action buttons: Play and Shop', {'action_buttons': []}, None),
+                ('2 on the left and 2 on the right', said(4, '2 on the left and 2 on the right'), 4),
+                (ASKED, {'action_buttons': THE_THREE}, 3)):
+            with self.subTest(request):
+                got = BT.read(answer, request)
+                self.assertEqual((got or {}).get('count'), count, got)
+
+    def test_an_answer_that_does_not_hold_gives_no_count(self):
+        ok = button('punch', 'punch', 'punch')
+        for why, answer in (('a quote that is not in the request', {'action_buttons': [ok, button('fly', 'a flying kick')]}), ('a number whose quote is not there', said(3, '3 buttons')),
+                            ('five buttons', {'action_buttons': [button(n, 'punch') for n in 'abcde']}), ('a name twice', {'action_buttons': [ok, ok]}), ('no name', {'action_buttons': [button(' ', 'punch')]}),
+                            ('an empty quote', {'action_buttons': [button('x', ' ')]}), ('not a list', {'action_buttons': 'punch'}), ('a number as text', said('3', 'three')), ('a number that is true', said(True, 'three')),
+                            ('a number out of range', said(50, 'three')), ('not an answer', None), ('nothing said', {})):
+            with self.subTest(why):
+                self.assertIsNone(BT.read(answer, ASKED))
 
     def test_more_than_four_is_four_and_the_number_asked_is_kept(self):
-        self.assertEqual((BT.asked('6 כפתורי פעולה')['count'], BT.asked('6 כפתורי פעולה')['asked']), (4, 6))
+        got = BT.read(said(6, '6 כפתורי פעולה'), 'משחק עם 6 כפתורי פעולה')
+        self.assertEqual((got['count'], got['asked'], got['number'], got['count_quote']), (4, 6, 6, '6 כפתורי פעולה'))
 
-    def test_nothing_is_guessed(self):
-        for text in ('בלי כפתורי פעולה', 'no action buttons please, just tap', 'לפחות 3 כפתורי פעולה', '2-3 כפתורי פעולה', '3 כפתורים בתפריט', 'משחק עם 3 כפתורים', 'a game with 4 arrow buttons', '4 أزرار الاتجاه',
-                     'a fighting game with 4 arrow buttons', 'בלי 3 כפתורי פעולה', 'a puzzle where you press 5 buttons in order', 'a game', ''):
-            with self.subTest(text):
-                self.assertIsNone(BT.asked(text), BT.asked(text))
+    def test_a_number_its_own_quote_contradicts_is_not_used(self):
+        request = '3 כפתורי פעולה, אגרוף ובעיטה'
+        self.assertIsNone(BT.read(said(2, '3 כפתורי פעולה'), request))
+        self.assertIsNone(BT.read(said(4, 'two big action buttons'), 'a home screen with two big action buttons'))
+        listed = [button('punch', 'אגרוף', 'punch'), button('kick', 'בעיטה', 'kick')]
+        got = BT.read({**said(4, '3 כפתורי פעולה'), 'action_buttons': listed}, request)
+        self.assertEqual((got['count'], got['number'], got['count_quote']), (2, None, None))
+        self.assertEqual(BT.read(said(4, '2 on the left and 2 on the right'), '2 on the left and 2 on the right')['count'], 4)
 
 
 class TheFlag(unittest.TestCase):
@@ -97,18 +129,29 @@ class TheFlag(unittest.TestCase):
                 self.assertEqual(B._files(s)[B.PAGE_FILE], A.build_page(THREE, title='Game', lang='he'))
                 self.assertNotIn(A.BUTTONS_MARK, B._files(s)[B.PAGE_FILE])
 
-    def test_with_the_flag_the_code_writer_reads_the_names_and_the_number_asked(self):
+    def test_with_the_flag_the_code_writer_is_asked_for_the_list_beside_its_code(self):
         with environ('owner'):
             s = state()
             s.code, s.title = THREE, 'Game'
             self.assertEqual(B._system(s), B.SYSTEM + BT.SYSTEM_BUTTONS)
-            got = B._user(s, {'x': 1})
-            self.assertEqual(got['x'], 1)
-            self.assertEqual((got['action_buttons']['count'], got['action_buttons']['does']), (3, ['punch', 'kick', 'jump']))
-            self.assertIn('EXACTLY 3', got['action_buttons']['rule'])
+            self.assertIn('action_buttons', BT.SYSTEM_BUTTONS)
+            self.assertEqual(B._user(s, {'x': 1}), {'x': 1}, 'the request itself is read by the model: nothing is read from it by code')
             self.assertIn(A.BUTTONS_MARK, B._files(s)[B.PAGE_FILE])
-            self.assertNotIn('action_buttons', B._user(state(request='a game'), {}))
-            self.assertIn('at most 4', B._user(state(request='6 action buttons'), {})['action_buttons']['rule'])
+
+    def test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build(self):
+        s = state()
+        s.code, s.title, s.lang = THREE, 'Game', 'en'
+        with environ('owner'):
+            B._take_buttons(s, {'action_buttons': THE_THREE})
+            B._take_buttons(s, {'action_buttons': THE_THREE[:1]})          # a later answer does not replace it
+            stored = B._files(s)
+            again = state()
+            B.restore_state(again, stored)
+        self.assertEqual((s.buttons_asked['count'], again.buttons_asked), (3, s.buttons_asked))
+        with environ('off'):
+            off = state()
+            B._take_buttons(off, {'action_buttons': THE_THREE})
+        self.assertIsNone(off.buttons_asked)
 
     def test_a_continued_build_keeps_the_buttons_of_its_stored_page(self):
         for built in (False, True):
@@ -138,13 +181,14 @@ class TheFlag(unittest.TestCase):
 
 class TheClips(unittest.TestCase):
     def test_the_sports_kick_is_the_clip_asked_as_a_strike_a(self):
-        reading = BT.asked('a football game with 2 action buttons: kick, throw')
-        self.assertEqual((BT.needed(reading, 'sport'), BT.needed(reading, 'fight')), (['strike-a', 'strike-b'], ['strike-b']))
+        reading_ = reading(2, 'kick', 'throw')
+        self.assertEqual((BT.needed(reading_, 'sport'), BT.needed(reading_, 'fight')), (['strike-a', 'strike-b'], ['strike-b']))
 
     def test_the_video_step_is_told_the_motions_of_the_buttons(self):
         for value, want in (('owner', ['strike-a', 'strike-b', 'jump']), ('off', None)):
             with self.subTest(value), environ(value):
                 s = state()
+                s.buttons_asked = reading(3, 'punch', 'kick', 'jump')
                 s.art_plan = types.SimpleNamespace(video=object(), photo=None, consent=None)
                 s.art, s.sprites, s.backgrounds = types.SimpleNamespace(roster=False, report={}), [], []
                 with mock.patch.object(GM, 'draw_videos', lambda *a, **kw: None), mock.patch.object(B, '_fight', lambda x: None), mock.patch.object(B, '_photo_chars', lambda x: 0), mock.patch.object(B, '_repo_chars', lambda x: 20_000_000):
@@ -207,19 +251,38 @@ def test_a_route_without_a_trial_buys_the_buttons_motions_before_the_stage_loops
 
 
 class TheFindings(unittest.TestCase):
-    def kinds(self, m, code=THREE, request=ASKED):
-        return [f['kind'] for f in BT.findings(m, code, BT.asked(request))]
+    def kinds(self, m, code=THREE, count=3, ball=False):
+        return [f['kind'] for f in BT.findings(m, code, reading(count) if count else None, ball=ball)]
 
     def test_three_buttons_three_motions_is_clean(self):
         self.assertEqual(self.kinds(GOOD), [])
 
     def test_two_buttons_that_only_punch_when_three_were_asked(self):
         self.assertEqual(self.kinds(TWO_PUNCHES, CODE), ['button_count', 'buttons_same_motion'])
-        self.assertEqual(self.kinds(measures(press('action', 'punch'), press('action2', 'strike-a')), CODE, 'a game'), ['buttons_same_motion'])
+        self.assertEqual(self.kinds(measures(press('action', 'punch'), press('action2', 'strike-a')), CODE, None), ['buttons_same_motion'])
 
-    def test_an_unclear_request_judges_no_number(self):
-        self.assertEqual(self.kinds(measures(press('action', 'punch'), press('action2', 'kick')), CODE, 'a game'), [])
-        self.assertEqual(self.kinds(measures(press('action', 'jump')), CODE, 'a jump button and a fire button'), ['button_count'])
+    def test_a_game_is_never_returned_for_having_more_buttons_than_asked(self):
+        self.assertEqual(self.kinds(GOOD, count=2), [])
+        self.assertEqual(self.kinds(GOOD, count=None), [])
+        self.assertEqual(self.kinds(GOOD, count=4), ['button_count'])
+
+    def test_two_words_that_play_one_clip_are_one_motion(self):
+        """What the player sees is the clip the kit chose, not the word the game said."""
+        def chose(name, word, clip):
+            row = press(name, word)
+            row['asked'][0]['m'] = clip
+            return row
+        for a, b, clip in (('punch', 'attack', 'strike-a'), ('kick', 'throw', 'strike-b'), ('punch', 'kick', 'strike-a')):
+            with self.subTest((a, b)):
+                self.assertEqual(self.kinds(measures(chose('action', a, clip), chose('action2', b, clip)), CODE, None), ['buttons_same_motion'])
+        self.assertEqual(self.kinds(measures(chose('action', 'punch', 'strike-a'), chose('action2', 'kick', 'strike-b')), CODE, None), [])
+
+    def test_in_a_ball_game_a_shared_motion_is_no_fault(self):
+        both = measures(press('action', 'kick'), press('action2', 'kick'))
+        actor = "Studio.actor(g, 'hero', { sport: true }); input.pressed('action'); input.pressed('action2')"
+        self.assertEqual(self.kinds(both, actor, None), [])
+        self.assertEqual(self.kinds(both, CODE, None, ball=True), [])
+        self.assertEqual(self.kinds(both, CODE, None), ['buttons_same_motion'], 'not a ball game')
 
     def test_a_button_that_needs_a_ball_or_a_pickup_is_no_fault_when_the_code_reads_it(self):
         silent = measures(press('action'), press('action2'), press('action3'))
@@ -230,7 +293,7 @@ class TheFindings(unittest.TestCase):
         self.assertEqual(self.kinds(measures(press('action', 'punch'), press('action2', 'punch'), press('action3', 'punch', 'jump'), idle=['punch']), THREE), [])
 
     def test_the_customer_line(self):
-        got = BT.lines(measures(press('action', 'punch'), press('action2', 'kick', own=False)), CODE, BT.asked('6 action buttons'), lang='he', video=True)
+        got = BT.lines(measures(press('action', 'punch'), press('action2', 'kick', own=False)), CODE, reading(4, asked=6), lang='he', video=True)
         self.assertEqual(len(got), 3, got)          # more than four, two of the four on the phone, the kick has no video
         self.assertIn('בעיטה', got[-1])
         self.assertNotIn('אגרוף', got[-1])
@@ -238,14 +301,14 @@ class TheFindings(unittest.TestCase):
 
 
 class Gateway:
-    def __init__(self, *codes):
-        self.codes, self.asked = list(codes), []
+    def __init__(self, *codes, buttons=THE_THREE):
+        self.codes, self.asked, self.buttons = list(codes), [], buttons
         self.recorder = types.SimpleNamespace(records=[])
 
     def complete_json(self, *, system, user, max_tokens):
         self.asked.append(json.loads(user))
         self.recorder.records.append(types.SimpleNamespace(kind='provider_call', metered_cost_usd='0.07', model='m'))
-        return {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'code': self.codes.pop(0) if len(self.codes) > 1 else self.codes[0]}
+        return {'title': 'Game', 'lang': 'en', 'design_notes': 'n', 'action_buttons': self.buttons, 'code': self.codes.pop(0) if len(self.codes) > 1 else self.codes[0]}
 
 
 class TheOneReturn(unittest.TestCase):
@@ -281,6 +344,14 @@ class TheOneReturn(unittest.TestCase):
         self.assertEqual((result.status, result.report.passed, self.record['status'], len(self.gateway.asked)), ('ready', True, 'revision_rejected', 2))
         self.assertNotIn('action3', result.repository[B.CODE_FILE])
         self.assertEqual(len(self.said), 2, self.said)
+        from omni_prod import brief_judge as BJ          # the other report on the same screen, about the same game: not "everything is seen" beside a told fault; the action that is missing is still told
+        core = getattr(self.engine, 'core', self.engine)
+        core.brief_judge_record = record = {'asked': [{'quote': 'a dark street', 'seen': 'yes'}], 'lang': 'en'}
+        record['lines'] = BJ.lines(record, 'en')
+        self.assertEqual(record['lines'], [BJ.WORDS['en']['all_seen']])
+        BJ.settle(self.engine)
+        self.assertEqual(record['lines'], [])
+        self.assertEqual((self.record['pressed'], self.record['told_buttons']), (2, []))
 
     def test_a_good_game_costs_no_call(self):
         result = self.build(THREE, plays=[GOOD])
@@ -292,6 +363,34 @@ class TheOneReturn(unittest.TestCase):
                 result = self.build(CODE, plays=[TWO_PUNCHES], **k)
                 self.assertEqual((result.status, len(self.gateway.asked)), ('ready', 1))
                 self.assertEqual(len(self.said), 2, self.said)
+
+    def test_a_ball_game_is_not_returned_for_a_shared_kick(self):
+        result = self.build(CODE, plays=[measures(press('action', 'kick'), press('action2', 'kick'))], request='משחק כדורגל')
+        self.assertEqual((result.status, self.record['status'], len(self.gateway.asked)), ('ready', 'nothing_to_return', 1))
+
+    def test_one_line_for_one_button_that_has_no_video(self):
+        from omni_prod import game_lines as GL
+        stage = BT.ButtonsReturn(None, types.SimpleNamespace(state=state(), last_behavior={'customer_lines': [GL.LINES['en']['dead_button'], 'other']}))
+        stage.stage.state.lang, stage.stage.state.art = 'en', types.SimpleNamespace(motions={'hero': {'walk': {}}})
+        with mock.patch.object(stage, '_measures', lambda: measures(press('action', 'punch', own=False))):
+            stage.say({B.CODE_FILE: CODE})
+        lines = stage.stage.last_behavior['customer_lines']
+        self.assertEqual((len(lines), lines[0]), (2, 'other'), lines)
+        self.assertIn('a punch', lines[1])
+
+    def test_a_crash_while_the_play_is_read_never_stops_the_game(self):
+        with mock.patch.object(BT, 'findings', side_effect=RuntimeError('boom')):
+            result = self.build(THREE, plays=[GOOD])
+        self.assertEqual((result.status, self.record['status'], len(self.gateway.asked)), ('ready', 'failed', 1))
+
+    def test_the_customer_line_is_written_after_the_collected_clips_were_checked(self):
+        """A check of collected clips writes the behaviour row anew: a line said before it is lost (worker_tasks, a continued build)."""
+        source = (Path(B.__file__).parent.parent / 'worker_tasks.py').read_text(encoding='utf-8')
+        self.assertLess(source.index('result = collect_paid_videos('), source.index('say_buttons(engine, result)'))
+
+    def test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line(self):
+        got = BT.lines(measures(press('action', 'roundhouse', own=False)), CODE, None, lang='he', video=True)
+        self.assertNotIn('roundhouse', ' '.join(got))
 
     def test_a_crash_of_the_step_never_stops_the_game(self):
         with mock.patch.object(BT, 'lines', side_effect=RuntimeError('boom')):

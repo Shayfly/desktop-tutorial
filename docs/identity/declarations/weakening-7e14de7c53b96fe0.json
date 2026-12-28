@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_game_buttons_browser.py",
+ "line_sha256": "2acbadab47afe2a818bbb88ccbe3e7448d16476947a3e51baff33bb8d2c89c0d",
+ "count": 3,
+ "reason": "New browser test file: its three classes are skipped where no browser is installed, the same skipUnless as the other browser tests; CI runs them in browser-python.yml.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

@@ -522,8 +522,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "            if usable is not None and name not in usable:\n                continue",
-     "new": "            if False:\n                continue"
+     "old": "usable is not None and name not in usable or ",
+     "new": ""
     }
    ],
    "targets": [

@@ -1821,6 +1821,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         install_visual_sink(engine, workspace, build_id)
         from .design_review import install_design_critic
         design_review_on = install_design_critic(engine, request, prompt)
+        from .brief_judge import attach as attach_brief_judge      # OMNI_BRIEF_JUDGE=owner: report only; nothing with the flag off
+        attach_brief_judge(engine, request, prompt, build_id=build_id)
         install_rejected_json_sink(gateway, workspace, build_id)
         set_acceptance_scope(engine, build_contract.to_dict() if build_contract is not None else None)
         from .behavior_acceptance import bind_account
@@ -1960,10 +1962,14 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # the free game's action buttons (game_free/buttons.py, OMNI_GAME_BUTTONS): one return for a fault the play found, then the customer's line. The same object back when it is off
         from .game_free.buttons import evidence as buttons_evidence, run as run_buttons_return, say as say_buttons
         result = run_buttons_return(engine, result, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))
-        say_buttons(engine, result)
+        # what of the request is seen, and the controls that do not work (brief_judge.py, OMNI_BRIEF_JUDGE): report only, the same result back
+        from .brief_judge import run as run_brief_judge, settle as settle_brief_judge
+        result = run_brief_judge(engine, result, resumed_stage=resumed_stage, recovered=bool(claim and claim.get('epoch')))
         # a continued build that only delivers a finished game takes the clips the first build paid for and never received (game_free/collect_videos.py)
         from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos
         result = collect_paid_videos(engine, result, resumed_stage=resumed_stage, continues=bool(source_build), recovered=bool(claim and claim['epoch']))
+        say_buttons(engine, result)          # last: a check of the collected clips writes the behaviour row anew
+        settle_brief_judge(engine)          # the two reports are read on one screen: they do not contradict each other
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2330,6 +2336,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         evidence['business_kit'] = _business_kit
     from .click_flow import report as click_flow_report
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
+    from .brief_judge import evidence as brief_judge_report
+    evidence.update(brief_judge_report(engine))               # 'brief_judge', only on a build it ran on
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
     dropped_icons = getattr(getattr(engine, 'core', engine), 'generated_icons_dropped', None)

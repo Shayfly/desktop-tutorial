@@ -90,7 +90,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "known(word); if (g.ownMotions) g.noteAct(a, word, find(word).own);",
+     "old": "known(word); if (g.ownMotions) g.noteAct(a, word, find(word));",
      "new": "known(word);"
     }
    ],
@@ -139,6 +139,66 @@
    ],
    "expect_failed": [
     "test_a_kick_without_its_clip_does_not_punch"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB8",
+   "what": "Ctrl+C on a game is eaten",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "e.ctrlKey || e.metaKey || e.altKey || ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::ThePress::test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons"
+   ],
+   "expect_failed": [
+    "test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB9",
+   "what": "an attack with no punch video plays the kick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "attack: 'strike-b', 'sport-kick'",
+     "new": "'sport-kick'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_an_attack_with_no_punch_clip_is_not_the_kick"
+   ],
+   "expect_failed": [
+    "test_an_attack_with_no_punch_clip_is_not_the_kick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB10",
+   "what": "the kit records the state asked of it and not the video that plays",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "found.own ? (motionImgs",
+     "new": "found.own ? (false && motionImgs"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_two_buttons_that_play_one_clip_are_found_in_the_page"
+   ],
+   "expect_failed": [
+    "test_two_buttons_that_play_one_clip_are_found_in_the_page"
    ],
    "envs": [
     "browser"
