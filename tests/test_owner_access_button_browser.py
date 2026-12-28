@@ -29,6 +29,7 @@ PLATFORM = 'https://platform.148ai.test'
 PREVIEW = 'https://prv-0123456789abcdef.preview.148ai.test'
 TICKET = 'tkt-' + os.urandom(24).hex()
 LINK = 'link-' + os.urandom(12).hex()
+SHOT = os.environ.get('OMNI_SHOT_DIR')
 BUTTON = {'he': 'כניסה כמנהל האתר', 'en': 'Sign in as site administrator', 'ar': 'الدخول كمدير الموقع'}
 PREPARING = {'he': 'מכין כניסה…', 'en': 'Preparing your sign-in…', 'ar': 'جارٍ تجهيز الدخول…'}
 
@@ -117,16 +118,18 @@ class TheOwnerButton(unittest.TestCase):
         context.on('console', lambda m: seen['console'].append(m.text))
         page.goto(PLATFORM + '/#project=p1')
         page.wait_for_function('() => typeof S === "object" && S.signedIn && S.chat && S.me')
-        page.evaluate("""(url) => { S.previewId = 'prv_1'; S.preview = { id: 'prv_1', status: 'RUNNING', preview_url: url,
-                         version_id: 'v1' }; renderPreview(); setStage && setStage(); }""".replace('setStage && setStage();', ''),
-                      PREVIEW)
-        page.wait_for_function('() => S.ownerEntry && S.previewAccess')
-        page.wait_for_timeout(200)
+        with page.expect_response(lambda r: r.url.endswith('/owner-entry')):
+            page.evaluate("""(url) => { S.previewId = 'prv_1'; S.preview = { id: 'prv_1', status: 'RUNNING', preview_url: url,
+                             version_id: 'v1' }; renderPreview(); VE.setPane('preview'); }""", PREVIEW)
+        page.locator('#openPreviewLink').wait_for()                    # the preview's own bar is on the screen
+        page.wait_for_timeout(300)
+        if SHOT:
+            page.screenshot(path=str(Path(SHOT) / f'owner-button-{lang}-{available}.png'))
         return page
 
     def tap(self, page):
         with page.context.expect_page() as opened:
-            page.evaluate("() => document.getElementById('ownerEntryBtn').click()")
+            page.locator('#ownerEntryBtn').click()                    # a real tap: the popup rules are the user's
         tab = opened.value
         page.wait_for_timeout(100)
         return tab

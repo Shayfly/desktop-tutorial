@@ -149,13 +149,14 @@
     {
      "file": "omni_prod/assets/app.js",
      "old": "  const tab = window.open('', '_blank');\n  if (!tab)",
-     "new": "  await new Promise(r => setTimeout(r, 1500));\n  const tab = window.open('', '_blank');\n  if (!tab)"
+     "new": "  await api(`/api/v28/projects/${pid()}/previews/${encodeURIComponent(p.id)}/owner-entry`, { method: 'POST' });\n  const tab = window.open('', '_blank');\n  if (!tab)"
     }
    ],
    "targets": [
     "tests/test_owner_access_button_browser.py"
    ],
    "expect_failed": [
+    "test_an_error_is_said_in_the_tab_in_the_users_language",
     "test_the_tab_opens_on_the_tap_then_posts_the_ticket_to_the_product"
    ],
    "envs": [
