@@ -227,7 +227,7 @@ def test_the_samples_of_a_data_track_are_zeroed(tmp_path):
     cleaned, _ = V.scrub(raw)
     zeroed = []
     real = V._zero_samples
-    V._zero_samples = lambda data, tables: zeroed.append(sorted(tables)) or real(data, tables)
+    V._zero_samples = lambda data, tables, count: zeroed.append(sorted(tables)) or real(data, tables, count)
     try:
         V.scrub(raw)
     finally:
@@ -460,7 +460,77 @@ def test_the_location_tables_cannot_cost_more_than_the_file(tmp_path):
     struct.pack_into('>I', data, 44, 1)
     struct.pack_into('>III', data, 48, 1, 1, 1)
     with pytest.raises(FileError):
-        V._zero_samples(data, tables)
+        V._zero_samples(data, tables, [0])
+    data = bytearray(64)                              # one chunk of one sample: allowed alone
+    struct.pack_into('>II', data, 4, 40, 1)
+    struct.pack_into('>I', data, 24, 1)
+    struct.pack_into('>I', data, 44, 1)
+    struct.pack_into('>III', data, 48, 1, 1, 1)
+    count = [0]
+    V._zero_samples(data[:], tables, count)
+    with pytest.raises(FileError):                    # a second track naming the same bytes: one budget for the file
+        V._zero_samples(data[:], tables, count)
+
+
+def layered_form_pdf() -> bytes:
+    """A page that draws a form, and inside the form a layer that opens switched off."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject, TextStringObject
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf(lines=('Fettuccine $39',)))))
+    page = writer.pages[0]
+    layer = writer._add_object(DictionaryObject({NameObject('/Type'): NameObject('/OCG'),
+                                                 NameObject('/Name'): TextStringObject('old')}))
+    form = DecodedStreamObject()
+    form.set_data(b'BT /F1 12 Tf 20 100 Td (SHOWN INSIDE) Tj ET /OC /L1 BDC BT /F1 12 Tf 20 60 Td (OLD PRICE 30) Tj ET EMC')
+    form.update({NameObject('/Type'): NameObject('/XObject'), NameObject('/Subtype'): NameObject('/Form'),
+                 NameObject('/BBox'): ArrayObject(NumberObject(n) for n in (0, 0, 300, 400)),
+                 NameObject('/Resources'): DictionaryObject({
+                     NameObject('/Font'): page['/Resources'].raw_get('/Font'),
+                     NameObject('/Properties'): DictionaryObject({NameObject('/L1'): layer})})})
+    page['/Resources'][NameObject('/XObject')] = DictionaryObject({NameObject('/Fm1'): writer._add_object(form)})
+    content = DecodedStreamObject()
+    content.set_data(page.get_contents().get_data() + b'\n/Fm1 Do')
+    page[NameObject('/Contents')] = writer._add_object(content)
+    writer._root_object[NameObject('/OCProperties')] = DictionaryObject({
+        NameObject('/OCGs'): ArrayObject([layer]),
+        NameObject('/D'): DictionaryObject({NameObject('/OFF'): ArrayObject([layer])})})
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_a_hidden_layer_inside_a_form_is_not_read(app):
+    body = send(app, layered_form_pdf()).json()
+    assert 'SHOWN INSIDE' in body['text'] and 'Fettuccine $39' in body['text'] and 'OLD PRICE' not in body['text'], body
+
+
+def test_nothing_the_parser_says_about_a_files_content_reaches_a_log():
+    import subprocess
+    import sys
+    quiet = subprocess.run([sys.executable, '-c',
+                            'from omni_prod.customer_files import pdf as P; P._quiet(); import logging, warnings; '
+                            "logging.getLogger('pypdf').error('MENU-SECRET'); warnings.warn('MENU-SECRET')"],
+                           capture_output=True, timeout=60)
+    assert quiet.returncode == 0 and b'MENU-SECRET' not in quiet.stderr, quiet.stderr
+    assert "if __name__ == '__main__':\n    _quiet()" in open(P.__file__, encoding='utf-8').read()
+
+
+def test_ffmpeg_runs_with_a_memory_limit(tmp_path, monkeypatch):
+    import resource
+    import subprocess
+    raw = video(tmp_path, location=False)
+    limits, real = [], subprocess.run
+
+    def run(cmd, **kw):
+        with monkeypatch.context() as m:
+            m.setattr(resource, 'setrlimit', lambda what, value: limits.append((what, value)))
+            (kw.pop('preexec_fn', None) or (lambda: None))()
+        return real(cmd, **kw)
+
+    monkeypatch.setattr(V.subprocess, 'run', run)
+    V.transcode(raw, seconds=1, max_bytes=500_000)
+    assert limits and set(limits) == {(resource.RLIMIT_AS, (V.MEMORY_BYTES, V.MEMORY_BYTES))}
+    assert V.MEMORY_BYTES <= 4 << 30
 
 
 def box(kind: bytes, body: bytes = b'') -> bytes:

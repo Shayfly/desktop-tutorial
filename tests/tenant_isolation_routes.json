@@ -42,6 +42,7 @@
   "app_name": "free text, never used to look a row up",
   "approve_spec": "the fingerprint of the caller's own brief (the older clients' approval action)",
   "brief_revision": "a number (brief_revision and revision count the caller's own brief)",
+  "keep_files": "the caller's own yes/no: leave their files as they are in this change",
   "customer_files": "the caller's own yes/no: place their approved files in their own site by code",
   "canon_ack": "a yes/no flag",
   "category": "a choice from a fixed list",

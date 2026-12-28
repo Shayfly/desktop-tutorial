@@ -294,15 +294,17 @@ class CandidateModificationEngine:
         model and the checks get the site without them; code puts them back (or in). No model reads their text."""
         new = CF.carries_mark(followup)
         if new:
+            carried, failed = None, None if self.customer_files else 'no_loader'
             try:
                 carried = self.customer_files(CF.ref_of(followup)) if self.customer_files else None
             except (FileError, ValueError) as exc:
                 _LOG.warning('CUSTOMER_FILES_REFUSED %s', redact(str(exc))[:300])
-                carried = None
+                failed = getattr(exc, 'code', 'unreadable')
             assessment = ChangeAssessment('change_request', "the customer's own files", (), False)
-            if carried is None:
-                return self._files_refused(assessment, spec, repository, 'unreadable' if self.customer_files else 'no_loader')
-            place, plain = carried.place, CS.Carried({}, []).remove(repository)
+            if failed:
+                return self._files_refused(assessment, spec, repository, failed)
+            # None: nothing is chosen any more, so the change runs on the site without files and stays without them
+            place, plain = carried.place if carried else dict, CF.without_files(repository)
             words = (CF.words_of(followup) + "\n\n[The customer's own files are added to the page by the platform; do not "
                      'add, link or describe them.]')
         else:
@@ -310,7 +312,7 @@ class CandidateModificationEngine:
             place, plain, words = kept.place, kept.remove(repository), followup
         outcome = self._propose(spec=spec, repository=plain, followup=words, target_markets=target_markets,
                                 rights_evidence=rights_evidence, files_done=True)
-        if outcome.candidate_repository == plain and not new:
+        if outcome.status == 'failed' or outcome.candidate_repository == plain and not new:
             return replace(outcome, source_repository=repository, candidate_repository=dict(repository))
         try:
             candidate = place(outcome.candidate_repository)
@@ -379,7 +381,8 @@ class CandidateModificationEngine:
         if not files_done and (CF.carries_mark(followup) or CF.carries_files(repository)):
             given = dict(spec=spec, repository=repository, followup=followup, target_markets=target_markets,
                          rights_evidence=rights_evidence)
-            if CF.carries_mark(followup) and ('"plain":true' in followup):
+            from .own_pictures_change import carries_mark as own_mark
+            if CF.carries_mark(followup) and not own_mark(followup) and CF.is_plain_mark(followup):
                 return self._propose_files(**given)
             return self._around_files(**given)
         if SF.carries_mark(followup):                 # the mark is the server's: any text that holds it takes the exact path

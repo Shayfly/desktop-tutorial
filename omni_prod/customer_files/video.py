@@ -21,6 +21,7 @@ MAX_BOXES = 4000
 MAX_SAMPLES = 400_000
 MAX_PIXELS = 4096 * 2304                 # 4K; decoding 8192x8192 took 2 GB
 TIMEOUT_SECONDS = 180
+MEMORY_BYTES = 3 * 1024 ** 3               # ffmpeg's address space: an untrusted file cannot take the worker's memory
 _CONTAINERS = (b'moov', b'trak', b'mdia', b'minf', b'stbl', b'moof', b'traf', b'edts')
 _PRIVATE = (b'udta', b'meta', b'uuid')
 _LOCATION = (b'\xa9xyz', b'com.apple.quicktime.location', b'GPSCoordinates', b'exif:GPS', b'loci')
@@ -69,8 +70,8 @@ def _table(data, body: int, stop: int, offset: int, width: int, count: int):
     return body + offset
 
 
-def _zero_samples(data: bytearray, tables: dict) -> None:
-    """Zero the sample bytes of one track, from its own sample tables."""
+def _zero_samples(data: bytearray, tables: dict, zeroed: list) -> None:
+    """Zero the sample bytes of one track, from its own sample tables. `zeroed`: one count for all the file's tracks."""
     if not {b'stsz', b'stsc'} <= set(tables) or not (b'stco' in tables or b'co64' in tables):
         return                                      # no samples of its own to find
     body, stop = tables[b'stsz']
@@ -91,13 +92,13 @@ def _zero_samples(data: bytearray, tables: dict) -> None:
     n = struct.unpack_from('>I', data, body + 4)[0]
     at = _table(data, body, stop, 8, 12, n)
     runs = [struct.unpack_from('>III', data, at + i * 12) for i in range(n)]
-    sample = run = per = zeroed = 0
+    sample = run = per = 0
     for index, offset in enumerate(chunks, 1):
         while run < len(runs) and runs[run][0] <= index:      # the runs are in chunk order (the format): one pass
             per, run = runs[run][1], run + 1
         length = sum(sizes[sample:sample + per])
-        zeroed += length
-        if zeroed > len(data):
+        zeroed[0] += length
+        if zeroed[0] > len(data):
             raise _bad('the sample tables name more bytes than the file has')
         sample += per
         if offset + length > len(data):
@@ -127,6 +128,7 @@ def _scrub(raw: bytes) -> tuple[bytes, dict]:
         raise _bad('it is not a complete MP4 or MOV file')
     seconds = None
     video, fragmented = None, b'moof' in top
+    zeroed = [0]
     for kind, begin, body, stop in boxes:
         if kind == b'mvhd':
             if data[body] == 1:
@@ -155,7 +157,7 @@ def _scrub(raw: bytes) -> tuple[bytes, dict]:
             if fragmented:
                 raise FileError('video_location', 'this video carries a data track that cannot be removed; '
                                                   'export it again as a plain MP4')
-            _zero_samples(data, {k: (b, e) for k, _, b, e in inside})
+            _zero_samples(data, {k: (b, e) for k, _, b, e in inside}, zeroed)
             _blank(data, begin, body, stop)
     for kind, begin, body, stop in boxes:
         if kind in _PRIVATE:
@@ -182,6 +184,11 @@ def ffmpeg_path() -> str | None:
         return shutil.which('ffmpeg')
 
 
+def _limit_memory() -> None:
+    import resource
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_BYTES, MEMORY_BYTES))
+
+
 def transcode(data: bytes, *, seconds: float, max_bytes: int) -> tuple[bytes, bytes, int, int]:
     """(mp4, jpeg poster, width, height): H.264 + AAC, no metadata, at most max_bytes, or FileError."""
     exe = ffmpeg_path()
@@ -196,7 +203,8 @@ def transcode(data: bytes, *, seconds: float, max_bytes: int) -> tuple[bytes, by
             try:
                 done = subprocess.run([exe, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
                                        '-protocol_whitelist', 'file', '-f', 'mov', '-max_pixels', str(MAX_PIXELS), *args],
-                                      capture_output=True, timeout=TIMEOUT_SECONDS)
+                                      capture_output=True, timeout=TIMEOUT_SECONDS,
+                                      preexec_fn=_limit_memory if os.name == 'posix' else None)
             except subprocess.TimeoutExpired as exc:
                 raise _bad('preparing it took too long') from exc
             if done.returncode:

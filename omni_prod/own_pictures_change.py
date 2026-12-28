@@ -28,7 +28,8 @@ def operation(message: str) -> str:
     return 'add' if _ADD.search(message or '') else 'auto'
 
 
-def plan(repository: dict, message: str, attachments: list[dict], *, choose=None, picked: str | None = None) -> dict:
+def plan(repository: dict, message: str, attachments: list[dict], *, choose=None, picked: str | None = None,
+         files: list[dict] | None = None, box: dict | None = None) -> dict:
     """{'status': 'pass'} -- not about places: the change road as before;
     {'status': 'ask', 'count', 'choices', 'numbers'} -- the customer is asked;
     {'status': 'ok', 'items': [...], 'plain': bool}.
@@ -44,7 +45,9 @@ def plan(repository: dict, message: str, attachments: list[dict], *, choose=None
         return {'status': 'pass'}                       # a page with no readable part (drawn by script): the change road
     if picked and picked not in {p['name'] for p in places}:
         raise ValueError('the chosen place is not one of the site\'s places')
-    got = OP.read(message, len(images), places, choose)
+    got = OP.read(message, len(images), places, choose, files=files)
+    if box is not None:
+        box['reading'] = got                     # the one call's answer: the files are decided from it too
     groups, rest = list(got['groups']), got['rest']
     if picked:
         unsure = got['unsure'] or list(range(1, len(images) + 1))

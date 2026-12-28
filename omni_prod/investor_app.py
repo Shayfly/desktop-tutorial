@@ -697,6 +697,8 @@ class V28ModificationRequest(BaseModel):
     # customer_files: "put it in the site now" on a file's card: code places the files as chosen; no model, no credits
     customer_files: bool = False
     _files_free: bool = PrivateAttr(default=False)      # set by the server only, never read from the body
+    # customer_files: the customer answered the files question with "my request is not about the files"
+    keep_files: bool = False
     # own_pictures: the place the customer chose from the question's list (it must be a place of this version's pages)
     picture_place: str | None = Field(default=None, max_length=200)
     _own_free: bool = PrivateAttr(default=False)        # set by the server only, never read from the body
@@ -4588,7 +4590,8 @@ def _modification_key(project_id: str, request: Request) -> str:
         raise HTTPException(403, str(exc)) from exc
     return key
 
-def _own_pictures_followup(project_id: str, account_id: str, key: str, version_id: str, req, request: Request):
+def _own_pictures_followup(project_id: str, account_id: str, key: str, version_id: str, req, request: Request,
+                           files: list | None = None, box: dict | None = None):
     """(the followup with the server's mark, what was planned) for pictures that go to named places of this version, or
     None for every other change. An uncertain place is asked (409), never guessed."""
     from . import own_pictures as OP
@@ -4614,7 +4617,8 @@ def _own_pictures_followup(project_id: str, account_id: str, key: str, version_i
         return None
     lang = _lang(request)
     try:
-        planned = OC.plan(repository, req.followup, attachments, choose=choose, picked=req.picture_place)
+        planned = OC.plan(repository, req.followup, attachments, choose=choose, picked=req.picture_place, files=files,
+                          box=box)
     except ValueError as exc:
         raise HTTPException(422, detail={'error': 'picture_place_invalid', 'message': str(exc)}) from exc
     if planned['status'] == 'pass':
@@ -4665,41 +4669,55 @@ def _refuse_pending_shot_fix(cur, key: str, followup: str, request) -> None:
         raise HTTPException(409, detail={'error': 'shot_fix_pending', 'message': SF.sentence('fix_pending', _lang(request))})
 
 
-def _customer_files_followup(project_id: str, account_id: str, key: str, version_id: str, req, request: Request):
-    """(the followup with the server's mark, whether it is free) when code places the customer's files for this change;
-    None for every other change. What no change can do is said before anything is admitted or billed."""
+def _files_answer(code: str, lang: str) -> HTTPException:
     from .customer_files import change as CF
-    if CF.carries_mark(f'{req.followup} {req.target or ""}'):
-        raise HTTPException(422, detail={'error': 'customer_files_mark', 'message': 'the request holds a mark only the server writes'})
-    if req.customer_files:
-        store = _customer_files(project_id, request)        # flag off, another account or a game: refused there
-    elif req.shot_fix or req.target or req.attachment_ids or not _customer_files_on(account_id):
-        return None
-    else:
-        try:
-            store = _customer_files(project_id, request)
-        except HTTPException:
-            return None                                     # a game, or no storage: the change as before
-    lang = _lang(request)
+    detail = {'error': f'customer_files_{code}', 'message': CF.sentence(code, lang)}
+    if code == 'which':                                   # the one question, with the two answers code can act on
+        detail.update(error='customer_files_question', apply=CF.button('apply', lang), keep=CF.button('keep', lang))
+    return HTTPException(409, detail=detail)
+
+
+def _customer_files_button(project_id: str, key: str, version_id: str, req, request: Request) -> str:
+    """The card's button: the files as chosen, by code. -> the followup with the server's mark."""
+    from .customer_files import change as CF
+    store = _customer_files(project_id, request)          # flag off, another account or a game: refused there
     try:
         metas = store.list()
     except Exception:
-        if req.customer_files:
-            raise HTTPException(503, detail={'error': 'files_unavailable', 'message': CF.sentence('unreadable', lang)}) from None
-        logging.getLogger(__name__).exception('CUSTOMER_FILES the list could not be read for a change')
+        raise HTTPException(503, detail={'error': 'files_unavailable',
+                                         'message': CF.sentence('unreadable', _lang(request))}) from None
+    if not CF.outdated(metas, _version_repository(key, version_id)):
+        raise _files_answer('nothing_to_change', _lang(request))
+    return CF.followup_of(req.followup, project_id, True)
+
+
+def _customer_files_context(project_id: str, account_id: str, key: str, version_id: str, req, request: Request):
+    """What a typed change has to know about the customer's files: (store, rows, the version, the list the reading gets),
+    or None when the change has nothing to do with files."""
+    if req.shot_fix or req.target or req.keep_files or not _customer_files_on(account_id):
         return None
-    if not req.customer_files and not metas:
-        return None
+    from .customer_files import change as CF
+    try:
+        store = _customer_files(project_id, request)
+    except HTTPException:
+        return None                                       # a game, or no storage: the change as before
     repository = _version_repository(key, version_id)
-    if req.customer_files:
-        what, how = ('files', 'plain') if CF.outdated(metas, repository) else ('say', 'nothing_to_change')
-    else:
-        what, how = CF.route(req.followup, metas, repository)
-    if what == 'pass':
-        return None
-    if what == 'say':
-        raise HTTPException(409, detail={'error': f'customer_files_{how}', 'message': CF.sentence(how, lang)})
-    return CF.followup_of(req.followup, project_id, how == 'plain'), how == 'plain'
+    try:
+        metas = store.list()
+    except Exception:
+        logging.getLogger(__name__).exception('CUSTOMER_FILES the list could not be read for a change')
+        raise _files_answer('which', _lang(request)) from None       # not known: asked, never guessed
+    listed = CF.entries(metas, repository)
+    return (store, metas, repository, listed) if listed else None
+
+
+def _customer_files_reading(project_id: str, account_id: str, key: str, req, listed: list) -> dict:
+    """The same one call that reads own pictures, here for a message with no picture to place."""
+    from . import own_pictures as OP
+    supervisor = _supervisor(key, account_id)
+    choose = OP.chooser(supervisor._interpreter(project_id, account_id, None), account_id=account_id,
+                        project_id=project_id, spent={})
+    return OP.read(req.followup, 0, [], choose, files=listed)
 
 
 @app.post('/api/v28/projects/{project_id}/versions/{version_id}/modifications')
@@ -4730,21 +4748,43 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
         raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
     if req.customer_files and (req.shot_fix or req.target or req.attachment_ids or req.picture_place):
         raise HTTPException(422, detail={'error': 'customer_files_alone', 'message': 'the files update takes nothing else with it'})
-    files = _customer_files_followup(project_id, account.id, key, version_id, req, request)
-    own = None if files or req.shot_fix or req.target else _own_pictures_followup(project_id, account.id, key, version_id, req, request)
-    req._files_free, req._own_free = bool(files and files[1]), bool(own and own[1]['plain'])
-    if files:
-        followup = files[0]
+    from .customer_files import change as CF
+    if CF.carries_mark(f'{req.followup} {req.target or ""}'):
+        raise HTTPException(422, detail={'error': 'customer_files_mark', 'message': 'the request holds a mark only the server writes'})
+    button = _customer_files_button(project_id, key, version_id, req, request) if req.customer_files else None
+    context = None if req.customer_files else _customer_files_context(project_id, account.id, key, version_id, req, request)
+    box: dict = {}
+    own = None if button or req.shot_fix or req.target else _own_pictures_followup(
+        project_id, account.id, key, version_id, req, request, context[3] if context else None, box)
+    decided, plain = ('pass', None), False
+    if context:
+        store, metas, repository, listed = context
+        reading = box.get('reading') or _customer_files_reading(project_id, account.id, key, req, listed)
+        plain = CF.is_whole(reading) and (own is None or own[1]['plain'])
+        decided = CF.decide(reading, listed, metas, repository, plain)
+        if decided == ('say', 'nothing_to_change') and own:
+            decided = ('pass', None)                          # the files are as asked; the pictures are still to do
+        if decided[0] == 'say':
+            raise _files_answer(decided[1], _lang(request))
+    takes = decided[0] == 'files'
+    req._files_free = bool(button) or takes and plain and own is None
+    req._own_free = bool(own and own[1]['plain']) and (not takes or plain)
+    if button:
+        followup = button
     elif own:
         followup, visual = own
     if req.shot_fix:
         followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))
-    elif not files and not own and (req.target or req.attachment_ids):
+    elif not own and (req.target or req.attachment_ids):
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
         if _refuses_shot_mark(followup):
             raise _shot_mark_refused(request)
         if _refuses_own_mark(followup):                 # an image's note is the customer's text too
             raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
+        if CF.carries_mark(followup):
+            raise HTTPException(422, detail={'error': 'customer_files_mark', 'message': 'the request holds a mark only the server writes'})
+    if takes:
+        followup = CF.followup_of(followup, project_id, plain and own is None and not req.attachment_ids, decided[1])
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
@@ -4793,6 +4833,8 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                 )
                 mods.create_outbox(cur, modification_id=modification_id)
 
+    if takes and decided[1]:                  # the words took these off: the card says so too (the mark holds them for the worker)
+        _files_call(lambda: context[0].withdraw(decided[1]))
     redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
     try:
         enqueue_build(redis_url, "omni_prod.worker_tasks.execute_modification_job", modification_id, job_id=modification_id)

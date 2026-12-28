@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import warnings
 from pathlib import Path
 
 from . import FileError, MAX_TEXT
@@ -55,7 +56,7 @@ def clean(data: bytes) -> tuple[bytes, dict]:
         except OSError as exc:
             _LOG.error('CUSTOMER_FILES the PDF child did not start: %s', type(exc).__name__)
             raise FileError('pdf_unavailable', _WHY['pdf_unavailable'], 503) from exc
-        said = run.stderr.decode('utf-8', 'replace').strip()[-300:]       # exception types only (_main)
+        said = run.stderr.decode('utf-8', 'replace').strip()[-300:]       # exception types only (_main, _quiet)
         try:
             answer = json.loads(run.stdout.decode('utf-8'))
         except ValueError as exc:
@@ -118,7 +119,7 @@ def _hidden_layers(catalog) -> set[int]:
 
 def _visible_only(page, off: set, owner) -> None:
     """Take what a hidden layer draws out of the page, on a copy that is only read for its text."""
-    from pypdf.generic import ContentStream
+    from pypdf.generic import ContentStream, DecodedStreamObject
 
     def hidden(ref) -> bool:
         if ref is None:
@@ -130,31 +131,48 @@ def _visible_only(page, off: set, owner) -> None:
         members = [members] if hasattr(members, 'idnum') else list(members or ())
         return bool(members) and all(getattr(m, 'idnum', None) in off for m in members)
 
+    def resolved(value):
+        return value.get_object() if hasattr(value, 'get_object') else value
+
+    seen: set = set()
+
+    def filtered(content, resources):
+        properties, drawn = (resolved(resolved(resources).get(k) or {}) for k in ('/Properties', '/XObject'))
+        stream, stack, kept = ContentStream(content, owner), [], []
+        for operands, operator in stream.operations:
+            if operator in (b'BDC', b'BMC'):
+                off_here = operator == b'BDC' and operands[0] == '/OC' and operands[1] in properties \
+                    and hidden(properties.raw_get(operands[1]))
+                stack.append(off_here or any(stack))
+            elif operator == b'EMC' and stack:
+                stack.pop()
+            elif any(stack):
+                continue
+            elif operator == b'Do' and operands[0] in drawn:
+                thing = drawn[operands[0]]
+                if '/OC' in thing and hidden(thing.raw_get('/OC')):
+                    continue
+                if thing.get('/Subtype') == '/Form':              # a layer may be switched off inside a form too
+                    form(drawn.raw_get(operands[0]), thing, resources)
+            kept.append((operands, operator))
+        stream.operations = kept
+        return stream
+
+    def form(ref, thing, inherited) -> None:
+        number = getattr(ref, 'idnum', None)
+        if number is None or number in seen or len(seen) >= MAX_OBJECTS:
+            return
+        seen.add(number)
+        stream = filtered(thing, thing.get('/Resources') or inherited)
+        copy = DecodedStreamObject()
+        copy.update({k: v for k, v in thing.items() if k not in ('/Filter', '/DecodeParms', '/Length')})
+        copy.set_data(stream.get_data())
+        owner._replace_object(ref, copy)
+
     content = page.get_contents()
     if content is None:
         return
-    resources = page.get('/Resources') or {}
-    resources = resources.get_object() if hasattr(resources, 'get_object') else resources
-    properties = (resources.get('/Properties') or {})
-    drawn = (resources.get('/XObject') or {})
-    properties, drawn = (d.get_object() if hasattr(d, 'get_object') else d for d in (properties, drawn))
-    stream, stack, kept = ContentStream(content, owner), [], []
-    for operands, operator in stream.operations:
-        if operator in (b'BDC', b'BMC'):
-            off_here = operator == b'BDC' and operands[0] == '/OC' and operands[1] in properties \
-                and hidden(properties.raw_get(operands[1]))
-            stack.append(off_here or any(stack))
-        elif operator == b'EMC' and stack:
-            stack.pop()
-        elif any(stack):
-            continue
-        elif operator == b'Do' and operands[0] in drawn:
-            thing = drawn[operands[0]]
-            if '/OC' in thing and hidden(thing.raw_get('/OC')):
-                continue
-        kept.append((operands, operator))
-    stream.operations = kept
-    page.replace_contents(stream)
+    page.replace_contents(filtered(content, page.get('/Resources') or {}))
 
 
 def _forbidden_left(writer) -> str | None:
@@ -242,5 +260,12 @@ def _main(source: str, target: str) -> None:
     sys.stdout.write(json.dumps(answer))
 
 
+def _quiet() -> None:
+    """The parser's own warnings quote the file: in the child none of them may reach stderr, which the server logs."""
+    warnings.simplefilter('ignore')
+    logging.disable(logging.CRITICAL)
+
+
 if __name__ == '__main__':
+    _quiet()
     _main(sys.argv[1], sys.argv[2])

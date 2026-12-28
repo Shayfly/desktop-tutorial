@@ -2,9 +2,14 @@
 
 The API writes a mark into the change's text; the worker reads it:
 
-* plain (the card's button, or a message that only says to put the file): the files as the customer chose them now replace
-  whatever the version carried -- also removing them. No model, no credits, a candidate to accept or reject.
+* plain (the card's button, or a message that only asks to put a file in or take it off): the files as the customer chose
+  them now replace whatever the version carried -- also removing them. No model writes, no credits, a candidate to accept
+  or reject.
 * a message that asks for more: the normal change road, on the site without the files; they are put back by code.
+
+A typed message is understood by one small model call, the same one that reads where the customer's own pictures go
+(own_pictures.read); code only checks its quotes. No list of words decides anything; without an answer the customer is
+asked.
 
 Every other change of a version that carries files takes the same road: the model and the checks see the site with one
 comment where the section was, and the section and the files are put back exactly as they were. The mark is the
@@ -22,16 +27,6 @@ from ..repository_assets import CUSTOMER_FILE
 _LOG = logging.getLogger(__name__)
 MARK = '148ai-customer-files:'
 _SIGNED = re.compile(r'<section data-148ai-files="([0-9a-f]*)"')
-_ABOUT = re.compile(r'pdf|פי[ -]?די[ -]?אף|סרטון|וידאו|וידיאו|קובץ|קבצים|מסמך|\bvideos?\b|\bfiles?\b|\bclip\b|فيديو|ملف', re.I)
-_REMOVE = re.compile(r'תוריד|להוריד|תסיר|להסיר|תמחק|למחוק|הסר\b|מחק\b|\bremove\b|\bdelete\b|احذف|أزل|ازل', re.I)
-_FILLER = frozenset((
-    'תוסיף תוסיפי תוסיפו להוסיף הוסף תכניס להכניס הכנס תשים שים לשים תשימו תעלה להעלות העלה עדכן תעדכן לעדכן תציג להציג '
-    'את שלי שלנו של על ב ל עם בבקשה תודה לאתר אתר באתר דף בדף עמוד בעמוד אזור באזור בסוף בתחילת למעלה למטה סוף תחילת '
-    'pdf פי די אף סרטון וידאו וידיאו קובץ קבצים מסמך תפריט הזה הזאת זה זו גם אותו אותה אותם רוצה אני שהעליתי העליתי '
-    'add put insert upload update show the a an my our file files video videos menu document clip to on in of at site '
-    'website page please thanks end top bottom section it this that i want uploaded '
-    'أضف اضف ضع الملف ملف الفيديو فيديو في على الى إلى الموقع موقع من فضلك قسم').split())
-
 SENTENCES = {
     'no_loader': ('הקבצים עוד לא מחוברים בשרת הזה.', 'Files are not connected on this server.', 'الملفات غير متصلة على هذا الخادم.'),
     'nothing_to_change': ('האתר כבר מציג את הקבצים כפי שבחרתם. לא שיניתי כלום.',
@@ -51,14 +46,23 @@ SENTENCES = {
     'approve_first': ('כדי שהקובץ ייכנס לאתר, אשרו אותו קודם בכרטיס שלו. זה בלי חיוב.',
                       'To put the file in the site, approve it on its card first. It costs nothing.',
                       'لإدخال الملف إلى الموقع وافقوا عليه أولًا في بطاقته. بدون تكلفة.'),
-    'use_the_card': ('הקובץ כבר באתר, והבינה המלאכותית לא רואה אותו ולא יכולה לשנות אותו. מקום וטקסט משנים בכרטיס הקובץ, '
-                     'הסרה במחיקה שם, ואז "להכניס לאתר עכשיו" (בלי חיוב). לשינוי אחר, כתבו אותו בלי להזכיר את הקובץ.',
-                     'The file is already on the site, and the AI does not see it and cannot change it. Change its place or text '
-                     'on its card, or delete it there, then "Put it in the site now" (free). For another change, write it '
-                     'without naming the file.',
-                     'الملف موجود في الموقع، والذكاء الاصطناعي لا يراه ولا يستطيع تغييره. غيّروا مكانه أو نصه في بطاقته أو احذفوه '
-                     'هناك ثم اضغطوا "إدخاله إلى الموقع الآن" (مجانًا). لتغيير آخر اكتبوه دون ذكر الملف.'),
+    'which': ('לא הייתי בטוח מה לעשות עם הקבצים, ולכן לא שיניתי כלום. מה תרצו?',
+              'I was not sure what to do with the files, so nothing was changed. What would you like?',
+              'لم أكن متأكدًا ماذا أفعل بالملفات، لذلك لم أغيّر شيئًا. ماذا تريدون؟'),
 }
+
+
+# the two buttons of the question
+BUTTONS = {
+    'apply': ('לעדכן את הקבצים באתר לפי הכרטיסים (בלי חיוב)', 'Update the files on the site as on their cards (free)',
+              'تحديث الملفات في الموقع حسب بطاقاتها (مجانًا)'),
+    'keep': ('הבקשה לא על הקבצים, לבצע אותה', 'My request is not about the files, run it', 'طلبي ليس عن الملفات، نفّذوه'),
+}
+
+
+def button(name: str, lang: str) -> str:
+    he, en, ar = BUTTONS[name]
+    return {'he': he, 'ar': ar}.get(lang, en)
 
 
 def sentence(code: str, lang: str) -> str:
@@ -88,45 +92,54 @@ def carries_files(repository: dict) -> bool:
 
 def without_files(repository: dict) -> dict:
     """The site as it is without the customer's files: what a model, a check or another planner reads."""
-    return S.Carried({}, []).remove(repository)
+    return S.Carried({}, []).remove(repository) if carries_files(repository) else repository
 
 
 def outdated(metas: list[dict], repository: dict) -> bool:
     return signature(metas) != version_signature(repository)
 
 
-def is_plain(message: str, metas: list[dict]) -> bool:
-    """True when the message only says to put the customer's file in the site."""
-    named = {w for m in metas for w in re.findall(r'\w+', f'{m.get("name", "")} {m.get("place", "")}'.casefold())}
-    left = 0
-    for word in re.findall(r'\w+', str(message or '').casefold()):
-        forms = {word} | ({word[1:], word[2:]} if word[:1] in 'הובלמש' else set())
-        left += not (word.isdigit() or forms & (_FILLER | named))
-    return left <= 1
+def entries(metas: list[dict], repository: dict) -> list[dict]:
+    """The customer's files as the reading is told of them: those uploaded, and a kind the version still shows after its
+    file was deleted."""
+    shown = {'video': any(CUSTOMER_FILE.fullmatch(p) and p.endswith('.mp4') for p in repository),
+             'pdf': bool(version_signature(repository)) and not any(p.endswith('.mp4') for p in repository)
+             or any(CUSTOMER_FILE.fullmatch(p) and p.endswith('.pdf') for p in repository)}
+    out = [{'id': m['id'], 'kind': m['kind'], 'name': m['name'], 'approved': bool(m.get('use')), 'place': m.get('place') or '',
+            'on_site': bool(m.get('use')) and shown[m['kind']]} for m in metas if m.get('state') == 'ready']
+    for kind in ('pdf', 'video'):
+        if shown[kind] and not any(e['kind'] == kind for e in out):
+            out.append({'id': None, 'kind': kind, 'name': kind, 'approved': False, 'place': '', 'on_site': True})
+    return out
 
 
-def route(message: str, metas: list[dict], repository: dict) -> tuple[str, str]:
-    """What a typed change means for the files: ('pass', '') -- nothing; ('files', 'plain'|'more') -- code places them;
-    ('say', code) -- the customer is told, and nothing is admitted or billed."""
-    ready = [m for m in metas if m.get('state') == 'ready']
-    names = [m['name'].rsplit('.', 1)[0].casefold() for m in ready]
-    low = str(message or '').casefold()
-    if not ready and not carries_files(repository):
-        return 'pass', ''
-    if not (_ABOUT.search(low) or any(len(n) >= 3 and n in low for n in names)):
-        return 'pass', ''
-    if outdated(metas, repository):
-        return 'files', 'plain' if is_plain(message, ready) else 'more'
-    if carries_files(repository):
-        return 'say', 'use_the_card'
-    if ready and is_plain(message, ready) and not _REMOVE.search(low):
+def is_whole(reading: dict) -> bool:
+    """The message holds nothing but what code does with the files and pictures, and courtesy."""
+    return reading.get('rest') == [] and not reading.get('loose')
+
+
+def decide(reading: dict, listed: list[dict], metas: list[dict], repository: dict, plain: bool) -> tuple[str, object]:
+    """What the verified reading means: ('pass', None) -- nothing asked of the files; ('files', [ids to take off]) --
+    code places them; ('say', code) -- the customer is told and nothing is admitted or billed. `plain`: the message
+    asks nothing else. No word is looked at here."""
+    answers = reading.get('files')
+    if answers is None or any(a['action'] == 'unsure' for a in answers):
+        return 'say', 'which'
+    acts = [(listed[a['file'] - 1], a['action']) for a in answers if a['action'] != 'none']
+    if not acts:
+        return 'pass', None
+    if any(action == 'place' and not e['approved'] for e, action in acts):
         return 'say', 'approve_first'
-    return 'pass', ''
+    off = [e['id'] for e, action in acts if action == 'remove' and e['id']]
+    after = signature([{**m, 'use': {}} if m['id'] in off else m for m in metas])
+    if after == version_signature(repository):
+        return ('say', 'nothing_to_change') if plain else ('pass', None)
+    return 'files', off
 
 
-def followup_of(message: str, project_id: str, plain: bool) -> str:
-    ref = {'project': project_id, 'plain': plain}
-    return f'{message.strip()[:4000]}\n{MARK}{json.dumps(ref, separators=(",", ":"))}'
+def followup_of(message: str, project_id: str, plain: bool, without=()) -> str:
+    ref = {'project': project_id, 'plain': plain, **({'without': list(without)} if without else {})}
+    return f'{message.strip()}\n{MARK}{json.dumps(ref, separators=(",", ":"))}'
 
 
 def carries_mark(text) -> bool:
@@ -138,9 +151,17 @@ def ref_of(followup: str) -> dict:
     lines = [ln for ln in str(followup).split('\n') if ln.startswith(MARK)]
     ref = json.loads(lines[0][len(MARK):]) if len(lines) == 1 else None
     if not (isinstance(ref, dict) and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', str(ref.get('project')))
-            and isinstance(ref.get('plain'), bool)):
+            and isinstance(ref.get('plain'), bool) and isinstance(ref.get('without', []), list)
+            and all(re.fullmatch(r'cf_[a-f0-9]{32}', str(i)) for i in ref.get('without', []))):
         raise ValueError('a malformed customer-files mark')
     return ref
+
+
+def is_plain_mark(followup: str) -> bool:
+    try:
+        return ref_of(followup)['plain']
+    except ValueError:
+        return False                    # malformed: refused on the other road
 
 
 def words_of(followup: str) -> str:

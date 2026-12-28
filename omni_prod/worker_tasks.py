@@ -3033,7 +3033,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         classifier, repairer, evolver, executor, gateway = components_factory()
         # the owner's full page (site_content/full_page.py): a change is judged by the same gate as the build
         from .site_content.full_page import guard_modification, platform_files_of
-        executor = guard_modification(executor, repository=repository, followup=request['followup'],
+        from .customer_files import change as customer_change
+        plain_site = customer_change.without_files(repository)     # the checks of a change never read the customer's files
+        executor = guard_modification(executor, repository=plain_site, followup=request['followup'],
                                       account_id=request['user_id'])
         platform_files = platform_files_of(executor)
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
@@ -3047,7 +3049,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             acceptance_target.scope = contract_scope_for_version(scope_pool, project_id=project_id,
                                                                  version_id=source_version_id)
         from .business_kit import guard_change             # E07 stage 3: a product with the kit keeps it whole and in use
-        executor = guard_change(executor, repository, history=lambda: workspace.history(project_id))
+        executor = guard_change(executor, plain_site, history=lambda: workspace.history(project_id))
         # Autonomous completion §5: a change can be stopped and shows its live
         # log, like a build (heartbeat at every step boundary).
         control = None
@@ -3277,8 +3279,9 @@ def customer_files_loader(store, request: dict):
         if not allowed(user):
             raise FileError('switched_off', 'customer files are switched off')
         files = FileStore(store, account_id=user, project_id=ref['project'])
-        carried = collect(files)
-        if carried is None and CF.signature(files.list()):
+        without = ref.get('without', [])
+        carried = collect(files, without=without)
+        if carried is None and CF.signature([{**m, 'use': {}} if m['id'] in without else m for m in files.list()]):
             raise FileError('unreadable', 'none of the chosen files could be prepared')
         return carried
     return load

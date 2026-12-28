@@ -441,6 +441,61 @@ def test_asking_for_the_file_and_more_places_it_by_code_around_the_models_change
     assert 'Fettuccine' not in ''.join(seen)
 
 
+def test_what_runs_inside_the_files_step_never_reads_them_and_they_are_put_back_after(built):
+    """A page's platform files are written from the page (full_page): the files' blocks must not be in what they read."""
+    store, carried = built
+    repo, read = version_with_files(store), []
+    out = S.Transform(lambda r: read.append(dict(r)) or r, carried)(repo)
+    assert read and not any('148ai-cf' in p or '148ai-cf' in text or 'data-148ai-files' in text
+                            for p, text in read[0].items())
+    assert S._BLOCK.findall(out['public/index.html']) == S._BLOCK.findall(repo['public/index.html'])
+    assert all(p in out for p in repo)
+
+
+def test_a_change_gives_the_page_checks_the_site_without_the_files(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    repo = version_with_files(store)
+    plain = CF.without_files(repo)
+    assert not CF.carries_files(plain) and CF.carries_files(repo) and plain != repo
+    mine = {'public/index.html': '<meta http-equiv="Content-Security-Policy" content="media-src \'self\'"><p>x</p>'}
+    assert CF.without_files(mine) is mine                  # a site with no files of ours is not touched
+    text = open(W.__file__, encoding='utf-8').read()
+    assert 'guard_modification(executor, repository=plain_site,' in text
+    assert 'guard_change(executor, plain_site,' in text
+
+
+def test_nothing_chosen_any_more_takes_them_out_and_the_change_still_runs(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    repo = version_with_files(store)
+    engine = change_engine([], files=lambda ref: None)
+    out = engine.propose(spec=SPEC, repository=repo, followup=CF.followup_of('add opening hours', 'prj_1', False))
+    assert out.status == 'ready_for_review' and out.billable, out.gates
+    assert not CF.carries_files(out.candidate_repository) and '<p>new hours</p>' in out.candidate_repository['public/index.html']
+
+
+def test_a_failed_change_keeps_the_version_it_started_from(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    repo = version_with_files(store)
+    engine = change_engine([], files=W.customer_files_loader(store, {'user_id': OWNER, 'project_id': key_of('prj_1')}))
+    bad = SimpleNamespace(passed=False, score=0, minimum_score=80, findings=(), to_dict=lambda: {})
+    engine.quality_fn = lambda **kw: bad
+    out = engine.propose(spec=SPEC, repository=repo, followup=CF.followup_of('add opening hours', 'prj_1', False))
+    assert out.status == 'failed' and out.candidate_repository == repo
+
+
+def test_the_free_road_with_a_failed_check_is_failed_not_offered_for_review(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    engine = change_engine([], files=W.customer_files_loader(store, {'user_id': OWNER, 'project_id': key_of('prj_1')}))
+    bad = SimpleNamespace(passed=False, score=0, minimum_score=80, findings=(), to_dict=lambda: {})
+    engine.security_fn = lambda repo: bad
+    out = engine.propose(spec=SPEC, repository=small_site(), followup=CF.followup_of('x', 'prj_1', True))
+    assert out.status == 'failed' and not out.billable
+
+
 def key_of(project):
     from omni_prod.account_tenant import AccountService
     return AccountService.internal_project_key(owner_id=OWNER, project_id=project)

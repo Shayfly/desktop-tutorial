@@ -223,7 +223,10 @@ class Transform:
         self._inner, self.files = inner, carried
 
     def __call__(self, repo):
-        return self.files.place(self._inner(repo) if self._inner is not None else repo)
+        if self._inner is None:
+            return self.files.place(repo)
+        # what runs inside (a page's platform files) never reads the customer's files: taken out first, put back after
+        return self.files.place(self._inner(self.files.remove(repo)))
 
     def redact(self, repo):
         out = self.files.remove(repo)
@@ -273,13 +276,13 @@ def _reraise_control(exc: Exception) -> None:
     reraise_control(exc)
 
 
-def collect(store: FileStore) -> Carried | None:
+def collect(store: FileStore, without=()) -> Carried | None:
     """The approved files as repository entries. None when the customer chose none, or none can be carried. A file that
     cannot be carried is left out by itself, with the reason written on it; it never stops the others or the build."""
     from ..repository_assets import customer_envelope
     from .video import transcode
     from .change import signature
-    rows = store.list()
+    rows = [{**m, 'use': {}} if m['id'] in without else m for m in store.list()]
     chosen = [m for m in rows if m['state'] == 'ready' and m.get('use')]
     files, entries, used, carried_ids, reasons = {}, [], 0, [], {}
     docs = videos = 0

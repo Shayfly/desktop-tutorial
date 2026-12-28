@@ -6,6 +6,8 @@ Needs M4D2_DATABASE_URL pointing at a database migrated with `python -m omni_pro
 Doubled: the object store's S3 client, the sandbox verdict, the two gates and the rights engine."""
 from __future__ import annotations
 
+import base64
+import json
 import os
 import sys
 import uuid
@@ -49,12 +51,14 @@ if _SKIP is None:
 
     import app as served
     from omni_prod import investor_app as IA
+    from omni_prod import own_pictures as OP
     from omni_prod import pricing
     from omni_prod.customer_files import change as CF
     from omni_prod.product_spec import ProductSpec
     from omni_prod.spec_repository import PostgresSpecRepository
     from omni_prod.workspace import PostgresProjectWorkspace
     from tests.customer_files_support import bucket, pdf
+    from tests.own_pictures_support import png
     from tests.site_publish_fixture import content_repository
 
     IA._v28.engine.workspace = PostgresProjectWorkspace(IA._v28_pool, bucket())
@@ -209,20 +213,138 @@ def test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_
     assert owner.repository(IA._v28.engine.workspace.current(owner.key).id) == new
 
 
-def test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed(owner):
+def reads(action=None, quote='', orders=(), *, pictures=None, calls=None):
+    """The one model call, scripted (own_pictures.chooser); every route, check and worker step is real.
+    `action`: the word on file 1 (None: no model at all). `pictures`: the words about one picture, placed at place 1."""
+    def choose(system, user, max_tokens):
+        if calls is not None:
+            calls.append(json.loads(user))
+        out = {'pictures': [], 'outside': [{'quote': q, 'kind': 'order'} for q in orders],
+               'files': [{'file': 1, 'action': action, 'quote': quote}]}
+        if pictures:
+            out['pictures'] = [{'n': 1, 'answer': 'place', 'place': 1, 'quote': pictures, 'mode': 'picture'}]
+        return out
+    return mock.patch.object(OP, 'chooser', lambda *a, **k: None if action is None else choose)
+
+
+def followup(mid):
+    return _one('SELECT followup FROM modification_requests WHERE id = %s', mid)[0]
+
+
+def use_of(owner, fid):
+    return next(f['use'] for f in owner.browser.get(owner.url()).json()['files'] if f['id'] == fid)
+
+
+def refused(r, code):
+    assert r.status_code == 409 and r.json()['detail']['error'] == code, r.text[:300]
+    return r.json()['detail']
+
+
+ADD = 'תוסיף את התפריט לאתר'
+
+
+def test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free(owner):
     fid = owner.upload(pdf())
-    said = owner.change('תוסיף את התפריט PDF לאתר')
-    assert said.status_code == 409 and said.json()['detail']['error'] == 'customer_files_approve_first', said.text[:300]
+    with reads('place', ADD):
+        refused(owner.change(ADD), 'customer_files_approve_first')
     owner.use(fid, link=True)
-    mid = apply(owner, owner.version, 'תוסיף את התפריט PDF לאתר')
+    with reads('place', ADD):
+        mid = apply(owner, owner.version, ADD)
     assert reserved(mid) == 0
     v2 = accept(owner, mid)
     assert 'assets/148ai-cfdoc-1.pdf' in owner.repository(v2)
-    for words in ('תגדיל את הקובץ', 'תוריד את ה-PDF'):
-        r = owner.change(words, v2)
-        assert r.status_code == 409 and r.json()['detail']['error'] == 'customer_files_use_the_card', r.text[:300]
-    typed = owner.change(f'x {CF.MARK}{{"project":"{owner.project}","plain":true}}', v2)
+    with reads('remove', 'תוריד את התפריט'):
+        mid = apply(owner, v2, 'תוריד את התפריט')
+    assert reserved(mid) == 0 and use_of(owner, fid) == {}           # the card says what the words said
+    assert owner.repository(accept(owner, mid)) == owner.files
+
+
+def test_without_a_model_or_a_sure_reading_the_customer_is_asked_and_both_answers_work(owner):
+    fid = owner.upload(pdf())
+    owner.use(fid, link=True)
+    for scripted in (reads(None), reads('unsure')):
+        with scripted:
+            asked = refused(owner.change('תגדיל את הקובץ'), 'customer_files_question')
+    assert asked['apply'] and asked['keep'] and use_of(owner, fid)
+    calls = []
+    with reads('place', ADD, calls=calls):
+        kept = owner.change('תגדיל את הכותרת', keep_files=True)
+    assert kept.status_code == 202 and not calls, kept.text[:300]
+    mid = kept.json()['modification_id']
+    assert reserved(mid) > 0 and not CF.carries_mark(followup(mid))
+    with reads(None):
+        assert owner.change('עדכון', customer_files=True).status_code == 202
+
+
+def test_more_than_the_file_runs_as_a_paid_change_with_the_file_placed_by_code(owner):
+    fid = owner.upload(pdf())
+    owner.use(fid, link=True)
+    v2 = accept(owner, apply(owner, owner.version, customer_files=True))
+    with reads('remove', 'remove the menu file', ['and change the price']):
+        r = owner.change('remove the menu file and change the price', v2)
+    assert r.status_code == 202, r.text[:300]                    # in every state: never "use the card"
+    mid = r.json()['modification_id']
+    assert reserved(mid) > 0 and use_of(owner, fid) == {}
+    assert CF.ref_of(followup(mid)) == {'project': owner.project, 'plain': False, 'without': [fid]}
+    assert CF.words_of(followup(mid)) == 'remove the menu file and change the price'
+
+
+def test_a_long_message_keeps_every_word(owner):
+    fid = owner.upload(pdf())
+    owner.use(fid, link=True)
+    long = 'תוסיף את התפריט ' + 'ותוסיף שעות פתיחה ' * 600
+    with reads('place', 'תוסיף את התפריט', ['ותוסיף שעות פתיחה']):
+        r = owner.change(long)
+    assert r.status_code == 202 and len(long) > 4000, r.text[:300]
+    assert CF.words_of(followup(r.json()['modification_id'])) == long.strip()
+
+
+def test_what_the_server_writes_and_what_goes_alone_are_refused(owner):
+    fid = owner.upload(pdf())
+    owner.use(fid, link=True)
+    mark = f'{CF.MARK}{{"project":"{owner.project}","plain":true}}'
+    typed = owner.change(f'x {mark}')
     assert typed.status_code == 422, typed.text[:300]
+    for extra in ({'target': {'tag': 'h1', 'text': 'x'}}, {'attachment_ids': ['att_' + 'a' * 32]}, {'picture_place': 'x'}):
+        r = owner.change('עדכון', customer_files=True, **extra)
+        assert r.status_code == 422 and 'customer_files_alone' in r.text, r.text[:300]
+    noted = owner.browser.post(f'/api/v28/projects/{owner.project}/attachments', json={
+        'kind': 'image', 'data_base64': base64.b64encode(png()).decode(), 'annotation': {'note': 'x\n' + mark}})
+    assert noted.status_code == 200, noted.text[:300]
+    with reads('none'):
+        r = owner.change('put this picture in the header', attachment_ids=[noted.json()['id']])
+    assert r.status_code == 422 and 'customer_files_mark' in r.text, r.text[:300]
+
+
+def test_an_element_picked_on_the_screen_asks_the_model_nothing_about_files(owner):
+    owner.upload(pdf())
+    calls = []
+    with reads('place', ADD, calls=calls):
+        owner.change('make it bigger', target={'tag': 'h1', 'text': 'Trattoria'})
+    assert not calls
+
+
+def test_pictures_and_a_file_in_one_message_are_read_by_one_call_and_both_free(owner, monkeypatch):
+    monkeypatch.setenv('OMNI_OWN_PICTURES', 'owner')
+    fid = owner.upload(pdf())
+    owner.use(fid, link=True)
+    v2 = accept(owner, apply(owner, owner.version, customer_files=True))
+    att = owner.browser.post(f'/api/v28/projects/{owner.project}/attachments', json={
+        'kind': 'image', 'data_base64': base64.b64encode(png()).decode()}).json()['id']
+    calls, words = [], ADD + ' ואת התמונה למנות'
+    with reads('place', ADD, pictures='ואת התמונה למנות', calls=calls):
+        r = owner.change(words, v2, attachment_ids=[att])
+    assert len(calls) == 1 and calls[0]['PICTURES'] == 1 and calls[0]['FILES']
+    assert '148ai-cf' not in json.dumps(calls[0]['PLACES'])
+    if r.status_code == 409:                                     # the place's name was not written: confirmed once
+        with reads('place', ADD, pictures='ואת התמונה למנות'):
+            r = owner.change(words, v2, attachment_ids=[att], picture_place=r.json()['detail']['choices'][0])
+    assert r.status_code == 202, r.text[:600]
+    mid = r.json()['modification_id']
+    assert reserved(mid) == 0, followup(mid)
+    assert _job(mid) == 'READY_FOR_REVIEW', _one('SELECT error_code FROM modification_requests WHERE id=%s', mid)
+    new = owner.repository(accept(owner, mid))
+    assert 'assets/148ai-cfdoc-1.pdf' in new and any(p.startswith('assets/148ai-own-') for p in new)
 
 
 def test_the_button_is_refused_without_the_flag(owner, monkeypatch):

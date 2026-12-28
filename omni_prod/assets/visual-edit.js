@@ -153,7 +153,7 @@ Object.assign(T.he, {
   cfAttach: 'צירוף תמונה, PDF או סרטון', cfNeedProject: 'כתבו קודם מה לבנות, ואז צרפו את הקובץ.', cfUploading: 'מעלה', cfCancel: 'ביטול', cfDelete: 'מחיקה',
   cfLink: 'כפתור להורדת הקובץ באתר', cfLinkBig: 'לכפתור הורדה הקובץ צריך להיות עד 1.5MB.', cfRead: 'להכניס לאתר את הטקסט מהקובץ', cfCheck: 'זה מה שקראנו מהקובץ. בדקו ותקנו לפני האישור.',
   cfScan: 'ה-PDF הזה הוא סריקה בלי טקסט. לא ניחשנו מה כתוב בו.', cfShow: 'להציג את הסרטון באתר עם נגן', cfWhere: 'איפה באתר?', cfEnd: 'בסוף העמוד', cfTop: 'בתחילת העמוד',
-  cfSection: 'באזור בשם…', cfSectionName: 'שם האזור, למשל: תפריט', cfApprove: 'אישור', cfSaved: 'נשמר. הקובץ ייכנס לאתר כשתבנו אותו.', cfNotYet: 'האתר עוד לא מציג את מה שבחרתם.', cfApply: 'להכניס לאתר עכשיו', cfApplyNote: 'בלי בינה מלאכותית ובלי חיוב: נוצרת גרסה חדשה, ואתם מאשרים או דוחים אותה.', cfShown: 'נשמר. האתר כבר מציג את זה.', cfApplyText: 'עדכון הקבצים באתר', cfNotes: 'בקובץ יש הערות שנכתבו מעליו. הן נשארות בקובץ להורדה אבל לא בטקסט שקראנו. בדקו:', cfLayers: 'בקובץ יש שכבות מוסתרות. הן נשארות מוסתרות ולא נקראו. בדקו שהטקסט נכון.',
+  cfSection: 'באזור בשם…', cfSectionName: 'שם האזור, למשל: תפריט', cfApprove: 'אישור', cfSaved: 'נשמר. הקובץ ייכנס לאתר כשתבנו אותו.', cfNotYet: 'האתר עוד לא מציג את מה שבחרתם.', cfApply: 'להכניס לאתר עכשיו', cfTakeOut: 'להוריד מהאתר עכשיו', cfApplyNote: 'בלי בינה מלאכותית ובלי חיוב: נוצרת גרסה חדשה, ואתם מאשרים או דוחים אותה.', cfShown: 'נשמר. האתר כבר מציג את זה.', cfApplyText: 'עדכון הקבצים באתר', cfNotes: 'בקובץ יש הערות שנכתבו מעליו. הן נשארות בקובץ להורדה אבל לא בטקסט שקראנו. בדקו:', cfLayers: 'בקובץ יש שכבות מוסתרות. הן נשארות מוסתרות ולא נקראו. בדקו שהטקסט נכון.',
   cfErr: { unsupported_type: 'אפשר לצרף PDF, ‏MP4 או MOV.', webm_not_supported: 'סרטון WebM עדיין לא נתמך. שמרו אותו כ-MP4.', too_large: 'הקובץ גדול מדי (PDF עד 8MB, סרטון עד 40MB).',
     pdf_unavailable: 'השרת לא יכול לבדוק קובצי PDF כרגע. נסו שוב מאוחר יותר.', video_too_large_picture: 'סרטון באיכות עד 4K. ייצאו אותו קטן יותר.',
     encrypted: 'ה-PDF מוגן בסיסמה. שמרו אותו בלי סיסמה.', too_many_pages: 'PDF של עד 30 עמודים.', active_content: 'ב-PDF יש קוד או קבצים מוטמעים שלא הצלחנו להסיר.', unreadable_pdf: 'לא הצלחנו לקרוא את ה-PDF.',
@@ -166,7 +166,7 @@ Object.assign(T.en, {
   cfAttach: 'Attach a picture, PDF or video', cfNeedProject: 'First write what to build, then attach the file.', cfUploading: 'Uploading', cfCancel: 'Cancel', cfDelete: 'Delete',
   cfLink: 'A download button on the site', cfLinkBig: 'For a download button the file must be under 1.5 MB.', cfRead: 'Put the text of the file on the site', cfCheck: 'This is what we read from the file. Check and correct it before approving.',
   cfScan: 'This PDF is a scan without text. We did not guess what it says.', cfShow: 'Show the video on the site with a player', cfWhere: 'Where on the site?', cfEnd: 'At the end of the page', cfTop: 'At the top of the page',
-  cfSection: 'In the section named…', cfSectionName: 'Section name, for example: menu', cfApprove: 'Approve', cfSaved: 'Saved. The file goes into the site when you build it.', cfNotYet: 'The site does not show what you chose yet.', cfApply: 'Put it in the site now', cfApplyNote: 'No AI and no charge: you get a new version to accept or reject.', cfShown: 'Saved. The site already shows this.', cfApplyText: 'Update the files on the site', cfNotes: 'This file has notes written on top of it. They stay in the downloaded file but are not in the text we read. Check:', cfLayers: 'This file has hidden layers. They stay hidden and were not read. Check that the text is right.',
+  cfSection: 'In the section named…', cfSectionName: 'Section name, for example: menu', cfApprove: 'Approve', cfSaved: 'Saved. The file goes into the site when you build it.', cfNotYet: 'The site does not show what you chose yet.', cfApply: 'Put it in the site now', cfTakeOut: 'Take it off the site now', cfApplyNote: 'No AI and no charge: you get a new version to accept or reject.', cfShown: 'Saved. The site already shows this.', cfApplyText: 'Update the files on the site', cfNotes: 'This file has notes written on top of it. They stay in the downloaded file but are not in the text we read. Check:', cfLayers: 'This file has hidden layers. They stay hidden and were not read. Check that the text is right.',
   cfErr: { unsupported_type: 'You can attach PDF, MP4 or MOV.', webm_not_supported: 'WebM videos are not supported yet. Save it as MP4.', too_large: 'The file is too large (PDF up to 8 MB, video up to 40 MB).',
     pdf_unavailable: 'The server cannot check PDF files right now. Try again later.', video_too_large_picture: 'Videos up to 4K. Export it smaller.',
     encrypted: 'The PDF is password protected. Save it without a password.', too_many_pages: 'A PDF of at most 30 pages.', active_content: 'The PDF holds code or attached files we could not remove.', unreadable_pdf: 'We could not read the PDF.',
@@ -179,7 +179,7 @@ Object.assign(T.ar, {
   cfAttach: 'إرفاق صورة أو ملف PDF أو فيديو', cfNeedProject: 'اكتبوا أولًا ما تريدون بناءه، ثم أرفقوا الملف.', cfUploading: 'جارٍ الرفع', cfCancel: 'إلغاء', cfDelete: 'حذف',
   cfLink: 'زر لتنزيل الملف في الموقع', cfLinkBig: 'لزر التنزيل يجب أن يكون الملف أقل من 1.5MB.', cfRead: 'إدخال نص الملف في الموقع', cfCheck: 'هذا ما قرأناه من الملف. راجعوه وصحّحوه قبل الموافقة.',
   cfScan: 'ملف PDF هذا صورة ممسوحة بلا نص. لم نخمّن ما فيه.', cfShow: 'عرض الفيديو في الموقع مع مشغّل', cfWhere: 'أين في الموقع؟', cfEnd: 'في آخر الصفحة', cfTop: 'في أول الصفحة',
-  cfSection: 'في القسم المسمّى…', cfSectionName: 'اسم القسم، مثلًا: قائمة الطعام', cfApprove: 'موافقة', cfSaved: 'تم الحفظ. سيدخل الملف إلى الموقع عند بنائه.', cfNotYet: 'الموقع لا يعرض بعد ما اخترتم.', cfApply: 'إدخاله إلى الموقع الآن', cfApplyNote: 'بدون ذكاء اصطناعي وبدون تكلفة: تحصلون على نسخة جديدة للموافقة أو الرفض.', cfShown: 'تم الحفظ. الموقع يعرض هذا بالفعل.', cfApplyText: 'تحديث الملفات في الموقع', cfNotes: 'في الملف ملاحظات مكتوبة فوقه. تبقى في ملف التنزيل لكنها ليست في النص الذي قرأناه. تحققوا:', cfLayers: 'في الملف طبقات مخفية. تبقى مخفية ولم نقرأها. تأكدوا أن النص صحيح.',
+  cfSection: 'في القسم المسمّى…', cfSectionName: 'اسم القسم، مثلًا: قائمة الطعام', cfApprove: 'موافقة', cfSaved: 'تم الحفظ. سيدخل الملف إلى الموقع عند بنائه.', cfNotYet: 'الموقع لا يعرض بعد ما اخترتم.', cfApply: 'إدخاله إلى الموقع الآن', cfTakeOut: 'إزالته من الموقع الآن', cfApplyNote: 'بدون ذكاء اصطناعي وبدون تكلفة: تحصلون على نسخة جديدة للموافقة أو الرفض.', cfShown: 'تم الحفظ. الموقع يعرض هذا بالفعل.', cfApplyText: 'تحديث الملفات في الموقع', cfNotes: 'في الملف ملاحظات مكتوبة فوقه. تبقى في ملف التنزيل لكنها ليست في النص الذي قرأناه. تحققوا:', cfLayers: 'في الملف طبقات مخفية. تبقى مخفية ولم نقرأها. تأكدوا أن النص صحيح.',
   cfErr: { unsupported_type: 'يمكنكم إرفاق PDF أو MP4 أو MOV.', webm_not_supported: 'فيديو WebM غير مدعوم بعد. احفظوه بصيغة MP4.', too_large: 'الملف كبير جدًا (PDF حتى 8MB، فيديو حتى 40MB).',
     pdf_unavailable: 'لا يستطيع الخادم فحص ملفات PDF الآن. حاولوا لاحقًا.', video_too_large_picture: 'فيديو بدقة حتى 4K. صدّروه بحجم أصغر.',
     encrypted: 'ملف PDF محمي بكلمة مرور. احفظوه بدونها.', too_many_pages: 'ملف PDF حتى 30 صفحة.', active_content: 'في الملف شيفرة أو ملفات مضمّنة لم نستطع إزالتها.', unreadable_pdf: 'لم نستطع قراءة ملف PDF.',
@@ -313,6 +313,7 @@ const VE = (() => {
     if ($('fileSite')) $('fileSite').remove();
     if (said) { said.className = 'hint'; said.textContent = !vid ? t('cfSaved') : got.site_outdated ? '' : t('cfShown'); }
     if (!got || !got.site_outdated) return;
+    const chosen = got.files.some(f => f.state === 'ready' && Object.keys(f.use || {}).length);
     const note = h('p', { class: 'msg', role: 'status' });
     const bar = h('section', { class: 'fileCard', id: 'fileSite' }, h('p', {}, t('cfNotYet')),
       h('div', { class: 'fileButtons' }, h('button', { type: 'button', onclick: async () => {
@@ -324,7 +325,7 @@ const VE = (() => {
           bar.remove();
           S.mod = { id: d.modification_id, status: 'QUEUED', source_version_id: vid }; renderMod(); pollMod();
         } catch (e) { note.className = 'msg err'; note.textContent = explain(e); }
-      } }, t('cfApply'))), h('p', { class: 'hint' }, t('cfApplyNote')), note);
+      } }, chosen ? t('cfApply') : t('cfTakeOut'))), h('p', { class: 'hint' }, t('cfApplyNote')), note);
     fileList().prepend(bar);
   }
   function sayLeftOut(said, reason) {

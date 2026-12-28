@@ -3101,6 +3101,9 @@ async function sendModification(extra) {
     if (e.status === 409 && e.detail && e.detail.error === 'picture_place_question') {      // own_pictures: asked, never guessed
       S.mod = { status: 'PICTURE_PLACE', question: e.detail.message, choices: e.detail.choices || [], followup, extra }; renderMod(); return null;
     }
+    if (e.status === 409 && e.detail && e.detail.error === 'customer_files_question') {   // the customer's files: asked, never guessed
+      S.mod = { status: 'FILES_ASK', ask: e.detail, followup, extra }; renderMod(); return null;
+    }
     S.mod = { status: 'ERROR', error_message: explain(e) }; renderMod(); return null;
   }
   finally { renderMod(); }
@@ -3190,6 +3193,12 @@ function renderMod() {
   }
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
   else if (m.status === 'PICTURE_READING') kids.push(h('p', { class: 'hint' }, t('chatStOwnReading')));
+  else if (m.status === 'FILES_ASK') {
+    const again = extra => () => { $('followup').value = m.followup; sendModification(extra); };
+    kids.push(h('p', { class: 'msg', dir: 'auto' }, m.ask.message), h('div', { class: 'row', style: 'flex-wrap:wrap' },
+      h('button', { type: 'button', class: 'secondary', dir: 'auto', onclick: again({ customer_files: true }) }, m.ask.apply),
+      h('button', { type: 'button', class: 'secondary', dir: 'auto', onclick: again({ ...(m.extra || {}), keep_files: true }) }, m.ask.keep)));
+  }
   else if (m.status === 'PICTURE_PLACE') kids.push(h('p', { class: 'msg', dir: 'auto' }, m.question),
     h('div', { class: 'row', style: 'flex-wrap:wrap' }, ...m.choices.map(c => h('button', { type: 'button', class: 'secondary', dir: 'auto',
       onclick: () => { $('followup').value = m.followup; sendModification({ ...(m.extra || {}), picture_place: c }); } }, c))));

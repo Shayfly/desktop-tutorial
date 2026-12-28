@@ -110,6 +110,11 @@ class FileStore:
         if (meta.get('skipped') or '') != reason:
             self._save({**meta, 'skipped': reason})
 
+    def withdraw(self, file_ids) -> None:
+        """The customer asked in words to take these off the site: their choice is cleared, the files are kept."""
+        for file_id in file_ids:
+            self._save({**self.get(file_id), 'use': {}})
+
     def _chosen_key(self, build_id: str) -> str:
         if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', str(build_id or '')):
             raise FileError('bad_scope', 'invalid build', 403)

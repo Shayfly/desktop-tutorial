@@ -330,6 +330,38 @@ SYSTEM = (
     "to confirm: agreement in any words is place with that number. Never guess. Do not judge what a picture shows.")
 
 
+FILES_SYSTEM = (
+    " The customer also has FILES (their own PDF and video, numbered; on_site says whether the site shows it now). Add "
+    "\"files\": [one entry for EACH file number: {\"file\": number, \"action\": \"place\" | \"remove\" | \"none\" | \"unsure\", "
+    "\"quote\": the words of MESSAGE that ask this, copied exactly}]. place: MESSAGE asks to put this file in the site or "
+    "show it. remove: asks to take it off the site or delete it. none: MESSAGE asks nothing of this file (quote \"\"); a "
+    "question about it, or other work near it, is none and goes in outside. unsure: a refusal about it, moving it or "
+    "changing what is in it, or you cannot tell which file is meant. Words quoted for a file are not repeated in outside; "
+    "PICTURES may be 0, then \"pictures\" is [].")
+_FILE_ACTIONS = ('place', 'remove', 'none', 'unsure')
+
+
+def _files_read(answers, count: int, message: str, parts: list[dict], asking: bool) -> list[dict] | None:
+    """The model's word on each file, verified; None when it cannot be used."""
+    if not (isinstance(answers, list) and all(isinstance(a, dict) and type(a.get('file')) is int
+                                              and a.get('action') in _FILE_ACTIONS for a in answers)
+            and sorted(a['file'] for a in answers) == list(range(1, count + 1))):
+        return None
+    hay, out = words(message), []
+    for a in sorted(answers, key=lambda a: a['file']):
+        action, quote = a['action'], a.get('quote')
+        if action in ('place', 'remove'):
+            at = _span(quote, hay) if isinstance(quote, str) else None
+            end = at + len(words(quote)) if at is not None else 0
+            mine = [c for c in parts if at is not None and c['at'] < end and at < c['at'] + len(c['tokens'])]
+            # words that are not there, a question, or a sentence that forbids: asked, never done
+            if at is None or asking or any(w in _REFUSALS or w[:1] in 'וש' and w[1:] in _REFUSALS
+                                           for c in mine for w in c['tokens']):
+                action = 'unsure'
+        out.append({'file': a['file'], 'action': action, 'quote': quote if isinstance(quote, str) else ''})
+    return out
+
+
 def _only(places: list[dict], chosen: dict, quote: str) -> bool:
     """Whether no other place could be meant by these words; a title before a name says nothing about which."""
     said = ' '.join(w for w in words(quote) if w not in _TITLES)
@@ -353,9 +385,13 @@ def _said(place: dict, quote: str) -> str:
     return 'part' if shared else 'nothing'
 
 
-def _payload(message: str, count: int, places: list[dict], *, open_question: bool = False, asked: str | None = None) -> str:
+def _payload(message: str, count: int, places: list[dict], *, open_question: bool = False, asked: str | None = None,
+             files: list[dict] | None = None) -> str:
     return json.dumps({**{'ASKED': n for n, p in enumerate(places, 1) if p['name'] == asked},
                        'MESSAGE': message, 'PICTURES': count,
+                       **({'FILES': [{'n': i, 'kind': f['kind'], 'name': f['name'], 'on_site': f['on_site'],
+                                      **({'place': f['place']} if f['place'] else {})} for i, f in enumerate(files, 1)]}
+                          if files else {}),
                        **({'ANSWERING': 'the customer was asked where these pictures go; MESSAGE may be the answer'}
                           if open_question else {}),
                        'PLACES': [{'n': i, 'name': leaf(p['name']), **({'under': p['within'][0]} if p.get('within') else {})}
@@ -406,7 +442,7 @@ def _checked(entry: dict, n: int, message: str, hay: list[str], parts: list[dict
     return {'place': new.strip(), 'new': True}
 
 
-def read_model(raw, message: str, count: int, places: list[dict], asked: str | None = None) -> dict | None:
+def read_model(raw, message: str, count: int, places: list[dict], asked: str | None = None, files: int = 0) -> dict | None:
     """The model's answer, verified: {'groups', 'unsure': [picture numbers], 'candidates': [places], 'rest': [quotes],
     'cancel'}; None when the answer as a whole cannot be used."""
     if not isinstance(raw, dict):
@@ -448,7 +484,11 @@ def read_model(raw, message: str, count: int, places: list[dict], asked: str | N
     unique = list({p['name']: p for p in [*confirms.values(), *candidates]}.values())
     one = len(unique) == 1 and set(unsure) == set(confirms)          # one place to confirm: one button, not the list
     quotes = [e['quote'] for e in entries if isinstance(e.get('quote'), str)]
-    return {'groups': groups, 'unsure': sorted(unsure), 'candidates': unique if len(unique) > 1 or one else [],
+    of_files = _files_read(raw.get('files'), files, message, parts, asking) if files else []
+    if of_files is None:
+        return None
+    quotes += [f['quote'] for f in of_files if f['action'] in ('place', 'remove')]
+    return {'files': of_files, 'groups': groups, 'unsure': sorted(unsure), 'candidates': unique if len(unique) > 1 or one else [],
             'rest': [o['quote'] for o in outside if o['kind'] != 'courtesy' and o['quote'].strip()],
             'cancel': raw.get('cancel') is True,
             'loose': _uncovered(message, [*dict.fromkeys(quotes), *(o['quote'] for o in outside)])}
@@ -473,25 +513,27 @@ def exact(message: str, places: list[dict]) -> str | None:
 
 
 def read(message: str, count: int, places: list[dict], choose=None, *, open_question: bool = False,
-         asked: str | None = None) -> dict:
+         asked: str | None = None, files: list[dict] | None = None) -> dict:
     """What the message says about these pictures: {'groups', 'unsure', 'candidates', 'rest' (None: not read),
     'cancel', 'loose' (something stands outside every quote)}. `choose(system, user, max_tokens) -> dict | None` is the
     one model call. Pictures in neither list are not a placement."""
     message = (message or '').strip()
     everything = list(range(1, count + 1))
-    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False, 'loose': False}
-    if not 0 < count <= MAX_PICTURES:
+    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False, 'loose': False,
+           'files': None if files else []}
+    if not (0 < count <= MAX_PICTURES or count == 0 and files):
         return {**ask, 'unsure': [], 'rest': []}
     if not message:
         return {**ask, 'rest': []}
-    name = exact(message, places)
+    name = exact(message, places) if count else None
     if name:
-        return {**ask, 'unsure': [], 'rest': [], 'groups': [
+        return {**ask, 'unsure': [], 'rest': [], 'files': [], 'groups': [
             {'pictures': everything, 'place': name, 'new': False, 'mode': 'picture', 'quote': message}]}
     if choose is None or len(message) > READ_MAX:
         return ask
-    got = read_model(choose(SYSTEM, _payload(message, count, places, open_question=open_question, asked=asked),
-                            300 + 90 * count), message, count, places, asked)
+    got = read_model(choose(SYSTEM + (FILES_SYSTEM if files else ''),
+                            _payload(message, count, places, open_question=open_question, asked=asked, files=files),
+                            300 + 90 * (count + len(files or ()))), message, count, places, asked, len(files or ()))
     return got or ask
 
 
