@@ -1,0 +1,513 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/own_pictures_support.py",
+  "tests/own_pictures_sentences.py",
+  "tests/test_own_pictures.py"
+ ],
+ "controls": [
+  {
+   "id": "OP8",
+   "what": "the picture file keeps the camera metadata",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "return {'data': r['data'], 'mime': r['mime']",
+     "new": "return {'data': data, 'mime': mime"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage"
+   ],
+   "expect_failed": [
+    "test_a_new_part_is_added_and_a_missing_one_is_not_invented",
+    "test_adding_beside_one_that_is_there_keeps_both",
+    "test_every_business_gets_the_picture_at_its_place_and_nothing_else_changes",
+    "test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version",
+    "test_the_file_is_converted_without_the_cameras_metadata",
+    "test_the_real_library_page"
+   ]
+  },
+  {
+   "id": "OP9",
+   "what": "a replaced picture gets a new asset record",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        if old.attrs.get('data-148-asset'):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
+   ],
+   "expect_failed": [
+    "test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
+   ]
+  },
+  {
+   "id": "OP10",
+   "what": "a picture without alt text passes",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "            if not img.attrs.get('alt', '').strip():",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
+  },
+  {
+   "id": "OP11",
+   "what": "a picture file with other bytes passes",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or hashlib.sha256(RA.decode(path, body)).hexdigest() != it['sha256']:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
+  },
+  {
+   "id": "OP12",
+   "what": "the build is accepted without the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        found = problems(repository, [i for i in self.items if i['mark'] not in impossible])\n",
+     "new": "        found = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
+  },
+  {
+   "id": "OP13",
+   "what": "the engine record of assets is not updated",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        assets = manifest['site']['assets']",
+     "new": "        assets = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_the_engines_record_of_assets_is_kept_up"
+   ],
+   "expect_failed": [
+    "test_the_engines_record_of_assets_is_kept_up"
+   ]
+  },
+  {
+   "id": "OP14",
+   "what": "a missing place is invented on a plain change",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not where and create and any(i['new'] for i in group) and pages(out):",
+     "new": "if not where and create and pages(out):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_new_part_is_added_and_a_missing_one_is_not_invented"
+   ],
+   "expect_failed": [
+    "test_a_new_part_is_added_and_a_missing_one_is_not_invented"
+   ]
+  },
+  {
+   "id": "OP19",
+   "what": "a picture is bought for a place that has the customers own",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if own and any(same_name(shown, name) for name in own):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_no_picture_is_bought_for_a_place_that_has_the_customers"
+   ],
+   "expect_failed": [
+    "test_no_picture_is_bought_for_a_place_that_has_the_customers"
+   ]
+  },
+  {
+   "id": "OP20",
+   "what": "the repair loop reads the platform pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        for path in pages(out):\n            out[path] = without_own(out[path])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_the_transform_places_repairs_and_hides_from_the_model"
+   ],
+   "expect_failed": [
+    "test_the_transform_places_repairs_and_hides_from_the_model"
+   ]
+  },
+  {
+   "id": "OP28",
+   "what": "a build whose page lacks the heading gives the picture no section of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "    own_section = True\n",
+     "new": "    own_section = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP29",
+   "what": "a model reads the platform's own section and may rewrite it",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "'data-148-own-section' in n.attrs or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP30",
+   "what": "a picture that cannot be placed anywhere fails the whole build",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if i['mark'] not in impossible]",
+     "new": "if True]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP31",
+   "what": "a build passes with a picture that has a place and is not shown there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "impossible = [i['mark'] for i in getattr(self.transform, 'missing', ())]",
+     "new": "impossible = [i['mark'] for i in self.items]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP32",
+   "what": "a picture that is nowhere is dropped without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "lost = [i['place'] for i in items if i not in shown]",
+     "new": "lost = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP33",
+   "what": "a title no heading rule reads leaves its own section empty",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or [n for n in parse(source).walk() if n.attrs.get('data-148-part') == _part_id(place)]",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP34",
+   "what": "the build's evidence says nothing of the customer's pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_the_built_evidence_carries_it"
+   ],
+   "expect_failed": [
+    "test_the_built_evidence_carries_it"
+   ]
+  },
+  {
+   "id": "OP41",
+   "what": "one name in two places is one place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "full = f'{parent}{OP.UNDER}{name}' if twice and parent else name",
+     "new": "full = name"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_one_name_in_two_places_is_two_places_and_the_parent_decides"
+   ]
+  },
+  {
+   "id": "OP43",
+   "what": "the header and the menu hold places",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "_CHROME = ('nav', 'header', ",
+     "new": "_CHROME = ("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_the_header_and_the_menu_are_not_places"
+   ]
+  },
+  {
+   "id": "OP44",
+   "what": "naming a section replaces the picture of its product",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not (_an_item(c) and c.tag != 'figure'):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_section_is_not_its_item"
+   ]
+  },
+  {
+   "id": "OP45",
+   "what": "srcset and data-src stay on a replaced picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not ('src' in k or 'sizes' in k or k in",
+     "new": "if not (k == 'src' or k in"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_no_other_file_stays_named_on_a_replaced_picture"
+   ]
+  },
+  {
+   "id": "OP46",
+   "what": "a source of the old picture stays",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "edits += [(c.start, c.end, '') for c in old.parent.children if c.tag == 'source']",
+     "new": "edits += []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_no_other_file_stays_named_on_a_replaced_picture"
+   ]
+  },
+  {
+   "id": "OP47",
+   "what": "several pictures are replaced by one without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "elif op == 'replace' and len(shown) == 1 and len(items) == 1:",
+     "new": "elif op == 'replace' and shown:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_several_pictures_are_never_replaced_by_one"
+   ]
+  },
+  {
+   "id": "OP48",
+   "what": "a CSS background stays under the new picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        style = _without_background(node.attrs.get('style', ''))\n",
+     "new": "        style = node.attrs.get('style', '')\n"
+    },
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        for n in css_pictures(node):\n",
+     "new": "        for n in []:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_css_background_is_replaced_not_stacked"
+   ]
+  },
+  {
+   "id": "OP49",
+   "what": "only the first page that holds the place gets the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "for path, count in where:",
+     "new": "for path, count in where[:1]:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_every_page_that_holds_the_place_gets_it"
+   ]
+  },
+  {
+   "id": "OP50",
+   "what": "a page in a folder names a file that is not there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "else '../' * path.removeprefix('public/').count('/')",
+     "new": "else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_every_page_that_holds_the_place_gets_it"
+   ]
+  },
+  {
+   "id": "OP51",
+   "what": "the customers words go into the page unescaped",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "f'<h2 dir=\"auto\">{html.escape(name)}</h2></div></section>\\n')",
+     "new": "f'<h2 dir=\"auto\">{name}</h2></div></section>\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_escaped"
+   ]
+  },
+  {
+   "id": "OP58",
+   "what": "a game build takes the own-picture road",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "if not found or game or getattr",
+     "new": "if not found or getattr"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_a_game_build_is_left_alone"
+   ]
+  },
+  {
+   "id": "OP59",
+   "what": "switched off after approval builds without the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "        raise SwitchedOff(",
+     "new": "        return []\n        raise SwitchedOff("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made"
+   ]
+  },
+  {
+   "id": "OP60",
+   "what": "that failure is reported as an internal error",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "return 'own_pictures_off'",
+     "new": "return 'worker_exception'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made"
+   ]
+  }
+ ]
+}
