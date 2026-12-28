@@ -152,6 +152,10 @@ PLAN_ONE_UNPRICED = {
 }
 
 
+# ---- an approval a build already used (the owner, 2026-12-28: the chat of a built game still offered "approve and start building") -----------------------------------
+USED = {'brief_revision': 2, 'brief_fingerprint': 'f' * 32, 'build_contract_id': 'bc1', 'build_id': 'bld_1'}
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'playwright is required to execute the plan screen')
 class ThePlanScreenBlockers(unittest.TestCase):
     """2026-12-20 (the owner's phone): one missing price showed two near-identical red lines. Executed, counted."""
@@ -185,25 +189,7 @@ class ThePlanScreenBlockers(unittest.TestCase):
         self.assertEqual(len(got), 2, got)          # "No verified build quote" + the "no price yet" sentence: two different things
         self.assertEqual(len(set(got)), 2, got)
 
-
-
-# ---- an approval a build already used (the owner, 2026-12-28: the chat of a built game still offered "approve and start building") -----------------------------------
-USED = {'brief_revision': 2, 'brief_fingerprint': 'f' * 32, 'build_contract_id': 'bc1', 'build_id': 'bld_1'}
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'playwright is required to execute the screen')
-class TheApprovalABuildAlreadyUsed(unittest.TestCase):
-    """The server's record of the consumed approval is in tests/test_discovery_and_approval.py (PostgreSQL); here the shipped screen shows it."""
-    @classmethod
-    def setUpClass(cls):
-        cls.pw = sync_playwright().start()
-        cls.browser = _launch(cls.pw)
-
-    @classmethod
-    def tearDownClass(cls):
-        cls.browser.close()
-        cls.pw.stop()
-
+    # the server's record of the consumed approval is in tests/test_discovery_and_approval.py (PostgreSQL); here the shipped screen shows it
     def chat_buttons(self, used, status='ready', revision=2):
         page = self.browser.new_page(viewport={'width': 390, 'height': 740})
 
@@ -246,6 +232,7 @@ class TheApprovalABuildAlreadyUsed(unittest.TestCase):
         self.assertEqual([(b[1], b[0].startswith('✓')) for b in done], [(True, True)])
         for offered in (self.chat_buttons(None), self.chat_buttons(USED, revision=3), self.chat_buttons(USED, status='failed')):
             self.assertEqual([(b[1], b[0].startswith('✓')) for b in offered], [(False, False)])
+
 
 if __name__ == '__main__':
     unittest.main()
