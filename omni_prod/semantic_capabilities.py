@@ -237,6 +237,12 @@ def _excluded_payment_match(prompt: str, match: re.Match) -> bool:
     return plain_refusal(sentence, 'integration.payment', after_a_description=True) and not _TAKES_BACK.match(rest)
 
 
+def asked_explicitly(key: str, prompt: str) -> bool:
+    """The customer's words ask for `key` by name (_EXPLICIT_USER_INTENT); False for a key with no such rule."""
+    words = _EXPLICIT_USER_INTENT.get(key)
+    return bool(words and words.search(_asked(prompt)))
+
+
 def overrides(decisions: object, *, prompt: str = "") -> dict[str, str]:
     """Only validated semantic decisions influence the capability DAG.
 

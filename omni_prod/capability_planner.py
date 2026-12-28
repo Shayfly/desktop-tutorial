@@ -704,7 +704,7 @@ class CapabilityPlanner:
         self.registry = registry or CapabilityRegistry()
 
     def plan(self, *, prompt: str, unified_plan, creative_plan, semantic_decisions=(),
-             full_prompt: str | None = None, lines: str | None = None) -> CapabilityPlan:
+             full_prompt: str | None = None, lines: str | None = None, engine_made: frozenset = frozenset()) -> CapabilityPlan:
         # `full_prompt`: the prompt WITH its approved brief (the default hero's subject is the brief's business line);
         # `prompt` stays the customer's own words, which every detector here reads.
         low = " ".join(prompt.lower().split())
@@ -836,6 +836,8 @@ class CapabilityPlanner:
                     image_asks.clear()
             elif outcome == "required":
                 add(key, "approved semantic customer intent")
+        for key in engine_made:                  # the product's own engine makes it, whatever the words or the model's reading say (universal_brain)
+            requested.pop(key, None)
         # An agent requirement cannot survive removing its whole target.
         if semantic.get("target.agent") == "not_required":
             for key in ("ai.agent.tools", "ai.agent.eval", "ai.agent.memory"):

@@ -5,6 +5,7 @@
  "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
  "controls": {
   "brief_judge.json": 53,
+  "game_engine_media.json": 5,
   "game_layers.json": 25,
   "saved_characters.json": 29,
   "a2_approved_research.json": 9,
@@ -553,6 +554,7 @@
  },
  "costs": {
   "brief_judge.json": 84,
+  "game_engine_media.json": 37,
   "game_layers.json": 81,
   "saved_characters.json": 140,
   "a2_approved_research.json": 9,

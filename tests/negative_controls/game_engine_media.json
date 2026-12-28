@@ -1,0 +1,96 @@
+{
+ "pr": "game-engine-media",
+ "sha256": [
+  "tests/test_game_engine_media.py"
+ ],
+ "controls": [
+  {
+   "id": "GEM1",
+   "what": "the engine's own video and sound are planned as an outside capability and written as removed by the customer (bld_469bc517)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "    return ENGINE_MADE\n",
+     "new": "    return frozenset()\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_engine_media.py::test_the_owners_game_brief_loses_neither_video_nor_sound_and_the_price_line_stands"
+   ],
+   "expect_failed": [
+    "test_the_owners_game_brief_loses_neither_video_nor_sound_and_the_price_line_stands"
+   ]
+  },
+  {
+   "id": "GEM2",
+   "what": "a model that reads the video as required brings the outside capability back",
+   "mutations": [
+    {
+     "file": "omni_prod/capability_planner.py",
+     "old": "            requested.pop(key, None)\n        # An agent requirement",
+     "new": "            pass\n        # An agent requirement"
+    }
+   ],
+   "targets": [
+    "tests/test_game_engine_media.py::test_a_model_that_reads_the_video_as_required_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_a_model_that_reads_the_video_as_required_changes_nothing"
+   ]
+  },
+  {
+   "id": "GEM3",
+   "what": "a narration the customer asked for is silently dropped",
+   "mutations": [
+    {
+     "file": "omni_prod/universal_brain.py",
+     "old": "            engine_made = engine_made - {\"media.audio.tts\"}\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_engine_media.py::test_a_narration_is_still_said_not_to_be_built"
+   ],
+   "expect_failed": [
+    "test_a_narration_is_still_said_not_to_be_built[the customer names it]",
+    "test_a_narration_is_still_said_not_to_be_built[the model reads it]"
+   ]
+  },
+  {
+   "id": "GEM4",
+   "what": "a site, not a game, is taken for one the engine films",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "    if read_output_type(prompt) != 'game' or plans_3d(",
+     "new": "    if plans_3d("
+    }
+   ],
+   "targets": [
+    "tests/test_game_engine_media.py::test_every_other_case_plans_what_it_planned"
+   ],
+   "expect_failed": [
+    "test_every_other_case_plans_what_it_planned[a-site]"
+   ]
+  },
+  {
+   "id": "GEM5",
+   "what": "another account is treated as one whose games are filmed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "    if not (video_enabled(account_id, env) and free_enabled(account_id, env) and art_enabled(account_id, env)):\n",
+     "new": "    if not video_mode(env) == 'owner':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_engine_media.py::test_every_other_case_plans_what_it_planned"
+   ],
+   "expect_failed": [
+    "test_every_other_case_plans_what_it_planned[another-account]",
+    "test_every_other_case_plans_what_it_planned[no-account]",
+    "test_every_other_case_plans_what_it_planned[the-free-engine-off]"
+   ]
+  }
+ ]
+}
