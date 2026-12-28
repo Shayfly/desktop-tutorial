@@ -1,7 +1,8 @@
 name: venice-clip-actions-sample
 # A trial for the owner: can one Venice clip hold several actions of one character, cut cleanly into named motions? One drawn character, plan A
 # (one clip of 15 s) and/or plan B (three clips of 5 s). He starts it by hand, on main only, and types the confirmation text; every start is a new
-# spend of at most 1.00 USD (hard cap in scripts/venice_clip_actions_sample.py: Venice quotes every clip before anything is bought). "Re-run" is
+# spend of at most 1.00 USD (list price of both plans with the picture: 0.9336; hard cap in scripts/venice_clip_actions_sample.py: Venice quotes
+# every clip before anything is bought). "Re-run" is
 # refused, and so is a second start unless `another_run` holds its own text. The keys are repository secrets given to the one paid step: no Claude
 # session sees them. It writes nothing to the repository. The result is the artifact venice-clip-actions-sample: open index.html.
 on:
@@ -52,7 +53,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Pillow, numpy and ffmpeg of the game's own cutter (nothing paid here)
-        timeout-minutes: 10
+        timeout-minutes: 5
         run: python -m pip install -q Pillow==12.3.0 numpy==2.5.3 -r requirements-video.txt
       - name: Every refusal that needs no key, before anything is paid
         env:
@@ -65,6 +66,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: python scripts/venice_clip_actions_sample.py --check
       - name: 'PAID: the picture and the clips of one character'
+        timeout-minutes: 35
         env:
           VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

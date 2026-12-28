@@ -1,10 +1,15 @@
 """omni_prod/clip_actions.py: one clip with several actions, cut into named motions. Every clip here is drawn with PIL and encoded by ffmpeg
 (tests/clip_actions_synth.py): no provider, no money. NOT tested: what a video model really draws; every threshold is an estimate until a real clip.
 Mutations: tests/negative_controls/venice_clip_actions.json."""
-import clip_actions_synth as S
+import os
+import sys
 
-from omni_prod import clip_actions as CA
-from omni_prod import game_motion as GM
+sys.path.insert(0, os.path.dirname(__file__))
+
+import clip_actions_synth as S  # noqa: E402
+
+from omni_prod import clip_actions as CA  # noqa: E402
+from omni_prod import game_motion as GM  # noqa: E402
 
 ALL = ['punch', 'kick', 'special', 'hit', 'walk', 'run']
 

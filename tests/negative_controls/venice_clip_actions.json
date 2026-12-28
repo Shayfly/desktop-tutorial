@@ -116,8 +116,8 @@
    "mutations": [
     {
      "file": "scripts/venice_clip_actions_sample.py",
-     "old": "            status, data = call('POST', '/video/queue', body)          # ONCE\n",
-     "new": "            try:\n                status, data = call('POST', '/video/queue', body)\n            except OSError:\n                status, data = call('POST', '/video/queue', body)\n"
+     "old": "            status, data = call('POST', '/video/queue', body, QUEUE_TIMEOUT)          # ONCE\n",
+     "new": "            try:\n                status, data = call('POST', '/video/queue', body, QUEUE_TIMEOUT)\n            except OSError:\n                status, data = call('POST', '/video/queue', body, QUEUE_TIMEOUT)\n"
     }
    ],
    "targets": [
@@ -197,6 +197,125 @@
    ],
    "expect_failed": [
     "test_the_check_step_asks_nothing"
+   ]
+  },
+  {
+   "id": "M1a",
+   "what": "any answer that is not PROCESSING gives a paid clip up",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "status in FINAL_AT_RETRIEVE):",
+     "new": "status in FINAL_AT_RETRIEVE or status != 200):"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_paid_clip_is_asked_again_after_every_odd_answer_and_taken_under_any_content_type"
+   ],
+   "expect_failed": [
+    "test_a_paid_clip_is_asked_again_after_every_odd_answer_and_taken_under_any_content_type"
+   ]
+  },
+  {
+   "id": "M1b",
+   "what": "an MP4 under another content type is dropped",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "'video/mp4' if raw[4:8] == b'ftyp' else kind",
+     "new": "kind"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_paid_clip_is_asked_again_after_every_odd_answer_and_taken_under_any_content_type"
+   ],
+   "expect_failed": [
+    "test_a_paid_clip_is_asked_again_after_every_odd_answer_and_taken_under_any_content_type"
+   ]
+  },
+  {
+   "id": "M1c",
+   "what": "a VeniceError of one clip ends the run of all",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "            except (OSError, HTTPException, VeniceError, ValueError) as exc:\n                last[name]",
+     "new": "            except (OSError, HTTPException, ValueError) as exc:\n                last[name]"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_link_that_is_not_https_loses_only_its_own_clip"
+   ],
+   "expect_failed": [
+    "test_a_link_that_is_not_https_loses_only_its_own_clip"
+   ]
+  },
+  {
+   "id": "M1d",
+   "what": "a download link reaches the log and the artifact",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "        text = re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\\S+', '[link]', str(text)",
+     "new": "        text = re.sub(r'(?!x)x', '[link]', str(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_only_a_refund_or_400_404_422_gives_a_paid_clip_up_and_the_others_still_arrive[answer0-True]"
+   ],
+   "expect_failed": [
+    "test_only_a_refund_or_400_404_422_gives_a_paid_clip_up_and_the_others_still_arrive[answer0-True]"
+   ]
+  },
+  {
+   "id": "M2",
+   "what": "a clip with no movement found is not shown on the page",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "        parts.append(f'<h2>{e(title)}</h2>' + video(c['file'], 'הסרטון השלם', ''))",
+     "new": "        parts.append(f'<h2>{e(title)}</h2>' + (video(c['file'], 'הסרטון השלם', '') if c.get('segments') else ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_a_clip_in_which_no_movement_is_found_is_still_on_the_page"
+   ],
+   "expect_failed": [
+    "test_a_clip_in_which_no_movement_is_found_is_still_on_the_page"
+   ]
+  },
+  {
+   "id": "S2a",
+   "what": "no price for 15 s stops plan B as well",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "        elif name == 'A' and plans == 'both':",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_with_both_plans_no_price_for_15_seconds_buys_nothing_for_a_goes_on_with_b_and_says_it_on_the_page"
+   ],
+   "expect_failed": [
+    "test_with_both_plans_no_price_for_15_seconds_buys_nothing_for_a_goes_on_with_b_and_says_it_on_the_page"
+   ]
+  },
+  {
+   "id": "S2b",
+   "what": "the page does not say that A was not bought",
+   "mutations": [
+    {
+     "file": "scripts/venice_clip_actions_sample.py",
+     "old": "    for name, why in report.get('skipped', {}).items():",
+     "new": "    for name, why in {}.items():"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_clip_sample.py::test_with_both_plans_no_price_for_15_seconds_buys_nothing_for_a_goes_on_with_b_and_says_it_on_the_page"
+   ],
+   "expect_failed": [
+    "test_with_both_plans_no_price_for_15_seconds_buys_nothing_for_a_goes_on_with_b_and_says_it_on_the_page"
    ]
   }
  ]

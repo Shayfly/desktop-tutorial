@@ -7,9 +7,11 @@ Plan A: one clip of 15 s with all the actions. Plan B: three clips of 5 s. The s
 omni_prod/clip_actions.py and each cut goes through the game's own cutter (game_motion.make_motion).
 
 Run by hand only, by .github/workflows/venice-clip-actions-sample.yml, started by the owner. Venice quotes every clip before anything is bought; with
-the picture (Google) and the optional name check the total may not pass 1.00 USD, else nothing is bought at all. Each clip is bought ONCE: a lost or
-refused answer is never sent again. A re-run is refused and another start needs its own text. Keys are given to the paid step only. The paid clips are
-written to VENICE_CLIPS_DIR as soon as they arrive, before anything is done with them. Exit 0 only when every clip asked for arrived.
+the picture (Google, 1K, 0.0336 USD) and the optional name check the total may not pass 1.00 USD (list price of both plans: 0.90 + 0.0336 = 0.9336),
+else nothing is bought at all. With both plans and no price for the 15 s clip, nothing is bought for A and B goes on. Each clip is bought ONCE: a lost or
+refused answer is never sent again. A paid clip is given up only when Venice says it refunded it or answers the status request with 400, 404 or 422;
+everything else is asked again until the wait ends (reading and downloading cost nothing). A re-run is refused and another start needs its own text. Keys are given to the paid step only. The paid clips are
+written to VENICE_CLIPS_DIR as soon as they arrive, before anything is done with them. Exit 0 only when every clip that was bought arrived.
 
 NOT verified by any live call before this trial: that the image-to-video id takes 15 s (15 s is documented for the text-to-video id only; this
 repository asks 5 s of it). Venice's quote is asked first, so a refusal there costs nothing.
@@ -22,6 +24,7 @@ import io
 import json
 import os
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -38,9 +41,10 @@ from omni_prod.capabilities import CapabilityRequirement  # noqa: E402
 from omni_prod.memory_adapters import MemoryArtifactStore  # noqa: E402
 from omni_prod.providers import venice_video as VV  # noqa: E402
 from omni_prod.providers.image_provider import MemorySubmissionJournal, build_image_provider  # noqa: E402
-from omni_prod.providers.venice import VeniceBudget, VeniceClient  # noqa: E402
+from omni_prod.providers.venice import MAX_MEDIA_BYTES, VeniceBudget, VeniceClient, VeniceError  # noqa: E402
 from omni_prod.secret_redaction import redact  # noqa: E402
 from scripts.google_video_sample import ANOTHER, earlier_runs  # noqa: E402
+from scripts.venice_sound_sample import NoRedirect  # noqa: E402
 
 CAP_USD = Decimal('1.00')
 CONFIRM = 'SPEND UP TO 1 USD'
@@ -48,12 +52,15 @@ WORKFLOW = 'venice-clip-actions-sample.yml'
 PAID_STEP = 'PAID: the picture and the clips of one character'        # the step's name in the workflow; earlier_runs reads it
 KEY, GOOGLE_KEY = 'VENICE_API_KEY1', 'GEMINI_API_KEY'
 MODEL, RESOLUTION = VV.MODEL, VV.API_RESOLUTION
-WAIT_S, POLL_S = 1200, 10
+# every wait, so that the paid step ends inside its own timeout and the job keeps room for the upload (tests hold the sum to the workflow's numbers)
+WAIT_S, POLL_S = 900, 10
+QUOTE_TIMEOUT, QUEUE_TIMEOUT, READ_TIMEOUT = 30, 120, 60
+FINAL_AT_RETRIEVE = (400, 404, 422)
 MAX_FRAMES = 600              # 15 s of a clip, at up to 40 frames a second
 MAX_PROMPT = VV.MAX_PROMPT_CHARS
 PLANS = {'A': ('A',), 'B': ('B1', 'B2', 'B3'), 'both': ('A', 'B1', 'B2', 'B3')}
-IMAGE_ENV = {'OMNI_GOOGLE_IMAGE_MODEL': 'gemini-nano-banana-2.1', 'OMNI_GOOGLE_IMAGE_SIZE': '2K', 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336',
-             'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': 'https://ai.google.dev/gemini-api/docs/pricing'}          # 16:9 at 2K is quoted at 0.0504
+IMAGE_ENV = {'OMNI_GOOGLE_IMAGE_MODEL': 'gemini-nano-banana-2.1', 'OMNI_GOOGLE_IMAGE_MAXIMUM_USD': '0.0336',          # the worker's own 1K request
+             'OMNI_GOOGLE_IMAGE_PRICE_SOURCE': 'https://ai.google.dev/gemini-api/docs/pricing'}
 PICTURE = ('A cartoon fighter of a 2D fighting game, drawn with thick clean outlines and flat colours: an athletic adult with short dark hair, a blue sleeveless '
            'jacket, black trousers with a copper stripe, hands wrapped in white cloth, black boots. An invented cartoon character: not a real person and not '
            'a character of any existing game, film or series. Seen exactly from the side and facing RIGHT, standing in a relaxed fighting stance, both fists '
@@ -61,9 +68,9 @@ PICTURE = ('A cartoon fighter of a 2D fighting game, drawn with thick clean outl
            'margins left and right. The background is one flat, even, pure green (#00FF00) to all four edges: no floor, no ground line, no shadow, no '
            'reflection, no text, nothing green on the character.')
 
-# (from, to, what): the times of the shot list
+# (from, to, what): the times of the list of actions
 STAND = 'stands completely still in the exact starting pose'
-BACK = 'returns exactly to the starting pose and holds it completely still'
+BACK = 'returns to the starting pose and holds it completely still'
 PUNCH = 'one straight punch with the front arm to full extension'
 KICK = 'one high front kick with the back leg to full extension'
 SPECIAL = 'a special attack: a deep crouch, then a big rising uppercut with the arm straight up'
@@ -96,12 +103,12 @@ LOOK_SYSTEM = ('The picture is a table of moments of a cartoon fighter. Each row
 def prompt_of(name: str) -> str:
     clip = CLIPS[name]
     lines = '\n'.join(f'{a:g}-{z:g} s: {what}.' for a, z, what in clip['shots'])
-    text = (f'One continuous {clip["seconds"]} second shot of the character of the first picture, seen from the side, facing right all the time. The SAME character in every '
+    text = (f'One continuous {clip["seconds"]} second video of the character of the first picture, seen from the side, facing right all the time. The SAME character in every '
             'frame: the same face, outfit, proportions, drawing style, colours and lighting. The camera is locked: no pan, no zoom, no cut. The character stays on '
             'the same spot at the same size and the whole body stays inside the picture. The background stays flat pure green (0,255,0): no floor, no ground line, '
-            'no shadow, no effects, no motion lines, no text, nobody else.\n'
-            f'Do exactly these shots, in this order, at these times; add none, skip none, reorder none:\n{lines}\n'
-            'Every return to the starting pose is exactly the pose of the first picture, held completely still for half a second.')
+            'no shadow, no effects, no motion lines, no text. Nobody else: no hand, arm or leg of anyone else comes into the picture. No blood.\n'
+            f'Do exactly these actions, in this order, at these times; add none, skip none, reorder none:\n{lines}\n'
+            'Every return is exactly the pose of the first picture: be back in it quickly and keep it completely still until that time ends, at least half a second.')
     return text + '\nIn a single unbroken scene, no scene cuts. No text overlay on screen.'
 
 
@@ -128,6 +135,35 @@ def look_call(key, sheet: bytes, urlopen=None) -> list:
     if not isinstance(data, dict) or not isinstance(data.get('rows'), list):
         raise ValueError(f'the answer is not the table asked for ({diag.get("reason")})')
     return data['rows']
+
+
+def any_mp4(urlopen):
+    """`urlopen` for VeniceClient.media, which takes bytes only from a `video/*` answer: an MP4 sent under any other type is still the paid clip."""
+    def send(req, timeout):
+        opener = urlopen or (request.build_opener(NoRedirect()) if req.has_header('Authorization') else request.build_opener()).open
+        with opener(req, timeout=timeout) as r:
+            status, kind, raw = r.status, str(r.headers.get('Content-Type') or ''), r.read(MAX_MEDIA_BYTES + 1)
+        answer = io.BytesIO(raw)
+        answer.status, answer.headers = status, {'Content-Type': 'video/mp4' if raw[4:8] == b'ftyp' else kind}
+        return answer
+    return send
+
+
+def quoted(status: int, data) -> tuple:
+    """(price, '') of a quote's answer, or (None, its shape)."""
+    if not isinstance(data, dict):
+        return None, f'HTTP {status}, the answer is not an object'
+    value = data.get('quote')
+    if status == 200 and not isinstance(value, bool) and isinstance(value, (int, float, str)):
+        try:
+            usd = Decimal(str(value))
+        except InvalidOperation:
+            usd = None
+        if usd is not None and usd.is_finite() and usd > 0:
+            return usd, ''
+    words = data.get('error') or data.get('message')
+    shape = f'quote is {type(value).__name__} {value!r}'[:80] if 'quote' in data else f'no quote field, the fields are {sorted(data)[:8]}'
+    return None, f'HTTP {status} {words}' if words else f'HTTP {status}, {shape}'
 
 
 def mp4_of(pngs: list, fps: float) -> bytes:
@@ -214,7 +250,7 @@ def prices(report: dict) -> dict:
         clips = [report['clips'][n] for n in names if n in report['clips']]
         if not clips:
             continue
-        paid = sum(Decimal(c['quoted_usd']) for c in clips)
+        paid = sum((Decimal(c['quoted_usd']) for c in clips if not c.get('not_charged')), Decimal('0'))
         good = sum(1 for c in clips for s in c.get('segments', ()) if s['name'] and s['certain'] and s['strip'])
         asked = sum(len(CLIPS[n]['asked']) for n in names)
         out[plan] = {'video_usd': str(paid), 'asked': asked, 'good': good, 'usd_per_good_action': str((paid / good).quantize(Decimal('0.001'))) if good else None,
@@ -223,29 +259,30 @@ def prices(report: dict) -> dict:
 
 
 def page(report: dict, folder: pathlib.Path) -> str:
-    """One file that opens on a phone with no server: every movement loops beside the whole clip."""
+    """One file that opens on a phone with no server: each whole clip once (played by hand), then its movements, looping."""
     def data(file, kind):
         return f'data:{kind};base64,' + base64.b64encode((folder / file).read_bytes()).decode()
 
-    def video(file, label):
-        return f'<figure><video src="{data(file, "video/mp4")}" autoplay loop muted playsinline controls></video><figcaption>{label}</figcaption></figure>'
+    def video(file, label, play='autoplay '):
+        return f'<figure><video src="{data(file, "video/mp4")}" {play}loop muted playsinline controls preload="metadata"></video><figcaption>{label}</figcaption></figure>'
 
     def yes(v):
         return '✓' if v else '✗'
     e = html.escape
     parts, table = [], []
+    for name, why in report.get('skipped', {}).items():
+        parts.append(f'<p class="bad">תוכנית {e(name)} ({CLIPS[name]["seconds"]} שניות) לא נקנתה ולא חויבה: Venice לא נתנה לה מחיר ({e(why)}). תוכנית B נקנתה כרגיל.</p>')
+    skipped, parts = parts, []
     for name, c in report['clips'].items():
-        title = f'סרטון {name} ({c["seconds_asked"]} שניות, {c["quoted_usd"]}$)'
+        title = f'סרטון {name} ({c["seconds_asked"]} שניות, {c["quoted_usd"]}$)' + (' (לא חויב)' if c.get('not_charged') else '')
         if not c.get('file'):
             parts.append(f'<h2>{e(title)}</h2><p class="bad">לא התקבל: {e(c.get("error", ""))}</p>')
             continue
-        whole = video(c['file'], 'הסרטון השלם')
-        parts.append(f'<h2>{e(title)}</h2>')
+        parts.append(f'<h2>{e(title)}</h2>' + video(c['file'], 'הסרטון השלם', ''))
         if c.get('error'):
-            parts.append(f'<p class="bad">החיתוך נכשל: {e(c["error"])}</p>{whole}')
+            parts.append(f'<p class="bad">החיתוך נכשל: {e(c["error"])}</p>')
             continue
         if 'segments' not in c:          # arrived, not cut yet (the page is written as soon as a paid clip is saved)
-            parts.append(whole)
             continue
         if not c['agrees']:
             parts.append(f'<p class="bad">נמצאו {c["found"]} תנועות והתבקשו {len(c["asked"])}: אף תנועה לא קיבלה שם.</p>')
@@ -254,7 +291,7 @@ def page(report: dict, folder: pathlib.Path) -> str:
             strip = (f'<canvas data-strip="{data(s["strip"], "image/webp")}" data-n="{s["frames"]}" data-fps="{s["play_fps"]}" data-w="{s["fw"]}" data-h="{s["fh"]}"></canvas>'
                      if s['strip'] else '<p class="bad">אין רצועה למשחק</p>')
             note = ''.join(f'<p class="bad">{e(t)}</p>' for t in (s['why'] if c.get('agrees') else '', s['cutter']) if t)
-            parts.append(f'<section><h3>{e(label)}</h3><div class="row">{video(s["mp4"], "התנועה")}{whole}</div>{strip}{note}</section>')
+            parts.append(f'<section><h3>{e(label)}</h3>{video(s["mp4"], "התנועה")}{strip}{note}</section>')
         if c['segments']:
             parts.append(f'<img src="{data(f"{name}-sheet.png", "image/png")}" alt="">')
         good = sum(1 for s in c['segments'] if s['name'] and s['certain'] and s['strip'])
@@ -276,11 +313,11 @@ def page(report: dict, folder: pathlib.Path) -> str:
     script = ('<script>document.querySelectorAll("canvas[data-strip]").forEach(function(c){var n=+c.dataset.n,w=+c.dataset.w,h=+c.dataset.h,f=+c.dataset.fps,i=0,im=new Image();c.width=w;c.height=h;'
               'im.onload=function(){setInterval(function(){var x=c.getContext("2d");x.clearRect(0,0,w,h);x.drawImage(im,i*w,0,w,h,0,0,w,h);i=(i+1)%n},1000/f)};im.src=c.dataset.strip})</script>')
     return ('<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>כמה תנועות בסרטון אחד</title>'
-            '<style>body{font-family:sans-serif;margin:12px;background:#fff;color:#111}.row{display:flex;gap:6px}figure{margin:0;flex:1;min-width:0}video,img{max-width:100%;width:100%}'
+            '<style>body{font-family:sans-serif;margin:12px;background:#fff;color:#111}figure{margin:0 0 8px}video,img{max-width:100%;width:100%}'
             '.fighter{max-width:360px}canvas{background:#e6e6e6;max-width:100%}.bad{color:#b00;overflow-wrap:anywhere}.wide{overflow-x:auto}table{border-collapse:collapse;font-size:11px;width:100%}'
             'td,th{border:1px solid #999;padding:2px 3px}section{border-top:1px solid #ccc;margin-top:12px}</style>'
             f'<h1>כמה תנועות בסרטון אחד</h1><p>שם ניתן לתנועה לפי הסדר בלבד, ורק כשמספר התנועות מתאים. "לפי הסדר" אינו אומר שנבדק שזו באמת התנועה: תסתכלו.</p>'
-            f'<ul>{totals}</ul><div class="wide"><table><tr>{head}</tr>{"".join(table)}</table></div>'
+            f'{"".join(skipped)}<ul>{totals}</ul><div class="wide"><table><tr>{head}</tr>{"".join(table)}</table></div>'
             f'<p>✗ בסוף ההליכה ובתחילת הריצה צפוי (תנועה אחת שנחתכה), וכך גם בסוף נפילה (לא חוזרים לעמידה).</p>{look}{picture}{"".join(parts)}'
             f'<p>הוצעו ונשלחו: {report["sent_quoted_usd"]}$ מתוך תקרה של {report["cap_usd"]}$</p>{script}</html>')
 
@@ -333,28 +370,38 @@ def run(env, *, urlopen=None, google_urlopen=None, look_urlopen=None, github=req
     if check:
         return 0
 
-    def clean(text):          # one line: a line end in a provider's text could start a workflow command
-        return ' '.join(redact(str(text).replace(key, '[KEY]').replace(google_key, '[KEY]')).split())[:400]
+    def clean(text):          # one line: a line end in a provider's text could start a workflow command; no address: a download link opens the clip to anyone
+        text = re.sub(r'[A-Za-z][A-Za-z0-9+.-]*://\S+', '[link]', str(text).replace(key, '[KEY]').replace(google_key, '[KEY]'))
+        return ' '.join(redact(text).split())[:400]
     venice = VeniceClient({KEY: key}, budget=VeniceBudget(Decimal('0'), Decimal('0')))
 
-    def call(method, path, body, timeout=120, auth=True):
-        return venice.media(method, path, body, timeout=timeout, urlopen=urlopen, auth=auth)
+    def call(method, path, body, timeout, auth=True):
+        return venice.media(method, path, body, timeout=timeout, urlopen=any_mp4(urlopen), auth=auth)
+
+    def said(data):          # the provider's own words only: its whole answer can hold a download link
+        return (data.get('error') or data.get('message') or '') if isinstance(data, dict) else ''
+
 
     # ---- every price, before anything is bought ------------------------------------------------------------------------
-    quotes = {}
+    quotes, skipped = {}, {}
     for name in names:
         seconds = CLIPS[name]['seconds']
         try:
-            status, data = call('POST', '/video/quote', {'model': MODEL, 'duration': f'{seconds}s', 'resolution': RESOLUTION})
-            usd = Decimal(str(data['quote'])) if status == 200 and not isinstance(data.get('quote'), bool) else None
-        except (OSError, HTTPException, KeyError, ValueError, InvalidOperation) as exc:
-            status, data, usd = 0, {'error': f'{type(exc).__name__}'}, None
-        if usd is None or not usd.is_finite() or usd <= 0:
-            said = clean(data.get('error') or data.get('message') or data)
-            raise SystemExit(f'REFUSED: Venice gave no price for clip {name} ({seconds} s): HTTP {status} {said}. Nothing was bought.'
+            status, data = call('POST', '/video/quote', {'model': MODEL, 'duration': f'{seconds}s', 'resolution': RESOLUTION}, QUOTE_TIMEOUT)
+        except (OSError, HTTPException, VeniceError, ValueError) as exc:
+            usd, why = None, f'no answer ({type(exc).__name__})'
+        else:
+            usd, why = quoted(status, data)
+        if usd is not None:
+            quotes[name] = usd
+        elif name == 'A' and plans == 'both':          # the owner approved B as well: A is left out, nothing is bought for it
+            skipped[name] = clean(why)
+            out(f'::warning title=clip-actions A::Venice gave no price for the {seconds} s clip ({skipped[name]}): nothing is bought for plan A, plan B goes on')
+        else:
+            raise SystemExit(f'REFUSED: Venice gave no price for clip {name} ({seconds} s): {clean(why)}. Nothing was bought.'
                              + (' 15 s is not documented for this model: start again with plans=B.' if seconds == 15 else '')
                              + f' GitHub counts this start, so the next one needs {ANOTHER!r} in another_run.')
-        quotes[name] = usd
+    names = tuple(n for n in names if n in quotes)
     cfg = {GOOGLE_KEY: google_key, **IMAGE_ENV, 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1'}
     journal = MemorySubmissionJournal()
     journal.durable = True          # for this one process: nothing is resumed after it ends
@@ -371,7 +418,7 @@ def run(env, *, urlopen=None, google_urlopen=None, look_urlopen=None, github=req
     folder = pathlib.Path(env.get('VENICE_CLIPS_DIR') or 'venice-clip-actions')
     folder.mkdir(parents=True, exist_ok=True)
     report = {'plans': plans, 'model': MODEL, 'resolution': RESOLUTION, 'planned_usd': str(planned), 'cap_usd': str(CAP_USD), 'sent_quoted_usd': '0',
-              'picture_usd': str(picture_usd), 'look': 'לא נדרשה (ברירת המחדל)', 'by_plan': {},
+              'picture_usd': str(picture_usd), 'look': 'לא נדרשה (ברירת המחדל)', 'by_plan': {}, 'skipped': skipped,
               'clips': {n: {'seconds_asked': CLIPS[n]['seconds'], 'quoted_usd': str(quotes[n]), 'prompt': prompt_of(n), 'file': None} for n in names}}
 
     def save():
@@ -398,7 +445,7 @@ def run(env, *, urlopen=None, google_urlopen=None, look_urlopen=None, github=req
         first = GM._on_green(cutout)
     except Exception as exc:        # noqa: BLE001 -- with no picture no clip is bought
         for name in names:
-            report['clips'][name]['error'] = f'no clip was asked: the picture was not made ({clean(exc)})'
+            report['clips'][name].update(error=f'no clip was asked: the picture was not made ({clean(exc)})', not_charged=True)
         save()
         out(f'::error title=clip-actions picture::{clean(exc)}')
         return 1
@@ -412,40 +459,49 @@ def run(env, *, urlopen=None, google_urlopen=None, look_urlopen=None, github=req
                 'image_url': 'data:image/png;base64,' + base64.b64encode(first).decode()}
         spend(quotes[name])
         try:
-            status, data = call('POST', '/video/queue', body)          # ONCE
-        except (OSError, HTTPException) as exc:
+            status, data = call('POST', '/video/queue', body, QUEUE_TIMEOUT)          # ONCE
+        except (OSError, HTTPException, VeniceError, ValueError) as exc:
             fail(name, f'the request did not complete ({type(exc).__name__}): it may have been paid for and it is not sent again')
             continue
         queue_id = data.get('queue_id') if isinstance(data, dict) else None
         if status != 200 or not queue_id:
-            fail(name, f'not queued, and not sent again: HTTP {status} {data.get("error") or data.get("message") or ""}')
+            if status in VV.REFUSED_AT_QUEUE:          # rejected before a job existed
+                report['clips'][name]['not_charged'] = True
+            fail(name, f'not queued, and not sent again: HTTP {status} {said(data)}')
             continue
         waiting[name] = (str(queue_id), data.get('download_url'))
         report['clips'][name]['queue_id'] = str(queue_id)
         save()          # at once: the id is what a paid clip is collected with
-    end = clock() + WAIT_S
+    end, last = clock() + WAIT_S, {}
     while waiting and clock() < end:
         for name, (queue_id, link) in list(waiting.items()):
-            try:          # reading a status and downloading cost nothing: asked again until the time ends
-                status, data = call('POST', '/video/retrieve', {'model': MODEL, 'queue_id': queue_id})
-                if status == 200 and isinstance(data, dict) and data.get('status') == 'COMPLETED' and link:
-                    status, data = call('GET', link, None, auth=False)
-            except (OSError, HTTPException):
+            if clock() >= end:
+                break
+            try:          # reading a status and downloading cost nothing: whatever goes wrong is asked again until the time ends
+                status, data = call('POST', '/video/retrieve', {'model': MODEL, 'queue_id': queue_id}, READ_TIMEOUT)
+                if isinstance(data, dict) and ('credits_refunded' in data or status in FINAL_AT_RETRIEVE):
+                    if data.get('credits_refunded') is True:
+                        report['clips'][name]['not_charged'] = True
+                    fail(name, f'Venice gave the clip up: HTTP {status} {said(data)} credits_refunded={data.get("credits_refunded")} (queue_id {queue_id})')
+                    del waiting[name]
+                    continue
+                last[name] = f'HTTP {status} {data.get("status") or said(data)}' if isinstance(data, dict) else f'HTTP {status}'
+                if isinstance(data, dict) and data.get('status') == 'COMPLETED' and link:
+                    status, data = call('GET', link, None, READ_TIMEOUT, auth=False)
+                    last[name] = f'the download gave HTTP {status}'
+            except (OSError, HTTPException, VeniceError, ValueError) as exc:
+                last[name] = f'{type(exc).__name__}'
                 continue
-            if status == 200 and isinstance(data, bytes):
+            if status == 200 and isinstance(data, bytes) and data:
                 report['clips'][name]['file'] = f'{name}.mp4'
                 (folder / f'{name}.mp4').write_bytes(data)
                 out(f'::notice title=clip-actions {name}::arrived, {len(data)} bytes')
                 save()
-            elif status == 429 or status >= 500 or status == 200 and isinstance(data, dict) and data.get('status') == 'PROCESSING':
-                continue
-            else:
-                fail(name, f'HTTP {status} {data if isinstance(data, dict) else f"{len(data)} bytes"} (queue_id {queue_id})')
-            del waiting[name]
+                del waiting[name]
         if waiting:
             sleep(POLL_S)
     for name, (queue_id, _link) in waiting.items():
-        fail(name, f'not ready after {WAIT_S} seconds; it may have been paid for (queue_id {queue_id})')
+        fail(name, f'not ready after {WAIT_S} seconds, the last answer: {last.get(name, "none")}; it may have been paid for (queue_id {queue_id})')
 
     # ---- what came, cut -------------------------------------------------------------------------------------------------
     frames_of = []
