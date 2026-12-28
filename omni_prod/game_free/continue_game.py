@@ -698,13 +698,17 @@ def rewrite_packs(gateway, repository: dict, plan: dict, state, *, control=None)
     other stage of the same pack, stays byte for byte. With none changed (and no new stages to write) it raises."""
     from ..verification_verdict import reraise_control
     index, backgrounds = PK.read(repository), len(B.art_paths(repository)['stages'])
-    packs, changed, why, seen = {}, [], None, 0
+    packs, changed, why, seen, last = {}, [], None, 0, PACK_S
     for edit in plan['stage_edits']:
         packs.setdefault(PK.at(index, edit['stage'])[0], []).append(edit)
     for pack, edits in sorted(packs.items()):
         data = PK.data_of(repository, index['packs'][pack]['path'])
         if control is not None:
             control.checkpoint()
+            started = control.time_left()
+            if started < PACK_RESERVE_S + last:          # what is written is delivered, and the stages that did not fit are named in the answer
+                why = 'time'
+                break
             control.log('info', _say(state.lang, f"משנה שלב {seen + 1} מתוך {len(plan['stage_edits'])}", f"Changing stage {seen + 1} of {len(plan['stage_edits'])}",
                                      f"نغيّر المرحلة {seen + 1} من {len(plan['stage_edits'])}"))
         seen += len(edits)
@@ -731,6 +735,9 @@ def rewrite_packs(gateway, repository: dict, plan: dict, state, *, control=None)
             data[PK.at(index, e['stage'])[1]] = new
             changed.append(e['stage'])
         repository = PK.replace(repository, index, pack, data)
+        if control is not None:
+            _moved(control)
+            last = max(30, started - control.time_left())
     if not changed and not plan['new_stages']:
         raise Refused(_say(state.lang, 'לא הצלחנו לשנות את השלבים. המשחק כמו שהיה.', 'The stages could not be changed. The game is as it was.', 'تعذر تغيير المراحل. اللعبة كما كانت.'))
     return repository, sorted(changed), why
@@ -762,15 +769,18 @@ def bot_line(engine, repository: dict, ks: list, builtin: int, lang: str, *, con
 
 
 def stages_check(files: dict, sandbox, *, trace: bool, stages: list, bot: list = (), script: list = (), save: str | None = None) -> dict:
-    """packs_probe.play in the sandbox, or here when the engine has none (tests)."""
+    """packs_probe.play in the sandbox, or here when the engine has none (tests). Many stages are played PP.PER_RUN at a time, each run within the sandbox's own limit."""
+    if len(stages) > PP.PER_RUN:
+        first = stages_check(files, sandbox, trace=trace, stages=stages[:PP.PER_RUN], bot=bot, script=script, save=save)
+        rest = stages_check(files, sandbox, trace=False, stages=stages[PP.PER_RUN:])
+        return {**first, 'stages': [*first['stages'], *rest['stages']]}
     if sandbox is None:
         return PP.play_files({p: file_bytes(p, c) for p, c in files.items()}, trace=trace, stages=stages, bot=bot, script=script, save=save)
     from pathlib import Path
     from ..browser_probe import BROWSER_PROFILE, describe_exit, probe_tail
     from ..sandbox_script import staged_script
-    files = {**files, 'omni_bot.json': json.dumps(list(script))} if bot else files
-    files = {**files, 'omni_save.json': save} if trace and save else files
-    staged, argv = staged_script(files, 'free_game_stages', Path(PP.__file__).read_text(encoding='utf-8'), 'bot' if bot else 'trace' if trace else 'stages', *map(str, bot or stages))
+    asked = json.dumps({'trace': trace, 'stages': list(stages), 'bot': list(bot), 'script': list(script), 'save': save})
+    staged, argv = staged_script({**files, PP.ASK_FILE: asked}, 'free_game_stages', Path(PP.__file__).read_text(encoding='utf-8'), 'play')
     result = sandbox._run(staged, argv, 'free-game-stages', profile=BROWSER_PROFILE)
     lines = [x for x in str(result.get('stdout', '')).splitlines() if x.startswith(PP.PREFIX)]
     if not lines or int(result.get('returncode', 0) or 0):

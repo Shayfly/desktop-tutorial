@@ -13,6 +13,8 @@ from pathlib import Path
 
 PREFIX = 'OMNI_PACKS_PROBE '
 SAMPLE = 6                       # added stages played per check: the first, the last and others spread between them
+ASK_FILE = 'omni_play.json'      # {trace, stages, bot, script, save}: every argument of play(), written by continue_game.stages_check
+PER_RUN = 30                     # stages played in one run of the sandbox (it ends after 150 seconds); more are played in more runs
 BOT_BUDGET_S = 60                # the winnability bot stops here; the stages it did not reach are said to be not checked
 BOT_STEPS = 600                  # the bot's script is played this many steps at a time, and the finish is looked for after each
 
@@ -205,10 +207,5 @@ def differences(before: dict | None, after: dict | None) -> list:
     return []
 
 
-if __name__ == '__main__' and len(sys.argv) > 1:          # staged into the sandbox: the game is the working directory
-    _mode, _stages = sys.argv[1], [int(x) for x in sys.argv[2:]]
-    if _mode == 'bot':
-        _got = play('.', trace=False, stages=[], bot=_stages, script=json.loads(Path('omni_bot.json').read_text(encoding='utf-8')))
-    else:
-        _got = play('.', trace=_mode == 'trace', stages=_stages)
-    print(PREFIX + json.dumps(_got), flush=True)
+if __name__ == '__main__' and len(sys.argv) > 1:          # staged into the sandbox: the game is the working directory, and what to play is in one file (an argument list holds 64)
+    print(PREFIX + json.dumps(play('.', **json.loads(Path(ASK_FILE).read_text(encoding='utf-8')))), flush=True)
