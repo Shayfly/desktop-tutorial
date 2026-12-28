@@ -15,6 +15,12 @@
 - IMPLEMENTED, AWAITING LIVE VERIFICATION: on the free page of the owner's account (`OMNI_SITE_FULL_PAGE=owner` and `OMNI_SITE_ART=owner`) the art director writes `148ai.design_brief/2` with a picture plan of 20 to 30 and the logo; the pictures are made after the brief and before the writer; the brief is kept so a restarted worker pays for nothing twice. Every other account and the flag off keep brief /1.
 - VERIFIED LOCALLY with fakes: `tests/test_site_art_plan.py` 17/17; spec `site_art_plan` 20/20. With an assumed 18 s a picture, 30 pictures took 217 s (253 s with an assumed limit of 10 a minute); the step's own budget is 600 s. NOT VERIFIED: any live Google or model call, the real latency and rate limit, the real weight of real pictures.
 - NOT DONE HERE: the page writer and its gate (P3), the reading of the request (P1). No record signed: the deletion declarations of this branch say `pending`.
+# 2026-12-28 - The site engine's page writer and gate, package P3 (Claude Code; branch `claude/site-engine-page`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, NOT VERIFIED LIVE (docs/design/site-engine.md): behind the existing `OMNI_SITE_FULL_PAGE` (off). The writer gets the director's brief as intent; the gate blocks security, invented facts, broken controls (pressed in a real browser at 390 and 1440), the phone layout, the brief's section and picture names, and pictures drawn by code; taste is advice. The platform writes the site record. No paid build, no model run: nothing shows yet what the writer produces under these rules.
+- SAMPLE: `docs/design/samples/site-engine-sample.html` is written by hand under the writer's rules, not engine output; placeholders stand for the pictures.
+- WAITS FOR OTHER PACKAGES: the brief `/2` and the pictures (`core.site_assets`, an assumed key) come from P2; until then a `/1` brief names no sections and no picture is required.
+- OPEN: the deletion and weakening records are unsigned (reviewer pending), so `light` is red until the owner signs.
 
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 

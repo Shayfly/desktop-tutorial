@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_review.py",
+ "deleted_sha256": "749fb0a9dec8e801a383820edd19fc100b69d699a042d4c118287b0a04e90378",
+ "reason": "Lines replaced: the reviewer's points and payload also read design brief /2 (navigation, components, motion, sections per page); a /1 brief gives the same points and payload as before (tested).",
+ "pr": "claude/site-engine-page",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

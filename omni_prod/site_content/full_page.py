@@ -13,7 +13,11 @@ director and reviewer are required, site_content.full_page_on). What the platfor
     the customer's WhatsApp, no script that loads, sends, opens or navigates, and no external resource but Google Fonts.
     The visual rules of VISUAL_ENFORCED block on this route only;
   * the platform writes a Content-Security-Policy into the page (inline scripts by hash, forms only to wa.me), so the
-    browser refuses what a static rule cannot see.
+    browser refuses what a static rule cannot see;
+  * the site engine's page (docs/design/site-engine.md, package P3): the writer gets the director's brief as intent; the
+    platform writes the site record (key `site` of the manifest); a page reaches a function only through BINDINGS; and
+    the controls are tried in a real browser (PROBE_SCRIPT). Only security, invented facts, broken controls, the phone
+    layout, the record's names and pictures drawn by code block; everything about taste is advice (advice()).
 
 The manifest says site_route 'full_page/1'; a modification of such a version applies the same gate, and the platform's
 files are rewritten from the approved change (guard_modification).
@@ -31,6 +35,8 @@ from decimal import Decimal
 from html.parser import HTMLParser
 from urllib.parse import urlparse
 
+from ..browser_probe import BROWSER_PROFILE
+from ..sandbox_script import staged_script
 from . import legal as LEGAL
 from . import numbers as N
 
@@ -49,24 +55,42 @@ MIN_HEBREW_LETTERS = 100
 GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com')
 MAX_FINDINGS = 20
 
+PROBE_VIEWPORTS = {'mobile': (390, 844, True), 'desktop': (1440, 900, False)}
+PROBE_MARK = 'OMNI_FULL_PAGE_PROBE '
 _HEBREW = re.compile(r'[א-ת]')
 _EMAIL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 _IMAGE_NAME = re.compile(r'\.(?:png|jpe?g|webp|gif|svg)$', re.I)
 # the page's scripts neither load, send, open nor navigate anything. The CSP (csp_of) is what stops the browser; these
 # name the same thing to the developer, and catch navigation, which a CSP does not stop
+_OUTSIDE = r'''\s*["'`]\s*(?:https?:|//|data:)'''            # a literal that names something outside the product
 _SCRIPT_RULES = tuple(re.compile(p) for p in (
     r'\bfetch\s*\(|\bXMLHttpRequest\b|\bsendBeacon\b|\bWebSocket\b|\bEventSource\b|\beval\s*\(|\bnew\s+Function\b|'
     r'\bFunction\s*\(\s*["\'`]',
     r'(?<![\w.$-])import\b',                                             # static and dynamic imports
-    r'\.\s*(?:action|formAction|src|srcset|href)\s*=(?!=)',
-    r'setAttribute(?:NS)?\s*\([^)]*?["\'`](?:action|formaction|src|srcset|href)["\'`]',
-    r'\[\s*["\'`](?:action|formAction|src|href)["\'`]\s*\]',
-    r'\bwindow\s*\.\s*open\b|(?<![\w.$])open\s*\(',
+    r'\.\s*(?:action|formAction|href)\s*=(?!=)',
+    r'setAttribute(?:NS)?\s*\([^)]*?["\'`](?:action|formaction|href)["\'`]',
+    r'\[\s*["\'`](?:action|formAction|href)["\'`]\s*\]',
+    # a picture's source may follow the reader (a lightbox): the CSP keeps pictures to this site. A literal outside is refused
+    r'(?:\.\s*(?:src|srcset)|\[\s*["\'`](?:src|srcset)["\'`]\s*\])\s*=' + _OUTSIDE,
+    r'setAttribute(?:NS)?\s*\(\s*["\'`](?:src|srcset)["\'`]\s*,' + _OUTSIDE,
+    r'\bwindow\s*\.\s*open\b',
     r'\b(?:window|self|globalThis|top|parent|document|navigator)\s*\[',
     r'\blocation\s*(?:=(?!=)|\.\s*(?:href\s*=(?!=)|assign\b|replace\b))',
     r'\bnew\s+Image\b|createElement\s*\(\s*["\'`](?:script|iframe|frame|img|form|link|object|embed|meta|base)\b',
     r'\bdocument\s*\.\s*write',
 ))
+# a script's own `open` (a drawer's open()) is not window.open: its definition, and a call of it that names no address
+_OPEN = re.compile(r'(?<![\w.$])open\s*\(\s*')
+_OWN_OPEN = re.compile(r'\bfunction\s+open\s*\(|\b(?:const|let|var)\s+open\s*=')
+# a string a script hands to CSS or to an observer ('0px 0px -8% 0px'): a measure, not a text anybody reads
+_MEASURE = r'-?\d+(?:\.\d+)?(?:px|%|rem|em|vh|vw|svh|deg|ms|s)?'
+_CSS_VALUE = re.compile(rf'\s*(?:{_MEASURE}(?:[\s,/]+{_MEASURE})+|(?:translate[XY3d]*|scale[XY]?|rotate|calc|rgba?|hsla?)'
+                        r'\([\d\s.,%/+*a-z-]*\))\s*')
+_UNSAID_DATA = re.compile(r'data-(?:delay|duration|speed|offset|stagger|parallax|depth|threshold|order|index|step-index)')
+_NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:ms|s|px)?')
+_UNSAID_META = frozenset({'og:image:width', 'og:image:height'})
+_BARE_STEP = re.compile(r'\s*[1-9]\s*')
+_DELEGATED = re.compile(r"(?m)^Chosen by 148AI on the user's behalf \(recommended defaults\): (.*)$")
 _CSS_URL = re.compile(r'(?:url\(\s*|@import\s+|image-set\(\s*)["\']?\s*((?:https?:)?//[^"\')\s;]+)', re.I)
 _CSS_ESCAPED_URL = re.compile(r'url\([^)]*\\', re.I)
 _CSS_CONTENT = re.compile(r'content\s*:\s*["\']([^"\']*)["\']')
@@ -118,6 +142,13 @@ _INLINE = frozenset({'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'em', 'font', 'i
                      'strong', 'sub', 'sup', 'time', 'u', 'var'})       # split nothing: <b>9</b><b>8</b>% is one number
 _NOT_SAID = frozenset({'class', 'id', 'name', 'href', 'src', 'srcset', 'style', 'for', 'type', 'rel', 'action',
                        'data-wa'})                # the addresses: each is judged by its own rule below
+
+
+def _silent(name: str, value: str) -> bool:
+    """An attribute that says nothing to a visitor: the platform's own names, a size, an animation's timing."""
+    if name.startswith('data-148-') or name in ('width', 'height', 'viewbox', 'sizes'):
+        return True
+    return _UNSAID_DATA.fullmatch(name) is not None and _NUMBER.fullmatch(value.strip()) is not None
 
 
 class _Page(HTMLParser):
@@ -184,11 +215,12 @@ class _Page(HTMLParser):
         if tag == 'meta':
             if a.get('http-equiv', '').lower() == 'content-security-policy':
                 self._policy = True
-            elif a.get('name', '').lower() not in ('viewport', 'theme-color', 'color-scheme') and a.get('content'):
+            elif (a.get('name', '').lower() not in ('viewport', 'theme-color', 'color-scheme') and a.get('content')
+                  and a.get('property', '').lower() not in _UNSAID_META):
                 self.said.append(a['content'])
         else:
             self.said.extend(v for k, v in a.items() if v and k not in _NOT_SAID and not k.startswith('on')
-                             and (_SAYS.search(v) or k.startswith('data-') or k in ('alt', 'title', 'aria-label',
+                             and not _silent(k, v) and (_SAYS.search(v) or k.startswith('data-') or k in ('alt', 'title', 'aria-label',
                                                                                      'placeholder', 'value')))
         self.scripts.extend(v for k, v in a.items() if k.startswith('on'))
         if any(k.startswith('on') for k in a):
@@ -355,8 +387,12 @@ def _section_claims(page: _Page, canon: dict) -> list[str]:
         blocks = [(text, item) for text, (s, item) in zip(page.visible, page.places) if s == section]
         numbers = {int(m.group(2)) for text, _ in blocks for m in _STEP.finditer(text)}
         steps = len(numbers) if numbers == set(range(1, len(numbers) + 1)) else 0
+        bare = sorted(int(text) for text, _ in blocks if _BARE_STEP.fullmatch(text))
+        numbered = len(bare) > 1 and bare == list(range(1, len(bare) + 1))      # 1, 2, 3 each in its own circle
         counts = frozenset(str(n) for n in [*page.items.get(section, ()), page.headed.get(section, 0), steps] if n > 1)
         for text, item in blocks:
+            if numbered and _BARE_STEP.fullmatch(text):
+                continue
             if steps > 1:
                 text = _STEP.sub(r'\1', text)
             out += _claims([text], canon, frozenset() if item else _counted_steps(text, counts))
@@ -416,7 +452,8 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
         except ValueError:
             out.append('a <script type="application/ld+json"> block is not JSON')
     for code in [*page.scripts, *(scripts or {}).values()]:
-        texts += [t for found in _JS_TEXT.findall(code) for t in found if _SAYS.search(t) and '<' not in t]
+        texts += [t for found in _JS_TEXT.findall(code) for t in found
+                  if _SAYS.search(t) and '<' not in t and not _CSS_VALUE.fullmatch(t)]
     out += _claims(dict.fromkeys(texts), canon)
     for quote in page.quoted:
         if quote and quote not in said_by_customer:
@@ -490,7 +527,192 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
             found = rule.search(code)
             if found:
                 out.append(f'a script uses {found.group(0).strip()!r}: the page loads, sends, opens and evaluates nothing')
+        if _calls_window_open(code):
+            out.append("a script uses 'open(': the page loads, sends, opens and evaluates nothing")
+    out += _control_findings(page) + _binding_findings(page, canon)
+    for tag, a in page.tags:
+        if tag == 'img' and a.get('src', '').strip().lower().startswith('data:'):
+            out.append('a picture drawn by code: an <img> whose src is data:, not a picture file of the site')
     return list(dict.fromkeys(out))
+
+
+def _calls_window_open(code: str) -> bool:
+    own = _OWN_OPEN.search(code) is not None
+    for found in _OPEN.finditer(code):
+        before, after = code[:found.start()].rstrip(), code[found.end():]
+        if before.endswith('function') or re.match(r'[^()]*\)\s*\{', after):       # a definition, not a call
+            continue
+        if not own or after[:1] in ('"', "'", '`') or after.startswith(('location', 'http')):
+            return True
+    return False
+
+
+# ---- the controls ----------------------------------------------------------------------------------------------------
+def _control_findings(page: _Page) -> list[str]:
+    """A link or a toggle that leads nowhere. What a button does when pressed is tried in the browser (PROBE_SCRIPT)."""
+    out: list[str] = []
+    ids = [a['id'] for _, a in page.tags if a.get('id')]
+    for twice in sorted({i for i in ids if ids.count(i) > 1}):
+        out.append(f'the id {twice!r} is on {ids.count(twice)} elements: a link or a control cannot tell them apart')
+    known = set(ids)
+    for tag, a in page.tags:
+        href = a.get('href', '').strip()
+        if tag == 'a' and 'href' in a and href in ('', '#'):
+            out.append('a dead link: <a href="#"> leads nowhere')
+        elif tag == 'a' and href.startswith('#') and href[1:] not in known and href != '#top':
+            out.append(f'a broken link: {href} names no element of the page')
+        for target in a.get('aria-controls', '').split():
+            if target not in known:
+                out.append(f'a control of {target!r}, which is no element of the page')
+    return out
+
+
+# ---- the functions a page may reach ----------------------------------------------------------------------------------
+@dataclass(frozen=True)
+class Binding:
+    """One way the page reaches a function: what the writer is told, what an element that claims it must be (data-148-fn),
+    and which elements the platform marks with it."""
+    rule: object                                 # canon -> the writer's sentence
+    fits: object                                 # (tag, attributes, canon) -> bool
+
+
+BINDINGS = {
+    'contact_whatsapp': Binding(
+        lambda canon: (f'WhatsApp: a link to {canon["wa"]}, or a form <form method="get" action="{canon["wa"]}" '
+                       f'data-wa="{canon["wa"]}"> with fields named only from: {", ".join(LEGAL.FORM_FIELDS)} '
+                       f'({" / ".join(LEGAL.FORM_FIELDS.values())}).'),
+        lambda tag, a, canon: bool(canon['wa']) and (
+            (tag == 'form' and a.get('action') == canon['wa']) or
+            (tag == 'a' and urlparse(a.get('href', '')).hostname == 'wa.me'
+             and urlparse(a.get('href', '')).path == urlparse(canon['wa']).path))),
+    'call': Binding(
+        lambda canon: 'Call: every phone number shown is a link <a href="tel:+972..."> in the international form.',
+        lambda tag, a, canon: tag == 'a' and a.get('href', '').startswith('tel:')),
+    'legal_page': Binding(
+        lambda canon: f'The footer links to <a href="{LEGAL.HREF}">מידע משפטי ופרטיות</a>.',
+        lambda tag, a, canon: tag == 'a' and a.get('href') == LEGAL.HREF),
+}
+
+
+def functions_of(canon: dict) -> list[dict]:
+    """The functions of this site, from the customer's facts and the platform's own: never from the designer."""
+    sheet, _ = sheet_of(canon)
+    on = {'contact_whatsapp': bool(canon['wa']), 'call': bool(sheet.phones), 'legal_page': bool(canon.get('domain'))}
+    return [{'id': k, 'kind': k, 'binding': k, 'state': 'on'} for k in BINDINGS if on[k]]
+
+
+def _binding_findings(page: _Page, canon: dict) -> list[str]:
+    out = []
+    for tag, a in page.tags:
+        name = a.get('data-148-fn')
+        if name is None:
+            continue
+        if name not in BINDINGS:
+            out.append(f'data-148-fn="{name}" is no function of this site: only {sorted(BINDINGS)} exist')
+        elif not BINDINGS[name].fits(tag, a, canon):
+            out.append(f'a <{tag}> says it is the function {name!r} and is not its element')
+    return out
+
+
+_TAG_OF_A_FUNCTION = re.compile(r'<(a|form)\b(?:[^>"\']|"[^"]*"|\'[^\']*\')*>', re.I)
+_CODE_BLOCKS = re.compile(r'(<(script|style)\b.*?</\2\s*>|<!--.*?-->)', re.I | re.S)
+
+
+def _with_hooks(html: str, canon: dict) -> str:
+    """The page with data-148-fn on every element that is one of BINDINGS and does not say so yet."""
+    def mark(found):
+        tag = found.group(0)
+        parsed = parse(tag).tags
+        if not parsed or 'data-148-fn' in parsed[0][1]:
+            return tag
+        name, attrs = parsed[0]
+        hook = next((k for k, b in BINDINGS.items() if b.fits(name, attrs, canon)), None)
+        return tag if hook is None else f'{tag[:len(name) + 1]} data-148-fn="{hook}"{tag[len(name) + 1:]}'
+    pieces = _CODE_BLOCKS.split(html)          # [text, block, its tag name, text, ...]: a script's strings are not tags
+    return ''.join(_TAG_OF_A_FUNCTION.sub(mark, piece) if i % 3 == 0 else piece if i % 3 == 1 else ''
+                   for i, piece in enumerate(pieces))
+
+
+# ---- the record's names ----------------------------------------------------------------------------------------------
+def brief_sections(brief) -> list[dict]:
+    """The sections of the brief's pages (`148ai.design_brief/2`); [] for /1, which names none."""
+    if not isinstance(brief, dict):
+        return []
+    return [s for page in brief.get('pages') or () if isinstance(page, dict)
+            for s in page.get('sections') or () if isinstance(s, dict) and s.get('id')]
+
+
+def _same_file(src: str, path: str) -> bool:
+    from ..repository_assets import names_file
+    return names_file(src, path)
+
+
+def name_findings(html: str, sections: list[str], assets: list[dict]) -> list[str]:
+    """A section of the brief that is missing or repeated; a picture of the site that is not shown under its id, or an id
+    that shows two different files. `assets`: [{id, file}], the pictures that exist on this build."""
+    page = parse(html)
+    out = []
+    ids = [a.get('id') for _, a in page.tags]
+    for sid in sections:
+        if ids.count(sid) != 1:
+            out.append(f'the section {sid!r} of the design brief is on the page {ids.count(sid)} times: an element with '
+                       f'id="{sid}", once')
+    shown: dict = {}
+    for tag, a in page.tags:
+        if a.get('data-148-asset'):
+            shown.setdefault(a['data-148-asset'], []).append((tag, a.get('src', '')))
+    for asset, places in sorted(shown.items()):
+        if len({src for _, src in places}) > 1:
+            out.append(f'data-148-asset="{asset}" is on two different pictures: one id, one file')
+    for asset in assets:
+        if not asset.get('file'):
+            continue
+        if not any(tag == 'img' and _same_file(src, asset['file']) for tag, src in shown.get(asset['id'], ())):
+            out.append(f'the picture {asset["id"]!r} is not on the page: <img data-148-asset="{asset["id"]}" '
+                       f'src="{asset["file"]}">')
+    return out
+
+
+# ---- advice: taste, never a refusal ----------------------------------------------------------------------------------
+_ROOT_BLOCK = re.compile(r':root\s*\{[^}]*\}')
+_HEX_COLOUR = re.compile(r'#[0-9a-fA-F]{3,8}\b')
+_MOVES_LAYOUT = re.compile(r'transition\s*:[^;}]*\b(?:width|height|top|left|right|bottom|margin|padding)\b')
+
+
+def root_tokens(html: str) -> dict:
+    """The custom properties the page declares in :root."""
+    out: dict = {}
+    for css in parse(html).styles:
+        for block in _ROOT_BLOCK.findall(css):
+            for name, value in re.findall(r'(--[\w-]+)\s*:\s*([^;}]+)', block):
+                out.setdefault(name, value.strip())
+    return out
+
+
+def advice(html: str, brief=None) -> list[str]:
+    """What a designer might still improve. It is written to the evidence and never fails a build."""
+    page = parse(html)
+    css = '\n'.join(page.styles)
+    out = []
+    loose = len(_HEX_COLOUR.findall(_ROOT_BLOCK.sub(' ', css)))
+    if loose:
+        out.append(f'{loose} colours are written outside :root: a change of colour will miss them')
+    if _MOVES_LAYOUT.search(css):
+        out.append('a transition moves the layout (width, height, position or margin); transform and opacity are smoother')
+    if ('@keyframes' in css or 'transition' in css) and 'prefers-reduced-motion' not in css:
+        out.append('the page moves and says nothing for prefers-reduced-motion')
+    if any(t == 'li' for t, _ in page.tags) and not any('data-148-item' in a for _, a in page.tags):
+        out.append('no repeated item is marked data-148-item: a later catalogue cannot lift them')
+    parts = {a.get('data-148-part') for _, a in page.tags}
+    for component in (brief or {}).get('components') or ():
+        if isinstance(component, dict) and component.get('id') not in parts:
+            out.append(f'the component {component.get("id")!r} of the brief has no data-148-part')
+    links = {a.get('href') for t, a in page.tags if t == 'a'}
+    for item in ((brief or {}).get('navigation') or {}).get('items') or ():
+        to = str(item.get('to') or '').rsplit('/', 1)[-1]
+        if to and f'#{to}' not in links:
+            out.append(f'the menu item {item.get("label")!r} of the brief has no link to #{to}')
+    return out
 
 
 def _svg_findings(path: str, text: str, canon: dict) -> list[str]:
@@ -508,7 +730,9 @@ def _svg_findings(path: str, text: str, canon: dict) -> list[str]:
     return out + [f'{path}: {f}' for f in _claims(dict.fromkeys(w.strip() for w in words if w.strip()), canon)]
 
 
-def check(repository: dict, canon: dict) -> list[str]:
+def check(repository: dict, canon: dict, platform_pictures: dict | None = None) -> list[str]:
+    """`platform_pictures`: {path: text} of the .svg files the platform itself carries (the logo kit): any other .svg of
+    the site is a picture drawn by code."""
     from .render import PAGE
     html = repository.get(PAGE)
     if not isinstance(html, str) or not html.strip():
@@ -524,6 +748,13 @@ def check(repository: dict, canon: dict) -> list[str]:
         if path.lower().endswith('.svg') and path.startswith(('assets/', 'public/')) and isinstance(text, str) \
                 and path != 'public/148ai-badge.svg':
             out += _svg_findings(path, text, canon)
+            if (platform_pictures or {}).get(path) != text:
+                out.append(f'{path}: a picture drawn by code (an SVG file the page writer made): use the pictures of the '
+                           'site, or no picture')
+    for function in functions_of(canon):
+        name = function['id']
+        if name != 'legal_page' and not any(BINDINGS[name].fits(t, a, canon) for t, a in page.tags):
+            out.append(f'the page gives no way to the function {name!r}: {BINDINGS[name].rule(canon)}')
     others = sorted(p for p in repository if p.lower().endswith(('.html', '.htm')) and p not in (PAGE, LEGAL.LEGAL_PAGE))
     if others:
         out.append(f'other HTML documents in the repository: {others[:5]}')
@@ -546,6 +777,8 @@ class State:
     canon: dict
     spec: object = None
     record: dict = field(default_factory=lambda: {'schema': MANIFEST_ROUTE, 'rounds': 0, 'findings': []})
+    brief: dict | None = None                    # the director's brief of this build (core.site_brief)
+    assets: list = field(default_factory=list)   # the pictures that exist on this build (core.site_assets)
 
 
 def _models_own(path: str) -> bool:
@@ -576,6 +809,40 @@ def _legal_inputs(state: State, contract: dict) -> dict:
             'contract': contract}
 
 
+def asset_records(repository: dict, html: str, brief, assets: list) -> list[dict]:
+    """The record's pictures: every id the page shows and every picture of the build, with the file the site carries."""
+    from ..repository_assets import file_bytes
+    planned = {a.get('id'): a for a in (brief or {}).get('assets') or () if isinstance(a, dict)}
+    given = {a['id']: a for a in assets}
+    shown: dict = {}
+    for tag, a in parse(html).tags:
+        if a.get('data-148-asset') and tag == 'img' and a.get('src'):
+            shown.setdefault(a['data-148-asset'], (a['src'], a.get('alt', '')))
+    out = []
+    for name in dict.fromkeys([*given, *shown]):
+        row, (src, alt) = {**planned.get(name, {}), **given.get(name, {})}, shown.get(name, ('', ''))
+        path = row.get('file') or next((p for p in repository if src and _same_file(src, p)), None)
+        if path not in repository:
+            continue
+        out.append({'id': name, 'role': row.get('role'), 'file': path,
+                    'sha256': hashlib.sha256(file_bytes(path, repository[path])).hexdigest(),
+                    'alt': row.get('alt') or alt, 'subject': row.get('subject'), 'source': row.get('source'),
+                    'width': row.get('width'), 'height': row.get('height')})
+    return out
+
+
+def site_record(repository: dict, html: str, *, canon: dict, contract: dict, brief, assets: list) -> dict:
+    """The site record, key `site` of the manifest: what a change, a later page and an export read about this site."""
+    from .render import PAGE
+    named = [s['id'] for s in brief_sections(brief)]
+    sections = named or [a['id'] for t, a in parse(html).tags if t == 'section' and a.get('id')]
+    return {'schema': '148ai.site/1',
+            'pages': [{'id': 'home', 'path': '/', 'file': PAGE, 'sections': sections}],
+            'functions': functions_of(canon),
+            'design': {'brief': brief, 'fingerprint': contract.get('fingerprint'), 'tokens': root_tokens(html)},
+            'assets': asset_records(repository, html, brief, assets)}
+
+
 def pinned(repository: dict, state: State, contract: dict) -> dict:
     """The repository with the platform's server, tests, manifest, facts and legal page in place of the model's."""
     from . import render as R
@@ -598,10 +865,13 @@ def pinned(repository: dict, state: State, contract: dict) -> dict:
             except (KeyError, ValueError, TypeError) as exc:     # a form with foreign fields: the gate then reports it
                 state.record['legal_error'] = f'{type(exc).__name__}: {exc}'[:300]
                 _LOG.warning('SITE_FULL_PAGE_LEGAL_REFUSED %s', state.record['legal_error'])
-        out[R.PAGE] = _with_csp(html)
+        out[R.PAGE] = _with_csp(_with_hooks(html, state.canon))
     ids = [a.id for a in state.spec.acceptance]
     manifest = json.loads(R.project_json(sheet, ids, contract))
     manifest['site_route'] = MANIFEST_ROUTE
+    if isinstance(out.get(R.PAGE), str):
+        manifest['site'] = site_record(out, out[R.PAGE], canon=state.canon, contract=contract, brief=state.brief,
+                                       assets=state.assets)
     token = f"--color-primary: {contract['tokens']['--color-primary']}"
     # the library's plan expects each fact as the library's own markup writes it ('250\xa0₪'); a page written freely is held
     # to the facts by the fixed tests on its visible text (render.TEST_SITE), so the plan asks for the colour token only
@@ -627,6 +897,8 @@ class FullPageTransform:
     def __call__(self, repository):
         repository = self._inner(repository) if self._inner is not None else repository
         state = self._core.full_page
+        state.brief = getattr(self._core, 'site_brief', None)
+        state.assets = list(getattr(self._core, 'site_assets', None) or ())
         out = pinned(repository, state, getattr(self._core, 'design_contract', None) or state.route.contract)
         if LEGAL.LEGAL_PAGE in out:         # the review and the gate: this text is the platform's, a changed one is a finding
             self._core.site_legal_written[LEGAL.LEGAL_PAGE] = hashlib.sha256(out[LEGAL.LEGAL_PAGE].encode('utf-8')).hexdigest()
@@ -647,34 +919,73 @@ def pin(core, spec) -> None:
 
 
 # ---- the agents ------------------------------------------------------------------------------------------------------
-def rules_text(state: State) -> str:
-    """What the developer is told (the spec's FULL-PAGE-RULES requirement)."""
+def rules_text(state: State, brief=None, assets=()) -> str:
+    """What the developer is told (the spec's FULL-PAGE-RULES requirement): the director's intent, then the few things
+    that are checked. `brief`: the design brief of the build; `assets`: the pictures that exist, [{id, file, ...}]."""
     sheet, canon = state.sheet, state.canon
+    brief = brief if isinstance(brief, dict) else {}
     lines = [
-        'This product is ONE web page. Write ONLY public/index.html (and, if needed, SVG files under assets/). The platform '
-        'writes app.py, tests, .omni/project.json and the legal page itself and discards any you write.',
+        'This product is ONE web page. Write ONLY public/index.html. The platform writes app.py, tests, '
+        '.omni/project.json and the legal page itself and discards any you write.',
         'The page starts <html lang="he" dir="rtl">, has <meta name="viewport" content="width=device-width, initial-scale=1">, '
         'and all its CSS and JavaScript inside it. All content is in the HTML itself and reads without JavaScript. Design it '
-        'for a 390px phone first; nothing scrolls sideways; a floating button never covers a control or text.',
-        'Design the page yourself for this business: layout, typography, motion and ornament are yours. Use the design '
-        'contract colours, and declare them in :root exactly as "--color-primary: <value>".',
+        'for a 390px phone and for a 1440px screen; nothing scrolls sideways; a floating button never covers a control or '
+        'text.',
+        'You are the designer of THIS business, not the filler of a template. Composition, layout, type scale, sections and '
+        'their order, navigation and ornament are yours: break the column, let pictures be large and bleed off the edge, set '
+        'headlines big. A page another business could use unchanged is a failure.',
+        'Identity lives in tokens: declare every colour, font, type step, spacing, radius and motion timing as a custom '
+        'property in :root, the design contract colours exactly as "--color-primary: <value>". Use the variables below it.',
         'External resources: Google Fonts only. No iframe, fetch, XHR, sendBeacon, WebSocket, eval or javascript: URL.',
-        'A time range is wrapped in <bdi dir="ltr">, or right to left shows it reversed. Every phone number shown is a tel: '
-        'link in the international form (+972...).',
+        'No picture drawn by code: no SVG file, no <img src="data:...">, and no inline <svg> or <canvas> shown larger than '
+        'an icon (64px). The pictures of the site are the only pictures.',
+        'Motion has a purpose (it leads the eye, shows where something came from, ties a picture to what is read). Animate '
+        'transform and opacity. Honour prefers-reduced-motion. Content is visible without script: hide nothing in CSS that '
+        'only a script reveals (add the class that hides from the script itself).',
+        'A side menu, drawer or other panel that opens is opened by a <button type="button" aria-controls="<panel id>" '
+        'aria-expanded="false">; the script sets aria-expanded. Closed, the panel is out of the way: visibility:hidden (not '
+        'only moved off screen), so nothing in it takes focus. Over the page (position:fixed) it also closes with Escape and '
+        'returns focus to its button, and has a close button <button type="button" data-148-close>; a dialog '
+        '(aria-modal="true") takes focus when it opens and keeps Tab inside. Every button does something visible.',
+        'Names, so a later change finds things: <section id="..."> per section; data-148-part="header", "nav", "footer" or a '
+        'component id on shared parts; data-148-item and data-148-field on repeated items (dishes, services, products).',
+        'A time range is wrapped in <bdi dir="ltr">, or right to left shows it reversed.',
         'State no number, price, percentage, year or count the customer did not write, and no e-mail they did not give. '
         'No testimonials, ratings or statistics of your own.',
         'Show each of these exactly as written: ' + ' | '.join(sheet.spans()),
         'Every control has a visible label or aria-label.',
     ]
     if state.order_names:
-        lines.append('Inside <main>, these section headings appear exactly and in this order: ' + ' | '.join(state.order_names))
-    if canon['wa']:
-        lines.append(f'A contact form, if any, is <form method="get" action="{canon["wa"]}" data-wa="{canon["wa"]}"> with '
-                     f'fields named only from: {", ".join(LEGAL.FORM_FIELDS)} ({" / ".join(LEGAL.FORM_FIELDS.values())}).')
-    else:
+        lines.append('The customer gave this outline; inside <main> these headings appear exactly and in this order: '
+                     + ' | '.join(state.order_names))
+    functions = functions_of(canon)
+    lines += [BINDINGS[f['id']].rule(canon) for f in functions]
+    if not canon['wa']:
         lines.append('The customer gave no WhatsApp number: the page has no form.')
-    if state.domain is not None:
-        lines.append(f'The footer links to <a href="{LEGAL.HREF}">מידע משפטי ופרטיות</a>.')
+    sections = brief_sections(brief)
+    if sections:
+        lines.append('The sections the director planned, each once, with this id (their order and form are yours): '
+                     + ' | '.join(f'id="{s["id"]}" {s.get("name", "")}: {s.get("job", "")}' for s in sections))
+    navigation = brief.get('navigation')
+    if isinstance(navigation, dict):
+        items = ', '.join(f'{i.get("label")} -> {i.get("to")}' for i in navigation.get('items') or () if isinstance(i, dict))
+        lines.append(f'Navigation the director intends: {navigation.get("kind")} ({navigation.get("why", "")}). {items}')
+    components = [c for c in brief.get('components') or () if isinstance(c, dict)]
+    if components:
+        lines.append("This site's own components (data-148-part=id): " + ' | '.join(
+            f'{c.get("id")}: {c.get("name", "")}, {c.get("job", "")}' + (f' (uses {c["binds"]})' if c.get('binds') else '')
+            for c in components))
+    motion = brief.get('motion')
+    if isinstance(motion, dict):
+        lines.append(f'Motion the director intends: {motion.get("intent", "")}. ' + ' | '.join(
+            f'{m.get("where")}: {m.get("what")}' for m in motion.get('moments') or () if isinstance(m, dict)))
+    planned = {a.get('id'): a for a in brief.get('assets') or () if isinstance(a, dict)}
+    pictures = [a for a in assets if a.get('file')]
+    if pictures:
+        lines.append('The pictures of the site; show every one, large where its place asks, each as '
+                     '<img data-148-asset="id" src="file" alt="...">: ' + ' | '.join(
+                         f'{a["id"]} = {a["file"]} ({(planned.get(a["id"]) or a).get("place", "")}: '
+                         f'{a.get("subject") or (planned.get(a["id"]) or {}).get("subject", "")})' for a in pictures))
     return '\n'.join(lines)
 
 
@@ -689,8 +1000,9 @@ class FullPageArchitect:
         from ..product_architect import ProductArchitect
         from ..product_spec import ProductSpec
         data = ProductArchitect._content_only_spec(prompt, self.core.full_page.route.title).to_dict()
-        data['requirements'].append({'id': REQUIREMENT, 'kind': 'quality', 'mandatory': False,
-                                     'text': rules_text(self.core.full_page)})
+        text = rules_text(self.core.full_page, getattr(self.core, 'site_brief', None),
+                          getattr(self.core, 'site_assets', None) or ())
+        data['requirements'].append({'id': REQUIREMENT, 'kind': 'quality', 'mandatory': False, 'text': text})
         spec = ProductSpec.from_dict(data)
         pin(self.core, spec)
         return spec
@@ -714,9 +1026,14 @@ class FullPageGate:
     """Around the whole chain: the page's own rules, every round, whatever the chain said (they read the repository only).
     `frozen` is {path: texts it may hold} for the platform's files of a change."""
 
-    def __init__(self, inner, canon: dict, record: dict, frozen=None, platform_files=None):
+    def __init__(self, inner, canon: dict, record: dict, frozen=None, platform_files=None, names=None,
+                 platform_pictures=None, changed=None):
+        """`names`: () -> (the section ids of the brief, the pictures [{id, file}], the brief); `platform_pictures`: () ->
+        {path: text} of the platform's .svg files; `changed`: page -> findings of a change against the stored site."""
         self._inner, self.canon, self.record = inner, canon, record
         self.frozen, self.platform_files = frozen, platform_files
+        self.names, self.platform_pictures, self.changed = names, platform_pictures, changed
+        self.mode = 'block'      # on the instance: the writer's own run (codegen_tools) reads it to run this gate
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
@@ -727,7 +1044,16 @@ class FullPageGate:
         allowed = self.frozen(repository, spec) if self.frozen is not None else {}
         findings = [f'{p} is written by the platform and was changed' for p, texts in sorted(allowed.items())
                     if repository.get(p) not in texts]
-        findings += check(repository, self.canon)
+        findings += check(repository, self.canon, self.platform_pictures() if self.platform_pictures else None)
+        from .render import PAGE
+        html = repository.get(PAGE)
+        if isinstance(html, str) and html.strip():
+            sections, assets, brief = self.names() if self.names else ([], [], None)
+            findings += name_findings(html, sections, assets)
+            if self.changed is not None:
+                findings += self.changed(html)
+            findings += self.tried(repository, html, report)
+            self.record['advice'] = advice(html, brief)[:MAX_FINDINGS]
         self.record['rounds'] = self.record.get('rounds', 0) + 1
         self.record['findings'] = findings[:MAX_FINDINGS]
         if not findings:
@@ -735,6 +1061,43 @@ class FullPageGate:
         _LOG.warning('SITE_FULL_PAGE_GATE findings=%s first=%s', len(findings), findings[0][:200])
         failures = tuple(AcceptanceFailure(GATE_ID, f, 'change public/index.html') for f in findings[:MAX_FINDINGS])
         return replace(report, passed=False, failures=tuple(report.failures) + failures)
+
+
+    def tried(self, repository, html: str, report) -> list[str]:
+        """The controls pressed in a real browser (PROBE_SCRIPT). A page that passed everything else and could not be
+        tried is a finding: never a silent pass. Without a sandbox the chain itself says it verified nothing."""
+        run = getattr(self._inner, '_run', None)
+        if not callable(run):
+            self.record['controls'] = {'status': 'NOT_RUN', 'reason': 'no sandbox runner'}
+            return []
+        from ..verification_verdict import reraise_control
+        findings, why = [], ''
+        for viewport in PROBE_VIEWPORTS:
+            try:
+                staged, argv = staged_script(repository, 'full_page_probe', PROBE_SCRIPT, viewport)
+                result = run(staged, argv, f'full-page-{viewport}', profile=BROWSER_PROFILE)
+                line = next(x for x in reversed(str(result.get('stdout', '')).splitlines()) if x.startswith(PROBE_MARK))
+                got = json.loads(line[len(PROBE_MARK):])['findings']
+                width = PROBE_VIEWPORTS[viewport][0]
+                findings += [f'at {width}px: {text}' for text in got]
+            except Exception as exc:      # the sandbox or the script, not the page
+                reraise_control(exc)      # a cancel, a deadline or a budget stop ends the build
+                why = f'{type(exc).__name__}: {str(exc)[:160]}'
+                _LOG.warning('SITE_FULL_PAGE_PROBE_NOT_RUN %s %s', viewport, why)
+        self.record['controls'] = {'status': 'NOT_RUN', 'reason': why} if why else {'status': 'RUN', 'findings': len(findings)}
+        if why and report.passed:
+            findings.append(f'the controls of the page could not be tried in a browser ({why})')
+        return findings
+
+
+def _whole_page_review(executor) -> None:
+    """The reviewers read the whole page, not the first 45,000 characters the preview check prints."""
+    from ..behavior_acceptance import find_in_chain
+    from ..preview_smoke import PreviewReadyExecutor
+    from .render import PAGE
+    preview = find_in_chain(executor, PreviewReadyExecutor)
+    if preview is not None:
+        preview.whole_page = PAGE
 
 
 def _enforce_visual(executor) -> bool:
@@ -757,7 +1120,9 @@ def install(engine, *, prompt: str, route) -> State:
     core = getattr(engine, 'core', engine)
     sheet = Fx.fact_sheet(prompt)
     domain = domain_by_slug(route.domain) if route.domain else None
-    names = [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
+    delegated = _DELEGATED.search(prompt or '')
+    ours = delegated is not None and 'screens' in re.split(r'[\s,.]+', delegated.group(1))     # screens the platform chose
+    names = [] if ours else [route.outline_titles[k] for k in route.order or () if k in route.outline_titles]
     canon = canon_of(prompt, wa=wa_url(sheet), year=route.year, domain=domain['slug'] if domain else None)
     state = core.full_page = State(prompt, route, sheet, domain, names, canon)
     for holder in ([core] if engine is core else [core, engine]):
@@ -768,7 +1133,17 @@ def install(engine, *, prompt: str, route) -> State:
     core.site_legal_written = {}
     if review is not None:              # the legal page is the platform's: the review does not judge it as the model's
         review.engine_written = lambda: dict(core.site_legal_written)
-    core.executor = FullPageGate(core.executor, canon, state.record)
+    _whole_page_review(core.executor)
+
+    def names_of():
+        brief = getattr(core, 'site_brief', None)
+        return [s['id'] for s in brief_sections(brief)], list(getattr(core, 'site_assets', None) or ()), brief
+
+    def platform_pictures():
+        from ..logo_picker import SITE_FILES
+        kit = getattr(core, 'logo_kit_files', None) or {}
+        return {path: kit[name].decode('utf-8') for name, path in SITE_FILES.values() if name in kit and path.endswith('.svg')}
+    core.executor = FullPageGate(core.executor, canon, state.record, names=names_of, platform_pictures=platform_pictures)
     _LOG.info('SITE_FULL_PAGE installed domain=%s', canon['domain'])
     return state
 
@@ -819,6 +1194,34 @@ def _new_wa(sheet_wa: str | None, followup: str, old: str | None) -> str | None:
     return L.wa(numbers[-1]) if numbers else old
 
 
+_LOOK_WORDS = re.compile(r'צבע|גוון|רקע|פונט|גופן|כתב|כהה|בהיר|עיצוב|סגנון|#[0-9a-fA-F]{3,8}\b')
+
+
+def change_findings(html: str, site: dict, followup: str) -> list[str]:
+    """What a change may not lose: the sections, pictures and design tokens of the site as delivered, unless the change
+    request itself says to remove the thing (by its name) or speaks about the look."""
+    page = parse(html)
+    ids = {a.get('id') for _, a in page.tags}
+    shown = {a.get('data-148-asset') for _, a in page.tags}
+    removes = bool(_REMOVED.search(followup))
+    named = {s['id']: s.get('name', '') for s in brief_sections((site.get('design') or {}).get('brief'))}
+    out = []
+    for sid in (site.get('pages') or [{}])[0].get('sections') or ():
+        asked = removes and any(word and word in followup for word in (sid, named.get(sid)))
+        if sid not in ids and not asked:
+            out.append(f'the change dropped the section id="{sid}" of the site: keep it')
+    for asset in site.get('assets') or ():
+        asked = removes and ('תמונ' in followup or asset['id'] in followup)
+        if asset['id'] not in shown and not asked and not _CHANGED.search(followup):
+            out.append(f'the change dropped the picture data-148-asset="{asset["id"]}": keep it')
+    if not _LOOK_WORDS.search(followup):
+        now = root_tokens(html)
+        for name, value in ((site.get('design') or {}).get('tokens') or {}).items():
+            if now.get(name, '').lower() != value.lower():
+                out.append(f'the change rewrote the design token {name} (was {value}), which nobody asked to change')
+    return out
+
+
 def guard_modification(executor, *, repository: dict, followup: str, account_id):
     """The same executor for every build but a full page of the owner's. There it is a FullPageGate that judges the changed
     page against the request and every approved change, and whose `platform_files(candidate, spec)` the modification
@@ -840,6 +1243,7 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
                      domain=stored.get('domain'), changes=[*(stored.get('changes') or ()), followup])
     canon['legal_inputs'] = stored.get('legal_inputs')
     extra = tuple(Fx.fact_sheet(followup).spans()) + tuple(m.group(0).strip() for m in _MONEY.finditer(followup))
+    stored_site = manifest.get('site')
 
     def written(candidate: dict, spec) -> dict:
         """The platform's files of this candidate."""
@@ -848,6 +1252,19 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
                  if p in repository}
         ids = [a.id for a in spec.acceptance] if spec is not None else facts['acceptance_ids']
         plan = json.loads(json.dumps(manifest))
+        now = candidate.get(R.PAGE)
+        if stored_site and isinstance(now, str):
+            brief = (stored_site.get('design') or {}).get('brief')
+            named = [s['id'] for s in brief_sections(brief)] or [a['id'] for t, a in parse(now).tags
+                                                                  if t == 'section' and a.get('id')]
+            kept = {a['id']: a for a in stored_site.get('assets') or ()}
+            plan['site'] = {**stored_site,
+                            'pages': [{**stored_site['pages'][0], 'sections': named}],
+                            'functions': functions_of(canon),
+                            'design': {**stored_site['design'], 'tokens': root_tokens(now)},
+                            'assets': asset_records(candidate, now, brief, [
+                                {k: v for k, v in a.items() if k != 'sha256'} for a in kept.values()
+                                if a['file'] in candidate])}
         for entry in [*plan.get('verify', ()), *plan['web_saas_acceptance']['personas'][0]['steps']]:
             entry['acceptance_ids'] = ids
         files['.omni/project.json'] = json.dumps(plan, ensure_ascii=False, indent=1) + '\n'
@@ -878,7 +1295,7 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
             page = _root_tag(page)
             if canon.get('domain'):
                 page = _link_legal(page)
-            out[R.PAGE] = _with_csp(page)
+            out[R.PAGE] = _with_csp(_with_hooks(page, canon))
         return out
 
     def frozen(candidate: dict, spec) -> dict:
@@ -888,12 +1305,210 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     if repository.get('app.py') != R.APP_PY:
         _LOG.warning('SITE_FULL_PAGE_SERVER_DIFFERS the stored server is an earlier version of the platform\'s')
     _enforce_visual(executor)
-    return FullPageGate(executor, canon, {'schema': MANIFEST_ROUTE, 'rounds': 0}, frozen, platform_files)
+    _whole_page_review(executor)
+    pictures = {p: t for p, t in repository.items() if p.lower().endswith('.svg') and isinstance(t, str)}
+    changed = (lambda html: change_findings(html, stored_site, followup)) if stored_site else None
+    return FullPageGate(executor, canon, {'schema': MANIFEST_ROUTE, 'rounds': 0}, frozen, platform_files,
+                        platform_pictures=lambda: pictures, changed=changed)
 
 
 def platform_files_of(executor):
     """What the modification engine applies to each candidate; None for every build but a guarded full page."""
     return executor.platform_files if isinstance(executor, FullPageGate) else None
+
+
+# ---- the controls, pressed ------------------------------------------------------------------------------------------
+# Runs inside the sandbox; argv[1] = 'mobile' or 'desktop'. Free of omni_prod imports.
+PROBE_SCRIPT = r'''
+import json, os, subprocess, sys, time, urllib.request
+VIEW = %(views)r[sys.argv[1]]
+MARK = %(mark)r
+MIN_LETTERS = %(letters)d
+c = json.load(open(".omni/project.json"))
+port = int(c["port"])
+env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
+srv = subprocess.Popen(c["start"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+base = "http://127.0.0.1:%%d/" %% port
+for _ in range(60):
+    try:
+        urllib.request.urlopen(base, timeout=2); break
+    except Exception:
+        time.sleep(0.5)
+FOUND = []
+def add(text):
+    if text not in FOUND:
+        FOUND.append(text)
+# the text a visitor can see: not hidden by itself or an ancestor. A panel that opens and a decoration are not counted.
+HIDDEN = r"""() => { let letters = 0; const lost = [];
+  const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+  for (const el of document.querySelectorAll('body h1, body h2, body h3, body p, body li, body a, body span, body div, body strong, body button, body label')) {
+    const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+    if (!own || el.closest('[aria-hidden="true"], [role="dialog"], [data-148-panel], [hidden], details:not([open])')) continue;
+    if (seen(el)) letters += (own.match(/[\u05d0-\u05ea]/g) || []).length;
+    else { let faded = false; for (let e = el; e; e = e.parentElement) if (parseFloat(getComputedStyle(e).opacity) <= 0.05) faded = true;
+      if (faded) lost.push(own.slice(0, 40)); } }
+  return {letters, lost}; }"""
+DRAWN = r"""() => [...document.querySelectorAll('svg, canvas')].filter(e => !(e.parentElement && e.parentElement.closest('svg')))
+  .map(e => { const r = e.getBoundingClientRect(); return [e.tagName.toLowerCase(), Math.round(r.width), Math.round(r.height)]; })
+  .filter(x => x[1] > 64 || x[2] > 64)"""
+STATE = r"""(id) => { const p = document.getElementById(id); if (!p) return null;
+  const vis = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+  const r = p.getBoundingClientRect();
+  const across = Math.min(r.right, innerWidth) - Math.max(r.left, 0);
+  let fixed = false; for (let e = p; e; e = e.parentElement) if (getComputedStyle(e).position === 'fixed') fixed = true;
+  const reachable = [...p.querySelectorAll('a[href], button, input:not([type=hidden]), select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(e => e.getAttribute('tabindex') !== '-1' && !e.closest('[inert]') && e.checkVisibility({checkVisibilityCSS: true})).length;
+  return {showing: vis(p) && r.height > 4 && across > 4, reachable, fixed, modal: p.getAttribute('aria-modal') === 'true',
+          focusInside: p.contains(document.activeElement), close: !!p.querySelector('[data-148-close]')}; }"""
+TOGGLES = r"""() => [...document.querySelectorAll('button[aria-controls][aria-expanded]')].map((b, i) => ({i,
+  id: b.getAttribute('aria-controls').split(' ')[0], name: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 30),
+  seen: b.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})})).filter(t => t.seen)"""
+BUTTONS = r"""() => [...document.querySelectorAll('button')].map((b, i) => ({i, name: (b.innerText || b.getAttribute('aria-label') || '').trim().slice(0, 30),
+  plain: !b.hasAttribute('aria-controls') && !b.hasAttribute('data-148-close') && !(b.closest('form') && b.type === 'submit'),
+  seen: b.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})})).filter(b => b.plain && b.seen)"""
+from playwright.sync_api import sync_playwright
+with sync_playwright() as p:
+    browser = p.chromium.launch(executable_path=os.environ.get("OMNI_CHROMIUM", "/usr/bin/chromium"),
+                                args=["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"])
+    def context(**more):
+        ctx = browser.new_context(viewport={"width": VIEW[0], "height": VIEW[1]}, is_mobile=VIEW[2], has_touch=VIEW[2],
+                                  locale="he-IL", **more)
+        ctx.set_default_timeout(4000)
+        ctx.route("**/*", lambda route: route.continue_() if route.request.url.startswith(base) else route.abort())
+        return ctx
+    def opened(ctx):
+        page = ctx.new_page()
+        page.goto(base, wait_until="load", timeout=15000)
+        page.wait_for_timeout(300)
+        return page
+    plain = context(java_script_enabled=False)
+    page = opened(plain)
+    page.wait_for_timeout(1500)
+    got = page.evaluate(HIDDEN)
+    if got["letters"] < MIN_LETTERS or got["lost"]:
+        add("without JavaScript the page does not show its content (%%d Hebrew letters visible; hidden: %%s)" %% (got["letters"], "; ".join(got["lost"][:3])))
+    plain.close()
+    still = context(reduced_motion="reduce")
+    page = opened(still)
+    height = page.evaluate("document.documentElement.scrollHeight")
+    for n in range(min(40, height // (VIEW[1] // 2) + 1)):
+        page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", n * (VIEW[1] // 2))
+        page.wait_for_timeout(60)
+    page.wait_for_timeout(1500)
+    lost = page.evaluate(HIDDEN)["lost"]
+    if lost:
+        add("with reduced motion some content stays invisible: %%s" %% "; ".join(lost[:3]))
+    for tag, w, h in page.evaluate(DRAWN):
+        add("a picture drawn by code: a <%%s> shown at %%dx%%d (only an icon, at most 64px, may be drawn)" %% (tag, w, h))
+    still.close()
+
+    ctx = context()
+    def state(page, ident):
+        return page.evaluate(STATE, ident)
+    def expanded(button):
+        return button.get_attribute("aria-expanded") == "true"
+    def press(button, what):
+        try:
+            button.click()
+            return True
+        except Exception:
+            add("%%s cannot be pressed: something covers it or it is off the screen" %% what)
+            return False
+    page = opened(ctx)
+    done = set()
+    for t in page.evaluate(TOGGLES)[:12]:
+        if t["id"] in done:
+            continue
+        done.add(t["id"])
+        page = opened(ctx)
+        button = page.locator("button[aria-controls][aria-expanded]").nth(t["i"])
+        what = "the button %%r of the panel #%%s" %% (t["name"], t["id"])
+        start = state(page, t["id"])
+        if start is None:
+            add("%%s names no element of the page" %% what)
+            continue
+        if expanded(button):                       # open from the start (an accordion): it must close
+            if press(button, what):
+                page.wait_for_timeout(800)
+                if expanded(button) or state(page, t["id"])["showing"]:
+                    add("%%s does not close what it controls" %% what)
+            continue
+        if start["showing"]:
+            add("the panel #%%s is on the screen while its button says it is closed" %% t["id"])
+            continue
+        if start["reachable"]:
+            add("the closed panel #%%s still takes keyboard focus: hide it with visibility:hidden or inert" %% t["id"])
+        button.scroll_into_view_if_needed()
+        if not press(button, what):
+            continue
+        page.wait_for_timeout(800)
+        now = state(page, t["id"])
+        if not (expanded(button) and now["showing"]):
+            add("%%s does not open it" %% what)
+            continue
+        if now["fixed"]:
+            if now["modal"]:
+                if not now["focusInside"]:
+                    add("the dialog #%%s opens and focus does not move into it" %% t["id"])
+                for _ in range(12):
+                    page.keyboard.press("Tab")
+                    if not state(page, t["id"])["focusInside"]:
+                        add("Tab leaves the open dialog #%%s" %% t["id"])
+                        break
+            page.keyboard.press("Escape")
+            page.wait_for_timeout(800)
+            if expanded(button) or state(page, t["id"])["showing"]:
+                add("Escape does not close the panel #%%s" %% t["id"])
+                continue
+            if not button.evaluate("b => document.activeElement === b"):
+                add("after the panel #%%s closes, focus does not return to its button" %% t["id"])
+            if not press(button, what):
+                continue
+            page.wait_for_timeout(800)
+            if now["close"]:
+                closer = page.locator("#" + t["id"] + " [data-148-close]").first
+                if not press(closer, "the close button of #%%s" %% t["id"]):
+                    continue
+            elif VIEW[2]:
+                add("the panel #%%s has no close button (data-148-close)" %% t["id"])
+                continue
+            elif not press(button, what):
+                continue
+        elif not press(button, what):
+            continue
+        page.wait_for_timeout(800)
+        if expanded(button) or state(page, t["id"])["showing"]:
+            add("the panel #%%s does not close" %% t["id"])
+
+    page = opened(ctx)
+    for b in page.evaluate(BUTTONS)[:20]:
+        page = opened(ctx)
+        popups = []
+        page.on("popup", lambda popup: popups.append(popup))
+        button = page.locator("button").nth(b["i"])
+        what = "the button %%r" %% b["name"]
+        button.scroll_into_view_if_needed()
+        page.wait_for_timeout(700)
+        button.focus()
+        page.evaluate("""() => { window.__changes = 0; new MutationObserver(m => window.__changes += m.length)
+          .observe(document.documentElement, {subtree: true, childList: true, attributes: true, characterData: true});
+          window.__at = [scrollX, scrollY, location.href];
+          window.__scrolls = 0; addEventListener('scroll', () => window.__scrolls++, true); }""")
+        if not press(button, what):
+            continue
+        page.wait_for_timeout(700)
+        if popups:
+            add("%%s opens a window" %% what)
+        if page.url.split("#")[0] != base:
+            add("%%s leaves the page" %% what)
+            continue
+        if not popups and not page.evaluate("""() => window.__changes > 0 || window.__scrolls > 0 || location.href !== window.__at[2]
+            || (document.activeElement !== document.body && document.activeElement.tagName !== 'BUTTON')"""):
+            add("%%s does nothing when pressed (a dead button)" %% what)
+    browser.close()
+srv.terminate()
+print(MARK + json.dumps({"findings": FOUND[:12]}, ensure_ascii=False), flush=True)
+''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS}
 
 
 # ---- money -----------------------------------------------------------------------------------------------------------

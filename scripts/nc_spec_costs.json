@@ -3,6 +3,7 @@
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "_site_art_plan": "added by hand on 2026-12-28: an ESTIMATE of 90 s (9 worker controls of about 25 s and 11 small ones, 4 at a time), not measured on a v24-ci shard",
+ "_site_full_page": "added by hand on 2026-12-28, AN ESTIMATE, not a v24-ci shard: 64 controls used 274 CPU seconds locally with NC_JOBS=4; the wall there (328 and 347 s) was on a 4-core machine at load 18 to 22 and is not this table's unit. 90 s is the same as the default estimate (1.41 s a control); refresh from a CI run",
  "controls": {
   "a2_approved_research.json": 9,
   "a2_live_search.json": 27,
@@ -459,6 +460,7 @@
   "site_crew.json": 19,
   "site_crew_code.json": 17,
   "site_crew_code_review.json": 45,
+  "site_full_page.json": 64,
   "site_crew_design.json": 81,
   "site_crew_game.json": 30,
   "site_crew_review.json": 28,
@@ -1007,6 +1009,7 @@
   "site_crew.json": 54,
   "site_crew_code.json": 32,
   "site_crew_code_review.json": 80,
+  "site_full_page.json": 90,
   "site_crew_design.json": 149,
   "site_crew_game.json": 41,
   "site_crew_review.json": 126,

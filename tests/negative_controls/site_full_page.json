@@ -343,8 +343,8 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        out[R.PAGE] = _with_csp(html)\n",
-     "new": "        out[R.PAGE] = html\n"
+     "old": "        out[R.PAGE] = _with_csp(_with_hooks(html, state.canon))\n",
+     "new": "        out[R.PAGE] = _with_hooks(html, state.canon)\n"
     }
    ],
    "targets": [
@@ -683,6 +683,644 @@
    ],
    "expect_failed": [
     "test_an_email_is_changed_however_the_owner_words_it"
+   ]
+  },
+  {
+   "id": "SE1",
+   "what": "a link that leads nowhere passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out += _control_findings(page) + _binding_findings(page, canon)\n",
+     "new": "    out += _binding_findings(page, canon)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_a_broken_link_toggle_or_repeated_id_is_refused"
+   ]
+  },
+  {
+   "id": "SE2",
+   "what": "a data: picture passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if tag == 'img' and a.get('src', '').strip().lower().startswith('data:'):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_a_picture_drawn_by_code_is_refused"
+   ]
+  },
+  {
+   "id": "SE3",
+   "what": "an SVG file the writer made passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            if (platform_pictures or {}).get(path) != text:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_a_picture_drawn_by_code_is_refused"
+   ]
+  },
+  {
+   "id": "SE4",
+   "what": "a function hook that is no binding passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out += _control_findings(page) + _binding_findings(page, canon)\n",
+     "new": "    out += _control_findings(page)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_a_function_is_reached_only_through_its_binding"
+   ]
+  },
+  {
+   "id": "SE5",
+   "what": "a page with no way to a function passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if name != 'legal_page' and not any(",
+     "new": "        if False and not any("
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_a_function_is_reached_only_through_its_binding"
+   ]
+  },
+  {
+   "id": "SE6",
+   "what": "a section of the brief may be missing",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if ids.count(sid) != 1:\n",
+     "new": "        if ids.count(sid) > 1:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_the_names_of_the_brief_and_of_the_pictures"
+   ]
+  },
+  {
+   "id": "SE7",
+   "what": "a picture of the site may be left out",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if not any(tag == 'img' and _same_file(src, asset['file'])",
+     "new": "        if False and not any(tag == 'img' and _same_file(src, asset['file'])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_the_names_of_the_brief_and_of_the_pictures"
+   ]
+  },
+  {
+   "id": "SE8",
+   "what": "one asset id may show two files",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if len({src for _, src in places}) > 1:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_the_names_of_the_brief_and_of_the_pictures"
+   ]
+  },
+  {
+   "id": "SE9",
+   "what": "advice (colours outside :root, layout motion) refuses the page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out += _control_findings(page) + _binding_findings(page, canon)\n",
+     "new": "    out += _control_findings(page) + _binding_findings(page, canon) + advice(html)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_a_broken_link_toggle_or_repeated_id_is_refused",
+    "test_a_picture_drawn_by_code_is_refused",
+    "test_taste_advises_and_never_refuses",
+    "test_what_was_refused_and_should_not_have_been"
+   ]
+  },
+  {
+   "id": "SE10",
+   "what": "a function named open() is refused again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if before.endswith('function') or re.match(r'[^()]*\\)\\s*\\{', after):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_what_was_refused_and_should_not_have_been"
+   ]
+  },
+  {
+   "id": "SE11",
+   "what": "any call of open() passes when the script declares one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if not own or after[:1] in ('\"', \"'\", '`') or after.startswith(('location', 'http')):\n",
+     "new": "        if not own:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_and_what_stays_refused"
+   ]
+  },
+  {
+   "id": "SE12",
+   "what": "a lightbox that sets a picture of the site is refused again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    r'\\.\\s*(?:action|formAction|href)\\s*=(?!=)',\n",
+     "new": "    r'\\.\\s*(?:action|formAction|href|src)\\s*=(?!=)',\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_what_was_refused_and_should_not_have_been"
+   ]
+  },
+  {
+   "id": "SE13",
+   "what": "a picture source outside the site passes a script",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "_OUTSIDE = r'''\\s*[\"'`]\\s*(?:https?:|//|data:)'''",
+     "new": "_OUTSIDE = r'''(?!x)x'''"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_and_what_stays_refused"
+   ]
+  },
+  {
+   "id": "SE14",
+   "what": "a measure in a script is read as a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "and not _CSS_VALUE.fullmatch(t)]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_what_was_refused_and_should_not_have_been",
+    "test_the_sample_page_passes_the_gate"
+   ]
+  },
+  {
+   "id": "SE15",
+   "what": "a timing attribute is read as a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "                             and not _silent(k, v) and",
+     "new": "                             and"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_what_was_refused_and_should_not_have_been"
+   ]
+  },
+  {
+   "id": "SE16",
+   "what": "numbered steps are read as invented numbers",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        numbered = len(bare) > 1 and bare == list(range(1, len(bare) + 1))",
+     "new": "        numbered = False and bare"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheEnginesGate"
+   ],
+   "expect_failed": [
+    "test_what_was_refused_and_should_not_have_been"
+   ]
+  },
+  {
+   "id": "SE17",
+   "what": "a heading order the platform chose is enforced",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    names = [] if ours else [",
+     "new": "    names = ["
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_heading_order_holds_only_for_the_customers_own_outline"
+   ]
+  },
+  {
+   "id": "SE18",
+   "what": "the writer is not given the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    brief = brief if isinstance(brief, dict) else {}\n",
+     "new": "    brief = {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_writer_gets_the_directors_intent_and_the_pictures"
+   ]
+  },
+  {
+   "id": "SE19",
+   "what": "the site record is not written",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        manifest['site'] = site_record(",
+     "new": "        manifest['site_unused'] = site_record("
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_platform_writes_the_site_record"
+   ]
+  },
+  {
+   "id": "SE20",
+   "what": "the functions are not marked by the platform",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        out[R.PAGE] = _with_csp(_with_hooks(html, state.canon))\n",
+     "new": "        out[R.PAGE] = _with_csp(html)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_platform_writes_the_site_record"
+   ]
+  },
+  {
+   "id": "SE21",
+   "what": "a page that cannot be tried passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if why and report.passed:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_a_page_that_cannot_be_tried_is_never_a_silent_pass"
+   ]
+  },
+  {
+   "id": "SE22",
+   "what": "the reviewers read a cut page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        preview.whole_page = PAGE\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_read_the_whole_page"
+   ]
+  },
+  {
+   "id": "SE23",
+   "what": "the smoke ignores the whole page",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_smoke.py",
+     "old": "                self.last_pages = {**self.last_pages, '/': repository[self.whole_page]}\n",
+     "new": "                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_reviewers_read_the_whole_page"
+   ]
+  },
+  {
+   "id": "SE24",
+   "what": "the reviewer does not see the intent of brief 2",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "INTENT_POINTS = ('navigation', 'components', 'motion')",
+     "new": "INTENT_POINTS = ()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_crew_reviewer_judges_against_brief_2_and_reads_brief_1_as_before"
+   ]
+  },
+  {
+   "id": "SE25",
+   "what": "the writer's own run does not know this gate",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "'AppleGateExecutor', 'FullPageGate'})",
+     "new": "'AppleGateExecutor'})"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_writers_own_run_knows_this_gate_and_blocks_on_its_visual_rules"
+   ]
+  },
+  {
+   "id": "SE26",
+   "what": "the writer's run does not block on the route's visual rules",
+   "mutations": [
+    {
+     "file": "omni_prod/codegen_tools.py",
+     "old": "            visual.extra_enforce = own_visual.extra_enforce\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheRecordAndTheBrief"
+   ],
+   "expect_failed": [
+    "test_the_writers_own_run_knows_this_gate_and_blocks_on_its_visual_rules"
+   ]
+  },
+  {
+   "id": "SE27",
+   "what": "a change that removes a section id passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if sid not in ids and not asked:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheChangeKeepsTheSite"
+   ],
+   "expect_failed": [
+    "test_a_section_a_picture_and_a_token_stay_unless_the_change_is_about_them",
+    "test_the_modification_gate_reads_the_stored_site_and_rewrites_it"
+   ]
+  },
+  {
+   "id": "SE28",
+   "what": "a change may rewrite a token nobody asked about",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if not _LOOK_WORDS.search(followup):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheChangeKeepsTheSite"
+   ],
+   "expect_failed": [
+    "test_a_section_a_picture_and_a_token_stay_unless_the_change_is_about_them"
+   ]
+  },
+  {
+   "id": "SE29",
+   "what": "a change does not read the stored site",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    changed = (lambda html: change_findings(html, stored_site, followup)) if stored_site else None\n",
+     "new": "    changed = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheChangeKeepsTheSite"
+   ],
+   "expect_failed": [
+    "test_the_modification_gate_reads_the_stored_site_and_rewrites_it"
+   ]
+  },
+  {
+   "id": "SE30",
+   "what": "Escape is not tried",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            if expanded(button) or state(page, t[\"id\"])[\"showing\"]:\n                add(\"Escape",
+     "new": "            if False:\n                add(\"Escape"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_panel_that_does_not_close_with_escape"
+   ],
+   "expect_failed": [
+    "test_a_panel_that_does_not_close_with_escape"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SE31",
+   "what": "focus return is not tried",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            if not button.evaluate(\"b => document.activeElement === b\"):\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_focus_that_does_not_return_to_the_button"
+   ],
+   "expect_failed": [
+    "test_focus_that_does_not_return_to_the_button"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SE32",
+   "what": "a closed panel may take focus",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if start[\"reachable\"]:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_drawer_that_stays_reachable_when_closed"
+   ],
+   "expect_failed": [
+    "test_a_drawer_that_stays_reachable_when_closed"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SE33",
+   "what": "a dead button passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": " add(\"%%s does nothing when pressed (a dead button)\" %% what)",
+     "new": " pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_button_that_does_nothing"
+   ],
+   "expect_failed": [
+    "test_a_button_that_does_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SE34",
+   "what": "a panel that does not open passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            add(\"%%s does not open it\" %% what)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_menu_that_does_not_open"
+   ],
+   "expect_failed": [
+    "test_a_menu_that_does_not_open"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SE35",
+   "what": "content only a script shows passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if got[\"letters\"] < MIN_LETTERS or got[\"lost\"]:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_content_that_only_a_script_shows"
+   ],
+   "expect_failed": [
+    "test_content_that_only_a_script_shows"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "SE36",
+   "what": "a large drawing by code passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    for tag, w, h in page.evaluate(DRAWN):\n",
+     "new": "    for tag, w, h in []:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_large_drawing_by_code"
+   ],
+   "expect_failed": [
+    "test_a_large_drawing_by_code"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]
