@@ -154,6 +154,44 @@ class TheAttachButton(unittest.TestCase):
             self.assertEqual(page.locator('.fileCard').count(), 1)
             self.assertFalse(any('use' in body for body in sent))
 
+    def test_a_phone_video_over_the_limit_is_said_before_a_byte_is_sent(self):
+        with sync_playwright() as p:
+            page, seen, tmp, store = self.open(p, 'owner')
+            with open(tmp / 'phone.mp4', 'wb') as f:
+                f.truncate(48 * 1024 * 1024)
+            self.attach(page, tmp / 'phone.mp4')
+            page.get_by_text('הקובץ גדול מדי').wait_for()
+            self.assertEqual([u for u in seen if u.endswith('/files') and 'parts' in u], [])
+            self.assertEqual(self.keys(store), [])
+
+    def test_after_the_site_exists_the_card_says_so_and_one_button_puts_the_file_in(self):
+        with sync_playwright() as p:
+            page, _, tmp, _ = self.open(p, 'owner')
+            (tmp / 'menu.pdf').write_bytes(pdf())
+            sent = []
+
+            def answer(route):
+                if route.request.method == 'POST':
+                    sent.append(route.request.post_data_json)
+                    return route.fulfill(status=202, json={'status': 'queued', 'modification_id': 'mod_1'})
+                return route.fulfill(json={'modification_id': 'mod_1', 'status': 'QUEUED'})
+
+            page.route('**/modifications**', answer)
+            page.route('**/files?version_id=*', lambda r: r.fulfill(json={'files': [], 'site_outdated': True}))
+            page.evaluate("() => { S.versions = [{id: 'v_1'}]; }")
+            self.attach(page, tmp / 'menu.pdf')
+            card = page.locator('.fileCard', has_text='menu.pdf')
+            card.locator('.fileButtons').wait_for()
+            card.get_by_role('checkbox').first.check()
+            card.locator('.fileButtons button').first.click()
+            bar = page.locator('#fileSite')
+            bar.get_by_text('האתר עוד לא מציג את מה שבחרתם.').wait_for()
+            bar.get_by_text('בלי בינה מלאכותית ובלי חיוב').wait_for()
+            self.assertEqual(sent, [])                                    # nothing changes the site unasked
+            bar.locator('button').click()
+            bar.wait_for(state='detached')
+            self.assertEqual([(b['customer_files'], bool(b['followup'])) for b in sent], [(True, True)])
+
     def test_a_game_project_keeps_the_button_as_it_was(self):
         with mock.patch.object(IA, '_project_is_game', lambda project_id: True), sync_playwright() as p:
             page, _, tmp, _ = self.open(p, 'owner')

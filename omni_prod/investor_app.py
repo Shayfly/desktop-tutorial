@@ -5234,7 +5234,7 @@ def _files_call(call):
 
 class V28FileStart(BaseModel):
     name: str = Field(default='', max_length=300)
-    size: int = Field(ge=1, le=41_943_040)          # = customer_files.MAX_UPLOAD['video']
+    size: int = Field(ge=1)                         # over the limit: FileStore.start says too_large, not a 422
 
 
 class V28FileUse(BaseModel):

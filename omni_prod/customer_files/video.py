@@ -19,6 +19,7 @@ from . import FileError
 MAX_SECONDS = 60.0
 MAX_BOXES = 4000
 MAX_SAMPLES = 400_000
+MAX_PIXELS = 4096 * 2304                 # 4K; decoding 8192x8192 took 2 GB
 TIMEOUT_SECONDS = 180
 _CONTAINERS = (b'moov', b'trak', b'mdia', b'minf', b'stbl', b'moof', b'traf', b'edts')
 _PRIVATE = (b'udta', b'meta', b'uuid')
@@ -90,17 +91,34 @@ def _zero_samples(data: bytearray, tables: dict) -> None:
     n = struct.unpack_from('>I', data, body + 4)[0]
     at = _table(data, body, stop, 8, 12, n)
     runs = [struct.unpack_from('>III', data, at + i * 12) for i in range(n)]
-    sample = 0
+    sample = run = per = zeroed = 0
     for index, offset in enumerate(chunks, 1):
-        per = next((r[1] for r in reversed(runs) if r[0] <= index), 0)
+        while run < len(runs) and runs[run][0] <= index:      # the runs are in chunk order (the format): one pass
+            per, run = runs[run][1], run + 1
         length = sum(sizes[sample:sample + per])
+        zeroed += length
+        if zeroed > len(data):
+            raise _bad('the sample tables name more bytes than the file has')
         sample += per
         if offset + length > len(data):
             raise _bad('a sample lies outside the file')
         data[offset:offset + length] = bytes(length)
 
 
+def _too_big_picture() -> FileError:
+    return FileError('video_too_large_picture', 'videos up to 4K are accepted; export it smaller', 413)
+
+
 def scrub(raw: bytes) -> tuple[bytes, dict]:
+    try:
+        return _scrub(raw)
+    except FileError:
+        raise
+    except (struct.error, IndexError, ValueError, OverflowError) as exc:      # a box shorter than it says
+        raise _bad(f'a box is malformed: {type(exc).__name__}') from exc
+
+
+def _scrub(raw: bytes) -> tuple[bytes, dict]:
     data = bytearray(raw)
     budget = [0]
     boxes = list(_walk(data, 0, len(data), budget))
@@ -128,6 +146,9 @@ def scrub(raw: bytes) -> tuple[bytes, dict]:
             if entry is None or header is None:
                 raise _bad('the picture track is incomplete')
             width, height = struct.unpack_from('>II', data, header[1] - 8)
+            coded = struct.unpack_from('>HH', data, entry + 40)         # the size the picture is stored at
+            if max(coded[0] * coded[1], (width >> 16) * (height >> 16)) > MAX_PIXELS:
+                raise _too_big_picture()
             video = {'codec': bytes(data[entry + 12:entry + 16]).decode('latin-1'),
                      'width': width >> 16, 'height': height >> 16}
         elif handler != b'soun':
@@ -174,7 +195,7 @@ def transcode(data: bytes, *, seconds: float, max_bytes: int) -> tuple[bytes, by
         def run(*args):
             try:
                 done = subprocess.run([exe, '-nostdin', '-hide_banner', '-loglevel', 'error', '-y',
-                                       '-protocol_whitelist', 'file', '-f', 'mov', *args],
+                                       '-protocol_whitelist', 'file', '-f', 'mov', '-max_pixels', str(MAX_PIXELS), *args],
                                       capture_output=True, timeout=TIMEOUT_SECONDS)
             except subprocess.TimeoutExpired as exc:
                 raise _bad('preparing it took too long') from exc

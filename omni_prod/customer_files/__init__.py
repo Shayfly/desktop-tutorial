@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
 import time
 import uuid
 
+_LOG = logging.getLogger(__name__)
 FLAG = 'OMNI_CUSTOMER_FILES'
 MIB = 1024 * 1024
 PART_BYTES = 3 * MIB                     # one request body; Vercel accepts 4.5 MB
@@ -37,7 +39,9 @@ class FileError(ValueError):
 def allowed(account_id) -> bool:
     value = (os.getenv(FLAG) or 'off').strip().lower()
     if value not in ('off', 'owner'):
-        raise ValueError(f"{FLAG} must be 'off' or 'owner', not {value!r}")
+        # said loudly, and off: a mistyped value must not take /api/v28/me or a build down with it
+        _LOG.error("%s must be 'off' or 'owner', not %r: customer files are off", FLAG, value[:40])
+        return False
     if value == 'off':
         return False
     from ..pricing import owner_account
@@ -187,9 +191,12 @@ class FileStore:
             else:
                 from .video import scrub
                 data, info = scrub(data)
-        except FileError:
-            self.delete(file_id)                           # a refused file is not kept
+        except FileError as exc:
+            if exc.status < 500:                           # refused: not kept. This host failing is not the file's
+                self.delete(file_id)
             raise
+        if self._key(file_id, 'meta.json') not in self._keys(self._key(file_id, 'meta.json')):
+            raise FileError('unknown_file', 'the upload was cancelled', 404)      # deleted while it was checked
         stored = self.store.put_bytes(self._key(file_id, 'data'), data)
         for k in want:
             self._drop(k)

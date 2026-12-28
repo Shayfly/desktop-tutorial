@@ -1,7 +1,9 @@
 """The customer's PDF and video (owner, 2026-12-28): the upload routes of the real app, the real cleaning, the real
 object store class. docs/design/customer-files.md."""
 import json
+import io
 import os
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -11,6 +13,9 @@ import omni_prod.customer_files as CF
 from omni_prod import investor_app as IA
 from omni_prod import pricing
 from omni_prod.customer_files import FileError, FileStore
+from omni_prod.customer_files import pdf as P
+from omni_prod.customer_files import site as S
+from omni_prod.customer_files import video as V
 from omni_prod.customer_files import video as V
 from tests.customer_files_support import bucket, pdf, video
 
@@ -68,12 +73,14 @@ def test_off_every_route_is_404_and_nothing_is_stored(app, monkeypatch):
     assert keys(app) == []
 
 
-def test_the_default_is_off_and_an_unknown_value_raises(monkeypatch):
+def test_a_mistyped_flag_is_logged_and_off_for_web_and_worker(app, monkeypatch, caplog):
     monkeypatch.delenv('OMNI_CUSTOMER_FILES', raising=False)
     assert CF.allowed(pricing.OWNER_ACCOUNT_ID) is False
     monkeypatch.setenv('OMNI_CUSTOMER_FILES', 'all')
-    with pytest.raises(ValueError, match='OMNI_CUSTOMER_FILES'):
-        CF.allowed(pricing.OWNER_ACCOUNT_ID)
+    assert CF.allowed(app.owner.id) is False and "not 'all'" in caplog.text
+    me = app.client.get('/api/v28/me', headers=app.owner.head)
+    assert me.status_code == 200 and 'customer_files' not in me.json()
+    assert S.install(None, prompt='p', store=app.store, project_id=app.owner.project, account_id=app.owner.id) == 'p'
 
 
 def test_owner_only(app):
@@ -97,7 +104,7 @@ def test_a_pdf_arrives_in_parts_is_cleaned_read_and_the_parts_are_gone(app):
     assert done.status_code == 200, done.text
     body = done.json()
     assert body['state'] == 'ready' and body['kind'] == 'pdf' and body['ref'] == f'148ai-file:{body["id"]}'
-    assert 'Fettuccine Alfredo $12' in body['text'] and body['info'] == {'pages': 1, 'has_text': True}
+    assert 'Fettuccine Alfredo $12' in body['text'] and body['info'] == {'pages': 1, 'has_text': True, 'notes': [], 'warnings': []}
     assert [k.rsplit('/', 1)[-1] for k in keys(app)] == ['data', 'meta.json']
     assert keys(app)[0].startswith(f'customer-files/{app.owner.id}/{app.owner.project}/cf_')
 
@@ -287,3 +294,203 @@ def test_a_game_project_takes_no_files(app, monkeypatch, prompt, family, game):
     assert got.status_code == (404 if game else 200), got.text
     if game:
         assert got.json()['detail']['error'] == 'files_for_websites' and keys(app) == []
+
+
+# ---- the review of da16439ab ----
+
+def test_a_file_over_the_limit_is_said_to_be_too_large_by_the_real_route(app):
+    got = app.client.post(app.owner.url, headers=app.owner.head, json={'name': 'phone.mp4', 'size': 48 * 1024 * 1024})
+    assert got.status_code == 413 and got.json()['detail']['error'] == 'too_large', got.text
+    assert keys(app) == []
+
+
+def marked_pdf(*, notes=('NEW PRICE 39',), hidden='OLD PRICE 30', attached=False) -> bytes:
+    """A menu with a text note, a layer that opens switched off, and (attached) associated files and XMP records."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import (ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject,
+                               TextStringObject)
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf(lines=('Fettuccine $39',)))))
+    page = writer.pages[0]
+    rect = ArrayObject(NumberObject(n) for n in (20, 100, 200, 130))
+    marks = [writer._add_object(DictionaryObject({
+        NameObject('/Type'): NameObject('/Annot'), NameObject('/Subtype'): NameObject('/FreeText'),
+        NameObject('/Rect'): rect, NameObject('/Contents'): TextStringObject(n),
+        NameObject('/T'): TextStringObject('the authors name')})) for n in notes]
+    marks.append(writer._add_object(DictionaryObject({
+        NameObject('/Type'): NameObject('/Annot'), NameObject('/Subtype'): NameObject('/Link'), NameObject('/Rect'): rect,
+        NameObject('/A'): DictionaryObject({NameObject('/S'): NameObject('/URI'),
+                                            NameObject('/URI'): TextStringObject('http://tracker.example')})})))
+    page[NameObject('/Annots')] = ArrayObject(marks)
+    if hidden:
+        layer = writer._add_object(DictionaryObject({NameObject('/Type'): NameObject('/OCG'),
+                                                     NameObject('/Name'): TextStringObject('old')}))
+        page['/Resources'][NameObject('/Properties')] = DictionaryObject({NameObject('/L1'): layer})
+        content = DecodedStreamObject()
+        content.set_data(page.get_contents().get_data()
+                         + f'\n/OC /L1 BDC BT /F1 12 Tf 20 60 Td ({hidden}) Tj ET EMC'.encode())
+        page[NameObject('/Contents')] = writer._add_object(content)
+        writer._root_object[NameObject('/OCProperties')] = DictionaryObject({
+            NameObject('/OCGs'): ArrayObject([layer]),
+            NameObject('/D'): DictionaryObject({NameObject('/OFF'): ArrayObject([layer])})})
+    if attached:
+        def stream(data):
+            s = DecodedStreamObject()
+            s.set_data(data)
+            return writer._add_object(s)
+        record = DictionaryObject({NameObject('/Type'): NameObject('/Filespec'), NameObject('/F'): TextStringObject('s.xml'),
+                                   NameObject('/EF'): DictionaryObject({NameObject('/F'): stream(b'SECRET-ATTACHED')})})
+        xmp = stream(b'<x:xmpmeta>SECRET-XMP</x:xmpmeta>')
+        picture = DecodedStreamObject()
+        picture.set_data(b'\0' * 3)
+        picture.update({NameObject('/Type'): NameObject('/XObject'), NameObject('/Subtype'): NameObject('/Image'),
+                        NameObject('/Width'): NumberObject(1), NameObject('/Height'): NumberObject(1),
+                        NameObject('/ColorSpace'): NameObject('/DeviceRGB'), NameObject('/BitsPerComponent'): NumberObject(8),
+                        NameObject('/Metadata'): xmp, NameObject('/AF'): ArrayObject([writer._add_object(record)])})
+        page['/Resources'][NameObject('/XObject')] = DictionaryObject({NameObject('/Im1'): writer._add_object(picture)})
+        page[NameObject('/Metadata')] = xmp
+        page[NameObject('/AF')] = ArrayObject([writer._add_object(record)])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_associated_files_and_xmp_records_of_pages_and_pictures_are_taken_off(app):
+    raw = marked_pdf(attached=True)
+    for mark in (b'/AF', b'/EF', b'/Filespec', b'SECRET-ATTACHED', b'SECRET-XMP'):
+        assert mark in raw
+    out = stored(app, send(app, raw).json()['id'])
+    for mark in (b'/AF', b'/EF', b'/Filespec', b'/Metadata', b'SECRET-ATTACHED', b'SECRET-XMP'):
+        assert mark not in out, mark
+    assert b'/Image' in out
+
+
+def test_a_note_stays_in_the_file_and_is_said_and_a_hidden_layer_stays_hidden_and_is_not_read(app):
+    from pypdf import PdfReader
+    body = send(app, marked_pdf()).json()
+    assert body['info']['warnings'] == ['notes', 'hidden_layers'] and body['info']['notes'] == ['NEW PRICE 39']
+    assert 'Fettuccine $39' in body['text'] and 'OLD PRICE' not in body['text']
+    out = stored(app, body['id'])
+    reader = PdfReader(io.BytesIO(out))
+    mark = [a.get_object() for a in reader.pages[0]['/Annots']]
+    assert [(m['/Subtype'], m['/Contents']) for m in mark] == [('/FreeText', 'NEW PRICE 39')]
+    assert b'tracker.example' not in out and b'authors name' not in out
+    layers = reader.trailer['/Root']['/OCProperties']
+    off = layers['/D']['/OFF']
+    assert len(off) == 1 and off[0].idnum == reader.pages[0]['/Resources']['/Properties'].raw_get('/L1').idnum
+
+
+def test_something_active_the_cleaning_did_not_reach_refuses_the_file(app):
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import DictionaryObject, NameObject, TextStringObject
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(pdf())))
+    writer.pages[0]['/Resources'][NameObject('/Launch')] = DictionaryObject(
+        {NameObject('/F'): TextStringObject('calc.exe')})
+    out = io.BytesIO()
+    writer.write(out)
+    got = send(app, out.getvalue())
+    assert got.status_code == 422 and got.json()['detail']['error'] == 'active_content', got.text
+    assert keys(app) == []
+
+
+def test_the_parsers_child_has_a_memory_limit(monkeypatch):
+    import inspect
+    seen = {}
+    import resource
+    monkeypatch.setattr(resource, 'setrlimit', lambda what, value: seen.__setitem__(what, value))
+    monkeypatch.setattr(P, '_work', lambda data: (None, {'error': 'unreadable_pdf'}))
+    monkeypatch.setattr(P.Path, 'read_bytes', lambda self: b'')
+    P._main('in', 'out')
+    assert seen[resource.RLIMIT_AS] == (P.MEMORY_BYTES, P.MEMORY_BYTES) and P.MEMORY_BYTES <= 1 << 30
+
+
+def test_a_child_that_cannot_run_is_said_logged_and_the_file_is_kept(app, monkeypatch, caplog):
+    real = P.subprocess.run
+
+    def broken(cmd, **kw):
+        assert kw['env'].get('LD_LIBRARY_PATH') == '/var/lang/lib'
+        return real([cmd[0], '-c', 'import sys; sys.exit("libpython is missing")'], capture_output=True)
+
+    monkeypatch.setenv('LD_LIBRARY_PATH', '/var/lang/lib')
+    monkeypatch.setattr(P.subprocess, 'run', broken)
+    got = send(app, pdf())
+    assert got.status_code == 503 and got.json()['detail']['error'] == 'pdf_unavailable', got.text
+    assert 'libpython is missing' in caplog.text and any(k.endswith('/meta.json') for k in keys(app))
+
+
+def test_an_upload_deleted_while_it_is_checked_does_not_come_back(app, monkeypatch):
+    real = P.clean
+
+    def meanwhile(data):
+        fid = next(k for k in keys(app) if k.endswith('/meta.json')).split('/')[-2]
+        app.client.delete(f'{app.owner.url}/{fid}', headers=app.owner.head)
+        return real(data)
+
+    monkeypatch.setattr(P, 'clean', meanwhile)
+    got = send(app, pdf())
+    assert got.status_code == 404, got.text
+    assert keys(app) == []
+
+
+def test_a_part_of_a_finished_file_is_refused(app):
+    raw = pdf()
+    fid = send(app, raw).json()['id']
+    before = dict(app.store.client.objects)
+    got = app.client.put(f'{app.owner.url}/{fid}/parts/0', headers=app.owner.head, content=raw[:700])
+    assert got.status_code == 409 and got.json()['detail']['error'] == 'already_complete', got.text
+    assert app.store.client.objects == before
+
+
+def test_bytes_that_changed_in_storage_are_not_used(app):
+    fid = send(app, pdf()).json()['id']
+    files = FileStore(app.store, account_id=app.owner.id, project_id=app.owner.project)
+    meta = files.get(fid)
+    app.store.put_bytes(files._key(fid, 'data'), b'%PDF-1.7 other')
+    with pytest.raises(FileError) as changed:
+        files.read(meta)
+    assert changed.value.code == 'integrity'
+
+
+def test_the_location_tables_cannot_cost_more_than_the_file(tmp_path):
+    data = bytearray(64)
+    struct = __import__('struct')
+    tables = {b'stsz': (0, 20), b'stco': (20, 40), b'stsc': (40, 64)}
+    struct.pack_into('>II', data, 4, 64, 10)          # ten samples of 64 bytes
+    struct.pack_into('>I', data, 24, 2)               # two chunks
+    struct.pack_into('>II', data, 28, 0, 0)
+    struct.pack_into('>I', data, 44, 1)
+    struct.pack_into('>III', data, 48, 1, 1, 1)
+    with pytest.raises(FileError):
+        V._zero_samples(data, tables)
+
+
+@pytest.mark.parametrize('cut', ['mvhd', 'tkhd', 'stsd'])
+def test_a_malformed_video_is_refused_not_a_server_error(app, tmp_path, cut):
+    raw = bytearray(video(tmp_path))
+    at = raw.index(cut.encode()) - 4
+    size = int.from_bytes(raw[at:at + 4], 'big')
+    raw[at + 8:at + size] = b'\x01' + b'\0' * (size - 9)       # the box is there and says nothing
+    raw[at:at + 4] = (9).to_bytes(4, 'big')                      # and claims to be 9 bytes long
+    raw[at + 9:at + 9] = b''
+    with pytest.raises(FileError):
+        V.scrub(bytes(raw[:at + 9]))
+
+
+def test_a_picture_larger_than_4k_is_refused_before_ffmpeg(app, tmp_path, monkeypatch):
+    raw = bytearray(video(tmp_path))
+    at = raw.index(b'avc1', raw.index(b'stsd')) - 4
+    raw[at + 32:at + 36] = (8192).to_bytes(2, 'big') * 2
+    with pytest.raises(FileError) as big:
+        V.scrub(bytes(raw))
+    assert big.value.code == 'video_too_large_picture'
+    with pytest.raises(FileError):                       # and the decoder itself is told the same limit
+        monkeypatch.setattr(V, 'MAX_PIXELS', 100)
+        V.transcode(video(tmp_path), seconds=1, max_bytes=500_000)
+
+
+def test_every_priced_line_is_one_row_and_a_long_line_costs_nothing():
+    rows = S._rows('Pizza ... 120/32 ₪\nכנפיים 45 ש"ח\n₪ 39\nOpen 12:00-23:00')
+    assert '<span>Pizza</span><bdi>120/32 ₪</bdi>' in rows and '<span>כנפיים</span><bdi>45 ש&quot;ח</bdi>' in rows
+    assert '<p>₪ 39</p>' in rows and '<p>Open 12:00-23:00</p>' in rows
+    started = time.time()
+    S._rows(('a ' * 3000) + '\n' + ('1' * 6000) + '\n' + ('. ' * 3000) + '1')
+    assert time.time() - started < 1
