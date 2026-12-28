@@ -201,7 +201,9 @@ jobs:
   # Locally (4 vCPU) the file took 140 to 245 s and the two browser-only controls about as long: the limits are estimates.
   full-page:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 2026-12-28 (site engine P3): the controls of the page are now pressed in Chromium at 390 and 1440. Locally on a loaded
+    # machine the file took 655 s (limit was 10 min); the limits are estimates.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -216,7 +218,7 @@ jobs:
           sudo bash scripts/ci_drop_broken_apt_sources.sh
           bash scripts/ci_install_chromium.sh 160 "the full page tests cannot run" python -m playwright install --with-deps chromium
       - name: Full page tests
-        timeout-minutes: 10
+        timeout-minutes: 20
         run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py
       - name: No test may be skipped
         if: always()
@@ -236,7 +238,7 @@ jobs:
           PY
       - name: Negative controls (browser, full page)
         if: always()
-        timeout-minutes: 12
+        timeout-minutes: 20
         env:
           NC_ENV: browser
           NC_JOBS: "2"
