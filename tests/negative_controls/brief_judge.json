@@ -859,7 +859,6 @@
     "tests/test_brief_judge.py::TwoReportsOnOneScreen"
    ],
    "expect_failed": [
-    "test_a_longer_wish_that_only_mentions_the_buttons_stays",
     "test_an_action_the_look_did_not_see_is_still_told"
    ]
   },
