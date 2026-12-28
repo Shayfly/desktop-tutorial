@@ -6,9 +6,9 @@
  "_owner_access_button": "added by hand on 2026-12-28: an estimate, not a CI measurement (5 controls run in v24-ci, each one run of tests/test_owner_access_button.py, under 3 s, on 4 workers; the other 10 run only in the pg and browser jobs)",
  "_owner_access_module": "added by hand on 2026-12-28: an estimate from a local run with NC_JOBS=3 (17 s wall for 18 controls), not a v24-ci measurement",
  "controls": {
-  "owner_access_button.json": 5,
+  "owner_access_button.json": 6,
   "brief_judge.json": 53,
-  "owner_access_module.json": 18,
+  "owner_access_module.json": 41,
   "saved_characters.json": 29,
   "a2_approved_research.json": 9,
   "a2_live_search.json": 27,
