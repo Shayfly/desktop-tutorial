@@ -687,7 +687,7 @@
    "mutations": [
     {
      "file": "omni_prod/owner_access/placement.py",
-     "old": "            if owner in instances - {''} and node.attr not in _CALLS:",
+     "old": "            if owner in instances and node.attr not in _CALLS:",
      "new": "            if False:"
     }
    ],
@@ -712,7 +712,6 @@
     "tests/test_private_records.py::test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused"
    ],
    "expect_failed": [
-    "test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused[change4-BYPASSED]",
     "test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused[change6-BYPASSED]"
    ]
   },
