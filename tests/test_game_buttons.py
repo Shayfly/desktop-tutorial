@@ -89,8 +89,8 @@ class TheReading(unittest.TestCase):
         ok = button('punch', 'punch', 'punch')
         for why, answer in (('a quote that is not in the request', {'action_buttons': [ok, button('fly', 'a flying kick')]}), ('a number whose quote is not there', said(3, '3 buttons')),
                             ('five buttons', {'action_buttons': [button(n, 'punch') for n in 'abcde']}), ('a name twice', {'action_buttons': [ok, ok]}), ('no name', {'action_buttons': [button(' ', 'punch')]}),
-                            ('an empty quote', {'action_buttons': [button('x', ' ')]}), ('not a list', {'action_buttons': 'punch'}), ('a number as text', said('3', 'three')), ('a number that is true', said(True, 'three')),
-                            ('a number out of range', said(50, 'three')), ('not an answer', None), ('nothing said', {})):
+                            ('an empty quote', {'action_buttons': [button('x', ' ')]}), ('not a list', {'action_buttons': 'punch'}), ('a number as text', said('3', 'punch')), ('a number that is true', said(True, 'punch')),
+                            ('a number out of range', said(50, 'punch')), ('not an answer', None), ('nothing said', {})):
             with self.subTest(why):
                 self.assertIsNone(BT.read(answer, ASKED))
 
