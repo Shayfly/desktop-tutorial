@@ -312,8 +312,8 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "ask_if=lambda v: bool(v.get('_who_unclear'))",
-     "new": "ask_if=lambda v: False"
+     "old": "return WHO_SIGNS_IN if q.id == 'login' and vals.get('_who_unclear') else q",
+     "new": "return q"
     }
    ],
    "targets": [
@@ -325,23 +325,6 @@
   },
   {
    "id": "NC17",
-   "what": "the two sign-in questions are both asked",
-   "mutations": [
-    {
-     "file": "omni_prod/discovery.py",
-     "old": "recommended='none', ask_if=lambda v: not v.get('_who_unclear')),",
-     "new": "recommended='none'),"
-    }
-   ],
-   "targets": [
-    "tests/test_owner_only_sign_in.py::test_one_question_who_signs_in_and_only_when_unclear"
-   ],
-   "expect_failed": [
-    "test_one_question_who_signs_in_and_only_when_unclear"
-   ]
-  },
-  {
-   "id": "NC18",
    "what": "a request that names a sign-in is still asked who",
    "mutations": [
     {
@@ -358,7 +341,7 @@
    ]
   },
   {
-   "id": "NC19",
+   "id": "NC18",
    "what": "a stated \"no sign-in\" is overruled",
    "mutations": [
     {
@@ -375,7 +358,7 @@
    ]
   },
   {
-   "id": "NC20",
+   "id": "NC19",
    "what": "\"all users have the same rights\" stands beside the rule",
    "mutations": [
     {
@@ -415,7 +398,7 @@
    ]
   },
   {
-   "id": "NC21",
+   "id": "NC20",
    "what": "the brief says nothing of who reads",
    "mutations": [
     {
@@ -455,7 +438,7 @@
    ]
   },
   {
-   "id": "NC22",
+   "id": "NC21",
    "what": "a brief that keeps no details gets the rule line",
    "mutations": [
     {
@@ -473,7 +456,7 @@
    ]
   },
   {
-   "id": "NC23",
+   "id": "NC22",
    "what": "the owner-only brief still forbids any sign-in",
    "mutations": [
     {
@@ -509,7 +492,7 @@
    ]
   },
   {
-   "id": "NC24",
+   "id": "NC23",
    "what": "the owner line pushes a declared default away",
    "mutations": [
     {
@@ -526,7 +509,7 @@
    ]
   },
   {
-   "id": "NC25",
+   "id": "NC24",
    "what": "the approval screen does not say why there is a password",
    "mutations": [
     {
@@ -543,7 +526,7 @@
    ]
   },
   {
-   "id": "NC26",
+   "id": "NC25",
    "what": "the owner alone gets no management sign-in",
    "mutations": [
     {
@@ -568,7 +551,7 @@
    ]
   },
   {
-   "id": "NC27",
+   "id": "NC26",
    "what": "records are private only where the product has a form",
    "mutations": [
     {
@@ -585,7 +568,7 @@
    ]
   },
   {
-   "id": "NC28",
+   "id": "NC27",
    "what": "a brief that keeps no details gets the requirement",
    "mutations": [
     {
@@ -603,7 +586,7 @@
    ]
   },
   {
-   "id": "NC29",
+   "id": "NC28",
    "what": "a site that keeps nothing gets the rule",
    "mutations": [
     {
@@ -622,7 +605,7 @@
    ]
   },
   {
-   "id": "NC30",
+   "id": "NC29",
    "what": "the request's own words do not go with the rule",
    "mutations": [
     {
@@ -662,7 +645,7 @@
    ]
   },
   {
-   "id": "NC31",
+   "id": "NC30",
    "what": "the gate is asked of shared records too",
    "mutations": [
     {
@@ -679,7 +662,7 @@
    ]
   },
   {
-   "id": "NC32",
+   "id": "NC31",
    "what": "the gate is never asked",
    "mutations": [
     {
@@ -715,7 +698,7 @@
    ]
   },
   {
-   "id": "NC33",
+   "id": "NC32",
    "what": "auth and role are waived where records are private",
    "mutations": [
     {
@@ -732,7 +715,7 @@
    ]
   },
   {
-   "id": "NC34",
+   "id": "NC33",
    "what": "a request with no session is not tried",
    "mutations": [
     {
@@ -749,7 +732,7 @@
    ]
   },
   {
-   "id": "NC35",
+   "id": "NC34",
    "what": "a new account is not tried",
    "mutations": [
     {
@@ -768,7 +751,7 @@
    ]
   },
   {
-   "id": "NC36",
+   "id": "NC35",
    "what": "the first account is not tried",
    "mutations": [
     {
@@ -786,7 +769,7 @@
    ]
   },
   {
-   "id": "NC37",
+   "id": "NC36",
    "what": "only the address the administrator was shown is tried",
    "mutations": [
     {
@@ -804,7 +787,7 @@
    ]
   },
   {
-   "id": "NC38",
+   "id": "NC37",
    "what": "a token from the login step is not sent",
    "mutations": [
     {
@@ -821,7 +804,7 @@
    ]
   },
   {
-   "id": "NC39",
+   "id": "NC38",
    "what": "a sign-up that needs an invitation is used",
    "mutations": [
     {
@@ -838,7 +821,7 @@
    ]
   },
   {
-   "id": "NC40",
+   "id": "NC39",
    "what": "the plan's token in the query is sent by others",
    "mutations": [
     {
@@ -855,7 +838,7 @@
    ]
   },
   {
-   "id": "NC41",
+   "id": "NC40",
    "what": "the marker is not resolved in what the plan expects",
    "mutations": [
     {
@@ -872,7 +855,7 @@
    ]
   },
   {
-   "id": "NC42",
+   "id": "NC41",
    "what": "a plan with no marked record is not reported",
    "mutations": [
     {
@@ -889,7 +872,7 @@
    ]
   },
   {
-   "id": "NC43",
+   "id": "NC42",
    "what": "a marked record nobody was shown is not reported",
    "mutations": [
     {
@@ -906,7 +889,7 @@
    ]
   },
   {
-   "id": "NC44",
+   "id": "NC43",
    "what": "the build evidence drops what was not proven",
    "mutations": [
     {
@@ -923,7 +906,7 @@
    ]
   },
   {
-   "id": "NC45",
+   "id": "NC44",
    "what": "the business kit meets the platform's extra sign-ups",
    "mutations": [
     {
@@ -940,7 +923,7 @@
    ]
   },
   {
-   "id": "NC46",
+   "id": "NC45",
    "what": "a pattern kept takes quadratic time",
    "mutations": [
     {
@@ -957,7 +940,7 @@
    ]
   },
   {
-   "id": "NC47",
+   "id": "NC46",
    "what": "the platform registers an account before the plan",
    "mutations": [
     {
@@ -974,7 +957,7 @@
    ]
   },
   {
-   "id": "NC48",
+   "id": "NC47",
    "what": "a sign-up that opens its own group counts as the first member",
    "mutations": [
     {
@@ -991,7 +974,7 @@
    ]
   },
   {
-   "id": "NC49",
+   "id": "NC48",
    "what": "the second record is only sent without a session",
    "mutations": [
     {
@@ -1008,7 +991,7 @@
    ]
   },
   {
-   "id": "NC50",
+   "id": "NC49",
    "what": "the visitors word for a form or a site is not read",
    "mutations": [
     {
@@ -1026,7 +1009,7 @@
    ]
   },
   {
-   "id": "NC51",
+   "id": "NC50",
    "what": "a password for someone else is taken as the owner's",
    "mutations": [
     {
@@ -1043,7 +1026,7 @@
    ]
   },
   {
-   "id": "NC52",
+   "id": "NC51",
    "what": "the future form of logging in is not read",
    "mutations": [
     {
@@ -1060,7 +1043,7 @@
    ]
   },
   {
-   "id": "NC53",
+   "id": "NC52",
    "what": "a refused list is read as a statement",
    "mutations": [
     {
@@ -1077,7 +1060,7 @@
    ]
   },
   {
-   "id": "NC54",
+   "id": "NC53",
    "what": "the first account signs in with a token that is not sent",
    "mutations": [
     {
@@ -1091,6 +1074,58 @@
    ],
    "expect_failed": [
     "test_a_correct_product_that_signs_in_with_a_token_passes_and_a_leaking_one_fails"
+   ]
+  },
+  {
+   "id": "NC54",
+   "what": "a sign-in that may be needed is delegated away",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "                    asked = _as_asked(q, _ctx(brief))\n",
+     "new": "                    asked = q\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private"
+   ],
+   "expect_failed": [
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[A booking site with branches, each branch sees its own bookings]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[A shop that takes orders, only I see the orders. Shoppers sign up.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[Contact form, only I see the messages. Each tenant has an account.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[Contact form, only I see the messages. Learners watch their lessons.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[Contact form. I do not want that only the manager sees the messages.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05e0\\u05d9 \\u05dc\\u05d0 \\u05e8\\u05d5\\u05e6\\u05d4 \\u05e9\\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05d9\\u05d9\\u05db\\u05e0\\u05e1 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05e4\\u05dc\\u05d9\\u05e7\\u05e6\\u05d9\\u05d9\\u05ea \\u05d4\\u05d9\\u05db\\u05e8\\u05d5\\u05d9\\u05d5\\u05ea \\u05e2\\u05dd \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea, \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e1\\u05d8\\u05d8\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05e6\\u05dc \\u05d4\\u05de\\u05ea\\u05d7\\u05e8\\u05d9\\u05dd \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e0\\u05db\\u05e0\\u05e1 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea. \\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05d4\\u05d0\\u05dd \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e0\\u05db\\u05e0\\u05e1 \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea?]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05d5\\u05d0\\u05e9\\u05ea\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d9\\u05dd \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea. \\u05e1\\u05d8\\u05d5\\u05d3\\u05e0\\u05d8\\u05d9\\u05dd \\u05e0\\u05e8\\u05e9\\u05de\\u05d9\\u05dd \\u05dc\\u05e7\\u05d5\\u05e8\\u05e1\\u05d9\\u05dd.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea \\u05e2\\u05dd \\u05e1\\u05d9\\u05e1\\u05de\\u05d4 \\u05dc\\u05dc\\u05e7\\u05d5\\u05d7\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05d4\\u05e9\\u05d5\\u05ea\\u05e4\\u05d4 \\u05e9\\u05dc\\u05d9 \\u05ea\\u05ea\\u05d7\\u05d1\\u05e8 \\u05de\\u05d4\\u05d1\\u05d9\\u05ea.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea. \\u05de\\u05d8\\u05d5\\u05e4\\u05dc\\u05d5\\u05ea \\u05e8\\u05d5\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05ea\\u05d5\\u05e8\\u05d9\\u05dd \\u05e9\\u05dc\\u05d4\\u05df.]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05d4\\u05de\\u05d6\\u05db\\u05d9\\u05e8\\u05d4 \\u05e0\\u05db\\u05e0\\u05e1\\u05ea \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d0\\u05ea\\u05e8 \\u05e2\\u05dd \\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8, \\u05e8\\u05e7 \\u05e9\\u05e0\\u05d9 \\u05d4\\u05e2\\u05d5\\u05d1\\u05d3\\u05d9\\u05dd \\u05e9\\u05dc\\u05d9 \\u05e0\\u05db\\u05e0\\u05e1\\u05d9\\u05dd \\u05dc\\u05e8\\u05d0\\u05d5\\u05ea \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05d8\\u05d5\\u05e4\\u05e1 \\u05d9\\u05e6\\u05d9\\u05e8\\u05ea \\u05e7\\u05e9\\u05e8. \\u05dc\\u05d0 \\u05e8\\u05d5\\u05e6\\u05d9\\u05dd: - \\u05e8\\u05e7 \\u05d0\\u05e0\\u05d9 \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e4\\u05e0\\u05d9\\u05d5\\u05ea]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05de\\u05e2\\u05e8\\u05db\\u05ea \\u05dc\\u05d9\\u05d3\\u05d9\\u05dd \\u05dc\\u05e1\\u05d5\\u05db\\u05e0\\u05d9\\u05dd, \\u05db\\u05dc \\u05e1\\u05d5\\u05db\\u05df \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05dc\\u05d9\\u05d3\\u05d9\\u05dd \\u05e9\\u05dc\\u05d5]",
+    "test_a_sign_in_that_may_be_another_persons_is_kept_and_records_are_private[\\u05e4\\u05d5\\u05e8\\u05d5\\u05dd \\u05e2\\u05dd \\u05d4\\u05d5\\u05d3\\u05e2\\u05d5\\u05ea, \\u05e8\\u05e7 \\u05d4\\u05de\\u05e0\\u05d4\\u05dc \\u05e8\\u05d5\\u05d0\\u05d4 \\u05d0\\u05ea \\u05d4\\u05e1\\u05d8\\u05d8\\u05d9\\u05e1\\u05d8\\u05d9\\u05e7\\u05d5\\u05ea]"
+   ]
+  },
+  {
+   "id": "NC55",
+   "what": "the second wording is listed in the catalogue and closes the field to the conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "BY_ID = {q.id: q for q in (*QUESTIONS, WHO_SIGNS_IN)}\n",
+     "new": "QUESTIONS = QUESTIONS + (replace(WHO_SIGNS_IN, ask_if=lambda v: False),)\nBY_ID = {q.id: q for q in QUESTIONS}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_only_sign_in.py::test_the_second_wording_of_the_question_closes_nothing_to_the_conversation"
+   ],
+   "expect_failed": [
+    "test_the_second_wording_of_the_question_closes_nothing_to_the_conversation"
    ]
   }
  ]

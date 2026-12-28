@@ -164,6 +164,13 @@ def test_one_question_who_signs_in_and_only_when_unclear():
         assert [q.id for q in d.pending(d.start(text)) if q.field == 'login'] == ['login'], text
 
 
+def test_the_second_wording_of_the_question_closes_nothing_to_the_conversation():
+    from omni_prod.conversation.supervisor import ConversationSupervisor as S
+    for text in ('התמונה', FORM + 'רק המזכירה נכנסת לראות את הפניות'):
+        assert 'login' not in S._closed_in_brief(d.start(text)), text
+    assert len([q for q in d.QUESTIONS if q.field == 'login']) == 1
+
+
 def test_the_customers_own_no_sign_in_is_not_overruled():
     assert d.start('Contact form, no login. Learners see their lessons.').values()['login'] == 'none'
 

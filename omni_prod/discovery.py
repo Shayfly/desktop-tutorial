@@ -169,19 +169,13 @@ QUESTIONS: tuple[Question, ...] = (
              'הפעולה המרכזית מקבלת את המקום הבולט במסך ונבדקת ראשונה.',
              'The main action gets the most prominent place and is tested first.', kind='text',
              recommended='__from_request__'),  # delegated -> the request's own words
-    # asked instead of the next one when the request limits who sees or enters and another person's sign-in cannot be ruled out
-    Question('login_who', 'login', 'access', 'מי נכנס עם סיסמה?', 'Who signs in with a password?',
-             'כדי לא להשאיר בלי כניסה מישהו שצריך אותה.', 'So that nobody who needs a sign-in is left without one.',
-             options=(_o('none', 'רק אני', 'Only me'), _o('roles', 'אני והצוות שלי', 'Me and my staff'),
-                      _o('simple', 'גם לקוחות', 'Customers too')),
-             recommended='simple', ask_if=lambda v: bool(v.get('_who_unclear'))),
     Question('login', 'login', 'access', 'האם צריך התחברות עם סיסמה?', 'Does it need sign-in?',
              'בלי התחברות כל מי שיש לו את הקישור יכול לראות ולשנות. עם התחברות — רק משתמשים מורשים.',
              'Without sign-in anyone with the link can see and change data.',
              options=(_o('none', 'בלי התחברות', 'No sign-in'),
                       _o('simple', 'התחברות פשוטה (משתמש אחד או כמה עם אותן הרשאות)', 'Simple sign-in (same rights for all)'),
                       _o('roles', 'משתמשים עם הרשאות שונות (למשל מנהל ועובד)', 'Users with different roles')),
-             recommended='none', ask_if=lambda v: not v.get('_who_unclear')),
+             recommended='none'),
     Question('personal_data', 'personal_data', 'access', 'האם יישמרו פרטים אישיים של אנשים (שם, טלפון, מייל)?',
              'Will it store personal details (name, phone, email)?',
              'פרטים אישיים מחייבים לחשוב מי רשאי לראות אותם.', 'Personal data needs a decision about who may see it.',
@@ -329,7 +323,20 @@ GAME_QUESTIONS: tuple[Question, ...] = (
              kind='text', delegable=False, ask_if=lambda v: bool(v.get('_game'))),
 )
 QUESTIONS = tuple(replace(q, ask_if=_not_a_game(q.ask_if)) if q.id in _WEB_ONLY else q for q in QUESTIONS) + GAME_QUESTIONS
-BY_ID = {q.id: q for q in QUESTIONS}
+# Asked in the place of 'login' when the request limits who sees or enters and another person's sign-in cannot be ruled out. It is
+# not one of QUESTIONS: code that reads the catalogue by field expects one question per field, and a second one for 'login'
+# closed the field to the conversation.
+WHO_SIGNS_IN = Question(
+    'login_who', 'login', 'access', 'מי נכנס עם סיסמה?', 'Who signs in with a password?',
+    'כדי לא להשאיר בלי כניסה מישהו שצריך אותה.', 'So that nobody who needs a sign-in is left without one.',
+    options=(_o('none', 'רק אני', 'Only me'), _o('roles', 'אני והצוות שלי', 'Me and my staff'),
+             _o('simple', 'גם לקוחות', 'Customers too')),
+    recommended='simple')
+BY_ID = {q.id: q for q in (*QUESTIONS, WHO_SIGNS_IN)}
+
+
+def _as_asked(q: 'Question', vals: Mapping) -> 'Question':
+    return WHO_SIGNS_IN if q.id == 'login' and vals.get('_who_unclear') else q
 
 # ---- what the request already says (source = message) ----------------------
 _RULES: tuple[tuple[str, str, str, str], ...] = (
@@ -664,8 +671,9 @@ def start(prompt: str, mode: str = GUIDED) -> Brief:
             changed = False
             for q in QUESTIONS:
                 if q.field not in brief.fields and q.delegable and q.recommended is not None and q.ask_if(_ctx(brief)):
-                    brief.fields[q.field] = {'value': _recommended(q, brief, hints), 'source': 'delegated',
-                                             'question_id': q.id, 'confidence': 'recommended'}
+                    asked = _as_asked(q, _ctx(brief))
+                    brief.fields[q.field] = {'value': _recommended(asked, brief, hints), 'source': 'delegated',
+                                             'question_id': asked.id, 'confidence': 'recommended'}
                     changed = True
     _drop_inapplicable(brief)
     return brief
@@ -1087,7 +1095,8 @@ def _settle_image(before: 'Brief', new: 'Brief', answers: Mapping[str, str]) -> 
 
 def pending(brief: Brief) -> list[Question]:
     vals = _ctx(brief)
-    return [q for q in QUESTIONS if q.field not in brief.fields and q.id not in brief.skipped and q.ask_if(vals)]
+    open_now = [_as_asked(q, vals) for q in QUESTIONS if q.field not in brief.fields and q.ask_if(vals)]
+    return [q for q in open_now if q.id not in brief.skipped]
 
 
 def panel_group(brief: Brief, limit: int = 4) -> tuple[str | None, list[Question]]:
