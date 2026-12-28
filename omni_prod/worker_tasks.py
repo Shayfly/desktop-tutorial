@@ -575,6 +575,9 @@ def failure_code(exc: BaseException) -> str:
         return 'model_budget_exhausted'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
         return 'site_content_invalid'
+    from .site_content.reading import SiteRequestNotRead
+    if isinstance(exc, SiteRequestNotRead):        # approved without the site reading: he sends it again (nothing was bought)
+        return 'site_request_not_read'
     if isinstance(exc, SiteRenderDefect):          # the platform's own render (library, fact sheet, contract)
         return 'site_render_defect'
     if isinstance(exc, (BuildDeadline, *queue_timeouts())):   # the build's own limit, or the queue's as the last resort

@@ -29,6 +29,7 @@ import test_led_conversation as L  # noqa: E402
 import test_site_reading as S  # noqa: E402
 
 from omni_prod import autonomous_agents as AA, discovery as d, worker_tasks as W  # noqa: E402
+from omni_prod import build_announcement as BA
 from omni_prod.memory_adapters import MemoryArtifactStore  # noqa: E402
 from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
 from omni_prod.providers import image_provider as IP  # noqa: E402
@@ -351,6 +352,23 @@ class LogoRefused(Picture):
             self.bodies.append(json.loads(req.data))
             raise urllib.error.HTTPError(req.full_url, 400, 'refused', {}, io.BytesIO(b'{}'))
         return super().__call__(req, **kw)
+
+
+class AnApiHostWithTheFlagOff(unittest.TestCase):
+    """Approved where OMNI_SITE_FULL_PAGE is off, built where it is on: no reading, no estimate on the card, so nothing is bought."""
+
+    def test_the_build_stops_before_any_purchase_and_says_to_send_the_request_again(self):
+        turns, sup, _, _ = L.drive([REQUEST, *S.ANSWERS], L.natural)
+        L.approve(sup, L.summary_turns(turns)[-1])
+        prompt = d.build_prompt(sup.briefs.latest(L.PROJECT).brief)[0]
+        self.assertNotIn('Site reading', prompt)
+        world = World()
+        h, _, outcome, _ = world.build(prompt)
+        self.assertEqual(h.final['error_code'], 'site_request_not_read')
+        self.assertEqual((world.transport.bodies, Model.log), ([], []))
+        msg = BA.message_for(build_id='b', error_code='site_request_not_read', billing='released')
+        self.assertIn('שלחו את הבקשה שוב', msg['content'])
+        self.assertEqual(msg['interpretation']['actions'][0]['type'], 'edit_requirements')
 
 
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')

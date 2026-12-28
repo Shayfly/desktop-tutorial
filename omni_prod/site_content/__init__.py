@@ -654,6 +654,12 @@ def _decide_by_rules(prompt: str, request=None, *, plan_governed: bool = False, 
     if engine and full_page_takes(_account(request), d.palette, prompt, outline=d.order is not None):
         from ..worker_tasks import _review_is_nightly     # the nightly self-test (or an unreadable quote) stays on the library
         if not _review_is_nightly(request):
+            from . import reading
+            from .. import site_art
+            # with the engine's pictures on, a request that was never read had no estimate and no picture plan: nothing is bought
+            if site_art.site_art_mode() == 'owner' and reading.plan_of_prompt(prompt) is None:
+                raise reading.SiteRequestNotRead('the approved request carries no site reading; OMNI_SITE_FULL_PAGE is not the '
+                                                 'same on the API host and on the builder')
             from .full_page import REASON
             route.route, route.reason = LEGACY, REASON
     return route

@@ -73,6 +73,11 @@ class SiteEngineNotConfigured(SiteRenderDefect):
     """A request was read and approved for the engine and the engine cannot run: refused, never built some other way."""
 
 
+class SiteRequestNotRead(SiteEngineNotConfigured):
+    """The builder has the engine on and the approved request carries no site reading (the API host that approved it had the
+    flag off): the customer sends the request again and a new card is prepared. Failure code site_request_not_read."""
+
+
 # ---- the plan ---------------------------------------------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Plan:

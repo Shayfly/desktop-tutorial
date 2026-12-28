@@ -33,12 +33,14 @@ TEXT = {
     'he': {'failed': 'לא הצלחנו לבנות את האתר הפעם.', 'refunded': 'לא חויבתם.',
            'retry': 'אפשר לנסות שוב: לחצו על "' + RETRY_BUTTON['he'] + '".',
            'retry_saved': 'נשמר שלב קודם, ואפשר להמשיך ממנו.',
+           'read_again': 'שלחו את הבקשה שוב, כדי שנכין כרטיס חדש, ואשרו אותו. לא נקנה כלום.',
            'retry_pictures': 'מה שכבר נוצר ונקנה נשמר, ובניסיון חוזר לא ישולם עליו שוב.',
            'written_anew': 'המשחק שכתבנו נכשל שוב ושוב, ולכן בניסיון הבא נכתוב אותו מחדש.',
            'needs_input': 'חסר פרט שרק אתם יכולים לתת. כתבו אותו בבקשה: לחצו על "' + EDIT_BUTTON['he'] + '".'},
     'en': {'failed': 'We could not build the site this time.', 'refunded': 'You were not charged.',
            'retry': 'You can try again: press "' + RETRY_BUTTON['en'] + '".',
            'retry_saved': 'A completed step was saved, so the build can continue from there.',
+           'read_again': 'Send the request again so we prepare a new card, and approve it. Nothing was bought.',
            'retry_pictures': 'What was already made and bought is kept, and trying again does not pay for it again.',
            'written_anew': 'The game we wrote kept failing, so the next try will write it from scratch.',
            'needs_input': 'A detail only you can give is missing. Add it to the request: press "' + EDIT_BUTTON['en'] + '".'},
@@ -46,6 +48,7 @@ TEXT = {
     'ar': {'failed': 'لم نتمكن من بناء الموقع هذه المرة.', 'refunded': 'لم يُخصم منكم أي مبلغ.',
            'retry': 'يمكنكم المحاولة مرة أخرى: اضغطوا على "' + RETRY_BUTTON['ar'] + '".',
            'retry_saved': 'حُفظت خطوة سابقة ويمكن متابعة البناء منها.',
+           'read_again': 'أرسلوا الطلب مرة أخرى لنجهّز بطاقة جديدة ثم وافقوا عليها. لم يُشترَ أي شيء.',
            'retry_pictures': 'ما تم إنشاؤه وشراؤه محفوظ، ولن يُدفع ثمنه مرة أخرى عند إعادة المحاولة.',
            'written_anew': 'اللعبة التي كتبناها فشلت مرة بعد مرة، لذلك سنكتبها من جديد في المحاولة القادمة.',
            'needs_input': 'ينقص تفصيل لا يستطيع أحد غيركم أن يعطيه. أضيفوه إلى الطلب: اضغطوا على "' + EDIT_BUTTON['ar'] + '".'},
@@ -67,7 +70,7 @@ RESCUE_TEXT = {
 # More findings than MAX_SHOWN: the rest are counted, not listed.
 MORE = {'he': 'ועוד {n} דברים כאלה.', 'en': 'And {n} more like these.', 'ar': 'وهناك {n} أمور أخرى مثلها.'}
 MAX_SHOWN = 3
-CUSTOMER_FIXES = frozenset({'needs_customer_input'})
+CUSTOMER_FIXES = frozenset({'needs_customer_input', 'site_request_not_read'})
 
 
 class FailureWitness:
@@ -122,6 +125,8 @@ def message_for(*, build_id: str, error_code: str | None, billing: str | None, l
         parts.append(T['refunded'])
     if not customer and written_anew:           # the saved step is the plan alone: what the next try does is said instead
         parts.append(T['written_anew'])
+    if error_code == 'site_request_not_read':
+        final = T['read_again']
     elif not customer and resume_available:
         parts.append(T['retry_pictures' if keeps_pictures else 'retry_saved'])
     parts.append(final or (T['needs_input'] if customer else T['retry']))

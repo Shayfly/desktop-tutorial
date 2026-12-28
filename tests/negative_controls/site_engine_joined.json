@@ -105,6 +105,23 @@
    "expect_failed": [
     "test_a_failed_logo_leaves_the_record_and_the_next_attempt_buys_only_the_logo_and_the_rest"
    ]
+  },
+  {
+   "id": "J7",
+   "what": "a request approved without the site reading is built with pictures and no estimate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            if site_art.site_art_mode() == 'owner' and reading.plan_of_prompt(prompt) is None:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::AnApiHostWithTheFlagOff"
+   ],
+   "expect_failed": [
+    "test_the_build_stops_before_any_purchase_and_says_to_send_the_request_again"
+   ]
   }
  ]
 }

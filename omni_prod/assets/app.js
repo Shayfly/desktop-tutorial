@@ -768,6 +768,9 @@ const T = {
 const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
                 ar: { name: 'العربية', dir: 'rtl', locale: 'ar-u-nu-latn' } };
 const locale = () => (LANGS[S.lang] || LANGS.he).locale;
+T.he.errCodes.site_request_not_read = 'לא התחלנו לבנות ולא נקנה כלום: הבקשה אושרה בלי שקראנו אותה עד הסוף. שלחו את הבקשה שוב בצ׳אט, כדי שנכין כרטיס חדש, ואשרו אותו.';
+T.en.errCodes.site_request_not_read = 'We did not start building and nothing was bought: the request was approved before we had read it fully. Send the request again in the chat so we prepare a new card, and approve it.';
+T.ar.errCodes.site_request_not_read = 'لم نبدأ البناء ولم يُشترَ أي شيء: تمت الموافقة على الطلب قبل أن نقرأه بالكامل. أرسلوا الطلب مرة أخرى في المحادثة لنجهّز بطاقة جديدة، ثم وافقوا عليها.';
 const S = {
   lang: (l => (l in LANGS ? l : 'he'))(localStorage.getItem('148ai_lang') || 'he'),
   langPicked: false,      // a language picked while THIS project is open (the saved choice is the screen's language only; see convLangQuery)
@@ -2927,7 +2930,7 @@ const NOT_CHARGED_CODES = ['worker_lost', 'build_not_found', 'preview_no_build_q
 // The charge is not known yet (maintenance: the reservation is held for reconciliation): never "not charged", whatever else is recorded.
 const CHARGE_UNKNOWN_CODES = ['provider_liability_unknown'];
 // The one action. Trying the same request again cannot help for these; the request itself has to change.
-const FAIL_ACTION = { needs_customer_input: 'input', model_budget_exhausted: 'edit', unsupported_dependency: 'edit', rights_gate_not_clear: 'edit' };
+const FAIL_ACTION = { site_request_not_read: 'edit', needs_customer_input: 'input', model_budget_exhausted: 'edit', unsupported_dependency: 'edit', rights_gate_not_clear: 'edit' };
 function failureView(b) {
   const what = friendlyError(b);
   const billing = b.evidence && b.evidence.billing;
