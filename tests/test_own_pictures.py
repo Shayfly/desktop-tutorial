@@ -16,7 +16,7 @@ from omni_prod import own_pictures_change as OC
 from omni_prod import own_pictures_page as PG
 from omni_prod import repository_assets as RA
 from omni_prod.autonomous_core import ExecutionReport
-from tests.own_pictures_support import SITES, attachment, jpeg_with_exif, png, repo
+from tests.own_pictures_support import SITES, attachment, jpeg_with_exif, model, png, repo
 
 OWNER = 'usr_GCWlMxENgr9vpwph'
 ON = {'OMNI_OWN_PICTURES': 'owner'}
@@ -77,51 +77,79 @@ PLAIN = [
     ('contractor', 'התמונה הזאת מפרויקט מגדל הזית', ['מגדל הזית']),
     ('clinic', 'זה הסניף בבאר שבע', ['באר שבע']),
     ('falconry', 'this is the barn owl, put it there', ['Barn owl']),
-    ('falconry', 'the peregrin falcon', ['Peregrine falcon']),                       # a spelling mistake
+    ('falconry', 'the peregrin falcon', ['Peregrine falcon']),                       # a spelling mistake: the model's to read
     ('bakery', 'هذه الصورة لخبز الطابون', ['خبز الطابون']),
 ]
+
+
+def plan(repository, words, atts_, *answers, **over):
+    choose = model(*answers, **{k: over.pop(k) for k in ('rest', 'cancel', 'seen') if k in over}) if answers else None
+    return OC.plan(repository, words, atts_, choose=choose, **over)
+
+
+def places_of(*names_):
+    return [{'name': n, 'aliases': [], 'within': []} for n in names_]
+
+
+def outcome(got):
+    """('ask', [pictures]) / ('pass',) / ('ok', {picture: place}) of one reading."""
+    if got['unsure']:
+        return 'ask', got['unsure']
+    if not got['groups']:
+        return ('pass',)
+    return 'ok', {n: g['place'] for g in got['groups'] for n in g['pictures']}
+
+
+# right readings the checks in code still turn into a question (a refusal word elsewhere in the same part)
+ASKED_THOUGH_RIGHT: list = ['אחת לגלריה ולשנייה תפתח מדור חדש בשם מזגנים']     # "אחת" is not read as an order word
 
 
 class TheWords(unittest.TestCase):
     def test_each_business_names_its_own_places(self):
         for key, words, want in PLAIN:
             with self.subTest(words=words):
-                planned = OC.plan(repo(SITES[key]), words, atts(), choose=None)
+                planned = plan(repo(SITES[key]), words, atts(), (want[0], None))
                 self.assertEqual(planned['status'], 'ok', planned)
                 self.assertEqual(names(planned), want)
 
-    def test_a_name_that_fits_two_places_is_asked_never_guessed(self):
-        planned = OC.plan(repo(SITES['restaurant']), 'זאת מנת הספגטי', atts(), choose=None)
-        self.assertEqual(planned['status'], 'ask', planned)
-        self.assertEqual(sorted(planned['choices']), ['ספגטי אליו אוליו', 'ספגטי בולונז'])
+    def test_code_alone_decides_only_an_exact_full_name(self):
+        called = []
+        got = OP.read(' לזניה. ', 2, places_of('לזניה', 'טירמיסו'), lambda *a: called.append(1))
+        self.assertEqual((outcome(got), called), (('ok', {1: 'לזניה', 2: 'לזניה'}), []))
+        for words in ('ללזניה', 'זה לזניה', 'לזניא', 'לזניה וטירמיסו'):
+            with self.subTest(words):
+                self.assertEqual(outcome(OP.read(words, 1, places_of('לזניה', 'טירמיסו'))), ('ask', [1]))
 
-    def test_a_name_that_fits_nothing_is_asked_with_the_sites_places(self):
-        planned = OC.plan(repo(SITES['electric']), 'תשים את זה במדיחים', atts(), choose=None)
-        self.assertEqual(planned['status'], 'ask', planned)
-        self.assertIn('מקררים', planned['choices'])
+    def test_no_model_is_a_question_for_every_message_that_is_not_a_name(self):
+        from tests.own_pictures_sentences import SENTENCES, SITE_PLACES
+        for words, count, *_ in SENTENCES:
+            if OP.exact(words, SITE_PLACES):
+                continue
+            with self.subTest(words):
+                self.assertEqual(outcome(OP.read(words, count, SITE_PLACES)), ('ask', list(range(1, count + 1))))
 
     def test_no_words_at_all_is_asked(self):
-        self.assertEqual(OC.plan(repo(SITES['blog']), '', atts(), choose=None)['status'], 'ask')
+        self.assertEqual(plan(repo(SITES['blog']), '', atts(), None)['status'], 'ask')
 
     def test_a_line_for_each_picture_keeps_the_order(self):
-        planned = OC.plan(repo(SITES['restaurant']), '1. לזניה\n2. טירמיסו', atts(2), choose=None)
+        planned = plan(repo(SITES['restaurant']), '1. לזניה\n2. טירמיסו', atts(2), ('לזניה', 'לזניה'), ('טירמיסו', 'טירמיסו'))
         self.assertEqual([(i['id'], i['place']) for i in planned['items']],
                          [(atts(2)[0]['id'], 'לזניה'), (atts(2)[1]['id'], 'טירמיסו')])
 
     def test_several_pictures_to_one_place(self):
-        planned = OC.plan(repo(SITES['blog']), 'אלה מטייוואן', atts(3), choose=None)
+        planned = plan(repo(SITES['blog']), 'אלה מטייוואן', atts(3), ('טייוואן', None))
         self.assertEqual(names(planned), ['טייוואן'] * 3)
 
-    def test_a_new_place_is_marked_new(self):
-        planned = OC.plan(repo(SITES['blog']), 'תוסיף אזור חדש לדובאי עם התמונות האלה', atts(2), choose=None)
+    def test_a_new_place_is_marked_new_and_named_by_the_customers_words(self):
+        planned = plan(repo(SITES['blog']), 'עמוד חדש בשם דובאי לתמונות האלה', atts(2), ('+דובאי', None))
         self.assertEqual(planned['status'], 'ok', planned)
-        self.assertEqual([i['new'] for i in planned['items']], [True, True])
+        self.assertEqual([(i['place'], i['new']) for i in planned['items']], [('דובאי', True)] * 2)
         self.assertFalse(planned['plain'])
 
     def test_a_logo_or_a_main_image_is_left_to_the_road_that_has_it(self):
         for words in ('זה הלוגו שלי', 'תשים את זה כתמונה ראשית', 'this is our logo'):
             with self.subTest(words):
-                self.assertEqual(OC.plan(repo(SITES['lawyer']), words, atts(), choose=None)['status'], 'pass')
+                self.assertEqual(plan(repo(SITES['lawyer']), words, atts(), None)['status'], 'pass')
 
     def test_the_places_of_a_request_before_the_build(self):
         places = OP.brief_places('אתר למסעדה. תפריט:\nספגטי אליו אוליו 52 ₪\nלזניה 64 ₪\nסניפים: חיפה, באר שבע')
@@ -129,51 +157,172 @@ class TheWords(unittest.TestCase):
         for want in ('ספגטי אליו אוליו', 'לזניה', 'חיפה', 'באר שבע'):
             self.assertIn(want, got)
 
+    def test_no_place_is_cut_silently(self):
+        many = [f'מוצר {a}{b}' for a in 'אבגדהוזחטיכלמ' for b in 'אבגדהוזחטי']
+        self.assertEqual(len(OP.brief_places('\n'.join(f'{n} {i} ₪' for i, n in enumerate(many, 10)))), 130)
+        page = SITES['restaurant'].replace('</main>', '<section><h2>עוד</h2><ul>'
+                                           + ''.join(f'<li><h4>{n}</h4></li>' for n in many) + '</ul></section></main>')
+        got = {p['name'] for p in PG.page_places(repo(page))}
+        self.assertTrue(set(many) <= got)
+        asked = OP.question('he', 1, many)
+        self.assertIn(f'ועוד {130 - OP.SHOWN} מקומות', asked)
+        self.assertEqual(outcome(OP.read(many[128], 1, places_of(*many))), ('ok', {1: many[128]}))
+
+    def test_one_name_in_two_places_is_two_places_and_the_parent_decides(self):
+        page = SITES['restaurant'].replace('</main>', '<section><h2>ילדים</h2><ul><li><h4>לזניה</h4><p>קטנה</p></li></ul>'
+                                           '</section></main>')
+        got = [p['name'] for p in PG.page_places(repo(page))]
+        both = [n for n in got if n.endswith('לזניה')]
+        self.assertEqual(sorted(both), ['ילדים › לזניה', 'תפריט › לזניה'])
+        self.assertNotIn('לזניה', got)
+        planned = plan(repo(page), 'לזניה', atts(), '?')
+        self.assertEqual(planned['status'], 'ask', planned)
+        wrong = plan(repo(page), 'זה ללזניה', atts(), ('ילדים › לזניה', None))          # the parent was not said
+        self.assertEqual(wrong['status'], 'ask', wrong)
+        said = plan(repo(page), 'זה ללזניה של הילדים', atts(), ('ילדים › לזניה', None))
+        self.assertEqual(names(said), ['ילדים › לזניה'], said)
+        items = OC.pictures({'project': 'p', 'items': said['items']}, loader())
+        after, missing = PG.apply(repo(page), items)
+        self.assertEqual((missing, PG.problems(after, items)), ([], []))
+        self.assertEqual(after['public/index.html'].count('<img'), 1)
+        kids = after['public/index.html'].split('<h2>ילדים</h2>')[1]
+        self.assertIn('<img', kids)
+
 
 class OneModelCall(unittest.TestCase):
-    """Only when code is not certain; the answer may pick only from the real list, with the customer's own words."""
-    PLACES = [{'name': 'Our birds', 'within': ()}, {'name': 'Hawk walks', 'within': ()}]
-    WORDS = 'זה מהטיולים עם הנצים'
+    """Everything but an exact name is the model's to read; code verifies: the real list, every picture once, the
+    customer's own words, one quote one place, the order words, no placing out of a refusal."""
+    PLACES = places_of('Our birds', 'Hawk walks', 'מקררים', 'מסכים וטלוויזיות', 'מכונות כביסה', 'Shoes', 'Bags')
 
-    def answer(self, raw):
-        calls = []
+    def read(self, words, count, *answers, **over):
+        return outcome(OP.read(words, count, self.PLACES, model(*answers, **over)))
 
-        def choose(system, user):
-            calls.append(json.loads(user))
-            return raw
-        return OP.resolve(self.WORDS, 1, self.PLACES, choose), calls
+    def test_a_sure_answer_from_the_list_is_taken_with_one_call(self):
+        seen = []
+        self.assertEqual(self.read('זה מהטיולים עם הנצים', 1, ('Hawk walks', 'מהטיולים עם הנצים'), seen=seen),
+                         ('ok', {1: 'Hawk walks'}))
+        self.assertEqual(len(seen), 1)
+        self.assertEqual([p['name'] for p in seen[0]['PLACES']], [p['name'] for p in self.PLACES])
 
-    def good(self, **over):
-        return {'sure': True, 'groups': [{'sure': True, 'pictures': [1], 'place': 2, 'quote': 'מהטיולים עם הנצים', **over}]}
+    def test_an_unusable_answer_is_asked(self):
+        words = 'זה למקררים'
+        good = {'n': 1, 'answer': 'place', 'place': 3, 'quote': words}
+        bad = [None, 'nonsense', {}, {'pictures': [good]},                                        # no rest
+               {'pictures': [], 'rest': []}, {'pictures': [good, good], 'rest': []},              # a picture missed, twice
+               {'pictures': [{**good, 'n': 2}], 'rest': []},
+               {'pictures': [{**good, 'place': 99}], 'rest': []}, {'pictures': [{**good, 'place': 0}], 'rest': []},
+               {'pictures': [{**good, 'place': '3'}], 'rest': []},
+               {'pictures': [{**good, 'quote': 'משהו שלא נאמר'}], 'rest': []},                    # not their words
+               {'pictures': [{**good, 'quote': 'מקרר'}], 'rest': []},                             # part of a word
+               {'pictures': [{**good, 'answer': 'unsure'}], 'rest': []},
+               {'pictures': [{'n': 1, 'answer': 'new', 'new_name': 'ויטרינה', 'quote': words}], 'rest': []}]
+        for raw in bad:
+            with self.subTest(raw=raw):
+                self.assertEqual(outcome(OP.read(words, 1, self.PLACES, lambda *a: raw)), ('ask', [1]))
+        self.assertEqual(outcome(OP.read(words, 1, self.PLACES, lambda *a: {'pictures': [good], 'rest': []})),
+                         ('ok', {1: 'מקררים'}))
 
-    def test_a_sure_answer_from_the_list_is_taken(self):
-        (status, got), calls = self.answer(self.good())
-        self.assertEqual((status, got[0]['place']), ('ok', 'Hawk walks'), got)
-        self.assertEqual(len(calls), 1)
+    def test_one_quote_for_two_places_is_believed_for_neither(self):
+        self.assertEqual(self.read('זה לפה וזה לפה', 2, ('מקררים', 'לפה'), ('Shoes', 'לפה')), ('ask', [1, 2]))
+        self.assertEqual(self.read('שתיהן למקררים', 2, ('מקררים', 'למקררים')), ('ok', {1: 'מקררים', 2: 'מקררים'}))
+
+    def test_words_that_name_another_place_are_not_taken(self):
+        self.assertEqual(self.read('זה למקררים', 1, ('Shoes', 'למקררים')), ('ask', [1]))
+
+    def test_order_words_are_respected(self):
+        for words, count, places in (
+                ('הראשונה לטלוויזיות והשנייה למכונות כביסה', 2, ['מסכים וטלוויזיות', 'מכונות כביסה']),
+                ('שתי הראשונות למקררים והשלישית לטלוויזיות', 3, ['מקררים', 'מקררים', 'מסכים וטלוויזיות']),
+                ('picture 2 is shoes, picture 1 is bags', 2, ['Bags', 'Shoes']),
+                ('the last one to the hawk walks, the first to our birds', 2, ['Our birds', 'Hawk walks'])):
+            parts = [p.strip() for p in OP._SENTENCE.findall(words)]
+            with self.subTest(words):
+                quotes = self.quotes(words, places)
+                right = [(place, quote) for place, quote in zip(places, quotes)]
+                self.assertEqual(self.read(words, count, *right), ('ok', dict(enumerate(places, 1))))
+                turned = right[::-1]
+                got = self.read(words, count, *turned)
+                self.assertEqual(got[0], 'ask', (got, parts))
+
+    @staticmethod
+    def quotes(words, places):
+        table = {'הראשונה לטלוויזיות והשנייה למכונות כביסה': ['הראשונה לטלוויזיות', 'והשנייה למכונות כביסה'],
+                 'שתי הראשונות למקררים והשלישית לטלוויזיות': ['שתי הראשונות למקררים'] * 2 + ['והשלישית לטלוויזיות'],
+                 'picture 2 is shoes, picture 1 is bags': ['picture 1 is bags', 'picture 2 is shoes'],
+                 'the last one to the hawk walks, the first to our birds': ['the first to our birds',
+                                                                            'the last one to the hawk walks']}
+        return table[words]
+
+    def test_nothing_is_placed_out_of_a_refusal(self):
+        for words in ('אל תשים את התמונה הזאת במקררים', 'לא למקררים', 'ואל תשים במקררים', "don't put it in our birds",
+                      'never in the shoes', 'لا تضع هذه الصورة في Shoes', 'בלי זה במקררים'):
+            place = 'Our birds' if 'birds' in words else 'Shoes' if 'hoes' in words else 'מקררים'
+            with self.subTest(words):
+                self.assertEqual(self.read(words, 1, (place, None)), ('ask', [1]))
+                self.assertEqual(self.read(words, 1, None), ('pass',))
+
+    def test_a_background_only_when_the_message_says_background(self):
+        for words, want in (('זה למקררים ברקע', 'background'), ('זה למקררים', 'picture')):
+            got = OP.read(words, 1, self.PLACES, model(('מקררים', None, 'background')))
+            self.assertEqual(got['groups'][0]['mode'], want, words)
 
     def test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place(self):
-        names = ['ספגטי בולונז', 'A new area for kids', 'אזור חדש לילדים', 'ספגטי']        # two read as "add a new one"
-        places = [{'name': n, 'aliases': [], 'within': []} for n in names]
-        for choice in names:
+        names_ = ['ספגטי בולונז', 'A new area for kids', 'אזור חדש לילדים', 'ספגטי']
+        for choice in names_:
             with self.subTest(choice):
-                self.assertEqual(OP.answer_of(choice, names, places), {'place': choice, 'new': False})
+                self.assertEqual(OP.answer_of(choice, names_, places_of(*names_)), {'place': choice, 'new': False})
 
-    def test_exact_words_call_no_model(self):
-        called = []
-        OP.resolve('this is for the hawk walks', 1, self.PLACES, lambda *a: called.append(1))
-        self.assertEqual(called, [])
+    def test_the_open_question_is_answered_by_a_click_a_number_a_name_or_the_way_out(self):
+        choices = ['ספגטי בולונז', 'לזניה']
+        places = places_of(*choices)
+        for said_, want in (('2', 'לזניה'), ('1.', 'ספגטי בולונז'), ('לזניה', 'לזניה')):
+            self.assertEqual(OP.answer_of(said_, choices, places), {'place': want, 'new': False}, said_)
+        for lang in ('he', 'en', 'ar'):
+            self.assertEqual(OP.answer_of(OP.cancel_words(lang), choices, places), {'cancel': True})
+        for other in ('0', '3', 'המחיר של לזניה הוא 70', 'הכתובת הרצל 5 חיפה', 'תתחיל לבנות', 'ללזניה', ''):
+            self.assertIsNone(OP.answer_of(other, choices, places), other)
 
-    def test_not_sure_an_invented_place_or_an_invented_quote_is_asked(self):
-        for raw in (self.good(sure=False), self.good(place=7), self.good(quote='משהו שלא נאמר'), 'nonsense', None):
-            with self.subTest(raw=raw):
-                (status, _), _ = self.answer(raw)
-                self.assertEqual(status, 'ask')
+
+class TheSentences(unittest.TestCase):
+    """The adversarial inputs, with the model scripted to read each one right: they come out right or are asked. A model
+    that places everything anyway is still stopped where code can check (a refusal, a swapped order)."""
+
+    def test_right_or_asked(self):
+        from tests.own_pictures_sentences import SENTENCES, SITE_PLACES
+        asked = []
+        for words, count, want, *quotes in SENTENCES:
+            quoted = quotes[0] if quotes else [words.strip()] * count
+            answers = [None if w is None else '?' if w == '?' else (w, q) for w, q in zip(want, quoted)]
+            got = OP.read(words, count, SITE_PLACES, model(*answers))
+            placed = {n: g['place'] for g in got['groups'] for n in g['pictures']}
+            with self.subTest(words):
+                if words.strip() in {p['name'] for p in SITE_PLACES}:
+                    self.assertEqual(placed, dict(enumerate(want, 1)))
+                    continue
+                for n, w in enumerate(want, 1):
+                    if w in (None, '?'):
+                        self.assertNotIn(n, placed)
+                    elif n not in got['unsure']:
+                        self.assertEqual(placed.get(n), w.lstrip('+'), got)
+            if any(w not in (None, '?') and n not in placed for n, w in enumerate(want, 1)):
+                asked.append(words)
+        self.assertEqual(asked, ASKED_THOUGH_RIGHT)
+
+    def test_a_refusal_stops_a_model_that_places_anyway(self):
+        from tests.own_pictures_sentences import SENTENCES, SITE_PLACES
+        refusals = [s for s in SENTENCES if s[2] == [None] and OP._REFUSALS & set(
+            w for t in OP.words(s[0]) for w in (t, t[1:] if t[:1] in 'וש' else t))]
+        self.assertGreaterEqual(len(refusals), 12)
+        for words, count, *_ in refusals:
+            with self.subTest(words):
+                got = OP.read(words, count, SITE_PLACES, model(('גלריה', None)))
+                self.assertEqual(outcome(got), ('ask', [1]))
 
 
 class ThePage(unittest.TestCase):
-    def put(self, key, words, n=1):
+    def put(self, key, words, place, n=1):
         before = repo(SITES[key])
-        planned = OC.plan(before, words, atts(n), choose=None)
+        planned = plan(before, words, atts(n), (place, None))
         self.assertEqual(planned['status'], 'ok', planned)
         items = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
         after, missing = PG.apply(before, items)
@@ -183,7 +332,7 @@ class ThePage(unittest.TestCase):
     def test_every_business_gets_the_picture_at_its_place_and_nothing_else_changes(self):
         for key, words, want in PLAIN:
             with self.subTest(words=words):
-                before, after, items = self.put(key, words)
+                before, after, items = self.put(key, words, want[0])
                 self.assertEqual(PG.problems(after, items), [])
                 [node] = PG._spots_of(after['public/index.html'], want[0])
                 [img] = [i for i in node.walk() if i.tag == 'img']
@@ -202,8 +351,8 @@ class ThePage(unittest.TestCase):
         self.assertLessEqual(max(it['width'], it['height']), 1024)
 
     def test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version(self):
-        before, first, items = self.put('restaurant', 'התמונה הזאת זה לזניה')
-        planned = OC.plan(first, 'תחליף את התמונה של לזניה בזאת', [attachment(2, PHOTOS[1])], choose=None)
+        before, first, items = self.put('restaurant', 'התמונה הזאת זה לזניה', 'לזניה')
+        planned = plan(first, 'תחליף את התמונה של לזניה בזאת', [attachment(2, PHOTOS[1])], ('לזניה', None))
         self.assertEqual((planned['status'], planned['plain']), ('ok', True), planned)
         again = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
         second, _ = PG.apply(first, again)
@@ -215,8 +364,8 @@ class ThePage(unittest.TestCase):
         self.assertEqual(second['public/styles.css'], before['public/styles.css'])
 
     def test_adding_beside_one_that_is_there_keeps_both(self):
-        _, first, items = self.put('blog', 'התמונה מטייוואן')
-        planned = OC.plan(first, 'תוסיף גם את התמונה הזאת לטייוואן', [attachment(2, PHOTOS[1])], choose=None)
+        _, first, items = self.put('blog', 'התמונה מטייוואן', 'טייוואן')
+        planned = plan(first, 'תוסיף גם את התמונה הזאת לטייוואן', [attachment(2, PHOTOS[1])], ('טייוואן', None))
         more = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
         second, _ = PG.apply(first, more)
         self.assertEqual(PG.problems(second, items + more), [])
@@ -232,7 +381,7 @@ class ThePage(unittest.TestCase):
         self.assertEqual((after, missing), (before, [gone]))
 
     def test_a_missing_or_hidden_or_swapped_picture_fails_loudly(self):
-        _, after, items = self.put('restaurant', 'התמונה הזאת זה לזניה')
+        _, after, items = self.put('restaurant', 'התמונה הזאת זה לזניה', 'לזניה')
         page, path = after['public/index.html'], items[0]['file']
         broken = [{**after, 'public/index.html': SITES['restaurant']},
                   {k: v for k, v in after.items() if k != path},
@@ -258,7 +407,8 @@ class ThePage(unittest.TestCase):
     def test_the_real_library_page(self):
         from tests.test_site_content_render import render
         page = render()[0]
-        planned = OC.plan(repo(page), 'התמונה הזאת זה לעמוד על המשרד', atts(), choose=None)
+        office = next(p['name'] for p in PG.page_places(repo(page)) if p['name'] == 'שיחת ייעוץ')
+        planned = plan(repo(page), 'התמונה הזאת זה לעמוד על המשרד', atts(), (office, None))
         self.assertEqual(planned['status'], 'ok', planned)
         items = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
         after, missing = PG.apply(repo(page), items)
@@ -287,10 +437,10 @@ class TheChange(unittest.TestCase):
                                                              detail='x', preview_allowed=True)
         return engine
 
-    def run_change(self, engine, words='התמונה הזאת זה לזניה', before=None):
+    def run_change(self, engine, words='התמונה הזאת זה לזניה', before=None, rest=()):
         from omni_prod.product_spec import ProductSpec
         before = before or repo(SITES['restaurant'])
-        planned = OC.plan(before, words, atts(), choose=None)
+        planned = plan(before, words, atts(), ('לזניה', None), rest=rest)
         followup = OC.followup_of(words, 'p', planned)
         spec = ProductSpec.from_dict({'title': 'T', 'summary': 's', 'stack': ['static'],
                                       'requirements': [{'id': 'R1', 'text': 'menu'}],
@@ -312,8 +462,8 @@ class TheChange(unittest.TestCase):
         self.assertEqual(out.status, 'failed')
 
     def test_an_order_that_asks_for_more_takes_the_normal_road_with_the_picture_placed(self):
-        planned = OC.plan(repo(SITES['restaurant']), 'התמונה הזאת זה לזניה וגם תעשה את הכותרות ירוקות ותגדיל את הגופן בתפריט',
-                          atts(), choose=None)
+        more = 'תעשה את הכותרות ירוקות'
+        planned = plan(repo(SITES['restaurant']), f'התמונה הזאת זה לזניה וגם {more}', atts(), ('לזניה', None), rest=[more])
         self.assertEqual((planned['status'], planned['plain']), ('ok', False))
         engine, seen = self.engine(), {}
 
@@ -322,7 +472,7 @@ class TheChange(unittest.TestCase):
             candidate = engine.platform_files(dict(k['repository']), k['spec'])
             return candidate, k['spec'], 0, engine.executor.execute(repository=candidate, spec=k['spec'])
         engine._evolve_and_verify = evolve
-        _, out = self.run_change(engine, 'התמונה הזאת זה לזניה וגם תעשה את הכותרות ירוקות ותגדיל את הגופן בתפריט')
+        _, out = self.run_change(engine, f'התמונה הזאת זה לזניה וגם {more}', rest=[more])
         self.assertEqual((out.status, out.billable), ('ready_for_review', True))
         self.assertIn('"לזניה"', seen['followup'])
         self.assertNotIn(OC.MARK, seen['followup'])
@@ -340,7 +490,7 @@ class TheChange(unittest.TestCase):
 
     def test_a_picture_that_changed_since_it_was_bound_is_refused(self):
         with self.assertRaises(PG.PlaceError):
-            OC.pictures({'project': 'p', 'items': [{**OC.plan(repo(SITES['blog']), 'טייוואן', atts(), choose=None)['items'][0]}]},
+            OC.pictures({'project': 'p', 'items': [{**plan(repo(SITES['blog']), 'טייוואן', atts())['items'][0]}]},
                         loader([PHOTOS[1]]))
 
 
@@ -376,7 +526,7 @@ class TheBuild(unittest.TestCase):
         it = PG.item(PHOTOS[0], 'image/png', attachment='att_' + '1' * 32, place=place)
         inner = SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), ''))
         engine = SimpleNamespace(core=SimpleNamespace(executor=inner, repository_transform=None))
-        engine.core.repository_transform = transform = OB._Replacing(None, [it])
+        engine.core.repository_transform = transform = OB._InBuild(None, [it])
         engine.core.executor = PG.PicturesExecutor(inner, [it], transform)
         engine.core.own_picture_items = [it]
         out = transform(repo(SITES['restaurant']) if pages is None else pages)
@@ -426,6 +576,9 @@ class TheBuild(unittest.TestCase):
 class TheConversationBeforeTheBuild(unittest.TestCase):
     """The real ConversationSupervisor.turn (the in-memory stores stand in for SQL only)."""
 
+    def reads(self, *answers, **over):
+        return mock.patch.object(OP, 'chooser', lambda *a, **k: model(*answers, **over))
+
     def turn(self, s, words, n=0, account=OWNER):
         return s.turn(project_id='p', account_id=account, message=words, lang='he',
                       attachments=[{**a, 'width': 900} for a in atts(n)] if n else [])
@@ -448,7 +601,7 @@ class TheConversationBeforeTheBuild(unittest.TestCase):
 
     def test_the_words_with_the_picture_bind_it_to_the_place(self):
         s, briefs = self.conversation()
-        with mock.patch.dict('os.environ', ON):
+        with mock.patch.dict('os.environ', ON), self.reads(('ספגטי אליו אוליו', None)):
             t = self.turn(s, 'התמונה הזאת זה ספגטי אליו אוליו', 1)
         [row] = self.assets(briefs)[OP.ASSET_KEY]
         self.assertEqual((row['id'], row['place']), (atts()[0]['id'], 'ספגטי אליו אוליו'))
@@ -462,7 +615,7 @@ class TheConversationBeforeTheBuild(unittest.TestCase):
             self.assertNotIn(OP.ASSET_KEY, self.assets(briefs))
             self.assertIn('ספגטי בולונז', t.reply)
             choices = [a['choice'] for a in t.actions if a['type'] == 'picture_place']
-            self.assertEqual(choices, self.assets(briefs)[OP.PENDING_KEY]['choices'])          # one button a place
+            self.assertEqual(choices, self.assets(briefs)[OP.PENDING_KEY]['choices'] + [OP.cancel_words('he')])   # and a way out
             self.turn(s, 'ספגטי בולונז')
         [row] = self.assets(briefs)[OP.ASSET_KEY]
         self.assertEqual(row['place'], 'ספגטי בולונז')
@@ -470,7 +623,7 @@ class TheConversationBeforeTheBuild(unittest.TestCase):
 
     def test_the_first_message_can_carry_the_picture(self):
         s, briefs = self.fresh()
-        with mock.patch.dict('os.environ', ON):
+        with mock.patch.dict('os.environ', ON), self.reads(('לזניה', 'התמונה הזאת זה לזניה')):
             self.turn(s, 'אתר למסעדה. תפריט:\nלזניה 64 ₪\nטירמיסו 30 ₪\nהתמונה הזאת זה לזניה', 1)
         self.assertEqual([r['place'] for r in self.assets(briefs)[OP.ASSET_KEY]], ['לזניה'])
 

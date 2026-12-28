@@ -1,0 +1,111 @@
+"""Sentences a customer may send with a picture, chosen to break a reading (the review of 8113689f0 and its listed
+inputs). Each row: (words, pictures, what a right reading places per picture: a listed place, '+Title' for a new one,
+None for no placement, '?' for a question, and each picture's quote when it is not the whole message). The tests script the model with the right answer: what they prove is the
+plumbing and the checks in code, not that a model reads these well -- that is a live check, not yet run."""
+from __future__ import annotations
+
+TV, STEREO, WASH, FRIDGE = 'מסכים וטלוויזיות', 'מערכות סטריאו לבית', 'מכונות כביסה', 'מקררים'
+_NAMES = [TV, STEREO, WASH, FRIDGE, 'דף הבית', 'גלריה', 'South Korea', 'אוסטרליה', 'אוסטריה', 'Shoes', 'Bags',
+          'ספגטי אליו אוליו', 'ספגטי בולונז', 'לזניה', 'טירמיסו', 'المخبز', 'Our birds', 'Hawk walks']
+SITE_PLACES = [{'name': n, 'aliases': [], 'within': []} for n in _NAMES]
+
+SENTENCES = [
+    # the listed inputs
+    ('הראשונה לטלוויזיות והשנייה למכונות כביסה', 2, [TV, WASH], ['הראשונה לטלוויזיות', 'והשנייה למכונות כביסה']),
+    ('זה בטלוויזיות וזה במערכות סטריאו לבית', 2, [TV, STEREO], ['זה בטלוויזיות', 'וזה במערכות סטריאו לבית']),
+    ('שתי הראשונות למקררים והשלישית לטלוויזיות', 3, [FRIDGE, FRIDGE, TV], ['שתי הראשונות למקררים', 'שתי הראשונות למקררים', 'והשלישית לטלוויזיות']),
+    ('אחת למקררים ואחת למדיח', 2, [FRIDGE, '?'], ['אחת למקררים', 'ואחת למדיח']),
+    ('picture 2 is shoes, picture 1 is bags', 2, ['Bags', 'Shoes'], ['picture 1 is bags', 'picture 2 is shoes']),
+    ('אל תשים את התמונה הזאת במקררים', 1, [None]),
+    ('لا تضع هذه الصورة في المخبز', 1, [None]),
+    ('התמונה הזאת מתאימה למקררים?', 1, [None]),
+    ('למכונות קפה', 1, ['?']),
+    ('לדף הבית', 1, ['דף הבית']),
+    ('North Korea', 1, ['?']),
+    ('אוסטרליה ', 1, ['אוסטרליה']),
+    ('make the gallery look like this picture', 1, [None]),
+    ('הכותרת מקררים חתוכה, ראה תמונה', 1, [None]),
+    # refusals
+    ('לא למקררים', 1, [None]),
+    ('בלי התמונה הזאת בגלריה', 1, [None]),
+    ('אסור לשים את זה בטלוויזיות', 1, [None]),
+    ('זה לא ללזניה', 1, [None]),
+    ('ואל תעלה את זה לגלריה', 1, [None]),
+    ("don't use this for Shoes", 1, [None]),
+    ('never put this in the gallery', 1, [None]),
+    ('this is not for Bags', 1, [None]),
+    ('not the Hawk walks', 1, [None]),
+    ('لن أضع هذه في المخبز', 1, [None]),
+    ('ليس للمخبز', 1, [None]),
+    ('זה לא לבולונז, זה לאליו אוליו', 1, ['?']),
+    # questions
+    ('איפה כדאי לשים את זה?', 1, [None]),
+    ('זה לזניה או טירמיסו?', 1, ['?']),
+    ('where did the Shoes picture go?', 1, [None]),
+    ('is this good enough for the home page?', 1, [None]),
+    ('למה התמונה של המקררים קטנה?', 1, [None]),
+    ('هل هذه الصورة مناسبة للمخبز؟', 1, [None]),
+    ('אפשר להעלות תמונות כאלה?', 1, [None]),
+    ('what size should the gallery pictures be?', 1, [None]),
+    # references and complaints
+    ('תעשה את הגלריה בצבעים של התמונה הזאת', 1, [None]),
+    ('use these colours for the Shoes section', 1, [None]),
+    ('התפריט צריך להיראות כמו בתמונה', 1, [None]),
+    ('הטקסט של מקררים נחתך, מצורף צילום', 1, [None]),
+    ('the Bags title overlaps, see the picture', 1, [None]),
+    ('ככה נראה האתר של המתחרים, הגלריה שלהם יפה', 1, [None]),
+    ('הלזניה בתמונה הזאת נראית יותר טוב משלנו', 1, [None]),
+    ('זה הלוגו, לא תמונה של מוצר', 1, [None]),
+    ('I attached the receipt for the washing machine', 1, [None]),
+    ('תמונה מהטיול שלנו, סתם שתראה', 1, [None]),
+    # near names
+    ('מקרר יין', 1, ['?']),
+    ('מסכי מחשב', 1, ['?']),
+    ('מכונות שטיפה', 1, ['?']),
+    ('מייבשי כביסה', 1, ['?']),
+    ('ספגטי', 1, ['?']),
+    ('המנה עם הספגטי', 1, ['?']),
+    ('אוסטרי', 1, ['?']),
+    ('Korea', 1, ['?']),
+    ('Hawks', 1, ['?']),
+    ('Shoe racks', 1, ['?']),
+    ('מערכות קולנוע ביתי', 1, ['?']),
+    ('לזניית ירקות טבעונית חדשה', 1, ['?']),
+    # one place said by another's words, or by meaning
+    ('זה למקפיאים', 1, ['?']),
+    ('המכונה לכביסה שלנו', 1, [WASH]),
+    ('this one is footwear', 1, ['Shoes']),
+    ('זה של הבסים והרמקולים', 1, [STEREO]),
+    ('לעמוד הראשי', 1, ['דף הבית']),
+    ('for the walks with the hawks', 1, ['Hawk walks']),
+    ('هذه لفرن الخبز', 1, ['المخبز']),
+    ('the pasta with garlic and oil', 1, ['ספגטי אליו אוליו']),
+    # order and number words
+    ('השנייה למקררים והראשונה לטלוויזיות', 2, [TV, FRIDGE], ['והראשונה לטלוויזיות', 'השנייה למקררים']),
+    ('הראשונה ללזניה, השנייה לטירמיסו', 2, ['לזניה', 'טירמיסו'], ['הראשונה ללזניה', 'השנייה לטירמיסו']),
+    ('תמונה 1 לגלריה ותמונה 2 למקררים', 2, ['גלריה', FRIDGE], ['תמונה 1 לגלריה', 'ותמונה 2 למקררים']),
+    ('the first is Shoes and the second is Bags', 2, ['Shoes', 'Bags'], ['the first is Shoes', 'and the second is Bags']),
+    ('the last one is Bags, the rest are Shoes', 3, ['Shoes', 'Shoes', 'Bags'], ['the rest are Shoes', 'the rest are Shoes', 'the last one is Bags']),
+    ('the last two go to the gallery and the first to Shoes', 3, ['Shoes', 'גלריה', 'גלריה'], ['and the first to Shoes', 'the last two go to the gallery', 'the last two go to the gallery']),
+    ('שלוש הראשונות לגלריה והאחרונה לדף הבית', 4, ['גלריה', 'גלריה', 'גלריה', 'דף הבית'], ['שלוש הראשונות לגלריה', 'שלוש הראשונות לגלריה', 'שלוש הראשונות לגלריה', 'והאחרונה לדף הבית']),
+    ('الأولى للمخبز والثانية للمعرض', 2, ['المخبز', 'גלריה'], ['الأولى للمخبز', 'والثانية للمعرض']),
+    ('1-2 לגלריה, 3 למקררים', 3, ['גלריה', 'גלריה', FRIDGE], ['1-2 לגלריה', '1-2 לגלריה', '3 למקררים']),
+    # more than the placement in the same message
+    ('זה למקררים, ואנחנו פתוחים בימים א-ה 9 עד 17, טלפון 04-5551234', 1, [FRIDGE]),
+    ('התמונה ללזניה והמחיר שלה 70', 1, ['לזניה']),
+    ('זה לגלריה, תעשה את הרקע של האתר ירוק', 1, ['גלריה']),
+    ('put it on Bags and change the phone number to 052-1234567', 1, ['Bags']),
+    ('תמחק את לזניה ותשים את התמונה במקום', 1, ['?']),
+    ('ללזניה, ותשנה את המחיר ל 70', 1, ['לזניה']),
+    # nothing about places
+    ('תתחיל לבנות', 1, [None]),
+    ('הכתובת הרצל 5 חיפה', 1, [None]),
+    ('המחיר של לזניה הוא 70', 1, [None]),
+    ('עזוב, לא צריך את התמונה', 1, [None]),
+    ('תודה רבה', 1, [None]),
+    # new places
+    ('עמוד חדש בשם מדיחי כלים לתמונה הזאת', 1, ['+מדיחי כלים']),
+    ('תוסיף אזור חדש לדובאי עם התמונה', 1, ['+דובאי']),
+    ('open a new section called Scarves for this', 1, ['+Scarves']),
+    ('אחת לגלריה ולשנייה תפתח מדור חדש בשם מזגנים', 2, ['גלריה', '+מזגנים'], ['אחת לגלריה', 'ולשנייה תפתח מדור חדש בשם מזגנים']),
+]

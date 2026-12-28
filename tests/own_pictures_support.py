@@ -4,8 +4,40 @@ bytes."""
 from __future__ import annotations
 
 import io
+import json
 
 from PIL import Image
+
+
+def model(*answers, rest=(), cancel=False, seen=None):
+    """The one model call, scripted: one answer per picture. None: not a placement; '?': unsure; (name, quote[, mode]):
+    that listed place; ('+Title', quote): a new place; ([names], quote): unsure between them. A list with one answer is
+    repeated for every picture."""
+    def choose(system, user, max_tokens):
+        asked = json.loads(user)
+        if seen is not None:
+            seen.append(asked)
+        index = {(p['under'] + ' \u203a ' if 'under' in p else '') + p['name']: p['n'] for p in asked['PLACES']}
+        for p in asked['PLACES']:
+            index.setdefault(p['name'], p['n'])
+        given = answers * asked['PICTURES'] if len(answers) == 1 else answers
+        out = []
+        for n, a in enumerate(given, 1):
+            if a is None:
+                out.append({'n': n, 'answer': 'none'})
+            elif a == '?':
+                out.append({'n': n, 'answer': 'unsure', 'quote': asked['MESSAGE']})
+            else:
+                where, quote, mode = (*a, 'picture')[:3]
+                quote = asked['MESSAGE'] if quote is None else quote
+                if isinstance(where, list):
+                    out.append({'n': n, 'answer': 'unsure', 'quote': quote, 'candidates': [index[w] for w in where]})
+                elif where.startswith('+'):
+                    out.append({'n': n, 'answer': 'new', 'new_name': where[1:], 'quote': quote, 'mode': mode})
+                else:
+                    out.append({'n': n, 'answer': 'place', 'place': index[where], 'quote': quote, 'mode': mode})
+        return {'pictures': out, 'rest': list(rest), 'cancel': cancel}
+    return choose
 
 
 def png(colour=(200, 80, 40), size=(900, 700)) -> bytes:
