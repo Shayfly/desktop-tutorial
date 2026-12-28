@@ -1822,12 +1822,12 @@ def v28_me(request: Request) -> dict:
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
         payload.update(_me_outputs(a.id))
-        from .attachments import MAX_PER_MESSAGE
-        payload['max_images_per_message'] = MAX_PER_MESSAGE      # the composer reads the limit here, never its own number
         from .intake import voice
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         from .own_pictures import screen as own_screen
         payload.update(own_screen(a.id))               # own_pictures: the composer's hint, only where the flag is on
+        from .attachments import MAX_PER_MESSAGE
+        payload['max_images_per_message'] = MAX_PER_MESSAGE      # the composer reads the limit here, never its own number
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
