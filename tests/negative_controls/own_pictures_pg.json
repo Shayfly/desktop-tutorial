@@ -124,6 +124,26 @@
    "expect_failed": [
     "test_the_build_reads_each_bound_picture_owner_checked"
    ]
+  },
+  {
+   "id": "OPG7",
+   "what": "the one model call is paid for and its answer is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "        return result.get('raw') if result.get('ok') else None\n",
+     "new": "        return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_one_model_call_goes_through_the_real_reservation"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_one_model_call_goes_through_the_real_reservation"
+   ]
   }
  ]
 }

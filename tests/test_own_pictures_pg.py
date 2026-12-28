@@ -282,3 +282,30 @@ def test_the_build_reads_each_bound_picture_owner_checked(owner):
     with pytest.raises(ValueError):
         B.install(engine(), prompt=prompt.replace(row['sha256'], 'f' * 64), pool=IA._v28_pool, store=store,
                   project_id=owner.project, account_id=owner.account_id)
+
+
+def test_the_one_model_call_goes_through_the_real_reservation(owner):
+    """Words code cannot read: one call, reserved, made by the worker's real execute_reservation and settled; only the HTTP transport is doubled."""
+    from decimal import Decimal
+    from omni_prod import own_pictures as OP
+    from omni_prod.intake import budget as B
+    from omni_prod.intake import reservation_worker as RW
+    from omni_prod.intake import worker_route as WR
+    from tests.test_shot_fix_pg import Transport, gateway_with
+    places = [{'name': 'Our birds', 'within': ()}, {'name': 'Hawk walks', 'within': ()}]
+    words = 'זה מהטיולים עם הנצים'
+    transport = Transport(doc={'groups': [{'pictures': [1], 'place': 2, 'quote': 'מהטיולים עם הנצים', 'sure': True}]})
+    Transport.calls = []
+    env = {'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1',
+           'OMNI_INTAKE_MODEL_BUDGET_USD': '0.15', 'OMNI_INTAKE_DAILY_BUDGET_USD': '5', 'GEMINI_API_KEY': 'test-only-not-a-key'}
+    with mock.patch.dict(os.environ, env):
+        interpreter = WR.ReservedWorkerInterpreter(
+            B.ReservationService(IA._v28_pool), lambda rid: RW.execute_reservation(IA._v28_pool, rid, gateway_factory=gateway_with(transport)),
+            account_id=owner.account_id, project_id=owner.project, request_key=uuid.uuid4().hex,
+            caps=B.Caps(project_usd=Decimal('0.15'), daily_usd=Decimal('5')), wait_seconds=5)
+        spent = {}
+        choose = OP.chooser(interpreter, account_id=owner.account_id, project_id=owner.project, request_key=interpreter.request_key, spent=spent)
+        status, got = OP.resolve(words, 1, places, choose)
+    assert (status, got and got[0].get('place')) == ('ok', 'Hawk walks'), (status, got, spent)
+    assert len(Transport.calls) == 1 and spent['cost_usd'] is not None and spent['reservation_id'], spent
+    print('OWN_PICTURES_CALL_COST', spent)
