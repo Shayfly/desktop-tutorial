@@ -62,7 +62,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # deletes a record (web_saas_acceptance.acceptance_scope). Was cf746976.
 # 2026-12-27 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
-BASELINE_DIGEST = '96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07'
+# 2026-12-28 (owner-only-sign-in, declared in docs/identity/allowed-identity-changes.json, prepared for the owner's signature):
+# what people leave is private by default and the acceptance run asks the product for it. Was 96a7ba82.
+BASELINE_DIGEST = '59d420bfb0381ff64965968378d31522c01faa984880a2ae82e196910dfddef1'
 
 
 def _digest(flag: str) -> str:
