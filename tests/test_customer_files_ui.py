@@ -64,7 +64,7 @@ class TheAttachButton(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         for patch in (mock.patch.dict(os.environ, {'OMNI_CUSTOMER_FILES': flag}),
-                      mock.patch.object(IA._v28.engine.workspace, 'storage', store),
+                      mock.patch.object(IA._v28.engine.workspace, 'storage', store, create=True),
                       mock.patch.object(pricing, 'OWNER_ACCOUNT_ID', pricing.OWNER_ACCOUNT_ID)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -72,7 +72,6 @@ class TheAttachButton(unittest.TestCase):
         if os.environ.get('CHROMIUM_PATH'):
             kw['executable_path'] = os.environ['CHROMIUM_PATH']
         browser = p.chromium.launch(**kw)
-        self.addCleanup(browser.close)
         page = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True,
                                    service_workers='block').new_page()
         page.set_default_timeout(20000)
@@ -138,6 +137,31 @@ class TheAttachButton(unittest.TestCase):
                 card.locator('button').click()
             self.assertEqual(page.locator('.fileCard').count(), 0)
             self.assertEqual(self.keys(store), [])
+
+    def test_a_waiting_file_card_does_not_take_the_next_message(self):
+        with sync_playwright() as p:
+            page, _, tmp, store = self.open(p, 'owner')
+            (tmp / 'menu.pdf').write_bytes(pdf())
+            sent = []
+            page.on('request', lambda r: sent.append(r.post_data or '') if r.method == 'POST' else None)
+            self.attach(page, tmp / 'menu.pdf')
+            page.locator('.fileCard .fileButtons').wait_for()
+            for words in ('תוסיף גם שעות פתיחה', 'Make the title green', 'أضف رقم الهاتف'):
+                page.fill('#chatInput', words)
+                with page.expect_request(lambda r: r.method == 'POST' and words in (r.post_data_json or {}).values()):
+                    page.locator('#chatForm button[type=submit]').click()
+                page.wait_for_function("() => !document.querySelector('#chatForm button[type=submit]').disabled")
+            self.assertEqual(page.locator('.fileCard').count(), 1)
+            self.assertFalse(any('use' in body for body in sent))
+
+    def test_a_game_project_keeps_the_button_as_it_was(self):
+        with mock.patch.object(IA, '_project_is_game', lambda project_id: True), sync_playwright() as p:
+            page, _, tmp, _ = self.open(p, 'owner')
+            with page.expect_file_chooser():
+                page.click('#attachBtn')
+            self.assertEqual(page.get_attribute('#attachInput', 'accept'), PICTURES)
+            self.assertEqual(page.locator('.fileCard').count(), 0)
+            self.assertNotIn('files_for', page.inner_text('body'))
 
     def test_off_the_button_takes_pictures_only_and_asks_nothing_about_files(self):
         with sync_playwright() as p:

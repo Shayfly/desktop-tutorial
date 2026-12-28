@@ -14,15 +14,16 @@
    "mutations": [
     {
      "file": "omni_prod/assets/visual-edit.js",
-     "old": "const filesOn = () => Boolean(S.me && S.me.customer_files);",
-     "new": "const filesOn = () => true;"
+     "old": "const filesOn = () => Boolean(S.me && S.me.customer_files)",
+     "new": "const filesOn = () => true || Boolean(S.me && S.me.customer_files)"
     }
    ],
    "targets": [
     "tests/test_customer_files_ui.py"
    ],
    "expect_failed": [
-    "test_off_the_button_takes_pictures_only_and_asks_nothing_about_files"
+    "test_off_the_button_takes_pictures_only_and_asks_nothing_about_files",
+    "test_a_game_project_keeps_the_button_as_it_was"
    ]
   },
   {
@@ -83,6 +84,26 @@
    ],
    "expect_failed": [
     "test_a_locked_pdf_is_said_in_the_customers_language"
+   ]
+  },
+  {
+   "id": "CFU5",
+   "what": "a game project is offered PDF and video",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "{ st.noFiles = S.projectId; return; }",
+     "new": "{ return; }"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_a_game_project_keeps_the_button_as_it_was"
    ]
   }
  ]
