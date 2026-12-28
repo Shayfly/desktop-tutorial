@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "4af3be0acc52698d1e156b4dbd3957fb584e60f53f2fa6907b431a9752a32001",
+ "reason": "Continue a built game: propose() is split into road()/verifier() so an approved addition uses the same change road; nothing of a check is removed",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}

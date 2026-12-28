@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_layers.py",
+ "deleted_sha256": "73e05464eb0ed3513a48ce4bf1bdb2683500eaf31d33452f874adcacbc2a31ac",
+ "reason": "Continue a built game: draw_layers takes only= (the new stages); without it the loop is as before",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}

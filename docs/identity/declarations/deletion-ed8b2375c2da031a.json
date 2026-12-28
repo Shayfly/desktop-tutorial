@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "f2a2258a1fcc32a61de8d8cdfec093b4bb76586adedecefb20bbefc6cdbfdfc2",
+ "reason": "Continue a built game: the change engine is given the addition's art plan; the base branch's own deleted lines of this file are in the same digest",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}

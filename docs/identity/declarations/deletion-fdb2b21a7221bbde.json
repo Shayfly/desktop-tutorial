@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "b1ef91fa20c409f574762b5c8de8ef0b24deb60d90ba1fad8b8190c87ffe617b",
+ "reason": "Continue a built game: one line replaced so a page with stage packs keeps their list out of the art keys",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: awaiting the owner"
+}
