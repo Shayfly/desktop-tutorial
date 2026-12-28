@@ -2680,12 +2680,13 @@ async function startBuild() {
       S.resumeForProjectId = null;
     }
     if (pid() !== buildProjectId) return;
-    const waiting = e.detail && e.detail.error === 'photo_consent_needed';      // the question is shown beside the approval also when an earlier build is on the screen
+    const photo = e.detail && e.detail.error === 'photo_consent_needed';      // the question is shown beside the approval also when an earlier build is on the screen
     const rights = e.detail && e.detail.error === 'rights_question';      // the one question about rights (omni_prod/rights_meaning.py), before anything is paid for
     if (rights) S.rightsWaiting = { project: buildProjectId, card: e.detail.rights, picked: {}, error: '' };
-    if(!S.build||waiting||rights){
+    const waiting = photo || rights;
+    if(!S.build||waiting){
       S.buildAdmissionError=explain(e);
-      S.photoWaiting = waiting ? { project: buildProjectId, id: e.detail.attachment_id } : null;
+      S.photoWaiting = photo ? { project: buildProjectId, id: e.detail.attachment_id } : null;
       if (S.photoWaiting) delete heroState[S.photoWaiting.id];      // what the server says now, not what this page remembers
       if(e.status===409)await requestBriefPlan(false);
       if(!S.build)$('progressPanel').hidden = true; else $('buildMsg').textContent=explain(e);

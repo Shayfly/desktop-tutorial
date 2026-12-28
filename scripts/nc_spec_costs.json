@@ -6,7 +6,6 @@
  "_rights_by_meaning": "added by hand on 2026-12-28: 21 controls on single tests took 37 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "controls": {
   "rights_by_meaning.json": 21,
-  "rights_by_meaning_pg.json": 1,
   "brief_judge.json": 53,
   "saved_characters.json": 29,
   "a2_approved_research.json": 9,
@@ -555,7 +554,6 @@
  },
  "costs": {
   "rights_by_meaning.json": 37,
-  "rights_by_meaning_pg.json": 1,
   "brief_judge.json": 84,
   "saved_characters.json": 140,
   "a2_approved_research.json": 9,
