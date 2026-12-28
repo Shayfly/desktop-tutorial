@@ -1,3 +1,11 @@
+# 2026-12-28 - The screen of saved game characters: see them, delete them (Claude Code; branch `claude/saved-characters-screen`; a new task to upgrade what the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION: "my characters" in the sidebar (he, en, ar): picture, name (the role the game gave it), kind, date, saved motions; delete after one confirmation; loading, empty and error states. API `/api/v28/me/characters` (list, picture, delete) on the existing object store and the two existing libraries; no schema change, no new store or registry, no new flag. Another account's id gets the same 404 as an unknown one.
+- DELETE removes the drawing, its motion clips and their entries under the account's prefix, looks at the store again, and answers 502 `character_partly_deleted` when anything is left; the card stays and the next press continues. Games already built carry their own files.
+- NEEDS THE OWNER before he sees it: the screen is offered only where the library's flag is on. The worker has `OMNI_GAME_VIDEO=owner` (write-env.sh); the web app is another process (Vercel) and needs `OMNI_GAME_VIDEO=owner` there too. The Vercel value was NOT read and NOT set.
+- VERIFIED LOCALLY with fakes (bucket and providers; no production, paid or live call): `tests/test_saved_characters.py` 19/19; `tests/test_saved_characters_browser.py` 5/5 (phone Hebrew, desktop English and Arabic); `tests/test_tenant_isolation_pg.py` 917/917 on a local PostgreSQL 16; spec `saved_characters` 12/12 and 4/4 browser. The full suite was not run.
+- LIMITS: the build journal's own receipts of provider answers (`provider-results/...`, keyed per build) are not part of the libraries and are not removed; no later build reads them. A build running while a character is deleted can keep it again. A character drawn from a photo of a person is never kept in the libraries (existing rule), so none appears here.
+
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 
 - DEPLOYED 2026-12-27: #1048 (head 6b594107, merge f8e0ba94): worker run 52180251332 green, main checks 118 green and 4 skipped, the web app redeployed with `OMNI_VOICE_TRANSCRIBE=owner`. NOT VERIFIED: any live Venice call, any live recording.
