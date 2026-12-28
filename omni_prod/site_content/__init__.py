@@ -250,9 +250,13 @@ def full_page_on(account_id) -> bool:
 
 def full_page_takes(account_id, palette: str, prompt: str, *, outline: bool) -> bool:
     """full_page_on, and the site is one page (a multi-page site stays on the library). decide() and the direction sketch
-    ask this one function."""
+    ask this one function. A request that was read is answered by its approved reading, not by the words."""
     if not full_page_on(account_id):
         return False
+    from . import reading
+    found = reading.plan_of_prompt(prompt)
+    if found is not None:
+        return found.mechanism == reading.FREE_PAGE
     if site_pages_mode() != 'on':
         return True
     from ..section_library import site_plan as SP
@@ -347,6 +351,8 @@ class Route:
     # the owner's account with OMNI_SITE_ART=owner (site_art.py; the owner, 2026-12-21: no picture is drawn in code): the hero has no line-art panel.
     # False for every other account and with the flag off, which keep the direction's drawing.
     no_line_art: bool = False
+    # the website engine (reading.py): the plan the approved reading gave this build; None when the request was not read (every other build)
+    reading: dict | None = None
 
     def to_dict(self) -> dict:
         out = {'route': self.route, 'reason': self.reason, 'palette': self.palette, 'direction': self.direction,
@@ -357,6 +363,8 @@ class Route:
                'windows': list(self.windows),
                'script': self.script, 'font_pair': self.font_pair,
                'fonts': (self.contract or {}).get('fonts')}
+        if self.reading is not None:
+            out['reading'] = self.reading
         if self.site_kind is not None:
             out.update(site_kind=self.site_kind, site_why=self.site_why)
         if self.hero_art is not None:
@@ -490,7 +498,83 @@ def direction(prompt: str, *, lang: str = 'he', phone_optional: bool = False) ->
 
 
 def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str | None = None) -> Route:
-    """The route of one build, with its reason. Every precondition that fails names itself."""
+    """The route of one build, with its reason. Every precondition that fails names itself. On the owner's account a brief that was
+    read (reading.py) is built by the approved reading, not by the word lists below."""
+    found = _read_plan(prompt, request)
+    if found is not None:
+        return _decide_read(found, prompt, request, plan_governed=plan_governed, year=year)
+    return _decide_by_rules(prompt, request, plan_governed=plan_governed, year=year)
+
+
+def _read_plan(prompt: str, request):
+    """reading.Plan of the approved block, on the owner's account only: any other account's prompt is never looked at for it."""
+    from .. import pricing
+    if not pricing.owner_account(_account(request)):
+        return None
+    from . import reading
+    return reading.plan_of_prompt(prompt)
+
+
+def _decide_read(found, prompt: str, request, *, plan_governed: bool, year: str | None) -> Route:
+    """The mechanism of a request the approved reading describes (docs/design/site-engine.md section 3). Never a silent move:
+    a reading with no engine to build it is refused before any paid call, and a free page is never built by the library."""
+    from . import reading
+    account = _account(request)
+    missing = [f'{flag}=owner' for flag, value in ((FULL_PAGE_FLAG, full_page_mode()), (CREW_FLAG, crew_mode()),
+                                                   (CREW_CODE_FLAG, crew_code_mode()),
+                                                   (CREW_CODE_REVIEW_FLAG, crew_code_review_mode())) if value != 'owner']
+    if missing:             # the account is the owner's (decide() read the line only for him)
+        raise reading.SiteEngineNotConfigured('מנוע האתרים לא מוגדר במלואו: חסר ' + ', '.join(missing))
+    if found.mechanism == reading.CODE:
+        route = Route(LEGACY, ('reading: ' + (', '.join(found.features) or 'not_hebrew'))[:200])
+    elif found.mechanism == reading.LIBRARY:
+        route = _decide_by_rules(prompt, request, plan_governed=plan_governed, year=year, engine=False)
+        from ..section_library import site_plan as SP
+        if route.route == ROUTE and route.site_kind in (None, SP.LANDING):
+            # the customer approved several pages: the request's words decide nothing here, and one page is never what is built
+            kind, why = (SP.kind_for(route.palette, None, outline=route.order is not None)
+                         if site_pages_mode() == 'on' else (SP.LANDING, 'OMNI_SITE_PAGES is off'))
+            if kind == SP.LANDING:
+                route = Route(LEGACY, f'reading_pages: {why}'[:200])
+            else:
+                route.site_kind, route.site_why = kind, 'the approved reading asks for several pages'
+    else:
+        route = _free_page(prompt, request, year=year)
+    route.reading = found.to_dict()
+    return route
+
+
+def _free_page(prompt: str, request, *, year: str | None) -> Route:
+    """The developer writes the page (full_page.py). The library's own preconditions (direction(), windows, picture places) do not
+    apply to a page the library does not render; the design contract is the one the crew starts from (crew_stage.table_contract)."""
+    from ..worker_tasks import _review_is_nightly
+    from . import reading
+    if _review_is_nightly(request):
+        raise reading.SiteEngineNotConfigured('מנוע האתרים לא מוגדר במלואו: הצעת המחיר של הבנייה חסרה, לא קריאה, או של בדיקה לילית')
+    from .. import typography as T
+    from ..section_library import DIRECTIONS
+    from ..window_catalog import approved_in_prompt
+    from . import facts as Fx
+    from .crew_stage import table_contract
+    from .full_page import REASON
+    contract, source, palette, _ = table_contract(prompt)
+    entry = DIRECTIONS['palettes'].get(palette) or {}
+    d = direction(prompt, lang='he')
+    sheet = Fx.fact_sheet(prompt)
+    order, titles, why = map_outline(sheet.outline)
+    if why:                                       # the customer's own headings, as written: the writer is not bound to our sections
+        order = [f'section{i}' for i in range(len(sheet.outline))]
+        titles = {key: title.strip() for key, (title, _) in zip(order, sheet.outline)}
+    return Route(LEGACY, REASON, prompt=prompt, palette=palette, palette_entry=entry or None, direction=entry.get('direction'),
+                 voice=entry.get('voice'), contract=contract, contract_fp=contract['fingerprint'], contract_source=source,
+                 canon_hash=sheet.canon_hash, order=order, outline_titles=titles, title=sheet.name or 'אתר תדמית',
+                 year=year or str(datetime.date.today().year), windows=tuple(approved_in_prompt(prompt)),
+                 script=T.script_for_language('he'), **d.domain_kw)
+
+
+def _decide_by_rules(prompt: str, request=None, *, plan_governed: bool = False, year: str | None = None, engine: bool = True) -> Route:
+    """decide() for a request that was not read (every other account, and the flag off): exactly the rules as before. `engine`
+    False: a site the approved reading gave several pages is never handed to the one-page developer."""
     m = mode()
     pages_on = site_pages_mode() == 'on'           # a bad value raises here, whatever the route
     if m == 'off':
@@ -563,7 +647,7 @@ def decide(prompt: str, request=None, *, plan_governed: bool = False, year: str 
                  windows=tuple(approved), script=script,
                  font_pair=d.pair['id'], placement=_placement(d.entry, prompt), site_kind=site_kind,
                  site_why=site_why, **d.domain_kw)
-    if full_page_takes(_account(request), d.palette, prompt, outline=d.order is not None):
+    if engine and full_page_takes(_account(request), d.palette, prompt, outline=d.order is not None):
         from ..worker_tasks import _review_is_nightly     # the nightly self-test (or an unreadable quote) stays on the library
         if not _review_is_nightly(request):
             from .full_page import REASON

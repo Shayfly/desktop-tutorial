@@ -1717,9 +1717,14 @@ def requirements_text(brief: Brief) -> str:
     delegated = [k for k, f in brief.fields.items() if f.get('source') == 'delegated']
     if delegated:
         lines.append('Chosen by 148AI on the user\'s behalf (recommended defaults): ' + ', '.join(sorted(delegated)) + '.')
-    if brief.semantic_decisions:
+    from .semantic_capabilities import SUPPORTED as _CAPABILITIES
+    if any(x.get('key') in _CAPABILITIES for x in brief.semantic_decisions):      # the site.* keys go on their own line, below
         from .semantic_capabilities import encode_approved
         lines.append(encode_approved(brief.semantic_decisions))
+    from .site_content import reading as _site        # the website engine: written only for a brief that was read (the owner's account)
+    if _site.has_reading(brief):
+        from .semantic_capabilities import encode_site
+        lines.append(encode_site(brief.semantic_decisions))
     excluded = customer_exclusions(brief)
     excluded = excluded + image_exclusions(brief)    # the customer's photo shown as is: nothing is generated
     if excluded:   # 77: bound into the fingerprinted contract; product_architect reads only this generated line
@@ -1883,6 +1888,8 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         'media.video.generate': ('יצירת וידאו', 'Video generation', 'توليد الفيديو'),
         'target.automation': ('אוטומציה', 'Automation', 'أتمتة'),
     }
+    from .site_content import reading as _site        # the website engine's reading, in the customer's words (only on a brief that was read)
+    names.update(_site.LABELS)
     semantic_review = [
         {'label': names[d['key']][2 if ar else (0 if he else 1)],
          'included': d['decision'] == 'required',
@@ -1892,9 +1899,13 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
         for d in brief.semantic_decisions if isinstance(d, dict) and d.get('key') in names
         and d.get('decision') in ('required','not_required','uncertain')
     ]
+    found = _site.plan_of_brief(brief)
+    what = {}
+    if found is not None:
+        what = {'what_you_get': ' '.join([_site.line(found, _site.prompt_of_brief(brief), lang)] + _site.notes(found, lang))}
     goal = shown.get('goal') or (NOTHING_LEFT[lang if lang in NOTHING_LEFT else 'en'] if v.get('goal') else brief.prompt[:200])
     return {'goal': goal, 'sections': sections,
             'group_titles': {g: (GROUP_TITLES_AR[g] if ar else GROUP_TITLES[g][0 if he else 1]) for g in GROUPS},
             'included': included, 'excluded': excluded, 'assumptions': assumptions,
-            'semantic_review': semantic_review,
+            'semantic_review': semantic_review, **what,
             'contradictions': contradictions(brief), 'complete': complete(brief)}

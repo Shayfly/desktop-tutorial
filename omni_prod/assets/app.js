@@ -2402,6 +2402,7 @@ function renderPlan() {
   const sum = (p.brief_revision && S.disc && S.disc.summary) ? S.disc.summary : null;
   const briefKids = sum ? [
     h('h3', {}, t('sumGoal')), h('p', { class: 'summary' }, sum.goal),
+    ...(sum.what_you_get ? [h('p', { class: 'summary what-you-get' }, sum.what_you_get)] : []),   // the website engine: one line of what they get (site_content/reading.py)
     ...Object.entries(sum.sections).filter(([, items]) => items.length).map(([g, items]) => [
       h('h3', {}, sum.group_titles[g]),
       h('ul', { class: 'answers' }, items.map(x => h('li', {}, h('span', { class: 'q' }, x.question), h('b', {}, x.value),

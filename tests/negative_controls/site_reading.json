@@ -1,0 +1,230 @@
+{
+ "pr": "site-reading",
+ "sha256": [
+  "tests/test_site_reading.py"
+ ],
+ "controls": [
+  {
+   "id": "SR1",
+   "what": "a decision whose quote is not in the message is kept",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "        if _norm(evidence) not in _norm(customer_text):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheKeys"
+   ],
+   "expect_failed": [
+    "test_a_quote_is_required"
+   ]
+  },
+  {
+   "id": "SR2",
+   "what": "the guard disagreement is ignored: words no decision covers choose silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": " | set(guard(text, by_key))\n",
+     "new": "\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheQuestion",
+    "tests/test_site_reading.py::ThePlan"
+   ],
+   "expect_failed": [
+    "test_the_table_of_section_3",
+    "test_words_the_reading_did_not_cover_are_asked_about_never_chosen"
+   ]
+  },
+  {
+   "id": "SR3",
+   "what": "the library builds an engine request with no fallback record",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        route = _free_page(prompt, request, year=year)\n",
+     "new": "        route = _decide_by_rules(prompt, request, plan_governed=plan_governed, year=year, engine=False)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheMechanism"
+   ],
+   "expect_failed": [
+    "test_a_half_set_engine_refuses_before_anything_is_paid",
+    "test_one_page_goes_to_the_developer_and_keeps_its_pictures",
+    "test_the_library_is_never_used_for_it_whatever_the_library_would_refuse",
+    "test_the_words_no_longer_choose"
+   ]
+  },
+  {
+   "id": "SR4",
+   "what": "the flag off changes the interpreter prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "    return full_page_mode() == 'owner'\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheModelIsAsked",
+    "tests/test_site_reading.py::TheRows"
+   ],
+   "expect_failed": [
+    "test_another_account_and_the_flag_off_keep_no_reading",
+    "test_off_and_another_account_are_byte_for_byte"
+   ]
+  },
+  {
+   "id": "SR5",
+   "what": "a site key states sign-in",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "    \"site.pictures.per_item\", \"site.pictures.none\",\n",
+     "new": "    \"site.pictures.per_item\", \"site.pictures.none\", \"site.signin\", \"site.personal_data\",\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheKeys"
+   ],
+   "expect_failed": [
+    "test_no_site_key_states_sign_in_or_personal_data",
+    "test_the_capability_bound_is_unchanged_and_site_keys_have_their_own"
+   ]
+  },
+  {
+   "id": "SR6",
+   "what": "another account gets the reading",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "    if not pricing.owner_account(account_id):\n        return False\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheModelIsAsked",
+    "tests/test_site_reading.py::TheRows"
+   ],
+   "expect_failed": [
+    "test_another_account_and_the_flag_off_keep_no_reading",
+    "test_off_and_another_account_are_byte_for_byte",
+    "test_site_keys_are_unknown_keys_for_anyone_else"
+   ]
+  },
+  {
+   "id": "SR7",
+   "what": "a half-set engine builds anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "    if missing:             # the account is the owner's",
+     "new": "    if False:             # the account is the owner's"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheMechanism"
+   ],
+   "expect_failed": [
+    "test_a_half_set_engine_refuses_before_anything_is_paid"
+   ]
+  },
+  {
+   "id": "SR8",
+   "what": "the question is asked without a bound",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "< SR.ASK_AT_MOST), None)",
+     "new": "< 99), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheQuestion"
+   ],
+   "expect_failed": [
+    "test_asked_twice_and_no_more_then_one_page_is_a_declared_choice"
+   ]
+  },
+  {
+   "id": "SR9",
+   "what": "an unclear request reaches the summary with no question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        held = self._site_question_instead_of_gate1(turn, row, lang, project_id)\n",
+     "new": "        held = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheQuestion"
+   ],
+   "expect_failed": [
+    "test_an_unclear_request_is_asked_once_and_the_answer_is_built",
+    "test_asked_twice_and_no_more_then_one_page_is_a_declared_choice",
+    "test_words_the_reading_did_not_cover_are_asked_about_never_chosen"
+   ]
+  },
+  {
+   "id": "SR10",
+   "what": "the card says nothing about what he gets",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            rows=site_rows + [",
+     "new": "            rows=["
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheRows",
+    "tests/test_site_reading.py::TheQuestion"
+   ],
+   "expect_failed": [
+    "test_an_unclear_request_is_asked_once_and_the_answer_is_built",
+    "test_asked_twice_and_no_more_then_one_page_is_a_declared_choice",
+    "test_the_card_says_what_he_gets_and_quotes_him"
+   ]
+  },
+  {
+   "id": "SR11",
+   "what": "the approved block loses the reading",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "        lines.append(encode_site(brief.semantic_decisions))\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheRows"
+   ],
+   "expect_failed": [
+    "test_the_approved_block_carries_the_reading_and_nothing_else_changed",
+    "test_the_card_says_what_he_gets_and_quotes_him",
+    "test_the_plan_screen_summary_says_the_same"
+   ]
+  },
+  {
+   "id": "SR12",
+   "what": "a site approved with several pages is built as one",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "        if route.route == ROUTE and route.site_kind in (None, SP.LANDING):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheMechanism"
+   ],
+   "expect_failed": [
+    "test_several_pages_are_never_one_page"
+   ]
+  }
+ ]
+}
