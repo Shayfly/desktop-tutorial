@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "777f27c8181d28aefbde36dfa608f7bab452564776599e2163775154eb513396",
+ "reason": "own pictures (2026-12-28): the one removed line is the chat's change status line, replaced by the same line with a case for the picture-place question (it read 'queued' while the customer was being asked)",
+ "pr": "own-pictures (claude/own-pictures-by-item)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waiting for the owner"
+}
