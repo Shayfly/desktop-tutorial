@@ -10,6 +10,9 @@ from .media_pipeline import move_creative_records
 from .modifier_engine import repo_summary, run_free_repair
 from .modification_diff import ModificationDiff, diff_modification
 from . import shot_fix as SF
+from .customer_files import change as CF
+from .customer_files import site as CS
+from .customer_files import FileError
 from .secret_redaction import redact
 
 _LOG = logging.getLogger(__name__)
@@ -123,7 +126,7 @@ class CandidateModificationEngine:
     def __init__(self, *, classifier, repairer, executor: Executor, evolver,
                  quality_fn, security_fn, rights_engine, min_quality: int = 80,
                  max_repair_rounds: int = 3, shot_records=None,
-                 platform_files=None):
+                 platform_files=None, customer_files=None):
         if max_repair_rounds < 0:
             raise ValueError('max_repair_rounds cannot be negative')
         self.classifier = classifier
@@ -138,6 +141,8 @@ class CandidateModificationEngine:
         self.shot_records = shot_records      # (project id, fingerprint) -> the server's stored round record, or None
         # (candidate, spec) -> the candidate with the platform's own files (site_content/full_page.py), or None
         self.platform_files = platform_files
+        # (the server mark's content) -> the files as the customer chose them now (site.Carried), None for none chosen
+        self.customer_files = customer_files
 
     def _platform(self, repository: dict, spec) -> dict:
         return repository if self.platform_files is None else self.platform_files(repository, spec)
@@ -255,8 +260,74 @@ class CandidateModificationEngine:
                                 target_markets=target_markets, rights_evidence=rights_evidence)
         return replace(outcome, platform_moved=moved) if moved else outcome
 
+    def _files_refused(self, assessment, spec, repository, code: str) -> CandidateOutcome:
+        gates = GateResult(False, 'verification', f'customer_files:{code}', None, None, None)
+        return CandidateOutcome('failed', ChangeAssessment(assessment.category, assessment.reason, (), False), repository,
+                                spec, dict(repository), spec, 0, None, gates, None, False, 'customer_files')
+
+    def _propose_files(self, *, spec, repository, followup, target_markets, rights_evidence) -> CandidateOutcome:
+        """The customer's files put in the site as they chose them, or taken out of it: by code, no model, never billed."""
+        assessment = ChangeAssessment('change_request', "the customer's own files placed by the platform", (), False)
+        if self.customer_files is None:
+            return self._files_refused(assessment, spec, repository, 'no_loader')
+        try:
+            carried = self.customer_files(CF.ref_of(followup))
+        except (FileError, ValueError) as exc:
+            _LOG.warning('CUSTOMER_FILES_REFUSED %s', redact(str(exc))[:300])
+            return self._files_refused(assessment, spec, repository, getattr(exc, 'code', 'unreadable'))
+        base = CS.Carried({}, []).remove(repository)
+        candidate = carried.place(base) if carried else base
+        if carried and not any(path in candidate for path in carried.files):
+            return self._files_refused(assessment, spec, repository, carried.reason or 'no_page')
+        if candidate == dict(repository):
+            return self._files_refused(assessment, spec, repository, 'nothing_to_change')
+        report = self.executor.execute(repository=base, spec=spec)        # the checks judge the site without the files
+        gates = self._evaluate_gates(report=report, spec=spec, repository=base, followup=CF.words_of(followup),
+                                     target_markets=target_markets, rights_evidence=rights_evidence)
+        diff = diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=spec)
+        return CandidateOutcome('ready_for_review' if gates.passed else 'failed', assessment, repository, spec, candidate,
+                                spec, 0, report, gates, diff, False, 'customer_files')
+
+    def _around_files(self, *, spec, repository, followup, target_markets, rights_evidence) -> CandidateOutcome:
+        """A change of a version that carries the customer's files, or a message that asks for them and for more: the
+        model and the checks get the site without them; code puts them back (or in). No model reads their text."""
+        new = CF.carries_mark(followup)
+        if new:
+            try:
+                carried = self.customer_files(CF.ref_of(followup)) if self.customer_files else None
+            except (FileError, ValueError) as exc:
+                _LOG.warning('CUSTOMER_FILES_REFUSED %s', redact(str(exc))[:300])
+                carried = None
+            assessment = ChangeAssessment('change_request', "the customer's own files", (), False)
+            if carried is None:
+                return self._files_refused(assessment, spec, repository, 'unreadable' if self.customer_files else 'no_loader')
+            place, plain = carried.place, CS.Carried({}, []).remove(repository)
+            words = (CF.words_of(followup) + "\n\n[The customer's own files are added to the page by the platform; do not "
+                     'add, link or describe them.]')
+        else:
+            kept = CF.Kept(repository)
+            place, plain, words = kept.place, kept.remove(repository), followup
+        outcome = self._propose(spec=spec, repository=plain, followup=words, target_markets=target_markets,
+                                rights_evidence=rights_evidence, files_done=True)
+        if outcome.candidate_repository == plain and not new:
+            return replace(outcome, source_repository=repository, candidate_repository=dict(repository))
+        try:
+            candidate = place(outcome.candidate_repository)
+        except FileError as exc:
+            return self._files_refused(outcome.assessment, spec, repository, exc.code)
+        return replace(outcome, source_repository=repository, candidate_repository=candidate,
+                       diff=None if outcome.diff is None else diff_modification(
+                           old_repository=repository, new_repository=candidate, old_spec=spec,
+                           new_spec=outcome.candidate_spec))
+
     def _propose(self, *, spec: ProductSpec, repository: dict[str, str], followup: str,
-                 target_markets: tuple[str, ...], rights_evidence: tuple) -> CandidateOutcome:
+                 target_markets: tuple[str, ...], rights_evidence: tuple, files_done: bool = False) -> CandidateOutcome:
+        if not files_done and (CF.carries_mark(followup) or CF.carries_files(repository)):
+            given = dict(spec=spec, repository=repository, followup=followup, target_markets=target_markets,
+                         rights_evidence=rights_evidence)
+            if CF.carries_mark(followup) and ('"plain":true' in followup):
+                return self._propose_files(**given)
+            return self._around_files(**given)
         if SF.carries_mark(followup):                 # the mark is the server's: any text that holds it takes the exact path
             return self._propose_exact(spec=spec, repository=repository, followup=followup,        # or is refused there
                                        target_markets=target_markets, rights_evidence=rights_evidence)

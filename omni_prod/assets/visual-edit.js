@@ -144,7 +144,7 @@ Object.assign(T.he, {
   cfAttach: 'צירוף תמונה, PDF או סרטון', cfNeedProject: 'כתבו קודם מה לבנות, ואז צרפו את הקובץ.', cfUploading: 'מעלה', cfCancel: 'ביטול', cfDelete: 'מחיקה',
   cfLink: 'כפתור להורדת הקובץ באתר', cfLinkBig: 'לכפתור הורדה הקובץ צריך להיות עד 1.5MB.', cfRead: 'להכניס לאתר את הטקסט מהקובץ', cfCheck: 'זה מה שקראנו מהקובץ. בדקו ותקנו לפני האישור.',
   cfScan: 'ה-PDF הזה הוא סריקה בלי טקסט. לא ניחשנו מה כתוב בו.', cfShow: 'להציג את הסרטון באתר עם נגן', cfWhere: 'איפה באתר?', cfEnd: 'בסוף העמוד', cfTop: 'בתחילת העמוד',
-  cfSection: 'באזור בשם…', cfSectionName: 'שם האזור, למשל: תפריט', cfApprove: 'אישור', cfSaved: 'נשמר. הקובץ ייכנס לאתר בבנייה הבאה.',
+  cfSection: 'באזור בשם…', cfSectionName: 'שם האזור, למשל: תפריט', cfApprove: 'אישור', cfSaved: 'נשמר. הקובץ ייכנס לאתר כשתבנו אותו.', cfNotYet: 'האתר עוד לא מציג את מה שבחרתם.', cfApply: 'להכניס לאתר עכשיו', cfApplyNote: 'בלי בינה מלאכותית ובלי חיוב: נוצרת גרסה חדשה, ואתם מאשרים או דוחים אותה.', cfShown: 'נשמר. האתר כבר מציג את זה.', cfApplyText: 'עדכון הקבצים באתר',
   cfErr: { unsupported_type: 'אפשר לצרף PDF, ‏MP4 או MOV.', webm_not_supported: 'סרטון WebM עדיין לא נתמך. שמרו אותו כ-MP4.', too_large: 'הקובץ גדול מדי (PDF עד 8MB, סרטון עד 40MB).',
     encrypted: 'ה-PDF מוגן בסיסמה. שמרו אותו בלי סיסמה.', too_many_pages: 'PDF של עד 30 עמודים.', active_content: 'ב-PDF יש קוד או קבצים מוטמעים שלא הצלחנו להסיר.', unreadable_pdf: 'לא הצלחנו לקרוא את ה-PDF.',
     unreadable_video: 'לא הצלחנו לקרוא את הסרטון.', video_too_long: 'סרטון של עד 60 שניות.', video_no_length: 'אורך הסרטון לא רשום בקובץ. שמרו אותו מחדש כ-MP4.', video_location: 'לא הצלחנו להסיר את המיקום מהסרטון.',
@@ -156,7 +156,7 @@ Object.assign(T.en, {
   cfAttach: 'Attach a picture, PDF or video', cfNeedProject: 'First write what to build, then attach the file.', cfUploading: 'Uploading', cfCancel: 'Cancel', cfDelete: 'Delete',
   cfLink: 'A download button on the site', cfLinkBig: 'For a download button the file must be under 1.5 MB.', cfRead: 'Put the text of the file on the site', cfCheck: 'This is what we read from the file. Check and correct it before approving.',
   cfScan: 'This PDF is a scan without text. We did not guess what it says.', cfShow: 'Show the video on the site with a player', cfWhere: 'Where on the site?', cfEnd: 'At the end of the page', cfTop: 'At the top of the page',
-  cfSection: 'In the section named…', cfSectionName: 'Section name, for example: menu', cfApprove: 'Approve', cfSaved: 'Saved. The file goes into the site at the next build.',
+  cfSection: 'In the section named…', cfSectionName: 'Section name, for example: menu', cfApprove: 'Approve', cfSaved: 'Saved. The file goes into the site when you build it.', cfNotYet: 'The site does not show what you chose yet.', cfApply: 'Put it in the site now', cfApplyNote: 'No AI and no charge: you get a new version to accept or reject.', cfShown: 'Saved. The site already shows this.', cfApplyText: 'Update the files on the site',
   cfErr: { unsupported_type: 'You can attach PDF, MP4 or MOV.', webm_not_supported: 'WebM videos are not supported yet. Save it as MP4.', too_large: 'The file is too large (PDF up to 8 MB, video up to 40 MB).',
     encrypted: 'The PDF is password protected. Save it without a password.', too_many_pages: 'A PDF of at most 30 pages.', active_content: 'The PDF holds code or attached files we could not remove.', unreadable_pdf: 'We could not read the PDF.',
     unreadable_video: 'We could not read the video.', video_too_long: 'A video of at most 60 seconds.', video_no_length: 'The length is not written in the video. Export it again as MP4.', video_location: 'We could not remove the location from the video.',
@@ -168,7 +168,7 @@ Object.assign(T.ar, {
   cfAttach: 'إرفاق صورة أو ملف PDF أو فيديو', cfNeedProject: 'اكتبوا أولًا ما تريدون بناءه، ثم أرفقوا الملف.', cfUploading: 'جارٍ الرفع', cfCancel: 'إلغاء', cfDelete: 'حذف',
   cfLink: 'زر لتنزيل الملف في الموقع', cfLinkBig: 'لزر التنزيل يجب أن يكون الملف أقل من 1.5MB.', cfRead: 'إدخال نص الملف في الموقع', cfCheck: 'هذا ما قرأناه من الملف. راجعوه وصحّحوه قبل الموافقة.',
   cfScan: 'ملف PDF هذا صورة ممسوحة بلا نص. لم نخمّن ما فيه.', cfShow: 'عرض الفيديو في الموقع مع مشغّل', cfWhere: 'أين في الموقع؟', cfEnd: 'في آخر الصفحة', cfTop: 'في أول الصفحة',
-  cfSection: 'في القسم المسمّى…', cfSectionName: 'اسم القسم، مثلًا: قائمة الطعام', cfApprove: 'موافقة', cfSaved: 'تم الحفظ. سيدخل الملف إلى الموقع في البناء القادم.',
+  cfSection: 'في القسم المسمّى…', cfSectionName: 'اسم القسم، مثلًا: قائمة الطعام', cfApprove: 'موافقة', cfSaved: 'تم الحفظ. سيدخل الملف إلى الموقع عند بنائه.', cfNotYet: 'الموقع لا يعرض بعد ما اخترتم.', cfApply: 'إدخاله إلى الموقع الآن', cfApplyNote: 'بدون ذكاء اصطناعي وبدون تكلفة: تحصلون على نسخة جديدة للموافقة أو الرفض.', cfShown: 'تم الحفظ. الموقع يعرض هذا بالفعل.', cfApplyText: 'تحديث الملفات في الموقع',
   cfErr: { unsupported_type: 'يمكنكم إرفاق PDF أو MP4 أو MOV.', webm_not_supported: 'فيديو WebM غير مدعوم بعد. احفظوه بصيغة MP4.', too_large: 'الملف كبير جدًا (PDF حتى 8MB، فيديو حتى 40MB).',
     encrypted: 'ملف PDF محمي بكلمة مرور. احفظوه بدونها.', too_many_pages: 'ملف PDF حتى 30 صفحة.', active_content: 'في الملف شيفرة أو ملفات مضمّنة لم نستطع إزالتها.', unreadable_pdf: 'لم نستطع قراءة ملف PDF.',
     unreadable_video: 'لم نستطع قراءة الفيديو.', video_too_long: 'فيديو حتى 60 ثانية.', video_no_length: 'مدة الفيديو غير مسجّلة فيه. صدّروه من جديد بصيغة MP4.', video_location: 'لم نستطع إزالة الموقع الجغرافي من الفيديو.',
@@ -264,6 +264,29 @@ const VE = (() => {
       if (id) await api(filesUrl(project, `/${id}`), { method: 'DELETE' }).catch(() => {});
     }
   }
+  // Does the current version show what was chosen? When not, one button puts it there: by code, free, a new version.
+  async function refreshSite(project, said) {
+    const vid = currentVersionId();
+    st.siteOf = vid;
+    const got = vid ? await api(filesUrl(project, `?version_id=${encodeURIComponent(vid)}`)) : null;
+    if (project !== pid() || st.siteOf !== vid) return;
+    if ($('fileSite')) $('fileSite').remove();
+    if (said) { said.className = 'hint'; said.textContent = !vid ? t('cfSaved') : got.site_outdated ? '' : t('cfShown'); }
+    if (!got || !got.site_outdated) return;
+    const note = h('p', { class: 'msg', role: 'status' });
+    const bar = h('section', { class: 'fileCard', id: 'fileSite' }, h('p', {}, t('cfNotYet')),
+      h('div', { class: 'fileButtons' }, h('button', { type: 'button', onclick: async () => {
+        note.className = 'msg'; note.textContent = '';
+        if (modActive()) { note.textContent = t('changeRunning'); return; }
+        try {
+          const d = await api(`/api/v28/projects/${project}/versions/${encodeURIComponent(vid)}/modifications`,
+            { method: 'POST', body: { followup: t('cfApplyText'), customer_files: true } });
+          bar.remove();
+          S.mod = { id: d.modification_id, status: 'QUEUED', source_version_id: vid }; renderMod(); pollMod();
+        } catch (e) { note.className = 'msg err'; note.textContent = explain(e); }
+      } }, t('cfApply'))), h('p', { class: 'hint' }, t('cfApplyNote')), note);
+    fileList().prepend(bar);
+  }
   function fileCard(project, f) {
     const used = f.use || {}, video = f.kind === 'video', scan = !video && !(f.info && f.info.has_text);
     const check = (on, label, off) => { const box = h('input', { type: 'checkbox' }); box.checked = on; box.disabled = Boolean(off); return { box, el: h('label', { class: 'fileChoice' }, box, ' ' + label) }; };
@@ -290,18 +313,21 @@ const VE = (() => {
           try {
             await api(filesUrl(project, `/${f.id}/use`), { method: 'PUT', body: { link: link.box.checked, show: show.box.checked,
               text: read.box.checked ? text.value : '', place: where.value === 'section' ? name.value : where.value } });
-            said.className = 'hint'; said.textContent = t('cfSaved');
+            await refreshSite(project, said);
           } catch (e) { said.className = 'msg err'; said.textContent = fileError(e); }
         } }, t('cfApprove')),
         h('button', { type: 'button', class: 'ghost', onclick: async () => {
-          try { await api(filesUrl(project, `/${f.id}`), { method: 'DELETE' }); card.remove(); }
+          try { await api(filesUrl(project, `/${f.id}`), { method: 'DELETE' }); card.remove(); await refreshSite(project); }
           catch (e) { said.className = 'msg err'; said.textContent = fileError(e); }
         } }, t('cfDelete'))), said);
     return card;
   }
   async function showFiles() {
     const project = filesOn() && S.projectId ? pid() : '';
-    if (st.filesOf === project) return;
+    if (st.filesOf === project) {                       // another version is current: is the choice in it?
+      if (project && st.siteOf !== currentVersionId()) await refreshSite(project).catch(() => { st.siteOf = null; });
+      return;
+    }
     st.filesOf = project;
     if ($('fileCards')) $('fileCards').replaceChildren();
     if (!project) return;
@@ -309,6 +335,7 @@ const VE = (() => {
       const got = await api(filesUrl(project));
       if (st.filesOf !== project) return;
       for (const f of got.files) if (f.state === 'ready') fileList().append(fileCard(project, f));
+      if (got.files.length) await refreshSite(project);
     } catch (e) {
       if (e.detail && e.detail.error === 'files_for_websites') { st.noFiles = S.projectId; return; }   // a game: as without files
       st.filesOf = null; $('composerMsg').textContent = fileError(e);

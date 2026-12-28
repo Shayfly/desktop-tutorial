@@ -3050,6 +3050,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             min_quality=min_quality,
             shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
             platform_files=platform_files,
+            customer_files=customer_files_loader(getattr(workspace, 'storage', None), request),
         )
         # A free-form game gets the game's own road (game_free/edit.py) when OMNI_GAME_FREE_EDIT allows it; the factory answers None for everything
         # else (flag off, not a free game, a screenshot fix), and then the engine above is the one that runs, exactly as before.
@@ -3136,7 +3137,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
     elif status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
-        if str(outcome.gates.detail or '').startswith('shot_fix:'):
+        if str(outcome.gates.detail or '').startswith(('shot_fix:', 'customer_files:')):
             # a refused screenshot fix: the code is stored and the routes word it in the customer's language; no text of ours
             error_code, error_message = outcome.gates.detail, None
     elif status == 'FAILED':
@@ -3237,6 +3238,30 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
                                  max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
+
+
+def customer_files_loader(store, request: dict):
+    """(the server mark's content) -> the customer's chosen files as they are now, only for the modification's own
+    account and project (customer_files/change.py). None on a host without object storage."""
+    if store is None:
+        return None
+
+    def load(ref: dict):
+        from .account_tenant import AccountService
+        from .customer_files import FileError, FileStore, allowed
+        from .customer_files import change as CF
+        from .customer_files.site import collect
+        user = str(request['user_id'])
+        if AccountService.internal_project_key(owner_id=user, project_id=ref['project']) != request['project_id']:
+            raise ValueError('the files reference is of another project')
+        if not allowed(user):
+            raise FileError('switched_off', 'customer files are switched off')
+        files = FileStore(store, account_id=user, project_id=ref['project'])
+        carried = collect(files)
+        if carried is None and CF.signature(files.list()):
+            raise FileError('unreadable', 'none of the chosen files could be prepared')
+        return carried
+    return load
 
 
 def shot_record_lookup(pool):

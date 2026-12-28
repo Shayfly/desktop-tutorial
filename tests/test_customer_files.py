@@ -112,7 +112,7 @@ def test_another_account_cannot_touch_the_file(app, monkeypatch):
         assert call(app.owner.url).status_code == 403                      # the owner's project is not theirs
     assert app.client.delete(f'{app.other.url}/{fid}', headers=app.other.head).status_code == 404
     assert app.client.put(f'{app.other.url}/{fid}/use', headers=app.other.head, json={'link': True}).status_code == 404
-    assert app.client.get(app.other.url, headers=app.other.head).json() == {'files': []}
+    assert app.client.get(app.other.url, headers=app.other.head).json() == {'files': [], 'site_outdated': None}
     assert keys(app) == before
 
 

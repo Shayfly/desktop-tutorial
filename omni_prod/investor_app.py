@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse, Response, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr
 
 from . import preview_build_queue
 from .agent_team import plan_team
@@ -694,6 +694,9 @@ class V28ModificationRequest(BaseModel):
     # warehouse 124: apply the exact fix a screenshot round stored (its fingerprint); the edits are the server's own record,
     # never the browser's
     shot_fix: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    # customer_files: "put it in the site now" on a file's card: code places the files as chosen; no model, no credits
+    customer_files: bool = False
+    _files_free: bool = PrivateAttr(default=False)      # set by the server only, never read from the body
 
 class V28ModificationAcceptRequest(BaseModel):
     force: bool = False
@@ -4555,6 +4558,9 @@ def _modification_error_words(d, request: Request):
     if code.startswith('shot_fix:'):
         from . import shot_fix as SF
         return SF.sentence(code.split(':', 1)[1], _lang(request))
+    if code.startswith('customer_files:'):
+        from .customer_files import change as CF
+        return CF.sentence(code.split(':', 1)[1], _lang(request))
     return d.error_message
 
 
@@ -4575,6 +4581,8 @@ def _modification_key(project_id: str, request: Request) -> str:
 def _apply_credits(req) -> int:
     """The credits a modification is admitted with. A screenshot-fix apply is free to the customer while OMNI_SHOT_FIX_BILLING is
     measure_only (the owner, 2026-11-29): 0. Any other modification keeps its price, and never reads the billing flag."""
+    if getattr(req, '_files_free', False):
+        return 0                                    # the customer's own files, put in place by code with no model
     if not req.shot_fix:
         return _MODIFICATION_CREDITS
     from . import shot_fix as SF
@@ -4596,6 +4604,43 @@ def _refuse_pending_shot_fix(cur, key: str, followup: str, request) -> None:
                 (key, f'{SF.REF_MARK}{project_id}:{fingerprint}', list(_SHOT_FIX_PENDING)))
     if cur.fetchone() is not None:
         raise HTTPException(409, detail={'error': 'shot_fix_pending', 'message': SF.sentence('fix_pending', _lang(request))})
+
+
+def _customer_files_followup(project_id: str, account_id: str, key: str, version_id: str, req, request: Request):
+    """(the followup with the server's mark, whether it is free) when code places the customer's files for this change;
+    None for every other change. What no change can do is said before anything is admitted or billed."""
+    from .customer_files import change as CF
+    if CF.carries_mark(f'{req.followup} {req.target or ""}'):
+        raise HTTPException(422, detail={'error': 'customer_files_mark', 'message': 'the request holds a mark only the server writes'})
+    if req.customer_files:
+        store = _customer_files(project_id, request)        # flag off, another account or a game: refused there
+    elif req.shot_fix or req.target or req.attachment_ids or not _customer_files_on(account_id):
+        return None
+    else:
+        try:
+            store = _customer_files(project_id, request)
+        except HTTPException:
+            return None                                     # a game, or no storage: the change as before
+    lang = _lang(request)
+    try:
+        metas = store.list()
+    except Exception:
+        if req.customer_files:
+            raise HTTPException(503, detail={'error': 'files_unavailable', 'message': CF.sentence('unreadable', lang)}) from None
+        logging.getLogger(__name__).exception('CUSTOMER_FILES the list could not be read for a change')
+        return None
+    if not req.customer_files and not metas:
+        return None
+    repository = _version_repository(key, version_id)
+    if req.customer_files:
+        what, how = ('files', 'plain') if CF.outdated(metas, repository) else ('say', 'nothing_to_change')
+    else:
+        what, how = CF.route(req.followup, metas, repository)
+    if what == 'pass':
+        return None
+    if what == 'say':
+        raise HTTPException(409, detail={'error': f'customer_files_{how}', 'message': CF.sentence(how, lang)})
+    return CF.followup_of(req.followup, project_id, how == 'plain'), how == 'plain'
 
 
 @app.post('/api/v28/projects/{project_id}/versions/{version_id}/modifications')
@@ -4622,9 +4667,13 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     # is refused, loudly and in words, whichever way it arrives (the followup, the picked element, an image's note).
     if _refuses_shot_mark(req.followup, req.target):
         raise _shot_mark_refused(request)
+    files = _customer_files_followup(project_id, account.id, key, version_id, req, request)
+    free = req._files_free = bool(files and files[1])
+    if files:
+        followup = files[0]
     if req.shot_fix:
         followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))
-    elif req.target or req.attachment_ids:
+    elif not files and (req.target or req.attachment_ids):
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
         if _refuses_shot_mark(followup):
             raise _shot_mark_refused(request)
@@ -4642,6 +4691,14 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                 _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
+                if free:                    # free, so bounded: one files update waiting per project
+                    from .customer_files import change as CF
+                    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'customer-files:{key}',))
+                    cur.execute('SELECT 1 FROM modification_requests WHERE project_id = %s AND strpos(followup, %s) > 0 '
+                                'AND status = ANY(%s) LIMIT 1', (key, CF.MARK, list(_SHOT_FIX_PENDING)))
+                    if cur.fetchone() is not None:
+                        raise HTTPException(409, detail={'error': 'customer_files_pending',
+                                                         'message': CF.sentence('pending', _lang(request))})
                 try:
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,
@@ -5231,9 +5288,15 @@ def v28_file_use(project_id: str, file_id: str, req: V28FileUse, request: Reques
 
 
 @app.get('/api/v28/projects/{project_id}/files')
-def v28_file_list(project_id: str, request: Request) -> dict:
+def v28_file_list(project_id: str, request: Request, version_id: str | None = Query(default=None, max_length=80)) -> dict:
     files = _customer_files(project_id, request)
-    return {'files': [_file_view(m) for m in _files_call(files.list)]}
+    metas = _files_call(files.list)
+    outdated = None
+    if version_id:                                  # does this version of the site show the files as chosen now?
+        from .customer_files import change as CF
+        _, key = _owner(project_id, request)
+        outdated = CF.outdated(metas, _version_repository(key, version_id))
+    return {'files': [_file_view(m) for m in metas], 'site_outdated': outdated}
 
 
 @app.delete('/api/v28/projects/{project_id}/files/{file_id}')

@@ -83,8 +83,9 @@ def _rows(text: str) -> str:
     return ''.join(out)
 
 
-def block(entries: list[dict], lang: str, place: str) -> str:
-    """One section for the files of one place. `entries`: {kind, name, path, poster, width, height, text, link}."""
+def block(entries: list[dict], lang: str, place: str, sig: str = '') -> str:
+    """One section for the files of one place. `entries`: {kind, name, path, poster, width, height, text, link}.
+    `sig`: the customer's choice the version shows (change.signature)."""
     words = WORDS[lang]
     parts = []
     for e in entries:
@@ -101,7 +102,7 @@ def block(entries: list[dict], lang: str, place: str) -> str:
             parts.append(f'<p><a href="{e["path"]}" download="{name}.pdf" style="display:inline-block;padding:.7rem '
                          f'1.2rem;border:2px solid currentColor;border-radius:.5rem">{words["download"]}: {name}</a></p>')
     title = place if place and place not in ('top', 'end') else words['title']
-    return (f'{START}\n<section data-148ai-files dir="{"ltr" if lang == "en" else "rtl"}" style="max-width:40rem;'
+    return (f'{START}\n<section data-148ai-files="{sig}" dir="{"ltr" if lang == "en" else "rtl"}" style="max-width:40rem;'
             f'margin:2rem auto;padding:0 1rem;overflow-wrap:anywhere"><h2>{html.escape(title)}</h2>'
             + ''.join(parts) + f'</section>\n{END}\n')
 
@@ -122,7 +123,7 @@ def _section_named(page: str, place: str) -> int | None:
     return found[0] if len(found) == 1 else None
 
 
-def insert(page: str, entries: list[dict]) -> str:
+def insert(page: str, entries: list[dict], sig: str = '') -> str:
     """The page with the customer's files at their places: 'top', 'end', or the section the customer named; no one such
     section: a new one at the end, headed by those words."""
     page = _BLOCK.sub('', page)
@@ -138,7 +139,7 @@ def insert(page: str, entries: list[dict]) -> str:
             at = first.end() if first else None
         elif place != 'end':
             at = _section_named(page, place)
-        text = block(group, lang, '' if at is not None else place)
+        text = block(group, lang, '' if at is not None else place, sig)
         if at is None:
             end = re.search(r'</main\s*>|<footer\b|</body\s*>', page, re.I)
             at = end.start() if end else len(page)
@@ -149,8 +150,8 @@ def insert(page: str, entries: list[dict]) -> str:
 class Carried:
     """The files of one build: the repository entries they add and the sections that name them."""
 
-    def __init__(self, files: dict, entries: list[dict], note=lambda reason: None):
-        self.files, self.entries = files, entries       # files: path -> envelope
+    def __init__(self, files: dict, entries: list[dict], note=lambda reason: None, sig: str = ''):
+        self.files, self.entries, self.sig = files, entries, sig       # files: path -> envelope
         self.note, self.reason = note, None             # note: tells the customer's files why they were left out
 
     def page_of(self, repo: dict) -> str | None:
@@ -180,7 +181,7 @@ class Carried:
             self._tell('no_page' if not page else 'server')
             return self.remove(out)
         self._tell('')
-        out[page] = insert(out[page], self.entries)
+        out[page] = insert(out[page], self.entries, self.sig)
         out['app.py'] = server
         out.update(self.files)
         return out
@@ -262,7 +263,9 @@ def collect(store: FileStore) -> Carried | None:
     cannot be carried is left out by itself, with the reason written on it; it never stops the others or the build."""
     from ..repository_assets import customer_envelope
     from .video import transcode
-    chosen = [m for m in store.list() if m['state'] == 'ready' and m.get('use')]
+    from .change import signature
+    rows = store.list()
+    chosen = [m for m in rows if m['state'] == 'ready' and m.get('use')]
     files, entries, used, carried_ids, reasons = {}, [], 0, [], {}
     docs = videos = 0
     for meta in sorted(chosen, key=lambda m: m['kind'] != 'pdf'):     # PDFs first: the video gets what is left
@@ -298,12 +301,12 @@ def collect(store: FileStore) -> Carried | None:
     _mark(store, reasons)
     if not entries:
         return None
-    return _carried(store, {'files': files, 'entries': entries, 'ids': carried_ids})
+    return _carried(store, {'files': files, 'entries': entries, 'ids': carried_ids, 'sig': signature(rows)})
 
 
 def _carried(store: FileStore, record: dict) -> Carried:
     carried = Carried(record['files'], record['entries'],
-                      lambda reason: _mark(store, dict.fromkeys(record['ids'], reason)))
+                      lambda reason: _mark(store, dict.fromkeys(record['ids'], reason)), record.get('sig', ''))
     carried.ids = record['ids']
     return carried
 
@@ -319,7 +322,7 @@ def chosen_for(store: FileStore, build_id, *, resuming: bool, account_id) -> Car
         return None
     carried = collect(store)
     if carried is not None and build_id:
-        store.freeze(build_id, {'files': carried.files, 'entries': carried.entries, 'ids': carried.ids})
+        store.freeze(build_id, {'files': carried.files, 'entries': carried.entries, 'ids': carried.ids, 'sig': carried.sig})
     return carried
 
 

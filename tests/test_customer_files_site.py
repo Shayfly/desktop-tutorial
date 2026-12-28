@@ -19,6 +19,7 @@ import pytest
 from omni_prod import pricing
 from omni_prod import worker_tasks as W
 from omni_prod.autonomous_core import ExecutionReport
+from omni_prod.product_spec import ProductSpec
 from omni_prod.customer_files import FileStore, MIB
 from omni_prod.customer_files import site as S
 from omni_prod import part_ledger as PL
@@ -369,3 +370,90 @@ def test_the_worker_tells_the_install_that_a_build_continues(monkeypatch):
             except Exception:                                 # the capture stops the run; what it saw is read
                 pass
         assert seen == [checkpoint is not None]
+
+
+# ---- a change of a version that carries the files (customer_files/change.py) ----
+
+def small_site():
+    return {**content_repository(), 'public/index.html': PAGE}        # a page the model is shown whole
+
+
+def version_with_files(store):
+    return S.collect(FileStore(store, account_id=OWNER, project_id='prj_1')).place(small_site())
+
+
+SPEC = ProductSpec.from_dict({
+    'title': 'Trattoria', 'summary': 'A menu page', 'stack': ['python'],
+    'requirements': [{'id': 'R1', 'text': 'show the menu', 'kind': 'functional', 'mandatory': True}],
+    'acceptance': [{'id': 'A1', 'requirement_id': 'R1', 'text': 'the home page shows the menu'}]})
+
+
+def change_engine(seen, *, files=None):
+    """The real CandidateModificationEngine; only the model (classifier, evolver) and the sandbox verdict are doubles."""
+    from omni_prod.change_policy import ChangeAssessment
+    from omni_prod.modification_engine import CandidateModificationEngine
+    from omni_prod.repository_patch import FilePatch
+
+    class Model:
+        def classify(self, *, spec, followup):
+            seen.append(followup)
+            return ChangeAssessment('change_request', 'asked', (), True)
+
+        def evolve(self, *, spec, repo_summary, followup):
+            seen.append(json.dumps(repo_summary))
+            page = next(f['content'] for f in repo_summary['files'] if f['path'] == 'public/index.html')
+            return spec, [FilePatch('public/index.html', page.replace('<footer', '<p>new hours</p><footer'))]
+
+    gate = SimpleNamespace(passed=True, to_dict=lambda: {})
+    return CandidateModificationEngine(
+        classifier=Model(), repairer=None, evolver=Model(), executor=Inner(), quality_fn=lambda **kw: gate,
+        security_fn=lambda repo: gate, customer_files=files,
+        rights_engine=SimpleNamespace(assess=lambda *a, **kw: SimpleNamespace(publish_allowed=True)))
+
+
+def test_a_change_of_a_version_with_files_shows_the_model_nothing_of_them_and_keeps_them(built):
+    store, _ = built
+    repo, seen = version_with_files(store), []
+    engine = change_engine(seen)
+    out = engine.propose(spec=SPEC, repository=repo, followup='add opening hours')
+    assert out.status == 'ready_for_review' and out.billable, out.gates
+    said = ''.join(seen)
+    assert '148ai-cf' not in said and 'Fettuccine' not in said and 'base64' not in said
+    new = out.candidate_repository
+    assert '<p>new hours</p>' in new['public/index.html'] and out.source_repository == repo
+    assert S._BLOCK.findall(new['public/index.html']) == S._BLOCK.findall(repo['public/index.html'])
+    assert all(new[p] == repo[p] for p in repo if p != 'public/index.html')
+    assert engine.executor.seen and not any('148ai-cf' in p for p in engine.executor.seen)
+
+
+def test_asking_for_the_file_and_more_places_it_by_code_around_the_models_change(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    seen = []
+    engine = change_engine(seen, files=W.customer_files_loader(store, {'user_id': OWNER, 'project_id': key_of('prj_1')}))
+    out = engine.propose(spec=SPEC, repository=small_site(),
+                         followup=CF.followup_of('שים את הסרטון ותוסיף שעות פתיחה', 'prj_1', False))
+    assert out.status == 'ready_for_review', out.gates
+    new = out.candidate_repository
+    assert '<p>new hours</p>' in new['public/index.html'] and 'assets/148ai-cfvideo-1.mp4' in new
+    assert 'Fettuccine' not in ''.join(seen)
+
+
+def key_of(project):
+    from omni_prod.account_tenant import AccountService
+    return AccountService.internal_project_key(owner_id=OWNER, project_id=project)
+
+
+@pytest.mark.parametrize('request_, flag, code', [
+    ({'user_id': OWNER, 'project_id': 'another'}, 'owner', 'unreadable'),
+    ({'user_id': OWNER, 'project_id': None}, 'off', 'switched_off'),
+])
+def test_the_workers_loader_reads_only_the_changes_own_project_and_only_when_on(built, monkeypatch, request_, flag, code):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    monkeypatch.setenv('OMNI_CUSTOMER_FILES', flag)
+    request_ = {**request_, 'project_id': request_['project_id'] or key_of('prj_1')}
+    engine = change_engine([], files=W.customer_files_loader(store, request_))
+    out = engine.propose(spec=SPEC, repository=small_site(), followup=CF.followup_of('x', 'prj_1', True))
+    assert out.status == 'failed' and not out.billable and out.gates.detail == f'customer_files:{code}'
+    assert out.candidate_repository == small_site()
