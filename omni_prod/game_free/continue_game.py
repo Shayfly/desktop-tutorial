@@ -839,7 +839,7 @@ def art_plans(gateway, *, account_id, rows, store, env=None, urlopen=None):
             return None
         journal = journal_of(rows(), build_id, limit_usd, env=values, asker=asker)
         journal.stop = stop
-        with_video = GV.video_enabled(account_id)
+        with_video = GV.video_enabled(account_id, values)
         provider = build_image_provider(values, journal=journal, artifact_store=store, **({'urlopen': urlopen} if urlopen else {}))
         if provider is None:
             return None

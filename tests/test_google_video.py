@@ -542,9 +542,19 @@ def test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video
     from omni_prod import worker_tasks as W                                                    # the owner's site build: the game branch is not entered at all
     engine, site = object(), {'user_id': OWNER, 'prompt': 'a site for a bakery', 'public_project_id': 'p1'}
     assert W.game_engine_for(SimpleNamespace(get_request=lambda _b: site), 'b1', engine, object()) is engine and opened == []
-    # the one reader of OMNI_MEDIA_PROVIDER_VIDEO is open_studio, and the worker's game branch is its one caller: no site path (OMNI_SITE_MOTION included) reaches it
+    # an addition to a built game (OMNI_GAME_CONTINUE) asks the same gate: pictures at most for another account, never the video studio
+    from omni_prod.game_free import continue_game as CG
+    monkeypatch.setattr(CG.GA, 'art_enabled', lambda *a, **k: True)
+    monkeypatch.setattr(CG, 'journal_of', lambda *a, **k: SimpleNamespace())
+    monkeypatch.setattr('omni_prod.providers.image_provider.build_image_provider', lambda *a, **k: SimpleNamespace(name='gemini-image-x'))
+    def added(account):
+        return CG.art_plans(object(), account_id=account, rows=dict, store=MemoryArtifactStore(), env=env)('b1', limit_usd=1)[0].video
+    assert added('usr_someone_else') is None and opened == []
+    added(OWNER)
+    assert opened == ['studio'], 'the owner does get it: the line above compares something'
+    # the one reader of OMNI_MEDIA_PROVIDER_VIDEO is open_studio; its callers are the worker's game branch and an addition to a game: no site path (OMNI_SITE_MOTION included) reaches it
     sources = {str(p.relative_to(ROOT)): p.read_text(encoding='utf-8') for p in (ROOT / 'omni_prod').rglob('*.py')}
-    assert sorted(n for n, t in sources.items() if re.search(r'\bopen_studio\(', t)) == ['omni_prod/game_video.py', 'omni_prod/worker_tasks.py']
+    assert sorted(n for n, t in sources.items() if re.search(r'\bopen_studio\(', t)) == ['omni_prod/game_free/continue_game.py', 'omni_prod/game_video.py', 'omni_prod/worker_tasks.py']
     assert sorted(n for n, t in sources.items() if re.search(r"\bresolve\('video'", t)) == ['omni_prod/game_video.py']
 
 

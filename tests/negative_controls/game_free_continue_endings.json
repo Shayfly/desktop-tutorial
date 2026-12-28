@@ -767,6 +767,23 @@
    "expect_failed": [
     "test_a_pack_keeps_its_count_and_a_listed_pack_must_be_there"
    ]
+  },
+  {
+   "id": "NC46",
+   "what": "an addition for another account opens the video studio",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "with_video = GV.video_enabled(account_id, values)",
+     "new": "with_video = True"
+    }
+   ],
+   "targets": [
+    "tests/test_google_video.py::test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video"
+   ],
+   "expect_failed": [
+    "test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video"
+   ]
   }
  ]
 }
