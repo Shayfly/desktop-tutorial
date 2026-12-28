@@ -1,0 +1,25 @@
+{
+ "pr": "brief-judge-request",
+ "sha256": [
+  "tests/test_brief_judge_request.py"
+ ],
+ "controls": [
+  {
+   "id": "BR1",
+   "what": "the whole prompt is quoted as his request",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "redact(customer_text(str(self.prompt or '')))",
+     "new": "redact(str(self.prompt or ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge_request.py::TheRequest"
+   ],
+   "expect_failed": [
+    "test_the_platforms_lines_are_not_his_request"
+   ]
+  }
+ ]
+}
