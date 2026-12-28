@@ -766,6 +766,12 @@ const T = {
 T.he.errCodes.own_pictures_off = 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא בנינו בלעדיהן. לא נוצר כלום.';
 T.en.errCodes.own_pictures_off = 'Placing your pictures is switched off right now, so we did not build without them. Nothing was made.';
 T.ar.errCodes.own_pictures_off = 'وضع صوركم متوقف حاليًا، لذلك لم نبنِ بدونها. لم يُنشأ أي شيء.';
+T.he.modErrCodes.own_pictures_off = 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא ביצענו את השינוי בלעדיהן. הגרסה שלכם לא שונתה.';
+T.en.modErrCodes.own_pictures_off = 'Placing your pictures is switched off right now, so the change was not made without them. Your version was not changed.';
+T.ar.modErrCodes.own_pictures_off = 'وضع صوركم متوقف حاليًا، لذلك لم نجرِ التغيير بدونها. لم تتغيّر نسختكم.';
+T.he.chatStOwnReading = 'קורא לאן כל תמונה שייכת…';
+T.en.chatStOwnReading = 'Reading where each picture goes…';
+T.ar.chatStOwnReading = 'نقرأ أين تذهب كل صورة…';
 // the platform's languages (the owner, 2026-11-22: "תוצאות בהרבה שפות"); each is named in its own script, sets the
 // page direction, and formats dates and numbers. Arabic keeps Latin digits (ar-u-nu-latn), as the rest of the platform.
 const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
@@ -3083,6 +3089,7 @@ async function sendModification(extra) {
   const followup = $('followup').value.trim(); const vid = currentVersionId();
   if (followup.length < 3 || !vid || modActive()) return null;
   $('modifyBtn').disabled = true;
+  if (S.me && S.me.own_pictures && extra && extra.attachment_ids) { S.mod = { status: 'PICTURE_READING' }; renderMod(); }
   try {
     const d = await api(`/api/v28/projects/${pid()}/versions/${encodeURIComponent(vid)}/modifications`,
       { method: 'POST', body: { followup, ...(extra || {}) } });
@@ -3182,6 +3189,7 @@ function renderMod() {
     if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
   }
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
+  else if (m.status === 'PICTURE_READING') kids.push(h('p', { class: 'hint' }, t('chatStOwnReading')));
   else if (m.status === 'PICTURE_PLACE') kids.push(h('p', { class: 'msg', dir: 'auto' }, m.question),
     h('div', { class: 'row', style: 'flex-wrap:wrap' }, ...m.choices.map(c => h('button', { type: 'button', class: 'secondary', dir: 'auto',
       onclick: () => { $('followup').value = m.followup; sendModification({ ...(m.extra || {}), picture_place: c }); } }, c))));
@@ -3390,7 +3398,7 @@ const CHAT_STAGES = { received: 'chatStReceived', queued: 'chatStQueued', answer
 function renderChatStatus() {
   const line = $('chatStatus'), turn = S.inFlight;
   if (!line) return;
-  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.stage) : '';
+  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.reading ? 'chatStOwnReading' : turn.stage) : '';
   if (line.textContent === words) return;
   line.textContent = words; line.hidden = !words;
 }
@@ -3443,6 +3451,7 @@ async function sendChat(body, shownText, path) {
   const project = S.projectId;
   const turn = S.inFlight = { project, text: String(body.message || '').trim() };
   showAnswering();
+  turn.reading = Boolean(S.me && S.me.own_pictures && (body.attachment_ids || []).length);       // own_pictures: said while they are read
   chatStage(turn, 'chatStSending');
   const progressUrl = `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`;
   followTurn(turn, progressUrl);

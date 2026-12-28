@@ -16,7 +16,7 @@ from omni_prod import own_pictures_change as OC
 from omni_prod import own_pictures_page as PG
 from omni_prod import repository_assets as RA
 from omni_prod.autonomous_core import ExecutionReport
-from tests.own_pictures_support import SITES, attachment, jpeg_with_exif, model, png, repo
+from tests.own_pictures_support import SITES, site, attachment, jpeg_with_exif, model, png, repo
 
 OWNER = 'usr_GCWlMxENgr9vpwph'
 SAID = {'he': 'איפה לשים'}
@@ -74,11 +74,11 @@ PLAIN = [
     ('blog', 'התמונות מטייוואן', ['טייוואן']),
     ('blog', 'זאת מאבו דאבי', ['אבו דאבי']),
     ('lawyer', 'זו התמונה של עו״ד דנה לוי', ['עו״ד דנה לוי']),
-    ('lawyer', 'זה יוסף חורי', ['עו״ד יוסף חורי']),
+    ('lawyer', 'זה עו״ד יוסף חורי', ['עו״ד יוסף חורי']),
     ('contractor', 'התמונה הזאת מפרויקט מגדל הזית', ['מגדל הזית']),
     ('clinic', 'זה הסניף בבאר שבע', ['באר שבע']),
     ('falconry', 'this is the barn owl, put it there', ['Barn owl']),
-    ('falconry', 'the peregrin falcon', ['Peregrine falcon']),                       # a spelling mistake: the model's to read
+    ('falconry', 'the peregrine falcon', ['Peregrine falcon']),
     ('bakery', 'هذه الصورة لخبز الطابون', ['خبز الطابون']),
 ]
 
@@ -101,8 +101,12 @@ def outcome(got):
     return 'ok', {n: g['place'] for g in got['groups'] for n in g['pictures']}
 
 
-# right readings the checks in code still turn into a question (a refusal word elsewhere in the same part)
-ASKED_THOUGH_RIGHT: list = ['אחת לגלריה ולשנייה תפתח מדור חדש בשם מזגנים']     # "אחת" is not read as an order word
+# right, and asked all the same: the words say the place by meaning or in another language (no word of its name), or
+# hold only a part of it. A question costs one click; a wrong place costs the customer's trust.
+ASKED_THOUGH_RIGHT = [
+    'המכונה לכביסה שלנו', 'this one is footwear', 'זה של הבסים והרמקולים', 'לעמוד הראשי', 'هذه لفرن الخبز',
+    'the pasta with garlic and oil', 'the last two go to the gallery and the first to Shoes',
+    'الأولى للمخبز والثانية للمعرض', 'אחת לגלריה ולשנייה תפתח מדור חדש בשם מזגנים']
 
 
 class TheWords(unittest.TestCase):
@@ -200,7 +204,7 @@ class OneModelCall(unittest.TestCase):
 
     def test_a_sure_answer_from_the_list_is_taken_with_one_call(self):
         seen = []
-        self.assertEqual(self.read('זה מהטיולים עם הנצים', 1, ('Hawk walks', 'מהטיולים עם הנצים'), seen=seen),
+        self.assertEqual(self.read('from the walks with the hawks', 1, ('Hawk walks', 'walks with the hawks'), seen=seen),
                          ('ok', {1: 'Hawk walks'}))
         self.assertEqual(len(seen), 1)
         self.assertEqual([p['name'] for p in seen[0]['PLACES']], [p['name'] for p in self.PLACES])
@@ -409,7 +413,7 @@ class ThePage(unittest.TestCase):
         from tests.test_site_content_render import render
         page = render()[0]
         office = next(p['name'] for p in PG.page_places(repo(page)) if p['name'] == 'שיחת ייעוץ')
-        planned = plan(repo(page), 'התמונה הזאת זה לעמוד על המשרד', atts(), (office, None))
+        planned = plan(repo(page), 'התמונה הזאת זה לשיחת ייעוץ', atts(), (office, None))
         self.assertEqual(planned['status'], 'ok', planned)
         items = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
         after, missing = PG.apply(repo(page), items)
@@ -755,6 +759,181 @@ class TheRestOfTheMessage(unittest.TestCase):
         self.assertNotIn(OP.ASSET_KEY, self.assets(briefs))
         self.assertNotIn(OP.PENDING_KEY, self.assets(briefs))
         self.assertNotIn(SAID['he'], t.reply)
+
+
+class TheDeltaReview(unittest.TestCase):
+    PLACES = places_of('Shoes', 'Bags', 'מסכים וטלוויזיות', 'מכונות כביסה', 'לזניה')
+
+    def got(self, words, count=1, *answers, **over):
+        return OP.read(words, count, self.PLACES, model(*answers, **over))
+
+    # -- the reading checks: each turns a doubtful reading into a question -----------------------------
+    def test_a_question_is_never_a_placement(self):
+        for words in ('זה ללזניה?', 'is this for Shoes?', 'هل هذه لـ Shoes؟'):
+            with self.subTest(words):
+                where = 'לזניה' if 'לזניה' in words else 'Shoes'
+                self.assertEqual(outcome(self.got(words, 1, (where, None))), ('ask', [1]))
+        self.assertIsNone(OP.exact('Shoes?', self.PLACES))
+        self.assertIsNone(OP.answer_of('Shoes?', ['Shoes', 'Bags'], self.PLACES))
+
+    def test_only_a_part_of_the_name_is_asked_and_one_half_of_and_is_enough(self):
+        got = self.got('זה למכונות קפה', 1, ('מכונות כביסה', 'למכונות'))
+        self.assertEqual((outcome(got), got['candidates']), (('ask', [1]), []))                  # the whole list
+        self.assertEqual(outcome(self.got('זה לטלוויזיות', 1, ('מסכים וטלוויזיות', None))), ('ok', {1: 'מסכים וטלוויזיות'}))
+
+    def test_no_shared_word_is_one_question_with_one_button(self):
+        got = self.got('put it under footwear', 1, ('Shoes', 'under footwear'))
+        self.assertEqual(outcome(got), ('ask', [1]))
+        self.assertEqual([p['name'] for p in got['candidates']], ['Shoes'])
+        said = OP.question('en', 1, ['Shoes'])
+        self.assertIn('Should the picture go to "Shoes"?', said)
+        self.assertNotIn('1. Shoes', said)
+        planned = plan(repo(SITES['falconry']), 'the raptor one', atts(), ('Barn owl', None))
+        self.assertEqual((planned['status'], planned['choices']), ('ask', ['Barn owl']), planned)
+
+    def test_words_outside_every_quote_are_never_a_free_swap(self):
+        before = repo(SITES['restaurant'])
+        for words, quote in (('put it on לזניה and change the price to 50', 'put it on לזניה'),
+                             ('זה ללזניה ותשנה את המחיר ל 50', 'זה ללזניה'), ('זה ללזניה, תשנה את המחיר ל 50', 'זה ללזניה')):
+            with self.subTest(words):
+                planned = plan(before, words, atts(), ('לזניה', quote))
+                self.assertEqual((planned['status'], planned['plain']), ('ok', False), planned)
+                self.assertEqual(OC.words_of(OC.followup_of(words, 'p', planned)), words)        # the whole message
+        self.assertTrue(plan(before, 'זה ללזניה', atts(), ('לזניה', None))['plain'])
+
+    def test_an_unplaced_picture_is_never_a_free_swap(self):
+        planned = plan(repo(SITES['restaurant']), 'picture 1 is לזניה', atts(2), ('לזניה', 'picture 1 is לזניה'), None)
+        self.assertEqual((planned['status'], planned['plain']), ('ok', False), planned)
+
+    def test_the_model_is_told_about_near_names_and_orders_about_a_place(self):
+        for words in ('coffee machines are not washing machines', 'An order about the place itself'):
+            self.assertIn(words, OP.SYSTEM)
+
+    def test_one_picture_has_no_order_words(self):
+        got = self.got('זה ללזניה. פתוחים ראשון עד חמישי', 1, ('לזניה', 'זה ללזניה'))
+        self.assertEqual(outcome(got), ('ok', {1: 'לזניה'}))
+
+    def test_a_long_message_is_read_whole_or_asked_never_cut(self):
+        long = 'זה ללזניה. ' + 'אנחנו מסעדה משפחתית. ' * 400
+        self.assertGreater(len(long), 8000)
+        seen = []
+        self.got(long, 1, ('לזניה', 'זה ללזניה'), seen=seen)
+        self.assertEqual(seen[0]['MESSAGE'], long.strip())
+        planned = plan(repo(SITES['restaurant']), long, atts(), ('לזניה', 'זה ללזניה'))
+        self.assertEqual(OC.words_of(OC.followup_of(long, 'p', planned)), long.strip())
+        seen.clear()
+        got = self.got('זה ללזניה. ' + 'א ' * OP.READ_MAX, 1, ('לזניה', 'זה ללזניה'), seen=seen)
+        self.assertEqual((outcome(got), seen), (('ask', [1]), []))
+
+    # -- the page ----------------------------------------------------------------------------------------
+    def items(self, *specs):
+        return [PG.item(PHOTOS[i], 'image/png', attachment='att_' + str(i + 1) * 32, place=place, mode=mode, op=op)
+                for i, (place, mode, op) in enumerate(specs)]
+
+    def test_a_place_has_one_background_the_last(self):
+        two = self.items(('לזניה', 'background', 'add'), ('לזניה', 'background', 'add'))
+        first, _ = PG.apply(repo(SITES['restaurant']), two[:1])
+        later, _ = PG.apply(first, two[1:])
+        together, _ = PG.apply(repo(SITES['restaurant']), two)
+        for name, page in (('one after the other', later), ('in one message', together)):
+            with self.subTest(name):
+                [node] = PG._spots_of(page['public/index.html'], 'לזניה')
+                self.assertEqual([i.attrs['data-148-own'] for i in node.walk() if i.tag == 'img'], [two[1]['mark']])
+                self.assertEqual(PG.problems(page, two), [])
+
+    def test_the_brief_keeps_one_background_for_a_place(self):
+        metas = [{'id': f'att_{i}' , 'sha256': 'a' * 64} for i in (1, 2, 3)]
+        def group(*n, mode='background'):
+            return {'pictures': list(n), 'place': 'לזניה', 'new': False, 'mode': mode, 'quote': 'q'}
+        assets = {}
+        OP.record(assets, metas, [group(1, 2)])
+        self.assertEqual([p['id'] for p in assets[OP.ASSET_KEY]], ['att_2'])
+        OP.record(assets, metas, [group(3, mode='picture')])
+        OP.record(assets, metas, [group(1)])
+        self.assertEqual([(p['id'], p['mode']) for p in assets[OP.ASSET_KEY]],
+                         [('att_3', 'picture'), ('att_1', 'background')])
+
+    def test_a_picture_after_our_background_leaves_the_background_alone(self):
+        background, picture = self.items(('לזניה', 'background', 'add'), ('לזניה', 'picture', 'replace'))
+        first, _ = PG.apply(repo(SITES['restaurant']), [background])
+        [node] = PG._spots_of(first['public/index.html'], 'לזניה')
+        self.assertEqual(PG.shows(node), 0)
+        second, _ = PG.apply(first, [picture])
+        [node] = PG._spots_of(second['public/index.html'], 'לזניה')
+        styles = {i.attrs['data-148-own']: i.attrs['style'] for i in node.walk() if i.tag == 'img'}
+        self.assertIn('opacity:.28', styles[background['mark']])
+        self.assertNotIn('opacity', styles[picture['mark']])
+        self.assertEqual(PG.problems(second, [background, picture]), [])
+
+    def test_a_card_written_as_a_div_is_an_entry_not_overwritten(self):
+        page = site('חנות', [('tv', 'טלוויזיות', '<div class="grid"><div class="card"><h3>Sony 55</h3>'
+                                                 '<img src="assets/sony.webp" alt="Sony"></div></div>')])
+        planned = plan(repo(page), 'זה לטלוויזיות', atts(), ('טלוויזיות', None))
+        self.assertEqual((planned['status'], planned['items'][0]['op']), ('ok', 'add'), planned)
+        items = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
+        after, _ = PG.apply(repo(page), items)
+        self.assertIn('<img src="assets/sony.webp" alt="Sony">', after['public/index.html'])
+        self.assertEqual(PG.problems(after, items), [])
+        self.assertEqual(PG.apply(after, items)[0]['public/index.html'], after['public/index.html'])
+
+    def test_one_picture_that_is_there_is_replaced_and_several_never_are(self):
+        page = site('חנות', [('tv', 'טלוויזיות', '<p>x</p><img src="assets/old.webp" alt="old">')])
+        planned = plan(repo(page), 'זה לטלוויזיות', atts(), ('טלוויזיות', None))
+        self.assertEqual(planned['items'][0]['op'], 'replace', planned)
+        two = self.items(('טלוויזיות', 'picture', 'replace'), ('טלוויזיות', 'picture', 'replace'))
+        after, _ = PG.apply(repo(page), two)
+        self.assertIn('assets/old.webp', after['public/index.html'])
+        self.assertEqual(PG.problems(after, two), [])
+
+    def test_a_hidden_place_does_not_count(self):
+        [it] = self.items(('לזניה', 'picture', 'add'))
+        after, _ = PG.apply(repo(SITES['restaurant']), [it])
+        page = after['public/index.html']
+        for bad in (page.replace('<section id="menu"', '<section hidden id="menu"'),
+                    page.replace('<section id="menu"', '<section style="display:none" id="menu"')):
+            self.assertNotEqual(bad, page)
+            self.assertIn('is hidden', ' '.join(PG.problems({**after, 'public/index.html': bad}, [it])))
+
+    def test_a_data_url_in_a_style_is_removed_whole(self):
+        style = "color:red;background-image:url(data:image/png;base64,AAAA);margin:0;background:url('a;b.png')"
+        self.assertEqual(PG._without_background(style), 'color:red;margin:0')
+
+    # -- the conversation --------------------------------------------------------------------------------
+    conversation = TheConversationBeforeTheBuild.conversation
+    fresh = TheConversationBeforeTheBuild.fresh
+    reads = TheConversationBeforeTheBuild.reads
+    turn = TheConversationBeforeTheBuild.turn
+    assets = TheConversationBeforeTheBuild.assets
+    asked = TheRestOfTheMessage.asked
+
+    def two(self, s, words, *ids):
+        with mock.patch.dict('os.environ', ON):
+            return s.turn(project_id='p', account_id=OWNER, message=words, lang='he',
+                          attachments=[{**attachment(i, PHOTOS[i - 1]), 'width': 900} for i in ids])
+
+    def test_waiting_pictures_are_not_lost(self):
+        with mock.patch.dict('os.environ', ON):
+            s, briefs = self.asked()                                     # picture 1 waits
+            with self.reads('?'):
+                self.two(s, 'ועוד אחת', 2)
+            self.assertEqual({m['id'] for m in self.assets(briefs)[OP.PENDING_KEY]['metas']},
+                             {attachment(i, PHOTOS[i - 1])['id'] for i in (1, 2)})
+            s, briefs = self.asked()
+            before = self.assets(briefs)[OP.PENDING_KEY]
+            with self.reads(('לזניה', None)):
+                self.two(s, 'זאת הלזניה', 2)                              # a sure one: the question stays open
+        self.assertEqual(self.assets(briefs).get(OP.PENDING_KEY), before)
+        self.assertEqual([p['place'] for p in self.assets(briefs)[OP.ASSET_KEY]], ['לזניה'])
+
+    def test_a_placed_picture_is_not_also_the_main_image(self):
+        s, briefs = self.conversation()
+        briefs.latest('p').brief.assets['image'] = {'id': atts()[0]['id']}
+        with mock.patch.dict('os.environ', ON), self.reads(('לזניה', None)):
+            t = self.turn(s, 'התמונה הזאת זה לזניה', 1)
+        self.assertIsNone(self.assets(briefs).get('image'))
+        self.assertEqual(s._own_pictures_say(t, 'p', OWNER, {'claimed': {atts()[0]['id']}, 'groups': [], 'unsure': [],
+                                                             'cancel': False, 'left': False, 'spent': {}, 'recorded': True},
+                                             'he', atts(2)), atts(2)[1:])       # the reply does not speak of it again
 
 
 class WebsitesOnlyAndSwitchedOff(unittest.TestCase):

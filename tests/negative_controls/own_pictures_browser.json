@@ -143,6 +143,46 @@
    "expect_failed": [
     "test_after_the_build_the_unclear_place_is_a_button_in_the_change_panel"
    ]
+  },
+  {
+   "id": "OPB8",
+   "what": "the screen does not say the pictures are being read",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "t(turn.reading ? 'chatStOwnReading' : turn.stage)",
+     "new": "t(turn.stage)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_before_the_build_the_unclear_place_is_a_button"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_before_the_build_the_unclear_place_is_a_button"
+   ]
+  },
+  {
+   "id": "OPB9",
+   "what": "the change panel says nothing while the pictures are read",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "S.mod = { status: 'PICTURE_READING' }; renderMod();",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_browser.py::TheShippedScreen::test_after_the_build_the_unclear_place_is_a_button_in_the_change_panel"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_after_the_build_the_unclear_place_is_a_button_in_the_change_panel"
+   ]
   }
  ]
 }

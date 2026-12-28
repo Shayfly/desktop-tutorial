@@ -224,21 +224,31 @@ def _decorative(img: Node) -> bool:
             or 'brand-logo' in a.get('class', '') or (a.get('width', '').isdigit() and int(a['width']) <= 64))
 
 
-def _an_item(node: Node) -> bool:
-    return 'data-148-item' in node.attrs or node.tag in ('li', 'article', 'tr') and bool(_named_field(node) or node.text())
+def _an_item(node: Node, title: Node | None = None) -> bool:
+    if 'data-148-item' in node.attrs or node.tag in ('li', 'article', 'tr') and bool(_named_field(node) or node.text()):
+        return True
+    # a card written any other way: its own heading and its own picture, and not the holder of the part's title
+    inside = list(node.walk())
+    return title is not None and title not in inside and any(n.tag in _LEVEL for n in inside) \
+        and any(n.tag == 'img' for n in inside)
 
 
-def _own_nodes(node: Node):
+def _own_nodes(node: Node, title: Node | None = None):
     """The part itself, without the entries inside it: a section is not its items."""
+    title = title or next((n for n in node.walk() if n.tag in _LEVEL), None)
     yield node
     for c in node.children:
-        if not (_an_item(c) and c.tag != 'figure'):
-            yield from _own_nodes(c)
+        if not (_an_item(c, title) and c.tag != 'figure'):
+            yield from _own_nodes(c, title)
+
+
+def _our_background(n: Node) -> bool:
+    return n.tag == 'img' and 'data-148-own' in n.attrs and 'position:absolute' in n.attrs.get('style', '')
 
 
 def content_pictures(node: Node) -> list[Node]:
-    """The pictures that are this part's own (not an entry's inside it)."""
-    return [n for n in _own_nodes(node) if n.tag == 'img' and not _decorative(n)]
+    """The pictures that are this part's own (not an entry's inside it, not the background we put behind it)."""
+    return [n for n in _own_nodes(node) if n.tag == 'img' and not _decorative(n) and not _our_background(n)]
 
 
 _DRAWN = re.compile(r'background(-image)?\s*:[^;]*url\(')
@@ -276,8 +286,12 @@ def _figure(item: dict) -> str:
     return f'<figure style="margin:0">{_tag("img", {**_img_attrs(item), "style": _PICTURE_STYLE})}</figure>'
 
 
+# one declaration of an inline style: a ";" inside url(...) or a quoted text is part of it
+_DECLARATION = re.compile(r'''(?:url\([^)]*\)|"[^"]*"|'[^']*'|[^;])+''')
+
+
 def _without_background(style: str) -> str:
-    return ';'.join(x.strip() for x in style.split(';') if x.strip() and not re.match(r'\s*background(-image)?\s*:', x)
+    return ';'.join(x.strip() for x in _DECLARATION.findall(style) if x.strip() and not re.match(r'\s*background(-image)?\s*:', x)
                     and x.strip() != 'position:relative' and x.strip() != 'isolation:isolate')
 
 
@@ -293,8 +307,7 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
     album = next((n for n in _own_nodes(node) if 'data-148-album' in n.attrs), None)
     if mode == 'background':
         # one background: the one before (a picture of ours, or a CSS one) goes
-        edits += [(n.start, n.end, '') for n in node.children if n.tag == 'img' and 'data-148-own' in n.attrs
-                  and 'position:absolute' in n.attrs.get('style', '')]
+        edits += [(n.start, n.end, '') for n in node.children if _our_background(n)]
         style = _without_background(node.attrs.get('style', ''))
         style = ';'.join(x for x in (style, 'position:relative;isolation:isolate;background-image:none') if x)
         edits.append((node.start, node.open_end, _tag(node.tag, {**node.attrs, 'style': style})
@@ -423,6 +436,7 @@ def apply(repository: dict, items: list[dict], *, create: bool = True, own_secti
     for it in items:
         groups.setdefault((OP.key(it['place']), it['mode'], it['op']), []).append(it)
     for (_, mode, op), group in groups.items():
+        group = group[-1:] if mode == 'background' else group            # a place has one background: the last
         place = group[0]['place']
         where = [(p, len(_placed_at(out[p], place))) for p in pages(out)]
         where = [(p, n) for p, n in where if n]
@@ -458,11 +472,20 @@ def apply(repository: dict, items: list[dict], *, create: bool = True, own_secti
     return out, missing
 
 
+def _hidden(node: Node) -> bool:
+    """Not seen: it or a part around it is hidden in its own tag (a stylesheet's rules are not read)."""
+    return any('hidden' in n.attrs or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', n.attrs.get('style', ''))
+               for n in (node, *node.up()))
+
+
 def problems(repository: dict, items: list[dict]) -> list[str]:
     """What is wrong, as sentences; [] is a pass: each picture is a visible <img> with an alt, inside the named place,
     and its file is in the product with the bytes the record names."""
     out = []
+    behind = {OP.key(it['place']): it['mark'] for it in items if it.get('mode') == 'background'}
     for it in items:
+        if it.get('mode') == 'background' and behind[OP.key(it['place'])] != it['mark']:
+            continue                                                       # replaced by a later background
         label = f'the customer\'s picture for "{it["place"]}"'
         found = [(p, n) for p in pages(repository) for n in _placed_at(repository[p], it['place'])]
         if not found:
@@ -472,11 +495,11 @@ def problems(repository: dict, items: list[dict]) -> list[str]:
         if not imgs:
             out.append(f'{label} is not shown there')
             continue
+        if all(_hidden(img) for img in imgs):
+            out.append(f'{label} is hidden')
         for img in imgs:
             if not img.attrs.get('alt', '').strip():
                 out.append(f'{label} has no alt text')
-            if 'hidden' in img.attrs or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', img.attrs.get('style', '')):
-                out.append(f'{label} is hidden')
             path = img.attrs.get('src', '').lstrip('./').lstrip('/')
             body = repository.get(path)
             if not body or not RA.is_envelope(body) or hashlib.sha256(RA.decode(path, body)).hexdigest() != it['sha256']:

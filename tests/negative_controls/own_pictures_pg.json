@@ -225,8 +225,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": ":{digest}:{request_key or \"-\"}'[:300]",
-     "new": ":{digest}:{__import__(\"uuid\").uuid4().hex}'[:300]"
+     "old": ":{digest}:{request_key or \"-\"}'[:290]",
+     "new": ":{digest}:{__import__(\"uuid\").uuid4().hex}'[:290]"
     }
    ],
    "targets": [
@@ -234,6 +234,66 @@
    ],
    "expect_failed": [
     "test_the_one_model_call_goes_through_the_real_reservation"
+   ]
+  },
+  {
+   "id": "OPG13",
+   "what": "a failed call is remembered and never made again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "                if not failed(r):\n                    break",
+     "new": "                break"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_failed_reading_is_not_remembered"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_failed_reading_is_not_remembered"
+   ]
+  },
+  {
+   "id": "OPG14",
+   "what": "the reading is given up after the short wait",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "seconds=ML.LED_TURN_WAIT_SECONDS",
+     "new": "seconds=interpreter.wait"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_slow_reading_is_waited_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_slow_reading_is_waited_for"
+   ]
+  },
+  {
+   "id": "OPG15",
+   "what": "every change with pictures is free",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "if getattr(req, '_own_free', False):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_change_that_is_more_than_the_swap_reserves_the_credits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_change_that_is_more_than_the_swap_reserves_the_credits"
    ]
   }
  ]

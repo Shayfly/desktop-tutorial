@@ -116,8 +116,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "    if choose is None:\n        return ask\n",
-     "new": "    if choose is None:\n        return {**ask, 'unsure': [], 'rest': []}\n"
+     "old": "    if choose is None or len(message) > READ_MAX:\n        return ask\n",
+     "new": "    if choose is None or len(message) > READ_MAX:\n        return {**ask, 'unsure': [], 'rest': []}\n"
     }
    ],
    "targets": [
@@ -185,8 +185,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_change.py",
-     "old": "plain = rest == [] and everything and not",
-     "new": "plain = everything and not"
+     "old": "plain = rest == [] and not got['loose'] and everything and not",
+     "new": "plain = not got['loose'] and everything and not"
     }
    ],
    "targets": [
@@ -536,6 +536,40 @@
    ],
    "expect_failed": [
     "test_a_game_keeps_its_own_road"
+   ]
+  },
+  {
+   "id": "OP89",
+   "what": "the approval is not offered again after a picture joined",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if row is not None and (own['groups'] or stale) and",
+     "new": "if row is not None and stale and"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage::test_a_changed_request_is_offered_for_approval_again"
+   ],
+   "expect_failed": [
+    "test_a_changed_request_is_offered_for_approval_again"
+   ]
+  },
+  {
+   "id": "OP90",
+   "what": "a change refused because the flag is off has no words",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "T.en.modErrCodes.own_pictures_off =",
+     "new": "T.en.modErrCodes.own_pictures_no ="
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_every_stored_modification_failure_has_words"
    ]
   }
  ]

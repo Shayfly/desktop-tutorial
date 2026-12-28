@@ -49,6 +49,8 @@ def chromium():
         raise unittest.SkipTest('no Chromium')
 
 
+READING = {'he': 'קורא לאן כל תמונה שייכת…', 'en': 'Reading where each picture goes…', 'ar': 'نقرأ أين تذهب كل صورة…'}
+
 class _Chromium(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -179,12 +181,15 @@ class TheShippedScreen(_Chromium):
                 return j({'versions': [{'id': 'v1', 'created_at': '2026-12-28T10:00:00Z'}] if version else []})
             if path.endswith('/conversation') and request.method == 'POST':
                 body = json.loads(request.post_data)
+                if body.get('attachment_ids'):
+                    seen['status'] = page.locator('#chatStatus').text_content()      # what stands while it is read
                 return j(say(body['message'], body.get('attachment_ids') or []))
             if path.endswith('/conversation'):
                 return j({'messages': [], 'turn': {'actions': []}})
             if path.endswith('/builds/latest'):
                 return j({'build': None})
             if path.endswith('/modifications') and request.method == 'POST':
+                seen['panel'] = page.locator('#modifyState').text_content()
                 status, body = change(json.loads(request.post_data))
                 return j(body, status)
             if path.endswith('/attachments') and request.method == 'POST':
@@ -227,6 +232,7 @@ class TheShippedScreen(_Chromium):
                 button = page.locator('.bubble.assistant .acts').get_by_role('button', name='ספגטי בולונז', exact=True)
                 button.wait_for()
                 self.assertIn(SENT[lang], page.locator('.bubble.assistant').last.inner_text())
+                self.assertEqual(seen['status'], READING[lang])
                 self.shot(page, f'before-build-buttons-{lang}')
                 if lang == 'ar':                                          # the way out is a button too
                     page.locator('.bubble.assistant .acts').get_by_role('button', name=OP.cancel_words(lang), exact=True).click()
@@ -255,6 +261,7 @@ class TheShippedScreen(_Chromium):
                 button.wait_for()
                 self.assertIn(SENT[lang], page.locator('#modifyState').inner_text())
                 self.assertNotIn('picture_place', seen['changes'][0])
+                self.assertEqual(seen['panel'], READING[lang])
                 self.shot(page, f'after-build-buttons-{lang}')
                 button.click()
                 page.wait_for_function('() => S.mod && S.mod.id === "m1"')

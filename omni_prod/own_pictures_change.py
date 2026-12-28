@@ -79,13 +79,13 @@ def plan(repository: dict, message: str, attachments: list[dict], *, choose=None
             if shown and max(shown) == 0:
                 it['op'] = 'add'                        # nothing to replace there: it is added
     everything = sorted(n for g in groups for n in g['pictures']) == list(range(1, len(images) + 1))
-    plain = rest == [] and everything and not any(i['new'] for i in items)
+    plain = rest == [] and not got['loose'] and everything and not any(i['new'] for i in items)
     return {'status': 'ok', 'items': items, 'plain': plain, 'groups': groups}
 
 
 def followup_of(message: str, project_id: str, planned: dict) -> str:
     ref = {'project': project_id, 'plain': planned['plain'], 'items': planned['items']}
-    return f'{message.strip()[:4000]}\n{MARK}{json.dumps(ref, ensure_ascii=False, separators=(",", ":"))}'
+    return f'{message.strip()[:OP.READ_MAX]}\n{MARK}{json.dumps(ref, ensure_ascii=False, separators=(",", ":"))}'
 
 
 def carries_mark(text) -> bool:

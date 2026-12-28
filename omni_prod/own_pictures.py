@@ -32,7 +32,9 @@ MAX_PICTURES = 20
 MAX_NAME = 80
 ASSET_KEY = 'place_pictures'                  # brief.assets: the pictures that have their place
 PENDING_KEY = 'place_pictures_pending'        # brief.assets: the one question that is open
-PROMPT_VERSION = 'own-pictures/2'
+PROMPT_VERSION = 'own-pictures/3'
+READ_MAX = 12000                              # the change route's longest message: read whole, else asked, never cut
+RETRIES = 10                                  # how many times one message is sent again after calls that failed
 SHOWN = 40                                    # choices listed in a question; the rest are counted and can be typed
 UNDER = ' › '                                 # one name in two places: "parent › name"
 
@@ -79,7 +81,7 @@ def _variants(w: str) -> set[str]:
                 cur = cur[1:]
                 out.add(cur)
     elif w.startswith(('ال', 'لل', 'بال', 'وال')) and len(w) > 4:
-        out.add(w[w.index('ل') + 1:])
+        out.add(w[2:] if w.startswith('لل') else w[w.index('ل') + 1:])
     elif len(w) > 3 and w[0] in 'لبو' and re.match('[\u0621-\u064a]', w):
         out.add(w[1:])
     elif len(w) > 3 and w.endswith('s') and w.isascii():
@@ -173,6 +175,10 @@ _PICTURE_WORDS = frozenset(words('תמונה התמונה תמונות התמו�
 _REFUSALS = frozenset(words('אל לא בלי אסור dont not never without no لا لن ليس بدون'))
 _SENTENCE = re.compile(r'[^.,;:!?\n،؛؟]+')
 _AND = frozenset(words('and but אבל'))
+_ALSO = frozenset(words('also then plus גם ثم أيضا'))
+# words of a place's name that say nothing by themselves
+_SMALL = frozenset(words('a an the of our for to in and של את'))
+_QUESTION = re.compile(r'[?؟？]')
 
 
 def _count_words(table: str) -> dict:
@@ -196,6 +202,8 @@ def _forms(table, word: str):
 def _references(tokens: list[str], count: int) -> list[tuple[int, set[int]]]:
     """(position, pictures) for each way these words point at pictures by their order or number."""
     out, i = [], 0
+    if count == 1:
+        return out                   # one picture: an order word is about something else ("open Sunday first to Thursday")
     while i < len(tokens):
         w, after = tokens[i], tokens[i + 1] if i + 1 < len(tokens) else ''
         many, group = _forms(_SEVERAL, w), None
@@ -237,6 +245,25 @@ def _conjunction(word: str) -> bool:
     return word in _AND or len(word) > 2 and word[0] in 'וو'
 
 
+def _outside(message: str, quotes: list[str]) -> bool:
+    """A part of the message (cut at its punctuation and its "and"s) that no picture's quote touches."""
+    hay = words(message)
+    covered = {i for q in quotes for at in [_span(q, hay)] if at is not None for i in range(at, at + len(words(q)))}
+    at = 0
+    for m in _SENTENCE.finditer(message):
+        piece: list[int] = []
+        for w in words(m[0]):
+            if piece and (_conjunction(w) or w in _ALSO):
+                if not covered & set(piece):
+                    return True
+                piece = []
+            piece.append(at)
+            at += 1
+        if piece and not covered & set(piece):
+            return True
+    return False
+
+
 def clauses(message: str, count: int) -> list[dict]:
     """The message cut where the customer's own punctuation cuts it, and where one sentence points at several pictures:
     {'tokens', 'at' (its place among all the words), 'pictures' (pointed at by order or number; empty when none)}."""
@@ -268,12 +295,31 @@ SYSTEM = (
     "else], \"cancel\": true only when the customer says not to use the pictures at all}. place: the customer says this "
     "picture belongs there (by meaning, another language or a spelling mistake). new: they ask for a place that is not in "
     "PLACES. none: they do not say where to put it -- a question, a refusal, a complaint, a reference to the picture as an "
-    "example, a logo or the main picture. unsure: two places fit, or none does and they did not ask for a new one. Never "
-    "guess. Do not judge what a picture shows.")
+    "example, a logo or the main picture. unsure: two places fit, or none does and they did not ask for a new one. A "
+    "different product, country or person that only shares a word with a place is unsure (coffee machines are not washing "
+    "machines). An order about the place itself (its title overlaps, use these colours for it, delete something there and "
+    "put this instead) is none, or goes in rest. Never guess. Do not judge what a picture shows.")
+
+
+def _said(place: dict, quote: str) -> str:
+    """How much of the place's name the quote holds: 'whole' (the name, one of its other names, or one half of
+    "X and Y"), 'part' or 'nothing'. It reads no meaning: it only says when to ask."""
+    hay = set().union(*[_variants(w) for w in words(quote)])
+
+    def held(ws) -> list[bool]:
+        return [bool(_variants(w) & hay) for w in ws if w not in _SMALL]
+    shared = False
+    for name in (leaf(place['name']), *place.get('aliases', ())):
+        for half in (name, *re.split(r'\s*[&/+,]\s*|\s+(?:and\s+|ו(?=[א-ת]{3})|و(?=[\u0621-\u064a]{3}))', name)):
+            found = held(words(half))
+            if found and all(found):
+                return 'whole'
+            shared = shared or any(found)
+    return 'part' if shared else 'nothing'
 
 
 def _payload(message: str, count: int, places: list[dict], *, open_question: bool = False) -> str:
-    return json.dumps({'MESSAGE': message[:4000], 'PICTURES': count,
+    return json.dumps({'MESSAGE': message, 'PICTURES': count,
                        **({'ANSWERING': 'the customer was asked where these pictures go; MESSAGE may be the answer'}
                           if open_question else {}),
                        'PLACES': [{'n': i, 'name': leaf(p['name']), **({'under': p['within'][0]} if p.get('within') else {})}
@@ -309,6 +355,11 @@ def _checked(entry: dict, n: int, message: str, hay: list[str], parts: list[dict
         twins = [p for p in places if p['name'] != chosen and key(leaf(p['name'])) == key(leaf(chosen))]
         if twins and UNDER in chosen and _span(chosen.split(UNDER)[0], hay, loose=True) is None:
             return None                                   # one name in two places: the parent decides
+        held = _said(places[i - 1], quote)
+        if held == 'part':
+            return None                                   # only a part of the name was written: asked
+        if held == 'nothing':
+            return {'confirm': places[i - 1]}             # no word of the name was written: "is it this one?"
         return {'place': chosen, 'new': False}
     new = entry.get('new_name')
     if not (isinstance(new, str) and key(new) and len(new.strip()) <= MAX_NAME and _span(new, hay, loose=True) is not None):
@@ -329,12 +380,16 @@ def read_model(raw, message: str, count: int, places: list[dict]) -> dict | None
             and sorted(e['n'] for e in entries) == list(range(1, count + 1))):
         return None
     hay, parts = words(message), clauses(message, count)
-    placed, unsure, candidates = [], [], []
+    asking = bool(_QUESTION.search(message))                # a question is never an order to place
+    placed, unsure, candidates, confirms = [], [], [], {}
     for e in sorted(entries, key=lambda e: e['n']):
         if e.get('answer') == 'none':
             continue
         hit = _checked(e, e['n'], message, hay, parts, places) if e.get('answer') in ('place', 'new') else None
-        if hit is None:
+        if hit is not None and 'confirm' in hit:
+            unsure.append(e['n'])
+            confirms[e['n']] = hit['confirm']
+        elif hit is None or asking:
             unsure.append(e['n'])
             candidates += [places[i - 1] for i in e.get('candidates') or () if type(i) is int and 1 <= i <= len(places)]
         else:
@@ -352,9 +407,12 @@ def read_model(raw, message: str, count: int, places: list[dict]) -> dict | None
             same['pictures'].append(n)
         else:
             groups.append({'pictures': [n], **hit, 'mode': mode, 'quote': ' '.join(e['quote'].split())[:200]})
-    unique = list({p['name']: p for p in candidates}.values())
-    return {'groups': groups, 'unsure': sorted(unsure), 'candidates': unique if len(unique) > 1 else [],
-            'rest': [str(r) for r in rest if str(r).strip()], 'cancel': raw.get('cancel') is True}
+    unique = list({p['name']: p for p in [*confirms.values(), *candidates]}.values())
+    one = len(unique) == 1 and set(unsure) == set(confirms)          # one place to confirm: one button, not the list
+    quotes = [e['quote'] for e in entries if isinstance(e.get('quote'), str)]
+    return {'groups': groups, 'unsure': sorted(unsure), 'candidates': unique if len(unique) > 1 or one else [],
+            'rest': [str(r) for r in rest if str(r).strip()], 'cancel': raw.get('cancel') is True,
+            'loose': _outside(message, quotes)}
 
 
 def background(message: str) -> bool:
@@ -370,18 +428,18 @@ def website(brief=None, message: str = '') -> bool:
 
 def exact(message: str, places: list[dict]) -> str | None:
     """The one place whose full name the whole message is."""
-    text = key(message)
+    text = '' if _QUESTION.search(message or '') else key(message)
     hits = {p['name'] for p in places if text and text in {key(n) for n in (p['name'], *p.get('aliases', ()))}}
     return hits.pop() if len(hits) == 1 else None
 
 
 def read(message: str, count: int, places: list[dict], choose=None, *, open_question: bool = False) -> dict:
     """What the message says about these pictures: {'groups', 'unsure', 'candidates', 'rest' (None: not read),
-    'cancel'}. `choose(system, user, max_tokens) -> dict | None` is the one model call. Pictures in neither list are not
-    a placement."""
+    'cancel', 'loose' (something stands outside every quote)}. `choose(system, user, max_tokens) -> dict | None` is the
+    one model call. Pictures in neither list are not a placement."""
     message = (message or '').strip()
     everything = list(range(1, count + 1))
-    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False}
+    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False, 'loose': False}
     if not 0 < count <= MAX_PICTURES:
         return {**ask, 'unsure': [], 'rest': []}
     if not message:
@@ -390,7 +448,7 @@ def read(message: str, count: int, places: list[dict], choose=None, *, open_ques
     if name:
         return {**ask, 'unsure': [], 'rest': [], 'groups': [
             {'pictures': everything, 'place': name, 'new': False, 'mode': 'picture', 'quote': message}]}
-    if choose is None:
+    if choose is None or len(message) > READ_MAX:
         return ask
     got = read_model(choose(SYSTEM, _payload(message, count, places, open_question=open_question), 300 + 90 * count),
                      message, count, places)
@@ -414,17 +472,17 @@ def answer_of(message: str, choices: list[str], places: list[dict]) -> dict | No
 
 # ---------------------------------------------------------------------------------------------- what is said
 TEXT = {
-    'he': {'ask': 'איפה לשים את {n}? כתבו שם או מספר:', 'pictures': lambda n: 'התמונה' if n == 1 else f'{n} התמונות',
+    'he': {'ask': 'איפה לשים את {n}? כתבו שם או מספר:', 'confirm': 'לשים את {n} ב"{place}"?', 'pictures': lambda n: 'התמונה' if n == 1 else f'{n} התמונות',
            'none': 'אפשר לכתוב גם "אזור חדש ל..." עם שם.', 'placed': '{n} — "{place}"', 'done': 'קיבלתי. ',
            'new': ' (אזור חדש)', 'bg': ' (ברקע)', 'left': 'לא הצלחתי להבין לאן התמונות שייכות, ולכן לא שיבצתי אותן. '
            'צרפו אותן שוב וכתבו את שם המקום.', 'one': 'תמונה {i}', 'many': 'תמונות {i}', 'more': 'ועוד {n} מקומות — אפשר לכתוב את השם.',
            'cancel': 'לא לשבץ את התמונה', 'cancelled': 'בסדר, לא שיבצתי את התמונה.'},
-    'en': {'ask': 'Where should {n} go? Write a name or a number:', 'pictures': lambda n: 'the picture' if n == 1 else f'these {n} pictures',
+    'en': {'ask': 'Where should {n} go? Write a name or a number:', 'confirm': 'Should {n} go to "{place}"?', 'pictures': lambda n: 'the picture' if n == 1 else f'these {n} pictures',
            'none': 'You can also write "a new area for ..." with a name.', 'placed': '{n} — "{place}"', 'done': 'Got it. ',
            'new': ' (new area)', 'bg': ' (as background)', 'left': 'I could not tell where the pictures belong, so I did not '
            'place them. Attach them again and write the name of the place.', 'one': 'picture {i}', 'many': 'pictures {i}', 'more': 'and {n} more places — you can write the name.',
            'cancel': 'Do not place the picture', 'cancelled': 'All right, the picture was not placed.'},
-    'ar': {'ask': 'أين نضع {n}؟ اكتبوا اسمًا أو رقمًا:', 'pictures': lambda n: 'الصورة' if n == 1 else f'الصور الـ{n}',
+    'ar': {'ask': 'أين نضع {n}؟ اكتبوا اسمًا أو رقمًا:', 'confirm': 'هل نضع {n} في "{place}"؟', 'pictures': lambda n: 'الصورة' if n == 1 else f'الصور الـ{n}',
            'none': 'يمكن أيضًا كتابة "قسم جديد باسم ..." مع اسم.', 'placed': '{n} — "{place}"', 'done': 'وصلني. ',
            'new': ' (قسم جديد)', 'bg': ' (كخلفية)', 'left': 'لم أعرف أين مكان الصور، لذلك لم أضعها. أرفقوها من جديد '
            'واكتبوا اسم المكان.', 'one': 'صورة {i}', 'many': 'صور {i}', 'more': 'و{n} أماكن أخرى — يمكن كتابة الاسم.',
@@ -447,6 +505,8 @@ def question(lang: str, count: int, choices: list[str], numbers: list[int] | Non
     if len(choices) > SHOWN:
         listed += '\n' + T['more'].format(n=len(choices) - SHOWN)
     what = T['many' if len(numbers) > 1 else 'one'].format(i=', '.join(map(str, numbers))) if numbers else T['pictures'](count)
+    if len(choices) == 1:
+        return T['confirm'].format(n=what, place=choices[0]) + '\n' + T['none']
     return T['ask'].format(n=what) + ('\n' + listed if listed else '') + '\n' + T['none']
 
 
@@ -454,7 +514,7 @@ def said(lang: str, groups: list[dict]) -> str:
     T = _t(lang)
     out = []
     for g in groups:
-        i = g['pictures']
+        i = g['pictures'][-1:] if g['mode'] == 'background' else g['pictures']     # the last background is the one
         label = T['one' if len(i) == 1 else 'many'].format(i=', '.join(map(str, i)))
         out.append(T['placed'].format(n=label, place=g['place']) + (T['new'] if g['new'] else '')
                    + (T['bg'] if g['mode'] == 'background' else ''))
@@ -472,8 +532,11 @@ def record(assets: dict, metas: list[dict], groups: list[dict]) -> None:
         for i in g['pictures']:
             chosen.append({**{k: metas[i - 1].get(k) for k in META}, 'place': g['place'], 'new': g['new'],
                            'mode': g['mode'], 'quote': g['quote']})
+    behind = {key(c['place']): c['id'] for c in chosen if c['mode'] == 'background'}     # a place has one background
+    chosen = [c for c in chosen if c['mode'] != 'background' or behind[key(c['place'])] == c['id']]
     ids = {c['id'] for c in chosen}
-    kept = [c for c in assets.get(ASSET_KEY) or () if c['id'] not in ids]
+    kept = [c for c in assets.get(ASSET_KEY) or ()
+            if c['id'] not in ids and not (c.get('mode') == 'background' and key(c['place']) in behind)]
     if kept or chosen:
         assets[ASSET_KEY] = (kept + chosen)[-MAX_PICTURES * 3:]
 
@@ -522,17 +585,28 @@ def chooser(interpreter, *, account_id: str, project_id: str, request_key, spent
     def choose(system: str, user: str, max_tokens: int):
         import hashlib
         from .intake import budget as B
+        from .intake import model_led as ML
+        from .intake import worker_route as WR
+
+        def failed(r) -> bool:
+            return r.state in (B.RELEASED, B.UNKNOWN) or r.state == B.SETTLED \
+                and not ((r.result or {}).get('ok') and isinstance((r.result or {}).get('raw'), dict))
         try:
             quote = B.quote(system=system, user=user, max_tokens=max_tokens, task='conversation',
                             venice_profile=interpreter.venice_profile)
             digest = hashlib.sha256(user.encode('utf-8')).hexdigest()[:24]
-            r = interpreter.svc.reserve(
-                # the same request asked again (a retry, a click on its question) is the same reservation: paid once
-                idempotency_key=f'own-pictures:{account_id}:{project_id}:{digest}:{request_key or "-"}'[:300],
-                account_id=account_id, project_id=project_id, quote_=quote, caps=interpreter.caps,
-                lane=interpreter.lane, campaign_id=interpreter.campaign_id,
-                payload={'system': system, 'user': user, 'max_tokens': max_tokens, 'task': 'conversation',
-                         'prompt_version': PROMPT_VERSION})
+            # the same request asked again (a retry, a click on its question) is the same reservation: paid once. One
+            # that failed is not an answer: the next attempt is a new call.
+            first = f'own-pictures:{account_id}:{project_id}:{digest}:{request_key or "-"}'[:290]
+            for attempt in range(RETRIES):
+                r = interpreter.svc.reserve(
+                    idempotency_key=f'{first}:retry{attempt}' if attempt else first,
+                    account_id=account_id, project_id=project_id, quote_=quote, caps=interpreter.caps,
+                    lane=interpreter.lane, campaign_id=interpreter.campaign_id,
+                    payload={'system': system, 'user': user, 'max_tokens': max_tokens, 'task': 'conversation',
+                             'prompt_version': PROMPT_VERSION})
+                if not failed(r):
+                    break
         except Exception as exc:  # noqa: BLE001 -- no budget or no quote: no call, the customer is asked
             _LOG.warning('OWN_PICTURES_MODEL_NOT_USED project=%s %s: %s', project_id, type(exc).__name__, str(exc)[:200])
             return None
@@ -543,8 +617,13 @@ def chooser(interpreter, *, account_id: str, project_id: str, request_key, spent
             except Exception as exc:  # noqa: BLE001 -- nothing was sent: the money is given back
                 interpreter.svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}')
                 return None
-        current = B.wait_until_final(interpreter.svc, r.id, account_id=account_id, seconds=interpreter.wait,
-                                     sleep=interpreter.sleep, clock=interpreter.clock)
+        # waited for as long as a led turn's answer is; given up at once when no worker is there to take it
+        current = B.wait_until_final(interpreter.svc, r.id, account_id=account_id, seconds=ML.LED_TURN_WAIT_SECONDS,
+                                     sleep=interpreter.sleep, clock=interpreter.clock,
+                                     give_up=interpreter._nobody_there())
+        if current is not None and current.state in (B.RESERVED, B.CLAIMED) \
+                and interpreter.svc.release(r.id, reason=WR.NOT_TAKEN):
+            return None                                        # nobody took it: nothing was spent
         spent['reservation_id'] = r.id
         if current is None or current.state != B.SETTLED:
             spent.update(cost_usd=None, cost_state='PENDING')

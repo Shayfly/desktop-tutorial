@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import base64
 import os
+import threading
+from decimal import Decimal
+from types import SimpleNamespace
 import sys
 import uuid
 import json
@@ -359,8 +362,8 @@ def test_the_one_model_call_goes_through_the_real_reservation(owner):
     from omni_prod.intake import worker_route as WR
     from tests.test_shot_fix_pg import Transport, gateway_with
     places = [{'name': 'Our birds', 'within': ()}, {'name': 'Hawk walks', 'within': ()}]
-    words = 'זה מהטיולים עם הנצים'
-    transport = Transport(doc={'pictures': [{'n': 1, 'answer': 'place', 'place': 2, 'quote': 'מהטיולים עם הנצים'}], 'rest': []})
+    words = 'these are from the walks with the hawks'
+    transport = Transport(doc={'pictures': [{'n': 1, 'answer': 'place', 'place': 2, 'quote': 'from the walks with the hawks'}], 'rest': []})
     Transport.calls = []
     env = {'OMNI_INTAKE_MODEL': '1', 'OMNI_INTAKE_VIA_WORKER': '1', 'OMNI_ZERO_COST_MODE': '0', 'OMNI_ALLOW_EXTERNAL_FALLBACK': '1',
            'OMNI_INTAKE_MODEL_BUDGET_USD': '0.15', 'OMNI_INTAKE_DAILY_BUDGET_USD': '5', 'GEMINI_API_KEY': 'test-only-not-a-key'}
@@ -377,3 +380,67 @@ def test_the_one_model_call_goes_through_the_real_reservation(owner):
     assert again == got, again
     assert len(Transport.calls) == 1 and spent['cost_usd'] is not None and spent['reservation_id'], spent
     print('OWN_PICTURES_CALL_COST', spent)
+
+
+def _real_route(owner, gateway, enqueue=None):
+    """The chooser over the real reservation service and the real worker function; `gateway` is the provider."""
+    from omni_prod import own_pictures as OP
+    from omni_prod.intake import budget as B
+    from omni_prod.intake import reservation_worker as RW
+    from omni_prod.intake import worker_route as WR
+
+    def work(rid):
+        RW.execute_reservation(IA._v28_pool, rid, gateway_factory=lambda *_a: gateway)
+    interpreter = WR.ReservedWorkerInterpreter(B.ReservationService(IA._v28_pool), enqueue or work, account_id=owner.account_id,
+                                               project_id=owner.key, request_key=None, wait_seconds=0.01,
+                                               caps=B.Caps(project_usd=Decimal('1'), daily_usd=Decimal('1000')))
+    return OP.chooser(interpreter, account_id=owner.account_id, project_id=owner.key, request_key=None, spent={}), work
+
+
+class _Model:
+    def __init__(self, *answers):
+        self.answers, self.calls, self.recorder = list(answers), 0, SimpleNamespace(records=[])
+
+    def complete_json(self, **_):
+        self.calls += 1
+        answer = self.answers.pop(0)
+        if answer is None:
+            raise RuntimeError('the provider failed')
+        return answer
+
+
+def test_a_failed_reading_is_not_remembered(owner):
+    gateway = _Model(None, {'n': 1})
+    choose, _ = _real_route(owner, gateway)
+    assert choose('s', 'u', 100) is None
+    assert choose('s', 'u', 100) == {'n': 1}                     # asked again: a new call
+    assert choose('s', 'u', 100) == {'n': 1} and gateway.calls == 2      # an answer is paid for once
+
+
+def test_a_slow_reading_is_waited_for(owner):
+    gateway, started = _Model({'n': 2}), []
+
+    def later(rid):
+        started.append(threading.Timer(1.0, work, args=(rid,)))
+        started[-1].start()
+    choose, work = _real_route(owner, gateway, enqueue=later)
+    assert choose('s', 'slow', 100) == {'n': 2}                  # longer than the interpreter's own short wait
+    started[0].join(10)
+
+
+def test_a_change_that_is_more_than_the_swap_reserves_the_credits(owner):
+    att = owner.upload(png((9, 9, 9)))
+    with _reads(('לזניה', 'התמונה ללזניה'), rest=['ותשנה את המחיר ל 70']):
+        r = owner.change('התמונה ללזניה, ותשנה את המחיר ל 70', [att])
+    assert r.status_code == 202, r.text[:300]
+    assert _credits(r.json()['modification_id']) == 30
+    other = Customer('plain-owner')
+    with mock.patch.object(pricing, 'OWNER_ACCOUNT_ID', other.account_id), _reads(('לזניה', None)):
+        plain = other.change('התמונה הזאת זה לזניה', [other.upload(png((8, 8, 8)))])
+    assert plain.status_code == 202 and _credits(plain.json()['modification_id']) == 0, plain.text[:300]
+
+
+def _credits(modification_id):
+    with IA._v28_pool.connection() as conn:
+        return conn.execute('SELECT credits_reserved FROM credit_reservations WHERE build_id = %s', (modification_id,)).fetchone()[0]
+
