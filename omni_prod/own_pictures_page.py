@@ -260,6 +260,13 @@ def css_pictures(node: Node) -> list[Node]:
     return [n for n in _own_nodes(node) if _DRAWN.search(n.attrs.get('style', ''))]
 
 
+def every_picture(node: Node) -> list[Node]:
+    """All the pictures inside a place, in its entries too: what "replace" can mean. Our own background is not one."""
+    inside = list(node.walk())
+    return [n for n in inside if n.tag == 'img' and not _decorative(n) and not _our_background(n)] \
+        + [n for n in inside if _DRAWN.search(n.attrs.get('style', ''))]
+
+
 def shows(node: Node) -> int:
     return len(content_pictures(node)) + len(css_pictures(node))
 
@@ -298,7 +305,8 @@ def _without_background(style: str) -> str:
 
 def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op: str = 'add') -> str:
     """One page with the pictures at this element; nothing else changes. Pictures already there stay as they are.
-    `op`: 'replace' puts one picture in the place of the one the part shows; 'add' adds beside what it shows."""
+    `op`: 'replace' puts one picture in the place of the one that is the part's own; 'swap' (the customer asked to
+    replace) in the place of the only one anywhere inside it; 'add' adds beside what it shows."""
     there = {n.attrs.get('data-148-own') for n in node.walk() if n.tag == 'img'}            # as problems() looks
     items = [i for i in items if i['mark'] not in there]
     if not items:
@@ -306,6 +314,9 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
     edits: list[tuple[int, int, str]] = []
     shown = content_pictures(node)
     album = next((n for n in _own_nodes(node) if 'data-148-album' in n.attrs), None)
+    inside = every_picture(node) if op == 'swap' and len(items) == 1 else []
+    only = inside[0] if len(inside) == 1 else None          # the one picture the customer asked to replace
+    drawn = only is not None and bool(_DRAWN.search(only.attrs.get('style', '')))
     if mode == 'background':
         # one background: the one before (a picture of ours, or a CSS one) goes
         edits += [(n.start, n.end, '') for n in node.children if _our_background(n)]
@@ -313,8 +324,8 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
         style = ';'.join(x for x in (style, 'position:relative;isolation:isolate;background-image:none') if x)
         edits.append((node.start, node.open_end, _tag(node.tag, {**node.attrs, 'style': style})
                       + ''.join(_tag('img', {**_img_attrs(i), 'style': _BACK_STYLE}) for i in items[-1:])))
-    elif op == 'replace' and len(shown) == 1 and len(items) == 1:          # several are never replaced: added beside
-        old, item = shown[0], items[0]
+    elif op == 'replace' and len(shown) == 1 and len(items) == 1 or only is not None and not drawn:
+        old, item = shown[0] if only is None else only, items[0]            # several are never replaced: added beside
         kept = {k: v for k, v in old.attrs.items()                             # no other file may stay named on the tag
                 if not ('src' in k or 'sizes' in k or k in ('alt', 'width', 'height', 'data-original', 'data-lazy'))}
         new = {**kept, **_img_attrs(item)}
@@ -324,6 +335,9 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
         edits.append((old.start, old.open_end, _tag('img', new)))
         if old.parent.tag == 'picture':                                  # a <source> would still show the old picture
             edits += [(c.start, c.end, '') for c in old.parent.children if c.tag == 'source']
+    elif drawn and only.start != node.start:                  # a picture drawn by CSS inside: ours stands where it stood
+        style = _without_background(only.attrs.get('style', ''))
+        edits.append((only.start, only.open_end, _tag(only.tag, {**only.attrs, 'style': style}) + _figure(items[0])))
     elif album is not None:
         edits.append((album.close_start, album.close_start, ''.join(map(_figure, items))))
     elif node.tag in ('li', 'article', 'tr') or 'data-148-item' in node.attrs:
@@ -344,7 +358,7 @@ def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op
             at = kids[0]
         edits.append((at.close_start, at.close_start,
                       f'<div data-148-album style="{_ALBUM_STYLE}">{"".join(map(_figure, items))}</div>'))
-    if mode != 'background' and op == 'replace' and not shown:          # a picture drawn by CSS: it is replaced, not stacked
+    if mode != 'background' and (op == 'replace' and not shown or drawn and only.start == node.start):   # replaced, not stacked
         for n in css_pictures(node):
             style = _without_background(n.attrs.get('style', ''))
             edits.append((n.start, n.open_end, _tag(n.tag, {**n.attrs, 'style': style})))

@@ -85,7 +85,7 @@ PLAIN = [
 
 
 def plan(repository, words, atts_, *answers, **over):
-    choose = model(*answers, **{k: over.pop(k) for k in ('rest', 'courtesy', 'cancel', 'seen') if k in over}) if answers else None
+    choose = model(*answers, **{k: over.pop(k) for k in ('rest', 'courtesy', 'action', 'cancel', 'seen') if k in over}) if answers else None
     return OC.plan(repository, words, atts_, choose=choose, **over)
 
 
@@ -376,7 +376,8 @@ class ThePage(unittest.TestCase):
 
     def test_adding_beside_one_that_is_there_keeps_both(self):
         _, first, items = self.put('blog', 'התמונה מטייוואן', 'טייוואן')
-        planned = plan(first, 'תוסיף גם את התמונה הזאת לטייוואן', [attachment(2, PHOTOS[1])], ('טייוואן', None))
+        planned = plan(first, 'תוסיף גם את התמונה הזאת לטייוואן', [attachment(2, PHOTOS[1])], ('טייוואן', None),
+                       action=('add', 'תוסיף גם'))
         more = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
         second, _ = PG.apply(first, more)
         self.assertEqual(PG.problems(second, items + more), [])
@@ -983,6 +984,88 @@ class TheDeltaReview(unittest.TestCase):
         [node] = [n for n in PG.parse(once).walk() if n.tag == 'section']
         self.assertEqual(PG.put(once, node, [{**it, 'path': 'assets/x.webp'}]), once)
 
+    SHAPES = {
+        'text column': '<div><p>x</p><img src="assets/o.webp" alt="o"></div><div><p>y</p></div>',
+        'inner div of a list item': '<ul><li><h4>Sony</h4><div><span>48</span><img src="assets/o.webp" alt="o"></div></li></ul>',
+        'media with a caption': '<div class="media"><img src="assets/o.webp" alt="o"><p>caption</p></div><p>x</p>',
+        'css column': '<div class="col" style="color:red;background-image:url(assets/o.webp)"><p>x</p></div><p>y</p>',
+        'css with no words': '<div class="photo" style="background:url(assets/o.webp)"></div><p>y</p>'}
+
+    def shape(self, inner):
+        return repo(site('חנות', [('tv', 'טלוויזיות', inner)]))
+
+    def count(self, repository):
+        return len([n for n in PG.every_picture(PG.parse(repository['public/index.html']))])
+
+    def replaced(self, before, words, place='טלוויזיות', **over):
+        planned = plan(before, words, atts(), (place, None), **over)
+        if planned['status'] != 'ok':
+            return planned, before
+        items = OC.pictures({'project': 'p', 'items': planned['items']}, loader())
+        after, missing = PG.apply(before, items)
+        self.assertEqual((missing, PG.problems(after, items)), ([], []))
+        self.assertEqual(PG.apply(after, items)[0]['public/index.html'], after['public/index.html'])
+        return planned, after
+
+    def test_asked_to_replace_the_one_picture_inside_is_replaced(self):
+        for name, inner in self.SHAPES.items():
+            with self.subTest(name):
+                before = self.shape(inner)
+                planned, after = self.replaced(before, 'במקום התמונה שיש שם בטלוויזיות', action=('replace', 'במקום התמונה שיש שם'))
+                self.assertEqual((planned['status'], planned['plain']), ('ok', True), planned)
+                self.assertEqual((self.count(before), self.count(after)), (1, 1))
+                self.assertNotIn('o.webp', after['public/index.html'])
+
+    def test_not_asked_to_replace_a_picture_inside_is_never_put_over(self):
+        for name, inner in self.SHAPES.items():
+            if name == 'css with no words':
+                continue                                     # no words of its own: the part's own picture, as before
+            with self.subTest(name):
+                before = self.shape(inner)
+                for over in ({}, {'action': ('add', 'זה')}, {'action': ('replace', 'words they never wrote')}):
+                    _, after = self.replaced(before, 'זה לטלוויזיות', **over)
+                    self.assertEqual((self.count(after), 'o.webp' in after['public/index.html']), (2, True), over)
+
+    def test_asked_to_replace_in_a_list_item_the_picture_in_its_inner_box(self):
+        before = self.shape('<ul><li><h4>Sony</h4><div><span>48</span><img src="assets/o.webp" alt="o"></div></li></ul>')
+        planned, after = self.replaced(before, 'תחליף את התמונה של Sony', 'Sony', action=('replace', 'תחליף את התמונה'))
+        self.assertEqual((planned['status'], self.count(after)), ('ok', 1), planned)
+        _, after = self.replaced(before, 'זה ל-Sony', 'Sony')
+        self.assertEqual(self.count(after), 2)
+
+    def test_added_is_added_even_to_a_part_with_one_picture(self):
+        before = self.shape('<p>x</p><img src="assets/o.webp" alt="o">')
+        planned, after = self.replaced(before, 'תוסיף גם לטלוויזיות', action=('add', 'תוסיף גם'))
+        self.assertEqual((planned['items'][0]['op'], self.count(after)), ('add', 2))
+
+    def test_two_cards_are_asked_and_none_is_added_to(self):
+        before = self.shape('<div><div class="card"><img src="assets/o.webp" alt="o"><p>a</p></div>'
+                            '<div class="card"><img src="assets/p.webp" alt="p"><p>b</p></div></div>')
+        planned, _ = self.replaced(before, 'תחליף את התמונה בטלוויזיות', action=('replace', 'תחליף את התמונה'))
+        self.assertEqual(planned['status'], 'ask_add', planned)
+        planned, after = self.replaced(self.shape('<p>y</p>'), 'תחליף את התמונה בטלוויזיות', action=('replace', 'תחליף את התמונה'))
+        self.assertEqual((planned['items'][0]['op'], self.count(after)), ('add', 1))
+
+    def test_what_is_called_courtesy_can_still_be_an_order(self):
+        before = repo(SITES['restaurant'])
+        for piece in ('ועוד 50', 'גם לטירמיסו', 'ותשנה לו את כל הכותרת'):
+            with self.subTest(piece):
+                planned = plan(before, f'זה ללזניה {piece}', atts(), ('לזניה', 'זה ללזניה'), courtesy=[piece])
+                self.assertEqual((planned['status'], planned['plain']), ('ok', False), planned)
+        self.assertTrue(plan(before, 'זה ללזניה תודה רבה לכם חברים', atts(), ('לזניה', 'זה ללזניה'),
+                             courtesy=['תודה רבה לכם חברים'])['plain'])
+
+    def test_no_to_the_only_place_asks_in_open_words(self):
+        s, briefs = self.one_button()
+        row = briefs.latest('p')
+        with mock.patch.dict('os.environ', ON), self.reads(None), \
+                mock.patch.object(OP, 'brief_places', lambda text: places_of('לזניה')):
+            t = self.turn(s, 'לא')
+        self.assertEqual(self.assets(briefs)[OP.PENDING_KEY]['choices'], [])
+        self.assertIn(OP.TEXT['he']['where'].format(n=OP.TEXT['he']['pictures'](1)), t.reply)
+        self.assertNotIn(OP.TEXT['he']['confirm'].format(n=OP.TEXT['he']['pictures'](1), place='לזניה'), t.reply)
+        self.assertEqual([a['choice'] for a in t.actions if a['type'] == 'picture_place'], [OP.cancel_words('he')])
+
     def test_a_build_replaces_only_for_the_one_picture_of_a_place(self):
         rows = [{'id': f'att_{i:032x}', 'sha256': f'{i}' * 64, 'place': place, 'new': False, 'mode': 'picture', 'quote': 'q'}
                 for i, place in ((1, 'לזניה'), (2, 'טירמיסו'), (3, 'טירמיסו'))]
@@ -1159,12 +1242,13 @@ class ThePageHolds(unittest.TestCase):
         main = '<section><h2>גלריה</h2><div><img src="/assets/a.webp" alt="a"><img src="/assets/b.webp" alt="b"></div></section>'
         out = self.apply(main, self.one('גלריה', op='replace'))
         self.assertEqual(out.count('<img'), 3)
-        planned = plan({'public/index.html': self.page(main)}, 'תחליף את התמונה בגלריה', atts(), ('גלריה', None))
+        planned = plan({'public/index.html': self.page(main)}, 'תחליף את התמונה בגלריה', atts(), ('גלריה', None),
+                       action=('replace', 'תחליף'))
         self.assertEqual(planned['status'], 'ask_add', planned)
 
     def test_a_css_background_is_replaced_not_stacked(self):
         main = '<section style="color:red;background-image:url(/assets/old.webp)"><h2>אודות</h2></section>'
-        for over in ({'op': 'replace'}, {'mode': 'background'}):
+        for over in ({'op': 'replace'}, {'op': 'swap'}, {'mode': 'background'}):
             with self.subTest(over):
                 out = self.apply(main, self.one('אודות', **over))
                 self.assertNotIn('old.webp', out)
