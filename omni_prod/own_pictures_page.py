@@ -1,0 +1,473 @@
+"""The page side of the customer's own pictures (own_pictures.py): which places a site's pages hold, and putting a
+picture at one of them.
+
+No model writes anything here. The platform reads the pages it serves, finds the named part, and changes only that
+part: an existing picture's tag (src, alt, size), or one added figure or album. The picture is a file under assets/
+(repository_assets), converted and without metadata (web_rendition), and recorded in .omni/own_pictures.json and, on a
+page of the site engine (docs/design/site-engine.md), in the site record's asset list.
+
+The same function serves the build (a repository transform after generation and after every repair) and a change after
+it, so there is one rule for where a picture goes and one check that it is there (problems()).
+"""
+from __future__ import annotations
+
+import hashlib
+import html
+import json
+import re
+from html.parser import HTMLParser
+
+from . import own_pictures as OP
+from . import repository_assets as RA
+
+RECORDS = '.omni/own_pictures.json'
+PROJECT = '.omni/project.json'
+ACCEPTANCE_ID = 'own-picture-at-its-place'
+_VOID = frozenset('area base br col embed hr img input link meta source track wbr'.split())
+_LEVEL = {'h1': 1, 'h2': 2, 'h3': 3, 'h4': 4, 'h5': 5, 'h6': 5, 'summary': 3}
+_UNIT = ('li', 'article', 'section', 'details', 'tr', 'figure')
+_CHROME = ('nav', 'header', 'footer', 'script', 'style', 'template', 'form')
+_SKIP = ('node_modules/', '.omni/', 'dist/', 'build/', 'vendor/', 'tests/')
+
+
+class PlaceError(ValueError):
+    def __init__(self, code: str, detail: str = ''):
+        super().__init__(f'{code}: {detail}' if detail else code)
+        self.code = code
+
+
+class Node:
+    __slots__ = ('tag', 'attrs', 'start', 'open_end', 'close_start', 'end', 'children', 'parent', 'texts')
+
+    def __init__(self, tag, attrs, start, open_end, parent):
+        self.tag, self.attrs, self.start, self.open_end, self.parent = tag, attrs, start, open_end, parent
+        self.close_start, self.end, self.children, self.texts = None, None, [], []
+
+    def walk(self):
+        yield self
+        for c in self.children:
+            yield from c.walk()
+
+    def text(self) -> str:
+        return ' '.join(' '.join([t for n in self.walk() if n.tag not in ('script', 'style') for t in n.texts]).split())
+
+    def up(self):
+        n = self.parent
+        while n is not None and n.tag != '#root':
+            yield n
+            n = n.parent
+
+
+class _Tree(HTMLParser):
+    def __init__(self, source: str):
+        super().__init__(convert_charrefs=True)
+        self.source = source
+        self.lines = [0] + [m.end() for m in re.finditer('\n', source)]
+        self.root = Node('#root', {}, 0, 0, None)
+        self.stack = [self.root]
+        self.feed(source)
+        self.close()
+        for n in self.stack:
+            n.close_start = n.end = len(source)
+
+    def _at(self) -> int:
+        line, col = self.getpos()
+        return self.lines[line - 1] + col
+
+    def handle_starttag(self, tag, attrs):
+        at = self._at()
+        node = Node(tag, {k: v or '' for k, v in attrs}, at, at + len(self.get_starttag_text()), self.stack[-1])
+        self.stack[-1].children.append(node)
+        if tag in _VOID or self.get_starttag_text().rstrip().endswith('/>'):
+            node.close_start = node.end = node.open_end
+        else:
+            self.stack.append(node)
+
+    handle_startendtag = handle_starttag
+
+    def handle_endtag(self, tag):
+        at = self._at()
+        for i in range(len(self.stack) - 1, 0, -1):
+            if self.stack[i].tag == tag:
+                gt = self.source.find('>', at)
+                for n in self.stack[i:]:
+                    n.close_start = at
+                    n.end = gt + 1 if n is self.stack[i] else at
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        self.stack[-1].texts.append(data)
+
+
+def parse(source: str) -> Node:
+    return _Tree(source).root
+
+
+def pages(repository: dict) -> list[str]:
+    """The HTML pages the site serves, the home page first."""
+    out = [p for p, t in repository.items()
+           if p.lower().endswith(('.html', '.htm')) and isinstance(t, str) and not RA.is_envelope(t)
+           and not any(p.startswith(d) or f'/{d}' in p for d in _SKIP)
+           and p.rsplit('/', 1)[-1] not in ('legal.html', 'terms.html', 'privacy.html')]
+    return sorted(out, key=lambda p: (not p.endswith('index.html'), p))
+
+
+def _named_field(node: Node) -> str:
+    for n in node.walk():
+        if n.attrs.get('data-148-field') in ('name', 'title'):
+            return n.text()
+    for n in node.walk():
+        if n.tag in _LEVEL:
+            return n.text()
+    return node.attrs.get('aria-label', '')
+
+
+def _container(heading: Node) -> Node:
+    """The part a heading names: up to the first list entry, article or section, never past a part that holds another
+    heading of the same or a higher rank."""
+    level, at = _LEVEL[heading.tag], heading
+    for parent in heading.up():
+        if parent.tag in ('body', 'main', 'html'):
+            break
+        if any(n is not heading and n.tag in _LEVEL and _LEVEL[n.tag] <= level for n in parent.walk()):
+            break
+        at = parent
+        if parent.tag in _UNIT or 'data-148-item' in parent.attrs or 'data-148-part' in parent.attrs:
+            break
+    return at
+
+
+def _name_ok(name: str) -> bool:
+    return 2 <= len(name) <= OP.MAX_NAME and len(name.split()) <= 8 and bool(OP.key(name))
+
+
+def spots(source: str) -> list[tuple[str, Node]]:
+    """(name, element) for every named part of one page, outside the menu, header, footer and forms."""
+    root = parse(source)
+    out, taken = [], set()
+
+    def add(name: str, node: Node) -> None:
+        name = ' '.join(name.split()).strip(' :')
+        if _name_ok(name) and node.tag != '#root' and (OP.key(name), node.start) not in taken \
+                and not any(a.tag in _CHROME for a in (node, *node.up())):
+            taken.add((OP.key(name), node.start))
+            out.append((name, node))
+    nodes = list(root.walk())
+    for n in nodes:
+        if 'data-148-item' in n.attrs or (n.attrs.get('data-148-part') or '') not in ('', 'header', 'nav', 'footer'):
+            add(_named_field(n), n)
+    marked = [n for _, n in out]
+    for n in nodes:
+        if n.tag in _LEVEL and not any(a in marked and 'data-148-item' in a.attrs for a in n.up()):
+            add(n.text(), _container(n))
+    for n in nodes:
+        if n.tag in ('li', 'tr', 'dt') and not any(c.tag in _LEVEL for c in n.walk()):
+            first = next((c.text() for c in n.children if c.text()), '') or ' '.join(n.texts)
+            add(first, n)
+    return out
+
+
+def page_places(repository: dict) -> list[dict]:
+    """The places of the built site, one per name: {'name', 'aliases', 'within'}."""
+    out: dict[str, dict] = {}
+    for path in pages(repository):
+        source = repository[path]
+        found = spots(source)
+        labels = {}
+        for n in parse(source).walk():
+            if n.tag == 'a' and n.attrs.get('href', '').startswith('#') and n.text():
+                labels[n.attrs['href'][1:]] = n.text()
+        for name, node in found:
+            p = out.setdefault(OP.key(name), {'name': name, 'aliases': [], 'within': []})
+            alias = labels.get(node.attrs.get('id', ''))
+            if alias and OP.key(alias) != OP.key(name) and alias not in p['aliases']:
+                p['aliases'].append(alias)
+            for other, outer in found:
+                if outer is not node and outer.start <= node.start and node.end <= outer.end \
+                        and (outer.start, outer.end) != (node.start, node.end) and other not in p['within']:
+                    p['within'].append(other)
+    return list(out.values())[:OP.MAX_PLACES]
+
+
+def _spots_of(source: str, place: str) -> list[Node]:
+    found = [node for name, node in spots(source) if OP.key(name) == OP.key(place)]
+    if not found:
+        found = [node for name, node in spots(source) if OP.same_name(name, place)]
+    # one part inside another of the same name (a section and its only card): the inner one
+    return [n for n in found if not any(m is not n and n.start <= m.start and m.end <= n.end and (m.start, m.end) != (n.start, n.end)
+                                        for m in found)]
+
+
+def _decorative(img: Node) -> bool:
+    a = img.attrs
+    return (a.get('aria-hidden') == 'true' or a.get('role') == 'presentation' or ('alt' in a and not a['alt'])
+            or 'brand-logo' in a.get('class', '') or (a.get('width', '').isdigit() and int(a['width']) <= 64))
+
+
+def content_pictures(node: Node) -> list[Node]:
+    return [n for n in node.walk() if n.tag == 'img' and not _decorative(n)]
+
+
+def _attr(v) -> str:
+    return html.escape(str(v), quote=True)
+
+
+def _tag(name: str, attrs: dict) -> str:
+    return f'<{name} ' + ' '.join(k if v is None else f'{k}="{_attr(v)}"' for k, v in attrs.items()) + '>'
+
+
+def _img_attrs(item: dict) -> dict:
+    size = {k: item[k] for k in ('width', 'height') if item.get(k)}
+    return {'data-148-own': item['mark'], 'data-148-asset': item['asset_id'], 'src': item['path'], 'alt': item['alt'],
+            **size, 'loading': 'lazy', 'decoding': 'async'}
+
+
+_PICTURE_STYLE = 'display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover'
+_ALBUM_STYLE = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.75rem;margin:.75rem 0'
+_BACK_STYLE = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.28;z-index:-1'
+
+
+def _figure(item: dict) -> str:
+    return f'<figure style="margin:0">{_tag("img", {**_img_attrs(item), "style": _PICTURE_STYLE})}</figure>'
+
+
+def put(source: str, node: Node, items: list[dict], *, mode: str = 'picture', op: str = 'add') -> str:
+    """One page with the pictures at this element; nothing else changes. Pictures already there stay as they are.
+    `op`: 'replace' puts one picture in the place of the one the part shows; 'add' adds beside what it shows."""
+    there = {n.attrs.get('data-148-own') for n in node.walk() if n.tag == 'img'}
+    items = [i for i in items if i['mark'] not in there]
+    if not items:
+        return source
+    edits: list[tuple[int, int, str]] = []
+    shown = content_pictures(node)
+    album = next((n for n in node.walk() if 'data-148-album' in n.attrs), None)
+    if mode == 'background':
+        style = node.attrs.get('style', '').rstrip('; ')
+        style = (style + ';' if style else '') + 'position:relative;isolation:isolate'
+        edits.append((node.start, node.open_end, _tag(node.tag, {**node.attrs, 'style': style})
+                      + ''.join(_tag('img', {**_img_attrs(i), 'style': _BACK_STYLE}) for i in items)))
+    elif op == 'replace' and shown:
+        if len(shown) != 1 or len(items) != 1:
+            raise PlaceError('several_pictures', f'{len(shown)} pictures there, {len(items)} given')
+        old, item = shown[0], items[0]
+        kept = {k: v for k, v in old.attrs.items() if k not in ('src', 'srcset', 'sizes', 'alt', 'width', 'height')}
+        new = {**kept, **_img_attrs(item)}
+        if old.attrs.get('data-148-asset'):
+            new['data-148-asset'] = old.attrs['data-148-asset']          # the same asset record, a new file
+            item['asset_id'] = old.attrs['data-148-asset']
+        edits.append((old.start, old.open_end, _tag('img', new)))
+        if old.parent.tag == 'picture':                                  # a <source> would still show the old picture
+            edits += [(c.start, c.end, '') for c in old.parent.children if c.tag == 'source']
+    elif album is not None:
+        edits.append((album.close_start, album.close_start, ''.join(map(_figure, items))))
+    elif node.tag in ('li', 'article', 'tr') or 'data-148-item' in node.attrs:
+        at = node
+        if node.tag == 'tr':
+            at = next((c for c in node.children if c.tag in ('td', 'th')), node)
+        if len(items) == 1:
+            block = (f'<figure class="item-img" data-148-album style="margin:0 0 .5rem">'
+                     f'{_tag("img", {**_img_attrs(items[0]), "style": _PICTURE_STYLE})}</figure>')
+        else:
+            block = f'<div data-148-album style="{_ALBUM_STYLE}">{"".join(map(_figure, items))}</div>'
+        where = shown[-1].parent.end if shown and shown[-1].parent is not at else (shown[-1].end if shown else at.open_end)
+        edits.append((where, where, block))
+    else:
+        at = node
+        kids = [c for c in node.children]
+        if len(kids) == 1 and kids[0].tag == 'div':                      # the section's one inner column
+            at = kids[0]
+        edits.append((at.close_start, at.close_start,
+                      f'<div data-148-album style="{_ALBUM_STYLE}">{"".join(map(_figure, items))}</div>'))
+    for start, end, text in sorted(edits, reverse=True):
+        source = source[:start] + text + source[end:]
+    return source
+
+
+def add_part(source: str, name: str) -> str:
+    """A part the customer asked for that the page does not have: a headed section at the end of the main content."""
+    block = (f'\n<section data-148-part="own-{hashlib.sha256(name.encode()).hexdigest()[:8]}" aria-label="{_attr(name)}">'
+             f'<div class="wrap" style="max-width:72rem;margin-inline:auto;padding:2rem 1rem">'
+             f'<h2 dir="auto">{html.escape(name)}</h2></div></section>\n')
+    for closing in ('</main>', '<footer', '</body>'):
+        at = source.rfind(closing)
+        if at >= 0:
+            return source[:at] + block + source[at:]
+    return source + block
+
+
+# ---------------------------------------------------------------------------------------------- files and records
+def item(data: bytes, mime: str, *, attachment: str, place: str, mode: str = 'picture', new: bool = False,
+         op: str = 'add', index: int = 1) -> dict:
+    """One picture ready for the page: converted, upright, without metadata, sized for its use."""
+    from .web_rendition import rendition
+    r = rendition(data, mime, place='hero' if mode == 'background' else 'products', label=f'own picture {index}')
+    sha = hashlib.sha256(r['data']).hexdigest()
+    return {'data': r['data'], 'mime': r['mime'], 'sha256': sha, 'mark': sha[:12], 'asset_id': f'own-{sha[:12]}',
+            'width': r['width'], 'height': r['height'], 'attachment': attachment, 'place': place, 'mode': mode,
+            'new': new, 'op': op, 'alt': place}
+
+
+def _file(repository: dict, it: dict) -> str:
+    """The picture's path: the file that already holds these bytes, else the next free name."""
+    body = RA.envelope(it['data'], it['mime'])
+    n = 1
+    while True:
+        path = RA.asset_path('own', n, it['mime'])
+        stem = path.rsplit('.', 1)[0]
+        there = [p for p in repository if p.rsplit('.', 1)[0] == stem]
+        if not there:
+            return path
+        if path in repository and repository[path] == body:
+            return path
+        n += 1
+
+
+def _record(repository: dict, items: list[dict]) -> None:
+    rows = json.loads(repository.get(RECORDS) or '[]')
+    fields = ('place', 'sha256', 'alt', 'width', 'height', 'attachment', 'mode')
+    for it in items:
+        rows = [r for r in rows if r['id'] != it['asset_id']]
+        rows.append({'id': it['asset_id'], 'file': it['file'], 'source': 'uploaded', **{k: it[k] for k in fields}})
+    repository[RECORDS] = json.dumps(rows, ensure_ascii=False, indent=1) + '\n'
+    try:
+        manifest = json.loads(repository.get(PROJECT) or '')
+        assets = manifest['site']['assets']
+    except (ValueError, KeyError, TypeError):
+        return                                                       # a site without the engine's record
+    for it in items:
+        row = next((a for a in assets if a.get('id') == it['asset_id']), None)
+        if row is None:
+            row = {'id': it['asset_id'], 'role': 'own', 'subject': it['place']}
+            assets.append(row)
+        row.update({k: it[k] for k in ('file', 'sha256', 'alt', 'width', 'height')}, source='uploaded')
+    repository[PROJECT] = json.dumps(manifest, ensure_ascii=False, indent=1) + '\n'
+
+
+def apply(repository: dict, items: list[dict], *, create: bool = True) -> tuple[dict, list[dict]]:
+    """(the repository with every picture at its place, the pictures whose place the pages do not have). Only the pages
+    holding a named place, the picture files and the two records change. `create`: a place the customer asked to add,
+    and that no page has, is added to the home page."""
+    out, missing, placed = dict(repository), [], []
+    groups: dict = {}
+    for it in items:
+        groups.setdefault((OP.key(it['place']), it['mode'], it['op']), []).append(it)
+    for (_, mode, op), group in groups.items():
+        place = group[0]['place']
+        where = [(p, len(_spots_of(out[p], place))) for p in pages(out)]
+        where = [(p, n) for p, n in where if n]
+        if not where and create and any(i['new'] for i in group) and pages(out):
+            home = pages(out)[0]
+            out[home] = add_part(out[home], place)
+            where = [(home, len(_spots_of(out[home], place)))]
+        if not where:
+            missing += group
+            continue
+        for it in group:
+            it['file'] = it.get('file') or _file(out, it)
+            out[it['file']] = RA.envelope(it['data'], it['mime'])
+        for path, count in where:
+            # one element at a time, read again after each change (offsets move)
+            for i in range(count):
+                found = _spots_of(out[path], place)
+                if i < len(found):
+                    prefix = '/' if re.search(r'<img[^>]+src="/assets/', out[path]) else ''
+                    shown = [{**it, 'path': prefix + it['file']} for it in group]
+                    out[path] = put(out[path], found[i], shown, mode=mode, op=op)
+                    for it, s in zip(group, shown):
+                        it['asset_id'] = s['asset_id']
+        placed += group
+    if placed:
+        _record(out, placed)
+    return out, missing
+
+
+def problems(repository: dict, items: list[dict]) -> list[str]:
+    """What is wrong, as sentences; [] is a pass: each picture is a visible <img> with an alt, inside the named place,
+    and its file is in the product with the bytes the record names."""
+    out = []
+    for it in items:
+        label = f'the customer\'s picture for "{it["place"]}"'
+        found = [(p, n) for p in pages(repository) for n in _spots_of(repository[p], it['place'])]
+        if not found:
+            out.append(f'{label} has no place: add a heading or an entry named exactly "{it["place"]}"')
+            continue
+        imgs = [i for _, node in found for i in node.walk() if i.tag == 'img' and i.attrs.get('data-148-own') == it['mark']]
+        if not imgs:
+            out.append(f'{label} is not shown there')
+            continue
+        for img in imgs:
+            if not img.attrs.get('alt', '').strip():
+                out.append(f'{label} has no alt text')
+            if 'hidden' in img.attrs or re.search(r'display\s*:\s*none|visibility\s*:\s*hidden', img.attrs.get('style', '')):
+                out.append(f'{label} is hidden')
+            path = img.attrs.get('src', '').lstrip('./').lstrip('/')
+            body = repository.get(path)
+            if not body or not RA.is_envelope(body) or hashlib.sha256(RA.decode(path, body)).hexdigest() != it['sha256']:
+                out.append(f'{label}: the file {path!r} is missing or is another picture')
+    return list(dict.fromkeys(out))
+
+
+class PicturesExecutor:
+    """Nothing is accepted until every one of the customer's pictures is shown at its place."""
+
+    def __init__(self, inner, items: list[dict]):
+        self._inner, self.items = inner, items
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def execute(self, *, repository, spec):
+        from .autonomous_core import AcceptanceFailure, ExecutionReport
+        report = self._inner.execute(repository=repository, spec=spec)
+        found = problems(repository, self.items)
+        if not found:
+            return report
+        return ExecutionReport(False, tuple(report.failures) + tuple(AcceptanceFailure(ACCEPTANCE_ID, f) for f in found),
+                               report.build_log)
+
+
+class Transform:
+    """The pictures at their places after generation and after every repair; taken out again for what a model reads."""
+
+    def __init__(self, inner, items: list[dict]):
+        self._inner, self.items = inner, items
+        self._carried = [RA.CarriedImage(f'148ai-asset://own/{i}', RA.asset_path('own', i, it['mime']), it['data'], it['mime'])
+                         for i, it in enumerate(items, 1)]
+        for c, it in zip(self._carried, items):
+            it['file'] = c.path                                      # fixed names, so a repair cannot move a picture
+
+    def __call__(self, repo):
+        repo = self._inner(repo) if self._inner is not None else repo
+        out, missing = apply(repo, self.items)
+        self.missing = missing
+        return out
+
+    def redact(self, repo):
+        out = {p: t for p, t in repo.items() if p != RECORDS and p not in {i['file'] for i in self.items}}
+        for path in pages(out):
+            out[path] = without_own(out[path])
+        inner = getattr(self._inner, 'redact', None)
+        return inner(out) if inner else out
+
+    def redact_text(self, text):
+        for carried in self._carried:
+            text = carried.redact_text(text)
+        inner = getattr(self._inner, 'redact_text', None)
+        return inner(text) if inner else text
+
+    def __getattr__(self, name):
+        if self._inner is None:
+            raise AttributeError(name)
+        return getattr(self._inner, name)
+
+
+def without_own(source: str) -> str:
+    """The page without what the platform added: its albums, and any other picture tag it marked."""
+    while True:
+        nodes = list(parse(source).walk())
+        hit = next((n for n in nodes if 'data-148-album' in n.attrs), None) \
+            or next((n for n in nodes if n.tag == 'img' and 'data-148-own' in n.attrs), None)
+        if hit is None:
+            return source
+        source = source[:hit.start] + source[hit.end:]

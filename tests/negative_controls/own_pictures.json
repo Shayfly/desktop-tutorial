@@ -1,0 +1,384 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/own_pictures_support.py",
+  "tests/test_own_pictures.py"
+ ],
+ "controls": [
+  {
+   "id": "OP1",
+   "what": "the flag opens for every account",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return owner_account(account_id) and mode(env) == 'owner'",
+     "new": "return mode(env) == 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheFlag"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP2",
+   "what": "an unknown flag value is silently off",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "        raise ValueError(f'{FLAG}={raw!r} is not one of {MODES}')",
+     "new": "        return 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheFlag"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP3",
+   "what": "a shared part of two names picks one without asking",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    certain = len(top) == 1 and (len(scored) == 1 or best >= 2)",
+     "new": "    certain = True"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP4",
+   "what": "an unsure model answer is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if not isinstance(g, dict) or g.get('sure') is not True:",
+     "new": "if not isinstance(g, dict):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP5",
+   "what": "a quote the customer never wrote is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if not key(quote) or key(quote) not in said:",
+     "new": "if not key(quote):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP6",
+   "what": "a place the customer asks to add is not recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if not m or not _ASKS_NEW.search(line):",
+     "new": "    if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP7",
+   "what": "a logo is taken as a picture of a place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if not 0 < count <= MAX_PICTURES or _LOGO.search(message) or _HERO_WORDS.search(message):",
+     "new": "if not 0 < count <= MAX_PICTURES:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP8",
+   "what": "the picture file keeps the camera metadata",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "return {'data': r['data'], 'mime': r['mime']",
+     "new": "return {'data': data, 'mime': mime"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP9",
+   "what": "a replaced picture gets a new asset record",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "            item['asset_id'] = old.attrs['data-148-asset']",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP10",
+   "what": "a picture without alt text passes",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "            if not img.attrs.get('alt', '').strip():",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP11",
+   "what": "a picture file with other bytes passes",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or hashlib.sha256(RA.decode(path, body)).hexdigest() != it['sha256']:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP12",
+   "what": "the build is accepted without the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        found = problems(repository, self.items)\n",
+     "new": "        found = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP13",
+   "what": "the engine record of assets is not updated",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        assets = manifest['site']['assets']",
+     "new": "        assets = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_the_engines_record_of_assets_is_kept_up"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP14",
+   "what": "a missing place is invented on a plain change",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not where and create and any(i['new'] for i in group) and pages(out):",
+     "new": "if not where and create and pages(out):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_new_part_is_added_and_a_missing_one_is_not_invented"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP15",
+   "what": "a plain swap is billed",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "assessment = ChangeAssessment(assessment.category, assessment.reason, (), False)      # no model: not billed",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_a_plain_swap_asks_no_model_and_is_not_billed"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP16",
+   "what": "the engine places pictures with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if not OP.enabled(self.user_id):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_switched_off_or_forged_changes_nothing"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP17",
+   "what": "a picture that changed since it was bound is used",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "        if hashlib.sha256(data).hexdigest() != i['sha256'] or row['sha256'] != i['sha256']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_a_picture_that_changed_since_it_was_bound_is_refused"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP18",
+   "what": "a message asking for more is treated as a plain swap",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "    return len(left) <= 2",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_an_order_that_asks_for_more_takes_the_normal_road_with_the_picture_placed"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP19",
+   "what": "a picture is bought for a place that has the customers own",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if own and any(same_name(shown, name) for name in own):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_no_picture_is_bought_for_a_place_that_has_the_customers"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP20",
+   "what": "the repair loop reads the platform pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        for path in pages(out):\n            out[path] = without_own(out[path])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_the_transform_places_repairs_and_hides_from_the_model"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP21",
+   "what": "the binding line reads as a main-image line and moves the route",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "f'Place picture {",
+     "new": "f'Uploaded image binding: place products. Place picture {"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP22",
+   "what": "the conversation does not keep the binding",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            OP.record(brief.assets, own['metas'], own['groups'])",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP23",
+   "what": "words with a picture after a version are not a change",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if own_enabled(account_id):\n                intent = 'modify'",
+     "new": "            if False:\n                intent = 'modify'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_after_a_version_the_words_and_the_picture_are_offered_as_a_change"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP24",
+   "what": "a whole request is read as naming every entry in it",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if about and len(lines) != count:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild::test_the_first_message_can_carry_the_picture"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OP25",
+   "what": "the worker host does not switch it on for the owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_OWN_PICTURES=owner\" >> .env",
+     "new": "echo \"OMNI_OWN_PICTURES=off\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheFlag::test_the_worker_host_writes_owner"
+   ],
+   "expect_failed": []
+  }
+ ]
+}

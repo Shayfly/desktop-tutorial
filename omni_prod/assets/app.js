@@ -3087,6 +3087,9 @@ async function sendModification(extra) {
     return d;
   } catch (e) {
     if (e.status === 409 && e.detail && e.detail.error === 'target_ambiguous') throw e;   // the editor asks which element
+    if (e.status === 409 && e.detail && e.detail.error === 'picture_place_question') {      // own_pictures: asked, never guessed
+      S.mod = { status: 'PICTURE_PLACE', question: e.detail.message, choices: e.detail.choices || [], followup, extra }; renderMod(); return null;
+    }
     S.mod = { status: 'ERROR', error_message: explain(e) }; renderMod(); return null;
   }
   finally { renderMod(); }
@@ -3175,6 +3178,9 @@ function renderMod() {
     if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
   }
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
+  else if (m.status === 'PICTURE_PLACE') kids.push(h('p', { class: 'msg', dir: 'auto' }, m.question),
+    h('div', { class: 'row', style: 'flex-wrap:wrap' }, ...m.choices.map(c => h('button', { type: 'button', class: 'secondary', dir: 'auto',
+      onclick: () => { $('followup').value = m.followup; sendModification({ ...(m.extra || {}), picture_place: c }); } }, c))));
   else {
     kids.push(h('p', { class: 'hint' }, m.cancelRequested ? t('stopping') : t('modQueued')));
     if (m.id && ['QUEUED', 'RUNNING'].includes(m.status))

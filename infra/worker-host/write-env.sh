@@ -272,6 +272,9 @@ grep -q '^OMNI_BUILD_RESCUE=.' .env || echo "OMNI_BUILD_RESCUE=owner" >> .env
 # The owner 2026-12-14, of games ("צוות העיצוב יתחיל לעבוד על זה"): the crew's art director also briefs the 2D game builder
 # (omni_prod/site_content/crew_game.py), for the OWNER's account alone (it needs OMNI_SITE_CREW=owner too).
 grep -q '^OMNI_SITE_CREW_GAME=.' .env || echo "OMNI_SITE_CREW_GAME=owner" >> .env
+# The owner 2026-12-28 (his own pictures at the places he names, before and after the build; omni_prod/own_pictures.py): HIS account
+# only; the code default is off and an unknown value raises. The API host needs the same value (it decides the places of a change).
+grep -q '^OMNI_OWN_PICTURES=.' .env || echo "OMNI_OWN_PICTURES=owner" >> .env
 # The owner 2026-12-27 ("תחתום, תמזג, תפעיל את הכל"): four more upgrades on HIS account only. Each reader takes pricing.owner_account, the code default of each is off
 # and an unknown value raises. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 # OMNI_BUSINESS_KIT is NOT here: its check can stop a build, and the owner approved the list without it (2026-12-27).

@@ -18,6 +18,7 @@ Object.assign(T.he, {
   stopPicking: 'סיום בחירה',
   inspectorMissing: 'בחירה ישירה בתצוגה עדיין לא זמינה בשרת התצוגות הזה. אפשר לצרף צילום מסך ולסמן עליו, או לתאר במילים.',
   edPick: '1. מה לשנות?', edPickHint: 'לחצו "בחירת רכיב" ואז על החלק בתצוגה שתרצו לשנות. בטלפון — הקישו עליו.',
+  pictureWhere: 'כתבו לאן כל תמונה הולכת, למשל "התמונה הזאת לדף על הצוות". כמה תמונות: שורה לכל אחת.',
   edShot: 'או: צילום מסך עם סימון', edShotAdd: 'צירוף צילום מסך', annotTools: 'כלי סימון', annotCanvas: 'צילום המסך — גררו כדי לסמן',
   toolRect: 'מסגרת', toolDraw: 'ציור', toolClear: 'ניקוי', remove: 'הסרה',
   edWhat: '2. מה לעשות?', edWhatPh: 'לדוגמה: שיהיה ירוק וגדול יותר', edSend: 'ביצוע השינוי',
@@ -43,6 +44,7 @@ Object.assign(T.en, {
   stopPicking: 'Stop picking',
   inspectorMissing: 'Picking directly in the preview is not available on this preview server yet. Attach a screenshot and mark it, or describe it.',
   edPick: '1. What to change?', edPickHint: 'Press "Pick an element", then click the part of the preview to change. On a phone, tap it.',
+  pictureWhere: 'Write where each picture goes, for example "this one goes on the team page". Several pictures: a line for each.',
   edShot: 'Or: a screenshot with a mark', edShotAdd: 'Attach a screenshot', annotTools: 'Marking tools', annotCanvas: 'Screenshot — drag to mark',
   toolRect: 'Box', toolDraw: 'Draw', toolClear: 'Clear', remove: 'Remove',
   edWhat: '2. What should happen?', edWhatPh: 'For example: make it green and larger', edSend: 'Make the change',
@@ -78,6 +80,7 @@ Object.assign(T.ar, {
   inspectorMissing: "الاختيار المباشر في المعاينة غير متاح هنا بعد. أرفقوا لقطة شاشة وضعوا علامة عليها، أو صِفوا ما تريدون بالكلمات.",
   edPick: "1. ماذا تريدون أن تغيّروا؟",
   edPickHint: "اضغطوا على \"اختيار عنصر\"، ثم انقروا على الجزء الذي تريدون تغييره في المعاينة. على الهاتف — المسوه.",
+  pictureWhere: 'اكتبوا أين توضع كل صورة، مثلًا "هذه الصورة لصفحة الفريق". عدة صور: سطر لكل واحدة.',
   edShot: "أو: لقطة شاشة مع علامة",
   edShotAdd: "إرفاق لقطة شاشة",
   annotTools: "أدوات وضع العلامات",
@@ -202,6 +205,8 @@ const VE = (() => {
       h('button', { type: 'button', 'aria-label': t('removeImage'), title: t('removeImage'), onclick: () => {
         URL.revokeObjectURL(p.url); st.pending.splice(i, 1); renderTray(); } }, '✕'),
       h('figcaption', {}, `${Math.max(1, Math.round(p.blob.size / 1024))}KB`))));
+    if (st.pending.length && S.me && S.me.own_pictures)            // own_pictures: say where each one goes
+      tray.append(h('p', { class: 'hint', dir: 'auto', style: 'flex-basis:100%;margin:0' }, t('pictureWhere')));
   }
   async function uploadPending() {
     $('composerMsg').textContent = t('imgUploading');

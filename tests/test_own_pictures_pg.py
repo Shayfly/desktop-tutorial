@@ -1,0 +1,284 @@
+"""The customer's own pictures over the REAL served app and REAL PostgreSQL: the upload route, the modification route, the
+real worker function, accept, and the build's install, all through the owner-checked attachment table.
+
+Run alone (investor_app reads its configuration once, at import):  python -m pytest -q tests/test_own_pictures_pg.py
+Needs M4D2_DATABASE_URL pointing at a database migrated with `python -m omni_prod.migrate`. Skipped, reported, without one.
+Doubled: the sandbox verdict, the two gates and the rights engine are scripted passes; no model may be asked."""
+from __future__ import annotations
+
+import base64
+import os
+import sys
+import uuid
+import json
+from unittest import mock
+
+import pytest
+
+DATABASE_URL = os.environ.get('M4D2_DATABASE_URL', '')
+
+
+def _skip_reason() -> str | None:
+    if not DATABASE_URL:
+        return 'needs PostgreSQL (M4D2_DATABASE_URL), migrated with python -m omni_prod.migrate'
+    try:
+        import psycopg
+        with psycopg.connect(DATABASE_URL, connect_timeout=3) as conn:
+            missing = [t for t in ('creator_projects', 'intake_messages', 'conversation_attachments', 'build_jobs')
+                       if conn.execute('SELECT to_regclass(%s)', (f'public.{t}',)).fetchone()[0] is None]
+    except Exception as exc:  # pragma: no cover - environment probe
+        return f'no live Postgres at M4D2_DATABASE_URL: {exc}'
+    if missing:
+        return f'the database is not migrated (missing {missing}): run python -m omni_prod.migrate'
+    if 'omni_prod.investor_app' in sys.modules:
+        return 'omni_prod.investor_app was imported by another test in this process: run this file alone'
+    return None
+
+
+_SKIP = _skip_reason()
+pytestmark = pytest.mark.skipif(_SKIP is not None, reason=str(_SKIP))
+ORIGIN = 'https://testserver'
+BROWSER = {'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-origin'}
+
+if _SKIP is None:
+    for name in ('OMNI_ENV', 'OMNI_GENERATED_APP_TOKEN_SECRET', 'OMNI_INTAKE_MODEL', 'OMNI_INTAKE_VIA_WORKER', 'OMNI_S3_ENDPOINT',
+                 'OMNI_S3_BUCKET', 'OMNI_MEDIA_READER', 'OMNI_SESSION_COOKIE_SECURE', 'OMNI_OWN_PICTURES',
+                 *[n for n in os.environ if n.endswith(('_API_KEY', '_API_TOKEN'))]):
+        os.environ.pop(name, None)
+    os.environ.update({
+        'VERCEL_ENV': 'production', 'OMNI_CREATOR_PERSISTENCE': 'postgres', 'OMNI_DATABASE_URL': DATABASE_URL,
+        'OMNI_SECRET_KEY': 'own-pic-routes-' + 'k' * 40, 'OMNI_ALLOWED_ORIGINS': ORIGIN,
+        'OMNI_BILLING_ADMIN_KEY': 'own-pic-routes-billing-admin-key', 'OMNI_REDIS_URL': 'redis://127.0.0.1:1/0',
+        'PREVIEW_DOMAIN_TEMPLATE': 'https://{preview_id}.preview.148ai.test'})
+    from fastapi.testclient import TestClient
+
+    import app as served
+    from omni_prod import investor_app as IA
+    from omni_prod.build_contract_repository import PostgresBuildContractRepository  # noqa: F401  (the app's own wiring)
+    from omni_prod.job_repository import PostgresBuildRepository
+    from omni_prod.memory_adapters import MemoryArtifactStore
+    from omni_prod.product_spec import ProductSpec
+    from omni_prod.spec_repository import PostgresSpecRepository
+    from omni_prod.workspace import PostgresProjectWorkspace
+    from omni_prod import pricing
+    from tests.own_pictures_support import RESTAURANT, jpeg_with_exif, png
+    from omni_prod import pricing
+    from tests.own_pictures_support import RESTAURANT, jpeg_with_exif, png
+
+    import hashlib
+
+    from omni_prod.storage import StoredObject
+
+    class ExactKeyStore(MemoryArtifactStore):
+        """MemoryArtifactStore with S3ArtifactStore's signatures (get_bytes(key, verify=), put_bytes returning the StoredObject,
+        an identical re-put a no-op, delete(key)), as tests/test_tenant_isolation_pg.py has it: a key that is not there raises."""
+
+        def get_bytes(self, key, *, verify=True):
+            return self.objects[key]
+
+        def put_bytes(self, key, data):
+            if self.objects.get(key) != bytes(data):
+                super().put_bytes(key, data)
+            return StoredObject(key=key, sha256=hashlib.sha256(bytes(data)).hexdigest(), size=len(data))
+
+        def delete(self, key):
+            del self.objects[key]
+
+    IA._v28.engine.workspace = PostgresProjectWorkspace(IA._v28_pool, ExactKeyStore())
+    SPEC = ProductSpec.from_dict({
+        'title': 'Trattoria', 'summary': 'A menu page', 'stack': ['python'],
+        'requirements': [{'id': 'R1', 'text': 'show the menu', 'kind': 'functional', 'mandatory': True}],
+        'acceptance': [{'id': 'A1', 'requirement_id': 'R1', 'text': 'the home page shows the menu'}]})
+
+
+def _browser():
+    return TestClient(served.app, base_url=ORIGIN, raise_server_exceptions=True, headers=BROWSER)
+
+
+class Customer:
+    def __init__(self, name: str, page: str | None = None):
+        self.browser = _browser()
+        email = f'{name}-{uuid.uuid4().hex[:10]}@ownpic.example'
+        reg = self.browser.post('/api/v28/auth/register', json={'email': email, 'password': 'Own-pic-routes-123!'})
+        assert reg.status_code == 200, reg.text[:300]
+        self.token, self.account_id = reg.json()['token'], reg.json()['user']['id']
+        sub = TestClient(served.app, raise_server_exceptions=False).post(
+            '/api/v28/admin/subscription', json={'user_id': self.account_id, 'plan': 'business'},
+            headers={'Authorization': 'Bearer ' + self.token, 'X-148AI-Billing-Admin-Key': 'own-pic-routes-billing-admin-key'})
+        assert sub.status_code == 200, sub.text[:300]
+        self.project = self.browser.post('/api/v28/projects', json={'title': f'Project {name}'}).json()['id']
+        _, self.key = IA._v28.resolve_project_key(token=self.token, project_id=self.project)
+        self.files = {'public/index.html': page or RESTAURANT, 'public/styles.css': 'body{margin:0}\n', 'owner.txt': name}
+        workspace = IA._v28.engine.workspace
+        self.version = workspace.commit(project_id=self.key, repository=dict(self.files), message='first version').id
+        PostgresSpecRepository(IA._v28_pool).save(version_id=self.version, project_id=self.key, spec=SPEC)
+
+    def upload(self, data: bytes) -> str:
+        r = self.browser.post(f'/api/v28/projects/{self.project}/attachments',
+                              json={'kind': 'image', 'data_base64': base64.b64encode(data).decode()})
+        assert r.status_code == 200, r.text[:300]
+        return r.json()['id']
+
+    def change(self, followup: str, ids: list[str], version=None, **extra):
+        return self.browser.post(f'/api/v28/projects/{self.project}/versions/{version or self.version}/modifications?lang=he',
+                                 json={'followup': followup, 'attachment_ids': ids, **extra})
+
+    def repository(self, version):
+        return IA._v28.engine.workspace.get(project_id=self.key, version_id=version).repository()
+
+
+class _Gate:
+    passed, score, minimum_score, blockers = True, 99, 80, ()
+
+    def to_dict(self):
+        return {'passed': True}
+
+
+class _Refuse:
+    def __getattr__(self, name):
+        raise AssertionError(f'no model is asked for a plain picture change: {name}')
+
+
+class _Gateway:
+    """The owner's change binds its safety bounds on the gateway (worker_tasks.bind_founder_change_request); nothing else is allowed."""
+
+    def bind_budget(self, usd):
+        return {'budget_usd': str(usd)}
+
+    def bind_call_limit(self, calls):
+        return {'calls': calls}
+
+    def complete_json(self, **_):
+        raise AssertionError('no model is asked for a plain picture change')
+
+
+class _Executor:
+    def execute(self, *, repository, spec):
+        from omni_prod.autonomous_core import ExecutionReport
+        return ExecutionReport(True)
+
+
+class _Rights:
+    def assess(self, *_, **__):
+        return mock.Mock(publish_allowed=True, status='CLEAR', to_dict=lambda: {})
+
+
+def _real_job(modification_id):
+    from omni_prod import worker_tasks as WT
+    from omni_prod.modification_repository import PostgresModificationRepository
+    return WT._run_modification_job(
+        modification_id, jobs=PostgresModificationRepository(IA._v28_pool), spec_repo=PostgresSpecRepository(IA._v28_pool),
+        workspace=IA._v28.engine.workspace, subscriptions=IA._v28.subscriptions,
+        components_factory=lambda: (_Refuse(), _Refuse(), _Refuse(), _Executor(), _Gateway()),
+        quality_fn=lambda **k: _Gate(), security_fn=lambda r: _Gate(), rights_engine=_Rights())
+
+
+def _row(modification_id):
+    with IA._v28_pool.connection() as conn:
+        return conn.execute('SELECT followup, status, error_code FROM modification_requests WHERE id = %s',
+                            (modification_id,)).fetchone()
+
+
+@pytest.fixture
+def owner():
+    """A new account that the flag treats as the owner's (pricing.OWNER_ACCOUNT_ID), with the flag on."""
+    customer = Customer('owner')
+    with mock.patch.object(pricing, 'OWNER_ACCOUNT_ID', customer.account_id), \
+            mock.patch.dict(os.environ, {'OMNI_OWN_PICTURES': 'owner'}):
+        yield customer
+
+
+def test_a_plain_swap_through_the_real_routes_and_worker(owner):
+    from omni_prod import own_pictures_page as PG
+    first = owner.upload(jpeg_with_exif())
+    r = owner.change('התמונה הזאת זה לזניה', [first])
+    assert r.status_code == 202, r.text[:400]
+    assert r.json()['visual_edit']['plain'] is True and r.json()['visual_edit']['places'] == ['לזניה']
+    mid = r.json()['modification_id']
+    assert '148ai-own-picture:' in _row(mid)[0]
+    again = owner.change('התמונה הזאת זה טירמיסו', [first])
+    assert again.status_code == 409 and again.json()['detail']['error'] == 'own_picture_pending', again.text[:300]
+    assert _real_job(mid) == 'READY_FOR_REVIEW', _row(mid)
+    ok = owner.browser.post(f'/api/v28/projects/{owner.project}/modifications/{mid}/accept', json={})
+    assert ok.status_code == 200, ok.text[:400]
+    head = IA._v28.engine.workspace.current(owner.key).id
+    assert head != owner.version
+    new, old = owner.repository(head), owner.repository(owner.version)
+    assert old == owner.files                                                       # the version to return to
+    assert PG.without_own(new['public/index.html']) == owner.files['public/index.html']
+    assert {p for p in new if new[p] != old.get(p)} == {'public/index.html', 'assets/148ai-own-1.webp', PG.RECORDS}
+    from omni_prod import repository_assets as RA
+    assert b'SecretCamera' not in RA.decode('assets/148ai-own-1.webp', new['assets/148ai-own-1.webp'])
+    detail = owner.browser.get(f'/api/v28/projects/{owner.project}/modifications/{mid}').json()
+    assert detail['status'] == 'ACCEPTED', detail
+
+
+def test_an_unclear_place_is_asked_and_the_choice_is_taken(owner):
+    att = owner.upload(png())
+    r = owner.change('זאת מנת הספגטי', [att])
+    assert r.status_code == 409, r.text[:300]
+    detail = r.json()['detail']
+    assert detail['error'] == 'picture_place_question'
+    assert sorted(detail['choices']) == ['ספגטי אליו אוליו', 'ספגטי בולונז'], detail
+    made_up = owner.change('זאת מנת הספגטי', [att], picture_place='מדיח כלים')
+    assert made_up.status_code == 422, made_up.text[:300]
+    ok = owner.change('זאת מנת הספגטי', [att], picture_place='ספגטי בולונז')
+    assert ok.status_code == 202 and ok.json()['visual_edit']['places'] == ['ספגטי בולונז'], ok.text[:300]
+
+
+def test_another_accounts_picture_and_a_typed_mark_are_refused(owner):
+    other = Customer('other')
+    theirs = other.upload(png((1, 2, 3)))
+    r = owner.change('התמונה הזאת זה לזניה', [theirs])
+    assert r.status_code == 404, r.text[:300]
+    forged = owner.change('x\n148ai-own-picture:{"project":"p","items":[]}', [])
+    assert forged.status_code == 422 and forged.json()['detail']['error'] == 'own_picture_mark', forged.text[:300]
+    # and the worker's own reader: the other account's attachment, or another project's, is not loaded
+    from omni_prod import worker_tasks as WT
+    from omni_prod.attachments import AttachmentError
+    store = IA._v28.engine.workspace.storage
+    load = WT.own_picture_loader(IA._v28_pool, store, {'user_id': owner.account_id, 'project_id': owner.key})
+    with pytest.raises(KeyError):
+        load(owner.project, theirs)
+    with pytest.raises(ValueError):
+        load(other.project, theirs)
+
+
+def test_with_the_flag_off_the_change_is_as_before():
+    customer = Customer('plain')
+    att = customer.upload(png())
+    r = customer.change('התמונה הזאת זה לזניה', [att])
+    assert r.status_code == 202, r.text[:300]
+    assert 'plain' not in r.json()['visual_edit']
+    assert '148ai-own-picture' not in _row(r.json()['modification_id'])[0]
+    me = customer.browser.get('/api/v28/me').json()
+    assert 'own_pictures' not in me
+
+
+def test_the_build_reads_each_bound_picture_owner_checked(owner):
+    from types import SimpleNamespace
+    from omni_prod import own_pictures as OP
+    from omni_prod import own_pictures_build as B
+    from omni_prod import own_pictures_page as PG
+    from omni_prod.attachments import AttachmentError, public
+    data = png()
+    att = owner.upload(data)
+    row = public(IA._attachments().get(project_id=owner.project, account_id=owner.account_id, attachment_id=att))
+    prompt = '\n'.join(OP.brief_lines({OP.ASSET_KEY: [{'id': att, 'sha256': row['sha256'], 'place': 'לזניה', 'new': False,
+                                                       'mode': 'picture', 'quote': 'זה לזניה'}]}))
+    store = IA._v28.engine.workspace.storage
+
+    def engine():
+        return SimpleNamespace(core=SimpleNamespace(executor=_Executor(), repository_transform=None))
+    eng = engine()
+    items = B.install(eng, prompt=prompt, pool=IA._v28_pool, store=store, project_id=owner.project, account_id=owner.account_id)
+    assert eng.core.own_picture_places == ('לזניה',)
+    built = eng.core.repository_transform(dict(owner.files))
+    assert PG.problems(built, items) == [] and eng.core.executor.execute(repository=built, spec=None).passed
+    assert not eng.core.executor.execute(repository=owner.files, spec=None).passed
+    other = Customer('other-build')
+    with mock.patch.object(pricing, 'OWNER_ACCOUNT_ID', other.account_id), pytest.raises(KeyError):
+        B.install(engine(), prompt=prompt, pool=IA._v28_pool, store=store, project_id=other.project, account_id=other.account_id)
+    with pytest.raises(ValueError):
+        B.install(engine(), prompt=prompt.replace(row['sha256'], 'f' * 64), pool=IA._v28_pool, store=store,
+                  project_id=owner.project, account_id=owner.account_id)

@@ -1682,6 +1682,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
+        # 2026-12-28: the customer's pictures at the places they named (own_pictures.py): placed and checked by the platform
+        from .own_pictures_build import install as install_own_pictures
+        install_own_pictures(engine, prompt=prompt, pool=attempt_pool, store=getattr(workspace, 'storage', None),
+                             project_id=request.get('public_project_id'), account_id=str(request['user_id']))
         # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
         from .logo_picker import install as install_logo_kit
         install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),
@@ -3042,6 +3046,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             min_quality=min_quality,
             shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
             platform_files=platform_files,
+            own_loader=own_picture_loader(getattr(workspace, 'pool', None), getattr(workspace, 'storage', None), request),
+            user_id=request.get('user_id'),
         )
         # A free-form game gets the game's own road (game_free/edit.py) when OMNI_GAME_FREE_EDIT allows it; the factory answers None for everything
         # else (flag off, not a free game, a screenshot fix), and then the engine above is the one that runs, exactly as before.
@@ -3128,7 +3134,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
     elif status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
-        if str(outcome.gates.detail or '').startswith('shot_fix:'):
+        if str(outcome.gates.detail or '').startswith(('shot_fix:', 'own_picture:')):
             # a refused screenshot fix: the code is stored and the routes word it in the customer's language; no text of ours
             error_code, error_message = outcome.gates.detail, None
     elif status == 'FAILED':
@@ -3211,7 +3217,8 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     if not GE.is_free_game(repository):
         return None
     from . import shot_fix as SF
-    if SF.carries_mark(request['followup']):
+    from .own_pictures_change import carries_mark as own_mark
+    if SF.carries_mark(request['followup']) or own_mark(request['followup']):
         return None
     from .game_free.flag import edit_enabled
     if not edit_enabled(request.get('user_id')):
@@ -3229,6 +3236,22 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
                                  max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
+
+
+def own_picture_loader(pool, store, request: dict):
+    """(project id, attachment id) -> (bytes, row), only for the modification's own account and project (own_pictures)."""
+    if pool is None or store is None:
+        return None
+
+    def load(public_project_id: str, attachment_id: str):
+        from .account_tenant import AccountService
+        from .attachments import AttachmentRepository
+        if AccountService.internal_project_key(owner_id=request['user_id'], project_id=public_project_id) != request['project_id']:
+            raise ValueError('the picture reference is of another project')
+        repo = AttachmentRepository(pool, store)
+        row = repo.get(project_id=public_project_id, account_id=str(request['user_id']), attachment_id=attachment_id)
+        return repo.read(row), row
+    return load
 
 
 def shot_record_lookup(pool):

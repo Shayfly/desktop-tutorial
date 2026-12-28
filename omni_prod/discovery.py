@@ -854,7 +854,8 @@ def image_role(brief: 'Brief') -> dict | None:
 
 def image_canon_lines(brief: 'Brief', lang: str = 'he') -> list[str]:
     """One line per decided image: what it is, the customer's words, and what happens to it (where it appears)."""
-    out = []
+    from .own_pictures import canon_lines as _place_canon
+    out = _place_canon(brief.assets, lang)
     for img in brief.assets.get('images') or ():
         if lang == 'ar':
             use = (f'ستظهر في الصفحة كما هي: {_IMAGE_PLACES_AR[img["place"]]}' if img.get('use') == 'as_is'
@@ -1704,6 +1705,8 @@ def requirements_text(brief: Brief) -> str:
                      f"The customer's own photo: use it AS IS as {_SECTION[img['place']]}, in a visible img element "
                      'with exactly this src and this alt. Do not generate, draw, edit or replace it; the worker replaces '
                      'the marker with the verified image bytes before tests.')
+    from .own_pictures import brief_lines as _place_lines   # the customer's pictures at the places they named
+    lines.extend(_place_lines(brief.assets))
     from .photo_picker import lines as _photo_lines     # 2026-11-30: photos the customer chose from Unsplash, with credit
     lines.extend(_photo_lines(brief))
     lines.extend(_logo.lines(brief))                    # 2026-11-30: the generated logo kit the customer chose

@@ -1,0 +1,117 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/own_pictures_support.py",
+  "tests/test_own_pictures_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "OPG1",
+   "what": "a customer types the server mark",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if _refuses_own_mark(f'{req.followup} {req.target or \"\"}'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OPG2",
+   "what": "the worker loads a picture of any project key",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            raise ValueError('the picture reference is of another project')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OPG3",
+   "what": "a plain picture change takes credits and is not bounded",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    free = bool(own and own[1]['plain'])",
+     "new": "    free = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_plain_swap_through_the_real_routes_and_worker"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OPG4",
+   "what": "an unclear place is not asked by the route",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if planned['status'] == 'ask':\n        raise",
+     "new": "    if planned['status'] == 'ask_never':\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_an_unclear_place_is_asked_and_the_choice_is_taken"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OPG5",
+   "what": "the route ignores the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not req.attachment_ids or not OP.enabled(account_id):",
+     "new": "    if not req.attachment_ids:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_with_the_flag_off_the_change_is_as_before"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": []
+  },
+  {
+   "id": "OPG6",
+   "what": "the build takes a picture whose digest changed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "        if row['sha256'] != b['sha256']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_build_reads_each_bound_picture_owner_checked"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": []
+  }
+ ]
+}

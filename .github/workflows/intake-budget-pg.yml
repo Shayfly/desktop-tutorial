@@ -108,6 +108,7 @@ jobs:
             tests/test_discovery_and_approval.py::LiveBriefAndApprovalTests::test_approval_is_consumed_once \
             tests/test_discovery_and_approval.py::LiveBriefAndApprovalTests::test_one_approval_never_starts_two_builds \
             --each \
+            tests/test_own_pictures_pg.py \
             tests/test_actual_cost_settlement.py \
             tests/test_agent_os.py \
             tests/test_build_cancel_and_log.py \

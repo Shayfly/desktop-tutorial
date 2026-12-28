@@ -694,6 +694,8 @@ class V28ModificationRequest(BaseModel):
     # warehouse 124: apply the exact fix a screenshot round stored (its fingerprint); the edits are the server's own record,
     # never the browser's
     shot_fix: str | None = Field(default=None, pattern=r'^[0-9a-f]{64}$')
+    # own_pictures: the place the customer chose from the question's list (it must be a place of this version's pages)
+    picture_place: str | None = Field(default=None, max_length=80)
 
 class V28ModificationAcceptRequest(BaseModel):
     force: bool = False
@@ -1820,6 +1822,8 @@ def v28_me(request: Request) -> dict:
         payload.update(_me_outputs(a.id))
         from .intake import voice
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
+        from .own_pictures import screen as own_screen
+        payload.update(own_screen(a.id))               # own_pictures: the composer's hint, only where the flag is on
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
@@ -4553,6 +4557,9 @@ def _modification_error_words(d, request: Request):
     if code.startswith('shot_fix:'):
         from . import shot_fix as SF
         return SF.sentence(code.split(':', 1)[1], _lang(request))
+    if code.startswith('own_picture:'):
+        from . import own_pictures_change as OC
+        return OC.sentence(code.split(':', 1)[1], _lang(request))
     return d.error_message
 
 
@@ -4570,9 +4577,51 @@ def _modification_key(project_id: str, request: Request) -> str:
         raise HTTPException(403, str(exc)) from exc
     return key
 
-def _apply_credits(req) -> int:
+def _own_pictures_followup(project_id: str, account_id: str, key: str, version_id: str, req, request: Request):
+    """(the followup with the server's mark, what was planned) for pictures that go to named places of this version, or
+    None for every other change. An uncertain place is asked (409), never guessed."""
+    from . import own_pictures as OP
+    if not req.attachment_ids or not OP.enabled(account_id):
+        return None
+    from . import own_pictures_change as OC
+    from .attachments import AttachmentError, public
+    try:
+        attachments = [public(a) for a in _attachments().many(project_id=project_id, account_id=account_id,
+                                                              ids=req.attachment_ids)]
+    except AttachmentError as exc:
+        raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    supervisor, spent = _supervisor(key, account_id), {}
+    choose = OP.chooser(supervisor._interpreter(project_id, account_id, None), account_id=account_id,
+                        project_id=project_id, request_key=None, spent=spent)
+    repository = _version_repository(key, version_id)
+    lang = _lang(request)
+    try:
+        planned = OC.plan(repository, req.followup, attachments, choose=choose, picked=req.picture_place)
+    except ValueError as exc:
+        raise HTTPException(422, detail={'error': 'picture_place_invalid', 'message': str(exc)}) from exc
+    if planned['status'] == 'pass':
+        return None
+    if planned['status'] == 'ask':
+        raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': planned['choices'],
+                                         'message': OP.question(lang, planned['count'], planned['choices'])})
+    if planned['status'] == 'ask_add':
+        raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': [],
+                                         'message': OC.sentence('several_pictures', lang)})
+    return OC.followup_of(req.followup, project_id, planned), {
+        'target': None, 'anchor': None, 'attachments': [a['id'] for a in attachments], 'plain': planned['plain'],
+        'places': [i['place'] for i in planned['items']]}
+
+
+def _refuses_own_mark(followup: str) -> bool:
+    from .own_pictures_change import carries_mark
+    return carries_mark(followup)
+
+
+def _apply_credits(req, *, free: bool = False) -> int:
     """The credits a modification is admitted with. A screenshot-fix apply is free to the customer while OMNI_SHOT_FIX_BILLING is
     measure_only (the owner, 2026-11-29): 0. Any other modification keeps its price, and never reads the billing flag."""
+    if free:
+        return 0                                    # the customer's own pictures, put in place with no model (own_pictures)
     if not req.shot_fix:
         return _MODIFICATION_CREDITS
     from . import shot_fix as SF
@@ -4620,9 +4669,15 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     # is refused, loudly and in words, whichever way it arrives (the followup, the picked element, an image's note).
     if _refuses_shot_mark(req.followup, req.target):
         raise _shot_mark_refused(request)
+    if _refuses_own_mark(f'{req.followup} {req.target or ""}'):
+        raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
+    own = None if req.shot_fix or req.target else _own_pictures_followup(project_id, account.id, key, version_id, req, request)
+    free = bool(own and own[1]['plain'])
+    if own:
+        followup, visual = own
     if req.shot_fix:
         followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))
-    elif req.target or req.attachment_ids:
+    elif not own and (req.target or req.attachment_ids):
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
         if _refuses_shot_mark(followup):
             raise _shot_mark_refused(request)
@@ -4640,11 +4695,20 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                 _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
+                if free:                    # free, so bounded: one picture change waiting per project
+                    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'own-picture:{key}',))
+                    cur.execute('SELECT 1 FROM modification_requests WHERE project_id = %s AND strpos(followup, %s) > 0 '
+                                'AND status = ANY(%s) LIMIT 1', (key, '148ai-own-picture:', list(_SHOT_FIX_PENDING)))
+                    if cur.fetchone() is not None:
+                        raise HTTPException(409, detail={'error': 'own_picture_pending',
+                                                         'message': {'he': 'יש כבר שינוי תמונה שמחכה. אשרו או דחו אותו קודם.',
+                                                                     'ar': 'هناك تغيير صورة بانتظاركم. وافقوا عليه أو ارفضوه أولًا.'}
+                                                         .get(_lang(request), 'A picture change is already waiting. Accept or reject it first.')})
                 try:
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,
                         account_id=account.id, project_id=key, cost_class=CostClass.STANDARD.value,
-                        credits=_apply_credits(req), internal_qa=internal_qa, qa_policy=qa_policy)
+                        credits=_apply_credits(req, free=free), internal_qa=internal_qa, qa_policy=qa_policy)
                 except QABudgetDenied as exc:
                     logging.getLogger(__name__).warning('internal QA modification refused: %s', exc)
                     raise HTTPException(402, detail={'error': 'qa_budget_denied'}) from exc

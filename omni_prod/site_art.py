@@ -1206,6 +1206,11 @@ def item_titles(raw, sheet) -> tuple[str, str]:
     return _clean_title(_REF.sub(span, text)), _clean_title(_REF.sub('', text))
 
 
+def same_name(a: str, b: str) -> bool:
+    from .own_pictures import same_name as same
+    return same(a, b)
+
+
 def title_digest(place: str, raw) -> str:
     """The identity of an item's title, per kind (steps and services): the cleaned text as written in the document."""
     kind = 'step' if str(place).startswith('step') else 'service'
@@ -1314,9 +1319,13 @@ class ItemArt:
         spend['record'] = price_recorder(self.store, self.project_id, self.build_id, asker_of(self.provider))
         for place in [k for k in list(sheet.images) if PLACE_RX.fullmatch(k)]:
             sheet.images.pop(place, None)               # nothing a run before this one put in the sheet stays: a picture is placed again, by its title, or not at all
+        own = getattr(getattr(self.engine, 'core', self.engine), 'own_picture_places', ())      # own_pictures: the customer's own
         groups: dict = {}                               # title digest -> ONE picture: its kind, every place that shows it (a service and a dish of one name share it), what each place shows
         for kind, place, raw in item_list(doc, dishes_first=self.dishes_first):
             shown, prompt_title = item_titles(raw, sheet)
+            if own and any(same_name(shown, name) for name in own):      # their picture stands there: none is asked or bought
+                self.report.setdefault('own_pictures', []).append(place)
+                continue
             if prompt_title:
                 g = groups.setdefault(title_digest(place, raw), {'kind': kind, 'places': [], 'shown': {}, 'title': prompt_title})
                 g['places'].append(place)

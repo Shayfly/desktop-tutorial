@@ -1253,6 +1253,13 @@ jobs:
       - name: Channel tests
         timeout-minutes: 4
         run: python -m pytest -q -rs --junitxml=channels.xml tests/test_channels_browser.py
+      # 2026-12-28: the customer's own picture, shown at its place on a phone and a desktop, before and after a swap
+      - name: Own picture at its place (a skip fails)
+        if: always()
+        timeout-minutes: 3
+        env:
+          A2_REQUIRE_BROWSER: '1'
+        run: python -m pytest -q -rs tests/test_own_pictures_browser.py
       - name: No test may be skipped
         if: always()
         run: |
