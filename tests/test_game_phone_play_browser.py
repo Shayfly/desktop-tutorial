@@ -573,16 +573,16 @@ class TheProbe(unittest.TestCase):
     def test_a_player_held_after_an_action_is_a_finding_and_a_short_one_is_not(self):
         held = "if (input.pressed('action')) p.until = g.time + %s; if (g.time < (p.until || 0)) p.x -= input.x * 240 * dt; "
         found, result = self.kinds(game('lr', held % '1.2'))
-        self.assertEqual(list(found), ['input_locked'], result['measures'].get('after_a_tap'))
+        self.assertEqual(list(found), ['input_locked'], result['measures']['phone_sideways'].get('after_a_tap'))
         self.assertIn('the stick is ignored for', found['input_locked'])
         self.assertEqual(self.kinds(game('lr', held % '0.4'))[0], {})
 
     def test_the_kits_own_fighter_is_free_in_time_and_stays_clear_of_the_controls(self):
         punch = FIGHT.replace("if (input.pressed('action')) {", "if (input.pressed('action')) { s.p.act('punch', { follow: 1.5 });")
         found, result = self.kinds(punch)
-        self.assertNotIn('input_locked', found, result['measures'].get('after_a_tap'))
+        self.assertNotIn('input_locked', found, result['measures']['phone_sideways'].get('after_a_tap'))
         self.assertNotIn('fighter_under_controls', found)
-        self.assertEqual({r['struck'] for r in result['measures']['after_a_tap']}, {'punch'})
+        self.assertEqual({r['struck'] for r in result['measures']['phone_sideways']['after_a_tap']}, {'punch'})
         # the same fight with nothing that keeps him in: he walks under the buttons
         found, _ = self.kinds(punch.replace('s.fight = true;', 's.fight = false;'))
         self.assertIn('fighter_under_controls', found)
