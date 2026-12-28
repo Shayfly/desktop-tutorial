@@ -763,6 +763,15 @@ const T = {
   },
 };
 
+T.he.errCodes.own_pictures_off = 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא בנינו בלעדיהן. לא נוצר כלום.';
+T.en.errCodes.own_pictures_off = 'Placing your pictures is switched off right now, so we did not build without them. Nothing was made.';
+T.ar.errCodes.own_pictures_off = 'وضع صوركم متوقف حاليًا، لذلك لم نبنِ بدونها. لم يُنشأ أي شيء.';
+T.he.modErrCodes.own_pictures_off = 'שיבוץ התמונות שלכם כבוי כרגע, ולכן לא ביצענו את השינוי בלעדיהן. הגרסה שלכם לא שונתה.';
+T.en.modErrCodes.own_pictures_off = 'Placing your pictures is switched off right now, so the change was not made without them. Your version was not changed.';
+T.ar.modErrCodes.own_pictures_off = 'وضع صوركم متوقف حاليًا، لذلك لم نجرِ التغيير بدونها. لم تتغيّر نسختكم.';
+T.he.chatStOwnReading = 'קורא לאן כל תמונה שייכת…';
+T.en.chatStOwnReading = 'Reading where each picture goes…';
+T.ar.chatStOwnReading = 'نقرأ أين تذهب كل صورة…';
 // the platform's languages (the owner, 2026-11-22: "תוצאות בהרבה שפות"); each is named in its own script, sets the
 // page direction, and formats dates and numbers. Arabic keeps Latin digits (ar-u-nu-latn), as the rest of the platform.
 const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
@@ -2712,6 +2721,7 @@ function renderTrack() {
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    for (const line of ownPictureLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-own-not-placed': '1', dir: 'auto' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
@@ -3079,6 +3089,7 @@ async function sendModification(extra) {
   const followup = $('followup').value.trim(); const vid = currentVersionId();
   if (followup.length < 3 || !vid || modActive()) return null;
   $('modifyBtn').disabled = true;
+  if (S.me && S.me.own_pictures && extra && extra.attachment_ids) { S.mod = { status: 'PICTURE_READING' }; renderMod(); }
   try {
     const d = await api(`/api/v28/projects/${pid()}/versions/${encodeURIComponent(vid)}/modifications`,
       { method: 'POST', body: { followup, ...(extra || {}) } });
@@ -3087,6 +3098,9 @@ async function sendModification(extra) {
     return d;
   } catch (e) {
     if (e.status === 409 && e.detail && e.detail.error === 'target_ambiguous') throw e;   // the editor asks which element
+    if (e.status === 409 && e.detail && e.detail.error === 'picture_place_question') {      // own_pictures: asked, never guessed
+      S.mod = { status: 'PICTURE_PLACE', question: e.detail.message, choices: e.detail.choices || [], followup, extra }; renderMod(); return null;
+    }
     S.mod = { status: 'ERROR', error_message: explain(e) }; renderMod(); return null;
   }
   finally { renderMod(); }
@@ -3175,6 +3189,10 @@ function renderMod() {
     if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`));
   }
   else if (m.status === 'CANCELLED') kids.push(h('p', { class: 'hint' }, t('modCancelled')));
+  else if (m.status === 'PICTURE_READING') kids.push(h('p', { class: 'hint' }, t('chatStOwnReading')));
+  else if (m.status === 'PICTURE_PLACE') kids.push(h('p', { class: 'msg', dir: 'auto' }, m.question),
+    h('div', { class: 'row', style: 'flex-wrap:wrap' }, ...m.choices.map(c => h('button', { type: 'button', class: 'secondary', dir: 'auto',
+      onclick: () => { $('followup').value = m.followup; sendModification({ ...(m.extra || {}), picture_place: c }); } }, c))));
   else {
     kids.push(h('p', { class: 'hint' }, m.cancelRequested ? t('stopping') : t('modQueued')));
     if (m.id && ['QUEUED', 'RUNNING'].includes(m.status))
@@ -3236,6 +3254,14 @@ function iconFromLogoLine(ev) {
   if (!row || row.generated !== false) return '';
   return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')
     : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
+}
+// own_pictures: a picture of the customer's that could not be put anywhere is said by its place, never dropped silently
+T.he.ownNotPlaced = 'התמונה שביקשתם עבור "{place}" לא שובצה באתר: לא היה עמוד להציב אותה בו. התמונה שמורה אצלנו.';
+T.en.ownNotPlaced = 'Your picture for "{place}" is not on the site: there was no page to put it on. The picture is kept.';
+T.ar.ownNotPlaced = 'صورتكم لـ"{place}" غير موجودة في الموقع: لم تكن هناك صفحة لوضعها فيها. الصورة محفوظة.';
+function ownPictureLines(ev) {
+  const rows = ev && ev.own_pictures && Array.isArray(ev.own_pictures.not_placed) ? ev.own_pictures.not_placed : [];
+  return rows.map(place => t('ownNotPlaced').replace('{place}', () => place));
 }
 function leftOutImageRows(ev) {
   const lines = leftOutImageLines(ev);
@@ -3372,7 +3398,7 @@ const CHAT_STAGES = { received: 'chatStReceived', queued: 'chatStQueued', answer
 function renderChatStatus() {
   const line = $('chatStatus'), turn = S.inFlight;
   if (!line) return;
-  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.stage) : '';
+  const words = turn && turn.stage && turn.project === S.projectId ? t(turn.reading ? 'chatStOwnReading' : turn.stage) : '';
   if (line.textContent === words) return;
   line.textContent = words; line.hidden = !words;
 }
@@ -3425,6 +3451,7 @@ async function sendChat(body, shownText, path) {
   const project = S.projectId;
   const turn = S.inFlight = { project, text: String(body.message || '').trim() };
   showAnswering();
+  turn.reading = Boolean(S.me && S.me.own_pictures && (body.attachment_ids || []).length);       // own_pictures: said while they are read
   chatStage(turn, 'chatStSending');
   const progressUrl = `${convPath()}/progress?request_key=${encodeURIComponent(S.chatRetry.key)}`;
   followTurn(turn, progressUrl);
@@ -3585,6 +3612,8 @@ function actionButtons(actions) {
       out.push(btn);
     }
     // warehouse 128: the customer saw the draft in the message above; nothing enters the request until they approve it
+    if (a.type === 'picture_place') out.push(h('button', { type: 'button', class: 'secondary', dir: 'auto',
+      onclick: () => sendChat({ message: a.choice }, a.choice) }, a.choice));
     if (a.type === 'approve_reading') out.push(h('button', { type: 'button', class: 'primary', onclick: () => sendChat(
       {}, t('actApproveReading'), () => readingPath(a.draft_fingerprint, 'approve')) }, t('actApproveReading')));
     if (a.type === 'discard_reading') out.push(h('button', { type: 'button', class: 'secondary', onclick: () => sendChat(
@@ -4334,7 +4363,7 @@ function renderChat() {
       counts.SUCCEEDED ? ` · ${counts.SUCCEEDED} ${t('ts_SUCCEEDED')}` : ''));
   }
   if (S.mod && S.mod.status) kids.push(h('button', { type: 'button', class: 'statusline ghost', onclick: () => openTab('change') },
-    S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
+    S.mod.status === 'PICTURE_PLACE' ? S.mod.question : S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const heightBefore = box.scrollHeight, topBefore = box.scrollTop;
   const pickKey = pickFocusKey();

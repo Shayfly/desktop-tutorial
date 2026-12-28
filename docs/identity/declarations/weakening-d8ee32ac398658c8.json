@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_own_pictures_pg.py",
+ "line_sha256": "184a3068d897c49c1a3c6529e97820e0cf3cd0e65fdb453fc35bfce86499223c",
+ "count": 1,
+ "reason": "a new test file that needs Chromium or PostgreSQL skips where they are missing, as the repository's other such files do; the CI step that runs it requires them (A2_REQUIRE_BROWSER=1; a skip fails in the isolated pg step). No existing test is skipped",
+ "pr": "own-pictures (claude/own-pictures-by-item)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waiting for the owner"
+}

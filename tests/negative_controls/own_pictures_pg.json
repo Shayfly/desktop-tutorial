@@ -1,0 +1,317 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/own_pictures_support.py",
+  "tests/test_own_pictures_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "OPG1",
+   "what": "a customer types the server mark",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if _refuses_own_mark(f'{req.followup} {req.target or \"\"}'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ]
+  },
+  {
+   "id": "OPG2",
+   "what": "the worker loads a picture of any project key",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            raise ValueError('the picture reference is of another project')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_another_accounts_picture_and_a_typed_mark_are_refused"
+   ]
+  },
+  {
+   "id": "OPG3",
+   "what": "a plain picture change takes credits and is not bounded",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    free = req._own_free = bool(own and own[1]['plain'])",
+     "new": "    free = req._own_free = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_plain_swap_through_the_real_routes_and_worker"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_plain_swap_through_the_real_routes_and_worker"
+   ]
+  },
+  {
+   "id": "OPG4",
+   "what": "an unclear place is not asked by the route",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if planned['status'] == 'ask':\n        raise",
+     "new": "    if planned['status'] == 'ask_never':\n        raise"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_an_unclear_place_is_asked_and_the_choice_is_taken"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_an_unclear_place_is_asked_and_the_choice_is_taken"
+   ]
+  },
+  {
+   "id": "OPG5",
+   "what": "the route ignores the flag",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if not req.attachment_ids or not OP.enabled(account_id):",
+     "new": "    if not req.attachment_ids:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_with_the_flag_off_the_change_is_as_before"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_change_is_as_before"
+   ]
+  },
+  {
+   "id": "OPG6",
+   "what": "the build takes a picture whose digest changed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "        if row['sha256'] != b['sha256']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_build_reads_each_bound_picture_owner_checked"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_build_reads_each_bound_picture_owner_checked"
+   ]
+  },
+  {
+   "id": "OPG7",
+   "what": "the one model call is paid for and its answer is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "        return result.get('raw') if result.get('ok') else None\n",
+     "new": "        return None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_one_model_call_goes_through_the_real_reservation"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_the_one_model_call_goes_through_the_real_reservation"
+   ]
+  },
+  {
+   "id": "OPG8",
+   "what": "the installed check does not know what could not be placed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "PG.PicturesExecutor(core.executor, items, transform)",
+     "new": "PG.PicturesExecutor(core.executor, items)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_place_the_built_page_lacks_gets_its_own_section_and_the_evidence_says_so"
+   ]
+  },
+  {
+   "id": "OPG9",
+   "what": "the composer is not told how many pictures a message takes",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "payload['max_images_per_message'] = MAX_PER_MESSAGE",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_with_the_flag_off_the_change_is_as_before"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_with_the_flag_off_the_change_is_as_before"
+   ]
+  },
+  {
+   "id": "OPG10",
+   "what": "a game takes the own-picture road in the change route",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if is_free_game(repository):\n        return None\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_game_keeps_the_change_road_as_it_was"
+   ],
+   "expect_failed": [
+    "test_a_game_keeps_the_change_road_as_it_was"
+   ]
+  },
+  {
+   "id": "OPG11",
+   "what": "the server mark in a pictures note is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if _refuses_own_mark(followup):                 # an image's note is the customer's text too\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_mark_in_a_pictures_note_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_mark_in_a_pictures_note_is_refused"
+   ]
+  },
+  {
+   "id": "OPG12",
+   "what": "a retried change pays the model call again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": ":{digest}'[:290]",
+     "new": ":{digest}:{__import__(\"uuid\").uuid4().hex}'[:290]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_the_one_model_call_goes_through_the_real_reservation"
+   ],
+   "expect_failed": [
+    "test_the_one_model_call_goes_through_the_real_reservation"
+   ]
+  },
+  {
+   "id": "OPG13",
+   "what": "a failed call is remembered and never made again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "                if not failed(r):\n                    break",
+     "new": "                break"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_failed_reading_is_not_remembered"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_failed_reading_is_not_remembered"
+   ]
+  },
+  {
+   "id": "OPG14",
+   "what": "the reading is given up after the short wait",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "seconds=ML.LED_TURN_WAIT_SECONDS if wait_seconds is None else wait_seconds",
+     "new": "seconds=interpreter.wait"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_slow_reading_is_waited_for"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_slow_reading_is_waited_for"
+   ]
+  },
+  {
+   "id": "OPG15",
+   "what": "every change with pictures is free",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "if getattr(req, '_own_free', False):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_change_that_is_more_than_the_swap_reserves_the_credits"
+   ],
+   "envs": [
+    "pg"
+   ],
+   "expect_failed": [
+    "test_a_change_that_is_more_than_the_swap_reserves_the_credits"
+   ]
+  },
+  {
+   "id": "OPG16",
+   "what": "a late reading is paid for again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": ":{digest}'[:290]",
+     "new": ":{digest}:{time.monotonic()}'[:290]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures_pg.py::test_a_late_reading_is_asked_and_not_paid_for_twice"
+   ],
+   "expect_failed": [
+    "test_a_late_reading_is_asked_and_not_paid_for_twice"
+   ]
+  }
+ ]
+}

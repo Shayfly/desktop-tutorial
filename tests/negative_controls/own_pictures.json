@@ -1,0 +1,577 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/own_pictures_support.py",
+  "tests/own_pictures_sentences.py",
+  "tests/test_own_pictures.py"
+ ],
+ "controls": [
+  {
+   "id": "OP1",
+   "what": "the flag opens for every account",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return owner_account(account_id) and mode(env) == 'owner'",
+     "new": "return mode(env) == 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheFlag"
+   ],
+   "expect_failed": [
+    "test_owner_means_the_owner_alone"
+   ]
+  },
+  {
+   "id": "OP2",
+   "what": "an unknown flag value is silently off",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "        raise ValueError(f'{FLAG}={raw!r} is not one of {MODES}')",
+     "new": "        return 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheFlag"
+   ],
+   "expect_failed": [
+    "test_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "OP3",
+   "what": "code guesses a place from part of the message",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if text and text in {key(n) for n in (p['name'], *p.get('aliases', ()))}}",
+     "new": "if text and any(key(n) in text for n in (p['name'], *p.get('aliases', ())))}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_code_alone_decides_only_an_exact_full_name",
+    "test_one_name_in_two_places_is_two_places_and_the_parent_decides"
+   ]
+  },
+  {
+   "id": "OP4",
+   "what": "an answer that skips or repeats a picture is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "            and sorted(e['n'] for e in entries) == list(range(1, count + 1))):",
+     "new": "            ):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_an_unusable_answer_is_asked"
+   ]
+  },
+  {
+   "id": "OP5",
+   "what": "a quote the customer never wrote is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "at = _span(quote, hay) if isinstance(quote, str) else None",
+     "new": "at = 0 if isinstance(quote, str) else None"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_an_unusable_answer_is_asked",
+    "test_order_words_are_respected"
+   ]
+  },
+  {
+   "id": "OP6",
+   "what": "a place number outside the list is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if type(i) is not int or not 1 <= i <= len(places):",
+     "new": "if type(i) is not int or i > len(places) + 100:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_an_unusable_answer_is_asked"
+   ]
+  },
+  {
+   "id": "OP7",
+   "what": "with no model the message is dropped instead of asked",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if choose is None or len(message) > READ_MAX:\n        return ask\n",
+     "new": "    if choose is None or len(message) > READ_MAX:\n        return {**ask, 'unsure': [], 'rest': []}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_no_model_is_a_question_for_every_message_that_is_not_a_name",
+    "test_code_alone_decides_only_an_exact_full_name"
+   ]
+  },
+  {
+   "id": "OP15",
+   "what": "a plain swap is billed",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "assessment = ChangeAssessment(assessment.category, assessment.reason, (), False)      # no model: not billed",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_a_plain_swap_asks_no_model_and_is_not_billed"
+   ],
+   "expect_failed": [
+    "test_a_plain_swap_asks_no_model_and_is_not_billed"
+   ]
+  },
+  {
+   "id": "OP16",
+   "what": "the engine places pictures with the flag off",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if not OP.enabled(self.user_id):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_switched_off_or_forged_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_switched_off_or_forged_changes_nothing"
+   ]
+  },
+  {
+   "id": "OP17",
+   "what": "a picture that changed since it was bound is used",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "        if hashlib.sha256(data).hexdigest() != i['sha256'] or row['sha256'] != i['sha256']:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheChange::test_a_picture_that_changed_since_it_was_bound_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_changed_since_it_was_bound_is_refused"
+   ]
+  },
+  {
+   "id": "OP18",
+   "what": "every order beside a picture is done for free",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "plain = rest == [] and not got['loose'] and everything and not",
+     "new": "plain = not got['loose'] and everything and not"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_replacement_in_natural_words_is_free_and_an_order_beside_it_is_not"
+   ]
+  },
+  {
+   "id": "OP21",
+   "what": "the binding line reads as a main-image line and moves the route",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "f'Place picture {n} attachment: ",
+     "new": "f'Uploaded image {n} attachment: {p[\"id\"]}; sha256={p[\"sha256\"]}; src=\"148ai-asset://upload/{n}\"; placement: products; role product: \"x\". Place picture {n} attachment: "
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild"
+   ],
+   "expect_failed": [
+    "test_the_route_of_the_site_does_not_change"
+   ]
+  },
+  {
+   "id": "OP22",
+   "what": "the conversation does not keep the binding",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        OP.record(brief.assets, own['metas'], own['groups'])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
+   ],
+   "expect_failed": [
+    "test_the_words_with_the_picture_bind_it_to_the_place",
+    "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it",
+    "test_the_first_message_can_carry_the_picture"
+   ]
+  },
+  {
+   "id": "OP23",
+   "what": "words with a picture after a version are not a change",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if own_enabled(account_id) and own_website(row.brief if row is not None else None):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
+   ],
+   "expect_failed": [
+    "test_after_a_version_the_words_and_the_picture_are_offered_as_a_change"
+   ]
+  },
+  {
+   "id": "OP24",
+   "what": "the way out of the question is not recognised",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if text in {t['cancel'] for t in TEXT.values()}:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_the_question_can_be_cancelled_by_button_or_in_words"
+   ]
+  },
+  {
+   "id": "OP25",
+   "what": "the worker host does not switch it on for the owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_OWN_PICTURES=owner\" >> .env",
+     "new": "echo \"OMNI_OWN_PICTURES=off\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheFlag::test_the_worker_host_writes_owner"
+   ],
+   "expect_failed": [
+    "test_the_worker_host_writes_owner"
+   ]
+  },
+  {
+   "id": "OP26",
+   "what": "before the build the unclear place is asked in words only, with no buttons",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "turn.actions += [{'type': 'picture_place', 'choice': c}",
+     "new": "turn.actions += [{'type': 'picture_words', 'choice': c}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
+   ],
+   "expect_failed": [
+    "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it"
+   ]
+  },
+  {
+   "id": "OP27",
+   "what": "the name a button sends is matched loosely and asked again",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if text in choices:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall::test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
+   ],
+   "expect_failed": [
+    "test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place"
+   ]
+  },
+  {
+   "id": "OP35",
+   "what": "a picture is placed out of a refusal",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if any(w in _REFUSALS or",
+     "new": "    if False and any(w in _REFUSALS or"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_nothing_is_placed_out_of_a_refusal"
+   ]
+  },
+  {
+   "id": "OP36",
+   "what": "swapped order words are accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if any(c['pictures'] and n not in c['pictures'] for c in mine) \\\n",
+     "new": "    if False and any(c['pictures'] and n not in c['pictures'] for c in mine) \\\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_order_words_are_respected"
+   ]
+  },
+  {
+   "id": "OP37",
+   "what": "the listed number answers the next place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return {'place': choices[int(m[1]) - 1], 'new': False}",
+     "new": "return {'place': choices[int(m[1]) % len(choices)], 'new': False}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_the_open_question_is_answered_by_a_click_a_number_a_name_or_the_way_out"
+   ]
+  },
+  {
+   "id": "OP38",
+   "what": "one quote used for two places is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "            unsure.append(n)\n    groups: list[dict] = []",
+     "new": "            pass\n    groups: list[dict] = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_one_quote_for_two_places_is_believed_for_neither"
+   ]
+  },
+  {
+   "id": "OP39",
+   "what": "words that name another place are taken",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return None                                   # the words name another place",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_words_that_name_another_place_are_not_taken"
+   ]
+  },
+  {
+   "id": "OP40",
+   "what": "the model alone makes a picture a background",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if e.get('mode') == 'background' and _BACKGROUND.search(message) else 'picture'",
+     "new": "if e.get('mode') == 'background' else 'picture'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::OneModelCall"
+   ],
+   "expect_failed": [
+    "test_a_background_only_when_the_message_says_background"
+   ]
+  },
+  {
+   "id": "OP42",
+   "what": "places beyond eighty are cut silently",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return [p for p in out.values() if not p.get('twice')]",
+     "new": "return [p for p in out.values() if not p.get('twice')][:80]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_no_place_is_cut_silently"
+   ]
+  },
+  {
+   "id": "OP52",
+   "what": "an open question swallows the next message",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "return None                                      # about something else (or no usable reading)",
+     "new": "own['unsure'] = everything"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_an_open_question_swallows_nothing"
+   ]
+  },
+  {
+   "id": "OP53",
+   "what": "the customer is asked for ever",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own['left'] = pending['asked'] >= 2",
+     "new": "own['left'] = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_it_is_asked_twice_at_most"
+   ]
+  },
+  {
+   "id": "OP54",
+   "what": "the model reading a cancel is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            if got['cancel']:\n                own['cancel'] = True",
+     "new": "            if False:\n                own['cancel'] = True"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_the_question_can_be_cancelled_by_button_or_in_words"
+   ]
+  },
+  {
+   "id": "OP55",
+   "what": "a background is forgotten after the question",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own['groups'] = [{'pictures': everything, 'mode': pending['mode'],",
+     "new": "own['groups'] = [{'pictures': everything, 'mode': 'picture',"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_a_background_stays_a_background_after_the_question"
+   ]
+  },
+  {
+   "id": "OP56",
+   "what": "a changed request is not offered for approval",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row is not None and (own['groups'] or stale) and row.complete",
+     "new": "        if False and row.complete"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_a_changed_request_is_offered_for_approval_again"
+   ]
+  },
+  {
+   "id": "OP57",
+   "what": "a games picture is taken as a place picture in the chat",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if not OP.website(row.brief if row is not None else None, [*said, message][0]):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage"
+   ],
+   "expect_failed": [
+    "test_a_game_keeps_its_own_road"
+   ]
+  },
+  {
+   "id": "OP89",
+   "what": "the approval is not offered again after a picture joined",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if row is not None and (own['groups'] or stale) and",
+     "new": "if row is not None and stale and"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheRestOfTheMessage::test_a_changed_request_is_offered_for_approval_again"
+   ],
+   "expect_failed": [
+    "test_a_changed_request_is_offered_for_approval_again"
+   ]
+  },
+  {
+   "id": "OP90",
+   "what": "a change refused because the flag is off has no words",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "T.en.modErrCodes.own_pictures_off =",
+     "new": "T.en.modErrCodes.own_pictures_no ="
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_words.py"
+   ],
+   "expect_failed": [
+    "test_every_change_code_reads_its_own_words_in_every_language_never_the_raw_text",
+    "test_the_build_only_list_names_real_codes_and_every_other_code_has_change_words_in_all_languages"
+   ]
+  }
+ ]
+}

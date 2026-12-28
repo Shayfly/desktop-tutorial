@@ -47,6 +47,7 @@ OWNER = {
     'gate-FULL_PAGE': 'content',
     'CUSTOMER-PAGE-STRUCTURE': 'platform',
     'PLATFORM-CHECKS': 'platform',
+    'own-picture-at-its-place': 'platform',        # own_pictures: the platform places the customer's pictures, never the copy
     # the post-build group (investor_app._verification_executor)
     'PREVIEW': 'platform',
     'BEHAVIOR': 'platform',

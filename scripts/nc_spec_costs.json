@@ -1,6 +1,7 @@
 {
  "_": "Measured wall seconds per spec file on one 4-worker shard of v24-ci, the median of runs 51621874835, 51623686385 and 51671912725 (jobs negative-controls (1)-(n); the three tables of scripts/nc_spec_costs_refresh.py, joined by hand; game_clips.json is in two of them and video_360p.json in one): per spec, the time between the NC-EVIDENCE RESULT lines of consecutive specs. Read by scripts/run_negative_controls.py shards(). Rebuild it with `python3 scripts/nc_spec_costs_refresh.py RUN_ID --write` when a shard's step passes 14 of its 18 minutes. 'controls' is how many controls each spec had in the commits of those runs (its seconds are scaled to the spec's controls now). A spec not listed is weighted at the runner's SECONDS_PER_CONTROL per control that runs here (this table's own mean is 1.65 s): specs with no control that runs in v24-ci (pg-only or env-only) are not listed, and a spec added after the run is estimated until the next refresh.",
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
+ "_own_pictures": "added by hand on 2026-12-28: wall seconds of each file in a local run with NC_JOBS=4 on 4 cores, not on a v24-ci shard (own_pictures and own_pictures_page scaled by their added controls)",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "_customer_files": "added by hand on 2026-12-28: 67 controls. 131 is the rate of the earlier 41-control entry (80 s), an estimate and not a v24-ci shard measurement. Local runs on a 4-core machine at load 13 took 236 s and 223 s wall with NC_JOBS=4 and 197 s of CPU time",
  "controls": {
@@ -313,6 +314,8 @@
   "open_resources.json": 15,
   "outline_roles.json": 2,
   "output_profile_router.json": 5,
+  "own_pictures.json": 33,
+  "own_pictures_page.json": 77,
   "owner_answers_are_read.json": 4,
   "owner_build_ab78f528.json": 11,
   "owner_build_money.json": 3,
@@ -858,6 +861,8 @@
   "open_resources.json": 17,
   "outline_roles.json": 1,
   "output_profile_router.json": 1,
+  "own_pictures.json": 44,
+  "own_pictures_page.json": 118,
   "owner_answers_are_read.json": 3,
   "owner_build_ab78f528.json": 12,
   "owner_build_money.json": 1,

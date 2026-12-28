@@ -570,6 +570,9 @@ def failure_code(exc: BaseException) -> str:
         return 'model_game_rejected'
     if isinstance(exc, CheckpointUnusable):        # S4.2: requeued to continue, but its checkpoint cannot be trusted
         return 'checkpoint_unusable'
+    from .own_pictures_build import SwitchedOff
+    if isinstance(exc, SwitchedOff):               # placing the customer's pictures was switched off after the approval
+        return 'own_pictures_off'
     from .site_content.page_developer import DesignCeiling
     if isinstance(exc, DesignCeiling):             # the page developer's own ceiling: money or calls, not the content (a SiteContentInvalid by class)
         return 'model_budget_exhausted'
@@ -674,6 +677,11 @@ def _report_phase(jobs, build_id: str, phase: str, message: str = '') -> None:
         update(build_id, phase, message)
     except Exception:
         pass
+
+
+def _own_pictures_evidence(engine, repository) -> dict:
+    from .own_pictures_build import evidence
+    return evidence(engine, repository)
 
 
 def provider_usage_evidence(gateway) -> dict:
@@ -1682,6 +1690,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
+        # 2026-12-28: the customer's pictures at the places they named (own_pictures.py): placed and checked by the platform
+        from .own_pictures_build import install as install_own_pictures
+        from .game_kit.builder import is_game_build as own_pictures_game
+        install_own_pictures(engine, prompt=prompt, pool=attempt_pool, store=getattr(workspace, 'storage', None),
+                             project_id=request.get('public_project_id'), account_id=str(request['user_id']),
+                             game=own_pictures_game(request))
         # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
         from .logo_picker import install as install_logo_kit
         install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),
@@ -2123,6 +2137,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'provider_usage': provider_usage_evidence(gateway),
             'provider_spend_usd': str(build_spend(gateway, spent)), 'external_model_calls': calls,
             'provider_spend_basis': SPEND_BASIS,
+            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),
             'model_budget_binding': model_budget_binding, **memory_evidence,
             'design_review': {'enabled': bool(design_review_on), 'reviews': _design_reviews(engine)},
             'agentic_repair': {'enabled': bool(agentic_repair),
@@ -3051,6 +3066,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             shot_records=None if shot_records is None else (lambda *ref: shot_records(request, *ref)),
             platform_files=platform_files,
             customer_files=customer_files_loader(getattr(workspace, 'storage', None), request),
+            own_loader=own_picture_loader(getattr(workspace, 'pool', None), getattr(workspace, 'storage', None), request),
+            user_id=request.get('user_id'),
         )
         # A free-form game gets the game's own road (game_free/edit.py) when OMNI_GAME_FREE_EDIT allows it; the factory answers None for everything
         # else (flag off, not a free game, a screenshot fix), and then the engine above is the one that runs, exactly as before.
@@ -3137,7 +3154,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         error_code, error_message = NO_CHANGE_PRODUCED, NO_CHANGE_PRODUCED_MESSAGE
     elif status == 'FAILED' and outcome.gates is not None:
         error_code, error_message = outcome.gates.blocking_gate, outcome.gates.detail
-        if str(outcome.gates.detail or '').startswith(('shot_fix:', 'customer_files:')):
+        if str(outcome.gates.detail or '').startswith(('shot_fix:', 'customer_files:', 'own_picture:')):
             # a refused screenshot fix: the code is stored and the routes word it in the customer's language; no text of ours
             error_code, error_message = outcome.gates.detail, None
     elif status == 'FAILED':
@@ -3225,6 +3242,9 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
     from .game_free.flag import edit_enabled
     if not edit_enabled(request.get('user_id')):
         return None
+    from .own_pictures_change import carries_mark as own_mark
+    if own_mark(request['followup']):              # the customer's own pictures: the general road places them
+        return None
     from .attempt_ledger import RecordingExecutor
     from .investor_app import _verification_executor
     from .pricing import owner_account as _owner_account
@@ -3261,6 +3281,22 @@ def customer_files_loader(store, request: dict):
         if carried is None and CF.signature(files.list()):
             raise FileError('unreadable', 'none of the chosen files could be prepared')
         return carried
+    return load
+
+
+def own_picture_loader(pool, store, request: dict):
+    """(project id, attachment id) -> (bytes, row), only for the modification's own account and project (own_pictures)."""
+    if pool is None or store is None:
+        return None
+
+    def load(public_project_id: str, attachment_id: str):
+        from .account_tenant import AccountService
+        from .attachments import AttachmentRepository
+        if AccountService.internal_project_key(owner_id=str(request['user_id']), project_id=public_project_id) != request['project_id']:
+            raise ValueError('the picture reference is of another project')
+        repo = AttachmentRepository(pool, store)
+        row = repo.get(project_id=public_project_id, account_id=str(request['user_id']), attachment_id=attachment_id)
+        return repo.read(row), row
     return load
 
 

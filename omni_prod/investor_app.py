@@ -697,6 +697,9 @@ class V28ModificationRequest(BaseModel):
     # customer_files: "put it in the site now" on a file's card: code places the files as chosen; no model, no credits
     customer_files: bool = False
     _files_free: bool = PrivateAttr(default=False)      # set by the server only, never read from the body
+    # own_pictures: the place the customer chose from the question's list (it must be a place of this version's pages)
+    picture_place: str | None = Field(default=None, max_length=200)
+    _own_free: bool = PrivateAttr(default=False)        # set by the server only, never read from the body
 
 class V28ModificationAcceptRequest(BaseModel):
     force: bool = False
@@ -1825,6 +1828,10 @@ def v28_me(request: Request) -> dict:
             payload['customer_files'] = True
         from .intake import voice
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
+        from .own_pictures import screen as own_screen
+        payload.update(own_screen(a.id))               # own_pictures: the composer's hint, only where the flag is on
+        from .attachments import MAX_PER_MESSAGE
+        payload['max_images_per_message'] = MAX_PER_MESSAGE      # the composer reads the limit here, never its own number
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
@@ -4561,6 +4568,9 @@ def _modification_error_words(d, request: Request):
     if code.startswith('customer_files:'):
         from .customer_files import change as CF
         return CF.sentence(code.split(':', 1)[1], _lang(request))
+    if code.startswith('own_picture:'):
+        from . import own_pictures_change as OC
+        return OC.sentence(code.split(':', 1)[1], _lang(request))
     return d.error_message
 
 
@@ -4578,11 +4588,60 @@ def _modification_key(project_id: str, request: Request) -> str:
         raise HTTPException(403, str(exc)) from exc
     return key
 
+def _own_pictures_followup(project_id: str, account_id: str, key: str, version_id: str, req, request: Request):
+    """(the followup with the server's mark, what was planned) for pictures that go to named places of this version, or
+    None for every other change. An uncertain place is asked (409), never guessed."""
+    from . import own_pictures as OP
+    if not req.attachment_ids or not OP.enabled(account_id):
+        return None
+    from . import own_pictures_change as OC
+    from .attachments import AttachmentError, public
+    try:
+        attachments = [public(a) for a in _attachments().many(project_id=project_id, account_id=account_id,
+                                                              ids=req.attachment_ids)]
+    except AttachmentError as exc:
+        raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    supervisor, spent = _supervisor(key, account_id), {}
+    row = supervisor.briefs.latest(project_id)
+    if not OP.website(row.brief if row is not None else None):
+        return None                                     # websites only: a game keeps the change road as it was
+    choose = OP.chooser(supervisor._interpreter(project_id, account_id, None), account_id=account_id,
+                        project_id=project_id, spent=spent)
+    from .customer_files import change as CF
+    repository = CF.without_files(_version_repository(key, version_id))
+    from .game_free.edit import is_free_game
+    if is_free_game(repository):
+        return None
+    lang = _lang(request)
+    try:
+        planned = OC.plan(repository, req.followup, attachments, choose=choose, picked=req.picture_place)
+    except ValueError as exc:
+        raise HTTPException(422, detail={'error': 'picture_place_invalid', 'message': str(exc)}) from exc
+    if planned['status'] == 'pass':
+        return None
+    if planned['status'] == 'ask':
+        raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': planned['choices'][:OP.SHOWN],
+                                         'message': OP.question(lang, planned['count'], planned['choices'], planned['numbers'])})
+    if planned['status'] == 'ask_add':
+        raise HTTPException(409, detail={'error': 'picture_place_question', 'choices': [],
+                                         'message': OC.sentence('several_pictures', lang)})
+    return OC.followup_of(req.followup, project_id, planned), {
+        'target': None, 'anchor': None, 'attachments': [a['id'] for a in attachments], 'plain': planned['plain'],
+        'places': [i['place'] for i in planned['items']]}
+
+
+def _refuses_own_mark(followup: str) -> bool:
+    from .own_pictures_change import carries_mark
+    return carries_mark(followup)
+
+
 def _apply_credits(req) -> int:
     """The credits a modification is admitted with. A screenshot-fix apply is free to the customer while OMNI_SHOT_FIX_BILLING is
     measure_only (the owner, 2026-11-29): 0. Any other modification keeps its price, and never reads the billing flag."""
     if getattr(req, '_files_free', False):
         return 0                                    # the customer's own files, put in place by code with no model
+    if getattr(req, '_own_free', False):
+        return 0                                    # the customer's own pictures, put in place with no model (own_pictures)
     if not req.shot_fix:
         return _MODIFICATION_CREDITS
     from . import shot_fix as SF
@@ -4667,16 +4726,25 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     # is refused, loudly and in words, whichever way it arrives (the followup, the picked element, an image's note).
     if _refuses_shot_mark(req.followup, req.target):
         raise _shot_mark_refused(request)
+    if _refuses_own_mark(f'{req.followup} {req.target or ""}'):
+        raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
+    if req.customer_files and (req.shot_fix or req.target or req.attachment_ids or req.picture_place):
+        raise HTTPException(422, detail={'error': 'customer_files_alone', 'message': 'the files update takes nothing else with it'})
     files = _customer_files_followup(project_id, account.id, key, version_id, req, request)
-    free = req._files_free = bool(files and files[1])
+    own = None if files or req.shot_fix or req.target else _own_pictures_followup(project_id, account.id, key, version_id, req, request)
+    req._files_free, req._own_free = bool(files and files[1]), bool(own and own[1]['plain'])
     if files:
         followup = files[0]
+    elif own:
+        followup, visual = own
     if req.shot_fix:
         followup = _shot_fix_followup(project_id, account.id, version_id, req.shot_fix, _lang(request))
-    elif not files and (req.target or req.attachment_ids):
+    elif not files and not own and (req.target or req.attachment_ids):
         followup, visual = _visual_followup(project_id, account.id, key, version_id, req)
         if _refuses_shot_mark(followup):
             raise _shot_mark_refused(request)
+        if _refuses_own_mark(followup):                 # an image's note is the customer's text too
+            raise HTTPException(422, detail={'error': 'own_picture_mark', 'message': 'the request holds a mark only the server writes'})
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
@@ -4691,7 +4759,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                 _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
-                if free:                    # free, so bounded: one files update waiting per project
+                if req._files_free:                    # free, so bounded: one files update waiting per project
                     from .customer_files import change as CF
                     cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'customer-files:{key}',))
                     cur.execute('SELECT 1 FROM modification_requests WHERE project_id = %s AND strpos(followup, %s) > 0 '
@@ -4699,6 +4767,15 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
                     if cur.fetchone() is not None:
                         raise HTTPException(409, detail={'error': 'customer_files_pending',
                                                          'message': CF.sentence('pending', _lang(request))})
+                if req._own_free:                    # free, so bounded: one picture change waiting per project
+                    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'own-picture:{key}',))
+                    cur.execute('SELECT 1 FROM modification_requests WHERE project_id = %s AND strpos(followup, %s) > 0 '
+                                'AND status = ANY(%s) LIMIT 1', (key, '148ai-own-picture:', list(_SHOT_FIX_PENDING)))
+                    if cur.fetchone() is not None:
+                        raise HTTPException(409, detail={'error': 'own_picture_pending',
+                                                         'message': {'he': 'יש כבר שינוי תמונה שמחכה. אשרו או דחו אותו קודם.',
+                                                                     'ar': 'هناك تغيير صورة بانتظاركم. وافقوا عليه أو ارفضوه أولًا.'}
+                                                         .get(_lang(request), 'A picture change is already waiting. Accept or reject it first.')})
                 try:
                     admission = admit_modification(
                         cur, subscriptions=_v28.subscriptions, modification_id=modification_id,

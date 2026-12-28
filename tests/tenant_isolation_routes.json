@@ -74,6 +74,7 @@
   "op": "a choice from a fixed list",
   "password": "free text, never used to look a row up",
   "plan": "a choice from a fixed list",
+  "picture_place": "a choice among the places of the caller's own version pages (refused, 422, when it is not one); it names no row",
   "prompt": "free text, never used to look a row up",
   "purpose": "a choice from a fixed list",
   "q": "free text, never used to look a row up",

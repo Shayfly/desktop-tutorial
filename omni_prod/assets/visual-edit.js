@@ -12,12 +12,15 @@
 Object.assign(T.he, {
   attachImage: 'צירוף תמונה או צילום מסך', attachedImage: 'תמונה מצורפת', removeImage: 'הסרת התמונה',
   imgType: 'אפשר לצרף רק PNG, JPEG או WebP.', imgTooBig: 'התמונה גדולה מדי גם אחרי הקטנה (עד 3MB).',
-  imgMax: 'אפשר לצרף עד 6 תמונות להודעה.', imgUploading: 'מעלה תמונות…',
+  imgMax: 'אפשר לצרף עד {n} תמונות להודעה.', imgUploading: 'מעלה תמונה {i} מתוך {n}…',
+  imgUploadFailed: 'לא עלו התמונות במקום {i} מתוך {n}. {why} שום תמונה לא אבדה: שלחו שוב כדי לנסות, או הסירו את מה שלא עלה.',
+  imgFailed: 'לא עלתה', imgSent: 'עלתה',
   editTitle: 'עריכה', hideEditor: 'סגירת העריכה', showEditor: 'עריכה', resizeEditor: 'גרירה לשינוי רוחב העריכה',
   pickElement: 'בחירת רכיב לעריכה', picking: 'מצב בחירה: לחצו (או הקישו) על החלק שתרצו לשנות. Esc לביטול.',
   stopPicking: 'סיום בחירה',
   inspectorMissing: 'בחירה ישירה בתצוגה עדיין לא זמינה בשרת התצוגות הזה. אפשר לצרף צילום מסך ולסמן עליו, או לתאר במילים.',
   edPick: '1. מה לשנות?', edPickHint: 'לחצו "בחירת רכיב" ואז על החלק בתצוגה שתרצו לשנות. בטלפון — הקישו עליו.',
+  pictureWhere: 'כתבו לאן כל תמונה הולכת, למשל "התמונה הזאת לדף על הצוות". כמה תמונות: שורה לכל אחת.',
   edShot: 'או: צילום מסך עם סימון', edShotAdd: 'צירוף צילום מסך', annotTools: 'כלי סימון', annotCanvas: 'צילום המסך — גררו כדי לסמן',
   toolRect: 'מסגרת', toolDraw: 'ציור', toolClear: 'ניקוי', remove: 'הסרה',
   edWhat: '2. מה לעשות?', edWhatPh: 'לדוגמה: שיהיה ירוק וגדול יותר', edSend: 'ביצוע השינוי',
@@ -37,12 +40,15 @@ Object.assign(T.he, {
 Object.assign(T.en, {
   attachImage: 'Attach an image or screenshot', attachedImage: 'Attached image', removeImage: 'Remove image',
   imgType: 'Only PNG, JPEG or WebP images can be attached.', imgTooBig: 'The image is too large even after resizing (3 MB max).',
-  imgMax: 'Up to 6 images per message.', imgUploading: 'Uploading images…',
+  imgMax: 'Up to {n} images per message.', imgUploading: 'Uploading picture {i} of {n}…',
+  imgUploadFailed: 'Picture {i} of {n} did not upload. {why} No picture was lost: send again to retry, or remove the one that failed.',
+  imgFailed: 'failed', imgSent: 'uploaded',
   editTitle: 'Edit', hideEditor: 'Close editing', showEditor: 'Edit', resizeEditor: 'Drag to resize the editing panel',
   pickElement: 'Pick an element', picking: 'Picking: click (or tap) the part you want to change. Esc to cancel.',
   stopPicking: 'Stop picking',
   inspectorMissing: 'Picking directly in the preview is not available on this preview server yet. Attach a screenshot and mark it, or describe it.',
   edPick: '1. What to change?', edPickHint: 'Press "Pick an element", then click the part of the preview to change. On a phone, tap it.',
+  pictureWhere: 'Write where each picture goes, for example "this one goes on the team page". Several pictures: a line for each.',
   edShot: 'Or: a screenshot with a mark', edShotAdd: 'Attach a screenshot', annotTools: 'Marking tools', annotCanvas: 'Screenshot — drag to mark',
   toolRect: 'Box', toolDraw: 'Draw', toolClear: 'Clear', remove: 'Remove',
   edWhat: '2. What should happen?', edWhatPh: 'For example: make it green and larger', edSend: 'Make the change',
@@ -66,8 +72,10 @@ Object.assign(T.ar, {
   removeImage: "إزالة الصورة",
   imgType: "يمكنكم إرفاق صور PNG أو JPEG أو WebP فقط.",
   imgTooBig: "الصورة كبيرة جدًا حتى بعد تصغيرها (بحد أقصى 3MB).",
-  imgMax: "يمكنكم إرفاق حتى 6 صور في الرسالة الواحدة.",
-  imgUploading: "جارٍ رفع الصور…",
+  imgMax: "يمكنكم إرفاق حتى {n} صورة في الرسالة الواحدة.",
+  imgUploadFailed: "لم تُرفع الصورة رقم {i} من {n}. {why} لم تضِع أي صورة: أرسلوا مرة أخرى للمحاولة، أو احذفوا التي لم تُرفع.",
+  imgFailed: "لم تُرفع", imgSent: "رُفعت",
+  imgUploading: "جارٍ رفع الصورة {i} من {n}…",
   editTitle: "تعديل",
   hideEditor: "إغلاق التعديل",
   showEditor: "تعديل",
@@ -78,6 +86,7 @@ Object.assign(T.ar, {
   inspectorMissing: "الاختيار المباشر في المعاينة غير متاح هنا بعد. أرفقوا لقطة شاشة وضعوا علامة عليها، أو صِفوا ما تريدون بالكلمات.",
   edPick: "1. ماذا تريدون أن تغيّروا؟",
   edPickHint: "اضغطوا على \"اختيار عنصر\"، ثم انقروا على الجزء الذي تريدون تغييره في المعاينة. على الهاتف — المسوه.",
+  pictureWhere: 'اكتبوا أين توضع كل صورة، مثلًا "هذه الصورة لصفحة الفريق". عدة صور: سطر لكل واحدة.',
   edShot: "أو: لقطة شاشة مع علامة",
   edShotAdd: "إرفاق لقطة شاشة",
   annotTools: "أدوات وضع العلامات",
@@ -181,7 +190,10 @@ Object.assign(T.ar, {
 });
 
 const VE = (() => {
-  const MAX_IMAGES = 6, MAX_BYTES = 3 * 1024 * 1024, MAX_SIDE = 2000;
+  const MAX_BYTES = 3 * 1024 * 1024, MAX_SIDE = 2000;
+  // How many pictures one message takes is the server's number (attachments.MAX_PER_MESSAGE, sent by /api/v28/me): one
+  // source. Without it (not signed in yet) nothing is capped here and the server refuses past its own limit, by name.
+  const maxImages = () => (S.me && S.me.max_images_per_message) || Infinity;
   const TYPES = ['image/png', 'image/jpeg', 'image/webp'];
   const st = { pending: [], inspecting: false, ready: false, origin: null, selection: null, located: null, chosen: null,
                describe: false, shot: null, tool: 'rect', pane: 'chat', compare: false, lastStatus: null, timer: null };
@@ -386,7 +398,7 @@ const VE = (() => {
     const visit = st.visit;
     $('composerMsg').textContent = '';
     for (const f of files) {
-      if (st.pending.length >= MAX_IMAGES) { $('composerMsg').textContent = t('imgMax'); break; }
+      if (st.pending.length >= maxImages()) { $('composerMsg').textContent = t('imgMax').replace('{n}', maxImages()); break; }
       try {
         const p = await prepare(f);           // the list is read after the wait: a message sent meanwhile replaced it
         if (st.visit !== visit) { URL.revokeObjectURL(p.url); return; }      // it was chosen in another project
@@ -401,19 +413,29 @@ const VE = (() => {
       h('img', { src: p.url, alt: t('attachedImage') }),
       h('button', { type: 'button', 'aria-label': t('removeImage'), title: t('removeImage'), onclick: () => {
         URL.revokeObjectURL(p.url); st.pending.splice(i, 1); renderTray(); } }, '✕'),
-      h('figcaption', {}, `${Math.max(1, Math.round(p.blob.size / 1024))}KB`))));
+      h('figcaption', {}, p.failed ? t('imgFailed') : p.uploadedId ? `✓ ${t('imgSent')}` : `${Math.max(1, Math.round(p.blob.size / 1024))}KB`))));
+    if (st.pending.length && S.me && S.me.own_pictures)            // own_pictures: say where each one goes
+      tray.append(h('p', { class: 'hint', dir: 'auto', style: 'flex-basis:100%;margin:0' }, t('pictureWhere')));
   }
+  // One picture at a time, with its number said. A picture that fails is marked and the others still go up; nothing is
+  // sent until all of them are up, so a group ("these ten are from Taiwan") never arrives short without being said.
   async function uploadPending() {
-    $('composerMsg').textContent = t('imgUploading');
-    const ids = [], visit = st.visit;
+    const ids = [], failed = [], visit = st.visit, total = st.pending.length;
+    let at = 0, why = '';
     for (const p of [...st.pending]) {
+      at += 1;
       if (!st.pending.includes(p)) continue;                  // removed by the customer while another one went up
+      $('composerMsg').textContent = t('imgUploading').replace('{i}', at).replace('{n}', total);
       // Retain successful uploads across a failed send/partial upload retry.
       if(p.uploadedProject !== S.projectId){p.uploadedId=null;p.uploadedProject=S.projectId;}
-      if(!p.uploadedId)p.uploadedId=(await upload(p.blob,'image')).id;
+      p.failed = false;
+      try { if(!p.uploadedId)p.uploadedId=(await upload(p.blob,'image')).id; }
+      catch (err) { p.failed = true; failed.push(at); why = explain(err); renderTray(); continue; }
+      renderTray();
       if (st.pending.includes(p)) ids.push(p.uploadedId);
     }
     $('composerMsg').textContent = '';
+    if (failed.length && st.visit === visit) throw new Error(t('imgUploadFailed').replace('{i}', failed.join(', ')).replace('{n}', total).replace('{why}', why));
     return st.visit === visit ? ids : null;      // null: the customer left the project meanwhile, and its pictures were cleared
   }
   // `sent`: the ids that went with a message; a picture attached while it was answered belongs to the next one and stays (2026-12-25)

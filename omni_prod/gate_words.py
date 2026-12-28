@@ -590,6 +590,10 @@ WORDS: dict[str, Entry] = {
         ('תמונה ששלחתם לא מופיעה באתר, או לא במקום שביקשתם', 'אנשים לא יראו את מה שרציתם להראות'),
         ('صورة أرسلتموها لا تظهر في الموقع، أو ليست في المكان الذي طلبتموه', 'لن يرى الناس ما أردتم أن تعرضوه'),
         ('A picture you sent is not on the site, or not where you asked', 'people will not see what you wanted to show')),
+    'own-picture-at-its-place': _r(
+        ('תמונה שלכם לא מופיעה במקום שביקשתם', 'אנשים לא יראו אותה ליד מה שהיא שייכת אליו'),
+        ('إحدى صوركم لا تظهر في المكان الذي طلبتموه', 'لن يراها الناس بجانب ما تخصه'),
+        ('One of your pictures is not at the place you asked for', 'people will not see it beside what it belongs to')),
     # ---- what the worker's wrappers add to every spec
     'CUSTOMER-FACTS': _r(*_MISSING_FACT),
     'DESIGN-CONTRACT': _r(

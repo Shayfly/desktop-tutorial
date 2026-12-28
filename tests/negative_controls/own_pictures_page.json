@@ -1,0 +1,1329 @@
+{
+ "pr": "own-pictures",
+ "sha256": [
+  "tests/own_pictures_support.py",
+  "tests/own_pictures_sentences.py",
+  "tests/test_own_pictures.py"
+ ],
+ "controls": [
+  {
+   "id": "OP8",
+   "what": "the picture file keeps the camera metadata",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "return {'data': r['data'], 'mime': r['mime']",
+     "new": "return {'data': data, 'mime': mime"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage"
+   ],
+   "expect_failed": [
+    "test_a_new_part_is_added_and_a_missing_one_is_not_invented",
+    "test_adding_beside_one_that_is_there_keeps_both",
+    "test_every_business_gets_the_picture_at_its_place_and_nothing_else_changes",
+    "test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version",
+    "test_the_file_is_converted_without_the_cameras_metadata",
+    "test_the_real_library_page"
+   ]
+  },
+  {
+   "id": "OP9",
+   "what": "a replaced picture gets a new asset record",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        if old.attrs.get('data-148-asset'):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
+   ],
+   "expect_failed": [
+    "test_replace_keeps_the_record_and_old_bytes_stay_for_the_old_version"
+   ]
+  },
+  {
+   "id": "OP10",
+   "what": "a picture without alt text passes",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "            if not img.attrs.get('alt', '').strip():",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
+  },
+  {
+   "id": "OP11",
+   "what": "a picture file with other bytes passes",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or hashlib.sha256(RA.decode(path, body)).hexdigest() != it['sha256']:",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
+  },
+  {
+   "id": "OP12",
+   "what": "the build is accepted without the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        found = problems(repository, [i for i in self.items if i['mark'] not in impossible])\n",
+     "new": "        found = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ],
+   "expect_failed": [
+    "test_a_missing_or_hidden_or_swapped_picture_fails_loudly"
+   ]
+  },
+  {
+   "id": "OP13",
+   "what": "the engine record of assets is not updated",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        assets = manifest['site']['assets']",
+     "new": "        assets = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_the_engines_record_of_assets_is_kept_up"
+   ],
+   "expect_failed": [
+    "test_the_engines_record_of_assets_is_kept_up"
+   ]
+  },
+  {
+   "id": "OP14",
+   "what": "a missing place is invented on a plain change",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not where and create and any(i['new'] for i in group) and pages(out):",
+     "new": "if not where and create and pages(out):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePage::test_a_new_part_is_added_and_a_missing_one_is_not_invented"
+   ],
+   "expect_failed": [
+    "test_a_new_part_is_added_and_a_missing_one_is_not_invented"
+   ]
+  },
+  {
+   "id": "OP19",
+   "what": "a picture is bought for a place that has the customers own",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            if own and any(same_name(shown, name) for name in own):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_no_picture_is_bought_for_a_place_that_has_the_customers"
+   ],
+   "expect_failed": [
+    "test_no_picture_is_bought_for_a_place_that_has_the_customers"
+   ]
+  },
+  {
+   "id": "OP20",
+   "what": "the repair loop reads the platform pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        for path in pages(out):\n            out[path] = without_own(out[path])\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_the_transform_places_repairs_and_hides_from_the_model"
+   ],
+   "expect_failed": [
+    "test_the_transform_places_repairs_and_hides_from_the_model"
+   ]
+  },
+  {
+   "id": "OP28",
+   "what": "a build whose page lacks the heading gives the picture no section of its own",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "    own_section = True\n",
+     "new": "    own_section = False\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP29",
+   "what": "a model reads the platform's own section and may rewrite it",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "'data-148-own-section' in n.attrs or ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP30",
+   "what": "a picture that cannot be placed anywhere fails the whole build",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if i['mark'] not in impossible]",
+     "new": "if True]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP31",
+   "what": "a build passes with a picture that has a place and is not shown there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "impossible = [i['mark'] for i in getattr(self.transform, 'missing', ())]",
+     "new": "impossible = [i['mark'] for i in self.items]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP32",
+   "what": "a picture that is nowhere is dropped without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "lost = [i['place'] for i in items if i not in shown]",
+     "new": "lost = []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ],
+   "expect_failed": [
+    "test_only_a_picture_that_cannot_be_placed_is_reported_and_the_build_goes_on"
+   ]
+  },
+  {
+   "id": "OP33",
+   "what": "a title no heading rule reads leaves its own section empty",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or [n for n in parse(source).walk() if n.attrs.get('data-148-part') == _part_id(place)]",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ],
+   "expect_failed": [
+    "test_a_place_the_build_left_out_gets_its_own_section_under_the_customers_words"
+   ]
+  },
+  {
+   "id": "OP34",
+   "what": "the build's evidence says nothing of the customer's pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            **_own_pictures_evidence(engine, getattr(result, 'repository', None)),\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheBuild::test_the_built_evidence_carries_it"
+   ],
+   "expect_failed": [
+    "test_the_built_evidence_carries_it"
+   ]
+  },
+  {
+   "id": "OP41",
+   "what": "one name in two places is one place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "full = f'{parent}{OP.UNDER}{name}' if twice and parent else name",
+     "new": "full = name"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheWords"
+   ],
+   "expect_failed": [
+    "test_one_name_in_two_places_is_two_places_and_the_parent_decides"
+   ]
+  },
+  {
+   "id": "OP43",
+   "what": "the header and the menu hold places",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "_CHROME = ('nav', 'header', ",
+     "new": "_CHROME = ("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_the_header_and_the_menu_are_not_places"
+   ]
+  },
+  {
+   "id": "OP44",
+   "what": "naming a section replaces the picture of its product",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not (_an_item(c, title) and c.tag != 'figure'):",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_section_is_not_its_item"
+   ]
+  },
+  {
+   "id": "OP45",
+   "what": "srcset and data-src stay on a replaced picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if not ('src' in k or 'sizes' in k or k in",
+     "new": "if not (k == 'src' or k in"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_no_other_file_stays_named_on_a_replaced_picture"
+   ]
+  },
+  {
+   "id": "OP46",
+   "what": "a source of the old picture stays",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "edits += [(c.start, c.end, '') for c in old.parent.children if c.tag == 'source']",
+     "new": "edits += []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_no_other_file_stays_named_on_a_replaced_picture"
+   ]
+  },
+  {
+   "id": "OP47",
+   "what": "several pictures are replaced by one without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "elif op == 'replace' and len(shown) == 1 and len(items) == 1:",
+     "new": "elif op == 'replace' and shown:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_several_pictures_are_never_replaced_by_one"
+   ]
+  },
+  {
+   "id": "OP48",
+   "what": "a CSS background stays under the new picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        style = _without_background(node.attrs.get('style', ''))\n",
+     "new": "        style = node.attrs.get('style', '')\n"
+    },
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "        for n in css_pictures(node):\n",
+     "new": "        for n in []:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_a_css_background_is_replaced_not_stacked"
+   ]
+  },
+  {
+   "id": "OP49",
+   "what": "only the first page that holds the place gets the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "for path, count in where:",
+     "new": "for path, count in where[:1]:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_every_page_that_holds_the_place_gets_it"
+   ]
+  },
+  {
+   "id": "OP50",
+   "what": "a page in a folder names a file that is not there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "else '../' * path.removeprefix('public/').count('/')",
+     "new": "else ''"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_every_page_that_holds_the_place_gets_it"
+   ]
+  },
+  {
+   "id": "OP51",
+   "what": "the customers words go into the page unescaped",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "f'<h2 dir=\"auto\">{html.escape(name)}</h2></div></section>\\n')",
+     "new": "f'<h2 dir=\"auto\">{name}</h2></div></section>\\n')"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds"
+   ],
+   "expect_failed": [
+    "test_the_customers_words_are_escaped"
+   ]
+  },
+  {
+   "id": "OP58",
+   "what": "a game build takes the own-picture road",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "if not found or game or getattr",
+     "new": "if not found or getattr"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_a_game_build_is_left_alone"
+   ]
+  },
+  {
+   "id": "OP59",
+   "what": "switched off after approval builds without the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "        raise SwitchedOff(",
+     "new": "        return []\n        raise SwitchedOff("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made"
+   ]
+  },
+  {
+   "id": "OP60",
+   "what": "that failure is reported as an internal error",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "return 'own_pictures_off'",
+     "new": "return 'worker_exception'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::WebsitesOnlyAndSwitchedOff"
+   ],
+   "expect_failed": [
+    "test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made"
+   ]
+  },
+  {
+   "id": "OP61",
+   "what": "a question is read as an order to place",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "asking = bool(_QUESTION.search(message))",
+     "new": "asking = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_question_is_never_a_placement"
+   ],
+   "expect_failed": [
+    "test_a_question_is_never_a_placement"
+   ]
+  },
+  {
+   "id": "OP62",
+   "what": "a place name with a question mark is placed by code",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "text = '' if _QUESTION.search(message or '') else key(message)",
+     "new": "text = key(message)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_question_is_never_a_placement"
+   ],
+   "expect_failed": [
+    "test_a_question_is_never_a_placement"
+   ]
+  },
+  {
+   "id": "OP63",
+   "what": "a part of the name is enough",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "        if held == 'part' and not _only(places, places[i - 1], quote):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_only_a_part_of_the_name_is_asked_and_one_half_of_and_is_enough"
+   ],
+   "expect_failed": [
+    "test_only_a_part_of_the_name_is_asked_and_one_half_of_and_is_enough"
+   ]
+  },
+  {
+   "id": "OP64",
+   "what": "one half of \"X and Y\" is not enough",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if found and all(found):",
+     "new": "if found and all(found) and half == name:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_only_a_part_of_the_name_is_asked_and_one_half_of_and_is_enough"
+   ],
+   "expect_failed": [
+    "test_only_a_part_of_the_name_is_asked_and_one_half_of_and_is_enough"
+   ]
+  },
+  {
+   "id": "OP65",
+   "what": "a name the customer never wrote is placed without asking",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "        if held != 'whole':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_no_shared_word_is_one_question_with_one_button"
+   ],
+   "expect_failed": [
+    "test_no_shared_word_is_one_question_with_one_button"
+   ]
+  },
+  {
+   "id": "OP66",
+   "what": "one place to confirm is asked with the whole list",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "one = len(unique) == 1 and set(unsure) == set(confirms)",
+     "new": "one = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_no_shared_word_is_one_question_with_one_button"
+   ],
+   "expect_failed": [
+    "test_no_shared_word_is_one_question_with_one_button"
+   ]
+  },
+  {
+   "id": "OP67",
+   "what": "words outside every quote are lost in a free swap",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "and not got['loose'] ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_words_outside_every_quote_are_never_a_free_swap"
+   ],
+   "expect_failed": [
+    "test_words_outside_every_quote_are_never_a_free_swap"
+   ]
+  },
+  {
+   "id": "OP68",
+   "what": "a swap that leaves a picture unplaced is free",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "and everything and not any",
+     "new": "and not any"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_an_unplaced_picture_is_never_a_free_swap"
+   ],
+   "expect_failed": [
+    "test_an_unplaced_picture_is_never_a_free_swap"
+   ]
+  },
+  {
+   "id": "OP69",
+   "what": "the model is not told that a shared word is not the same thing",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "(coffee machines are not washing \"\n    \"machines)",
+     "new": "\"\n    \""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_the_model_is_told_about_near_names_and_orders_about_a_place"
+   ],
+   "expect_failed": [
+    "test_the_model_is_told_about_near_names_and_orders_about_a_place"
+   ]
+  },
+  {
+   "id": "OP70",
+   "what": "one picture still has order words",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if count == 1:\n        return out",
+     "new": "    if False:\n        return out"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_picture_has_no_order_words"
+   ],
+   "expect_failed": [
+    "test_one_picture_has_no_order_words"
+   ]
+  },
+  {
+   "id": "OP71",
+   "what": "a long message is cut before the model reads it",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "'MESSAGE': message,",
+     "new": "'MESSAGE': message[:4000],"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_long_message_is_read_whole_or_asked_never_cut"
+   ],
+   "expect_failed": [
+    "test_a_long_message_is_read_whole_or_asked_never_cut"
+   ]
+  },
+  {
+   "id": "OP72",
+   "what": "a long change request is cut",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "message.strip()[:OP.READ_MAX]",
+     "new": "message.strip()[:4000]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_long_message_is_read_whole_or_asked_never_cut"
+   ],
+   "expect_failed": [
+    "test_a_long_message_is_read_whole_or_asked_never_cut"
+   ]
+  },
+  {
+   "id": "OP73",
+   "what": "a message over the limit is sent anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if choose is None or len(message) > READ_MAX:",
+     "new": "if choose is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_long_message_is_read_whole_or_asked_never_cut"
+   ],
+   "expect_failed": [
+    "test_a_long_message_is_read_whole_or_asked_never_cut"
+   ]
+  },
+  {
+   "id": "OP74",
+   "what": "the old background is kept under the new one",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "edits += [(n.start, n.end, '') for n in node.children if _our_background(n)]",
+     "new": "edits += []"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_place_has_one_background_the_last"
+   ],
+   "expect_failed": [
+    "test_a_place_has_one_background_the_last"
+   ]
+  },
+  {
+   "id": "OP75",
+   "what": "a replaced background is still demanded",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "            continue                                                       # replaced by a later background",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_place_has_one_background_the_last"
+   ],
+   "expect_failed": [
+    "test_a_place_has_one_background_the_last"
+   ]
+  },
+  {
+   "id": "OP76",
+   "what": "the brief keeps the earlier background",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "c.get('mode') == 'background' and key(c['place']) in behind",
+     "new": "False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_the_brief_keeps_one_background_for_a_place"
+   ],
+   "expect_failed": [
+    "test_the_brief_keeps_one_background_for_a_place"
+   ]
+  },
+  {
+   "id": "OP77",
+   "what": "two backgrounds of one message are both kept",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if c['mode'] != 'background' or behind[key(c['place'])] == c['id']]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_the_brief_keeps_one_background_for_a_place"
+   ],
+   "expect_failed": [
+    "test_the_brief_keeps_one_background_for_a_place"
+   ]
+  },
+  {
+   "id": "OP78",
+   "what": "our background is taken for the part's picture",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "and not _our_background(n)]",
+     "new": "]"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_picture_after_our_background_leaves_the_background_alone"
+   ],
+   "expect_failed": [
+    "test_a_picture_after_our_background_leaves_the_background_alone"
+   ]
+  },
+  {
+   "id": "OP79",
+   "what": "a card written as a div is overwritten",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "return title not in inside and bool(node.text()) and any(",
+     "new": "return False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_card_written_as_a_div_is_an_entry_not_overwritten"
+   ],
+   "expect_failed": [
+    "test_a_card_written_as_a_div_is_an_entry_not_overwritten"
+   ]
+  },
+  {
+   "id": "OP80",
+   "what": "a picture said neither way never replaces",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "it['op'] = 'replace' if len(same) == 1",
+     "new": "it['op'] = 'add' if len(same) == 1"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_picture_that_is_there_is_replaced_and_several_never_are"
+   ],
+   "expect_failed": [
+    "test_one_picture_that_is_there_is_replaced_and_several_never_are"
+   ]
+  },
+  {
+   "id": "OP81",
+   "what": "several pictures replace one and the rest vanish",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "len(shown) == 1 and len(items) == 1:",
+     "new": "len(shown) == 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_picture_that_is_there_is_replaced_and_several_never_are"
+   ],
+   "expect_failed": [
+    "test_one_picture_that_is_there_is_replaced_and_several_never_are"
+   ]
+  },
+  {
+   "id": "OP82",
+   "what": "a picture in a closed panel fails the build",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if all(_hidden(img) for img in imgs):",
+     "new": "if all(any(_hidden(a) for a in (img, *img.up())) for img in imgs):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_hidden_place_does_not_count"
+   ],
+   "expect_failed": [
+    "test_a_hidden_place_does_not_count"
+   ]
+  },
+  {
+   "id": "OP83",
+   "what": "a data url in a style is cut in half",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "_DECLARATION.findall(style)",
+     "new": "style.split(';')"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_data_url_in_a_style_is_removed_whole"
+   ],
+   "expect_failed": [
+    "test_a_data_url_in_a_style_is_removed_whole"
+   ]
+  },
+  {
+   "id": "OP84",
+   "what": "the waiting pictures are lost when another arrives",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "if waiting and own['unsure']:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_waiting_pictures_are_not_lost"
+   ],
+   "expect_failed": [
+    "test_waiting_pictures_are_not_lost"
+   ]
+  },
+  {
+   "id": "OP85",
+   "what": "the open question is dropped by a sure picture",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own['keep'] = True",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_waiting_pictures_are_not_lost"
+   ],
+   "expect_failed": [
+    "test_waiting_pictures_are_not_lost"
+   ]
+  },
+  {
+   "id": "OP86",
+   "what": "a placed picture is bound as the main image again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if a.get('id') in claimed:\n            continue\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_placed_picture_is_not_also_the_main_image"
+   ],
+   "expect_failed": [
+    "test_a_placed_picture_is_not_also_the_main_image"
+   ]
+  },
+  {
+   "id": "OP87",
+   "what": "an earlier main image stays beside its place",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "brief.assets.pop('image')\n        own['recorded']",
+     "new": "pass\n        own['recorded']"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_placed_picture_is_not_also_the_main_image"
+   ],
+   "expect_failed": [
+    "test_a_placed_picture_is_not_also_the_main_image"
+   ]
+  },
+  {
+   "id": "OP88",
+   "what": "the reply speaks of a placed picture again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "return [a for a in attachments or () if a.get('id') not in own['claimed']]",
+     "new": "return list(attachments or ())"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_placed_picture_is_not_also_the_main_image"
+   ],
+   "expect_failed": [
+    "test_a_placed_picture_is_not_also_the_main_image"
+   ]
+  },
+  {
+   "id": "OP91",
+   "what": "a replaced background is still written into the product",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "group = group[-1:] if mode == 'background' else group",
+     "new": "group = group"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_place_has_one_background_the_last"
+   ],
+   "expect_failed": [
+    "test_a_place_has_one_background_the_last"
+   ]
+  },
+  {
+   "id": "OP92",
+   "what": "a name one place fits is asked with the whole list",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if held == 'part' and not _only(places, places[i - 1], quote):",
+     "new": "if held == 'part':"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ],
+   "expect_failed": [
+    "test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ]
+  },
+  {
+   "id": "OP93",
+   "what": "a shared title makes every holder of it possible",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if w not in _TITLES)",
+     "new": ")"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ],
+   "expect_failed": [
+    "test_a_title_or_a_typo_with_one_possible_place_is_one_button"
+   ]
+  },
+  {
+   "id": "OP94",
+   "what": "the reading waits the whole turn and the reply has nothing left",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "wait_seconds=OP.reading_seconds())",
+     "new": "wait_seconds=None or 100.0)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ],
+   "expect_failed": [
+    "test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ]
+  },
+  {
+   "id": "OP95",
+   "what": "the reply waits past the end of the turn",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "reply_seconds(source.wait_until - source.clock())",
+     "new": "(source.wait_until - source.clock())"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ],
+   "expect_failed": [
+    "test_one_turn_has_one_deadline_for_the_reading_and_the_reply"
+   ]
+  },
+  {
+   "id": "OP96",
+   "what": "a hidden picture counts as placed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "if all(_hidden(img) for img in imgs):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_hidden_place_does_not_count"
+   ],
+   "expect_failed": [
+    "test_a_hidden_place_does_not_count"
+   ]
+  },
+  {
+   "id": "OP97",
+   "what": "a closed panel is not said in the evidence",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "**({'in_closed_parts': closed} if closed else {})",
+     "new": "**{}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_hidden_place_does_not_count"
+   ],
+   "expect_failed": [
+    "test_a_hidden_place_does_not_count"
+   ]
+  },
+  {
+   "id": "OP98",
+   "what": "a bare yes is not understood",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return {'place': choices[0], 'new': False}\n        if key",
+     "new": "return None\n        if key"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_bare_yes_is_the_one_choice"
+   ],
+   "expect_failed": [
+    "test_a_bare_yes_is_the_one_choice"
+   ]
+  },
+  {
+   "id": "OP99",
+   "what": "a bare no does not offer the list",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "own.update(unsure=everything, choices=[p['name'] for p in places], asked=pending['asked'])",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_bare_no_offers_the_whole_list"
+   ],
+   "expect_failed": [
+    "test_a_bare_no_offers_the_whole_list"
+   ]
+  },
+  {
+   "id": "OP100",
+   "what": "the model is not told which place was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "asked=pending['choices'][0] if len(pending['choices']) == 1 else None)",
+     "new": "asked=None)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_agreement_in_other_words_needs_no_shared_word"
+   ],
+   "expect_failed": [
+    "test_agreement_in_other_words_needs_no_shared_word"
+   ]
+  },
+  {
+   "id": "OP101",
+   "what": "a confirmation needs a word of the name",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "held = 'whole' if chosen == asked else _said(",
+     "new": "held = _said("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_agreement_in_other_words_needs_no_shared_word"
+   ],
+   "expect_failed": [
+    "test_agreement_in_other_words_needs_no_shared_word"
+   ]
+  },
+  {
+   "id": "OP102",
+   "what": "courtesy makes the swap a paid change",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "if o['kind'] != 'courtesy' and",
+     "new": "if"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ],
+   "expect_failed": [
+    "test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ]
+  },
+  {
+   "id": "OP103",
+   "what": "words left out of every quote are lost",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "return bool(left)",
+     "new": "return False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ],
+   "expect_failed": [
+    "test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ]
+  },
+  {
+   "id": "OP104",
+   "what": "an unknown kind is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": " and o.get('kind') in _KINDS for o in outside)",
+     "new": " for o in outside)"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ],
+   "expect_failed": [
+    "test_courtesy_keeps_the_swap_free_and_an_order_without_a_comma_does_not"
+   ]
+  },
+  {
+   "id": "OP105",
+   "what": "a card without words of its own heading is overwritten",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "or _DRAWN.search(n.attrs.get('style', ''))",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_card_without_a_heading_or_drawn_by_css_is_an_entry"
+   ],
+   "expect_failed": [
+    "test_a_card_without_a_heading_or_drawn_by_css_is_an_entry"
+   ]
+  },
+  {
+   "id": "OP106",
+   "what": "a picture is added twice",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "for n in node.walk() if n.tag == 'img'}            # as",
+     "new": "for n in _own_nodes(node) if n.tag == 'img'}            # as"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_picture_is_not_added_twice_inside_a_part_with_no_heading"
+   ],
+   "expect_failed": [
+    "test_a_picture_is_not_added_twice_inside_a_part_with_no_heading"
+   ]
+  },
+  {
+   "id": "OP107",
+   "what": "several pictures of one place each replace",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_build.py",
+     "old": "OP.key(x['place']) == OP.key(b['place']) for x in found) == 1 else 'add'",
+     "new": "OP.key(x['place']) == OP.key(b['place']) for x in found) >= 1 else 'add'"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_build_replaces_only_for_the_one_picture_of_a_place"
+   ],
+   "expect_failed": [
+    "test_a_build_replaces_only_for_the_one_picture_of_a_place"
+   ]
+  },
+  {
+   "id": "OP108",
+   "what": "a range means only its ends",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "group = set(range(numbers[0], numbers[-1] + 1)) if len(numbers) == 2 else set(numbers)\n            step = end - i",
+     "new": "group = set(numbers)\n            step = end - i"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_range_of_pictures_means_every_one_between"
+   ],
+   "expect_failed": [
+    "test_a_range_of_pictures_means_every_one_between"
+   ]
+  },
+  {
+   "id": "OP109",
+   "what": "a new place with the name of one that is there",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": " or any(same_name(new, p['name']) for p in places)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_a_new_name_that_is_already_a_place_is_asked"
+   ],
+   "expect_failed": [
+    "test_a_new_name_that_is_already_a_place_is_asked"
+   ]
+  },
+  {
+   "id": "OP110",
+   "what": "a stale approval stays after the pictures joined",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "stale = late and turn.gate == 'spec'",
+     "new": "stale = False"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_the_first_picture_message_replaces_a_stale_approval"
+   ],
+   "expect_failed": [
+    "test_the_first_picture_message_replaces_a_stale_approval"
+   ]
+  }
+ ]
+}

@@ -126,7 +126,7 @@ class CandidateModificationEngine:
     def __init__(self, *, classifier, repairer, executor: Executor, evolver,
                  quality_fn, security_fn, rights_engine, min_quality: int = 80,
                  max_repair_rounds: int = 3, shot_records=None,
-                 platform_files=None, customer_files=None):
+                 platform_files=None, customer_files=None, own_loader=None, user_id=None):
         if max_repair_rounds < 0:
             raise ValueError('max_repair_rounds cannot be negative')
         self.classifier = classifier
@@ -143,6 +143,7 @@ class CandidateModificationEngine:
         self.platform_files = platform_files
         # (the server mark's content) -> the files as the customer chose them now (site.Carried), None for none chosen
         self.customer_files = customer_files
+        self.own_loader, self.user_id = own_loader, user_id      # own_pictures_change.py
 
     def _platform(self, repository: dict, spec) -> dict:
         return repository if self.platform_files is None else self.platform_files(repository, spec)
@@ -320,6 +321,59 @@ class CandidateModificationEngine:
                            old_repository=repository, new_repository=candidate, old_spec=spec,
                            new_spec=outcome.candidate_spec))
 
+    def _propose_own(self, *, spec, repository, followup, target_markets, rights_evidence) -> CandidateOutcome:
+        """The customer's own pictures at the places they named (own_pictures_change.py). Pictures only: the platform
+        changes those parts and no model is asked; anything more runs the normal change with the pictures put in place
+        after every candidate. Both are checked at their places."""
+        from . import own_pictures as OP, own_pictures_change as OC, own_pictures_page as PG
+        assessment = ChangeAssessment('change_request', 'the customer\'s own pictures at the places they named', (), True)
+        if not OP.enabled(self.user_id):
+            return self._refused_own(assessment, spec, repository, 'switched_off')
+        if self.own_loader is None:
+            return self._refused_own(assessment, spec, repository, 'no_loader')
+        try:
+            ref = OC.ref_of(followup)
+            items = OC.pictures(ref, self.own_loader)
+            if ref.get('plain'):
+                candidate, missing = PG.apply(dict(repository), items)
+                if missing:
+                    return self._refused_own(assessment, spec, repository, 'place_missing')
+        except PG.PlaceError as exc:
+            return self._refused_own(assessment, spec, repository, exc.code)
+        except (ValueError, KeyError) as exc:       # KeyError: the picture is not this account's, or is gone
+            _LOG.warning('OWN_PICTURE_REFUSED %s', redact(str(exc))[:300])
+            return self._refused_own(assessment, spec, repository, 'invalid')
+        chain, platform = self.executor, self.platform_files
+        self.executor = PG.PicturesExecutor(chain, items)
+        try:
+            if ref.get('plain'):
+                new_spec, rounds, report = spec, 0, self.executor.execute(repository=candidate, spec=spec)
+                assessment = ChangeAssessment(assessment.category, assessment.reason, (), False)      # no model: not billed
+            else:
+                def placed(repo, repo_spec):
+                    repo = repo if platform is None else platform(repo, repo_spec)
+                    out, _ = PG.apply(repo, items)
+                    return out if platform is None else platform(out, repo_spec)
+                self.platform_files = placed
+                candidate, new_spec, rounds, report = self._evolve_and_verify(
+                    spec=spec, repository=repository, followup=OC.instruction(followup, items))
+        finally:
+            self.executor, self.platform_files = chain, platform
+        gates = self._evaluate_gates(report=report, spec=new_spec, repository=candidate, followup=OC.words_of(followup),
+                                     target_markets=target_markets, rights_evidence=rights_evidence)
+        diff = diff_modification(old_repository=repository, new_repository=candidate, old_spec=spec, new_spec=new_spec)
+        status = 'ready_for_review' if gates.passed and candidate != dict(repository) else 'failed'
+        return CandidateOutcome(status, assessment, repository, spec, candidate, new_spec, rounds, report, gates, diff,
+                                assessment.billable, 'own_picture' if ref.get('plain') else 'change')
+
+    @staticmethod
+    def _refused_own(assessment, spec, repository, code: str) -> CandidateOutcome:
+        """Nothing was applied and nothing is billed; the routes word the code in the customer's language."""
+        _LOG.warning('OWN_PICTURE_REFUSED code=%s', code)
+        gates = GateResult(False, 'verification', f'own_picture:{code}', None, None, None)
+        return CandidateOutcome('failed', ChangeAssessment(assessment.category, assessment.reason, (), False), repository,
+                                spec, dict(repository), spec, 0, None, gates, None, False, 'own_picture')
+
     def _propose(self, *, spec: ProductSpec, repository: dict[str, str], followup: str,
                  target_markets: tuple[str, ...], rights_evidence: tuple, files_done: bool = False) -> CandidateOutcome:
         if not files_done and (CF.carries_mark(followup) or CF.carries_files(repository)):
@@ -331,6 +385,11 @@ class CandidateModificationEngine:
         if SF.carries_mark(followup):                 # the mark is the server's: any text that holds it takes the exact path
             return self._propose_exact(spec=spec, repository=repository, followup=followup,        # or is refused there
                                        target_markets=target_markets, rights_evidence=rights_evidence)
+
+        from .own_pictures_change import carries_mark as own_mark
+        if own_mark(followup):
+            return self._propose_own(spec=spec, repository=repository, followup=followup, target_markets=target_markets,
+                                     rights_evidence=rights_evidence)
 
         assessment = self.classifier.classify(spec=spec, followup=followup)
 

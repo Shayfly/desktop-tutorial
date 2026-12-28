@@ -86,6 +86,11 @@ def carries_files(repository: dict) -> bool:
     return any(CUSTOMER_FILE.fullmatch(p) for p in repository) or bool(version_signature(repository))
 
 
+def without_files(repository: dict) -> dict:
+    """The site as it is without the customer's files: what a model, a check or another planner reads."""
+    return S.Carried({}, []).remove(repository)
+
+
 def outdated(metas: list[dict], repository: dict) -> bool:
     return signature(metas) != version_signature(repository)
 
