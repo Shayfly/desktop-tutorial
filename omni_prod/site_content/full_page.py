@@ -38,6 +38,7 @@ from urllib.parse import urlparse
 from ..browser_probe import BROWSER_PROFILE
 from ..sandbox_script import staged_script
 from . import legal as LEGAL
+from . import same_value
 from .change_allows import Scope
 from . import numbers as N
 
@@ -87,7 +88,9 @@ _OWN_OPEN = re.compile(r'\bfunction\s+open\s*\(|\b(?:const|let|var)\s+open\s*=')
 _MEASURE = r'-?\d+(?:\.\d+)?(?:px|%|rem|em|vh|vw|svh|deg|ms|s)?'
 _CSS_VALUE = re.compile(rf'\s*(?:{_MEASURE}(?:[\s,/]+{_MEASURE})+|(?:translate[XY3d]*|scale[XY]?|rotate|calc|rgba?|hsla?)'
                         r'\([\d\s.,%/+*a-z-]*\))\s*')
-_UNSAID_DATA = re.compile(r'data-(?:delay|duration|speed|offset|stagger|parallax|depth|threshold|order|index|step-index)')
+_UNSAID_DATA = re.compile(r'data-(?:delay|duration|speed|offset|stagger|parallax|depth|threshold|order|index|step-index|slide)')
+# a position a script moves a slide to ("-100%", "50% 50%"): 0, 50 and whole hundreds only, so "30%" stays a claim
+_POSITION = re.compile(r'\s*-?(?:0|50|\d00)%(?:\s+-?(?:0|50|\d00)%)?\s*')
 _NUMBER = re.compile(r'-?\d+(?:\.\d+)?(?:ms|s|px)?')
 _UNSAID_META = frozenset({'og:image:width', 'og:image:height'})
 _BARE_STEP = re.compile(r'\s*[1-9]\s*')
@@ -341,7 +344,7 @@ def _masked(text: str, canon: dict) -> str:
     for span in list(values):
         values += [part.strip() for part in span.split(',') if len(part.strip()) > 6]
         values += _TIMES.findall(span)
-    out = ' '.join(text.split())
+    out = same_value.mask(' '.join(text.split()), sheet.customer, tuple(p.get('span') or '' for p in sheet.prices))
     for value in sorted({' '.join(v.split()) for v in values if v}, key=len, reverse=True):
         out = re.sub(rf'(?<![\d,.]){re.escape(value)}(?![\d]|[,.]\d)', ' ', out)
     ours = {e['e164'] for e in sheet.phones}
@@ -367,7 +370,7 @@ def _claims(texts, canon: dict, implied: frozenset = frozenset()) -> list[str]:
 _STEP = re.compile(r'(שלב\s*)(\d{1,2})(?![\d,.%])')
 
 
-_STEP_WORD = re.compile(r'ה?(?:שלבים|שלב|צעדים|צעד)')
+_STEP_WORD = re.compile(r'ה?(?:שלבים|שלב|צעדים|צעד|דרכים|אפשרויות)')
 
 
 def _counted_steps(text: str, counts: frozenset) -> frozenset:
@@ -454,7 +457,7 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
             out.append('a <script type="application/ld+json"> block is not JSON')
     for code in [*page.scripts, *(scripts or {}).values()]:
         texts += [t for found in _JS_TEXT.findall(code) for t in found
-                  if _SAYS.search(t) and '<' not in t and not _CSS_VALUE.fullmatch(t)]
+                  if _SAYS.search(t) and '<' not in t and not _CSS_VALUE.fullmatch(t) and not _POSITION.fullmatch(t)]
     out += _claims(dict.fromkeys(texts), canon)
     for quote in page.quoted:
         if quote and quote not in said_by_customer:
