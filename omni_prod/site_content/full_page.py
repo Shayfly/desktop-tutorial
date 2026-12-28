@@ -698,10 +698,26 @@ def _same_file(src: str, path: str) -> bool:
     return names_file(src, path)
 
 
-def name_findings(html: str, sections: list[str], assets: list[dict]) -> list[str]:
+_OWN_FILE = re.compile(r'(?:^|/)assets/148ai-own-[0-9]+\.\w+$')
+
+
+def own_standing(html: str, files) -> dict:
+    """{asset id: the srcs} of the customer's own pictures that stand in a picture's place: an img the platform marked as
+    his (data-148-own) whose file is one of the repository's own-picture files. A mark with no such file is nothing."""
+    held = [p for p in files if _OWN_FILE.search(p)]
+    out: dict = {}
+    for tag, a in parse(html).tags:
+        if tag == 'img' and 'data-148-own' in a and a.get('data-148-asset') \
+                and any(_same_file(a.get('src', ''), p) for p in held):
+            out.setdefault(a['data-148-asset'], set()).add(a['src'])
+    return out
+
+
+def name_findings(html: str, sections: list[str], assets: list[dict], files=()) -> list[str]:
     """A section of the brief that is missing or repeated; a picture of the site that is not shown under its id, or an id
     that shows two different files. `assets`: [{id, file}], the pictures that exist on this build."""
     page = parse(html)
+    own = own_standing(html, files)
     out = []
     ids = [a.get('id') for _, a in page.tags]
     for sid in sections:
@@ -713,10 +729,10 @@ def name_findings(html: str, sections: list[str], assets: list[dict]) -> list[st
         if a.get('data-148-asset'):
             shown.setdefault(a['data-148-asset'], []).append((tag, a.get('src', '')))
     for asset, places in sorted(shown.items()):
-        if len({src for _, src in places}) > 1:
+        if len({src for _, src in places if src not in own.get(asset, ())}) > 1:
             out.append(f'data-148-asset="{asset}" is on two different pictures: one id, one file')
     for asset in assets:
-        if not asset.get('file'):
+        if not asset.get('file') or asset['id'] in own:      # his own picture stands there
             continue
         # the writer is told ONE address: the platform's marker when the picture has one (it becomes the file before the checks)
         if not any(tag == 'img' and (_same_file(src, asset['file']) or src == asset.get('marker'))
@@ -1114,9 +1130,9 @@ class FullPageGate:
         html = repository.get(PAGE)
         if isinstance(html, str) and html.strip():
             sections, assets, brief = self.names() if self.names else ([], [], None)
-            findings += name_findings(html, sections, assets)
+            findings += name_findings(html, sections, assets, repository)
             if self.changed is not None:
-                findings += self.changed(html)
+                findings += self.changed(html, repository)
             findings += self.tried(repository, html, report)
             self.record['advice'] = (advice(html, brief) + getattr(self, 'weak', []))[:MAX_FINDINGS]
         self.record['rounds'] = self.record.get('rounds', 0) + 1
@@ -1257,7 +1273,7 @@ def _section_of(brief: dict, asset_id: str) -> str | None:
                  if isinstance(a, dict) and a.get('id') == asset_id), None)
 
 
-def change_findings(html: str, site: dict, scope) -> list[str]:
+def change_findings(html: str, site: dict, scope, files=()) -> list[str]:
     """What a change may not lose: the sections, pictures and design tokens of the site as delivered, unless the change
     request was read as asking for that very thing (change_allows; `scope` None: nothing was asked)."""
     page = parse(html)
@@ -1267,6 +1283,7 @@ def change_findings(html: str, site: dict, scope) -> list[str]:
         if a.get('data-148-asset'):
             shown.setdefault(a['data-148-asset'], []).append(a.get('src', '') if tag == 'img' else '')
     may = scope.may if scope is not None else (lambda *a: False)
+    own = own_standing(html, files)
     brief = (site.get('design') or {}).get('brief') or {}
     out = []
     for sid in (site.get('pages') or [{}])[0].get('sections') or ():
@@ -1278,7 +1295,7 @@ def change_findings(html: str, site: dict, scope) -> list[str]:
         if ident not in shown:
             if not may('picture', ident) and not (section and may('section', section)):
                 out.append(f'the change dropped the picture data-148-asset="{ident}": keep it')
-        elif asset.get('file') and not may('picture', ident, 'replace') \
+        elif asset.get('file') and ident not in own and not may('picture', ident, 'replace') \
                 and not any(_same_file(src, asset['file']) for src in shown[ident] if src):
             out.append(f'the change put another picture under data-148-asset="{ident}" (was {asset["file"]}): keep it')
     now = root_tokens(html)
@@ -1383,7 +1400,7 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     _enforce_visual(executor)
     _whole_page_review(executor)
     pictures = {p: t for p, t in repository.items() if p.lower().endswith('.svg') and isinstance(t, str)}
-    changed = (lambda html: change_findings(html, stored_site, scope)) if stored_site else None
+    changed = (lambda html, files: change_findings(html, stored_site, scope, files)) if stored_site else None
     gate = FullPageGate(executor, canon, record, frozen, platform_files, platform_pictures=lambda: pictures, changed=changed)
     gate.scope = scope
     return gate

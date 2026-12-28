@@ -811,7 +811,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        if len({src for _, src in places}) > 1:\n",
+     "old": "        if len({src for _, src in places if src not in own.get(asset, ())}) > 1:\n",
      "new": "        if False:\n"
     }
    ],
@@ -1173,7 +1173,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "    changed = (lambda html: change_findings(html, stored_site, scope)) if stored_site else None\n",
+     "old": "    changed = (lambda html, files: change_findings(html, stored_site, scope, files)) if stored_site else None\n",
      "new": "    changed = None\n"
     }
    ],
@@ -1399,7 +1399,7 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        elif asset.get('file') and not may('picture', ident, 'replace') \\\n",
+     "old": "        elif asset.get('file') and ident not in own and not may('picture', ident, 'replace') \\\n",
      "new": "        elif False and asset.get('file') \\\n"
     }
    ],

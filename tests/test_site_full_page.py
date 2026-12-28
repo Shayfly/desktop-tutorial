@@ -1193,7 +1193,7 @@ class TheControlsPressed(unittest.TestCase):
                      'dead button')
 
     def test_a_menu_that_does_not_open(self):
-        self.refused(broken("panel.classList.add('open');\n    veil", "veil"), 'does not open')
+        self.refused(broken("panel.classList.add('open');\n    veil", "veil"), 'does not open it')
 
     def test_content_that_only_a_script_shows(self):
         self.refused(broken('.js .rise{opacity:0;', '.rise{opacity:0;'), 'without JavaScript')
