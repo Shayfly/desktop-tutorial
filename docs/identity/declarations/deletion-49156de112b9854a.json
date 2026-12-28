@@ -2,7 +2,7 @@
  "kind": "deletion",
  "path": ".github/workflows/browser-python.yml",
  "deleted_sha256": "d022beb1b347cc2894f03b376d02fbe1f4db86ca39d853c628df68322e047631",
- "reason": "Two lines of the browser job are replaced by the same lines with more in them: the test list gains tests/test_customer_files_ui.py, the exit line gains the fourth.. sixth control result. Nothing stops running.",
+ "reason": "Two lines of the browser job are replaced by the same lines with more in them: the test list gains tests/test_customer_files_ui.py, the exit line gains the sixth control result. Nothing stops running.",
  "pr": "customer-files",
  "author": "claude",
  "reviewer": "pending",
