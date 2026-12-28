@@ -3,6 +3,7 @@
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "_game_continue": "added by hand on 2026-12-28: 22 controls of game_free_continue.json took about 90 s wall in a local run on a loaded 4-core container, not on a v24-ci shard; 36 controls scaled to 150 s, an estimate",
+ "_game_continue_endings": "added by hand on 2026-12-28: an estimate, not a CI measurement (44 controls, each one run of tests/test_game_free_continue_endings.py, about 21 s in one process here, on 4 workers)",
  "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
  "controls": {
   "brief_judge.json": 53,
@@ -171,6 +172,7 @@
   "game_clips.json": 6,
   "game_free.json": 106,
   "game_free_continue.json": 36,
+  "game_free_continue_endings.json": 44,
   "game_free_art.json": 39,
   "game_free_edit.json": 23,
   "game_free_ground.json": 24,
@@ -719,6 +721,7 @@
   "game_clips.json": 43,
   "game_free.json": 83,
   "game_free_continue.json": 150,
+  "game_free_continue_endings.json": 230,
   "game_free_art.json": 42,
   "game_free_edit.json": 19,
   "game_free_ground.json": 1,
