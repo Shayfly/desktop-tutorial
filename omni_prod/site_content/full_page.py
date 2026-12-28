@@ -945,7 +945,8 @@ def rules_text(state: State, brief=None, assets=()) -> str:
         'The page starts <html lang="he" dir="rtl">, has <meta name="viewport" content="width=device-width, initial-scale=1">, '
         'and all its CSS and JavaScript inside it. All content is in the HTML itself and reads without JavaScript. Design it '
         'for a 390px phone and for a 1440px screen; nothing scrolls sideways; a floating button never covers a control or '
-        'text.',
+        'text. No word is cut by the edge of the screen: size big headings so the longest word fits a 360px screen even before '
+        'the web font has loaded (the fallback font is wider than a condensed one).',
         'You are the designer of THIS business, not the filler of a template. Composition, layout, type scale, sections and '
         'their order, navigation and ornament are yours: break the column, let pictures be large and bleed off the edge, set '
         'headlines big. A page another business could use unchanged is a failure.',
@@ -1346,11 +1347,30 @@ def platform_files_of(executor):
 
 # ---- the controls, pressed ------------------------------------------------------------------------------------------
 # Runs inside the sandbox; argv[1] = 'mobile' or 'desktop'. Free of omni_prod imports.
+# text cut by the edge of the screen: the boxes of its glyphs (a Range) against the width. A sideways strip the visitor scrolls,
+# decoration and screen-reader-only text are not counted. A box wholly off the screen is not counted either (a skip link).
+CUT_JS = r"""(width) => { const out = [];
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  text: for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const own = node.textContent.trim(), el = node.parentElement;
+    if (!own || el.closest('[aria-hidden="true"], [hidden], script, style, noscript, svg, details:not([open])')) continue;
+    if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
+      const style = getComputedStyle(e), box = e.getBoundingClientRect();
+      if (/auto|scroll/.test(style.overflowX) && e.scrollWidth > e.clientWidth + 1) continue text;
+      if (style.clipPath !== 'none' || (style.overflow === 'hidden' && box.width <= 2)) continue text; }
+    const range = document.createRange(); range.selectNodeContents(node);
+    for (const r of range.getClientRects()) {
+      const over = Math.max(r.left < -2 && r.right > 2 ? -r.left : 0, r.right > width + 2 && r.left < width - 2 ? r.right - width : 0);
+      if (over) { out.push([own.slice(0, 30), Math.round(over)]); continue text; } } }
+  return out.slice(0, 4); }"""
 PROBE_SCRIPT = r'''
 import json, os, subprocess, sys, time, urllib.request
 VIEW = %(views)r[sys.argv[1]]
 MARK = %(mark)r
 MIN_LETTERS = %(letters)d
+NARROW = 360
+CUT = %(cut)r
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
 env = dict(os.environ, PORT=str(port), HOME="/tmp", DATA_DIR="/tmp", PYTHONDONTWRITEBYTECODE="1")
@@ -1425,6 +1445,14 @@ with sync_playwright() as p:
     lost = page.evaluate(HIDDEN)["lost"]
     if lost:
         add("with reduced motion some content stays invisible: %%s" %% "; ".join(lost[:3]))
+    for width in ([VIEW[0], NARROW] if VIEW[2] else [VIEW[0]]):
+        if width != VIEW[0]:
+            page.set_viewport_size({"width": width, "height": VIEW[1]})
+            page.wait_for_timeout(400)
+        page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+        for text, over in page.evaluate(CUT, width):
+            add("text is cut by the edge of a %%dpx screen: %%r runs %%dpx past it (size headings so the longest word fits at 360px, "
+                "in the fallback font too)" %% (width, text, over))
     for tag, w, h in page.evaluate(DRAWN):
         add("a picture drawn by code: a <%%s> shown at %%dx%%d (only an icon, at most 64px, may be drawn)" %% (tag, w, h))
     still.close()
@@ -1535,7 +1563,7 @@ with sync_playwright() as p:
     browser.close()
 srv.terminate()
 print(MARK + json.dumps({"findings": FOUND[:12]}, ensure_ascii=False), flush=True)
-''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS}
+''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS}
 
 
 # ---- money -----------------------------------------------------------------------------------------------------------

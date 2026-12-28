@@ -1198,6 +1198,23 @@ class TheControlsPressed(unittest.TestCase):
     def test_content_that_only_a_script_shows(self):
         self.refused(broken('.js .rise{opacity:0;', '.rise{opacity:0;'), 'without JavaScript')
 
+    def test_a_heading_cut_by_the_edge_of_the_phone_is_named_at_both_widths(self):
+        found = tried(broken('.hero h1{font-size:35vw}', '.hero h1{font-size:40vw}'), sample_canon())
+        for width in (360, 390):
+            self.assertTrue(any(f'cut by the edge of a {width}px screen' in f and 'המזח' in f for f in found), found)
+
+    def test_english_text_cut_by_the_edge_is_named_on_the_phone_and_on_the_desktop(self):
+        line = '<h2 style="white-space:nowrap;font-size:120px">Grilled sea bream from the morning boats of Jaffa</h2>'
+        found = tried(broken('<div class="hero-shade"></div>', '<div class="hero-shade"></div>' + line), sample_canon())
+        for width in (360, 390, 1440):
+            self.assertTrue(any(f'cut by the edge of a {width}px screen' in f and 'Grilled' in f for f in found), found)
+
+    def test_a_sideways_strip_and_decoration_are_not_cut_text(self):
+        long = '<p style="white-space:nowrap;font-size:90px">Grilled sea bream from the morning boats</p>'
+        quiet = f'<div style="position:absolute;overflow-x:auto;width:300px">{long}</div><div aria-hidden="true" style="position:absolute;width:300px">{long}</div>'
+        found = tried(broken('<div class="hero-shade"></div>', '<div class="hero-shade"></div>' + quiet), sample_canon())
+        self.assertEqual([f for f in found if 'cut by the edge' in f], [])
+
     def test_a_large_drawing_by_code(self):
         self.refused(broken('<div class="hero-shade"></div>', '<svg width="300" height="200"><circle r="90"/></svg>'),
                      'drawn by code')

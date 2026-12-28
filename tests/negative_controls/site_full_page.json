@@ -1477,6 +1477,57 @@
    "expect_failed": [
     "test_a_removed_section_takes_its_own_pictures_with_it_and_no_other"
    ]
+  },
+  {
+   "id": "CUT1",
+   "what": "text cut by the edge of the screen passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "      if (over) { out.push(",
+     "new": "      if (false) { out.push("
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_heading_cut_by_the_edge_of_the_phone_is_named_at_both_widths"
+   ],
+   "expect_failed": [
+    "test_a_heading_cut_by_the_edge_of_the_phone_is_named_at_both_widths"
+   ]
+  },
+  {
+   "id": "CUT2",
+   "what": "the 360px phone is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "([VIEW[0], NARROW] if VIEW[2] else [VIEW[0]])",
+     "new": "([VIEW[0]])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_heading_cut_by_the_edge_of_the_phone_is_named_at_both_widths"
+   ],
+   "expect_failed": [
+    "test_a_heading_cut_by_the_edge_of_the_phone_is_named_at_both_widths"
+   ]
+  },
+  {
+   "id": "CUT3",
+   "what": "a sideways strip counts as cut text",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "      if (/auto|scroll/.test(style.overflowX) && e.scrollWidth > e.clientWidth + 1) continue text;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_a_sideways_strip_and_decoration_are_not_cut_text"
+   ],
+   "expect_failed": [
+    "test_a_sideways_strip_and_decoration_are_not_cut_text"
+   ]
   }
  ]
 }
