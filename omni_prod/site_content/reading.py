@@ -39,7 +39,9 @@ MODEL_RULE = (
     'site.pictures.none (no pictures at all; "no stock photos" or "בלי תמונות מלאי" asks for original pictures and is NOT this). '
     'Judge from the whole request and what the customer means, never from one word. Record a key only when the CURRENT message '
     'speaks to it, with their exact words as evidence; a stated number of pages belongs in the evidence. uncertain when you '
-    'cannot tell what they want. A correction or an answer to your question is a new decision on the same key.')
+    'cannot tell what they want. A correction or an answer to your question is a new decision on the same key. ALWAYS also return '
+    '"asks_shop" and "asks_booking" beside semantic_decisions: the customer\'s exact words that ask for a shop, or for booking, '
+    'or "not_asked" when they ask for neither.')
 
 
 def on(account_id) -> bool:

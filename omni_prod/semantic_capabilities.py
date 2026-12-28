@@ -73,12 +73,33 @@ def validate_decisions(raw: object, *, customer_text: str, site: bool = False) -
     return validated, rejected
 
 
+# a website reading answers these two for every request: the customer's words, or "not_asked". An answer that does neither is
+# not a "no": it becomes a doubt and the customer is asked (the card never says "no bookings" because a model left a field out).
+SITE_ASKS = (("asks_shop", "site.shop"), ("asks_booking", "site.booking"))
+UNSAID = "the reading did not say"
+
+
+def site_asks(raw: dict, decided: list, message: str) -> list[dict]:
+    """The decisions the two explicit fields add to the ones the model recorded itself."""
+    have, out = {x["key"] for x in decided}, []
+    whole = (message or "").strip()[:240]
+    for field, key in SITE_ASKS:
+        said = raw.get(field)
+        if key in have or said == "not_asked" or len(whole) < 3:
+            continue
+        if isinstance(said, str) and 3 <= len(said) <= 240 and _norm(said) in _norm(message):
+            out.append({"key": key, "decision": "required", "evidence": said, "reason": "the reading quoted the request"})
+        else:
+            out.append({"key": key, "decision": "uncertain", "evidence": whole, "reason": UNSAID})
+    return out
+
+
 def updated_decisions(previous: object, new: object) -> list[dict]:
     """Latest user turn supersedes only the named capability; preserve the rest."""
     keys = SUPPORTED | SITE_KEYS
     out = {x["key"]: dict(x) for x in (previous or ()) if isinstance(x, dict) and x.get("key") in keys}
     for item in new or ():
-        if isinstance(item, dict) and item.get("key") in keys:
+        if isinstance(item, dict) and item.get("key") in keys and not (item.get("reason") == UNSAID and item["key"] in out):
             out[item["key"]] = dict(item)
     return ([x for k, x in out.items() if k in SUPPORTED][:MAX_DECISIONS]
             + [x for k, x in out.items() if k in SITE_KEYS])

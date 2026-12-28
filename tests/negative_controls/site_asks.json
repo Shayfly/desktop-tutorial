@@ -1,0 +1,76 @@
+{
+ "pr": "site-asks",
+ "sha256": [
+  "tests/test_site_reading.py"
+ ],
+ "controls": [
+  {
+   "id": "AS1",
+   "what": "a field left out is a no",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "            out.append({\"key\": key, \"decision\": \"uncertain\", \"evidence\": whole, \"reason\": UNSAID})",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheTwoAsks"
+   ],
+   "expect_failed": [
+    "test_a_field_left_out_or_not_quoted_becomes_a_question"
+   ]
+  },
+  {
+   "id": "AS2",
+   "what": "words not in the message count as a quote",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": "and _norm(said) in _norm(message):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheTwoAsks"
+   ],
+   "expect_failed": [
+    "test_a_field_left_out_or_not_quoted_becomes_a_question"
+   ]
+  },
+  {
+   "id": "AS3",
+   "what": "a left-out field overturns an earlier answer",
+   "mutations": [
+    {
+     "file": "omni_prod/semantic_capabilities.py",
+     "old": " and not (item.get(\"reason\") == UNSAID and item[\"key\"] in out):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_reading.py::TheTwoAsks"
+   ],
+   "expect_failed": [
+    "test_a_field_left_out_never_overturns_an_earlier_answer"
+   ]
+  },
+  {
+   "id": "AS4",
+   "what": "the prompt and the code of the change allows drift apart",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "'look': ('restyle', 'replace', 'remove'),",
+     "new": "'look': ('replace', 'remove'),"
+    }
+   ],
+   "targets": [
+    "tests/test_prompt_gate_pairs.py"
+   ],
+   "expect_failed": [
+    "test_pair_change_allows"
+   ]
+  }
+ ]
+}

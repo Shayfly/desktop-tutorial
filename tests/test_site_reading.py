@@ -43,6 +43,7 @@ def run(first, decisions, *more, account=OWNER_ACCOUNT_ID, flag='ON', extra=None
 
     def script(n, message, led, brief):
         out = L.natural(n, message, led, brief)
+        out['asks_shop'] = out['asks_booking'] = 'not_asked'
         if by_message.get(message):
             out['semantic_decisions'] = by_message[message]
         return out
@@ -171,7 +172,7 @@ class TheModelIsAsked(unittest.TestCase):
         self.assertEqual(system, I.SYSTEM)
 
     def test_site_keys_are_unknown_keys_for_anyone_else(self):
-        raw = {'reply': 'x', 'proposals': [], 'semantic_decisions': [dec('site.shop', 'required', 'חנות')]}
+        raw = {'reply': 'x', 'proposals': [], 'semantic_decisions': [dec('site.shop', 'required', 'חנות')], 'asks_booking': 'not_asked'}
         for account, want in ((OWNER_ACCOUNT_ID, ['site.shop']), (H.OTHER, [])):
             with env(**ON):
                 token = agent.for_account(account)
@@ -180,6 +181,33 @@ class TheModelIsAsked(unittest.TestCase):
                 finally:
                     agent.release(token)
             self.assertEqual([x['key'] for x in model.semantic_decisions], want, account)
+
+
+class TheTwoAsks(unittest.TestCase):
+    """asks_shop / asks_booking: quoted, "not_asked", or nothing. Nothing is not a "no": the customer is asked."""
+    SAID = 'אתר למספרה, שאפשר לקבוע בו תור'
+
+    def read(self, **fields):
+        with env(**ON):
+            token = agent.for_account(OWNER_ACCOUNT_ID)
+            try:
+                model, _ = I.validate_model_output({'reply': 'x', 'proposals': [], 'semantic_decisions': [], **fields}, self.SAID)
+            finally:
+                agent.release(token)
+        return {x['key']: x['decision'] for x in model.semantic_decisions}
+
+    def test_a_field_left_out_or_not_quoted_becomes_a_question(self):
+        self.assertEqual(self.read(), {'site.shop': 'uncertain', 'site.booking': 'uncertain'})
+        self.assertEqual(self.read(asks_shop='not_asked', asks_booking='להזמין שולחן'), {'site.booking': 'uncertain'})
+
+    def test_a_quote_is_a_request_and_not_asked_is_nothing(self):
+        self.assertEqual(self.read(asks_shop='not_asked', asks_booking='לקבוע בו תור'), {'site.booking': 'required'})
+
+    def test_a_field_left_out_never_overturns_an_earlier_answer(self):
+        earlier = [dec('site.booking', 'required', 'לקבוע בו תור')]
+        later = SEM.site_asks({}, [], 'תודה רבה לכם')
+        merged = {x['key']: x['decision'] for x in SEM.updated_decisions(earlier, later)}
+        self.assertEqual(merged['site.booking'], 'required')
 
 
 class TheKeys(_Built):

@@ -2587,9 +2587,11 @@ class ConversationSupervisor:
         # brief revision. They remain reviewable and bind to the normal approval
         # fingerprint; deterministic fallback cannot silently invent exclusions.
         if interp is not None and getattr(interp, 'semantic_decisions', None) and str(interp.interpreter).startswith('model'):
-            from ..semantic_capabilities import updated_decisions
-            new_brief.semantic_decisions = updated_decisions(
-                new_brief.semantic_decisions, interp.semantic_decisions)
+            from ..semantic_capabilities import UNSAID, updated_decisions
+            found = interp.semantic_decisions
+            if (new_brief.assets or {}).get('site_reading'):      # already read once: a later turn that leaves a field out asks nothing
+                found = [x for x in found if x.get('reason') != UNSAID]
+            new_brief.semantic_decisions = updated_decisions(new_brief.semantic_decisions, found)
         site_changed = self._site_reading(new_brief, row, account_id)
         recorded = False
         whole = message

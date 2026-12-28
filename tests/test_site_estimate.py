@@ -74,6 +74,7 @@ class TheEstimate(unittest.TestCase):
 
             def script(n, message, led, b):
                 out = L.natural(n, message, led, b)
+                out['asks_shop'] = out['asks_booking'] = 'not_asked'
                 if by_message.get(message):
                     out['semantic_decisions'] = by_message[message]
                 return out

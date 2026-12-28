@@ -842,6 +842,9 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         return None, dropped + [f'reply rejected: {problem}']
     semantic, semantic_drops = validate_decisions(raw.get('semantic_decisions', []), customer_text=message, site=_site_asked())
     dropped.extend(semantic_drops)
+    if _site_asked():
+        from ..semantic_capabilities import site_asks
+        semantic += site_asks(raw, semantic, message)
     is_request = raw.get('is_request')
     if is_request is not None and not isinstance(is_request, bool):
         dropped.append(f'is_request {str(is_request)[:20]!r}')          # read as unknown, never as a guess
