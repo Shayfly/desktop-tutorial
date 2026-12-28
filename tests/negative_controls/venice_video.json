@@ -19,14 +19,14 @@
    "what": "the dollar cap of the trial is not counted",
    "mutations": [{"file": "omni_prod/providers/image_provider.py", "old": "        if used + usd > most:", "new": "        if False:"}],
    "targets": ["tests/test_venice_video.py"],
-   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts"]
+   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts", "test_ten_dollars_of_video_is_the_edge_of_a_build"]
   },
   {
    "id": "VV3",
    "what": "the clip cap of the trial is not counted",
    "mutations": [{"file": "omni_prod/providers/image_provider.py", "old": "        if len(mine) >= clips:", "new": "        if False:"}],
    "targets": ["tests/test_venice_video.py"],
-   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts"]
+   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts", "test_ten_dollars_of_video_is_the_edge_of_a_build"]
   },
   {
    "id": "VV4",
@@ -54,7 +54,7 @@
    "what": "the video cap of a build stays at 1 USD",
    "mutations": [{"file": "omni_prod/providers/venice_video.py", "old": "TRIAL_MAX_USD = Decimal('10.00')", "new": "TRIAL_MAX_USD = Decimal('1.00')"}],
    "targets": ["tests/test_venice_video.py"],
-   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts", "test_ten_dollars_of_video_is_the_edge_of_a_build"]
+   "expect_failed": ["test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts", "test_ten_dollars_of_video_is_the_edge_of_a_build", "test_a_phone_is_not_given_more_videos_than_it_holds[None-20]", "test_a_phone_is_not_given_more_videos_than_it_holds[roster1-66]"]
   },
   {
    "id": "VV8",
@@ -65,6 +65,6 @@
   },
   {"id": "VV9", "what": "the hero extra moves come before everybody walk and run", "mutations": [{"file": "omni_prod/game_motion.py", "old": "return (2 if extra else 0,", "new": "return (0,"}], "targets": ["tests/test_venice_video.py"], "expect_failed": ["test_everybodys_walk_and_run_come_before_the_heros_extra_moves"]},
   {"id": "VV10", "what": "a build may spend past 10 USD on video", "mutations": [{"file": "omni_prod/providers/venice_video.py", "old": "TRIAL_MAX_USD = Decimal('10.00')", "new": "TRIAL_MAX_USD = Decimal('20.00')"}], "targets": ["tests/test_venice_video.py"], "expect_failed": ["test_ten_dollars_of_video_is_the_edge_of_a_build", "test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_attempts"]},
-  {"id": "VV11", "what": "a game of 66 clips puts 66 videos on a phone", "mutations": [{"file": "omni_prod/game_motion.py", "old": "most = None if art.roster else", "new": "most = None or"}], "targets": ["tests/test_venice_video.py"], "expect_failed": ["test_a_phone_is_not_given_more_videos_than_it_holds[None-20]"]}
+  {"id": "VV11", "what": "a game of 66 clips puts 66 videos on a phone", "mutations": [{"file": "omni_prod/game_motion.py", "old": "most = None if art.roster else", "new": "most = None if True else"}], "targets": ["tests/test_venice_video.py"], "expect_failed": ["test_a_phone_is_not_given_more_videos_than_it_holds[None-20]"]}
  ]
 }
