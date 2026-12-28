@@ -182,6 +182,22 @@ def _failure_text(report: dict) -> tuple[str, str]:
     return message, detail
 
 
+def _who_reads_not_checked(scope, kit: bool, account_id) -> list | None:
+    """Why who-reads is not checked for this product, said in the report; None when the gate runs or nothing is switched on."""
+    from .owner_access import enabled
+    if not enabled(account_id) or not scope:
+        return None
+    private = 'private_submissions' in (scope.get('defaults') or scope.get('defaults_applied') or ())
+    if private and not kit:
+        return None
+    from .discovery import SHARED_TOOL_LINE
+    block = str(scope.get('prompt') or '').rpartition('--- Approved project brief (binding; fingerprint ')[2]
+    why = ('the business kit keeps the records and has its own check' if private else
+           'the customer chose a shared tool: everyone with the link sees and changes' if SHARED_TOOL_LINE in block else
+           'the approved contract keeps no records of visitors')
+    return [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'reason': why, 'request': ''}]
+
+
 def bind_account(executor, account_id) -> None:
     """Tell the behavioural check of this chain whose product it judges: a flag may be on for one account only."""
     target = find_in_chain(executor, BehaviorAcceptanceExecutor)
@@ -239,6 +255,7 @@ class BehaviorAcceptanceExecutor:
         organisations, script = None, _SCRIPT
         from .business_kit import browser_sign_in, declared_roles, held
         kit = held(repository)
+        unchecked = _who_reads_not_checked(self.scope, kit, self.account_id)
         if kit and config['scope']:          # the kit's own check proves who reads; more sign-ups would meet its hourly limit
             config['scope'] = {**config['scope'], 'defaults': [d for d in config['scope'].get('defaults') or ()
                                                                if d != 'private_submissions']}
@@ -255,6 +272,9 @@ class BehaviorAcceptanceExecutor:
             from .business_kit import acceptance as kit_acceptance
             config['kit_roles'] = declared_roles(repository)
             config['runner'], script = kit_acceptance.ship(config['runner'], script)
+        if 'private_submissions' in ((config['scope'] or {}).get('defaults') or ()):
+            from .owner_access import gate_script                    # the platform as the product's operator, in this sandbox only
+            script = gate_script.ship(script)
         # what the customer decided about people's details, against what the site does: written down, it stops nothing (privacy_report)
         from . import privacy_report
         look, looking, looks_for = privacy_report.prepare(self.scope, script)     # with whatever was added above
@@ -316,8 +336,8 @@ class BehaviorAcceptanceExecutor:
                               report.build_log)
         self.last_report = {k: parsed.get(k) for k in ('status', 'summary', 'checks', 'missing_acceptance_ids',
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
-        if parsed.get('private_records_unchecked'):
-            self.last_report['private_records_unchecked'] = parsed['private_records_unchecked']
+        if unchecked or parsed.get('private_records'):
+            self.last_report['private_records'] = unchecked or parsed['private_records']
         if organisations:
             self.last_report['organisations'] = organisations
         if look:
