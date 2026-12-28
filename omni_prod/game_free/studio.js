@@ -19,7 +19,7 @@
   var KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2', KeyC: 'action3', KeyL: 'action3', KeyV: 'action4', Semicolon: 'action4' };
   var ACTION_NAMES = ['action', 'action2', 'action3', 'action4'];
-  var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
+  var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout', 'mirror'];
   var WORDS = {
     he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
     ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز' },
@@ -402,10 +402,18 @@
       if (!thing && role !== 'hero' && ['hero', 'enemy', 'boss', 'npc', 'pose'].indexOf(kind) < 0) return window.StudioArt.sprite(c, im, x, y, h, o);
       im.bbox = whole ? { x: b.x * im.naturalWidth, y: b.y * im.naturalHeight, w: b.w * im.naturalWidth, h: b.h * im.naturalHeight } : { x: 0, y: 0, w: im.naturalWidth, h: low * im.naturalHeight };
       try { return window.StudioArt.sprite(c, im, x, y, whole ? h : h * low, o); } finally { delete im.bbox; } }
+    // `mirror` of the definition: the roles whose pictures face the wrong way. They are drawn flipped, standing pictures and videos alike; a game that exists is corrected by an edit and nothing is bought.
+    var MIRROR = {};
+    if (def.mirror !== undefined) { if (!Array.isArray(def.mirror) || def.mirror.some(function (r) { return typeof r !== 'string' || !r; })) fail('mirror is a list of sprite roles, for example mirror: [\'enemy\']'); def.mirror.forEach(function (r) { MIRROR[r] = true; }); }
+    function mirrored(role) { var pm = poseMark(role), base = String(pm ? pm[0] : role).replace(/-(walk-a|walk-b|jump|action)$/, ''); return MIRROR[base] === true || MIRROR[role] === true; }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
-      var pm = poseMark(role), mode;
+      var pm = poseMark(role);
       if (motionImgs[pm ? pm[0] : role]) { var mr = drawMotion(c, pm ? pm[0] : role, pm ? pm[1] : null, x, y, h, o); if (mr) return mr; if (pm) role = pm[0]; }      // Google's video of that state, else the standing picture below
+      if (!mirrored(role)) return drawPicture(c, role, x, y, h, o, fallback);
+      c.save(); c.translate(x, 0); c.scale(-1, 1); c.translate(-x, 0); try { return drawPicture(c, role, x, y, h, o, fallback); } finally { c.restore(); } };
+    function drawPicture(c, role, x, y, h, o, fallback) {
+      var pm = poseMark(role), mode;
       if (pm) {          // g.poseRole of a role with sheets: the game said which state it is in
         if ((pm[1] === 'walk' || pm[1] === 'action') && sheetReady(pm[0], pm[1]) && g.sprite(pm[0])) { role = pm[0]; mode = pm[1]; }     // the sheet of that state, which has loaded
         else if ((pm[1] === 'idle' || pm[1] === 'jump') && pm[2] === pm[0]) { role = pm[0]; mode = 'still'; }                               // the standing picture at once: no walking frames
@@ -423,7 +431,7 @@
       if (im && PHONE) return drawStill(c, role, im, x, y, h, o);
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
-      if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
+      if (typeof fallback === 'function' && !window.__art) fallback(c); return false; }      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
     var heroPx = 0;      // the tallest the hero was drawn in this play, in screen pixels (with phone play on)
     if (PHONE) g.drawSprite = (function (draw) { return function (c, role, x, y, h, o, fallback) {
       var pm = poseMark(role), base = pm ? pm[0] : role;
@@ -605,6 +613,7 @@
       var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
       var film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
+      if (mirrored(role)) face = -face;
       if (film) {          // the motion's own video, over the same box as its strip
         var bx = d.clip.box, left = -dw * (d.ax == null ? 0.5 : d.ax);
         c.save(); c.translate(x, y + oy); c.scale(face, 1);

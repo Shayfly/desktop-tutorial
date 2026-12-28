@@ -1,0 +1,195 @@
+{
+ "pr": "game-fight-feel",
+ "sha256": [
+  "tests/test_game_facing.py"
+ ],
+ "controls": [
+  {
+   "id": "FA1",
+   "what": "enemies and bosses are not asked to face right",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "        lines.append(FACING_RIGHT)\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_every_character_is_asked_facing_right_and_a_clip_is_asked_to_keep_its_way"
+   ],
+   "expect_failed": [
+    "test_every_character_is_asked_facing_right_and_a_clip_is_asked_to_keep_its_way"
+   ]
+  },
+  {
+   "id": "FA2",
+   "what": "a picture that faces left is kept as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/facing.py",
+     "old": "            if row['way'] == 'left':",
+     "new": "            if row['way'] == 'never':"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_one_call_looks_at_all_the_characters_and_a_picture_that_faces_left_is_mirrored_for_nothing"
+   ],
+   "expect_failed": [
+    "test_one_call_looks_at_all_the_characters_and_a_picture_that_faces_left_is_mirrored_for_nothing"
+   ]
+  },
+  {
+   "id": "FA3",
+   "what": "the pictures are not looked at before the clips",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if collect_only is None:\n        _check_facing(state)",
+     "new": "    if collect_only is False:\n        _check_facing(state)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_the_builder_looks_before_the_first_clip_is_asked"
+   ],
+   "expect_failed": [
+    "test_the_builder_looks_before_the_first_clip_is_asked"
+   ]
+  },
+  {
+   "id": "FA4",
+   "what": "a reversed clip is played as it came",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if mirrored:\n            decoded = [_flip(f) for f in decoded]",
+     "new": "        if not mirrored:\n            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_a_clip_that_comes_back_reversed_is_mirrored_and_one_that_does_not_is_left"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_comes_back_reversed_is_mirrored_and_one_that_does_not_is_left"
+   ]
+  },
+  {
+   "id": "FA5",
+   "what": "the frame that keeps the drawing's colours stays inside the loop",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        trimmed = _colour_outliers(decoded, base)",
+     "new": "        trimmed = (0, 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_a_clip_that_starts_as_the_drawing_and_goes_on_repainted_matches_the_drawing_in_every_frame"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_starts_as_the_drawing_and_goes_on_repainted_matches_the_drawing_in_every_frame"
+   ]
+  },
+  {
+   "id": "FA6",
+   "what": "drifted colours are not put back",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            decoded[start:start + len(usable)] = usable = [_recolour(f, change) for f in usable]",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_two_motions_that_drifted_differently_both_match_the_one_drawing"
+   ],
+   "expect_failed": [
+    "test_two_motions_that_drifted_differently_both_match_the_one_drawing"
+   ]
+  },
+  {
+   "id": "FA7",
+   "what": "an added glow is painted over as if it were a repainted part",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if not gone or after > COLOUR_SHARE or sum(float(shares[i]) for i in new) > 1.6 * replaced + COLOUR_SHARE:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_an_added_glow_is_not_painted_over_nothing_is_bought_and_the_report_says_so"
+   ],
+   "expect_failed": [
+    "test_an_added_glow_is_not_painted_over_nothing_is_bought_and_the_report_says_so"
+   ]
+  },
+  {
+   "id": "FA8",
+   "what": "a costume colour of the drawing counts as drift",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    if drift <= COLOUR_SHARE:\n        return report, None",
+     "new": "    if drift < -1:\n        return report, None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_a_costume_that_is_orange_is_left_as_it_is"
+   ],
+   "expect_failed": [
+    "test_a_costume_that_is_orange_is_left_as_it_is"
+   ]
+  },
+  {
+   "id": "FA9",
+   "what": "a strike plays on after it is back in its stance",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "                b = _to_the_stance(decoded[c0:c1], a, b)",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_a_strike_ends_just_after_it_is_back_in_its_stance_and_a_bend_after_it_is_not_played"
+   ],
+   "expect_failed": [
+    "test_a_strike_ends_just_after_it_is_back_in_its_stance_and_a_bend_after_it_is_not_played"
+   ]
+  },
+  {
+   "id": "FA10",
+   "what": "a failed reviewer is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/facing.py",
+     "old": "        report.update(status='not_checked', reason=reason[:300])",
+     "new": "        report.update(reason=reason[:300])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_facing.py::test_without_the_reviewer_or_when_it_fails_the_build_goes_on_and_the_report_says_not_checked"
+   ],
+   "expect_failed": [
+    "test_without_the_reviewer_or_when_it_fails_the_build_goes_on_and_the_report_says_not_checked"
+   ]
+  },
+  {
+   "id": "FA11",
+   "what": "the clips bought for a picture before it was turned are bought again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "            if hit is None and turned is not None:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_library.py::test_a_picture_the_facing_check_turned_round_still_takes_the_clips_bought_for_it"
+   ],
+   "expect_failed": [
+    "test_a_picture_the_facing_check_turned_round_still_takes_the_clips_bought_for_it"
+   ]
+  }
+ ]
+}

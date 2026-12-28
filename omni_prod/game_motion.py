@@ -371,6 +371,221 @@ def _active_range(frames: list) -> tuple:
     return (a, b) if b - a + 1 >= MOTION_MIN_FRAMES else (0, len(small) - 1)
 
 
+# ---- a clip against the drawing it was asked from: the way it faces and its colours (the owner 2026-12-28: a guard walked and struck backwards; a hoodie went grey once a second) ----------------------
+MIRROR_SHARE = 0.8                   # the first frame is reversed when it is this much closer to the drawing's mirror than to the drawing (a front view is as close to both) ...
+MIRROR_MARGIN = 0.02                 # ... and closer by at least this (mean difference 0..1 of the figure cut to its box) (both ESTIMATES, on synthetic frames)
+COLOUR_FAR = 24.0                    # a pixel's colour is not one of the drawing's when it is this far from all of them (half the luma, twice the two colour differences) (ESTIMATE)
+COLOUR_SHARE = 0.06                  # the colours of a figure drifted when more than this share of it has colours the drawing has not: a pose shows other PARTS of a costume, not other colours (ESTIMATE)
+OUTLIER_MOST = 0.2                   # the frames at an end of a clip that may be left out for their colours: a longer run is the motion, not an outlier
+COLOUR_SAMPLE = 1500                 # pixels of a figure compared
+
+
+def _figure(png: bytes, green: bool = True):
+    """The inside of the figure: ((N, 3) RGB, N heights 0 (top) .. 1 (bottom) within the figure), of a frame on the flat green, or (green=False) of a transparent drawing. Edges are left out
+    (a key's soft edge is neither colour)."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(io.BytesIO(png)).convert('RGB' if green else 'RGBA')
+    k = min(1.0, 320 / max(im.size))
+    im = im.resize((max(1, round(im.width * k)), max(1, round(im.height * k))), Image.NEAREST)
+    a = np.asarray(im, dtype='float32')
+    inside = ~((a[..., 1] > 90) & (a[..., 1] - np.maximum(a[..., 0], a[..., 2]) > 14)) if green else a[..., 3] > 250
+    inner = inside.copy()
+    inner[1:] &= inside[:-1]
+    inner[:-1] &= inside[1:]
+    inner[:, 1:] &= inside[:, :-1]
+    inner[:, :-1] &= inside[:, 1:]
+    rows = np.nonzero(inner)[0]
+    height = (rows - rows.min()) / max(1, rows.max() - rows.min()) if len(rows) else rows.astype('float32')
+    step = max(1, len(rows) // COLOUR_SAMPLE)
+    return a[..., :3][inner][::step], height[::step].astype('float32')
+
+
+def _pixels(png: bytes, green: bool = True):
+    return _figure(png, green)[0]
+
+
+def _feature(rgb):
+    import numpy as np
+    y = rgb @ np.array([0.299, 0.587, 0.114], dtype='float32')
+    return np.stack([0.5 * y, 2 * 0.564 * (rgb[:, 2] - y), 2 * 0.713 * (rgb[:, 0] - y)], axis=1)
+
+
+def _palette(rgb):
+    import numpy as np
+    cells, counts = np.unique((rgb // 16).astype('int16'), axis=0, return_counts=True)
+    return _feature((cells[counts >= max(2, len(rgb) // 1000)] * 16 + 8).astype('float32'))
+
+
+def _foreign(rgb, palette) -> float:
+    """The share of the pixels `rgb` whose colour is far from every colour of `palette`."""
+    import numpy as np
+    if not len(rgb) or not len(palette):
+        return 0.0
+    f = _feature(rgb)
+    near = np.min(((f[:, None, :] - palette[None, :, :]) ** 2).sum(axis=2), axis=1)
+    return float((near > COLOUR_FAR ** 2).mean())
+
+
+def _colour_outliers(decoded: list, base: bytes) -> tuple[int, int]:
+    """(at the start, at the end): the frames at the two ends of a clip that keep the colours of the drawing while the rest of the clip has others (Google keeps the picture it was given as the first
+    frame, and as the last of a loop, and repaints the figure between). They are not part of the motion. (0, 0) for a clip of one colouring."""
+    import numpy as np
+    frames = [_pixels(f) for f in decoded]
+    if any(not len(p) for p in frames):
+        return 0, 0
+    means = np.array([_feature(p).mean(axis=0) for p in frames])
+    middle = frames[int(np.argmin(((means - np.median(means, axis=0)) ** 2).sum(axis=1)))]
+    drawing = _palette(_pixels(base, green=False))
+    of_middle, far_middle = _palette(middle), _foreign(middle, drawing)
+
+    def odd(p) -> bool:
+        return max(_foreign(p, of_middle), _foreign(middle, _palette(p))) > COLOUR_SHARE and _foreign(p, drawing) < far_middle
+    ends = []
+    for run in (frames, frames[::-1]):
+        n = next((i for i, p in enumerate(run) if not odd(p)), len(run))
+        ends.append(n if n <= OUTLIER_MOST * len(run) else 0)
+    return ends[0], ends[1]
+
+
+def _clusters(rgb, height, k: int = 6):
+    """The main colours of a figure: (their features, their RGB, the mean height of each, the share of each). Deterministic."""
+    import numpy as np
+    f = _feature(rgb)
+    centres = f[[int(np.argmin(((f - f.mean(axis=0)) ** 2).sum(axis=1)))]]
+    while len(centres) < k:
+        far = np.min(((f[:, None, :] - centres[None, :, :]) ** 2).sum(axis=2), axis=1)
+        if far.max() < (COLOUR_FAR / 2) ** 2:
+            break
+        centres = np.vstack([centres, f[int(np.argmax(far))]])
+    for _ in range(8):
+        of = np.argmin(((f[:, None, :] - centres[None, :, :]) ** 2).sum(axis=2), axis=1)
+        centres = np.array([f[of == i].mean(axis=0) if (of == i).any() else c for i, c in enumerate(centres)], dtype='float32')
+    keep = [i for i in range(len(centres)) if (of == i).any()]
+    return (centres[keep], np.array([rgb[of == i].mean(axis=0) for i in keep]), np.array([float(height[of == i].mean()) for i in keep]),
+            np.array([float((of == i).mean()) for i in keep]))
+
+
+def _transfer(frames: list, base: bytes):
+    """How the figure's colours of these frames differ from the drawing's, and the change that takes them back: (report, change or None). A repainted part is a colour of the drawing that
+    is GONE from the frames and a colour that is not the drawing's in its place (matched by height on the figure and by size): each such colour is shifted to the one it replaced, the same
+    for every frame of the motion, so its shading stays. A colour that was ADDED (a glow) replaced nothing: the motion stays as it is."""
+    import numpy as np
+    want, want_h = _figure(base, green=False)
+    pooled = [_figure(f) for f in frames]
+    got = np.concatenate([p[0] for p in pooled])
+    got_h = np.concatenate([p[1] for p in pooled])
+    step = max(1, len(got) // (4 * COLOUR_SAMPLE))
+    got, got_h = got[::step], got_h[::step]
+    if not len(want) or not len(got):
+        return {'drift': None, 'corrected': False}, None
+    palette = _palette(want)
+    drift = _foreign(got, palette)
+    report = {'drift': round(drift, 4), 'corrected': False}
+    if drift <= COLOUR_SHARE:
+        return report, None
+    centres, means, heights, shares = _clusters(got, got_h)
+    w_centres, w_means, w_heights, w_shares = _clusters(want, want_h)
+    of_got = _palette(got)
+    gone = [j for j in range(len(w_centres)) if w_shares[j] >= 0.03 and _foreign(want[np.argmin(((_feature(want)[:, None, :] - w_centres[None]) ** 2).sum(axis=2), axis=1) == j], of_got) > 0.5]
+    shifts = np.zeros((len(centres), 3), dtype='float32')
+    new = [i for i in range(len(centres)) if _foreign(means[i:i + 1].astype('float32'), palette) > 0]
+    for i in new:
+        if not gone:
+            break
+        j = min(gone, key=lambda j: 2 * abs(heights[i] - w_heights[j]) + abs(shares[i] - w_shares[j]))
+        shifts[i] = w_means[j] - means[i]
+    change = (centres.astype('float32'), shifts)
+    after = _foreign(np.clip(got + _shift(got, change), 0, 255).astype('float32'), palette)
+    report['after'] = round(after, 4)
+    replaced = sum(float(w_shares[j]) for j in gone)
+    if not gone or after > COLOUR_SHARE or sum(float(shares[i]) for i in new) > 1.6 * replaced + COLOUR_SHARE:
+        report['reason'] = 'the colours of this motion are too far from the drawing to be put back: it is kept as it is, and nothing is bought again'
+        return report, None
+    report['corrected'] = True
+    return report, change
+
+
+def _shift(rgb, change):
+    """What `change` adds to each of these pixels: the shift of the colour it is nearest (blended where two are near)."""
+    import numpy as np
+    centres, shifts = change
+    flat = rgb.reshape(-1, 3)
+    out = np.empty_like(flat)
+    for n in range(0, len(flat), 65536):
+        d = ((_feature(flat[n:n + 65536])[:, None, :] - centres[None]) ** 2).sum(axis=2)
+        w = np.exp(-(d - d.min(axis=1, keepdims=True)) / (2 * 12.0 ** 2))
+        out[n:n + 65536] = (w / w.sum(axis=1, keepdims=True)) @ shifts
+    return out.reshape(rgb.shape)
+
+
+def _recolour(png: bytes, change) -> bytes:
+    """A frame on the flat green with the figure's colours changed; the green is left as it is, and a soft edge takes the change in part."""
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(io.BytesIO(png)).convert('RGB'), dtype='float32')
+    dom = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
+    share = np.where(a[..., 1] > 90, np.clip(1 - (dom - 14) / 22, 0, 1), 1.0)[..., None].astype('float32')
+    new = np.clip(a + _shift(a, change), 0, 255)
+    new[..., 1] = np.where(new[..., 1] - np.maximum(new[..., 0], new[..., 2]) > 14, np.maximum(new[..., 0], new[..., 2]) + 8, new[..., 1])          # a changed colour is never keyed out as the ground
+    buf = io.BytesIO()
+    Image.fromarray(np.rint(a + (new - a) * share).astype('uint8'), 'RGB').save(buf, format='PNG', compress_level=1)
+    return buf.getvalue()
+
+
+def _flip(png: bytes) -> bytes:
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.open(io.BytesIO(png)).transpose(Image.FLIP_LEFT_RIGHT).save(buf, format='PNG', compress_level=1)
+    return buf.getvalue()
+
+
+def _reversed(first_png: bytes, base: bytes) -> bool:
+    """True when the clip's first frame is the drawing's mirror image and not the drawing: the video turned the character round."""
+    import numpy as np
+    from PIL import Image
+
+    def cut(im):
+        _alpha, box = _alpha_box(im)
+        if box is None:
+            return None
+        a = np.asarray(im.crop(box).resize((64, 64)), dtype='float32') / 255.0
+        a[..., :3] *= a[..., 3:]
+        return a
+    try:
+        first = cut(_keyed(first_png, 'first frame'))
+    except VideoError:
+        return False
+    drawing = cut(Image.open(io.BytesIO(base)).convert('RGBA'))
+    if first is None or drawing is None:
+        return False
+    same, mirrored = (float(np.abs(first - d).mean()) for d in (drawing, drawing[:, ::-1]))
+    return mirrored < MIRROR_SHARE * same and same - mirrored > MIRROR_MARGIN
+
+
+RETURNED_SHARE = 0.35                # a strike is back in its stance when a frame differs from the first one by at most this share of what the farthest frame did (ESTIMATE)
+
+
+def _to_the_stance(frames: list, a: int, b: int) -> int:
+    """The last frame of a strike that runs from `a` to `b`: two frames after the figure is FIRST back in its stance, once the arm or leg has been out (most of the widest reach of the clip is
+    behind it). A clip that goes on (a bend to the floor after the punch, a second swing) is not played and does not hold the player. `b` when it never comes back."""
+    import numpy as np
+    small = [_small(f) for f in frames[a:b + 1]]
+    far = [float(np.abs(s - small[0]).mean()) for s in small]
+    wide = []
+    for f in frames[a:b + 1]:
+        from PIL import Image
+        px = np.asarray(Image.open(io.BytesIO(f)).convert('RGB').resize((96, 96)), dtype='int16')
+        cols = np.nonzero((~((px[..., 1] > 90) & (px[..., 1] - np.maximum(px[..., 0], px[..., 2]) > 36))).any(axis=0))[0]
+        wide.append(int(cols[-1] - cols[0]) if len(cols) else 0)
+    gain, away, reach = max(wide) - wide[0], 0.0, 0
+    for i in range(len(far)):
+        away, reach = max(away, far[i]), max(reach, wide[i] - wide[0])
+        if away > ACTIVE_EPSILON / 4 and reach >= 0.6 * gain and far[i] <= RETURNED_SHARE * away:
+            return min(b, max(a + i + 2, a + MOTION_MIN_FRAMES - 1))
+    return b
+
+
 def _webp(strip, quality: int, method: int) -> bytes:
     buf = io.BytesIO()
     strip.save(buf, format='WEBP', quality=quality, alpha_quality=100, method=method)
@@ -389,15 +604,27 @@ def _from_the_ground(frames: list, label: str) -> list:
     return frames[low:]
 
 
-def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True, clip: bool = False) -> Motion:
+def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True, clip: bool = False, base: bytes | None = None) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
-    picture are refused (a video that does not move)."""
+    picture are refused (a video that does not move).
+    `base`: the drawing the clip was asked from (a transparent PNG). With it a clip that came back reversed is mirrored, end frames that alone keep the drawing's colours are left out, and colours
+    that drifted are put back (strip and clip alike). Nothing is bought again for either."""
     from PIL import Image, ImageChops
     label = f'{role} {motion}'
     decoded = decode_frames(mp4)
     seconds = probe_seconds(mp4)
     per = seconds / len(decoded)                       # the time of one decoded frame
+    mirrored, trimmed, first_frame = False, (0, 0), decoded[0]
+    if base is not None:
+        mirrored = _reversed(decoded[0], base)
+        if mirrored:
+            decoded = [_flip(f) for f in decoded]
+        first_frame = decoded[0]                       # the standing figure the clip was asked from: the measure of its size, whatever colours it has
+        trimmed = _colour_outliers(decoded, base)
+        if any(trimmed):
+            decoded = decoded[trimmed[0]:len(decoded) - trimmed[1]]
+            seconds = per * len(decoded)
     cycle = find_cycle(decoded, seconds) if loop else None
     pingpong = False
     if cycle:                                          # ONE cycle of the walk or the breath, 12 frames of it: 10-15 a second, not 3
@@ -408,16 +635,24 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
         gap, inside = _mean_diff(decoded[0], decoded[-1]), _figure_diff(decoded[0], decoded[-1], label)
         if gap > LOOP_MAX_DIFF or inside > LOOP_FIGURE_MAX_DIFF:
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
-        usable = decoded[:-1] if len(decoded) > 2 else decoded          # the last frame is the first again: it is played once, not twice
+        usable = decoded[:-1] if len(decoded) > 2 and not trimmed[1] else decoded          # the last frame is the first again: it is played once, not twice
     else:
         c0, c1 = _clean_start(decoded, label)          # the frames at the start where a blow comes in from the side are cut, and a later bad frame with what follows or precedes it
         if motion == 'get-up':
             usable = _from_the_ground(decoded[c0:c1], label)
         else:
             a, b = _active_range(decoded[c0:c1])
+            if motion in STRIKE_MOTIONS:
+                b = _to_the_stance(decoded[c0:c1], a, b)
             usable = decoded[c0 + a:c0 + b + 1]
     if len(usable) < MOTION_MIN_FRAMES:
         raise VideoError(f'{label}: the video has {len(usable)} usable frames, {MOTION_MIN_FRAMES} are needed')
+    colour = None
+    if base is not None:
+        colour, change = _transfer(usable, base)
+        if change is not None:
+            start = next(i for i, f in enumerate(decoded) if f is usable[0])
+            decoded[start:start + len(usable)] = usable = [_recolour(f, change) for f in usable]
     span = per * len(usable)                           # seconds the picked frames cover: the motion plays at this speed, not faster
     frames = min(frames or (MOTION_CYCLE_FRAMES if cycle else MOTION_MIN_FRAMES if pingpong else min(MOTION_MAX_FRAMES, max(MOTION_MIN_FRAMES, round(span * MOTION_FRAMES_PER_SECOND)))), len(usable))
     fps = fps or (RUN_PLAY_FPS if cycle and motion == 'run' else None)
@@ -480,7 +715,7 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
         raise VideoError(f'{label}: the strip is {len(data)} bytes at the smallest size ({STRIP_SIDES[-1]} px) and the lowest quality ({STRIP_WEBP_QUALITIES[-1]}) tried, at most {STRIP_MAX_BYTES}')
     src_h = union[3] - union[1]
     ax = min(1.0, max(0.0, (w // 2 + (round(mid - centres[0]) if in_place else 0) + centres[0] - union[0]) / (union[2] - union[0])))
-    ref_h = _standing_height(decoded[0], keyed)
+    ref_h = _standing_height(first_frame, keyed)
     hit = _hit_index(keyed) if (motion in STRIKE_MOTIONS or motion.startswith(MV.MOVE_PREFIX)) and not loop else None
     mp4, box, clip_s, missing = None, None, 0.0, None
     if clip:
@@ -494,7 +729,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
         except VideoError as exc:          # the strip is good: it plays, and the report says why there is no clip
             missing = str(exc)[:200]
     return Motion(clip=mp4, clip_box=box, clip_s=round(clip_s, 4), clip_missing=missing, strip=data, frames=len(crops), fw=fw, fh=fh, fps=fps, loop=loop, src_h=src_h, ax=round(ax, 4), ref_h=ref_h, pp=pingpong, hit=hit,
-                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1], 'seconds': round(cycle[1] * per, 2)} if cycle else None), 'pingpong': pingpong, 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS})
+                  report={'role': role, 'motion': motion, 'frames': len(crops), 'fw': fw, 'fh': fh, 'fps': fps, 'src_h': src_h, 'ax': round(ax, 4), 'ref_h': ref_h, 'cycle': ({'start': cycle[0], 'frames': cycle[1], 'seconds': round(cycle[1] * per, 2)} if cycle else None), 'pingpong': pingpong, 'hit_frame': hit, 'webp_quality': quality, 'strip_bytes': len(data), 'clip_seconds_played': round(span, 2), 'foot_spread': round(foot_spread, 4), 'most_different': round(most, 4), 'basis': BASIS,
+                          **({'mirrored': mirrored, 'colour': {**colour, 'end_frames_left_out': list(trimmed)}} if base is not None else {})})
 
 
 def _standing_height(first_png: bytes, keyed: list) -> int:
@@ -660,6 +896,8 @@ def _cartoon_line(cartoon_only: bool) -> str:
 
 
 # The owner 2026-12-23, from a game he played: the hero's staff vanished while walking, and a four-legged creature has to walk as one.
+SAME_COLOURS = ('The colours of the character stay exactly those of the first frame, under the same lighting, in every frame: no glow, aura, fire, sparks, light or other effect is added '
+                'to it unless the game asks for one. It faces the same way as in the first frame, and every strike and kick goes toward the side it faces.')
 STEADY = ('Whatever the character holds stays in the same hand in every frame: it never disappears, never appears and never changes hands. '
           'A four-legged creature stays on all four legs and walks on four legs, never upright.')
 
@@ -678,7 +916,7 @@ def motion_words(motion: str, genre: str, what: str | None = None) -> str:
 def motion_prompt(look: str, kind: str, motion: str, genre: str, english: str, *, cartoon_only: bool = False, keep: str = '', what: str | None = None) -> str:
     what = motion_words(motion, genre, what)
     return (f'A short animation for the 2D game "{english}". The first frame is the character of the game: {look}. Keep the SAME character in every frame: the same face, outfit, colours, proportions '
-            f'and drawing style. {STEADY} The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
+            f'and drawing style. {SAME_COLOURS} {STEADY} The character {what}. A fixed camera, the whole character in the picture at one size, the feet on the same ground, on a flat pure green (0,255,0) background, '
             'no shadow on the ground and no line on the ground, no text, nothing in the green. ONLY this character is in the picture: no other person, no other body part, no blood, nothing enters '
             'from any edge. The whole character, hands and feet included, stays inside the picture with a wide empty green margin on both sides at every moment.' + (' ' + keep if keep else '') + _cartoon_line(cartoon_only))
 
@@ -995,6 +1233,9 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
         if (j[1], j[3]) not in found:
             asked = (sources[j[1]], j[1], look_of(j[1]), j[3])
             hit = library.find(*asked, studio.resolution, words_of(j[1], j[2], j[3]))
+            turned = getattr(art, 'unmirrored', {}).get(j[1])          # facing.py mirrored this picture: a clip kept for it as it was is taken (make_motion turns it round), not bought again
+            if hit is None and turned is not None:
+                hit = library.find(turned, *asked[1:], studio.resolution, words_of(j[1], j[2], j[3]))
             other = elsewhere(_role_name(j[1], j[3]))
             if hit is None and other:          # this build paid for it at another provider, at that provider's size
                 for size in sizes_of(other):
@@ -1216,7 +1457,7 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                            description=motion_prompt(described, kind, motion, genre, about, cartoon_only=cartoon_only, keep=_keep_the_look(art.look, cartoon_only), what=mine), seconds=seconds_character, aspect_ratio=CHARACTER_RATIO,
                            shows_person=p, consent=consent if p else None)
                 with _CUT_LOCK, cutting():
-                    made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, **({'clip': True} if clips else {}))
+                    made = make_motion(clip.data, role=role, motion=motion, loop=looping, in_place=motion in IN_PLACE, base=sources[role], **({'clip': True} if clips else {}))
                 if library is not None and held is None and not from_photo(role):          # kept once it passed the cut: a refused clip would be refused again for ever
                     try:
                         library.keep(sources[role], role, look_of(role), motion, studio.resolution, words_of(role, kind, motion), clip.data,

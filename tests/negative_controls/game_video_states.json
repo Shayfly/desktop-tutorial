@@ -46,8 +46,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "and drawing style. {STEADY} The character",
-     "new": "and drawing style. The character"
+     "old": "and drawing style. {SAME_COLOURS} {STEADY} The character",
+     "new": "and drawing style. {SAME_COLOURS} The character"
     }
    ],
    "targets": [
