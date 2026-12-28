@@ -471,6 +471,7 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
+    "test_a_malformed_answer_is_a_question_and_never_a_crash[answer2]",
     "test_a_shape_nothing_checks_for_is_still_a_question"
    ]
   },
@@ -592,7 +593,9 @@
     "tests/test_game_free_continue_endings.py"
    ],
    "expect_failed": [
-    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player"
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files0]",
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files1]",
+    "test_a_missing_damaged_or_short_stage_file_is_tried_a_few_times_and_told_to_the_player[files2]"
    ]
   },
   {

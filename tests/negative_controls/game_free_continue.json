@@ -131,8 +131,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    build_id = addition_id(repository, plan)",
-     "new": "    build_id = addition_id(repository, plan) + str(__import__('time').monotonic_ns())"
+     "old": "    plan, control = rec['plan'], engine.control\n    build_id = addition_id(repository, plan)\n",
+     "new": "    plan, control = rec['plan'], engine.control\n    build_id = addition_id(repository, plan) + str(__import__('time').monotonic_ns())\n"
     }
    ],
    "targets": [

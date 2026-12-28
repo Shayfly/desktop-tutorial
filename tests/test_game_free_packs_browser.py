@@ -62,6 +62,15 @@ def test_the_old_game_is_played_until_it_saves_and_wins(built):
     assert got['won'] is True and PP.saved_shape(got['save']) == {'save': {'level': 'number'}} and got['resume']['hits'] == 1, got
 
 
+def test_a_game_that_is_won_only_by_holding_a_direction_is_still_seen_to_be_winnable(built):
+    slow = OLD_GAME.replace('900 * dt', '100 * dt')
+    assert slow != OLD_GAME
+    notes = json.loads(built[B.NOTES_FILE])
+    page = B.build_page(slow, title=notes['title'], lang=notes['lang'], art=B.art_paths(built), max_chars=B.limits_for(True)[0])
+    got = PP.play_files({p: file_bytes(p, c) for p, c in CG.played({**built, B.CODE_FILE: slow, B.PAGE_FILE: page}).items()}, trace=True, stages=[])['trace']
+    assert got['rows'][-1]['status'] == 'playing' and got['won'] is True, got['rows'][-1]
+
+
 def test_added_stages_the_game_does_not_read_are_caught(built, flags):
     code = NEW_GAME.replace('if (Packs.start() !== null) s.level = 3 + Packs.start(); ', '')
     _, out = approve(built, Model(plan=addition(stages=3), code=code), Bought())
