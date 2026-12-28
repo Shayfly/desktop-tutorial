@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "871156571a283fe77f2bdd858e1c39c98476d4dad936cc15577b4a4bff15f131",
+ "reason": "own pictures (2026-12-28): two removed lines, each replaced by the same line with the feature's case added: the chat's status words say 'reading where each picture goes' while the pictures are read, and the change status line has a case for the reading and the picture-place question",
+ "pr": "own-pictures (claude/own-pictures-by-item)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waiting for the owner"
+}
