@@ -33,80 +33,78 @@
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheFlag::test_with_the_flag_the_code_writer_reads_the_names_and_the_number_asked"
+    "tests/test_game_buttons.py::TheFlag::test_with_the_flag_the_code_writer_is_asked_for_the_list_beside_its_code"
    ],
    "expect_failed": [
-    "test_with_the_flag_the_code_writer_reads_the_names_and_the_number_asked"
+    "test_with_the_flag_the_code_writer_is_asked_for_the_list_beside_its_code"
    ]
   },
   {
    "id": "GB3",
-   "what": "the request does not reach the code writer",
+   "what": "the list the model read is not kept",
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "base = dict(base, action_buttons=BT.note(reading))",
-     "new": "pass"
+     "old": "state.buttons_asked = BT.read(data, state.request or '') or BT.read(data, _req(state, state.request or ''))",
+     "new": "state.buttons_asked = None"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheFlag::test_with_the_flag_the_code_writer_reads_the_names_and_the_number_asked"
+    "tests/test_game_buttons.py::TheFlag::test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
    ],
    "expect_failed": [
-    "test_with_the_flag_the_code_writer_reads_the_names_and_the_number_asked"
+    "test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
    ]
   },
   {
    "id": "GB4",
-   "what": "any \"3 buttons\" is taken for action buttons",
+   "what": "a quote that is not in the request is taken",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if not (is_action or all_actions):",
-     "new": "if False:"
+     "old": " and _words(quote) in said",
+     "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
-    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
    ],
    "expect_failed": [
-    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
-    "test_nothing_is_guessed"
+    "test_an_answer_that_does_not_hold_gives_no_count"
    ]
   },
   {
    "id": "GB5",
-   "what": "a direction in the list counts as an action button",
+   "what": "a list of more than four is taken",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "acts = [(w, k) for w, k in items if not _DIRECTION.search(w)]",
-     "new": "acts = list(items)"
+     "old": "len(listed) > MOST or ",
+     "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
    ],
    "expect_failed": [
-    "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+    "test_an_answer_that_does_not_hold_gives_no_count"
    ]
   },
   {
    "id": "GB6",
-   "what": "a denied request for buttons is read as asked",
+   "what": "one name twice counts as two buttons",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if _negated(text, m.start()) or",
-     "new": "if"
+     "old": "if len({_words(r['name']) for r in listed}) != len(listed):",
+     "new": "if False:"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
    ],
    "expect_failed": [
-    "test_nothing_is_guessed"
+    "test_an_answer_that_does_not_hold_gives_no_count"
    ]
   },
   {
@@ -115,8 +113,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "min(count, MOST) if count else None",
-     "new": "count"
+     "old": "'count': min(count, MOST),",
+     "new": "'count': count,"
     }
    ],
    "targets": [
@@ -251,7 +249,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if count and len(buttons) != count:",
+     "old": "if count and len(buttons) < count:",
      "new": "if False:"
     }
    ],
@@ -268,8 +266,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "        if len(names) > 1 and not (ball and words <= {'kick', 'punch'} and len(names) == 2):\n",
-     "new": "        if False:\n"
+     "old": "if len(names) > 1 and not ball:",
+     "new": "if False:"
     }
    ],
    "targets": [
@@ -434,72 +432,72 @@
   },
   {
    "id": "GB26",
-   "what": "a vague number (at least, or 4, a maximum) is taken",
+   "what": "any value is taken for the number stated",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if _VAGUE_BEFORE.search(head) or _RANGE_BEFORE.search(head) or _VAGUE_AFTER.match(rest):",
-     "new": "if False:"
+     "old": "if type(number) is not int or not 1 <= number <= 20:",
+     "new": "if number is None:"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
-    "tests/test_game_buttons.py::TheReading::test_nothing_is_guessed"
+    "tests/test_game_buttons.py::TheReading::test_an_answer_that_does_not_hold_gives_no_count"
    ],
    "expect_failed": [
-    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number",
-    "test_nothing_is_guessed"
+    "test_an_answer_that_does_not_hold_gives_no_count"
    ]
   },
   {
    "id": "GB27",
-   "what": "a second group of buttons is not noticed",
+   "what": "the number stated is ignored",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "if len(items) > count or any(k not in named for k in added):",
-     "new": "if len(items) > count:"
+     "old": "count = max(len(listed), number or 0)",
+     "new": "count = len(listed)"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
+    "tests/test_game_buttons.py::TheReading::test_more_than_four_is_four_and_the_number_asked_is_kept",
+    "tests/test_game_buttons.py::TheReading::test_the_count_is_what_the_model_read_and_quoted"
    ],
    "expect_failed": [
-    "test_a_number_that_is_not_plainly_of_action_buttons_is_no_number"
+    "test_the_count_is_what_the_model_read_and_quoted",
+    "test_more_than_four_is_four_and_the_number_asked_is_kept"
    ]
   },
   {
    "id": "GB28",
-   "what": "one unknown item drops the whole list",
+   "what": "a game with more buttons than asked is returned",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "return out if any(k for _w, k in out) else []",
-     "new": "return out if out and all(k for _w, k in out) else []"
+     "old": "if count and len(buttons) < count:",
+     "new": "if count and len(buttons) != count:"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+    "tests/test_game_buttons.py::TheFindings::test_a_game_is_never_returned_for_having_more_buttons_than_asked"
    ],
    "expect_failed": [
-    "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+    "test_a_game_is_never_returned_for_having_more_buttons_than_asked"
    ]
   },
   {
    "id": "GB29",
-   "what": "\"one for punch one for kick\" is read as one item",
+   "what": "the reading is not stored with the game",
    "mutations": [
     {
-     "file": "omni_prod/game_free/buttons.py",
-     "old": "r'|\\s+(?=(?:אחד|אחת)\\s+ל|one\\s+(?:for|to)\\s|واحد\\s+ل)', re.I)",
-     "new": "r'', re.I)"
+     "file": "omni_prod/game_free/builder.py",
+     "old": "**({'action_buttons': state.buttons_asked} if getattr(state, 'buttons_asked', None) else {}),",
+     "new": ""
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheReading::test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+    "tests/test_game_buttons.py::TheFlag::test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
    ],
    "expect_failed": [
-    "test_an_item_the_kit_has_no_word_for_stays_in_the_customers_words"
+    "test_the_reading_is_kept_with_the_game_and_read_back_by_a_continued_build"
    ]
   },
   {
@@ -521,19 +519,21 @@
   },
   {
    "id": "GB31",
-   "what": "a ball game pass without a clip is sent to repair",
+   "what": "a ball game shared kick is sent to repair",
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "ball = bool(re.search(",
-     "new": "ball = False and bool(re.search("
+     "old": "if len(names) > 1 and not ball:",
+     "new": "if len(names) > 1:"
     }
    ],
    "targets": [
-    "tests/test_game_buttons.py::TheFindings::test_a_ball_game_whose_pass_has_no_clip_of_its_own_is_no_fault"
+    "tests/test_game_buttons.py::TheFindings::test_in_a_ball_game_a_shared_motion_is_no_fault",
+    "tests/test_game_buttons.py::TheOneReturn::test_a_ball_game_is_not_returned_for_a_shared_kick"
    ],
    "expect_failed": [
-    "test_a_ball_game_whose_pass_has_no_clip_of_its_own_is_no_fault"
+    "test_in_a_ball_game_a_shared_motion_is_no_fault",
+    "test_a_ball_game_is_not_returned_for_a_shared_kick"
    ]
   },
   {
@@ -576,8 +576,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/buttons.py",
-     "old": "what=names.get(w, names[None])",
-     "new": "what=names.get(w, w)"
+     "old": "said['no_clip'].format(what=names.get(w, names[None])) for w in without_clip(measures)",
+     "new": "said['no_clip'].format(what=names.get(w, w)) for w in without_clip(measures)"
     }
    ],
    "targets": [
@@ -585,6 +585,40 @@
    ],
    "expect_failed": [
     "test_a_move_of_the_role_is_not_named_in_english_inside_a_hebrew_line"
+   ]
+  },
+  {
+   "id": "GB35",
+   "what": "a ball game is not known from its request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "return GM.genre_of(self.stage.state.request or '') == 'sport'",
+     "new": "return False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_a_ball_game_is_not_returned_for_a_shared_kick"
+   ],
+   "expect_failed": [
+    "test_a_ball_game_is_not_returned_for_a_shared_kick"
+   ]
+  },
+  {
+   "id": "GB36",
+   "what": "one button with no video gets two lines",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "before = [x for x in before if x != GL.LINES.get(state.lang, GL.LINES['he'])['dead_button']]",
+     "new": "before = before"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheOneReturn::test_one_line_for_one_button_that_has_no_video"
+   ],
+   "expect_failed": [
+    "test_one_line_for_one_button_that_has_no_video"
    ]
   }
  ]
