@@ -1,3 +1,10 @@
+# 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
+
+- DEPLOYED 2026-12-27: #1048 (head 6b594107, merge f8e0ba94): worker run 52180251332 green, main checks 118 green and 4 skipped, the web app redeployed with `OMNI_VOICE_TRANSCRIBE=owner`. NOT VERIFIED: any live Venice call, any live recording.
+- IMPLEMENTED, AWAITING DEPLOY: `claude/google-backgrounds` (the section below), `claude/video-lock-check` (the deploy stops before the drain when the lock for cutting videos does not work) and `claude/preview-verify-files` (`omni_prod/preview_jobs.py` is the fourth file a rollback image is compared on).
+- VERIFIED LOCALLY on 6669814c: the suite without a browser, 16,266 passed, 6 failed, all six only because the parallel runner could not carry a subtest's label between processes; the six files pass alone (131 passed). The acceptance suite and the browser part run in CI.
+- OPEN: some wordings of "only I sign in" are not read as admin-only on main (`intent_terms.only_the_owner_signs_in`); the fix waits in its own session for the owner's word.
+
 # 2026-12-27 - Moving backgrounds from Google beside the Venice trial, one 3 USD video cap (Claude Code; branch `claude/google-backgrounds` on top of #1048; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION: with `OMNI_MEDIA_PROVIDER_VIDEO=venice_video` the characters stay with Venice and the stage loops are asked of Google, in the same durable journal, so one 3 USD cap holds for both (checked and written in one locked step before a request). Buying order: the hero's trial motions and the walk/run of the first other character, then the first stage's loop, then the rest, then the further loops. A failure or missing key of one provider costs only its own clips; the build goes on. `google_video` and off: request bodies and journal keys identical to the base (two cases compared).
