@@ -61,7 +61,7 @@ jobs:
           python -m pytest -q -rs --junitxml=browser.xml tests/test_section_library.py
           tests/test_section_library_conformance.py tests/test_site_content_engine.py tests/test_library_cookie_banner.py
           tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py tests/test_library_site_menu.py
-          tests/test_visual_qa.py
+          tests/test_visual_qa.py tests/test_customer_files_ui.py
       - name: No test may be skipped
         if: always() && matrix.shard == 1
         run: |
@@ -106,7 +106,8 @@ jobs:
           NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
           NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design; d=$?     # #737: GC-49..GC-51, the browser check's own controls
           NC_SCOPE=declared python scripts/run_negative_controls.py site_google_art; e=$?       # site art 5: the repair round places the item pictures again (one control, one engine build, about 60 s locally: an estimate for CI)
-          exit $(( a | b | c | d | e ))
+          NC_SCOPE=declared python scripts/run_negative_controls.py customer_files_ui; f=$?     # the attach button with a PDF (2026-12-28), four controls
+          exit $(( a | b | c | d | e | f ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
         timeout-minutes: 12

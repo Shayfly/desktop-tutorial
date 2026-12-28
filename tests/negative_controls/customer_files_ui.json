@@ -1,0 +1,89 @@
+{
+ "pr": "customer-files-ui",
+ "sha256": [
+  "omni_prod/assets/visual-edit.js",
+  "tests/test_customer_files_ui.py"
+ ],
+ "controls": [
+  {
+   "id": "CFU1",
+   "what": "the button takes files for everybody",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "const filesOn = () => Boolean(S.me && S.me.customer_files);",
+     "new": "const filesOn = () => true;"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_off_the_button_takes_pictures_only_and_asks_nothing_about_files"
+   ]
+  },
+  {
+   "id": "CFU2",
+   "what": "the text field is open before the customer asks",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "reading.hidden = !read.box.checked;\n    read.box",
+     "new": "reading.hidden = false;\n    read.box"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_upload_approve_and_delete"
+   ]
+  },
+  {
+   "id": "CFU3",
+   "what": "cancel leaves what arrived in the bucket",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "stop.abort(); card.remove();\n        if (id) await",
+     "new": "stop.abort(); card.remove();\n        if (!id) await"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_cancel_stops_the_upload_and_removes_what_arrived"
+   ]
+  },
+  {
+   "id": "CFU4",
+   "what": "a refusal is not said in words",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "(e && e.detail && t('cfErr')[e.detail.error]) ||",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_a_locked_pdf_is_said_in_the_customers_language"
+   ]
+  }
+ ]
+}

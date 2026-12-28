@@ -1,0 +1,153 @@
+"""The attach button with the customer's PDF (2026-12-28), in a real Chromium on the real app: its HTML, scripts, headers
+and file routes, with an in-memory bucket. Runs in browser-python, where a skip fails (v24-ci installs no Python playwright,
+so there only the words are checked)."""
+import os
+import re
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from omni_prod import investor_app as IA
+from omni_prod import pricing
+from tests.customer_files_support import bucket, pdf
+
+try:
+    from playwright.sync_api import sync_playwright
+    HAVE_BROWSER = True
+except ImportError:          # pragma: no cover
+    HAVE_BROWSER = False
+
+ROOT = Path(__file__).resolve().parents[1]
+PICTURES = 'image/png,image/jpeg,image/webp'
+
+
+class TheWords(unittest.TestCase):
+    def test_every_word_is_in_hebrew_english_and_arabic(self):
+        source = (ROOT / 'omni_prod' / 'assets' / 'visual-edit.js').read_text(encoding='utf-8')
+        keys = {}
+        for lang in ('he', 'en', 'ar'):
+            start = source.index(f'Object.assign(T.{lang}, {{\n  cfAttach')
+            keys[lang] = set(re.findall(r'\b(cf[A-Za-z]+|[a-z]+_[a-z_]+|encrypted):', source[start:source.index('\n});', start)]))
+        self.assertIn('encrypted', keys['he'])
+        self.assertEqual(keys['he'], keys['en'])
+        self.assertEqual(keys['he'], keys['ar'])
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'needs Python playwright (browser-python)')
+class TheAttachButton(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import uvicorn
+        s = socket.socket()
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+        s.close()
+        cls.server = uvicorn.Server(uvicorn.Config(IA.app, host='127.0.0.1', port=port, log_level='error'))
+        threading.Thread(target=cls.server.run, daemon=True).start()
+        deadline = time.time() + 30
+        while not cls.server.started:
+            assert time.time() < deadline, 'the app did not start'
+            time.sleep(0.05)
+        cls.base = f'http://localhost:{port}'
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.should_exit = True
+
+    def open(self, p, flag):
+        """A signed-in owner on a phone, on a project of theirs; (page, requests seen, temporary folder, store)."""
+        store = bucket()
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for patch in (mock.patch.dict(os.environ, {'OMNI_CUSTOMER_FILES': flag}),
+                      mock.patch.object(IA._v28.engine.workspace, 'storage', store),
+                      mock.patch.object(pricing, 'OWNER_ACCOUNT_ID', pricing.OWNER_ACCOUNT_ID)):
+            patch.start()
+            self.addCleanup(patch.stop)
+        kw = {'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}
+        if os.environ.get('CHROMIUM_PATH'):
+            kw['executable_path'] = os.environ['CHROMIUM_PATH']
+        browser = p.chromium.launch(**kw)
+        self.addCleanup(browser.close)
+        page = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True,
+                                   service_workers='block').new_page()
+        page.set_default_timeout(20000)
+        seen = []
+        page.on('request', lambda r: seen.append(r.url))
+        page.goto(self.base)
+        made = page.evaluate("""async (email) => (await fetch('/api/v28/auth/register', {method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email, password: 'Secret-password-123!'})})).json()""",
+                             f'ui{time.time_ns()}@example.com')
+        pricing.OWNER_ACCOUNT_ID = IA._v28.account(made['token']).id
+        project = page.evaluate("""async () => (await fetch('/api/v28/projects', {method: 'POST',
+            headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: 'מסעדה'})})).json()""")
+        with page.expect_response(lambda r: r.url.endswith('/api/v28/me')):
+            page.goto(f"{self.base}/?open=1#project={project.get('id') or project['project']['id']}")
+        page.wait_for_load_state('networkidle')
+        return page, seen, Path(tmp.name), store
+
+    def attach(self, page, path):
+        with page.expect_file_chooser() as chooser:
+            page.click('#attachBtn')
+        chooser.value.set_files(str(path))
+
+    def keys(self, store):
+        return sorted(k for k in store.client.objects if 'customer-files/' in str(k))
+
+    def test_upload_approve_and_delete(self):
+        with sync_playwright() as p:
+            page, _, tmp, store = self.open(p, 'owner')
+            (tmp / 'menu.pdf').write_bytes(pdf())
+            self.attach(page, tmp / 'menu.pdf')
+            self.assertIn('application/pdf', page.get_attribute('#attachInput', 'accept'))
+            card = page.locator('.fileCard', has_text='menu.pdf')
+            card.locator('.fileButtons').wait_for()
+            self.assertFalse(card.locator('.fileRead').is_visible())      # nothing is read into the site unasked
+            card.get_by_role('checkbox').nth(1).check()
+            self.assertTrue(card.locator('textarea').input_value().strip())
+            card.locator('.fileButtons button').first.click()
+            card.get_by_text('נשמר').wait_for()
+            self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth - innerWidth'), 0)
+            card.locator('.fileButtons button').nth(1).click()
+            card.wait_for(state='detached')
+            self.assertEqual(self.keys(store), [])
+
+    def test_a_locked_pdf_is_said_in_the_customers_language(self):
+        with sync_playwright() as p:
+            page, _, tmp, store = self.open(p, 'owner')
+            (tmp / 'locked.pdf').write_bytes(pdf(password='x'))
+            self.attach(page, tmp / 'locked.pdf')
+            page.get_by_text('ה-PDF מוגן בסיסמה').wait_for()
+            self.assertEqual(self.keys(store), [])
+
+    def test_cancel_stops_the_upload_and_removes_what_arrived(self):
+        with sync_playwright() as p:
+            page, _, tmp, store = self.open(p, 'owner')
+            (tmp / 'menu.pdf').write_bytes(pdf())
+            held = []
+            page.route('**/parts/*', lambda route: held.append(route))
+            self.attach(page, tmp / 'menu.pdf')
+            card = page.locator('.fileCard', has_text='menu.pdf')
+            card.locator('progress').wait_for()
+            with page.expect_response(lambda r: r.request.method == 'DELETE'):
+                card.locator('button').click()
+            self.assertEqual(page.locator('.fileCard').count(), 0)
+            self.assertEqual(self.keys(store), [])
+
+    def test_off_the_button_takes_pictures_only_and_asks_nothing_about_files(self):
+        with sync_playwright() as p:
+            page, seen, tmp, _ = self.open(p, 'off')
+            with page.expect_file_chooser():
+                page.click('#attachBtn')
+            self.assertEqual(page.get_attribute('#attachInput', 'accept'), PICTURES)
+            self.assertEqual([u for u in seen if '/files' in u], [])
+            self.assertEqual(page.locator('#fileCards').count(), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
