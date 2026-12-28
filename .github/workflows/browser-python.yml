@@ -531,7 +531,7 @@ jobs:
 
   game-free-controls-a:
     runs-on: ubuntu-latest
-    timeout-minutes: 32
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -555,6 +555,14 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_free.json
+      - name: Negative controls (browser, action buttons)
+        if: always()
+        timeout-minutes: 8
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_buttons_browser
 
   game-free-controls-b:
     runs-on: ubuntu-latest
@@ -598,14 +606,6 @@ jobs:
           NC_SCOPE: declared
           NC_JOBS: "2"
         run: python scripts/run_negative_controls.py game_phone_play
-      - name: Negative controls (browser, action buttons)
-        if: always()
-        timeout-minutes: 8
-        env:
-          NC_ENV: browser
-          NC_SCOPE: declared
-          NC_JOBS: "2"
-        run: python scripts/run_negative_controls.py game_buttons_browser
 
   # The old job's name, kept: it is red unless the four parts above all succeeded (a failed, a cancelled and a skipped part each fail it). It runs even when a part failed.
   game-free:
