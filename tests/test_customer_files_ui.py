@@ -190,6 +190,7 @@ class TheAttachButton(unittest.TestCase):
             bar.get_by_text('האתר עוד לא מציג את מה שבחרתם.').wait_for()
             bar.get_by_text('בלי בינה מלאכותית ובלי חיוב').wait_for()
             self.assertEqual(sent, [])                                    # nothing changes the site unasked
+            self.assertEqual(bar.locator('button').inner_text(), 'להוריד מהאתר עכשיו')   # nothing is chosen: it takes out
             bar.locator('button').click()
             bar.wait_for(state='detached')
             self.assertEqual([(b['customer_files'], bool(b['followup'])) for b in sent], [(True, True)])

@@ -20,7 +20,7 @@ from omni_prod import pricing
 from omni_prod import worker_tasks as W
 from omni_prod.autonomous_core import ExecutionReport
 from omni_prod.product_spec import ProductSpec
-from omni_prod.customer_files import FileStore, MIB
+from omni_prod.customer_files import FileError, FileStore, MIB
 from omni_prod.customer_files import site as S
 from omni_prod import part_ledger as PL
 from omni_prod.preview_smoke import PreviewReadyExecutor
@@ -494,6 +494,65 @@ def test_the_free_road_with_a_failed_check_is_failed_not_offered_for_review(buil
     engine.security_fn = lambda repo: bad
     out = engine.propose(spec=SPEC, repository=small_site(), followup=CF.followup_of('x', 'prj_1', True))
     assert out.status == 'failed' and not out.billable
+
+
+def test_placing_by_code_alone_is_never_billed(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    engine = change_engine([], files=W.customer_files_loader(store, {'user_id': OWNER, 'project_id': key_of('prj_1')}))
+    out = engine.propose(spec=SPEC, repository=small_site(), followup=CF.followup_of('x', 'prj_1', True))
+    assert out.status == 'ready_for_review' and not out.billable
+    assert 'assets/148ai-cfvideo-1.mp4' in out.candidate_repository
+
+
+def test_a_file_the_words_took_off_is_not_carried_even_before_its_card_says_so(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    ids = [m['id'] for m in FileStore(store, account_id=OWNER, project_id='prj_1').list()]
+    loader = W.customer_files_loader(store, {'user_id': OWNER, 'project_id': key_of('prj_1')})
+    ref = CF.ref_of(CF.followup_of('x', 'prj_1', True, ids))
+    assert loader(ref) is None and loader(CF.ref_of(CF.followup_of('x', 'prj_1', True))) is not None
+    with pytest.raises(ValueError):
+        CF.ref_of(CF.followup_of('x', 'prj_1', True, ['../../other']))
+
+
+def test_a_change_that_drops_the_marks_keeps_the_blocks_and_one_that_drops_the_server_is_refused(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    repo = version_with_files(store)
+    kept = CF.Kept(repo)
+    changed = kept.remove(repo)
+    changed['public/index.html'] = re.sub(r'<!-- 148ai-files-kept:\d+ -->', '', changed['public/index.html'])
+    out = kept.place(changed)
+    assert S._BLOCK.findall(out['public/index.html']) == S._BLOCK.findall(repo['public/index.html'])
+    with pytest.raises(FileError) as gone:
+        kept.place({**changed, 'app.py': 'print(1)'})
+    assert gone.value.code == 'server'
+
+
+def test_a_version_that_shows_a_deleted_file_is_out_of_date(built):
+    from omni_prod.customer_files import change as CF
+    store, _ = built
+    assert CF.outdated([], version_with_files(store)) and not CF.outdated([], small_site())
+
+
+def test_chosen_files_that_cannot_be_prepared_are_a_refusal_not_nothing(built, monkeypatch):
+    from omni_prod.customer_files import change as CF
+    from omni_prod.customer_files import video as V
+    store, _ = built
+    files = FileStore(store, account_id=OWNER, project_id='prj_1')
+    for meta in files.list():
+        if meta['kind'] == 'pdf':
+            files.delete(meta['id'])
+
+    def broken(*a, **kw):
+        raise FileError('unreadable_video', 'x')
+
+    monkeypatch.setattr(V, 'transcode', broken)
+    loader = W.customer_files_loader(store, {'user_id': OWNER, 'project_id': key_of('prj_1')})
+    with pytest.raises(FileError) as said:
+        loader(CF.ref_of(CF.followup_of('x', 'prj_1', True)))
+    assert said.value.code == 'unreadable'
 
 
 def key_of(project):

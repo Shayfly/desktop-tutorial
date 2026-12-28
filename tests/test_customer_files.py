@@ -472,6 +472,32 @@ def test_the_location_tables_cannot_cost_more_than_the_file(tmp_path):
         V._zero_samples(data[:], tables, count)
 
 
+def acting_note_pdf() -> bytes:
+    """A visible note that also opens an address when pressed, and a layer named through a membership that is off."""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.generic import ArrayObject, DictionaryObject, NameObject, TextStringObject
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(marked_pdf())))
+    page = writer.pages[0]
+    note = page['/Annots'][0].get_object()
+    note[NameObject('/A')] = DictionaryObject({NameObject('/S'): NameObject('/URI'),
+                                               NameObject('/URI'): TextStringObject('http://acting.example')})
+    layer = page['/Resources']['/Properties'].raw_get('/L1')
+    member = writer._add_object(DictionaryObject({NameObject('/Type'): NameObject('/OCMD'),
+                                                  NameObject('/OCGs'): ArrayObject([layer])}))
+    page['/Resources']['/Properties'][NameObject('/L1')] = member
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def test_a_kept_note_does_nothing_when_pressed_and_a_layer_named_through_its_membership_is_hidden(app):
+    body = send(app, acting_note_pdf()).json()
+    assert 'Fettuccine $39' in body['text'] and 'OLD PRICE' not in body['text'], body
+    from pypdf import PdfReader
+    kept = [a.get_object() for a in PdfReader(io.BytesIO(stored(app, body['id']))).pages[0]['/Annots']]
+    assert kept and not any('/A' in mark for mark in kept), kept
+
+
 def layered_form_pdf() -> bytes:
     """A page that draws a form, and inside the form a layer that opens switched off."""
     from pypdf import PdfReader, PdfWriter

@@ -351,12 +351,12 @@ def _files_read(answers, count: int, message: str, parts: list[dict], asking: bo
     for a in sorted(answers, key=lambda a: a['file']):
         action, quote = a['action'], a.get('quote')
         if action in ('place', 'remove'):
-            at = _span(quote, hay) if isinstance(quote, str) else None
-            end = at + len(words(quote)) if at is not None else 0
-            mine = [c for c in parts if at is not None and c['at'] < end and at < c['at'] + len(c['tokens'])]
+            said = _span(quote, hay) if isinstance(quote, str) else None
+            end = said + len(words(quote)) if said is not None else 0
+            mine = [c for c in parts if said is not None and c['at'] < end and said < c['at'] + len(c['tokens'])]
             # words that are not there, a question, or a sentence that forbids: asked, never done
-            if at is None or asking or any(w in _REFUSALS or w[:1] in 'וש' and w[1:] in _REFUSALS
-                                           for c in mine for w in c['tokens']):
+            if said is None or asking or any(w in _REFUSALS or w[:1] in 'וש' and w[1:] in _REFUSALS
+                                             for c in mine for w in c['tokens']):
                 action = 'unsure'
         out.append({'file': a['file'], 'action': action, 'quote': quote if isinstance(quote, str) else ''})
     return out

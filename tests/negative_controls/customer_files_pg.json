@@ -23,11 +23,11 @@
    ],
    "expect_failed": [
     "test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_comes_out_again",
-    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+    "test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free"
    ],
    "expect_failed_pg": [
     "test_the_approved_file_goes_into_the_site_by_code_free_as_a_new_version_and_comes_out_again",
-    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+    "test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free"
    ]
   },
   {
@@ -70,10 +70,173 @@
     "tests/test_customer_files_pg.py"
    ],
    "expect_failed": [
-    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+    "test_what_the_server_writes_and_what_goes_alone_are_refused"
    ],
    "expect_failed_pg": [
-    "test_a_typed_request_about_the_file_is_placed_by_code_or_said_and_never_billed"
+    "test_what_the_server_writes_and_what_goes_alone_are_refused"
+   ]
+  },
+  {
+   "id": "CFP4",
+   "what": "the files update takes a screenshot fix or a target with it",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if req.customer_files and (req.shot_fix or req.target or req.attachment_ids or req.picture_place):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_what_the_server_writes_and_what_goes_alone_are_refused"
+   ],
+   "expect_failed_pg": [
+    "test_what_the_server_writes_and_what_goes_alone_are_refused"
+   ]
+  },
+  {
+   "id": "CFP5",
+   "what": "the customer says it is not about the files and is read anyway",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    if req.shot_fix or req.target or req.keep_files or not _customer_files_on(account_id):",
+     "new": "    if req.shot_fix or req.target or not _customer_files_on(account_id):"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_without_a_model_or_a_sure_reading_the_customer_is_asked_and_both_answers_work"
+   ],
+   "expect_failed_pg": [
+    "test_without_a_model_or_a_sure_reading_the_customer_is_asked_and_both_answers_work"
+   ]
+  },
+  {
+   "id": "CFP6",
+   "what": "the card keeps a choice the words took off",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        _files_call(lambda: context[0].withdraw(decided[1]))",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free",
+    "test_more_than_the_file_runs_as_a_paid_change_with_the_file_placed_by_code"
+   ],
+   "expect_failed_pg": [
+    "test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free",
+    "test_more_than_the_file_runs_as_a_paid_change_with_the_file_placed_by_code"
+   ]
+  },
+  {
+   "id": "CFP7",
+   "what": "a file and more is free",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    req._files_free = bool(button) or takes and plain and own is None",
+     "new": "    req._files_free = bool(button) or takes and own is None"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_more_than_the_file_runs_as_a_paid_change_with_the_file_placed_by_code"
+   ],
+   "expect_failed_pg": [
+    "test_more_than_the_file_runs_as_a_paid_change_with_the_file_placed_by_code"
+   ]
+  },
+  {
+   "id": "CFP8",
+   "what": "typed words place the file but are charged",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    req._files_free = bool(button) or takes and plain and own is None",
+     "new": "    req._files_free = bool(button)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free"
+   ],
+   "expect_failed_pg": [
+    "test_a_typed_request_is_read_by_the_model_placed_free_and_taken_off_free"
+   ]
+  },
+  {
+   "id": "CFP9",
+   "what": "the pictures call is not told of the files and a second call reads them",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "version_id, req, request, context[3] if context else None, box)",
+     "new": "version_id, req, request, None, {})"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_pictures_and_a_file_in_one_message_are_read_by_one_call_and_both_free"
+   ],
+   "expect_failed_pg": [
+    "test_pictures_and_a_file_in_one_message_are_read_by_one_call_and_both_free"
+   ]
+  },
+  {
+   "id": "CFP10",
+   "what": "files already as asked refuse a picture change",
+   "envs": [
+    "pg"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if decided == ('say', 'nothing_to_change') and own:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_pg.py"
+   ],
+   "expect_failed": [
+    "test_pictures_and_a_file_in_one_message_are_read_by_one_call_and_both_free"
+   ],
+   "expect_failed_pg": [
+    "test_pictures_and_a_file_in_one_message_are_read_by_one_call_and_both_free"
    ]
   }
  ]

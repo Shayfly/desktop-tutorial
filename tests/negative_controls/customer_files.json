@@ -7,7 +7,10 @@
   "omni_prod/customer_files/site.py",
   "tests/test_customer_files.py",
   "tests/test_customer_files_site.py",
-  "tests/customer_files_support.py"
+  "tests/customer_files_support.py",
+  "omni_prod/customer_files/change.py",
+  "omni_prod/own_pictures.py",
+  "tests/test_customer_files_words.py"
  ],
  "controls": [
   {
@@ -343,7 +346,7 @@
    "mutations": [
     {
      "file": "omni_prod/customer_files/video.py",
-     "old": "            _zero_samples(data, {k: (b, e) for k, _, b, e in inside})\n",
+     "old": "            _zero_samples(data, {k: (b, e) for k, _, b, e in inside}, zeroed)\n",
      "new": ""
     }
    ],
@@ -963,7 +966,7 @@
    "mutations": [
     {
      "file": "omni_prod/customer_files/video.py",
-     "old": "        if zeroed > len(data):",
+     "old": "        if zeroed[0] > len(data):",
      "new": "        if False:"
     }
    ],
@@ -1163,6 +1166,448 @@
    ],
    "expect_failed": [
     "test_the_export_holds_real_files_and_only_our_names_carry_them"
+   ]
+  },
+  {
+   "id": "CF68",
+   "what": "an unsure or missing reading does not ask",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    if answers is None or any(a['action'] == 'unsure' for a in answers):\n        return 'say', 'which'\n",
+     "new": "    answers = [a for a in answers or () if a['action'] != 'unsure']\n"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_each_rule_of_the_decision"
+   ],
+   "expect_failed": [
+    "test_each_rule_of_the_decision"
+   ]
+  },
+  {
+   "id": "CF69",
+   "what": "a file the customer did not approve is placed",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    if any(action == 'place' and not e['approved'] for e, action in acts):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_each_rule_of_the_decision"
+   ],
+   "expect_failed": [
+    "test_each_rule_of_the_decision"
+   ]
+  },
+  {
+   "id": "CF70",
+   "what": "asking for what the site already shows starts a change",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    if after == version_signature(repository):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_each_rule_of_the_decision"
+   ],
+   "expect_failed": [
+    "test_each_rule_of_the_decision"
+   ]
+  },
+  {
+   "id": "CF71",
+   "what": "a sentence that forbids or asks is done",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "            if said is None or asking or any(",
+     "new": "            if said is None or False and any("
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_each_rule_of_the_decision"
+   ],
+   "expect_failed": [
+    "test_each_rule_of_the_decision"
+   ]
+  },
+  {
+   "id": "CF72",
+   "what": "a reading that skips a file is used",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "            and sorted(a['file'] for a in answers) == list(range(1, count + 1))):",
+     "new": "            and True):"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_each_rule_of_the_decision"
+   ],
+   "expect_failed": [
+    "test_each_rule_of_the_decision"
+   ]
+  },
+  {
+   "id": "CF73",
+   "what": "the rest of the message makes no difference to the price",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    return reading.get('rest') == [] and not reading.get('loose')",
+     "new": "    return True"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_each_rule_of_the_decision"
+   ],
+   "expect_failed": [
+    "test_each_rule_of_the_decision"
+   ]
+  },
+  {
+   "id": "CF74",
+   "what": "words no quote covers do not count",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    return reading.get('rest') == [] and not reading.get('loose')",
+     "new": "    return reading.get('rest') == []"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_a_quote_that_does_not_cover_the_message_is_never_free"
+   ],
+   "expect_failed": [
+    "test_a_quote_that_does_not_cover_the_message_is_never_free"
+   ]
+  },
+  {
+   "id": "CF75",
+   "what": "a long message is cut",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    return f'{message.strip()}\\n{MARK}",
+     "new": "    return f'{message.strip()[:4000]}\\n{MARK}"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_words.py::test_a_long_message_is_read_whole_or_asked_never_cut"
+   ],
+   "expect_failed": [
+    "test_a_long_message_is_read_whole_or_asked_never_cut"
+   ]
+  },
+  {
+   "id": "CF76",
+   "what": "what runs inside the files step reads them",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/site.py",
+     "old": "        return self.files.place(self._inner(self.files.remove(repo)))",
+     "new": "        return self.files.place(self._inner(repo))"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_what_runs_inside_the_files_step_never_reads_them_and_they_are_put_back_after"
+   ],
+   "expect_failed": [
+    "test_what_runs_inside_the_files_step_never_reads_them_and_they_are_put_back_after"
+   ]
+  },
+  {
+   "id": "CF77",
+   "what": "a site without files is rewritten by the stripping",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "if carries_files(repository) else repository",
+     "new": "if True else repository"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_change_gives_the_page_checks_the_site_without_the_files"
+   ],
+   "expect_failed": [
+    "test_a_change_gives_the_page_checks_the_site_without_the_files"
+   ]
+  },
+  {
+   "id": "CF78",
+   "what": "the page checks of a change read the files",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "executor = guard_modification(executor, repository=plain_site,",
+     "new": "executor = guard_modification(executor, repository=repository,"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_change_gives_the_page_checks_the_site_without_the_files"
+   ],
+   "expect_failed": [
+    "test_a_change_gives_the_page_checks_the_site_without_the_files"
+   ]
+  },
+  {
+   "id": "CF79",
+   "what": "nothing chosen refuses the change instead of taking the files out",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "            if failed:\n                return",
+     "new": "            if failed or not carried:\n                return"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_nothing_chosen_any_more_takes_them_out_and_the_change_still_runs"
+   ],
+   "expect_failed": [
+    "test_nothing_chosen_any_more_takes_them_out_and_the_change_still_runs"
+   ]
+  },
+  {
+   "id": "CF80",
+   "what": "a failed change takes the files anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "        if outcome.status == 'failed' or outcome.candidate_repository == plain and not new:",
+     "new": "        if outcome.candidate_repository == plain and not new:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_failed_change_keeps_the_version_it_started_from"
+   ],
+   "expect_failed": [
+    "test_a_failed_change_keeps_the_version_it_started_from"
+   ]
+  },
+  {
+   "id": "CF81",
+   "what": "a failed check on the free road is offered for review",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "'ready_for_review' if gates.passed else 'failed', assessment, repository, spec, candidate,\n                                spec, 0, report, gates, diff, False, 'customer_files')",
+     "new": "'ready_for_review', assessment, repository, spec, candidate,\n                                spec, 0, report, gates, diff, False, 'customer_files')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_the_free_road_with_a_failed_check_is_failed_not_offered_for_review"
+   ],
+   "expect_failed": [
+    "test_the_free_road_with_a_failed_check_is_failed_not_offered_for_review"
+   ]
+  },
+  {
+   "id": "CF82",
+   "what": "placing by code is billed",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_engine.py",
+     "old": "spec, 0, report, gates, diff, False, 'customer_files')",
+     "new": "spec, 0, report, gates, diff, True, 'customer_files')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_placing_by_code_alone_is_never_billed"
+   ],
+   "expect_failed": [
+    "test_placing_by_code_alone_is_never_billed"
+   ]
+  },
+  {
+   "id": "CF83",
+   "what": "the worker carries what the words took off",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        carried = collect(files, without=without)",
+     "new": "        carried = collect(files)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_file_the_words_took_off_is_not_carried_even_before_its_card_says_so"
+   ],
+   "expect_failed": [
+    "test_a_file_the_words_took_off_is_not_carried_even_before_its_card_says_so"
+   ]
+  },
+  {
+   "id": "CF84",
+   "what": "a block whose comment the change dropped is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "                if mark not in text:",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_change_that_drops_the_marks_keeps_the_blocks_and_one_that_drops_the_server_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_change_that_drops_the_marks_keeps_the_blocks_and_one_that_drops_the_server_is_refused"
+   ]
+  },
+  {
+   "id": "CF85",
+   "what": "a server that no longer serves the files passes",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "                raise S.FileError('server', 'the changed site no longer serves the customer\\'s files')",
+     "new": "                return out"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_change_that_drops_the_marks_keeps_the_blocks_and_one_that_drops_the_server_is_refused"
+   ],
+   "expect_failed": [
+    "test_a_change_that_drops_the_marks_keeps_the_blocks_and_one_that_drops_the_server_is_refused"
+   ]
+  },
+  {
+   "id": "CF86",
+   "what": "a deleted file still on the site is not out of date",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/change.py",
+     "old": "    return signature(metas) != version_signature(repository)",
+     "new": "    return bool(signature(metas)) and signature(metas) != version_signature(repository)"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_a_version_that_shows_a_deleted_file_is_out_of_date"
+   ],
+   "expect_failed": [
+    "test_a_version_that_shows_a_deleted_file_is_out_of_date"
+   ]
+  },
+  {
+   "id": "CF87",
+   "what": "chosen files that cannot be prepared are silently taken off",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if carried is None and CF.signature([",
+     "new": "        if False and CF.signature(["
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_site.py::test_chosen_files_that_cannot_be_prepared_are_a_refusal_not_nothing"
+   ],
+   "expect_failed": [
+    "test_chosen_files_that_cannot_be_prepared_are_a_refusal_not_nothing"
+   ]
+  },
+  {
+   "id": "CF88",
+   "what": "a kept note keeps its action",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "'/LE', '/FT', '/V', '/Ff', '/MK', '/CL', '/IT')",
+     "new": "'/LE', '/FT', '/V', '/Ff', '/MK', '/CL', '/IT', '/A')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_a_kept_note_does_nothing_when_pressed_and_a_layer_named_through_its_membership_is_hidden"
+   ],
+   "expect_failed": [
+    "test_a_kept_note_does_nothing_when_pressed_and_a_layer_named_through_its_membership_is_hidden"
+   ]
+  },
+  {
+   "id": "CF89",
+   "what": "a layer named through a membership is read",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "if obj.get('/Type') == '/OCMD' else None",
+     "new": "if False else None"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_a_kept_note_does_nothing_when_pressed_and_a_layer_named_through_its_membership_is_hidden"
+   ],
+   "expect_failed": [
+    "test_a_kept_note_does_nothing_when_pressed_and_a_layer_named_through_its_membership_is_hidden"
+   ]
+  },
+  {
+   "id": "CF90",
+   "what": "a hidden layer inside a form is read",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "                if thing.get('/Subtype') == '/Form':",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_a_hidden_layer_inside_a_form_is_not_read"
+   ],
+   "expect_failed": [
+    "test_a_hidden_layer_inside_a_form_is_not_read"
+   ]
+  },
+  {
+   "id": "CF91",
+   "what": "the parser may write the file into the log",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/pdf.py",
+     "old": "    warnings.simplefilter('ignore')\n    logging.disable(logging.CRITICAL)\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_nothing_the_parser_says_about_a_files_content_reaches_a_log"
+   ],
+   "expect_failed": [
+    "test_nothing_the_parser_says_about_a_files_content_reaches_a_log"
+   ]
+  },
+  {
+   "id": "CF93",
+   "what": "ffmpeg has no memory limit",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/video.py",
+     "old": "                                      preexec_fn=_limit_memory if os.name == 'posix' else None)",
+     "new": "                                      )"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_ffmpeg_runs_with_a_memory_limit"
+   ],
+   "expect_failed": [
+    "test_ffmpeg_runs_with_a_memory_limit"
+   ]
+  },
+  {
+   "id": "CF92",
+   "what": "each track has its own byte budget",
+   "mutations": [
+    {
+     "file": "omni_prod/customer_files/video.py",
+     "old": "    sample = run = per = 0\n",
+     "new": "    sample = run = per = 0\n    zeroed = [0]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files.py::test_the_location_tables_cannot_cost_more_than_the_file"
+   ],
+   "expect_failed": [
+    "test_the_location_tables_cannot_cost_more_than_the_file"
    ]
   }
  ]

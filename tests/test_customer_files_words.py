@@ -125,6 +125,23 @@ def test_a_wrong_answer_to_a_refusal_or_a_question_changes_nothing(sentence, sta
     assert [decide(sentence, state, answer(a, sentence)) for a in ('place', 'remove')] == ['Q', 'Q']
 
 
+# (sentence, the model's word, the quoted words, the other orders, the state, what must happen)
+RULES = [('תוריד את הסרטון', 'unsure', '', [], 'on_site', 'Q'),                  # not sure: asked
+         ('תוסיף את הסרטון', 'place', 'תוסיף את הסרטון', [], 'unapproved', 'A'),  # not approved: never placed
+         ('תוסיף את הסרטון', 'place', 'תוסיף את הסרטון', [], 'on_site', 'X'),     # already so: nothing to change
+         ('אל תוסיף את הסרטון', 'place', 'תוסיף את הסרטון', [], 'chosen', 'Q'),   # the sentence forbids
+         ('האם להוסיף את הסרטון?', 'place', 'להוסיף את הסרטון', [], 'chosen', 'Q'),
+         ('תוסיף את הסרטון ותשנה צבע', 'place', 'תוסיף את הסרטון', ['ותשנה צבע'], 'chosen', 'P'),
+         ('תוסיף את הסרטון ותשנה צבע', 'place', 'תוסיף את הסרטון', [], 'chosen', 'P')]    # a forgotten rest is not free
+
+
+def test_each_rule_of_the_decision():
+    got = [decide(sentence, state, answer(action, quote, orders)) for sentence, action, quote, orders, state, _ in RULES]
+    assert got == [want for *_, want in RULES]
+    skipped = lambda *a: {'pictures': [], 'outside': [], 'files': [{'file': 2, 'action': 'none', 'quote': ''}]}
+    assert decide('תוסיף את הסרטון', 'chosen', skipped) == 'Q'                    # a reading that skips a file
+
+
 def test_a_quote_that_does_not_cover_the_message_is_never_free():
     for sentence, kind, quote, orders in SENTENCES:
         if not orders or not quote:

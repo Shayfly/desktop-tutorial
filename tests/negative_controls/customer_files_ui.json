@@ -146,6 +146,26 @@
    "expect_failed": [
     "test_after_the_site_exists_the_card_says_so_and_one_button_puts_the_file_in"
    ]
+  },
+  {
+   "id": "CFU8",
+   "what": "the button says it puts in when it takes out",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "chosen ? t('cfApply') : t('cfTakeOut')",
+     "new": "t('cfApply')"
+    }
+   ],
+   "targets": [
+    "tests/test_customer_files_ui.py"
+   ],
+   "expect_failed": [
+    "test_after_the_site_exists_the_card_says_so_and_one_button_puts_the_file_in"
+   ]
   }
  ]
 }
