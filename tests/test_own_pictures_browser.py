@@ -15,7 +15,7 @@ from omni_prod import own_pictures as OP
 from omni_prod import own_pictures_change as OC
 from omni_prod import own_pictures_page as PG
 from omni_prod import repository_assets as RA
-from tests.own_pictures_support import RESTAURANT, attachment, repo
+from tests.own_pictures_support import RESTAURANT, attachment, model, repo
 
 try:
     from playwright.sync_api import sync_playwright
@@ -66,7 +66,7 @@ class _Chromium(unittest.TestCase):
 class ThePictureIsOnTheScreen(_Chromium):
     def change(self, repository, words, picture, n):
         att = attachment(n, picture)
-        planned = OC.plan(repository, words, [att], choose=None)
+        planned = OC.plan(repository, words, [att], choose=model(('ספגטי אליו אוליו', None)))
         self.assertEqual(planned['status'], 'ok', planned)
         items = OC.pictures({'project': 'p', 'items': planned['items']},
                             lambda project, i: (picture, {**att, 'mime': 'image/png'}))
@@ -120,6 +120,7 @@ class ThePictureIsOnTheScreen(_Chromium):
 ASSETS = Path(__file__).resolve().parents[1] / 'omni_prod/assets'
 OWNER = 'usr_GCWlMxENgr9vpwph'
 MENU = 'אתר למסעדה. תפריט:\nספגטי אליו אוליו 52 ₪\nספגטי בולונז 58 ₪\nלזניה 64 ₪'
+UNCLEAR = model((['ספגטי אליו אוליו', 'ספגטי בולונז'], None))     # the one model call, scripted: it is not sure
 SENT = {'he': 'איפה לשים', 'en': 'Where should', 'ar': 'أين نضع'}
 
 
@@ -151,10 +152,10 @@ class TheShippedScreen(_Chromium):
         def change(body):
             seen['changes'].append(body)
             attached = rows(body['attachment_ids'])
-            planned = OC.plan(repo(RESTAURANT), body['followup'], attached, choose=None, picked=body.get('picture_place'))
+            planned = OC.plan(repo(RESTAURANT), body['followup'], attached, choose=UNCLEAR, picked=body.get('picture_place'))
             if planned['status'] == 'ask':
                 return 409, {'detail': {'error': 'picture_place_question', 'choices': planned['choices'],
-                                        'message': OP.question(lang, planned['count'], planned['choices'])}}
+                                        'message': OP.question(lang, planned['count'], planned['choices'], planned['numbers'])}}
             seen['planned'] = planned
             return 202, {'modification_id': 'm1'}
 
@@ -214,7 +215,8 @@ class TheShippedScreen(_Chromium):
 
     def test_before_the_build_the_unclear_place_is_a_button(self):
         for lang in ('he', 'en', 'ar'):
-            with self.subTest(lang), mock.patch.dict('os.environ', {'OMNI_OWN_PICTURES': 'owner'}):
+            with self.subTest(lang), mock.patch.dict('os.environ', {'OMNI_OWN_PICTURES': 'owner'}), \
+                    mock.patch.object(OP, 'chooser', lambda *a, **k: UNCLEAR):
                 page, seen, briefs, picture = self.open(lang)
                 page.locator('#chatInput').fill(MENU)
                 page.locator('#chatSend').click()
@@ -226,6 +228,13 @@ class TheShippedScreen(_Chromium):
                 button.wait_for()
                 self.assertIn(SENT[lang], page.locator('.bubble.assistant').last.inner_text())
                 self.shot(page, f'before-build-buttons-{lang}')
+                if lang == 'ar':                                          # the way out is a button too
+                    page.locator('.bubble.assistant .acts').get_by_role('button', name=OP.cancel_words(lang), exact=True).click()
+                    page.wait_for_function('() => document.querySelectorAll(".bubble.assistant").length >= 3')
+                    assets = briefs.latest('p1').brief.assets
+                    self.assertEqual((assets.get(OP.PENDING_KEY), assets.get(OP.ASSET_KEY)), (None, None))
+                    page.close()
+                    continue
                 button.click()
                 page.wait_for_function('() => document.querySelectorAll(".bubble.assistant").length >= 3')
                 [row] = briefs.latest('p1').brief.assets[OP.ASSET_KEY]

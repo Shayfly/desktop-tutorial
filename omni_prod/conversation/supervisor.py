@@ -1777,7 +1777,7 @@ class ConversationSupervisor:
         Places are read from the customer's own words. Code decides only a click or an exact name; the rest is the one
         model call, verified (own_pictures.py). The normal turn always runs as well."""
         from .. import own_pictures as OP
-        if not OP.enabled(account_id) or not OP.website(row.brief if row is not None else None, message):
+        if not OP.enabled(account_id):
             return None
         assets = row.brief.assets if row is not None else {}
         pending = assets.get(OP.PENDING_KEY)
@@ -1786,6 +1786,8 @@ class ConversationSupervisor:
             return None
         # every message the customer wrote, not only the lines the brief keeps: a list sent in a later message is a list of places too
         said = [m['content'] for m in self.store.messages_for(project_id, limit=500) if m.get('role') == 'customer']
+        if not OP.website(row.brief if row is not None else None, [*said, message][0]):
+            return None                                      # websites only: before any brief, the first request says it
         places = OP.brief_places('\n'.join([*([d.customer_text(row.brief)] if row is not None else []), *said, message]))
         spent: dict = {}
         choose = OP.chooser(self._interpreter(project_id, account_id, request_key), account_id=account_id,

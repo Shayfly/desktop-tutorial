@@ -19,6 +19,7 @@ from omni_prod.autonomous_core import ExecutionReport
 from tests.own_pictures_support import SITES, attachment, jpeg_with_exif, model, png, repo
 
 OWNER = 'usr_GCWlMxENgr9vpwph'
+SAID = {'he': 'איפה לשים'}
 ON = {'OMNI_OWN_PICTURES': 'owner'}
 PHOTOS = [png(), png((20, 120, 60)), png((30, 40, 200))]
 
@@ -646,6 +647,212 @@ class TheConversationBeforeTheBuild(unittest.TestCase):
             t = self.turn(s, 'זאת הלזניה', 1)
         [offer] = [a for a in t.actions if a['type'] == 'confirm_modification']
         self.assertEqual((offer['request'], offer['attachment_ids']), ('זאת הלזניה', [atts()[0]['id']]))
+
+class TheRestOfTheMessage(unittest.TestCase):
+    """The real ConversationSupervisor.turn: the normal turn always runs, and the pictures are said beside it."""
+
+    conversation = TheConversationBeforeTheBuild.conversation
+    fresh = TheConversationBeforeTheBuild.fresh
+    reads = TheConversationBeforeTheBuild.reads
+    turn = TheConversationBeforeTheBuild.turn
+    assets = TheConversationBeforeTheBuild.assets
+
+    def text(self, briefs):
+        from omni_prod import discovery as d
+        return d.customer_text(briefs.latest('p').brief)
+
+    def placed(self, briefs):
+        return [r['place'] for r in self.assets(briefs).get(OP.ASSET_KEY, [])]
+
+    def asked(self):
+        """A conversation with one open picture question."""
+        s, briefs = self.conversation()
+        with self.reads((['ספגטי אליו אוליו', 'ספגטי בולונז'], None)):
+            self.turn(s, 'זאת מנת הספגטי', 1)
+        self.assertIn(OP.PENDING_KEY, self.assets(briefs))
+        return s, briefs
+
+    def setUp(self):
+        env = mock.patch.dict('os.environ', ON)
+        env.start()
+        self.addCleanup(env.stop)
+
+    def test_what_else_the_message_says_reaches_the_brief(self):
+        s, briefs = self.conversation()
+        more = 'אנחנו פתוחים בימים א-ה 9 עד 17, טלפון 04-5551234'
+        with self.reads(('לזניה', 'התמונה ללזניה'), rest=[more]):
+            t = self.turn(s, f'התמונה ללזניה. {more}', 1)
+        self.assertEqual(self.placed(briefs), ['לזניה'])
+        self.assertIn('04-5551234', self.text(briefs))
+        self.assertIn('לזניה', t.reply)
+
+    def test_an_open_question_swallows_nothing(self):
+        for said_ in ('הכתובת הרצל 5 חיפה', 'המחיר של לזניה הוא 70', 'תתחיל לבנות'):
+            with self.subTest(said_):
+                s, briefs = self.asked()
+                before = self.assets(briefs)[OP.PENDING_KEY]
+                with self.reads(None):
+                    t = self.turn(s, said_)
+                self.assertEqual((self.placed(briefs), self.assets(briefs)[OP.PENDING_KEY]), ([], before))
+                self.assertNotIn(SAID['he'], t.reply)
+                self.assertNotIn(OP.TEXT['he']['left'], t.reply)
+                s2, _ = self.conversation()                                   # the same message with nothing open
+                with mock.patch.dict('os.environ', {'OMNI_OWN_PICTURES': 'off'}):
+                    plain = self.turn(s2, said_)
+                self.assertEqual((t.intent, bool(t.reply)), (plain.intent, True))
+
+    def test_the_question_can_be_cancelled_by_button_or_in_words(self):
+        for said_, answers in ((OP.cancel_words('he'), None), ('עזוב, לא צריך את התמונה', (None,))):
+            with self.subTest(said_):
+                s, briefs = self.asked()
+                with self.reads(*(answers or (None,)), cancel=answers is not None):
+                    t = self.turn(s, said_)
+                self.assertNotIn(OP.PENDING_KEY, self.assets(briefs))
+                self.assertEqual(self.placed(briefs), [])
+                self.assertIn(OP.TEXT['he']['cancelled'], t.reply)
+
+    def test_it_is_asked_twice_at_most(self):
+        s, briefs = self.asked()
+        with self.reads('?'):
+            second = self.turn(s, 'לא יודע, אולי לפסטה')
+            self.assertEqual(self.assets(briefs)[OP.PENDING_KEY]['asked'], 2)
+            last = self.turn(s, 'לפסטה כלשהי')
+        self.assertIn(SAID['he'], second.reply)
+        self.assertNotIn(OP.PENDING_KEY, self.assets(briefs))
+        self.assertIn(OP.TEXT['he']['left'], last.reply)
+
+    def test_a_background_stays_a_background_after_the_question(self):
+        s, briefs = self.conversation()
+        with self.reads((['ספגטי אליו אוליו', 'ספגטי בולונז'], None)):
+            self.turn(s, 'זה רקע למנת הספגטי', 1)
+        with self.reads(None):
+            self.turn(s, 'ספגטי בולונז')
+        [row] = self.assets(briefs)[OP.ASSET_KEY]
+        self.assertEqual((row['place'], row['mode']), ('ספגטי בולונז', 'background'))
+
+    def test_a_changed_request_is_offered_for_approval_again(self):
+        s, briefs = self.conversation()
+        said = s._own_pictures_say
+
+        def on_a_complete_brief(turn, *args):
+            turn.brief_row.complete = True
+            return said(turn, *args)
+        with mock.patch.object(s, '_own_pictures_say', on_a_complete_brief), \
+                mock.patch.object(s, '_feasibility', lambda row: {'buildable': True}), \
+                mock.patch.object(s, '_gate1', lambda turn, row, lang: turn.actions.append({'type': 'approve_spec'}) or []), \
+                self.reads(('לזניה', None)):
+            t = self.turn(s, 'התמונה הזאת זה לזניה', 1)
+        self.assertEqual(sum(a['type'] == 'approve_spec' for a in t.actions), 1)
+
+    def test_a_game_keeps_its_own_road(self):
+        from omni_prod.intake.families import FAMILY_HINT
+        s, briefs = self.conversation()
+        briefs.latest('p').brief.hints[FAMILY_HINT] = 'game'
+        seen = []
+        with self.reads(('לזניה', None), seen=seen):
+            t = self.turn(s, 'זאת המכונית שלי', 1)
+        self.assertEqual(seen, [])
+        self.assertNotIn(OP.ASSET_KEY, self.assets(briefs))
+        self.assertNotIn(OP.PENDING_KEY, self.assets(briefs))
+        self.assertNotIn(SAID['he'], t.reply)
+
+
+class WebsitesOnlyAndSwitchedOff(unittest.TestCase):
+    PROMPT = '\n'.join(OP.brief_lines(TheBuild.ASSETS))
+
+    def install(self, **over):
+        engine = SimpleNamespace(core=SimpleNamespace(executor=None, repository_transform=None),
+                                 **over.pop('engine', {}))
+        return OB.install(engine, prompt=self.PROMPT, pool=None, store=None, project_id='p', account_id=OWNER, **over)
+
+    def test_a_game_build_is_left_alone(self):
+        with mock.patch.dict('os.environ', ON):
+            self.assertEqual(self.install(game=True), [])
+            self.assertEqual(self.install(engine={'handles_uploaded_photos': True}), [])
+        source = Path(OB.__file__).with_name('worker_tasks.py').read_text(encoding='utf-8')
+        self.assertIn('game=own_pictures_game(request))', source)
+
+    def test_switched_off_after_the_approval_is_a_named_failure_before_anything_is_made(self):
+        import os
+        from omni_prod import worker_tasks as WT
+        with mock.patch.dict('os.environ', {}):
+            os.environ.pop('OMNI_OWN_PICTURES', None)
+            with self.assertRaises(OB.SwitchedOff) as raised:
+                self.install()
+        self.assertEqual(WT.failure_code(raised.exception), 'own_pictures_off')
+        app = (Path(OB.__file__).parent / 'assets/app.js').read_text(encoding='utf-8')
+        self.assertEqual(app.count('own_pictures_off:'), 3)
+
+
+class ThePageHolds(unittest.TestCase):
+    def one(self, place, **over):
+        return PG.item(PHOTOS[0], 'image/png', attachment='att_' + '1' * 32, place=place, **over)
+
+    def page(self, main):
+        return ('<!doctype html><html><head></head><body><header><nav><a href="#a">ראשי</a></nav><h2>לוגו</h2></header>'
+                f'<main>{main}</main></body></html>')
+
+    def apply(self, main, it, path='public/index.html'):
+        after, missing = PG.apply({path: self.page(main)}, [it])
+        self.assertEqual(missing, [])
+        self.assertEqual(PG.problems(after, [it]), [])
+        return after[path]
+
+    def test_the_header_and_the_menu_are_not_places(self):
+        got = [p['name'] for p in PG.page_places({'public/index.html': self.page('<section><h2>גלריה</h2></section>')})]
+        self.assertEqual(got, ['גלריה'])
+
+    def test_a_section_is_not_its_item(self):
+        main = '<section><h2>פסטות</h2><ul><li data-148-item><h4>לזניה</h4><img src="/assets/a.webp" alt="לזניה"></li></ul></section>'
+        out = self.apply(main, self.one('פסטות', op='replace'))
+        self.assertIn('src="/assets/a.webp"', out)                                    # the product keeps its picture
+        self.assertEqual(out.count('<img'), 2)
+
+    def test_no_other_file_stays_named_on_a_replaced_picture(self):
+        main = ('<section><h2>גלריה</h2><picture><source srcset="/assets/old.avif"><img src="/assets/old.webp" alt="x" '
+                'srcset="/assets/old2.webp 2x" data-src="/assets/old3.webp" data-srcset="/assets/old4.webp 2x" sizes="10px" '
+                'class="keep"></picture></section>')
+        out = self.apply(main, self.one('גלריה', op='replace'))
+        self.assertNotIn('old', out)
+        self.assertIn('class="keep"', out)
+
+    def test_several_pictures_are_never_replaced_by_one(self):
+        main = '<section><h2>גלריה</h2><div><img src="/assets/a.webp" alt="a"><img src="/assets/b.webp" alt="b"></div></section>'
+        out = self.apply(main, self.one('גלריה', op='replace'))
+        self.assertEqual(out.count('<img'), 3)
+        planned = plan({'public/index.html': self.page(main)}, 'תחליף את התמונה בגלריה', atts(), ('גלריה', None))
+        self.assertEqual(planned['status'], 'ask_add', planned)
+
+    def test_a_css_background_is_replaced_not_stacked(self):
+        main = '<section style="color:red;background-image:url(/assets/old.webp)"><h2>אודות</h2></section>'
+        for over in ({'op': 'replace'}, {'mode': 'background'}):
+            with self.subTest(over):
+                out = self.apply(main, self.one('אודות', **over))
+                self.assertNotIn('old.webp', out)
+                self.assertIn('color:red', out)
+
+    def test_every_page_that_holds_the_place_gets_it(self):
+        main = '<section><h2>גלריה</h2></section>'
+        repository = {'public/index.html': self.page(main), 'public/more/index.html': self.page(main)}
+        it = self.one('גלריה')
+        after, _ = PG.apply(repository, [it])
+        self.assertIn(f'src="{it["file"]}"', after['public/index.html'])
+        self.assertIn(f'src="../{it["file"]}"', after['public/more/index.html'])          # a page in a folder reaches up
+        self.assertEqual(PG.problems(after, [it]), [])
+
+    def test_the_customers_words_are_escaped(self):
+        name = '<b>"חדש"</b> & co'
+        it = self.one(name, new=True)
+        out = self.apply('<p>x</p>', it)
+        self.assertNotIn('<b>', out)
+        self.assertIn('&lt;b&gt;', out)
+
+    def test_a_replacement_in_natural_words_is_free_and_an_order_beside_it_is_not(self):
+        page = repo(SITES['restaurant'])
+        for words, rest, plain in (('יאללה שיהיה ללזניה בבקשה, תודה', [], True),
+                                   ('תמחק את לזניה ותשים את התמונה במקום', ['תמחק את לזניה'], False)):
+            planned = plan(page, words, atts(), ('לזניה', None), rest=rest)
+            self.assertEqual((planned['status'], planned['plain']), ('ok', plain), words)
 
 
 if __name__ == '__main__':
