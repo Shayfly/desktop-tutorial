@@ -742,7 +742,8 @@ def _aborted_review_evidence(engine) -> dict:
     from .game_free.picture_returns import evidence as picture_returns_evidence      # what was paid for before the stop; {} on every other build
     from .game_free.kept_answer import evidence as written_anew_evidence
     from .game_free.size_return import evidence as size_return_evidence              # and what the size return paid ({} without phone play)
-    returns = {**size_return_evidence(engine), **picture_returns_evidence(engine), **written_anew_evidence(engine)}
+    from .game_free.buttons import evidence as buttons_evidence
+    returns = {**size_return_evidence(engine), **picture_returns_evidence(engine), **buttons_evidence(engine), **written_anew_evidence(engine)}
     if returns:
         return {**returns, **({'product_review_skill_execution': rounds} if rounds else {})}
     return {'product_review_skill_execution': rounds} if rounds else {}
@@ -1953,6 +1954,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .game_free.picture_returns import evidence as picture_returns_evidence, run as run_picture_returns
         result = run_picture_returns(engine, result, resumed_stage=resumed_stage,
                                      recovered=bool((claim or {}).get('epoch')))
+        # the free game's action buttons (game_free/buttons.py, OMNI_GAME_BUTTONS): one return for a fault the play found, then the customer's line. The same object back when it is off
+        from .game_free.buttons import evidence as buttons_evidence, run as run_buttons_return, say as say_buttons
+        result = run_buttons_return(engine, result, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))
+        say_buttons(engine, result)
         # a continued build that only delivers a finished game takes the clips the first build paid for and never received (game_free/collect_videos.py)
         from .game_free.collect_videos import evidence as paid_videos_evidence, run as collect_paid_videos
         result = collect_paid_videos(engine, result, resumed_stage=resumed_stage, continues=bool(source_build), recovered=bool(claim and claim['epoch']))
@@ -2148,6 +2153,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             'visual_qa': visual_evidence(engine),
             **size_return_evidence(engine),                # 'game_size_return', only on a build with phone play
             **picture_returns_evidence(engine),            # 'game_picture_returns', only on a build that has the stage
+            **buttons_evidence(engine),                    # 'game_buttons', only with OMNI_GAME_BUTTONS
             **paid_videos_evidence(engine),                # 'game_paid_videos', only on a continued build that delivers a finished game with video
             'site_route': site_content.report(engine),     # the content route: decided, why, and what it did
             'request_cut': _request_cut_evidence(prompt),  # the owner, 2026-11-26: a cut of the request, never silent

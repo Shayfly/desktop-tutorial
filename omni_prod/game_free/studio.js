@@ -17,7 +17,8 @@
   var ROSTER_KIT = window.StudioRoster;       // the choosing screen of a fighting game (roster.js): only a page with a roster carries it
   try { delete window.StudioRoster; } catch (e) { window.StudioRoster = undefined; }
   var KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
-               Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2' };
+               Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2', KeyC: 'action3', KeyL: 'action3', KeyV: 'action4', Semicolon: 'action4' };
+  var ACTION_NAMES = ['action', 'action2', 'action3', 'action4'];
   var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
   var WORDS = {
     he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
@@ -433,6 +434,7 @@
     var POSE_STATES = { idle: 1, walk: 1, jump: 1, action: 1 };
     g.poseRole = function (base, state, t) {
       var pm = poseMark(base); if (pm) base = pm[0];      // the answer of an earlier g.poseRole is a base role too
+      if (OWN && (base === 'hero' || (ART.kinds || {})[base] === 'hero' && !ROSTER)) askedNow('pose', String(state), null);
       if (motionImgs[base] && MOTION_STATES[state]) return base + '@' + state + '@' + base;      // a role with Google's videos: the state goes with the answer, g.drawSprite plays its motion
       if (VIDEO_ON && !POSE_STATES[state]) return base;      // with videos the model was told more states (and moves a validation or a repair may have dropped): what is not there is drawn standing, never an error
       if (!POSE_STATES[state]) throw new Error('g.poseRole: state must be idle, walk, jump or action, not ' + state);
@@ -736,11 +738,16 @@
         if (label || twin) out.push({ x: a.x, y: a.y, r: a.r, kind: twin ? 'stick' : (ARROWS.test(label.t) ? 'arrow' : 'button'), label: label ? label.t : '' }); });
       drawnTexts.forEach(function (t) { if (t.y >= low && t.t.length <= 3 && ARROWS.test(t.t) && !out.some(function (o) { return Math.hypot(o.x - t.x, o.y - t.y) <= o.r; })) out.push({ x: t.x, y: t.y, r: 30, kind: 'arrow', label: t.t }); });
       var seenAt = {}; return out.filter(function (o) { var k = Math.round(o.x / 8) + ',' + Math.round(o.y / 8); if (seenAt[k]) return false; seenAt[k] = 1; return true; }).slice(0, 6); }
-    var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false,
+    var input = { x: 0, y: 0, left: false, right: false, up: false, down: false, action: false, action2: false, action3: false, action4: false,
                   pointer: { x: 0, y: 0, down: false, justDown: false, justUp: false, dx: 0, dy: 0, id: null }, swipe: null };
     var held = {}, edge = {}, stick = { on: false, ox: 0, oy: 0, x: 0, y: 0 }, reads = 0;
     input.pressed = function (n) { return !!edge[n]; };
     g.input = input;
+    // OMNI_GAME_BUTTONS (window.__ownMotions): what the game asked the PLAYER's character to do in this play, so that the probe judges a button by the motion it was asked for, not by pixels.
+    var OWN = window.__ownMotions === true, motionsAsked = [];
+    g.ownMotions = OWN;
+    function askedNow(by, word, own) { if (OWN && motionsAsked.length < 400 && !motionsAsked.some(function (r) { return r.by === by && r.w === word; })) motionsAsked.push({ by: by, w: word, own: own }); }
+    g.noteAct = function (actor, word, own) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, own); };
     // ---- what the game declares so the probe can check the REAL game and not the kit: the playing area (g.play = {x, y, w, h} in world units: the pitch, the arena, the board)
     // and the things the player moves (g.track(obj, ['x', 'y']): the player, the ball, the aim). Both are emptied before every play; init, update or draw sets them again.
     var tracked = [];
@@ -941,7 +948,9 @@
         left.appendChild(button('◀', 'left', 'left', 'dir d-left')); left.appendChild(button('▲', 'up', 'up', 'dir d-up')); left.appendChild(button('▼', 'down', 'down', 'dir d-down')); left.appendChild(button('▶', 'right', 'right', 'dir d-right')); }
       else if (mv === 'stick') { stickEl = document.createElement('div'); stickEl.className = 'stick rest'; if (PHONE) stickEl.className += ' axis-' + stickAxis + WAYS.filter(function (w) { return ways.indexOf(w) < 0; }).map(function (w) { return ' no-' + w; }).join('');      // always visible at rest (bottom left), so the child sees where to put a thumb; it floats under the finger while held
          knobEl = document.createElement('div'); knobEl.className = 'knob'; stickEl.appendChild(knobEl); document.body.appendChild(stickEl); }
-      (ctl.buttons || []).forEach(function (b) { if (['action', 'action2'].indexOf(b.name) < 0) fail('a button is named action or action2'); right.appendChild(button(b.label || '●', b.aria || b.name, b.name, 'act')); });
+      (ctl.buttons || []).forEach(function (b) { if (ACTION_NAMES.indexOf(b.name) < 0) fail('a button is named action, action2, action3 or action4'); var el = button(b.label || '●', b.aria || b.name, b.name, 'act'); if (OWN) el.setAttribute('data-button', b.name); right.appendChild(el); });
+      if (right.children.length > 2) { right.className += ' many'; pad.className = 'many';      // the first button under the thumb (bottom right), the second left of it, the third and fourth above them
+        var SPOTS = ['2 / 2', '2 / 1', '1 / 2', '1 / 1']; [].slice.call(right.children).forEach(function (el, i) { if (i < 4) el.style.gridArea = SPOTS[i]; }); }
       if (left.children.length) pad.appendChild(left); if (right.children.length) pad.appendChild(right);
       if (PHONE) [].slice.call(right.children).forEach(function (b) {      // a word on a small round button is written small enough to stay inside it
         var size = 20; c2.save(); for (; size > 11; size--) { c2.font = '800 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif'; if (c2.measureText(b.textContent).width <= 48) break; } c2.restore();
@@ -980,7 +989,7 @@
     var goal = null, meters = {};
     g.goal = function (v, label) { if (typeof v !== 'number' || !isFinite(v)) fail('g.goal(value 0..1, label): value is a number'); if (typeof label !== 'string' || !label.trim()) fail('g.goal(value, label): the label says what the goal is');
       goal = { v: clamp(v, 0, 1), label: label.trim().slice(0, 24) }; };
-    g.meter = function (name, v) { if (['action', 'action2'].indexOf(name) < 0) fail('g.meter(name, 0..1): name is action or action2'); if (typeof v !== 'number' || !isFinite(v)) fail('g.meter(name, value): value is a number 0..1');
+    g.meter = function (name, v) { if (ACTION_NAMES.indexOf(name) < 0) fail('g.meter(name, 0..1): name is action, action2, action3 or action4'); if (typeof v !== 'number' || !isFinite(v)) fail('g.meter(name, value): value is a number 0..1');
       var b = (ctl.buttons || []).filter(function (x) { return x.name === name; })[0] || {};
       meters[name] = { v: clamp(v, 0, 1), label: String(b.aria || b.label || name).slice(0, 16) }; ring(name); };
     function clearMeters() {          // a new play starts with no meter: what the last play set is not shown until this one sets it again
@@ -1018,7 +1027,7 @@
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       nearTrack = null; depthLast = null; depthMost = 0; depthSeen = false;
-      tracked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
+      tracked = []; motionsAsked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); if (toTheFight && rosterNow) rosterNow.skip(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -1040,7 +1049,7 @@
       input.left = !!held.left || stick.x < -0.35; input.right = !!held.right || stick.x > 0.35; input.up = !!held.up || stick.y < -0.35; input.down = !!held.down || stick.y > 0.35;
       if (PHONE) { stickPress(); WAYS.forEach(function (w) { input[w] = !!held[w] || pushed[w]; }); }      // a thumb that pushes sideways drifts up and down: it does not jump or duck by that
       input.x = clamp(kx + (stick.on ? stick.x : 0), -1, 1); input.y = clamp(ky + (stick.on ? stick.y : 0), -1, 1);
-      input.action = !!held.action; input.action2 = !!held.action2;
+      input.action = !!held.action; input.action2 = !!held.action2; input.action3 = !!held.action3; input.action4 = !!held.action4;
     }
     function step() {
       if (g.status !== 'playing') return;
@@ -1315,7 +1324,8 @@
       // the saved state as text, and a start on a given saved state (nothing reaches the device): the probe compares a start on what was loaded with a start on a blank device
       savedText: function () { return S.text(); },
       useSaved: function (text) { S.useSaved(text); },
-      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s, rot: !!view.rot }; } });
+      world: function () { return { W: g.W, H: g.H, vox: vox, voy: voy, s: view.s, rot: !!view.rot }; },
+      motionsAsked: function () { return OWN ? motionsAsked.slice() : null; } });
 
     window.addEventListener('resize', function () { fit(); applyView(); });
     window.addEventListener('orientationchange', function () { [0, 150, 500].forEach(function (ms) { setTimeout(function () { fit(); applyView(); }, ms); }); });
