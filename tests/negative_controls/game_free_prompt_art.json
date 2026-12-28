@@ -47,8 +47,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM",
-     "new": "return SYSTEM"
+     "old": "system = SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM",
+     "new": "system = SYSTEM"
     }
    ],
    "targets": [
@@ -64,8 +64,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/builder.py",
-     "old": "return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM",
-     "new": "return SYSTEM_PICTURES"
+     "old": "system = SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM",
+     "new": "system = SYSTEM_PICTURES"
     }
    ],
    "targets": [
