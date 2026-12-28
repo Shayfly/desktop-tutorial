@@ -6,7 +6,8 @@
   "omni_prod/product_architect.py",
   "omni_prod/web_saas_acceptance.py",
   "omni_prod/behavior_acceptance.py",
-  "omni_prod/owner_access/gate_script.py"
+  "omni_prod/owner_access/gate_script.py",
+  "omni_prod/owner_access/placement.py"
  ],
  "controls": [
   {
@@ -71,12 +72,12 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "q.field == 'login' and hints.get(q.field) in (None, 'none') and asks_sign_in(brief.prompt)",
-     "new": "q.field == 'login' and False"
+     "old": "    if q.field == 'login' and asks_sign_in(brief.prompt) and (\n",
+     "new": "    if False and (\n"
     }
    ],
    "targets": [
-    "tests/test_private_records.py::test_m2_nobody_loses_a_sign_in_that_was_mentioned"
+    "tests/test_private_records.py::test_off_the_reading_and_the_questions_are_mains"
    ]
   },
   {
@@ -141,7 +142,7 @@
    "mutations": [
     {
      "file": "omni_prod/web_saas_acceptance.py",
-     "old": "return at >= 0 and ('\\n' + _PUBLIC_GRANT) in text[at:]",
+     "old": "return text.count(marker) == 1 and ('\\n' + _PUBLIC_GRANT) in text[text.find(marker):]",
      "new": "return _PUBLIC_GRANT in text"
     }
    ],
@@ -455,6 +456,188 @@
    ],
    "targets": [
     "tests/test_private_records.py::test_the_build_says_why_who_reads_was_not_checked"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the typed lines are written with the switch off",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "if family == 'game' or not switched_on():",
+     "new": "if family == 'game':"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_off_the_reading_and_the_questions_are_mains"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "the new question is asked with the switch off",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "return bool(switched_on() and v.get('login') == 'none'",
+     "new": "return bool(v.get('login') == 'none'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_off_the_reading_and_the_questions_are_mains"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "owner only means everybody",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    return enabled(ASKING.get())\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_owner_only_means_the_account_that_is_asking"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "the module the generator wrote stays",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        repo[FILE] = SOURCE\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_module_is_installed_only_where_records_are_private_and_the_switch_is_on"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a changed module is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "    if repository.get(FILE) != source:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a product that does not use the module passes",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "    elif missing := _CALLS - called:",
+     "new": "    elif missing := set():"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "the inside of the module is used",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "            if owner in instances - {''} and node.attr not in _CALLS:",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "the product makes its own ticket",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        inside = _INSIDE.search(text)\n",
+     "new": "        inside = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the start command runs the module",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        if 'owner_access' in json.dumps(start):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused"
+   ]
+  },
+  {
+   "id": "NC42",
+   "what": "the module is placed beside the business kit",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "    if ok and (getattr(core, 'business_kit_decision', None) or {}).get('applies'):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_module_is_installed_only_where_records_are_private_and_the_switch_is_on"
+   ]
+  },
+  {
+   "id": "NC43",
+   "what": "a later change is not checked",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "    if not held(repository):\n",
+     "new": "    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_later_change_keeps_the_module_whole"
+   ]
+  },
+  {
+   "id": "NC44",
+   "what": "the findings do not fail the round",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "        if not self.last_check:\n",
+     "new": "        if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_a_later_change_keeps_the_module_whole"
+   ]
+  },
+  {
+   "id": "NC45",
+   "what": "the worker does not install it",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        install_owner_access(engine, contract=",
+     "new": "        (lambda *a, **k: None)(engine, contract="
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_worker_installs_guards_and_reports"
    ]
   }
  ]

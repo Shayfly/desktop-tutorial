@@ -455,3 +455,156 @@ def test_the_script_is_changed_only_where_records_are_private():
     assert 'hooks=_HOOKS' in shipped and 'hooks=_HOOKS' not in ba._SCRIPT
     with pytest.raises(RuntimeError):
         gate_script.ship(shipped)
+
+
+# ---- the module in a build (design part 1, seams 2 to 5) -------------------------------------------------------------
+PRODUCT = '''import http.server, json, os, secrets
+from owner_access import OwnerAccess
+
+access = OwnerAccess(os.path.join(os.environ["DATA_DIR"], "owner-access"), lang="en")
+ROWS = os.path.join(os.environ["DATA_DIR"], "messages.json")
+
+
+def rows():
+    try:
+        with open(ROWS) as f:
+            return json.load(f)
+    except OSError:
+        return []
+
+
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def say(self, status, data):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if access.handle(self):
+            return
+        path = self.path.split("?")[0]
+        if path == "/api/messages":
+            return self.say(200, rows()) if access.user(self) else self.say(401, {})
+        if path.startswith("/api/messages/"):
+            mine = [r for r in rows() if r["code"] == path.rsplit("/", 1)[1]]
+            return self.say(200, mine[0]) if mine else self.say(404, {})
+        return self.say(200, "viewport width=device-width")
+
+    def do_POST(self):
+        if access.handle(self):
+            return
+        data = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        if self.path == "/api/signup":
+            return self.say(201, {"ok": True})
+        row = {"code": secrets.token_hex(12), "text": data.get("text")}
+        kept = rows() + [row]
+        with open(ROWS, "w") as f:
+            json.dump(kept, f)
+        return self.say(201, {"id": len(kept), "code": row["code"]})
+
+
+http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ["PORT"])), H).serve_forever()
+'''
+
+
+def built_product(**more) -> dict:
+    from omni_prod.owner_access import FILE, placement
+    repo = {'app.py': PRODUCT, FILE: placement.SOURCE, '.omni/project.json': json.dumps({
+        'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'],
+        'port': 19950 + os.getpid() % 40, 'health_path': '/',
+        'web_saas_acceptance': {'product_family': 'managed_web_saas_v1', 'required_kinds': ['api_smoke'],
+                                'personas': plan()}})}
+    return dict(repo, **more)
+
+
+def codes(repo) -> set:
+    from omni_prod.owner_access import placement
+    return {f['code'] for f in placement.check(repo)}
+
+
+def test_a_product_with_the_placed_module_passes_the_check_and_the_whole_gate():
+    repo = built_product()
+    assert codes(repo) == set()
+    spec = SimpleNamespace(acceptance=[SimpleNamespace(id=i) for i in ('A1', 'A2', 'A3')], requirements=[])
+    executor = BehaviorAcceptanceExecutor(PassedInner())
+    executor.scope = scope()
+    report = executor.execute(repository=repo, spec=spec)
+    assert report.passed, executor.last_report
+    said = executor.last_report['private_records']
+    assert {r['check'] for r in said if r['verdict'] == 'PROVEN'} >= {
+        'door', 'administrator_reads', 'stranger', 'after_restart', 'output'}, said
+    assert not [r for r in said if r['verdict'] == 'FAILED'], said
+
+
+@pytest.mark.parametrize('change,code', [
+    ({'owner_access.py': '# mine\n'}, 'CHANGED'),
+    ({'app.py': 'import http.server\n'}, 'NOT_USED'),
+    ({'app.py': PRODUCT.replace('access.user(self)', 'True')}, 'NOT_USED'),
+    ({'app.py': PRODUCT + '\naccess._admin(None, "me", None)\n'}, 'BYPASSED'),
+    ({'app.py': PRODUCT + '\nopen(os.path.join(os.environ["DATA_DIR"], "owner-access/tickets/x.json"), "w")\n'}, 'BYPASSED'),
+    ({'app.py': PRODUCT.replace('from owner_access import OwnerAccess', 'from owner_access import OwnerAccess, _digest')},
+     'BYPASSED'),
+    ({'static/app.js': "fetch('/owner/claim', {method: 'POST'})"}, 'BYPASSED'),
+    ({'.omni/project.json': json.dumps({'start': ['python', 'owner_access.py', 'admin']})}, 'BYPASSED'),
+])
+def test_a_product_that_changes_skips_or_reaches_around_the_module_is_refused(change, code):
+    assert code in codes(built_product(**change))
+
+
+def test_a_link_to_the_door_is_fine():
+    assert codes(built_product(**{'index.html': '<a href="/owner">For the manager</a>'})) == set()
+
+
+def engine():
+    spec = SimpleNamespace(to_dict=lambda: {})
+    executor = SimpleNamespace(execute=lambda **kw: None)
+    return SimpleNamespace(architect=SimpleNamespace(create_spec=lambda *a, **k: spec), executor=executor,
+                           repository_transform=None)
+
+
+def test_the_module_is_installed_only_where_records_are_private_and_the_switch_is_on(monkeypatch):
+    from omni_prod.owner_access import FILE, placement
+    contract = scope()
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
+    off = engine()
+    assert placement.install(off, contract=contract) == 'flag_off'
+    assert off.repository_transform is None and placement.report(off) is None
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'on')
+    on = engine()
+    assert placement.install(on, contract=contract) == 'on'
+    assert on.repository_transform({FILE: 'mine'})[FILE] == placement.SOURCE
+    assert isinstance(on.architect, placement.OwnerAccessArchitect) and placement.report(on)['status'] == 'NOT_RUN'
+    for kwargs in ({'contract': dict(contract, defaults=[])}, {'contract': contract, 'is_game': True}):
+        other = engine()
+        assert placement.install(other, **kwargs) == 'not_applicable' and other.repository_transform is None
+    kit = engine()
+    kit.business_kit_decision = {'applies': True}
+    assert placement.install(kit, contract=contract) == 'not_applicable'
+    assert placement.report(kit)['why'].startswith('the business kit')
+
+
+def test_a_later_change_keeps_the_module_whole(monkeypatch):
+    from omni_prod.autonomous_core import ExecutionReport
+    from omni_prod.owner_access import FILE, placement
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')                       # the product holds it: the flag no longer matters
+    inner = SimpleNamespace(execute=lambda **kw: ExecutionReport(True, (), ''))
+    repo = built_product()
+    assert placement.guard_change(inner, {'app.py': ''}) is inner
+    guarded = placement.guard_change(inner, repo)
+    assert guarded.execute(repository=repo, spec=None).passed
+    broken = guarded.execute(repository=dict(repo, **{FILE: 'mine'}), spec=None)
+    assert not broken.passed and broken.failures[0].acceptance_id.startswith('owner-access:')
+
+
+def test_the_worker_installs_guards_and_reports():
+    from omni_prod import worker_tasks
+    with open(worker_tasks.__file__, encoding='utf-8') as f:
+        source = f.read()
+    for line in ('install_owner_access(engine', 'executor = guard_owner_change(executor, repository)',
+                 "evidence['owner_access'] = _owner_access"):
+        assert line in source, line

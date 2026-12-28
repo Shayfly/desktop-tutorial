@@ -236,8 +236,8 @@ PRIVATE_DEFAULT = "private_submissions"
 def private_requirement(request: str) -> str:
     """Who reads what visitors send. It reads nobody's words: the request itself goes with the rule."""
     return ("Private submissions: a record that a visitor with no session can create is read only by the administrator and the "
-            "staff, through owner_access.py (the platform places it in a Python product: use it for them, leave it as written, "
-            "and write no sign-up, seed or password for them); by the one who sent it (their own session, or an unguessable code "
+            "staff: through owner_access.py where the platform placed it beside the server code (leave it as written, and write "
+            "no sign-up, seed or password for them), otherwise through the roles of the business kit; by the one who sent it (their own session, or an unguessable code "
             "of 16 characters or more that they were given); and by everybody only where the approved brief has a PUBLIC DISPLAY "
             'line and that create step is marked "public": true. No other account reads it, the first one that registers '
             "included: public sign-up never creates an administrator. In the acceptance plan, the GET by which the "

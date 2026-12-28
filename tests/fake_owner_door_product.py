@@ -1,6 +1,6 @@
-"""A small product that honours the owner door's fixed contract (docs/design/owner-access.md), right or wrong one way per
-mode. It stands in for omni_prod/owner_access/owner_access.py until that module is placed: what the gate is tested on is
-the gate, over real HTTP. State lives in the data folder, so a restart keeps it and an empty folder has none."""
+"""A small product with visitors' records, right or wrong one way per mode, for the gate's tests over real HTTP. Its
+administrator door is the real omni_prod/owner_access/owner_access.py; only the modes that break the door itself answer
+it by hand. State lives in the data folder, so a restart keeps it and an empty folder has none."""
 from __future__ import annotations
 
 import hashlib
@@ -11,6 +11,10 @@ import re
 import secrets
 import sys
 import time
+
+from omni_prod.owner_access.owner_access import OwnerAccess
+
+BROKEN_DOOR = ('no_door', 'any_ticket', 'reusable', 'forgets', 'account_is_staff', 'prints_ticket')
 
 
 def handler(mode: str, data_dir, log=None):
@@ -46,7 +50,15 @@ def handler(mode: str, data_dir, log=None):
             found = re.search(name + r'=([\w\-]+)', self.headers.get('Cookie') or '')
             return found.group(1) if found else None
 
+        def access(self):
+            return OwnerAccess(os.path.join(data_dir(), 'owner-access'), lang='en')
+
+        def real_door(self):
+            return mode not in BROKEN_DOOR and self.access().handle(self)
+
         def owner(self, db):
+            if mode not in BROKEN_DOOR:
+                return self.access().user(self) is not None
             return self.cookie('owner_access') in db['owner_sessions']
 
         def account(self, db):
@@ -54,6 +66,8 @@ def handler(mode: str, data_dir, log=None):
             return db['sessions'].get(token)
 
         def do_GET(self):
+            if self.real_door():
+                return None
             db = load()
             path = self.path.partition('?')[0]
             email = self.account(db)
@@ -92,6 +106,8 @@ def handler(mode: str, data_dir, log=None):
             return self.answer(200, '<!doctype html><meta name="viewport" content="width=device-width">ok', kind='text/html')
 
         def do_POST(self):
+            if self.real_door():
+                return None
             db = load()
             body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
             if self.path == '/owner/claim':
