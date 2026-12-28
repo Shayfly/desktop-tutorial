@@ -2785,9 +2785,9 @@ class BuildGates:
         from .customer_files.site import install as install_customer_files
         build_prompt = install_customer_files(engine, prompt=build_prompt, store=getattr(workspace, 'storage', None),
                                               project_id=request.get('public_project_id'), account_id=str(request.get('user_id')),
-                                              applicable=not is_game_build(request),
                                               build_id=getattr(getattr(engine, 'core', engine), 'site_art_build_id', None),
-                                              resuming=getattr(getattr(engine, 'core', engine), 'customer_files_resume', False) is True)
+                                              resuming=getattr(getattr(engine, 'core', engine), 'customer_files_resume', False) is True,
+                                              applicable=not is_game_build(request))
         return build_prompt
 
 
