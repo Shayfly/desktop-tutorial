@@ -54,7 +54,8 @@
     "tests/test_own_pictures.py::TheWords"
    ],
    "expect_failed": [
-    "test_code_alone_decides_only_an_exact_full_name"
+    "test_code_alone_decides_only_an_exact_full_name",
+    "test_one_name_in_two_places_is_two_places_and_the_parent_decides"
    ]
   },
   {
@@ -88,7 +89,8 @@
     "tests/test_own_pictures.py::OneModelCall"
    ],
    "expect_failed": [
-    "test_an_unusable_answer_is_asked"
+    "test_an_unusable_answer_is_asked",
+    "test_order_words_are_respected"
    ]
   },
   {
@@ -122,7 +124,8 @@
     "tests/test_own_pictures.py::TheWords"
    ],
    "expect_failed": [
-    "test_no_model_is_a_question_for_every_message_that_is_not_a_name"
+    "test_no_model_is_a_question_for_every_message_that_is_not_a_name",
+    "test_code_alone_decides_only_an_exact_full_name"
    ]
   },
   {
@@ -382,7 +385,9 @@
     "tests/test_own_pictures.py::TheConversationBeforeTheBuild"
    ],
    "expect_failed": [
-    "test_the_words_with_the_picture_bind_it_to_the_place"
+    "test_the_words_with_the_picture_bind_it_to_the_place",
+    "test_an_unclear_place_is_asked_and_the_answer_in_chat_binds_it",
+    "test_the_first_message_can_carry_the_picture"
    ]
   },
   {

@@ -271,7 +271,7 @@ class OneModelCall(unittest.TestCase):
         names_ = ['ספגטי בולונז', 'A new area for kids', 'אזור חדש לילדים', 'ספגטי']
         for choice in names_:
             with self.subTest(choice):
-                self.assertEqual(OP.answer_of(choice, names_, places_of(*names_)), {'place': choice, 'new': False})
+                self.assertEqual(OP.answer_of(choice, names_, []), {'place': choice, 'new': False})   # the click is enough
 
     def test_the_open_question_is_answered_by_a_click_a_number_a_name_or_the_way_out(self):
         choices = ['ספגטי בולונז', 'לזניה']
