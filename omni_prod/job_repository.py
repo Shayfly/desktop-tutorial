@@ -223,11 +223,11 @@ class PostgresBuildRepository:
         row = cur.fetchone()
         if not row or row[0] != build_contract_id or row[1] != contract_fingerprint:
             raise ValueError('saved build is not bound to this account, project and approved contract')
-        from .build_checkpoint import can_continue, usable
+        from .build_checkpoint import can_continue, pictures_only, usable
         if not can_continue(row[2], row[4]):
             raise ValueError('only a build that failed or that its owner stopped can be continued')
         ok, reason = usable(row[3])
-        if not ok:
+        if not ok and not pictures_only(row[3]):
             raise ValueError(f'saved checkpoint is not usable: {reason}')
         return row[3]
 

@@ -33,17 +33,20 @@ TEXT = {
     'he': {'failed': 'לא הצלחנו לבנות את האתר הפעם.', 'refunded': 'לא חויבתם.',
            'retry': 'אפשר לנסות שוב: לחצו על "' + RETRY_BUTTON['he'] + '".',
            'retry_saved': 'נשמר שלב קודם, ואפשר להמשיך ממנו.',
+           'retry_pictures': 'מה שכבר נוצר ונקנה נשמר, ובניסיון חוזר לא ישולם עליו שוב.',
            'written_anew': 'המשחק שכתבנו נכשל שוב ושוב, ולכן בניסיון הבא נכתוב אותו מחדש.',
            'needs_input': 'חסר פרט שרק אתם יכולים לתת. כתבו אותו בבקשה: לחצו על "' + EDIT_BUTTON['he'] + '".'},
     'en': {'failed': 'We could not build the site this time.', 'refunded': 'You were not charged.',
            'retry': 'You can try again: press "' + RETRY_BUTTON['en'] + '".',
            'retry_saved': 'A completed step was saved, so the build can continue from there.',
+           'retry_pictures': 'What was already made and bought is kept, and trying again does not pay for it again.',
            'written_anew': 'The game we wrote kept failing, so the next try will write it from scratch.',
            'needs_input': 'A detail only you can give is missing. Add it to the request: press "' + EDIT_BUTTON['en'] + '".'},
     # Arabic (warehouse 132): the buttons are named as the Arabic screen names them (app.js T.ar, since #505).
     'ar': {'failed': 'لم نتمكن من بناء الموقع هذه المرة.', 'refunded': 'لم يُخصم منكم أي مبلغ.',
            'retry': 'يمكنكم المحاولة مرة أخرى: اضغطوا على "' + RETRY_BUTTON['ar'] + '".',
            'retry_saved': 'حُفظت خطوة سابقة ويمكن متابعة البناء منها.',
+           'retry_pictures': 'ما تم إنشاؤه وشراؤه محفوظ، ولن يُدفع ثمنه مرة أخرى عند إعادة المحاولة.',
            'written_anew': 'اللعبة التي كتبناها فشلت مرة بعد مرة، لذلك سنكتبها من جديد في المحاولة القادمة.',
            'needs_input': 'ينقص تفصيل لا يستطيع أحد غيركم أن يعطيه. أضيفوه إلى الطلب: اضغطوا على "' + EDIT_BUTTON['ar'] + '".'},
 }
@@ -87,7 +90,7 @@ class FailureWitness:
 
 def message_for(*, build_id: str, error_code: str | None, billing: str | None, lang: str = 'he',
                 findings=(), resume_available: bool = False, resume_from_build_id: str | None = None,
-                written_anew: bool = False) -> dict:
+                written_anew: bool = False, keeps_pictures: bool = False) -> dict:
     """The assistant message for a failed build: text + the one action. `findings`: gate_words keys (gate_words.
     findings), said one sentence each before the action; empty = the general sentence alone, as before."""
     lang = lang if lang in TEXT else 'en'   # #505: an Arabic customer reads English, not Hebrew, until Arabic is written
@@ -120,7 +123,7 @@ def message_for(*, build_id: str, error_code: str | None, billing: str | None, l
     if not customer and written_anew:           # the saved step is the plan alone: what the next try does is said instead
         parts.append(T['written_anew'])
     elif not customer and resume_available:
-        parts.append(T['retry_saved'])
+        parts.append(T['retry_pictures' if keeps_pictures else 'retry_saved'])
     parts.append(final or (T['needs_input'] if customer else T['retry']))
     action = ({'type': 'edit_requirements', 'build_id': build_id} if customer
               else {'type': 'retry_build', 'build_id': build_id})
@@ -143,7 +146,7 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
         _LOG.error('BUILD_FAILED_NOT_ANNOUNCED build=%s: the job request has no project or account', build_id)
         return False
     evidence = witness.failed.get('evidence_json') or {}
-    from .build_checkpoint import continue_from
+    from .build_checkpoint import continue_from, keeps_pictures
     source = continue_from(evidence, build_id=build_id, status=BuildStatus.FAILED, error_code=witness.failed.get('error_code'))
     from . import gate_words
     keys, unworded = gate_words.collect(gate_words.verification_failures(evidence),
@@ -153,7 +156,7 @@ def announce_if_failed(witness: FailureWitness, *, conversation, request: dict |
         _LOG.error('BUILD_FINDING_UNWORDED build=%s: %s -- not said', build_id, reason)
     msg = message_for(build_id=build_id, error_code=witness.failed.get('error_code'), written_anew=bool(evidence.get('game_written_anew')),
                       billing=evidence.get('billing'), lang=str(request.get('lang') or 'he'), findings=keys,
-                      resume_available=source is not None, resume_from_build_id=source)
+                      resume_available=source is not None, resume_from_build_id=source, keeps_pictures=keeps_pictures(evidence))
     # the checks that failed, each counted once (F5 of the review of #755: worded keys were de-duplicated and unworded
     # reasons were not, so one check failing twice counted twice and the count was wrong both ways)
     checks = len({str(f.get('acceptance_id')) for f in gate_words.verification_failures(evidence) or ()

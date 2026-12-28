@@ -88,6 +88,23 @@
    "expect_failed": [
     "test_only_the_customers_own_screens_name_sections"
    ]
+  },
+  {
+   "id": "J6",
+   "what": "a failed must picture leaves no record to try again from",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                self._keep_for_retry(provider, job)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheRetryKeepsWhatWasBought"
+   ],
+   "expect_failed": [
+    "test_a_failed_logo_leaves_the_record_and_the_next_attempt_buys_only_the_logo_and_the_rest"
+   ]
   }
  ]
 }

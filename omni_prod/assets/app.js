@@ -868,6 +868,9 @@ Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing
   guidedMode:'מצב שאלון מובנה — שיחת AI אינה פעילה כרגע', aiMode:'מצב שיחת AI מוגדר — הזמינות תלויה בספק ובתקציב', draftNote:'אפשר לשנות כמה פרטים. רק ״עדכן״ יחיל את השינויים.',
   aiFallback:'התשובה הזו נבנתה מכללים קבועים, בלי מודל בינה מלאכותית.',
   attachmentSchema:'צירוף תמונות עוד לא זמין כאן. התמונה והטקסט נשמרו כאן לניסיון חוזר.' });
+T.he.failKeepsPictures = 'מה שכבר נוצר ונקנה נשמר, ובניסיון חוזר לא ישולם עליו שוב.';
+T.en.failKeepsPictures = 'What was already made and bought is kept, and trying again does not pay for it again.';
+T.ar.failKeepsPictures = 'ما تم إنشاؤه وشراؤه محفوظ، ولن يُدفع ثمنه مرة أخرى عند إعادة المحاولة.';
 Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still missing before we continue', stillMissingNone:'One more answer is needed in the chat before we continue.', actDescribeInstead:'Describe a site or app instead', describeWebStart:'I want a site that ', openRequirements:'Choose in the "Requirements" tab', updateDraft:'Update the plan', editAll:'Edit requirements', minimizeContext:'Close',
   colourExample:'For example: soft pink with cream and gold', fontSample:'This is how your website text will look', fontUnavailable:'Preview has not loaded yet',
   guidedMode:'Guided questionnaire — AI conversation is not active right now', aiMode:'AI conversation configured — availability depends on provider and budget', draftNote:'Change as many details as you like. Only Update applies the changes.',
@@ -2936,7 +2939,9 @@ function failureView(b) {
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const anew = action === 'retry' && b.evidence && b.evidence.game_written_anew === true ? t('failWrittenAnew') : '';      // game_free/kept_answer.py
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
-  return { what, notCharged, action, label, text: anew ? `${what} ${anew}${text.slice(what.length)}` : text, resumeFrom: action === 'retry' ? (b.resume_from_build_id || null) : null };
+  const resumeFrom = action === 'retry' ? (b.resume_from_build_id || null) : null;
+  const kept = resumeFrom && b.retry_keeps_pictures === true ? ' ' + t('failKeepsPictures') : '';      // build_checkpoint.keeps_pictures
+  return { what, notCharged, action, label, text: (anew ? `${what} ${anew}${text.slice(what.length)}` : text) + kept, resumeFrom };
 }
 // Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
 // name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the

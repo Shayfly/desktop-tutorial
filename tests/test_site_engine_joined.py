@@ -17,6 +17,7 @@ import re
 import sys
 import tempfile
 import unittest
+import urllib.error
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
@@ -340,6 +341,43 @@ class TheJoinedPath(unittest.TestCase):
             self.assertEqual([c['role'] for c in Model.log if c['role'] in ('generator', 'picture')], [], flag)
             self.assertFalse(h.workspace.commit.called, flag)
 
+
+
+class LogoRefused(Picture):
+    """The provider refuses the logo (HTTP 400: nothing was made, nothing charged); every other picture arrives."""
+
+    def __call__(self, req, **kw):
+        if 'two waves' in req.data.decode():
+            self.bodies.append(json.loads(req.data))
+            raise urllib.error.HTTPError(req.full_url, 400, 'refused', {}, io.BytesIO(b'{}'))
+        return super().__call__(req, **kw)
+
+
+@unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
+class TheRetryKeepsWhatWasBought(unittest.TestCase):
+    def test_a_failed_logo_leaves_the_record_and_the_next_attempt_buys_only_the_logo_and_the_rest(self):
+        from omni_prod.autonomous_core import AutonomousProductEngine
+        _, _, prompt = approved()
+        world, stages = World(), []
+        world.transport = LogoRefused()
+        real = AutonomousProductEngine._checkpoint
+
+        def checkpoint(engine, stage, payload):
+            stages.append(stage)
+            return real(engine, stage, payload)
+        with mock.patch.object(AutonomousProductEngine, '_checkpoint', checkpoint):
+            world.build(prompt)
+        self.assertEqual(stages, ['pictures'])
+        self.assertNotIn('generator', [c['role'] for c in Model.log])
+        bought = [b for b in world.transport.bodies if 'two waves' not in json.dumps(b)]
+        self.assertEqual(len(bought), 1, 'the hero was bought before the logo failed')
+
+        Model.log, world.transport = [], Picture()      # the same picture keys, the provider answering again
+        h, _, outcome, raised = world.build(prompt)
+        self.assertIsNone(raised)
+        self.assertEqual(outcome, 'ready')
+        self.assertNotIn('art_director', [c['role'] for c in Model.log])          # the kept brief: the director is not paid again
+        self.assertEqual(len(world.transport.bodies), len(plan()) - 1)            # the hero is read back, not bought again
 
 class TheSeamsBetweenTheParts(unittest.TestCase):
     ASSET = {'id': 'hero', 'file': 'assets/148ai-image-1.webp', 'marker': '148ai-asset://image/1', 'place': 'home/top', 'subject': 'a pier'}

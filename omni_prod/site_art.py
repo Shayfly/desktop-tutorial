@@ -1199,6 +1199,7 @@ class EngineArt:
                 rep['failed'].append({'id': job['asset']['id'], 'role': job['role'], 'reason': reason})
                 rep['fallbacks'].append({'id': job['asset']['id'], 'role': job['role'], 'kept': 'the build stops: the page writer is not paid', 'reason': reason})
                 rep['hero_failed' if job['asset']['role'] == 'hero' else 'logo_failed'] = reason
+                self._keep_for_retry(provider, job)
                 raise SiteArtHeroFailed(f'the {"hero picture" if job["asset"]["role"] == "hero" else "logo"} of the site could not be made: {reason}')
         rest = [j for j in jobs if not j['must']]
         if len(rest) > 1 and self.workers > 1:
@@ -1214,6 +1215,18 @@ class EngineArt:
                 job['note'].pop('sent', None)
                 fetch(job)
         self._bind(brief, jobs, spend, started)
+
+    def _keep_for_retry(self, provider, job: dict) -> None:
+        """Offer "try again" without paying again (build_checkpoint.PICTURES_STAGE). Not when the failed picture arrived and our own
+        check refused it: the next attempt would read the same stored picture and stop on it too."""
+        try:
+            refused = provider is not None and stored_handle(provider, idempotency_key(self.build_id, job['role'])) is not None
+        except Exception:  # noqa: BLE001 -- the store cannot be read: nothing is promised
+            return
+        hook = getattr(self.core, '_checkpoint', None)
+        if not refused and callable(hook):
+            from .build_checkpoint import PICTURES_STAGE
+            hook(PICTURES_STAGE, {})
 
     def _bind(self, brief: dict, jobs: list, spend: dict, started: float) -> None:
         """Bind what was made, in the plan's order, under the index its place in the plan gives (the same after a restart), and leave the records."""
