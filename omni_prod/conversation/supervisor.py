@@ -3383,8 +3383,9 @@ class ConversationSupervisor:
     def _led_wait(source) -> None:
         """The calls of a led turn share ONE wait (ML.LED_TURN_WAIT_SECONDS), counted from here: a slow answer is waited for, not asked for again."""
         if hasattr(source, 'wait_until'):                  # the worker route; a source that never waits has no such time
+            source.wait_until = source.clock() + ML.LED_TURN_WAIT_SECONDS
             from ..own_pictures import reply_seconds      # a turn that read pictures has one end for both
-            source.wait_until = source.clock() + reply_seconds(ML.LED_TURN_WAIT_SECONDS)
+            source.wait_until = source.clock() + reply_seconds(source.wait_until - source.clock())
 
     def _led_retry(self, project_id, account_id, request_key, lane, source, interp, message, brief, led_messages):
         """The owner, 2026-12-17: "תמיד המודל צריך להיות פעיל". A led call that gave nothing usable (failed, timed out, cut and nothing whole in it) is NOT

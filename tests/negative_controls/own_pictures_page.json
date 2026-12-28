@@ -1059,8 +1059,8 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "reply_seconds(ML.LED_TURN_WAIT_SECONDS)",
-     "new": "ML.LED_TURN_WAIT_SECONDS"
+     "old": "reply_seconds(source.wait_until - source.clock())",
+     "new": "(source.wait_until - source.clock())"
     }
    ],
    "targets": [
