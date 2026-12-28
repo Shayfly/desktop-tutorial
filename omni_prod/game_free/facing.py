@@ -84,8 +84,9 @@ def mirrored(data: bytes) -> bytes:
 def _characters(art) -> dict:
     """{role: path} of the character pictures of this build: the hero cartoon and every sprite that is a person of the game."""
     kinds = {r.get('role'): r.get('kind') for r in (art.report or {}).get('roles', [])}
-    out = {'hero': art.hero} if art.hero else {}
-    out.update({role: path for role, path in art.sprites.items() if kinds.get(role) in KINDS})
+    hero = getattr(art, 'hero', None)
+    out = {'hero': hero} if hero else {}
+    out.update({role: path for role, path in (getattr(art, 'sprites', None) or {}).items() if kinds.get(role) in KINDS})
     return {role: path for role, path in out.items() if path in art.files}
 
 

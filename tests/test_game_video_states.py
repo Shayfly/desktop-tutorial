@@ -26,7 +26,7 @@ class Fake:
         return SimpleNamespace(data=b'mp4', quoted_usd=Decimal('0.26'), request_id=role, problems=(), width=1280, height=720, seconds=3.0)
 
 
-def cut(mp4, *, role, motion, loop=True, in_place=True):
+def cut(mp4, *, role, motion, loop=True, in_place=True, base=None):
     return GM.Motion(strip=b'strip', frames=8, fw=1, fh=1, fps=8, loop=loop, src_h=1, report={'role': role, 'motion': motion})
 
 
