@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "51bb3de0feb36d1176327005ba62e5d65f5d12da8ccf5124e2e57b3e6c117efc",
+ "reason": "Full-page job: the command line now also runs tests/test_site_engine_joined.py (test_site_full_page.py stays in it). Carried from the package record: Three time limits of the full-page job raised (job 30 to 45 min, tests 10 to 20, browser controls 12 to 20): the page's controls are now pressed in a browser. No step, test or control is removed or made optional.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
