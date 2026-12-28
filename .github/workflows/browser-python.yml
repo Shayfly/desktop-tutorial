@@ -659,6 +659,13 @@ jobs:
               print(f'::notice title=failed test::{f}')
           sys.exit(1 if skipped or failed or not cases else 0)
           PY
+      # The brief judge's run without a model (2026-12-28, OMNI_BRIEF_JUDGE; its browser controls are game_free_playtest_judge.json, taken by the prefix below).
+      - name: Brief judge browser tests
+        if: always()
+        timeout-minutes: 3
+        env:
+          CI_BRIEF_JUDGE_BROWSER: "1"          # nothing here may skip
+        run: python -m pytest -q -rs -s tests/test_brief_judge_browser.py
       - name: Negative controls (browser, playtest)
         if: always()
         timeout-minutes: 14

@@ -1,0 +1,385 @@
+{
+ "pr": "brief-judge",
+ "sha256": [
+  "tests/test_brief_judge.py"
+ ],
+ "controls": [
+  {
+   "id": "BJ1",
+   "what": "an unknown flag value is taken as off",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "    if raw not in MODES:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheFlag"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "BJ2",
+   "what": "the judge runs for any account",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "mode(env) == 'owner' and owner_account(account_id)",
+     "new": "mode(env) == 'owner'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheFlag"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_an_unknown_value_raises",
+    "test_with_the_flag_off_or_on_another_account_nothing_is_attached_and_the_build_is_untouched"
+   ]
+  },
+  {
+   "id": "BJ3",
+   "what": "an invented quote is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "        if not said(quote, request):\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheAskedList"
+   ],
+   "expect_failed": [
+    "test_an_invented_quote_is_refused",
+    "test_a_negated_request_is_never_judged_as_missing"
+   ]
+  },
+  {
+   "id": "BJ4",
+   "what": "one look is enough for a no",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "item['seen'] = 'no' if again == 'no' else 'cannot_tell'",
+     "new": "item['seen'] = 'no'"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheAskedList"
+   ],
+   "expect_failed": [
+    "test_no_needs_two_looks_that_agree"
+   ]
+  },
+  {
+   "id": "BJ5",
+   "what": "something not checked still reads as all seen",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "and not any(s['what'] in ('asked', 'style_what') for s in skipped):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheAskedList"
+   ],
+   "expect_failed": [
+    "test_the_summary_is_in_the_builds_language_and_a_thing_not_checked_is_never_a_pass"
+   ]
+  },
+  {
+   "id": "BJ6",
+   "what": "pictures of another version are judged",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "seen = self.critic.judged.get(hashes) if hashes else None",
+     "new": "seen = next(iter(self.critic.judged.values()), None)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::ASite"
+   ],
+   "expect_failed": [
+    "test_pictures_of_another_version_are_not_judged"
+   ]
+  },
+  {
+   "id": "BJ7",
+   "what": "the dead controls click_flow found are not told",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "    record['clicks'] = clicks\n",
+     "new": "    record['clicks'] = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::ASite"
+   ],
+   "expect_failed": [
+    "test_a_dead_button_and_a_dead_menu_that_click_flow_found_are_told"
+   ]
+  },
+  {
+   "id": "BJ8",
+   "what": "the design critic does not ask for the list",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "kwargs.update(system=system + ASKED_INSTRUCTION, max_tokens=4000)",
+     "new": "kwargs.update(system=system, max_tokens=4000)"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::ASite"
+   ],
+   "expect_failed": [
+    "test_the_one_call_also_lists_what_was_asked_and_a_no_triggers_no_repair"
+   ]
+  },
+  {
+   "id": "BJ9",
+   "what": "the judge goes on with a flag the design critic never reads",
+   "mutations": [
+    {
+     "file": "omni_prod/design_review.py",
+     "old": "        if self.judge_asked:",
+     "new": "        if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheFlag"
+   ],
+   "expect_failed": [
+    "test_the_design_critics_request_with_the_flag_off_is_the_one_main_sends"
+   ]
+  },
+  {
+   "id": "BJ10",
+   "what": "the request of a game look is cut at the old 1,500 characters",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "REQUEST_CHARS = 6000",
+     "new": "REQUEST_CHARS = 1500"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_the_whole_request_is_sent_up_to_6000_characters"
+   ]
+  },
+  {
+   "id": "BJ11",
+   "what": "the judge calls with no slot of the journal",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "            if blocked:\n                return None, 'budget', blocked, ''\n",
+     "new": "            if False:\n                pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_the_cap_holds_by_the_slots_of_the_journal"
+   ]
+  },
+  {
+   "id": "BJ12",
+   "what": "a long call takes one slot only",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "for _ in range(max(1, math.ceil(worst / R.CALL_ESTIMATE_USD))):",
+     "new": "for _ in range(1):"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_a_long_call_takes_as_many_slots_as_it_needs"
+   ]
+  },
+  {
+   "id": "BJ13",
+   "what": "the cap is not checked against what was spent",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "        if self.spent + worst > self.cap:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_a_long_call_takes_as_many_slots_as_it_needs"
+   ]
+  },
+  {
+   "id": "BJ14",
+   "what": "an outage of the look reads as an empty list and no reason",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "                BJ.not_checked(record, what, why or 'invalid', detail)\n        else:",
+     "new": "                pass\n        else:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_an_outage_and_an_invalid_answer_are_not_checked_never_a_pass",
+    "test_the_cap_holds_by_the_slots_of_the_journal"
+   ]
+  },
+  {
+   "id": "BJ15",
+   "what": "a style finding needs no quote of the request",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "if isinstance(quote, str) and BJ.said(quote, request):",
+     "new": "if isinstance(quote, str):"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_asked_style_text_buttons_pause_and_response_are_told_and_nothing_is_repaired"
+   ]
+  },
+  {
+   "id": "BJ16",
+   "what": "a no of a game is told after one look",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "    if no:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_asked_style_text_buttons_pause_and_response_are_told_and_nothing_is_repaired"
+   ]
+  },
+  {
+   "id": "BJ17",
+   "what": "no time left still starts the judge",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/judge.py",
+     "old": "left() < MIN_BUILD_SECONDS_LEFT:",
+     "new": "left() < 0:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_no_time_left_starts_nothing"
+   ]
+  },
+  {
+   "id": "BJ18",
+   "what": "the engine keeps the page for the judge on every build",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "executor.judging = judge_mode() == 'owner' and",
+     "new": "executor.judging = judge_mode() in ('owner', 'off') and"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::AGame"
+   ],
+   "expect_failed": [
+    "test_off_and_the_nightly_build_keep_nothing_and_call_nothing"
+   ]
+  },
+  {
+   "id": "BJ19",
+   "what": "the worker never runs the judge",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        result = run_brief_judge(engine, result,",
+     "new": "        result = (lambda *a, **k: result)(engine, result,"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheWorkerAndTheScreen"
+   ],
+   "expect_failed": [
+    "test_the_worker_installs_runs_and_records_the_judge"
+   ]
+  },
+  {
+   "id": "BJ20",
+   "what": "the screen does not show the lines",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "for (const line of judgeLines(b.evidence)) msg.append",
+     "new": "for (const line of []) msg.append"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheWorkerAndTheScreen"
+   ],
+   "expect_failed": [
+    "test_the_screen_shows_the_lines_and_nothing_on_another_build"
+   ]
+  },
+  {
+   "id": "BJ21",
+   "what": "the worker host does not turn the judge on",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_BRIEF_JUDGE=owner\" >> .env",
+     "new": "echo \"OMNI_BRIEF_JUDGE=off\" >> .env"
+    }
+   ],
+   "targets": [
+    "tests/test_game_worker_host.py"
+   ],
+   "expect_failed": [
+    "test_write_env_turns_the_brief_judge_on_for_the_owner_only"
+   ]
+  },
+  {
+   "id": "BJ22",
+   "what": "any engine that answers the attribute reads as attached",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "if not (game is True or site == 'no_critic' or isinstance(site, SiteJudge)):",
+     "new": "if site is None and not game:"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TheFlag"
+   ],
+   "expect_failed": [
+    "test_a_stand_in_engine_that_nothing_was_attached_to_is_not_judged"
+   ]
+  }
+ ]
+}

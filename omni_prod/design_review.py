@@ -55,6 +55,8 @@ class DesignCritic:
         self.request_text, self.request_text_cut = customer_text(request_text, where='design_review.request_text')
         self.reviews: list[dict] = []
         self.polish_rounds_used = 0
+        self.judge_asked = False          # OMNI_BRIEF_JUDGE (brief_judge.attach): this call also lists what of the request is seen
+        self.judged: dict = {}            # {hashes of the pictures sent: that call's `asked` answer and the pictures}; never in the evidence
 
     def review(self, *, spec, shots: dict[str, bytes], full=None) -> dict:
         """`full` (visual QA's whole-page sheets, OMNI_REVIEW_FULL_PAGE=on): the critic gets every page of the site whole
@@ -82,12 +84,20 @@ class DesignCritic:
         if saw:
             payload['not_shown'] = saw['not_shown']
         kwargs = dict(system=system, user=json.dumps(payload, ensure_ascii=False), max_tokens=2500, images=images)
+        seen_as = None
+        if self.judge_asked:               # the same call, asked one more thing; the findings and what they return are what they were
+            from .brief_judge import ASKED_INSTRUCTION, sha
+            kwargs.update(system=system + ASKED_INSTRUCTION, max_tokens=4000)     # room for the list, so the findings are not cut by it
+            names = tuple(x if isinstance(x, str) else f"{x.get('page')} {x.get('viewport')}" for x in labels)
+            seen_as = self.judged[tuple(sha(i) for i in images)] = {'images': images, 'names': names, 'asked': None, 'status': 'NOT_RUN', 'reason': '', 'model': None}
         try:
             if getattr(self.gateway, 'accepts_task_tag', False):
                 data = self.gateway.complete_json(task='review', **kwargs)
             else:
                 data = self.gateway.complete_json(**kwargs)
         except Exception as exc:
+            if seen_as is not None:
+                seen_as['reason'] = f'{type(exc).__name__}: {exc}'[:300]
             return self._record({'status': 'NOT_RUN', 'reason': f'{type(exc).__name__}: {exc}'[:300]})
         if not isinstance(data, dict):
             return self._record({'status': 'NOT_RUN', 'reason': 'not a JSON object'})
@@ -103,6 +113,8 @@ class DesignCritic:
         except (TypeError, ValueError):
             score = None
         usage = getattr(self.gateway, 'last_usage', None)
+        if seen_as is not None:
+            seen_as.update(status='REVIEWED', asked=data.get('asked'), model=getattr(usage, 'model', None))
         return self._record({'status': 'REVIEWED', 'score': score, 'summary': str(data.get('summary', ''))[:300],
                              'findings': findings, 'model': getattr(usage, 'model', None), **({'saw': saw} if saw else {})})
 

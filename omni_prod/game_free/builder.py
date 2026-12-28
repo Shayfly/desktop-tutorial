@@ -972,6 +972,10 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed('index.html was assembled with the other value of OMNI_GAME_PHONE_PLAY: it is not the page that game.js assembles now')
         elif art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
+        if self.judging:          # OMNI_BRIEF_JUDGE: what the judge plays at the end, if this version ships (a `last_*`: a refused revision puts the earlier one back)
+            from .judge import files_sha
+            paths = (CODE_FILE, PAGE_FILE, NOTES_FILE, *assets)
+            self.last_judge = {'page': page, 'files': {p: repository[p] for p in assets}, 'paths': paths, 'sha256': files_sha(repository, paths), 'shots': {}}
         probe = self._probe
         if probe is None and self._sandbox is not None:
             return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
@@ -1090,9 +1094,15 @@ class FreeProbeExecutor(GameProbeExecutor):
             except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome
                 rows[name]['error'] = type(exc).__name__
         pt['shots'] = rows
+        if self.judging and self.last_judge is not None:
+            self.last_judge['shots'] = dict(shots)
         if sink is None:
             pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
         self._review_shots(pt, shots)
+
+    judging = False                # OMNI_BRIEF_JUDGE=owner on the owner's own build, not a nightly one (free_game_engine)
+    last_judge = None              # {'page', 'files', 'paths', 'sha256', 'shots'} of the last play, kept only when judging
+    judge_runner = None            # tests only: stands for the run without a model
 
     picture_returns = None         # OMNI_GAME_PLAYTEST_RETURNS (picture_returns.PictureReturns, set by free_game_engine): the look is then made once, by that stage, on the version that passed every gate
     last_playtest_shots = None     # {name: JPEG bytes} of the last play, kept for that stage only (a `last_*` name: put back with the chain's evidence when a revision is not adopted)
@@ -1237,6 +1247,8 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    from ..brief_judge import mode as judge_mode
+    executor.judging = judge_mode() == 'owner' and bool(owner) and nightly is False          # an unknown value raises here, before anything is paid for
     # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)
     if owner and nightly is False and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
         executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)
