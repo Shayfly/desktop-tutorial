@@ -103,7 +103,7 @@ class Customer:
     def __init__(self, name: str, page: str | None = None):
         self.browser = _browser()
         email = f'{name}-{uuid.uuid4().hex[:10]}@ownpic.example'
-        reg = self.browser.post('/api/v28/auth/register', json={'email': email, 'password': 'Own-pic-routes-123!'})
+        reg = self.browser.post('/api/v28/auth/register', json={'email': email, 'password': uuid.uuid4().hex})
         assert reg.status_code == 200, reg.text[:300]
         self.token, self.account_id = reg.json()['token'], reg.json()['user']['id']
         sub = TestClient(served.app, raise_server_exceptions=False).post(
