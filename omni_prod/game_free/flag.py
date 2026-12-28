@@ -165,3 +165,12 @@ def buttons_enabled(is_owner: bool, env=None) -> bool:
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_BUTTONS must be one of {list(MODES)}, not {raw!r}')
     return raw != 'off' and bool(is_owner)
+
+
+# OMNI_GAME_CONTINUE (the owner 2026-12-28: "להמשיך את השלבים", "להוסיף עוד אויבים"): a game change may add stages, enemies, backgrounds and motions, buying only the new art
+# after an estimate the owner approves (game_free/continue_game.py). It rides the change road, so OMNI_GAME_FREE_EDIT=owner is needed too. `off` (default) or `owner`; any other value raises.
+def continue_enabled(is_owner: bool, env=None) -> bool:
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_CONTINUE') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_CONTINUE must be one of {list(MODES)}, not {raw!r}')
+    return raw != 'off' and bool(is_owner)

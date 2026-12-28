@@ -551,6 +551,9 @@ def failure_code(exc: BaseException) -> str:
 
     bld_ccd38bd0 (2026-10-08) stopped on 'external model budget exceeded' and
     was reported as the generic worker_exception ("internal error")."""
+    from .game_free.continue_game import Refused as GameAdditionRefused
+    if isinstance(exc, GameAdditionRefused):          # an addition to a built game that cannot be made: its message is the customer's
+        return 'game_addition'
     from .model_gateway import ModelGatewayError, ProviderQuotaUnavailable
     from .model_policy import ModelPolicyViolation
     from .agent_os.recorder import PlanUnavailable, PlanViolation
@@ -3232,9 +3235,16 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
         chain = RecordingExecutor(chain, recorder) if recorder is not None else chain
         return ControlledExecutor(chain, control) if control is not None else chain
     sandbox, is_owner = remote_executor_from_env(), _owner_account(request.get('user_id'))
+    from .game_free import continue_game as CG
+    art_plan = None
+    if CG.enabled(is_owner):          # OMNI_GAME_CONTINUE=owner: the one road of a change that may buy pictures (an approved addition)
+        from . import investor_app
+        from .providers.image_provider import PostgresSubmissionJournal
+        art_plan = CG.art_plans(gateway, account_id=request.get('user_id'), rows=lambda: PostgresSubmissionJournal(getattr(investor_app, '_v28_pool', None)),
+                                store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None))
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
-                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
+                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality, art_plan=art_plan)
 
 
 def shot_record_lookup(pool):

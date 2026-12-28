@@ -59,7 +59,7 @@ const T = {
     logResumed:'הבנייה נקטעה באמצע. ממשיכים מהנקודה האחרונה שנשמרה, בלי להתחיל מחדש.', logRestarted:'הבנייה נתקעה אצלנו באמצע. מתחילים מחדש מהתחלה.',
     checkingApproval:'מאמתים אישור ותקציב — הבנייה עדיין לא התחילה.',
     uiEmpty:'האתר שנבנה יצא ריק', uiMissing:{form:'טופס', input:'שדות קלט', button:'כפתור', table:'טבלה', content:'תוכן'}, uiMissingLead:'חסרים בו', uiEmptyTail:'אז לא מסרנו אותו.',
-    errCodes:{preview_no_build_queue:'בגרסת הבדיקה הזו של 148AI אי אפשר לבנות, ולכן הבנייה לא התחילה.', build_not_found:'הבנייה לא התחילה בגלל תקלה אצלנו.', verification_failed:'לא הצלחנו לבנות את האתר הפעם.',
+    errCodes:{game_addition:'לא הצלחנו להוסיף למשחק את מה שביקשתם.',preview_no_build_queue:'בגרסת הבדיקה הזו של 148AI אי אפשר לבנות, ולכן הבנייה לא התחילה.', build_not_found:'הבנייה לא התחילה בגלל תקלה אצלנו.', verification_failed:'לא הצלחנו לבנות את האתר הפעם.',
       needs_customer_input:'חסר פרט שרק אתם יכולים לתת, ולכן עצרנו את הבנייה. לא נמציא אותו.',
       release_policy_failed:'בנינו את האתר, אבל הוא לא עבר את הבדיקות שלנו, אז לא מסרנו אותו.',
       quality_gate_failed:'האתר נבנה אבל לא יצא מספיק טוב, אז לא מסרנו אותו.',
@@ -120,7 +120,7 @@ const T = {
     modStayed:'האתר נשאר כמו שהיה, ושום דבר מהשינוי לא נשמר.', modFailUnknown:'השינוי לא הצליח בגלל תקלה אצלנו.',
     modNeedsClarity:l=>`לא הבנו מה בדיוק לשנות, ולכן לא שינינו כלום. כתבו את השינוי שוב עם פרט נוסף (מה לשנות ואיפה) ולחצו על "${l}".`,
     modConflict:l=>`האתר השתנה בזמן שהכנו את השינוי, ולכן לא החלנו אותו. כתבו את השינוי שוב ולחצו על "${l}".`,
-    modErrCodes:{verification_failed:'לא הצלחנו להכין את השינוי הזה: הגרסה החדשה לא עברה את הבדיקות שלנו.',
+    modErrCodes:{game_addition:'לא הצלחנו להוסיף למשחק את מה שביקשתם.',verification_failed:'לא הצלחנו להכין את השינוי הזה: הגרסה החדשה לא עברה את הבדיקות שלנו.',
       quality_gate_failed:'השינוי הוכן, אבל האתר לא יצא איתו מספיק טוב, אז לא מסרנו אותו.',
       security_gate_failed:'מצאנו בגרסה החדשה בעיה שעלולה לסכן את המידע של המבקרים באתר, אז לא מסרנו אותה.',
       rights_gate_not_clear:'לא הצלחנו לוודא שמותר להשתמש בכל מה שהשינוי מוסיף (למשל תמונה או שם), ולכן לא מסרנו אותו.',
@@ -256,7 +256,7 @@ const T = {
     logResumed:'The build was cut off part-way. We are continuing from the last saved point, without starting over.', logRestarted:'The build got stuck on our side. Starting again from the beginning.',
     checkingApproval:'Checking approval and budget — no build has started yet.',
     uiEmpty:'The site that was built came out empty', uiMissing:{form:'a form', input:'input fields', button:'a button', table:'a table', content:'content'}, uiMissingLead:'missing', uiEmptyTail:'so we did not hand it over.',
-    errCodes:{preview_no_build_queue:'This test version of 148AI cannot build, so the build did not start.', build_not_found:'The build did not start because of a problem on our side.', verification_failed:'We could not build the site this time.',
+    errCodes:{game_addition:'We could not add what you asked to the game.',preview_no_build_queue:'This test version of 148AI cannot build, so the build did not start.', build_not_found:'The build did not start because of a problem on our side.', verification_failed:'We could not build the site this time.',
       needs_customer_input:'A detail only you can give is missing, so we stopped the build. We will not invent it.',
       release_policy_failed:'We built the site, but it did not pass our checks, so we did not hand it over.',
       quality_gate_failed:'The site was built but did not come out good enough, so we did not hand it over.',
@@ -310,7 +310,7 @@ const T = {
     modStayed:'Your site stayed as it was, and nothing from this change was saved.', modFailUnknown:'The change did not succeed because of a problem on our side.',
     modNeedsClarity:l=>`We did not understand exactly what to change, so we changed nothing. Write the change again with one more detail (what to change and where) and press "${l}".`,
     modConflict:l=>`The site changed while we were preparing this change, so we did not apply it. Write the change again and press "${l}".`,
-    modErrCodes:{verification_failed:'We could not prepare this change: the new version did not pass our checks.',
+    modErrCodes:{game_addition:'We could not add what you asked to the game.',verification_failed:'We could not prepare this change: the new version did not pass our checks.',
       quality_gate_failed:'The change was prepared, but the site did not come out good enough with it, so we did not hand it over.',
       security_gate_failed:'We found a problem in the new version that could put the site\'s visitors\' information at risk, so we did not hand it over.',
       rights_gate_not_clear:'We could not confirm that everything the change adds (a picture or a name, for example) may be used, so we did not hand it over.',
@@ -569,7 +569,7 @@ const T = {
     uiMissing: {"form":"استمارة","input":"حقول إدخال","button":"زر","table":"جدول","content":"محتوى"},
     uiMissingLead: "ينقصه",
     uiEmptyTail: "لذلك لم نسلّمه.",
-    errCodes: {"page_design_calls":"استنفد تصميم الصفحات جميع الخطوات المسموح له بها في بناء واحد، لذلك توقف البناء قبل أن ينتهي.","page_design_budget":"بلغ تصميم الصفحات حدّ الإنفاق المخصص له في بناء واحد، لذلك توقف البناء قبل أن ينتهي.","preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","model_game_rejected":"توقف البناء: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نسلّمها. هذه مشكلة من جانبنا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من الموقع. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
+    errCodes: {"game_addition":"لم نتمكن من إضافة ما طلبتموه إلى اللعبة.","page_design_calls":"استنفد تصميم الصفحات جميع الخطوات المسموح له بها في بناء واحد، لذلك توقف البناء قبل أن ينتهي.","page_design_budget":"بلغ تصميم الصفحات حدّ الإنفاق المخصص له في بناء واحد، لذلك توقف البناء قبل أن ينتهي.","preview_no_build_queue":"لا يمكن البناء في هذه النسخة التجريبية من 148AI، لذلك لم يبدأ البناء.","build_not_found":"لم يبدأ البناء بسبب عطل لدينا.","verification_failed":"لم ننجح في بناء الموقع هذه المرة.","needs_customer_input":"تنقص معلومة لا يستطيع تقديمها إلا أنتم، لذلك أوقفنا البناء. لن نختلقها.","release_policy_failed":"بنينا الموقع، لكنه لم يجتز فحوصاتنا، لذلك لم نسلّمه.","quality_gate_failed":"بُني الموقع لكنه لم يخرج بجودة كافية، لذلك لم نسلّمه.","preview_not_ready":"بنينا الموقع، لكنه لم يُفتح عندما جرّبناه، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في الموقع الذي بُني مشكلة قد تعرّض معلومات زوّاره للخطر، لذلك لم نسلّمه.","rights_gate_not_clear":"بُني الموقع وحُفظ، لكننا لم نتمكن من التأكد من أنه مسموح استخدام كل ما فيه (مثلًا صورة أو اسم)، لذلك ليس جاهزًا بعد.","unsupported_dependency":"الموقع الذي طلبتموه يحتاج إلى شيء لا نعرف كيف نبنيه بعد.","worker_lost":"علِق البناء فأوقفناه.","result_not_saved":"تم تجهيز التغيير لكننا لم ننجح في حفظه، ولذلك لم نغيّر شيئا. حاولوا مرة أخرى بعد بضع دقائق.","checkpoint_unusable":"انقطع البناء في منتصفه، ولم نتمكن من التأكد من أن ما بُني حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه.","build_timeout":"استغرق البناء وقتًا أطول من اللازم، فأوقفناه قبل أن ينتهي.","provider_liability_unknown":"توقف البناء في منتصفه. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","worker_exception":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","model_budget_exhausted":"الطلب كبير جدًا على بناء واحد، وقد توقف البناء قبل أن ينتهي.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","provider_quota_exhausted":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل البناء. يُستحسن الانتظار بضع دقائق.","model_policy_blocked":"حدث خلل لدينا أثناء البناء. هذا ليس بسببكم.","capability_gate_failed":"لم نتمكن من تجهيز جزء من الموقع (مثلًا الصور)، لذلك لم نسلّمه.","image_mismatch":"الصورة التي أُنشئت لا تُظهر ما طلبتموه، لذلك أوقفنا البناء.","image_not_described":"لإنشاء صورة كنا بحاجة لمعرفة ما تُظهره، ولم يكن ذلك واضحًا في الطلب، فتوقفنا قبل البناء. اكتبوا ما يجب أن تُظهره الصورة (مثلًا \"صورة لكل وجهة\") ونكمل.","site_content_invalid":"لم نتمكن من إعداد محتوى سليم للموقع حتى بعد التصحيح. لم يكتمل البناء، ويمكنكم المحاولة مرة أخرى.","site_render_defect":"أُعدّ المحتوى، لكن عطلًا لدينا منع عرض الموقع بشكل سليم، فلم نعتبره جاهزًا. يمكنكم المحاولة مرة أخرى.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم للبناء، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام. يمكنكم المحاولة مرة أخرى.","model_game_rejected":"توقف البناء: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نسلّمها. هذه مشكلة من جانبنا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من الموقع. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكاليف البناء، لذلك توقفنا قبل أن نبدأ بإنشاء الموقع. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقف البناء: إحدى المراحل خرجت عن الخطة التي وافقتم عليها لهذا البناء. التفصيل في «تفاصيل تقنية».","infrastructure_not_configured":"إحدى الأدوات اللازمة للبناء لم تكن جاهزة لدينا، لذلك لم نبدأ البناء. هذا عطل لدينا. يمكنكم المحاولة مرة أخرى.","capability_not_configured":"إحدى القدرات التي يحتاجها الموقع، مثل إنشاء الصور، لم تكن جاهزة لدينا بعد، فتوقف البناء قبل الإنشاء.","release_policy_unavailable":"انتهى البناء، لكن تقرير الجودة اللازم لاعتباره جاهزًا لم يُنشأ، لذلك لم نعتبره جاهزًا. التفصيل في «تفاصيل تقنية»."},
     failUnknown: "لم ينجح البناء بسبب عطل لدينا.",
     failNotCharged: "لم يُخصم منكم أي مبلغ.",
     failWrittenAnew: "اللعبة التي كتبناها فشلت مرة بعد مرة، لذلك سنكتبها من جديد في المحاولة القادمة.",
@@ -603,7 +603,7 @@ const T = {
     modFailUnknown: "لم ينجح التغيير بسبب عطل لدينا.",
     modNeedsClarity: l=>`لم نفهم بالضبط ما الذي يجب تغييره، لذلك لم نغيّر شيئًا. اكتبوا التغيير مرة أخرى مع تفصيل إضافي (ماذا نغيّر وأين) واضغطوا على "${l}".`,
     modConflict: l=>`تغيّر الموقع أثناء تجهيزنا لهذا التغيير، لذلك لم نطبّقه. اكتبوا التغيير مرة أخرى واضغطوا على "${l}".`,
-    modErrCodes: {"verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","result_not_saved":"جُهّز التغيير، لكننا لم نتمكن من حفظه.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_game_rejected":"توقف التغيير: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نغيّر شيئًا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من التغيير. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
+    modErrCodes: {"game_addition":"لم نتمكن من إضافة ما طلبتموه إلى اللعبة.","verification_failed":"لم ننجح في تجهيز هذا التغيير: لم تجتز النسخة الجديدة فحوصاتنا.","quality_gate_failed":"جُهّز التغيير، لكن الموقع لم يخرج معه بجودة كافية، لذلك لم نسلّمه.","security_gate_failed":"وجدنا في النسخة الجديدة مشكلة قد تعرّض معلومات زوّار الموقع للخطر، لذلك لم نسلّمها.","rights_gate_not_clear":"لم نتمكن من التأكد من أنه مسموح استخدام كل ما يضيفه التغيير (مثلًا صورة أو اسم)، لذلك لم نسلّمه.","no_change_produced":"جرى الإصلاح، لكنه لم يُحدث أي فرق في الموقع، فلا شيء للموافقة عليه.","worker_lost":"علِقت معالجة التغيير فأوقفناها.","provider_liability_unknown":"توقفت معالجة التغيير في منتصفها. لا يُعرف بعد إن كان قد خُصم منكم مقابل ما أُنجز حتى الآن.","build_timeout":"استغرقت معالجة التغيير وقتًا أطول من اللازم، فأوقفناها قبل أن تنتهي.","worker_exception":"حدث خلل لدينا أثناء معالجة التغيير. هذا ليس بسببكم.","result_not_saved":"جُهّز التغيير، لكننا لم نتمكن من حفظه.","model_unavailable":"هناك ضغط كبير لدينا حاليًا، ولم يكتمل التغيير. يُستحسن الانتظار بضع دقائق.","model_bad_output":"تلقّينا ردودًا، لكن لم يكن أيّ منها بالشكل اللازم لتجهيز التغيير، فتوقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_game_rejected":"توقف التغيير: شيفرة اللعبة التي كُتبت لم تجتز فحوصاتنا حتى بعد عدة محاولات إصلاح، لذلك لم نغيّر شيئًا. يمكن المحاولة مرة أخرى.","model_output_exhausted":"انتهت الإجابة دون أي محتوى: وصلنا إلى حدّ طول الإجابة قبل أن يُكتب أي شيء من التغيير. توقفنا قبل الفحوصات. هذا ليس بسبب ضغط أو حدّ استخدام.","model_budget_exhausted":"التغيير كبير جدًا على مرة واحدة، وتوقفت معالجته قبل أن تنتهي.","attempt_ledger_unavailable":"لم نتمكن من تسجيل تكلفة معالجة التغيير، لذلك توقفنا قبل أن نبدأ. يمكنكم المحاولة مرة أخرى بعد بضع دقائق.","plan_violation":"توقفت معالجة التغيير: خرجت إحدى مراحلها عن الحدود المقررة لها.","checkpoint_unusable":"انقطعت معالجة التغيير في منتصفها، ولم نتمكن من التأكد من أن ما أُنجز حتى الآن حُفظ كما يجب، لذلك توقفنا بدل المتابعة منه."},
     classification: "التصنيف",
     gateNames: {"verification":"التحقق","quality":"الجودة","security":"الأمان","rights":"الحقوق"},
     checksNotRun: "فحوصات لم تُجرَ",
@@ -2966,7 +2966,8 @@ function modFailureView(m) {
   const known = own.call(words, key) ? words[key] : null;
   if (!known) noWordsFor('modFailureView', m.error_code);
   const action = own.call(MOD_FAIL_ACTION, code) ? MOD_FAIL_ACTION[code] : 'retry';
-  const text = [known || t('modFailUnknown'), notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),
+  const own_words = code === 'game_addition' && /^Refused: /.test(m.error_message || '') ? m.error_message.slice(9) : '';   // an addition to a game says what was bought and what was missing
+  const text = [own_words || known || t('modFailUnknown'), notChargedFor(code, m.evidence) ? t('failNotCharged') : '', t('modStayed'),
     t('modFailNext')[action](t('modifySend'))].filter(Boolean).join(' ');
   return { text, raw: [m.error_code, m.error_message].filter(Boolean).join(': ') };
 }
@@ -3130,7 +3131,7 @@ async function restoreMod() {
     if (!d || !d.modification_id || d.source_version_id !== vid) return;
     if (!['QUEUED', 'RUNNING', 'READY_FOR_REVIEW'].includes(d.status)) return;
     S.mod = { id: d.modification_id, ...d }; renderMod();
-    if (d.status !== 'READY_FOR_REVIEW') pollMod();
+    pollMod();   // also for a candidate that waits: what it is (an addition's plan and estimate) is in its status
   } catch { /* the panel simply starts empty */ }
 }
 async function cancelMod() {
@@ -3143,6 +3144,7 @@ async function cancelMod() {
 }
 async function decideMod(accept) {
   const before = currentVersionId();
+  const addition = accept && S.mod.evidence && S.mod.evidence.game_addition && S.mod.evidence.game_addition.proposal;
   try {
     const d = await api(`/api/v28/projects/${pid()}/modifications/${encodeURIComponent(S.mod.id)}/${accept ? 'accept' : 'reject'}`,
       { method: 'POST', body: accept ? { message: 'accepted in workspace' } : { reason: 'rejected in workspace' } });
@@ -3153,8 +3155,16 @@ async function decideMod(accept) {
       S.lastChange = { before: S.mod.source_version_id || before, after: currentVersionId() };
       if (currentVersionId()) startPreview(currentVersionId());
       if (window.VE) VE.onChangeAccepted();
+      if (addition) await buildAddition(addition);
     }
   } catch (e) { S.mod = { ...S.mod, status: 'ERROR', error_message: explain(e) }; renderMod(); }
+}
+// The approval of an addition's plan and estimate (game_free/continue_game.py): the second step is sent at once, on the version the approval made
+async function buildAddition(digest) {
+  const vid = currentVersionId();
+  const d = await api(`/api/v28/projects/${pid()}/versions/${encodeURIComponent(vid)}/modifications`, { method: 'POST', body: { followup: `[[148ai-game-add:${digest}]]` } });
+  S.mod = { id: d.modification_id, status: 'QUEUED', source_version_id: vid, visual_edit: null };
+  renderMod(); pollMod();
 }
 function renderMod() {
   $('modifyPanel').hidden = !currentVersionId();
@@ -3163,7 +3173,8 @@ function renderMod() {
   if (!m) { box.replaceChildren(); return; }
   const kids = [];
   if (m.status === 'READY_FOR_REVIEW') {
-    kids.push(h('p', {}, t('modReview')),
+    const added = m.evidence && m.evidence.game_addition;
+    kids.push(...((added && added.lines) || []).map((line) => h('p', {}, line)), h('p', {}, t('modReview')),
       m.classification ? h('p', { class: 'hint' }, `${t('classification')}: ${m.classification}`) : null,
       h('div', { class: 'row' }, h('button', { onclick: () => decideMod(true) }, t('accept')),
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));

@@ -1,0 +1,280 @@
+{
+ "pr": "game-continue",
+ "sha256": [
+  "tests/test_game_free_continue.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the continue flag is on for every account",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/flag.py",
+     "old": "raise ValueError(f'OMNI_GAME_CONTINUE must be one of {list(MODES)}, not {raw!r}')\n    return raw != 'off' and bool(is_owner)",
+     "new": "raise ValueError(f'OMNI_GAME_CONTINUE must be one of {list(MODES)}, not {raw!r}')\n    return raw != 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_off_by_default_owner_only_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "with the flag off the addition road is taken anyway",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "if CG.enabled(self.owner):          # OMNI_GAME_CONTINUE",
+     "new": "if True:          # OMNI_GAME_CONTINUE"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_off_the_model_is_asked_exactly_as_before_and_the_mark_is_only_words"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the proposal is billed",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "None, None, None, False, 'game_edit').with_lines(proposal",
+     "new": "None, None, None, True, 'game_edit').with_lines(proposal"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_the_proposal_buys_nothing_says_the_estimate_and_changes_nothing_of_the_game"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the limit of stages is gone",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "if stages and now + stages > PK.MAX_STAGES:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_more_stages_than_a_game_holds_is_said_and_nothing_is_bought"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "an addition that does not fit is offered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if need > left:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_an_addition_that_does_not_fit_the_files_is_refused_before_anything_is_bought"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a role that exists is bought again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    problems += [f\"role {r['role']!r} already exists\" for r in roles if r['role'] in have]\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_role_that_exists_is_not_bought_again"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a missing picture is not said: the addition goes on without it",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if missing:\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bought_is_not_bought_again"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the journal is named by the attempt, so a second attempt pays again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    plan, build_id = rec['plan'], addition_id(repository)",
+     "new": "    plan, build_id = rec['plan'], addition_id(repository) + str(__import__('time').monotonic_ns())"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_picture_that_failed_is_named_the_game_is_untouched_and_what_was_bought_is_not_bought_again"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a plan of another digest or a built one is built again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if (rec is None or rec['digest'] != digest or rec['status'] != 'proposed'\n",
+     "new": "    if (rec is None or rec['digest'] != digest\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_the_mark_of_another_plan_or_of_a_built_one_buys_nothing"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a failed portion throws the portions made away",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "            if not made:\n                raise Refused",
+     "new": "            if True:\n                raise Refused"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_portion_that_fails_keeps_the_stages_made_and_says_how_many"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "a code that does not read added stages is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "or 'Packs.get' not in candidate[B.CODE_FILE]:",
+     "new": "or False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_code_that_does_not_read_added_stages_is_not_delivered"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a script tag in stage text is written as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs.py",
+     "old": ".replace('<', '\\\\u003c')",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot_be_smuggled"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a stage answer is not held to its background",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs.py",
+     "old": "if backgrounds and (isinstance(b, bool) or not isinstance(b, int) or not 0 <= b < backgrounds):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot_be_smuggled"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a changed score in the first run is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "        for key in ('score', 'lives'):",
+     "new": "        for key in ():"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_a_converted_game_whose_first_run_differs_is_named"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the failure code of a refused addition is the general one",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return 'game_addition'\n",
+     "new": "        return 'worker_exception'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_failure_code_and_the_server_flag"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "the server default of the flag is off",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_GAME_CONTINUE=owner\"",
+     "new": "echo \"OMNI_GAME_CONTINUE=off\""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_the_workers_failure_code_and_the_server_flag"
+   ]
+  }
+ ]
+}

@@ -285,6 +285,9 @@ done
 # The owner 2026-12-28 (3 action buttons asked, 2 delivered, both punching): up to four action buttons that do what was asked, on HIS account only. The code default is off and an unknown
 # value raises. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_BUTTONS=.' .env || echo "OMNI_GAME_BUTTONS=owner" >> .env
+# The owner 2026-12-28 (continue a built game: more stages, enemies, backgrounds and clips, up to 10 USD of video per addition, an estimate before it starts), on HIS account only.
+# The code default is off and an unknown value raises. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_CONTINUE=.' .env || echo "OMNI_GAME_CONTINUE=owner" >> .env
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"

@@ -26,6 +26,7 @@ from ..repository_patch import parse_patch
 from .. import game_studio_art as GA
 from ..game_parts import NOTE
 from . import builder as B
+from . import continue_game as CG
 from .assemble import build_page
 from .assemble import KIT_RECORD, with_kit_record
 from .prompt import FIX, KEEP, SYSTEM
@@ -112,12 +113,17 @@ class _SameSpec:
 
 
 class FreeEditGenerator:
-    def __init__(self, gateway, state: B.FreeState, base: dict, followup: str):
+    def __init__(self, gateway, state: B.FreeState, base: dict, followup: str, more: str = '', instead: str | None = None):
         self.gateway, self.state, self.base, self.followup = gateway, state, base, followup
+        self.more, self.instead = more, instead          # an addition (continue_game.py): more to say after EDIT, or what is said instead of it
 
     def generate(self, spec: ProductSpec) -> tuple:
-        got = B._model(self.gateway, self.state, {'customer_request': self.state.request, 'change_request': self.followup, 'current_code': self.state.code,
-                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT + (KEEP if self.state.has_pictures else '') + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])})
+        tail = (KEEP if self.state.has_pictures else '') + B.shorten_note(self.state.code, B.limits_for(self.state.owner)[0])
+        ask = {'customer_request': self.state.request, 'change_request': self.followup, 'current_code': self.state.code,
+                                                  'title': self.state.title, 'lang': self.state.lang, 'existing_art': _existing_art(self.base), 'instruction': EDIT + self.more + tail}
+        if self.instead is not None:
+            ask['instruction'] = self.instead + tail
+        got = B._model(self.gateway, self.state, ask)
         return _patch(self.state, self.base, got, whole=True)
 
 
@@ -140,7 +146,7 @@ class FreeGameEditEngine:
     """propose() has the signature of CandidateModificationEngine.propose and returns its CandidateOutcome (kind 'game_edit')."""
 
     def __init__(self, gateway, *, modification_id: str, verification, sandbox=None, executor_wrapper=None, owner: bool = False, max_repair_rounds: int = 3,
-                 quality_fn, security_fn, rights_engine, min_quality: int = 80, probe=None):
+                 quality_fn, security_fn, rights_engine, min_quality: int = 80, probe=None, art_plan=None):
         if verification is None:
             raise ValueError('a game change needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
         self.gateway, self.modification_id, self.verification, self.sandbox, self.executor_wrapper = gateway, modification_id, verification, sandbox, executor_wrapper
@@ -149,6 +155,7 @@ class FreeGameEditEngine:
                                                  rights_engine=rights_engine, min_quality=min_quality)
         self.executor = None
         self.state = None
+        self.art_plan = art_plan          # build id -> builder.ArtPlan: only an approved addition buys pictures (continue_game.py)
 
     def propose(self, *, spec: ProductSpec, repository: dict, followup: str, target_markets: tuple = ('US', 'EU', 'IL'), rights_evidence: tuple = ()) -> CandidateOutcome:
         if not followup.strip():
@@ -167,25 +174,15 @@ class FreeGameEditEngine:
         state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]          # a change keeps the page it was built as (gate_replay judges so): a game without phone play is not refused over its checks
         state.buttons = B.BUTTONS_MARK in repository[B.PAGE_FILE]          # and so for its action buttons (OMNI_GAME_BUTTONS)
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
-        probe = B.FreeProbeExecutor(self.probe, self.sandbox)
-        probe.state = state
-        chain = self.verification(probe.attach)
-        executor = self.executor_wrapper(chain) if self.executor_wrapper else chain
-        engine = AutonomousProductEngine(
-            architect=_SameSpec(spec), generator=FreeEditGenerator(TaskTaggedGateway(self.gateway, 'modification'), state, repository, followup),
-            repairer=FreeEditRepairer(TaskTaggedGateway(self.gateway, 'repair'), state, repository, followup),
-            executor=executor, max_repair_rounds=self.max_repair_rounds, repair_ceiling=max(3, self.max_repair_rounds))
-        engine.no_progress_retries = 1
-        engine.max_repo_chars = repo_chars(state.owner)
-        if state.owner:          # a game of his that was built under a higher ceiling (OMNI_GAME_REPO_CHARS since turned off) stays editable
-            from ..game_motion import RESERVE_CHARS
-            engine.max_repo_chars = max(engine.max_repo_chars, sum(map(len, repository.values())) + RESERVE_CHARS)
-        pictures = B.art_paths(repository)
-        state.has_pictures = bool(pictures['hero'] or pictures['stages'] or pictures['sprites'])      # its writer is never taught to draw in code (builder._system)
-        engine.game_state = state
-        probe.core = engine
-        self.executor, self.state = executor, state
-        result = engine.build(followup)
+        if CG.enabled(self.owner):          # OMNI_GAME_CONTINUE: an addition is proposed first, and built only for the mark of the approved plan
+            if (mark := CG.MARK.fullmatch(followup.strip())):
+                return CG.build(self, spec=spec, repository=repository, digest=mark[1], state=state, target_markets=target_markets, rights_evidence=rights_evidence)
+            try:
+                result, _ = self.road(spec, repository, followup, state, more=CG.ASK, gateway=CG.Listening(self.gateway, asks=True))
+            except CG.Asked as asked:
+                return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer)
+        else:
+            result, _ = self.road(spec, repository, followup, state)
         candidate = dict(result.repository)
         assessment = ChangeAssessment('change_request', 'a change to a free-form game (game_free/edit.py): the whole game code rewritten with only the asked change', (), True)
         gates = self.gates._evaluate_gates(report=result.report, spec=spec, repository=candidate, followup=followup,
@@ -197,3 +194,46 @@ class FreeGameEditEngine:
             assessment = ChangeAssessment(assessment.category, assessment.reason, (), False)
         return CandidateOutcome(status, assessment, repository, spec, candidate, spec, result.repair_rounds, result.report, gates, diff, assessment.billable, KIND)
 
+
+    def verifier(self, state: B.FreeState, spec: ProductSpec):
+        """The verification chain with the free game's probe as its game stage, held to `state`."""
+        probe = B.FreeProbeExecutor(self.probe, self.sandbox)
+        probe.state = state
+        chain = self.verification(probe.attach)
+        executor = self.executor_wrapper(chain) if self.executor_wrapper else chain
+        return _Verifier(executor, probe)
+
+    def road(self, spec: ProductSpec, base: dict, followup: str, state: B.FreeState, *, more: str = '', instead: str | None = None, gateway=None, check=None):
+        """(the engine's result, its executor) of one change of `base`."""
+        gateway = gateway if gateway is not None else self.gateway
+        verifier = self.verifier(state, spec)
+        probe, executor = verifier.probe, verifier.executor
+        if check is not None:
+            executor = CG.Checked(executor, check)
+        from ..attempt_ledger import TaskTaggedGateway
+        from .flag import repo_chars
+        engine = AutonomousProductEngine(
+            architect=_SameSpec(spec), generator=FreeEditGenerator(TaskTaggedGateway(gateway, 'modification'), state, base, followup, more, instead),
+            repairer=FreeEditRepairer(TaskTaggedGateway(gateway, 'repair'), state, base, followup),
+            executor=executor, max_repair_rounds=self.max_repair_rounds, repair_ceiling=max(3, self.max_repair_rounds))
+        engine.no_progress_retries = 1
+        engine.max_repo_chars = repo_chars(state.owner)
+        if state.owner:          # a game of his that was built under a higher ceiling (OMNI_GAME_REPO_CHARS since turned off) stays editable
+            from ..game_motion import RESERVE_CHARS
+            engine.max_repo_chars = max(engine.max_repo_chars, sum(map(len, base.values())) + RESERVE_CHARS)
+        pictures = B.art_paths(base)
+        state.has_pictures = bool(pictures['hero'] or pictures['stages'] or pictures['sprites'])      # its writer is never taught to draw in code (builder._system)
+        engine.game_state = state
+        probe.core = engine
+        self.executor, self.state = executor, state
+        return engine.build(followup), executor
+
+
+class _Verifier:
+    """The chain and the probe it holds: .execute runs the chain."""
+    def __init__(self, executor, probe):
+        self.executor, self.probe = executor, probe
+        probe.core = None
+
+    def execute(self, *, repository: dict, spec: ProductSpec):
+        return self.executor.execute(repository=repository, spec=spec)
