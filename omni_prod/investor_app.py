@@ -1822,6 +1822,8 @@ def v28_me(request: Request) -> dict:
         payload = {'id': a.id, 'email': a.email, 'created_at': a.created_at, 'subscription': _v28.subscription(token=token),
                    'is_founder': _founder(a.id)}
         payload.update(_me_outputs(a.id))
+        from .attachments import MAX_PER_MESSAGE
+        payload['max_images_per_message'] = MAX_PER_MESSAGE      # the composer reads the limit here, never its own number
         from .intake import voice
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         from .own_pictures import screen as own_screen

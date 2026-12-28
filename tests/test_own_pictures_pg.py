@@ -253,6 +253,8 @@ def test_with_the_flag_off_the_change_is_as_before():
     assert '148ai-own-picture' not in _row(r.json()['modification_id'])[0]
     me = customer.browser.get('/api/v28/me').json()
     assert 'own_pictures' not in me
+    from omni_prod.attachments import MAX_PER_MESSAGE
+    assert me['max_images_per_message'] == MAX_PER_MESSAGE == 20          # the composer's limit is the server's, flag or not
 
 
 def test_the_build_reads_each_bound_picture_owner_checked(owner):
