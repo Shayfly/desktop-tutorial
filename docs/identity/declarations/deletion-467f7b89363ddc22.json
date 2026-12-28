@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.md",
+ "deleted_sha256": "cfb0ab3431c3479d931b17f06a976ec75cae77c42aae517417af58b28f863211",
+ "reason": "The sha256 of omni_prod/visual_qa.py follows the file, which now remembers which files its pictures are of (the brief judge); the boundary probe was run again: exit 0, no case violated",
+ "pr": "release-games-1",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": ""
+}
