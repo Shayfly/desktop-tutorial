@@ -20,12 +20,7 @@ from . import own_pictures as OP
 from . import own_pictures_page as PG
 
 MARK = '148ai-own-picture:'
-_REPLACE = re.compile(r'תחליף|תחליפי|תחליפו|להחליף|החלף|החליפו|במקום|\breplace\b|\bswap\b|\binstead\b|استبدل|بدل|مكان', re.I)
-_ADD = re.compile(r'תוסיף|תוסיפי|תוסיפו|להוסיף|הוסף|גם את|\badd\b|\balso\b|أضف|اضف', re.I)
-def operation(message: str) -> str:
-    if _REPLACE.search(message or ''):
-        return 'replace'
-    return 'add' if _ADD.search(message or '') else 'auto'
+_OPS = {'replace': 'swap', 'add': 'add'}       # what the model read; said neither way: 'auto'
 
 
 def plan(repository: dict, message: str, attachments: list[dict], *, choose=None, picked: str | None = None,
@@ -61,22 +56,21 @@ def plan(repository: dict, message: str, attachments: list[dict], *, choose=None
                 'numbers': got['unsure'] if partly else None}
     if not groups:
         return {'status': 'pass'}
-    said = operation(message)
     items = []
     for g in groups:
         for i in g['pictures']:
             a = images[i - 1]
             items.append({'id': a['id'], 'sha256': a['sha256'], 'place': g['place'], 'new': g['new'], 'mode': g['mode'],
-                          'op': said})
+                          'op': _OPS.get(got['actions'].get(i), 'auto')})
     for it in items:                                    # said neither way: one picture for one that is there takes its place
         if it['op'] == 'auto':
             same = [x for x in items if OP.key(x['place']) == OP.key(it['place'])]
             shown = [PG.shows(n) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
             it['op'] = 'replace' if len(same) == 1 and shown and max(shown) == 1 else 'add'
-    if said == 'replace':
-        for it in items:
+    for it in items:                                    # asked to replace: every picture inside the place is counted
+        if it['op'] == 'swap':
             same = [x for x in items if OP.key(x['place']) == OP.key(it['place'])]
-            shown = [PG.shows(n) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
+            shown = [len(PG.every_picture(n)) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
             if shown and (max(shown) > 1 or len(same) > 1 and max(shown) > 0):
                 return {'status': 'ask_add', 'place': it['place']}
             if shown and max(shown) == 0:
@@ -106,7 +100,7 @@ def ref_of(followup: str) -> dict:
             and all(isinstance(i, dict) and re.fullmatch(r'att_[a-f0-9]{32}', str(i.get('id')))
                     and re.fullmatch(r'[a-f0-9]{64}', str(i.get('sha256'))) and str(i.get('place') or '').strip()
                     and len(i['place']) <= 2 * OP.MAX_NAME + len(OP.UNDER) and i.get('mode') in ('picture', 'background')
-                    and i.get('op') in ('add', 'replace') for i in items)):
+                    and i.get('op') in ('add', 'replace', 'swap') for i in items)):
         raise ValueError('a malformed own-picture mark')
     return ref
 

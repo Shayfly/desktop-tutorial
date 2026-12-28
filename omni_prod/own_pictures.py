@@ -34,7 +34,7 @@ MAX_PICTURES = 20
 MAX_NAME = 80
 ASSET_KEY = 'place_pictures'                  # brief.assets: the pictures that have their place
 PENDING_KEY = 'place_pictures_pending'        # brief.assets: the one question that is open
-PROMPT_VERSION = 'own-pictures/4'
+PROMPT_VERSION = 'own-pictures/5'
 READ_MAX = 12000                              # the change route's longest message: read whole, else asked, never cut
 RETRIES = 10                                  # how many times one message is sent again after calls that failed
 TURN_SECONDS = 115.0                          # one chat turn, reading and reply; the screen gives up at 125 s (app.js)
@@ -205,6 +205,7 @@ _REFUSALS = frozenset(words('אל לא בלי אסור dont not never without no
 _SENTENCE = re.compile(r'[^.,;:!?\n،؛؟]+')
 _AND = frozenset(words('and but אבל'))
 _KINDS = ('courtesy', 'order', 'other')
+POLITE_WORDS = 4                              # the longest piece that can be a greeting or thanks
 # the whole message, and nothing else, as the reply to "is it this one?"
 _YES = frozenset(('כן', 'נכון', 'בדיוק', 'yes', 'yep', 'yeah', 'نعم', 'ايوه', 'اجل'))
 _NO = frozenset(('לא', 'no', 'nope', 'لا', 'كلا'))
@@ -317,7 +318,9 @@ SYSTEM = (
     "for EACH picture number: {\"n\": number, \"answer\": \"place\" | \"new\" | \"none\" | \"unsure\", \"place\": <number "
     "in PLACES when answer is place>, \"new_name\": <when answer is new: the new place's title copied EXACTLY from MESSAGE, "
     "without words about the picture>, \"candidates\": [when unsure between places: their numbers], \"quote\": <the words "
-    "about this picture copied exactly from MESSAGE>, \"mode\": \"picture\" or \"background\"}], \"outside\": [every "
+    "about this picture copied exactly from MESSAGE>, \"mode\": \"picture\" or \"background\", \"action\": \"replace\" (the customer asks for this picture to take the place of "
+    "one that is there) or \"add\" (to add it beside), left out when they ask neither, \"action_quote\": the words that ask it, "
+    "copied exactly}], \"outside\": [every "
     "other part of MESSAGE, each as {\"quote\": copied exactly, \"kind\": \"courtesy\" (a greeting, thanks, please) | "
     "\"order\" (asks for something to be done) | \"other\"}; with the pictures' quotes they hold every word of MESSAGE; "
     "[] when there is nothing else], \"cancel\": true only when the customer says not to use the pictures at all}. place: the customer says this "
@@ -383,6 +386,13 @@ def _said(place: dict, quote: str) -> str:
                 return 'whole'
             shared = shared or any(found)
     return 'part' if shared else 'nothing'
+
+
+def _polite(quote: str, places: list[dict]) -> bool:
+    """Whether a piece the model calls courtesy may really be nothing more: short, no number, no place of the site."""
+    hay = words(quote)
+    return len(hay) <= POLITE_WORDS and not any(c.isdigit() for c in quote) and all(
+        _span(name, hay, loose=True) is None for p in places for name in (leaf(p['name']), *p.get('aliases', ())))
 
 
 def _payload(message: str, count: int, places: list[dict], *, open_question: bool = False, asked: str | None = None,
@@ -488,8 +498,18 @@ def read_model(raw, message: str, count: int, places: list[dict], asked: str | N
     if of_files is None:
         return None
     quotes += [f['quote'] for f in of_files if f['action'] in ('place', 'remove')]
+    actions = {}
+    for e in entries:                # replace or add is the model's reading; a replace counts only with the customer's words
+        said_ = e.get('action_quote')
+        theirs = isinstance(said_, str) and _span(said_, hay) is not None
+        if theirs:
+            quotes.append(said_)
+        if e.get('action') == 'add' or e.get('action') == 'replace' and theirs:
+            actions[e['n']] = e['action']
     return {'files': of_files, 'groups': groups, 'unsure': sorted(unsure), 'candidates': unique if len(unique) > 1 or one else [],
-            'rest': [o['quote'] for o in outside if o['kind'] != 'courtesy' and o['quote'].strip()],
+            'rest': [o['quote'] for o in outside
+                     if (o['kind'] != 'courtesy' or not _polite(o['quote'], places)) and o['quote'].strip()],
+            'actions': actions,
             'cancel': raw.get('cancel') is True,
             'loose': _uncovered(message, [*dict.fromkeys(quotes), *(o['quote'] for o in outside)])}
 
@@ -519,7 +539,7 @@ def read(message: str, count: int, places: list[dict], choose=None, *, open_ques
     one model call. Pictures in neither list are not a placement."""
     message = (message or '').strip()
     everything = list(range(1, count + 1))
-    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False, 'loose': False,
+    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False, 'loose': False, 'actions': {},
            'files': None if files else []}
     if not (0 < count <= MAX_PICTURES or count == 0 and files):
         return {**ask, 'unsure': [], 'rest': []}
@@ -559,17 +579,17 @@ def answer_of(message: str, choices: list[str], places: list[dict]) -> dict | No
 
 # ---------------------------------------------------------------------------------------------- what is said
 TEXT = {
-    'he': {'ask': 'איפה לשים את {n}? כתבו שם או מספר:', 'confirm': 'לשים את {n} ב"{place}"?', 'pictures': lambda n: 'התמונה' if n == 1 else f'{n} התמונות',
+    'he': {'ask': 'איפה לשים את {n}? כתבו שם או מספר:', 'confirm': 'לשים את {n} ב"{place}"?', 'where': 'איפה לשים את {n}? כתבו את שם המקום.', 'pictures': lambda n: 'התמונה' if n == 1 else f'{n} התמונות',
            'none': 'אפשר לכתוב גם "אזור חדש ל..." עם שם.', 'placed': '{n} — "{place}"', 'done': 'קיבלתי. ',
            'new': ' (אזור חדש)', 'bg': ' (ברקע)', 'left': 'לא הצלחתי להבין לאן התמונות שייכות. הן שמורות וממתינות: '
            'כתבו את שם המקום או לחצו על כפתור.', 'one': 'תמונה {i}', 'many': 'תמונות {i}', 'more': 'ועוד {n} מקומות — אפשר לכתוב את השם.',
            'cancel': 'לא לשבץ את התמונה', 'cancelled': 'בסדר, לא שיבצתי את התמונה.'},
-    'en': {'ask': 'Where should {n} go? Write a name or a number:', 'confirm': 'Should {n} go to "{place}"?', 'pictures': lambda n: 'the picture' if n == 1 else f'these {n} pictures',
+    'en': {'ask': 'Where should {n} go? Write a name or a number:', 'confirm': 'Should {n} go to "{place}"?', 'where': 'Where should {n} go? Write the name of the place.', 'pictures': lambda n: 'the picture' if n == 1 else f'these {n} pictures',
            'none': 'You can also write "a new area for ..." with a name.', 'placed': '{n} — "{place}"', 'done': 'Got it. ',
            'new': ' (new area)', 'bg': ' (as background)', 'left': 'I could not tell where the pictures belong. They are kept '
            'and waiting: write the name of the place or press a button.', 'one': 'picture {i}', 'many': 'pictures {i}', 'more': 'and {n} more places — you can write the name.',
            'cancel': 'Do not place the picture', 'cancelled': 'All right, the picture was not placed.'},
-    'ar': {'ask': 'أين نضع {n}؟ اكتبوا اسمًا أو رقمًا:', 'confirm': 'هل نضع {n} في "{place}"؟', 'pictures': lambda n: 'الصورة' if n == 1 else f'الصور الـ{n}',
+    'ar': {'ask': 'أين نضع {n}؟ اكتبوا اسمًا أو رقمًا:', 'confirm': 'هل نضع {n} في "{place}"؟', 'where': 'أين نضع {n}؟ اكتبوا اسم المكان.', 'pictures': lambda n: 'الصورة' if n == 1 else f'الصور الـ{n}',
            'none': 'يمكن أيضًا كتابة "قسم جديد باسم ..." مع اسم.', 'placed': '{n} — "{place}"', 'done': 'وصلني. ',
            'new': ' (قسم جديد)', 'bg': ' (كخلفية)', 'left': 'لم أعرف أين مكان الصور. إنها محفوظة وتنتظر: '
            'اكتبوا اسم المكان أو اضغطوا على زر.', 'one': 'صورة {i}', 'many': 'صور {i}', 'more': 'و{n} أماكن أخرى — يمكن كتابة الاسم.',
@@ -592,6 +612,8 @@ def question(lang: str, count: int, choices: list[str], numbers: list[int] | Non
     if len(choices) > SHOWN:
         listed += '\n' + T['more'].format(n=len(choices) - SHOWN)
     what = T['many' if len(numbers) > 1 else 'one'].format(i=', '.join(map(str, numbers))) if numbers else T['pictures'](count)
+    if not choices:                                  # nothing left to list: asked in open words
+        return T['where'].format(n=what) + '\n' + T['none']
     if len(choices) == 1:
         return T['confirm'].format(n=what, place=choices[0]) + '\n' + T['none']
     return T['ask'].format(n=what) + ('\n' + listed if listed else '') + '\n' + T['none']

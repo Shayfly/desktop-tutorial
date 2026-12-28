@@ -374,8 +374,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "elif op == 'replace' and len(shown) == 1 and len(items) == 1:",
-     "new": "elif op == 'replace' and shown:"
+     "old": "elif op == 'replace' and len(shown) == 1 and len(items) == 1 or only is not None and not drawn:",
+     "new": "elif op == 'replace' and shown or only is not None and not drawn:"
     }
    ],
    "targets": [
@@ -804,8 +804,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "and not _our_background(n)]",
-     "new": "]"
+     "old": "return [n for n in _own_nodes(node) if n.tag == 'img' and not _decorative(n) and not _our_background(n)]",
+     "new": "return [n for n in _own_nodes(node) if n.tag == 'img' and not _decorative(n)]"
     }
    ],
    "targets": [
@@ -855,8 +855,8 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures_page.py",
-     "old": "len(shown) == 1 and len(items) == 1:",
-     "new": "len(shown) == 1:"
+     "old": "len(shown) == 1 and len(items) == 1 or",
+     "new": "len(shown) == 1 or"
     }
    ],
    "targets": [
@@ -1127,7 +1127,7 @@
    "mutations": [
     {
      "file": "omni_prod/conversation/supervisor.py",
-     "old": "own.update(unsure=everything, choices=[p['name'] for p in places], asked=pending['asked'])",
+     "old": "own.update(unsure=everything, choices=[] if full == pending['choices'] else full, asked=pending['asked'])",
      "new": "pass"
     }
    ],
@@ -1178,7 +1178,7 @@
    "mutations": [
     {
      "file": "omni_prod/own_pictures.py",
-     "old": "if o['kind'] != 'courtesy' and",
+     "old": "if (o['kind'] != 'courtesy' or not _polite(o['quote'], places)) and",
      "new": "if"
     }
    ],
@@ -1323,6 +1323,210 @@
    ],
    "expect_failed": [
     "test_the_first_picture_message_replaces_a_stale_approval"
+   ]
+  },
+  {
+   "id": "OP111",
+   "what": "a picture inside an entry is not counted when asked to replace",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "    inside = list(node.walk())\n    return [n for n in inside",
+     "new": "    inside = list(_own_nodes(node))\n    return [n for n in inside"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_asked_to_replace_the_one_picture_inside_is_replaced"
+   ],
+   "expect_failed": [
+    "test_asked_to_replace_the_one_picture_inside_is_replaced"
+   ]
+  },
+  {
+   "id": "OP112",
+   "what": "asking to replace is read as nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "_OPS = {'replace': 'swap',",
+     "new": "_OPS = {'replace': 'auto',"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_asked_to_replace_the_one_picture_inside_is_replaced"
+   ],
+   "expect_failed": [
+    "test_asked_to_replace_the_one_picture_inside_is_replaced"
+   ]
+  },
+  {
+   "id": "OP113",
+   "what": "asking to add replaces",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "'add': 'add'}",
+     "new": "'add': 'auto'}"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_added_is_added_even_to_a_part_with_one_picture"
+   ],
+   "expect_failed": [
+    "test_added_is_added_even_to_a_part_with_one_picture"
+   ]
+  },
+  {
+   "id": "OP114",
+   "what": "a replace with words the customer never wrote is believed",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "or e.get('action') == 'replace' and theirs:",
+     "new": "or e.get('action') == 'replace':"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_not_asked_to_replace_a_picture_inside_is_never_put_over"
+   ],
+   "expect_failed": [
+    "test_not_asked_to_replace_a_picture_inside_is_never_put_over"
+   ]
+  },
+  {
+   "id": "OP115",
+   "what": "a drawn picture inside is left and ours added",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": "elif drawn and only.start != node.start:",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_asked_to_replace_the_one_picture_inside_is_replaced"
+   ],
+   "expect_failed": [
+    "test_asked_to_replace_the_one_picture_inside_is_replaced"
+   ]
+  },
+  {
+   "id": "OP116",
+   "what": "a drawn picture on the part itself is stacked",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_page.py",
+     "old": " or drawn and only.start == node.start):",
+     "new": "):"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::ThePageHolds::test_a_css_background_is_replaced_not_stacked"
+   ],
+   "expect_failed": [
+    "test_a_css_background_is_replaced_not_stacked"
+   ]
+  },
+  {
+   "id": "OP117",
+   "what": "two pictures and one is picked without asking",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures_change.py",
+     "old": "if shown and (max(shown) > 1 or",
+     "new": "if shown and (max(shown) > 99 or"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_two_cards_are_asked_and_none_is_added_to"
+   ],
+   "expect_failed": [
+    "test_two_cards_are_asked_and_none_is_added_to"
+   ]
+  },
+  {
+   "id": "OP118",
+   "what": "a number inside courtesy is free",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "and not any(c.isdigit() for c in quote) and all(",
+     "new": "and all("
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_what_is_called_courtesy_can_still_be_an_order"
+   ],
+   "expect_failed": [
+    "test_what_is_called_courtesy_can_still_be_an_order"
+   ]
+  },
+  {
+   "id": "OP119",
+   "what": "a place named inside courtesy is free",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "_span(name, hay, loose=True) is None for p in places",
+     "new": "True for p in places"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_what_is_called_courtesy_can_still_be_an_order"
+   ],
+   "expect_failed": [
+    "test_what_is_called_courtesy_can_still_be_an_order"
+   ]
+  },
+  {
+   "id": "OP120",
+   "what": "a long piece called courtesy is free",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "len(hay) <= POLITE_WORDS",
+     "new": "len(hay) <= 99"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_what_is_called_courtesy_can_still_be_an_order"
+   ],
+   "expect_failed": [
+    "test_what_is_called_courtesy_can_still_be_an_order"
+   ]
+  },
+  {
+   "id": "OP121",
+   "what": "\"no\" to the only place asks the same again",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "choices=[] if full == pending['choices'] else full,",
+     "new": "choices=full,"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_no_to_the_only_place_asks_in_open_words"
+   ],
+   "expect_failed": [
+    "test_no_to_the_only_place_asks_in_open_words"
+   ]
+  },
+  {
+   "id": "OP122",
+   "what": "an empty list is asked as a list",
+   "mutations": [
+    {
+     "file": "omni_prod/own_pictures.py",
+     "old": "    if not choices:                                  # nothing",
+     "new": "    if False:                                        # nothing"
+    }
+   ],
+   "targets": [
+    "tests/test_own_pictures.py::TheDeltaReview::test_no_to_the_only_place_asks_in_open_words"
+   ],
+   "expect_failed": [
+    "test_no_to_the_only_place_asks_in_open_words"
    ]
   }
  ]

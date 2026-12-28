@@ -1823,7 +1823,8 @@ class ConversationSupervisor:
         if hit and hit.get('cancel'):
             own['cancel'] = True
         elif hit and hit.get('no'):                           # "no" to the one place offered: the whole list
-            own.update(unsure=everything, choices=[p['name'] for p in places], asked=pending['asked'])
+            full = [p['name'] for p in places]                # the refused one is all there is: never the same question again
+            own.update(unsure=everything, choices=[] if full == pending['choices'] else full, asked=pending['asked'])
         elif hit:
             own['groups'] = [{'pictures': everything, 'mode': pending['mode'], 'quote': pending['quote'], **hit}]
         else:
