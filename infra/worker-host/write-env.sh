@@ -173,6 +173,11 @@ grep -q '^OMNI_GAME_PLAYTEST_RETURNS=.' .env || echo "OMNI_GAME_PLAYTEST_RETURNS
 # nothing, and a movement game played sideways with a nearer view (omni_prod/game_free/flag.py) for HIS account only (OMNI_GAME_PHONE_PLAY=owner; the code default is off and an unknown value
 # raises). It buys no picture and no video. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_PHONE_PLAY=.' .env || echo "OMNI_GAME_PHONE_PLAY=owner" >> .env
+# The owner 2026-12-28 ("כן": extend the reviewers that exist, no new judge, no new paid repair, his account only, cents a build): the brief judge, REPORT ONLY
+# (omni_prod/brief_judge.py): what of his request is seen in the built site or game, and which buttons and menus do not work, in the build summary. HIS account only
+# (OMNI_BRIEF_JUDGE=owner: pricing.owner_account; the code default is off and an unknown value raises). It never fails or repairs a build. A game's looks stay under the
+# 0.30 USD of the picture review. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_BRIEF_JUDGE=.' .env || echo "OMNI_BRIEF_JUDGE=owner" >> .env
 # The owner 2026-12-23 (in chat: "כן וגם כלים לכותב הקוד זה נשמע מעולה", and "מאשר" to this line): the agent that writes the code runs its first version, reads the
 # errors, looks at the screenshots and edits it before the gates (codegen_tools.py, #916, #931) for HIS account only (OMNI_CODEGEN_TOOLS=owner; the code default is off
 # and an unknown value raises). Up to 3.00 USD a build, held before every request. Games and sites on the section library get no tools; when the tools break, the build
@@ -190,10 +195,10 @@ grep -q '^OMNI_GAME_SHEETS=.' .env || echo "OMNI_GAME_SHEETS=on" >> .env
 # of the image block below and the provider chosen here (OMNI_MEDIA_PROVIDER_VIDEO, read by game_video.open_studio alone; site builds ask no clip). A value from
 # WORKER_ENV or a secret wins; OMNI_GAME_VIDEO=off in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_GAME_VIDEO=.' .env || echo "OMNI_GAME_VIDEO=owner" >> .env
-# The owner 2026-12-27 ("Venice ON with cap $3 per build for ALL video"): every clip of a game is asked of Venice (providers/venice_video.py: minimax-h3-max-turbo, 480p, 5 s)
-# in place of Google's video above; who gets video is still OMNI_GAME_VIDEO=owner. PAID: at most 3 USD and 20 clips a build (venice_video.TRIAL_MAX_USD, counted in the
+# The owner 2026-12-27 ("Venice ON"), the cap raised by him on 2026-12-28 ("תעשה תקרה של $10"): every clip of a game is asked of Venice (providers/venice_video.py: minimax-h3-max-turbo, 480p, 5 s)
+# in place of Google's video above; who gets video is still OMNI_GAME_VIDEO=owner. PAID: at most 10 USD and 66 clips a build (venice_video.TRIAL_MAX_USD, counted in the
 # durable journal before every request). The moving stage backgrounds are asked of Google (their loop needs an end frame the Venice model does not take; the owner 2026-12-27),
-# in the same journal and under the same 3 USD: without GEMINI_API_KEY the backgrounds stay still. Venice needs the VENICE_API_KEY1 secret. A value from WORKER_ENV or a
+# in the same journal and under the same 10 USD: without GEMINI_API_KEY the backgrounds stay still. Venice needs the VENICE_API_KEY1 secret. A value from WORKER_ENV or a
 # secret wins; OMNI_MEDIA_PROVIDER_VIDEO=google_video in WORKER_ENV_OVERRIDES and a redeploy goes back to Google.
 grep -q '^OMNI_MEDIA_PROVIDER_VIDEO=.' .env || echo "OMNI_MEDIA_PROVIDER_VIDEO=venice_video" >> .env
 if grep -qx 'OMNI_MEDIA_PROVIDER_VIDEO=venice_video' .env && grep -qx 'OMNI_GAME_VIDEO=owner' .env && ! grep -q '^VENICE_API_KEY1=.' .env; then
@@ -290,6 +295,9 @@ grep -q '^OMNI_OWN_PICTURES=.' .env || echo "OMNI_OWN_PICTURES=owner" >> .env
 for more in OMNI_GAME_DRAWN_RETURN=owner OMNI_GAME_DEPTH=owner OMNI_SITE_DESIGN_LANGUAGE=owner OMNI_SKILL_CHECKS=report; do
   grep -q "^${more%%=*}=." .env || echo "$more" >> .env
 done
+# The owner 2026-12-28 (3 action buttons asked, 2 delivered, both punching): up to four action buttons that do what was asked, on HIS account only. The code default is off and an unknown
+# value raises. A value from WORKER_ENV or a secret wins; `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_GAME_BUTTONS=.' .env || echo "OMNI_GAME_BUTTONS=owner" >> .env
 # CEO 2026-11-09: a lower value pasted earlier into WORKER_ENV (40) must not keep stopping builds; raise it to the
 # floor and say so. OMNI_EXTERNAL_CALLS_FLOOR=0 keeps whatever WORKER_ENV says.
 floor="${OMNI_EXTERNAL_CALLS_FLOOR:-150}"

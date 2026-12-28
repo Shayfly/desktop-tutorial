@@ -1816,6 +1816,19 @@ def _me_outputs(account_id: str) -> dict:
     page_types = sorted({pt for f in families for pt in PROFILES[f].page_types})
     return {'output_types': sorted(families), 'page_types': page_types}
 
+def _characters_screen(account_id: str) -> dict:
+    """{'saved_characters': True} where the character library runs (the gate of worker_tasks: game_video.video_enabled), else
+    nothing. As voice.screen: a mistyped flag must not break sign-in, so it is logged and the screen is not offered."""
+    from . import game_video as GV
+    from .pricing import owner_account
+    try:
+        on = owner_account(account_id) and GV.video_enabled(account_id)
+    except ValueError as exc:
+        logging.getLogger(__name__).error('SAVED_CHARACTERS_FLAG_INVALID %s', exc)
+        return {}
+    return {'saved_characters': True} if on else {}
+
+
 @app.get('/api/v28/me')
 def v28_me(request: Request) -> dict:
     try:
@@ -1835,6 +1848,7 @@ def v28_me(request: Request) -> dict:
         from .attachments import MAX_PER_MESSAGE
         payload['max_images_per_message'] = MAX_PER_MESSAGE      # the composer reads the limit here, never its own number
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
+        payload.update(_characters_screen(a.id))       # `saved_characters`: only where the character library runs
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
             payload.update(identity.account_state(a.id))
@@ -5422,6 +5436,76 @@ def v28_file_list(project_id: str, request: Request, version_id: str | None = Qu
 def v28_file_delete(project_id: str, file_id: str, request: Request) -> dict:
     files = _customer_files(project_id, request)
     return _files_call(lambda: files.delete(file_id))
+
+
+# ---- the saved game characters of the signed-in account (saved_characters.py) ----------------------------------------------
+# Listing and deleting are not behind the video flag: what was kept can always be removed. The flag decides only whether the
+# screen is offered (/api/v28/me `saved_characters`). The account comes from the session; an id is looked for under it alone.
+
+_CHARACTER_SAID = {
+    'character_not_found': {'he': 'הדמות לא נמצאה.', 'en': 'Character not found.', 'ar': 'الشخصية غير موجودة.'},
+    'characters_unavailable': {'he': 'אי אפשר לגשת כרגע לדמויות השמורות. נסו שוב.', 'en': 'The saved characters cannot be reached right now. Try again.',
+                               'ar': 'لا يمكن الوصول إلى الشخصيات المحفوظة الآن. حاولوا مرة أخرى.'},
+    'character_partly_deleted': {'he': 'הדמות לא נמחקה עד הסוף: חלק מהקבצים עדיין שמורים. לחצו שוב על מחיקה.',
+                                 'en': 'The character was not fully deleted: some of its files are still stored. Press delete again.',
+                                 'ar': 'لم تُحذف الشخصية بالكامل: بعض ملفاتها ما زالت محفوظة. اضغطوا على الحذف مرة أخرى.'},
+}
+
+
+def _character_error(status: int, code: str) -> HTTPException:
+    return HTTPException(status, detail={'error': code, 'messages': _CHARACTER_SAID[code]})
+
+
+def _saved_characters(request: Request):
+    from .saved_characters import SavedCharacters
+    try:
+        account = _v28.account(_v28_bearer(request))
+    except PermissionError as exc:
+        raise HTTPException(401, str(exc)) from exc
+    store = getattr(_v28.engine.workspace, 'storage', None)
+    if store is None:
+        raise _character_error(503, 'characters_unavailable')
+    return SavedCharacters(store, account_id=account.id)
+
+
+def _own_character(character_id: str, request: Request, act):
+    """`act(library, character_id)` on a character of the signed-in account; every failure said under its own code."""
+    from .saved_characters import CharacterNotFound, PartlyDeleted
+    library = _saved_characters(request)
+    try:
+        return act(library, character_id)
+    except CharacterNotFound:
+        raise _character_error(404, 'character_not_found') from None
+    except PartlyDeleted as exc:
+        logging.getLogger(__name__).error('SAVED_CHARACTER_PARTLY_DELETED %s: %s', character_id, exc)
+        raise _character_error(502, 'character_partly_deleted') from exc
+    except Exception as exc:  # noqa: BLE001 -- a store that does not answer is said, never an empty or a done answer
+        logging.getLogger(__name__).exception('SAVED_CHARACTERS_UNAVAILABLE %s', character_id)
+        raise _character_error(503, 'characters_unavailable') from exc
+
+
+@app.get('/api/v28/me/characters')
+def v28_characters(request: Request) -> dict:
+    library = _saved_characters(request)
+    try:
+        return {'characters': library.list()}
+    except Exception as exc:  # noqa: BLE001 -- never an empty list for a store that could not be read
+        logging.getLogger(__name__).exception('SAVED_CHARACTERS_UNAVAILABLE list')
+        raise _character_error(503, 'characters_unavailable') from exc
+
+
+@app.get('/api/v28/me/characters/{character_id}/picture')
+def v28_character_picture(character_id: str, request: Request):
+    data, mime = _own_character(character_id, request, lambda library, cid: library.picture(cid))
+    return Response(content=data, media_type=mime, headers={
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox", 'Content-Disposition': 'inline',
+        'Cross-Origin-Resource-Policy': 'same-origin'})
+
+
+@app.delete('/api/v28/me/characters/{character_id}')
+def v28_character_delete(character_id: str, request: Request) -> dict:
+    return _own_character(character_id, request, lambda library, cid: library.delete(cid))
 
 
 # ---- warehouse 128: a stored image is read into a DRAFT the customer approves before anything is built ----------------

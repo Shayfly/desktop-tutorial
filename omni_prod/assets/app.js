@@ -1499,6 +1499,9 @@ function signOutLocal() {
   $('chatInput').value = ''; updateChatCount(); $('followup').value = ''; $('sbSearch').value = '';
   if ($('workspaceDialog').open) $('workspaceDialog').close();
   if ($('deleteDialog').open) $('deleteDialog').close();
+  if ($('characterDialog').open) $('characterDialog').close();
+  characterFailure = null;                                 // nor what was said about them
+  $('workspaceDialogBody').replaceChildren();             // nor its character pictures
   hideDeleteNotice();                                     // another account must not see this one's names or undo
   $('sbSettings').open = false;
   closeSidebarMobile();
@@ -1545,6 +1548,7 @@ function showView() {
   $('welcomeView').hidden = signedIn;
   $('workspaceView').hidden = !signedIn;
   $('accountBox').hidden = !signedIn;
+  $('sbCharacters').hidden = !(signedIn && S.me.saved_characters === true);
   document.body.classList.toggle('signed-in', signedIn);
   document.body.classList.toggle('signed-out', !signedIn);
   if (signedIn) {
@@ -1892,6 +1896,121 @@ async function deleteOpenProject() {
   $('projectDialog').close();
   showDeleteNotice($('deleteNoticeText').textContent, undoable.length > 0);
 }
+/* ---------- saved characters (the owner 2026-12-28): the drawings kept for the next games, seen and deleted ----------
+   Offered only where the character library runs (/api/v28/me saved_characters). The list is what the store holds (GET
+   /api/v28/me/characters); a card leaves the screen only when the server said its files are gone, and every other answer
+   is followed by reading the list again. */
+const CHARACTER_WORDS = {
+  he: { savedCharacters: 'הדמויות שלי', charactersAbout: 'הדמויות שנשמרו מהמשחקים שלכם. רק אתם רואים אותן.', charactersLoading: 'טוען את הדמויות…',
+    charactersEmpty: 'אין עדיין דמויות שמורות. דמות נשמרת כשהיא מצוירת למשחק שלכם.', charactersRetry: 'לנסות שוב', characterNoName: 'דמות בלי שם',
+    characterNoPicture: 'אין תמונה להצגה', characterSavedOn: 'נשמרה ב־', characterNoMotions: 'אין תנועות שמורות', characterMotions: 'תנועות שמורות:',
+    characterDelete: 'מחיקה', characterDeleteNamed: 'מחיקת הדמות', characterDeleteTitle: 'למחוק את הדמות', characterKeep: 'להשאיר', characterDeleteYes: 'למחוק',
+    characterDeleteWhat: 'התמונה והתנועות שנשמרו לדמות יימחקו, ומשחקים הבאים לא ישתמשו בהן. משחקים שכבר נבנו ממשיכים לעבוד, כי הקבצים נמצאים בתוכם. אי אפשר לבטל את המחיקה. המשך של משחק קודם שהשתמש בדמות הזו עלול לשמור אותה שוב, והמשחק ההוא שומר עותק משלו.',
+    characterDeleting: 'מוחק…', characterDeleted: 'הדמות נמחקה.', characterUnconfirmed: 'לא ידוע אם הדמות נמחקה. הרשימה נטענה מחדש.',
+    characterKinds: { hero: 'גיבור', enemy: 'אויב', boss: 'בוס', npc: 'דמות משנה' },
+    characterMotionNames: { idle: 'עמידה', walk: 'הליכה', run: 'ריצה', jump: 'קפיצה', crouch: 'התכופפות', block: 'חסימה', 'strike-a': 'מכה 1', 'strike-b': 'מכה 2', attack: 'תקיפה', special: 'מהלך מיוחד', hit: 'ספיגת פגיעה', win: 'ניצחון', fall: 'נפילה', 'get-up': 'קימה' } },
+  en: { savedCharacters: 'My characters', charactersAbout: 'The characters kept from your games. Only you see them.', charactersLoading: 'Loading your characters…',
+    charactersEmpty: 'No saved characters yet. A character is kept when it is drawn for your game.', charactersRetry: 'Try again', characterNoName: 'Unnamed character',
+    characterNoPicture: 'No picture to show', characterSavedOn: 'Saved on', characterNoMotions: 'No saved motions', characterMotions: 'Saved motions:',
+    characterDelete: 'Delete', characterDeleteNamed: 'Delete the character', characterDeleteTitle: 'Delete the character', characterKeep: 'Keep it', characterDeleteYes: 'Delete',
+    characterDeleteWhat: 'The picture and the motions kept for this character will be deleted, and later games will not use them. Games already built keep working, because the files are inside them. This cannot be undone. Continuing an earlier game that used this character may save it again, and that game keeps its own copy.',
+    characterDeleting: 'Deleting…', characterDeleted: 'The character was deleted.', characterUnconfirmed: 'It is not known whether the character was deleted. The list was loaded again.',
+    characterKinds: { hero: 'Hero', enemy: 'Enemy', boss: 'Boss', npc: 'Side character' },
+    characterMotionNames: { idle: 'standing', walk: 'walk', run: 'run', jump: 'jump', crouch: 'crouch', block: 'block', 'strike-a': 'strike 1', 'strike-b': 'strike 2', attack: 'attack', special: 'special move', hit: 'taking a hit', win: 'win', fall: 'fall', 'get-up': 'getting up' } },
+  ar: { savedCharacters: 'شخصياتي', charactersAbout: 'الشخصيات المحفوظة من ألعابكم. أنتم فقط ترونها.', charactersLoading: 'جارٍ تحميل الشخصيات…',
+    charactersEmpty: 'لا توجد شخصيات محفوظة بعد. تُحفظ الشخصية عندما تُرسم للعبتكم.', charactersRetry: 'المحاولة مرة أخرى', characterNoName: 'شخصية بلا اسم',
+    characterNoPicture: 'لا توجد صورة للعرض', characterSavedOn: 'حُفظت في', characterNoMotions: 'لا توجد حركات محفوظة', characterMotions: 'الحركات المحفوظة:',
+    characterDelete: 'حذف', characterDeleteNamed: 'حذف الشخصية', characterDeleteTitle: 'حذف الشخصية', characterKeep: 'إبقاؤها', characterDeleteYes: 'حذف',
+    characterDeleteWhat: 'ستُحذف الصورة والحركات المحفوظة لهذه الشخصية، ولن تستخدمها الألعاب القادمة. الألعاب التي بُنيت تستمر في العمل لأن الملفات موجودة داخلها. لا يمكن التراجع عن الحذف. مواصلة لعبة سابقة استخدمت هذه الشخصية قد تحفظها من جديد، وتلك اللعبة تحتفظ بنسختها الخاصة.',
+    characterDeleting: 'جارٍ الحذف…', characterDeleted: 'حُذفت الشخصية.', characterUnconfirmed: 'لا يُعرف إن كانت الشخصية قد حُذفت. أُعيد تحميل القائمة.',
+    characterKinds: { hero: 'بطل', enemy: 'عدو', boss: 'زعيم', npc: 'شخصية ثانوية' },
+    characterMotionNames: { idle: 'وقوف', walk: 'مشي', run: 'ركض', jump: 'قفز', crouch: 'انحناء', block: 'صد', 'strike-a': 'ضربة 1', 'strike-b': 'ضربة 2', attack: 'هجوم', special: 'حركة خاصة', hit: 'تلقي ضربة', win: 'فوز', fall: 'سقوط', 'get-up': 'نهوض' } },
+};
+for (const [lang, words] of Object.entries(CHARACTER_WORDS)) Object.assign(T[lang], words);
+let charactersAsked = 0;          // a list that answers after another screen was opened draws nothing
+let characterFailure = null;          // of a deletion whose answer arrived after its screen was closed
+const charactersOpen = asked => asked === charactersAsked && $('workspaceDialog').open && Boolean($('characterList'));
+const characterName = c => c.name || t('characterNoName');
+const charactersSaid = err => (err && err.detail && err.detail.messages && err.detail.messages[S.lang]) || explain(err);
+const characterFailed = err => (err.status === 0 ? t('characterUnconfirmed') : charactersSaid(err));
+function characterStatus(text, bad) {
+  const line = $('characterStatus');
+  line.textContent = text; line.hidden = !text; line.className = bad ? 'msg' : 'hint';
+}
+function characterCard(c) {
+  const picture = () => h('div', { class: 'characterNoPicture' }, t('characterNoPicture'));
+  const img = c.has_picture ? h('img', { src: `/api/v28/me/characters/${encodeURIComponent(c.id)}/picture`, alt: characterName(c), loading: 'lazy',
+    onerror: e => e.target.replaceWith(picture()) }) : picture();
+  const names = t('characterMotionNames');
+  return h('li', { class: 'characterCard', 'data-character': c.id }, img,
+    h('strong', { dir: 'auto' }, characterName(c)),
+    t('characterKinds')[c.kind] ? h('span', {}, t('characterKinds')[c.kind]) : null,
+    c.saved_at ? h('span', {}, `${t('characterSavedOn')} ${new Date(c.saved_at).toLocaleDateString(locale())}`) : null,
+    h('span', { class: 'characterMotions' }, c.motions.length ? `${t('characterMotions')} ${c.motions.map(m => names[m] || m).join(', ')}` : t('characterNoMotions')),
+    h('button', { type: 'button', class: 'danger', 'aria-label': `${t('characterDeleteNamed')} ${characterName(c)}`, onclick: () => deleteCharacter(c) }, t('characterDelete')));
+}
+async function loadCharacters() {
+  const asked = ++charactersAsked;
+  const list = $('characterList');
+  list.replaceChildren();
+  $('characterEmpty').hidden = true; $('characterRetry').hidden = true;
+  $('characterLoading').hidden = false;
+  let characters;
+  try { characters = (await api('/api/v28/me/characters')).characters; }
+  catch (e) {
+    if (!charactersOpen(asked)) return;
+    $('characterLoading').hidden = true; $('characterRetry').hidden = false;
+    characterStatus(charactersSaid(e), true);
+    return;
+  }
+  if (!charactersOpen(asked)) return;
+  $('characterLoading').hidden = true;
+  $('characterEmpty').hidden = characters.length > 0;
+  list.replaceChildren(...characters.map(characterCard));
+  if (characterFailure) { characterStatus(characterFailed(characterFailure), true); characterFailure = null; }
+}
+function characterScreen(body) {
+  body.replaceChildren(
+    h('p', {}, t('charactersAbout')),
+    h('p', { id: 'characterStatus', role: 'alert', hidden: true }),
+    h('p', { id: 'characterLoading', role: 'status' }, t('charactersLoading')),
+    h('p', { id: 'characterEmpty', hidden: true }, t('charactersEmpty')),
+    h('button', { type: 'button', id: 'characterRetry', class: 'ghost', hidden: true, onclick: () => { characterStatus(''); loadCharacters(); } }, t('charactersRetry')),
+    h('ul', { id: 'characterList', class: 'characterGrid' }));
+}
+function confirmCharacter(c) {
+  const box = $('characterDialog');
+  $('characterDeleteTitle').textContent = `${t('characterDeleteTitle')} "${characterName(c)}"?`;
+  box.returnValue = '';                                   // Escape closes without a value: nothing is deleted
+  box.showModal();
+  $('characterKeep').focus();                             // the safe choice first
+  return new Promise(resolve => box.addEventListener('close', () => resolve(box.returnValue === 'delete'), { once: true }));
+}
+async function deleteCharacter(c) {
+  if (!await confirmCharacter(c)) return;
+  const asked = charactersAsked;
+  const buttons = () => $('characterList').querySelectorAll('button');
+  buttons().forEach(b => { b.disabled = true; });         // one deletion at a time
+  characterStatus(t('characterDeleting'));
+  let failed = null;
+  try { await api(`/api/v28/me/characters/${encodeURIComponent(c.id)}`, { method: 'DELETE' }); }
+  catch (e) { failed = e; }
+  if (!charactersOpen(asked)) {
+    if (!failed) return;
+    characterFailure = failed;                            // said when the screen is opened again, or now if it already is
+    if ($('workspaceDialog').open && $('characterList')) await loadCharacters();
+    return;
+  }
+  if (!failed) {
+    Array.from($('characterList').children).find(li => li.dataset.character === c.id)?.remove();
+    $('characterEmpty').hidden = $('characterList').children.length > 0;
+    buttons().forEach(b => { b.disabled = false; });
+    characterStatus(t('characterDeleted'));
+    return;
+  }
+  characterStatus(characterFailed(failed), true);
+  await loadCharacters();                                 // what is left, as the server has it
+}
 function openWorkspaceDialog(view) {
   closeSidebarMobile();
   const body = $('workspaceDialogBody');
@@ -1911,6 +2030,8 @@ function openWorkspaceDialog(view) {
       pickBar(),
       h('ul', { id: 'workspaceProjectList', class: 'sbList' }));
     renderProjectCatalogue();
+  } else if (view === 'savedCharacters') {
+    characterScreen(body);
   } else if (view === 'workspaceTemplates') {
     body.replaceChildren(...t('workspaceTemplateList').map(([name, prompt]) =>
       h('button', { type: 'button', class: 'ghost', onclick: () => {
@@ -1922,6 +2043,7 @@ function openWorkspaceDialog(view) {
   }
   $('workspaceDialog').showModal();
   $('workspaceProjectSearch')?.focus();
+  if (view === 'savedCharacters') loadCharacters();
 }
 async function createProject(title) {
   const p = await api('/api/v28/projects', { method: 'POST', body: { title: title || t('untitled') } });
@@ -2723,6 +2845,7 @@ function renderTrack() {
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
     for (const line of ownPictureLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-own-not-placed': '1', dir: 'auto' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
+    for (const line of judgeLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-judge-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
   else if (status === 'failed') {
@@ -3255,6 +3378,12 @@ function leftOutImageLines(ev) {
 function gameLines(ev) {
   const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
   return last && Array.isArray(last.customer_lines) ? last.customer_lines.filter(x => typeof x === 'string' && x) : [];
+}
+// The brief judge's summary (brief_judge.py, OMNI_BRIEF_JUDGE, report only): what of the request was not seen, what could not be judged and which controls do not work, already
+// in the build's language. A build it did not run on has none.
+function judgeLines(ev) {
+  const judge = ev && ev.brief_judge;
+  return judge && Array.isArray(judge.lines) ? judge.lines.filter(x => typeof x === 'string' && x) : [];
 }
 // Where the app-style icon of the site comes from (the owner, 2026-11-30: a plain "אייקון" is the logo kit's icon). Said in
 // plain words in the ready message: from the logo the customer uploaded, or from the brand logo that is not ready yet.
@@ -5024,6 +5153,7 @@ function wireWorkspace() {
   $('sbAll').addEventListener('click', () => openWorkspaceDialog('allProjects'));
   $('sbTemplates').addEventListener('click', () => openWorkspaceDialog('workspaceTemplates'));
   $('sbDomains').addEventListener('click', () => openWorkspaceDialog('workspaceDomains'));
+  $('sbCharacters').addEventListener('click', () => openWorkspaceDialog('savedCharacters'));
   $('sbCollapse').addEventListener('click', () => {
     if(matchMedia('(max-width:900px)').matches){closeSidebarMobile();return;}
     ws.classList.add('sb-collapsed');try{localStorage.setItem('148ai_sb','collapsed');}catch{}

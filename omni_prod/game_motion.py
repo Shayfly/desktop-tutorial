@@ -756,9 +756,10 @@ REPAIR_PICTURES = 5                  # pictures a repair round may still add (me
 MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap of one carried picture (not imported: that module needs the image libraries at import)
 
 
-def _trial_order(jobs: list, who, kinds: dict, trial, done) -> list:
+def _trial_order(jobs: list, who, kinds: dict, trial, done, needed=()) -> list:
     """The motions a trial provider buys, in buying order: the hero's (`who`: `trial` first, also the ones his kind does not have, then the rest of his base ones),
-    then everybody else's walk and everybody's run (nobody slides), then the hero's extra moves (the wider set and his own moves), and the rest."""
+    then everybody else's walk and everybody's run (nobody slides), then the hero's extra moves (the wider set and his own moves), and the rest.
+    `needed` (OMNI_GAME_BUTTONS): the motions the customer's action buttons need; they come before the hero's other ones, and none of them is an extra."""
     jobs = list(jobs)
     if who is not None:
         have = {j[3] for j in jobs if j[1] == who}
@@ -767,8 +768,8 @@ def _trial_order(jobs: list, who, kinds: dict, trial, done) -> list:
     def key(j):
         _what, role, kind, motion = j
         if role == who:
-            extra = motion not in trial and (motion.startswith(MV.MOVE_PREFIX) or (motion in MV.EXTRA and motion not in MOTIONS.get(kind, ())))
-            return (2 if extra else 0, trial.index(motion) if motion in trial else len(trial) + MV.rank(motion), 0, 0, motion)
+            extra = motion not in trial and motion not in needed and (motion.startswith(MV.MOVE_PREFIX) or (motion in MV.EXTRA and motion not in MOTIONS.get(kind, ())))
+            return (2 if extra else 0, trial.index(motion) if motion in trial else len(trial) + (0 if motion in needed else 100) + MV.rank(motion), 0, 0, motion)
         return (1 if motion in ('walk', 'run') else 3, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion), KIND_RANK.get(kind, 9), role)
     return sorted(jobs, key=key)
 
@@ -898,7 +899,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if any(MV.is_person(rep, role) for role in sources):          # with people in the game, rounds: everybody's standing, walk and run before anybody's kick (a stable sort keeps hero, enemy, boss)
         jobs.sort(key=lambda j: MV.rank(j[3]))
     live = [('live', n, 'stage', moving) for n, moving in enumerate(backgrounds or []) if moving and n < len(art.stages)]
-    rest = [j for j in jobs if MV.is_person(rep, j[1]) and MV.rank(j[3]) > MV.rank('strike-b')]          # a person has ten motions: the moving backgrounds come before the rest of them, after everything else
+    needed: tuple = ()
+    if 'button_motions' in rep:          # OMNI_GAME_BUTTONS (game_free/buttons.py): the motions the customer's buttons need, the hero's own moves among them
+        needed = (*rep['button_motions'], *(MV.MOVE_PREFIX + m['name'] for m in (MV.record(rep, 'hero') or {}).get('moves', [])))
+    rest = [j for j in jobs if MV.is_person(rep, j[1]) and MV.rank(j[3]) > MV.rank('strike-b') and not (j[1] == 'hero' and j[3] in needed)]          # a person has ten motions: the moving backgrounds come before the rest of them, after everything else
     jobs = [j for j in jobs if j not in rest] + live + rest
     fighters = R.GENRES[genre]['kinds'] if genre in R.GENRES else ()          # a fighter's standing is the first round of the fight, whoever plays them
     later = lambda j: j in last_loops or j[0] == 'motion' and j[2] not in fighters and not MV.is_person(rep, j[1]) and ((j[2], j[3]) in LATER or (j[2] not in MOTIONS and MV.is_alive(rep, j[1])))          # noqa: E731
@@ -937,8 +941,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
                 rep['live_failed'].append({'stage': j[1], 'reason': 'its picture shows the person of the photo: no moving background is asked with such a picture', 'asked': False})
             loops = [j for j in loops if j not in of_photo]
         if motion_set not in (None, 'action') and genre not in R.GENRES and who is not None and MV.is_person(rep, who):          # the hero is not bought a motion his kind of game has no use for
-            trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'])
-        jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done)
+            trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'] or m in needed)
+        jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done, needed)
         if loops:
             jobs, last_loops = _with_loops(jobs, loops, who, trial, min(n for n, moving in enumerate(backgrounds) if moving and n < len(art.stages)))
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
@@ -1254,7 +1258,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def carry_clip(key, extra, value) -> dict:
         """The clip of a motion beside its strip, when there is one and it fits what is left once every job still out has had its room. The reason it is not there is written on the report."""
         reason = value.clip_missing
-        if value.clip is not None:
+        most = None if art.roster else getattr(getattr(studio, 'provider', None), 'clips_on_page', None)          # a roster holds two fighters at a time; every other game loads all its videos at once
+        if value.clip is not None and most is not None and sum('clip' in m for by in art.motions.values() for m in by.values()) >= most:
+            reason = f'a phone holds the videos of {most} motions: this one plays its picture strip'
+        elif value.clip is not None:
             out = [j for j in jobs if j not in absorbed] + [j for j in left_out if not later(j)]          # what a repair round may still ask for keeps its room: strips come before clips
             free = room_chars(art, limit) - (held_chars + REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)) - worst_case_chars(sum(j[0] == 'motion' for j in out), sum(j[0] == 'live' for j in out))
             need = -(-len(value.clip) * 4 // 3) + 120

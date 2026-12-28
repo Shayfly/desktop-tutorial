@@ -171,7 +171,7 @@ _BUTTONS = """() => [...document.querySelectorAll('#touch .tb')].map(b => { cons
 
 
 _CONTROL_RECTS = """() => { """ + PAGE_VIEW + """ return [...document.querySelectorAll('#touch .tb')].map(b => { const r = box(b);
-  return { name: b.getAttribute('aria-label') || '', dir: b.classList.contains('dir'), x: r.left + r.width / 2, y: r.top + r.height / 2,
+  return { name: b.getAttribute('aria-label') || '', button: b.getAttribute('data-button') || '', dir: b.classList.contains('dir'), x: r.left + r.width / 2, y: r.top + r.height / 2,
            visible: getComputedStyle(b).display !== 'none' && r.width > 0 && !b.closest('[hidden]') }; }); }"""
 _TWO_FRAMES = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))"
 _STICK_RECT = """() => { """ + PAGE_VIEW + """ const e = document.querySelector('.stick'); if (!e) return null; const r = box(e); return { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width }; }"""
@@ -378,7 +378,7 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
     if steer is None:
         skipped = 'no stick and no direction button: games played by pointer are not tried with an action button yet'
     else:                        # the thumb that steers and the one that presses are two fingers at once: a press that stops the steering is a warning, never a refusal
-        actions = [b for b in buttons if not b['dir']][:2]
+        actions = [b for b in buttons if not b['dir']][:4]
         if not actions:
             skipped = f'no action button to hold together with {steer[0]}'
         else:
@@ -408,6 +408,17 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
         if judge(label, [[wiggle(d['x'], d['y']) if d['kind'] == 'stick' else [(d['x'], d['y'])]]], False, picture=True) == 0:
             dead.append((label, 'fake_controls'))
     m['real_touch'] = rows
+    # OMNI_GAME_BUTTONS (window.__ownMotions, game_free/buttons.py): a real finger on every action button once more, and what the player's character was asked to play in that press. Judged there, not here.
+    if ways and page.evaluate('() => !!(window.__studio.motionsAsked && window.__studio.motionsAsked() !== null)'):
+        if page.evaluate('() => window.__studio.toTheFight(true)'):          # a roster of fighters: in the fight, not on the choosing screen
+            idle_runs.clear()
+
+        def asked_in(fingers) -> list:
+            _touch_run(page, cdp, fingers)
+            return page.evaluate('() => window.__studio.motionsAsked()')
+        m['button_actions'] = {'idle': asked_in(None), 'buttons': [{'button': b['button'], 'asked': asked_in([[(b['x'], b['y'])]])} for b in buttons if not b['dir']]}
+        if page.evaluate('() => window.__studio.toTheFight(false)'):
+            idle_runs.clear()
     if held:
         m['simultaneous'] = held
     elif skipped:
@@ -453,6 +464,8 @@ def _scripts(W: float, H: float, kind: str) -> list[tuple[str, list]]:
         ('down', [[5, 'down', True], [90, 'down', False]]),
         ('action', [[5, 'action', True], [30, 'action', False], [60, 'action', True], [80, 'action', False]]),
         ('action2', [[5, 'action2', True], [40, 'action2', False]]),
+        ('action3', [[5, 'action3', True], [40, 'action3', False]]),
+        ('action4', [[5, 'action4', True], [40, 'action4', False]]),
         ('drag', [[3, 'pointer', W * .5, H * .75, True], [20, 'pointer', W * .35, H * .55, True], [45, 'pointer', W * .25, H * .35, True], [60, 'pointer', W * .25, H * .35, False]]),
         ('drag2', [[3, 'pointer', W * .3, H * .6, True], [25, 'pointer', W * .7, H * .5, True], [50, 'pointer', W * .8, H * .3, True], [70, 'pointer', W * .8, H * .3, False]]),
         ('tap', [[10, 'pointer', W * .5, H * .5, True], [14, 'pointer', W * .5, H * .5, False], [50, 'pointer', W * .3, H * .4, True], [54, 'pointer', W * .3, H * .4, False]]),
@@ -590,10 +603,10 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
                 usable |= {'drag', 'drag2', 'tap'}
             if ctl['move'] in ('lr', 'dpad', 'stick'):
                 usable |= {'left', 'right'} | ({'up', 'down'} if ctl['move'] in ('dpad', 'stick') and (st.get('phone') or {}).get('axis') != 'x' else set())
-            usable |= {n for n in ctl.get('buttonNames', []) if n in ('action', 'action2')}
+            usable |= {n for n in ctl.get('buttonNames', []) if n in ('action', 'action2', 'action3', 'action4')}
         for name, script in _scripts(W, H, ''):
-            if usable is not None and name not in usable:
-                continue
+            if usable is not None and name not in usable or name in ('action3', 'action4') and name not in st['controls'].get('buttonNames', []):
+                continue          # the third and fourth buttons are tried only in a game that has them: every other game is played as before
             h, _ = play(script)
             h2, _ = play(script)
             if h != h2:

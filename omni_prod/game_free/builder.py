@@ -36,7 +36,8 @@ from .. import game_moves as MV
 from .. import game_roster as R
 from ..outside_fault import outside
 from ..game_lines import VIDEO_LIVE, customer_lines, no_key_line, no_kind, outcome_sentence, size_lines, unanimated, video_live_line, video_outcome
-from .assemble import PHONE_MARK, ROSTER_BLOCK, build_page, core
+from .assemble import BUTTONS_MARK, PHONE_MARK, ROSTER_BLOCK, build_page, core
+from . import buttons as BT
 from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from . import kept_answer
@@ -101,6 +102,8 @@ class FreeState(GameState):
         self.picture_build_id = picture_build_id or build_id      # whose id the pictures are kept and counted under (build_checkpoint.picture_build)
         self.owner = bool(owner)
         self.phone = None          # False on a change or a continuation of a version built without phone play (edit.py, reassemble): the flag of today does not put it there
+        self.buttons = None        # the same for OMNI_GAME_BUTTONS
+        self.buttons_asked = None          # what the customer asked of the action buttons, as the model read it and code verified (buttons.read)
         self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
         self.rejections = 0                            # refused answers in a row
         self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
@@ -236,7 +239,8 @@ def _fight(state: FreeState, data=None) -> dict | None:
 def _system(state: FreeState) -> str:
     """The system prompt of every call that writes this game: with Google's pictures (a plan for them, or a change of a game that has them) the one that never teaches drawing in code; else SYSTEM, unchanged."""
     from .prompt import SYSTEM_PICTURES
-    return SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM
+    system = SYSTEM_PICTURES if state.art_plan is not None or getattr(state, 'has_pictures', False) or _drawn(state) else SYSTEM
+    return system + BT.SYSTEM_BUTTONS if _buttons(state) else system
 
 
 def _drawn(state: FreeState) -> bool:
@@ -248,6 +252,12 @@ def _capped(state) -> bool:
     """The build's video route is the capped one (venice_video): the only one with the motion catalogue, the wider set and its refusals."""
     provider = getattr(getattr(state.art_plan, 'video', None), 'provider', None)
     return bool(getattr(provider, 'trial_motions', None))
+
+
+def _take_buttons(state: FreeState, data) -> None:
+    """OMNI_GAME_BUTTONS: the action buttons the model read in the request, from the first accepted answer whose list holds (buttons.read). Before _take_sprites: the clips are ordered by it."""
+    if _buttons(state) and state.buttons_asked is None:
+        state.buttons_asked = BT.read(data, state.request or '') or BT.read(data, _req(state, state.request or ''))
 
 
 def _take_sprites(state: FreeState, data) -> None:
@@ -284,6 +294,12 @@ def _phone_play(state) -> bool:
     return phone_play_enabled(bool(getattr(state, 'owner', False))) and getattr(state, 'phone', None) is not False
 
 
+def _buttons(state) -> bool:
+    """OMNI_GAME_BUTTONS for this build's account (flag.py). An unknown value raises, as _phone_play."""
+    from .flag import buttons_enabled
+    return buttons_enabled(bool(getattr(state, 'owner', False))) and getattr(state, 'buttons', None) is not False
+
+
 def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     """One call; code the checker refuses gets ONE corrective call naming every problem and, for a size, the numbers. A second refusal raises
     (rejected_rounds = 0) or goes on as a repair round: the repository carries the refused code, the build's verification fails with the checker's words
@@ -296,6 +312,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
     try:
         got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
         state.rejections, state.rejection = 0, None
+        _take_buttons(state, data)
         _take_sprites(state, data)
         return got
     except InvalidFreeGame as first:
@@ -309,6 +326,7 @@ def _model(gateway, state: FreeState, user: dict) -> tuple[str, str, str, str]:
         try:
             got = _parse(data, limit, sprites_known=_known(state), heroes=_known_heroes(state), fight=_fight(state, data))
             state.rejections, state.rejection = 0, None
+            _take_buttons(state, data)
             _take_sprites(state, data)
             return got
         except InvalidFreeGame as second:
@@ -525,6 +543,8 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     GA.reread_characters(state.art, getattr(plan, 'characters', None))
+    if _buttons(state):          # OMNI_GAME_BUTTONS: the clips the customer's buttons need are bought first (game_motion._trial_order), under the same cap
+        state.art.report['button_motions'] = BT.needed(getattr(state, 'buttons_asked', None), GM.genre_of(state.request or '', fight=_fight(state) is not None))
     try:
         GM.draw_videos(plan.video, state.art, looks=looks, genre=GM.genre_of(state.request or '', fight=_fight(state) is not None), motion_set=CAT.set_of(state.request or ''), backgrounds=list(getattr(state, 'backgrounds', None) or []),
                        shows_person=lambda role, kind: role in from_photo or (bool(plan.photo) and kind == 'hero' and not (state.art.roster and role != 'hero')), consent=getattr(plan, 'video_consent', None), held_chars=_photo_chars(state), progress=progress, time_left=time_left, stop=stop,
@@ -611,10 +631,10 @@ def _files(state: FreeState) -> dict[str, str]:
             art['ui'] = dict(state.art.ui)
         if state.art.report.get('layers'):
             art['layers'] = GL.page_layers(state.art.report['layers'], state.art.files)
-    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0], phone=_phone_play(state))), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
+    return {**carried, **art_files, PAGE_FILE: (unchecked_page(state.code) if state.rejection else build_page(state.code, title=state.title, lang=state.lang, photos=tuple(carried), art=art, max_chars=limits_for(state.owner)[0], phone=_phone_play(state), buttons=_buttons(state))), CODE_FILE: state.code, 'app.py': server, 'test_game.py': _TEST,
             '.omni/project.json': json.dumps(manifest, indent=1) + '\n',
             NOTES_FILE: json.dumps({'builder': BUILDER_FREE_GAME_V1, 'title': state.title, 'lang': state.lang, 'design_notes': state.notes,
-                                    **({'backgrounds': state.backgrounds} if state.backgrounds else {}),          # what moves in each stage: a build that continues asks for the loops still missing
+                                    **({'backgrounds': state.backgrounds} if state.backgrounds else {}), **({'action_buttons': state.buttons_asked} if getattr(state, 'buttons_asked', None) else {}),          # what moves in each stage: a build that continues asks for the loops still missing
                                     **({} if state.rejection else {KIT_RECORD: kit_record(roster=bool(art and art.get('roster')))}),
                                     **({'generated_art': GA.public_report(state.art.report)} if state.art else {})}, ensure_ascii=False, indent=1) + '\n',
             **({ART_FILE: json.dumps(art_file(state), ensure_ascii=False, indent=1) + '\n'} if state.art else {})}
@@ -704,6 +724,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
     state.code, state.title, state.lang, state.notes = code, str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
     state.art, state.dropped, state.backgrounds = art, dropped, GM.parse_backgrounds(notes.get('backgrounds'))
     state.characters = dict((report or {}).get('characters') or {})
+    state.buttons_asked = notes.get('action_buttons') if isinstance(notes.get('action_buttons'), dict) else None
     state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None          # the quote is only in the evidence of the first build
     state.backgrounds_asked = list(state.backgrounds)
     state.video_off_by_version = art is None and getattr(state.art_plan, 'video', None) is not None
@@ -863,7 +884,8 @@ class FreeRepairer:
                 return repository
             notes = json.loads(repository[NOTES_FILE])
             self.state.phone = PHONE_MARK in (repository.get(PAGE_FILE) or '')          # as a change does (edit.py): the flag of today does not add phone play to a game built without it
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0], phone=_phone_play(self.state))
+            self.state.buttons = BUTTONS_MARK in (repository.get(PAGE_FILE) or '')
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photo_paths(repository), art=art_paths(repository), max_chars=limits_for(self.state.owner)[0], phone=_phone_play(self.state), buttons=_buttons(self.state))
             notes = with_kit_record(notes, roster=bool((art_paths(repository) or {}).get('roster')))
             repository = {**repository, NOTES_FILE: json.dumps(notes, ensure_ascii=False, indent=1) + '\n'}
         except (KeyError, TypeError, ValueError, AttributeError) as exc:
@@ -956,7 +978,7 @@ class FreeProbeExecutor(GameProbeExecutor):
         try:
             notes = json.loads(repository[NOTES_FILE])
             photos, art = photo_paths(repository), art_paths(repository)
-            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=_phone_play(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
+            page = build_page(code, title=notes['title'], lang=notes['lang'], photos=photos, art=art, phone=_phone_play(getattr(self, 'state', None)), buttons=_buttons(getattr(self, 'state', None)), max_chars=limits_for(getattr(getattr(self, 'state', None), 'owner', False))[0])
             assets = (*photos, *([art['hero']] if art['hero'] else []), *art['stages'], *art['sprites'].values(), *(p for by in art['sheets'].values() for ps in by.values() for p in ps), *GM.asset_paths(art), *(d['path'] for d in art.get('ui', {}).values()))
             assets += tuple(GL.asset_paths(art))
         except (KeyError, ValueError, TypeError) as exc:
@@ -970,8 +992,14 @@ class FreeProbeExecutor(GameProbeExecutor):
             return failed('index.html does not carry the kit and the game.js code that game.js assembles: the page was edited by hand')
         elif (PHONE_MARK in page_in_repo) != (PHONE_MARK in page):          # never in the daily replay: recorded_kit plays the stored page, whatever the flag says today
             return failed('index.html was assembled with the other value of OMNI_GAME_PHONE_PLAY: it is not the page that game.js assembles now')
+        elif (BUTTONS_MARK in page_in_repo) != (BUTTONS_MARK in page):
+            return failed('index.html was assembled with the other value of OMNI_GAME_BUTTONS: it is not the page that game.js assembles now')
         elif art.get('roster') and ROSTER_BLOCK not in page_in_repo:
             return failed('index.html does not carry the kit\'s choosing screen as the assembler writes it: the page was edited by hand')
+        if self.judging:          # OMNI_BRIEF_JUDGE: what the judge plays at the end, if this version ships (a `last_*`: a refused revision puts the earlier one back)
+            from .judge import files_sha
+            paths = (CODE_FILE, PAGE_FILE, NOTES_FILE, *assets)
+            self.last_judge = {'page': page, 'files': {p: repository[p] for p in assets}, 'paths': paths, 'sha256': files_sha(repository, paths), 'shots': {}}
         probe = self._probe
         if probe is None and self._sandbox is not None:
             return self._play_in_sandbox(page, {**{p: repository[p] for p in assets}, **({ART_FILE: repository[ART_FILE]} if ART_FILE in repository and self._art_for_playtest() else {})})        # .omni/art.json: the playtest measures feet against its declared floor band
@@ -1090,9 +1118,15 @@ class FreeProbeExecutor(GameProbeExecutor):
             except Exception as exc:        # noqa: BLE001 -- storage must not change the outcome
                 rows[name]['error'] = type(exc).__name__
         pt['shots'] = rows
+        if self.judging and self.last_judge is not None:
+            self.last_judge['shots'] = dict(shots)
         if sink is None:
             pt.setdefault('shots_error', 'no screenshot sink on this build: the pictures were taken and not kept')
         self._review_shots(pt, shots)
+
+    judging = False                # OMNI_BRIEF_JUDGE=owner on the owner's own build, not a nightly one (free_game_engine)
+    last_judge = None              # {'page', 'files', 'paths', 'sha256', 'shots'} of the last play, kept only when judging
+    judge_runner = None            # tests only: stands for the run without a model
 
     picture_returns = None         # OMNI_GAME_PLAYTEST_RETURNS (picture_returns.PictureReturns, set by free_game_engine): the look is then made once, by that stage, on the version that passed every gate
     last_playtest_shots = None     # {name: JPEG bytes} of the last play, kept for that stage only (a `last_*` name: put back with the chain's evidence when a revision is not adopted)
@@ -1234,9 +1268,13 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     from ..intelligence.task_policy import GAME_PLAYTEST_TASK
     from .flag import phone_play_enabled, repo_chars
     phone_play = phone_play_enabled(owner)             # an unknown value raises here, before anything is paid for
+    from .flag import buttons_enabled
+    buttons = buttons_enabled(owner)                   # the same: an unknown value raises here
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    from ..brief_judge import mode as judge_mode
+    executor.judging = judge_mode() == 'owner' and bool(owner) and nightly is False          # an unknown value raises here, before anything is paid for
     # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)
     if owner and nightly is False and gateway is not None:        # the owner's build only (OMNI_GAME_PLAYTEST=owner is read again where the pictures are taken): the one gateway the picture review may use
         executor.review_gateway = TaskTaggedGateway(gateway, GAME_PLAYTEST_TASK)
@@ -1259,6 +1297,8 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
         if drawn_return_enabled(owner):                 # an unknown value raises here, before anything is paid for
             from .drawn_return import install as install_drawn_return
             install_drawn_return(engine, gateway=gateway, stage=executor)
+    if buttons and nightly is False:
+        BT.install(engine, gateway=gateway, stage=executor)
     if phone_play:
         from .size_return import install as install_size_return
         install_size_return(engine, gateway=gateway, stage=executor)

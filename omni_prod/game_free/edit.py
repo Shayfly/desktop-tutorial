@@ -70,7 +70,7 @@ def _files(state: B.FreeState, base: dict) -> dict[str, str]:
     if history:
         notes['design_notes_history'] = history
     page = (B.unchecked_page(state.code) if state.rejection else
-            build_page(state.code, title=state.title, lang=state.lang, photos=B.photo_paths(base), art=B.art_paths(base), max_chars=B.limits_for(state.owner)[0], phone=B._phone_play(state)))
+            build_page(state.code, title=state.title, lang=state.lang, photos=B.photo_paths(base), art=B.art_paths(base), max_chars=B.limits_for(state.owner)[0], phone=B._phone_play(state), buttons=B._buttons(state)))
     if state.rejection:
         notes.pop(KIT_RECORD, None)
     else:
@@ -158,11 +158,14 @@ class FreeGameEditEngine:
         from ..attempt_ledger import TaskTaggedGateway
         from .flag import phone_play_enabled, repo_chars
         phone_play_enabled(self.owner)             # an unknown value raises here, before anything is paid for
+        from .flag import buttons_enabled
+        buttons_enabled(self.owner)
         notes = json.loads(repository[B.NOTES_FILE])
         state = B.FreeState(build_id=self.modification_id, owner=self.owner, rejected_rounds=min(B.REJECTED_ROUNDS, max(1, self.max_repair_rounds)))
         state.code, state.title, state.lang, state.notes = repository[B.CODE_FILE], str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
         state.edit = True
         state.phone = B.PHONE_MARK in repository[B.PAGE_FILE]          # a change keeps the page it was built as (gate_replay judges so): a game without phone play is not refused over its checks
+        state.buttons = B.BUTTONS_MARK in repository[B.PAGE_FILE]          # and so for its action buttons (OMNI_GAME_BUTTONS)
         state.request = f'{spec.summary}\n\nTHE CUSTOMER NOW ASKS FOR THIS CHANGE: {followup}'
         probe = B.FreeProbeExecutor(self.probe, self.sandbox)
         probe.state = state

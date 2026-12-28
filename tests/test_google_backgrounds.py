@@ -67,6 +67,13 @@ class Both(Venice):
         return self.say(200, {'id': req.full_url.rsplit('/', 1)[1], 'status': 'completed', 'steps': [{'type': 'model_output', 'content': [video]}]})
 
 
+@pytest.fixture(autouse=True)
+def scarce(monkeypatch):
+    """A scarce budget for the tests of the ORDER the money buys in (the cap of 2026-12-27: 3 USD, 20 clips). The cap of today is held at its edge in
+    test_venice_video.test_ten_dollars_of_video_is_the_edge_of_a_build."""
+    monkeypatch.setattr(VV.VeniceVideoProvider, 'trial_limits', (20, Decimal('3.00')))
+
+
 def desk(both, *, inner=None, store=None, env=ENV, build='b1'):
     journal = GV.budget_journal(inner if inner is not None else Durable(), build_id=build, env=env, picture_cap=40)
     return GV.open_studio(build, env=env, journal=journal, artifact_store=store if store is not None else MemoryArtifactStore(), urlopen=both.urlopen,

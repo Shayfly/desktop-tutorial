@@ -102,6 +102,7 @@
           <button id="sbAll" class="ghost" type="button" data-i18n="allProjects" aria-haspopup="dialog"></button>
           <button id="sbTemplates" class="ghost" type="button" data-i18n="workspaceTemplates" aria-haspopup="dialog"></button>
           <button id="sbDomains" class="ghost" type="button" data-i18n="workspaceDomains" aria-haspopup="dialog"></button>
+          <button id="sbCharacters" class="ghost" type="button" data-i18n="savedCharacters" aria-haspopup="dialog" hidden></button>
           <button id="projectMenuBtn" class="ghost" type="button" aria-haspopup="dialog" data-i18n="renameArchive" aria-describedby="renameHint"></button>
           <p class="hint sbHint" id="renameHint" data-i18n="renameNeedsProject"></p>
         </nav>
@@ -304,6 +305,15 @@
     <form method="dialog"><button type="submit" class="ghost" data-i18n="close"></button></form>
   </header>
   <div id="workspaceDialogBody"></div>
+</dialog>
+
+<dialog id="characterDialog" aria-labelledby="characterDeleteTitle" aria-describedby="characterDeleteBody">
+  <h2 id="characterDeleteTitle"></h2>
+  <p id="characterDeleteBody" data-i18n="characterDeleteWhat"></p>
+  <form method="dialog" class="row">
+    <button type="submit" id="characterKeep" value="keep" data-i18n="characterKeep"></button>
+    <button type="submit" class="danger" id="characterDeleteYes" value="delete" data-i18n="characterDeleteYes"></button>
+  </form>
 </dialog>
 
 <dialog id="deleteDialog" aria-labelledby="deleteTitle" aria-describedby="deleteBody">

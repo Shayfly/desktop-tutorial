@@ -509,7 +509,7 @@ def test_with_what_the_host_writes_the_owners_game_gets_a_video_studio(monkeypat
     env = host_env(monkeypatch)
     plan = worker_engine(monkeypatch, GAME, env, image_provider=SimpleNamespace(name='gemini-image-x'))[1]['art_plan']
     assert type(plan.video.provider) is VeniceVideoProvider and plan.video.provider.journal.cap_usd == Decimal('20')          # not the Google class it inherits from
-    assert plan.video.provider.journal.video_limits == (20, Decimal('3.00')) and plan.video.resolution == '480p'
+    assert plan.video.provider.journal.video_limits == (66, Decimal('10.00')) and plan.video.resolution == '480p'
 
 
 @pytest.mark.parametrize('request_', [NIGHTLY, dict(GAME, economics_quote=None), dict(GAME, economics_quote={'components': {}}), dict(GAME, economics_quote='unreadable')],

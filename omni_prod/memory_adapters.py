@@ -20,6 +20,8 @@ class MemoryArtifactStore:
         if key in self.objects: raise KeyError('immutable object already exists')
         self.objects[key]=bytes(data)
     def get_bytes(self,key): return self.objects[key]
+    def list_objects(self,prefix): return [(key,None) for key in sorted(self.objects) if key.startswith(prefix)]
+    def delete(self,key): self.objects.pop(key,None)
 
 class MemoryDeploymentRepository:
     def __init__(self): self.history=[]

@@ -118,6 +118,19 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(values(dotenv, 'OMNI_GAME_PLAYTEST_RETURNS'), ['off'])
         self.assertNotIn('OMNI_GAME_PLAYTEST_RETURNS', self.compose_worker_env())
 
+    def test_write_env_turns_the_brief_judge_on_for_the_owner_only(self):
+        # The owner 2026-12-28: report only, his account only. WORKER_ENV wins, `off` reverts; compose does not override it.
+        from omni_prod.brief_judge import enabled
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_BRIEF_JUDGE'), ['owner'])
+        env = {'OMNI_BRIEF_JUDGE': values(dotenv, 'OMNI_BRIEF_JUDGE')[0]}
+        self.assertEqual((enabled('usr_GCWlMxENgr9vpwph', env), enabled('usr_someone_else', env)), (True, False))
+        code, out, dotenv = run(overrides='OMNI_BRIEF_JUDGE=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_BRIEF_JUDGE'), ['off'])
+        self.assertNotIn('OMNI_BRIEF_JUDGE', self.compose_worker_env())
+
     def test_write_env_turns_phone_play_on_for_the_owner_only(self):
         # The owner 2026-12-23: a stick at the left, played sideways. WORKER_ENV wins, `off` reverts; compose does not override it.
         from omni_prod.game_free.flag import phone_play_enabled
