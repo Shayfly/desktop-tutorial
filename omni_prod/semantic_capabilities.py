@@ -25,6 +25,15 @@ SUPPORTED = frozenset({
     "media.video.generate", "target.mobile", "target.automation",
 })
 CHOICES = frozenset({"required", "not_required", "uncertain"})
+# The website engine's reading of a request (docs/design/site-engine.md section 3): what KIND of site the customer wants. Seven keys
+# that join the same list, read only by site_content/reading.py (and, for pictures, by site_art), on the owner's account behind
+# OMNI_SITE_FULL_PAGE. None of them is a capability: overrides() ignores them, and none can state a sign-in, personal data or stored
+# records, which stay the brief's own button decisions.
+SITE_KEYS = frozenset({
+    "site.pages.several", "site.catalogue", "site.shop", "site.booking", "site.owner_edits",
+    "site.pictures.per_item", "site.pictures.none",
+})
+SITE_LINE_PREFIX = "Site reading v1: "
 
 
 def _norm(value: str) -> str:
@@ -33,19 +42,22 @@ def _norm(value: str) -> str:
     return " ".join(value.casefold().split())
 
 
-def validate_decisions(raw: object, *, customer_text: str) -> tuple[list[dict], list[str]]:
-    """Reject ungrounded model inferences. Evidence must come from the user text."""
+def validate_decisions(raw: object, *, customer_text: str, site: bool = False) -> tuple[list[dict], list[str]]:
+    """Reject ungrounded model inferences. Evidence must come from the user text. `site`: this turn asked the model for the
+    website reading (site_content/reading.py), so SITE_KEYS are keys too; anywhere else they stay unknown keys, as before."""
     if not isinstance(raw, list):
         return [], ["semantic_decisions must be a list"]
     validated, rejected, seen = [], [], set()
-    for item in raw[:MAX_DECISIONS]:
+    keys = SUPPORTED | SITE_KEYS if site else SUPPORTED
+    bound = MAX_DECISIONS + (len(SITE_KEYS) if site else 0)
+    for item in raw[:bound]:
         if not isinstance(item, dict):
             rejected.append("semantic decision not an object")
             continue
         key, status, evidence, reason = (
             item.get("key"), item.get("decision"), item.get("evidence"), item.get("reason")
         )
-        if key not in SUPPORTED or status not in CHOICES or not isinstance(evidence, str) or not isinstance(reason, str):
+        if key not in keys or status not in CHOICES or not isinstance(evidence, str) or not isinstance(reason, str):
             rejected.append("unsupported semantic decision")
             continue
         if key in seen or not (3 <= len(evidence) <= 240) or not (1 <= len(reason) <= 220):
@@ -56,24 +68,63 @@ def validate_decisions(raw: object, *, customer_text: str) -> tuple[list[dict], 
             continue
         seen.add(key)
         validated.append({"key": key, "decision": status, "evidence": evidence, "reason": reason})
-    if len(raw) > MAX_DECISIONS:
+    if len(raw) > bound:
         rejected.append("semantic decision limit exceeded")
     return validated, rejected
 
 
 def updated_decisions(previous: object, new: object) -> list[dict]:
     """Latest user turn supersedes only the named capability; preserve the rest."""
-    out = {x["key"]: dict(x) for x in (previous or ()) if isinstance(x, dict) and x.get("key") in SUPPORTED}
+    keys = SUPPORTED | SITE_KEYS
+    out = {x["key"]: dict(x) for x in (previous or ()) if isinstance(x, dict) and x.get("key") in keys}
     for item in new or ():
-        if isinstance(item, dict) and item.get("key") in SUPPORTED:
+        if isinstance(item, dict) and item.get("key") in keys:
             out[item["key"]] = dict(item)
-    return list(out.values())[:MAX_DECISIONS]
+    return ([x for k, x in out.items() if k in SUPPORTED][:MAX_DECISIONS]
+            + [x for k, x in out.items() if k in SITE_KEYS])
 
 
 def encode_approved(decisions: object) -> str:
     safe = [dict(x) for x in decisions or () if isinstance(x, dict) and x.get("key") in SUPPORTED]
     return LINE_PREFIX + json.dumps({"version": SCHEMA_VERSION, "decisions": safe[:MAX_DECISIONS]},
                                     separators=(",", ":"), ensure_ascii=False)
+
+
+def _approved_block(full_prompt: str) -> str | None:
+    """The LAST server-generated approved-brief block: the customer's own text can imitate an earlier one."""
+    markers = list(re.finditer(
+        r"(?m)^--- Approved project brief \(binding; fingerprint [a-f0-9]{16}\) ---$",
+        full_prompt or "",
+    ))
+    return full_prompt[markers[-1].end():] if markers else None
+
+
+def encode_site(decisions: object) -> str:
+    """The approved website reading: written even with no decision, so the build knows the request WAS read."""
+    safe = [dict(x) for x in decisions or () if isinstance(x, dict) and x.get("key") in SITE_KEYS]
+    return SITE_LINE_PREFIX + json.dumps({"version": SCHEMA_VERSION, "decisions": safe[:len(SITE_KEYS)]},
+                                         separators=(",", ":"), ensure_ascii=False)
+
+
+def read_site(full_prompt: str) -> list[dict] | None:
+    """The website reading of the approved block: None when the brief was not read (no line), else its decisions. A line that
+    cannot be read raises ValueError: an approved reading is never dropped silently."""
+    block = _approved_block(full_prompt)
+    lines = [s for s in (block or "").splitlines() if s.startswith(SITE_LINE_PREFIX)]
+    if not lines:
+        return None
+    try:
+        parsed = json.loads(lines[-1][len(SITE_LINE_PREFIX):])
+        version, raw = parsed["version"], parsed["decisions"]
+    except (ValueError, TypeError, KeyError) as exc:
+        raise ValueError(f"the approved site reading cannot be read: {type(exc).__name__}") from exc
+    if version != SCHEMA_VERSION or not isinstance(raw, list) or len(raw) > len(SITE_KEYS):
+        raise ValueError(f"the approved site reading is not version {SCHEMA_VERSION}")
+    accepted, rejected = validate_decisions(
+        raw, customer_text="\n".join(str(x.get("evidence", "")) for x in raw if isinstance(x, dict)), site=True)
+    if rejected or any(x["key"] not in SITE_KEYS for x in accepted):
+        raise ValueError(f"the approved site reading holds a decision that is not valid: {rejected[:2]}")
+    return accepted
 
 
 def read_approved(full_prompt: str) -> list[dict]:

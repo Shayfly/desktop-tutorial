@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/semantic_capabilities.py",
+ "deleted_sha256": "32fa7795a7e42838ef63f24cd4f256287e00b5bae323142be0baa04036b152df",
+ "reason": "Website engine P1: validate_decisions and updated_decisions also accept the seven site.* keys, only where asked; the quote rule and the capability keys and bound are unchanged.",
+ "pr": "claude/site-engine-reading (no PR yet)",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "pending: not signed; prepared by the author for the owner"
+}

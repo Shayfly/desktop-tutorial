@@ -399,12 +399,34 @@ def _look_rule() -> str:
     return MODEL_RULE if _look_on() else ''
 
 
-def system_for() -> str:
-    """The system text of a call of this turn: the reading prompt, plus the led rules inside a led turn (the owner's account, owner_led)."""
+def _site_on(brief=None, message: str = '') -> bool:
+    """Does this turn ask the model for the website reading (site_content/reading.py: OMNI_SITE_FULL_PAGE=owner, the owner's account)?"""
+    from ..site_content import reading
+    return reading.on_turn(brief, message)
+
+
+def _site_rule(brief=None, message: str = '') -> str:
+    if not _site_on(brief, message):
+        return ''
+    from ..site_content.reading import MODEL_RULE
+    return MODEL_RULE
+
+
+def system_for(brief=None, message: str = '') -> str:
+    """The system text of a call of this turn: the reading prompt, plus the led rules inside a led turn (the owner's account, owner_led),
+    plus the website reading rule on a turn that asks for it."""
     if _led_on():
         from . import model_led as ML
-        return ML.system(SYSTEM) + _look_rule()
-    return SYSTEM
+        return ML.system(SYSTEM) + _look_rule() + _site_rule(brief, message)
+    return SYSTEM + _site_rule(brief, message)
+
+
+def _site_asked() -> bool:
+    """The site.* keys are accepted only on an account whose turn can ask for them (reading.on); the supervisor keeps them for a
+    website brief alone."""
+    from ..site_content import reading
+    from . import conversation_agent as agent
+    return reading.on(agent.current_account())
 
 
 def max_tokens_for() -> int:
@@ -414,11 +436,12 @@ def max_tokens_for() -> int:
     return MAX_OUTPUT_TOKENS
 
 
-def prompt_version_for() -> str:
+def prompt_version_for(brief=None, message: str = '') -> str:
+    site = '+site' if _site_on(brief, message) else ''
     if _led_on():
         from . import model_led as ML
-        return ML.LED_PROMPT_VERSION + ('+look' if _look_on() else '')
-    return PROMPT_VERSION
+        return ML.LED_PROMPT_VERSION + ('+look' if _look_on() else '') + site
+    return PROMPT_VERSION + site
 
 
 def contextual_user(message: str, brief=None, history=(), platform=None, led=None) -> str:
@@ -817,7 +840,7 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
         import logging
         logging.getLogger(__name__).warning('INTAKE_REPLY_REJECTED reason=%s chars=%s lang=%s', problem, len(reply), lang)
         return None, dropped + [f'reply rejected: {problem}']
-    semantic, semantic_drops = validate_decisions(raw.get('semantic_decisions', []), customer_text=message)
+    semantic, semantic_drops = validate_decisions(raw.get('semantic_decisions', []), customer_text=message, site=_site_asked())
     dropped.extend(semantic_drops)
     is_request = raw.get('is_request')
     if is_request is not None and not isinstance(is_request, bool):
@@ -893,7 +916,7 @@ class ModelInterpreter:
         call_id = new_call_id()          # THIS turn: the meter sums only the attempts carrying it
         mark = ledger_mark(self.gateway)
         try:
-            raw = self.gateway.complete_json(system=system_for(), user=contextual_user(message, brief, getattr(self, 'history', ()),
+            raw = self.gateway.complete_json(system=system_for(brief, message), user=contextual_user(message, brief, getattr(self, 'history', ()),
                                                                                         getattr(self, 'platform', None),
                                                                                         getattr(self, 'led', None)),
                                              max_tokens=(min(self.max_tokens, max_tokens_for()) if _led_on() else self.max_tokens), task='conversation', call_id=call_id)

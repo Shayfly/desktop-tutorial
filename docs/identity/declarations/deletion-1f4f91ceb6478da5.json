@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "d821eecd276f3dfcb46e021998f65e9d6f1ec3caeb701e8bc223d13dbbdb3509",
+ "reason": "Website engine P1: system_for and prompt_version_for take the brief and message and append the site rule on the owner's flagged turns only; byte for byte the same otherwise (tests/test_site_reading.py TheModelIsAsked).",
+ "pr": "claude/site-engine-reading (no PR yet)",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "pending: not signed; prepared by the author for the owner"
+}

@@ -1,0 +1,25 @@
+{
+ "pr": "site-engine-flag",
+ "sha256": [
+  "tests/test_write_env_site_full_page.py"
+ ],
+ "controls": [
+  {
+   "id": "SF1",
+   "what": "write-env.sh no longer writes OMNI_SITE_FULL_PAGE=owner",
+   "mutations": [
+    {
+     "file": "infra/worker-host/write-env.sh",
+     "old": "echo \"OMNI_SITE_FULL_PAGE=owner\" >> .env\n",
+     "new": "true\n"
+    }
+   ],
+   "targets": [
+    "tests/test_write_env_site_full_page.py::SiteFullPageDefault"
+   ],
+   "expect_failed": [
+    "test_absent_becomes_owner_and_the_code_accepts_it"
+   ]
+  }
+ ]
+}

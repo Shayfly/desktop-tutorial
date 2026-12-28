@@ -1,3 +1,16 @@
+# 2026-12-28 - Website engine P4: estimate, trial record, effects (Claude Code; branch `claude/site-engine-reading`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION: before the build button the owner reads one line of dollars and minutes for a free-page build (caps until 3 builds are measured: up to 28 USD and 90 minutes); `scripts/site_engine_trial.py` writes one line per trial build (read-only); `site_route.effects` is derived from the build's own records.
+- VERIFIED LOCALLY, no paid call: `tests/test_site_estimate.py` 14/14; spec `site_estimate` 9/9.
+- NOT VERIFIED: the trial script against a real build (none exists yet). The pictures' `changed` effect is written as unknown until the per-picture check of package P2 records it.
+
+# 2026-12-28 - Website engine P1: the reading, the approval rows, the choice of mechanism (Claude Code; branch `claude/site-engine-reading`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION (owner's account only, behind `OMNI_SITE_FULL_PAGE=owner`, code default off): the reading model also answers seven `site.*` questions with the customer's quoted words; the approval card says what he gets ("אתר למסעדה, עמוד אחד, בלי הזמנות") and each decision; an unclear point is asked at most twice, then a declared choice is written; `site_content.decide` chooses the mechanism from the approved reading (`omni_prod/site_content/reading.py`); a half-set engine refuses before any paid call.
+- VERIFIED LOCALLY with a scripted model (no paid call): `tests/test_site_reading.py` 23/23 on the real supervisor and the real `decide()`; spec `site_reading` 12/12; a phone screenshot of the card for one page and four pages.
+- NEEDED TO SWITCH ON: `OMNI_SITE_FULL_PAGE=owner` on the worker AND on the API host (the API host asks the model for the reading). NOT VERIFIED: what the live model answers to the addendum; the production values of either host.
+- LIMITS: several pages are still built by the library; a customer whose build is refused sees the general "site_render_defect" text (the missing setting is in the build's error record); `site_art` still reads "בלי תמונות מלאי" as no pictures until package P2 reads the decision.
+
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 
 - DEPLOYED 2026-12-27: #1048 (head 6b594107, merge f8e0ba94): worker run 52180251332 green, main checks 118 green and 4 skipped, the web app redeployed with `OMNI_VOICE_TRANSCRIBE=owner`. NOT VERIFIED: any live Venice call, any live recording.

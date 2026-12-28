@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/worker_route.py",
+ "deleted_sha256": "3cd5c839161ed73f9255662940e3a0e231448cdb0f0d61345bc07c5bfcd2b129",
+ "reason": "Website engine P1: the same call, passing the brief and message to system_for and prompt_version_for.",
+ "pr": "claude/site-engine-reading (no PR yet)",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "pending: not signed; prepared by the author for the owner"
+}
