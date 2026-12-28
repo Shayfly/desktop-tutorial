@@ -39,16 +39,37 @@ Code, never a model, writes the section: approved lines (escaped, marked as data
 A build records its choice of files at its start; a resume and a continuation use that record. After the site exists,
 the card's button places or removes files as a new version, by code: no model, no credits, and going back works.
 
-No word of a chat message decides anything about a file. A named section is used only when exactly one fits. A game
+A typed message about the files is read by one small model call, the same call that reads where the customer's own
+pictures go. It answers per file (place, remove, nothing, not sure) with the customer's words; code checks that those
+words are there and that the sentence does not forbid or ask (a short list of refusal words and the question mark, which
+can only turn "do it" into a question, never into an action). Unsure, or no answer: one question with two buttons (update
+the files as on their cards; my request is not about the files). Free only when the message holds nothing else but the
+placement and courtesy; anything more runs as a paid change in the same request, the files placed or removed by code.
+
+A named section is used only when exactly one fits. A game
 project takes no files. A file never fails a paid build: a site that cannot take it is delivered without, and the card
 says why.
 
 ## Not yet true on `claude/free-site-engine` (to change there)
 `full_page.pin()` wraps `FullPageTransform` **outside** the customer-files transform, so it rewrites `app.py` with the
 plain server (no PDF type, no range answers; on a first round with no `app.py` the files are left out) and restores
-`media-src 'none'`. `pin()` must put `FullPageTransform` inside it. Its number and CSP checks accept the files only
-because they run on the repository with the files taken out; any check run on the unstripped repository would see the
-customer's prices (marked there by the data comment).
+`media-src 'none'`. `pin()` must put `FullPageTransform` inside it:
+
+```python
+def pin(core, spec) -> None:
+    from ..customer_files.site import Transform
+    core.full_page.spec = spec
+    current = getattr(core, 'repository_transform', None)
+    if isinstance(current, Transform):
+        if not isinstance(current._inner, FullPageTransform):
+            current._inner = FullPageTransform(current._inner, core)
+    elif not isinstance(current, FullPageTransform):
+        core.repository_transform = FullPageTransform(current, core)
+```
+
+Ready on this side: `Transform` takes the files out before it calls what runs inside it and puts them back after, and a
+change gives `guard_modification` and the business-kit guard the site without the files. The join itself is not merged and
+has no test here (that branch is not in this one).
 
 ## What must be set
 * API host (Vercel) and worker: `OMNI_CUSTOMER_FILES=owner` (`infra/worker-host/write-env.sh` writes it).
