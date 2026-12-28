@@ -1819,6 +1819,8 @@ class ConversationSupervisor:
         if spent.get('reservation_id'):
             turn.reservation_id, turn.cost_usd, turn.cost_state = spent['reservation_id'], spent.get('cost_usd'), spent['cost_state']
         turn.led = True                                  # the platform's words stand: no model rewrites the question
+        if own['status'] == 'ask':                       # the same choice as buttons, as in the change panel
+            turn.actions += [{'type': 'picture_place', 'choice': c} for c in own.get('choices', [])]
         if row is None:                                  # nothing to keep them in yet
             turn.reply = OP.question(lang, len(own['metas']), own.get('choices', []))
             return

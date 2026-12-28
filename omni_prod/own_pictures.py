@@ -357,6 +357,8 @@ def resolve(message: str, count: int, places: list[dict], choose=None) -> tuple[
 def answer_of(message: str, choices: list[str], places: list[dict]) -> dict | None:
     """The customer's reply to the question: a listed name or its number, or a new name asked in words."""
     text = (message or '').strip()
+    if text in choices:                                             # a button sends the listed name itself
+        return {'place': text, 'new': False}
     m = re.fullmatch(r'\s*(\d{1,2})\s*[.)]?\s*', text)
     if m and 1 <= int(m[1]) <= len(choices):
         return {'place': choices[int(m[1]) - 1], 'new': False}

@@ -3591,6 +3591,8 @@ function actionButtons(actions) {
       out.push(btn);
     }
     // warehouse 128: the customer saw the draft in the message above; nothing enters the request until they approve it
+    if (a.type === 'picture_place') out.push(h('button', { type: 'button', class: 'secondary', dir: 'auto',
+      onclick: () => sendChat({ message: a.choice }, a.choice) }, a.choice));
     if (a.type === 'approve_reading') out.push(h('button', { type: 'button', class: 'primary', onclick: () => sendChat(
       {}, t('actApproveReading'), () => readingPath(a.draft_fingerprint, 'approve')) }, t('actApproveReading')));
     if (a.type === 'discard_reading') out.push(h('button', { type: 'button', class: 'secondary', onclick: () => sendChat(
@@ -4340,7 +4342,7 @@ function renderChat() {
       counts.SUCCEEDED ? ` · ${counts.SUCCEEDED} ${t('ts_SUCCEEDED')}` : ''));
   }
   if (S.mod && S.mod.status) kids.push(h('button', { type: 'button', class: 'statusline ghost', onclick: () => openTab('change') },
-    S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
+    S.mod.status === 'PICTURE_PLACE' ? S.mod.question : S.mod.status === 'READY_FOR_REVIEW' ? t('modReview') : S.mod.status === 'ACCEPTED' ? t('modAccepted') : t('modQueued')));
   const atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
   const heightBefore = box.scrollHeight, topBefore = box.scrollTop;
   const pickKey = pickFocusKey();

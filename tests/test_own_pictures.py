@@ -149,6 +149,13 @@ class OneModelCall(unittest.TestCase):
         self.assertEqual((status, got[0]['place']), ('ok', 'Hawk walks'), got)
         self.assertEqual(len(calls), 1)
 
+    def test_a_button_sends_the_listed_name_and_it_is_taken_as_that_place(self):
+        places = [{'name': 'ספגטי', 'aliases': [], 'within': []}, {'name': 'ספגטי בולונז', 'aliases': [], 'within': []},
+                  {'name': '2024', 'aliases': [], 'within': []}]
+        for choice in ('ספגטי', 'ספגטי בולונז', '2024'):
+            with self.subTest(choice):
+                self.assertEqual(OP.answer_of(choice, ['ספגטי בולונז', '2024', 'ספגטי'], places), {'place': choice, 'new': False})
+
     def test_exact_words_call_no_model(self):
         called = []
         OP.resolve('this is for the hawk walks', 1, self.PLACES, lambda *a: called.append(1))
@@ -412,6 +419,8 @@ class TheConversationBeforeTheBuild(unittest.TestCase):
             t = self.turn(s, 'זאת מנת הספגטי', 1)
             self.assertNotIn(OP.ASSET_KEY, self.assets(briefs))
             self.assertIn('ספגטי בולונז', t.reply)
+            choices = [a['choice'] for a in t.actions if a['type'] == 'picture_place']
+            self.assertEqual(choices, self.assets(briefs)[OP.PENDING_KEY]['choices'])          # one button a place
             self.turn(s, 'ספגטי בולונז')
         [row] = self.assets(briefs)[OP.ASSET_KEY]
         self.assertEqual(row['place'], 'ספגטי בולונז')
