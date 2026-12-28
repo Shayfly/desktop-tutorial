@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_stage.py",
+ "deleted_sha256": "c26c1f7b2e2a61d3596f25eb6d3b11644f1836d17e9d7727828f5146f1949f39",
+ "reason": "Join: a /2 brief takes only the customer's own screens as fixed section names. Carried from the package record: Website engine P2: the crew stage asks the /2 brief on an engine build, keeps it before the pictures and validates it on resume; a /1 build takes the same calls.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
