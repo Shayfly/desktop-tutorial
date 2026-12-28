@@ -352,8 +352,8 @@ def _locked_and_hidden(page, cdp, stick: dict, buttons: list, thr: float, bad, m
         return
     for side in walks:
         _hold_run(page, cdp, None, stick, side, UNDER_STEPS)
-        x = page.evaluate('() => { const s = window.__studio.stats(), v = window.__studio.declared().tracked[0].x, z = s.phone.zoom || 1; return { at: (v - s.phone.camX) * z, left: s.phone.safe.left, right: s.W - s.phone.safe.right }; }')
-        if x['left'] > 0 and not x['left'] - 1 <= x['at'] <= x['right'] + 1:
+        x = page.evaluate('() => { const s = window.__studio.stats(), v = window.__studio.declared().tracked[0].x, z = s.phone.zoom || 1; return { at: (v - s.phone.camX) * z, left: s.phone.safe.left, right: s.W - s.phone.safe.right, W: s.W }; }')
+        if x['left'] > 0 and 0 <= x['at'] <= x['W'] and not x['left'] - 1 <= x['at'] <= x['right'] + 1:          # on the screen and under them: who left the screen is not under a control
             bad('fighter_under_controls', f"walking {'right' if side > 0 else 'left'} the player ends at x {x['at']:.0f} on the screen, under the controls (they cover x below {x['left']:.0f} and above {x['right']:.0f}): keep every fighter between "
                                           "g.cam.x + g.safe.left and g.cam.x + g.W - g.safe.right (left and right of Studio.actor, or move the camera with him)", CUSTOMER['fighter_under_controls'])
             return
