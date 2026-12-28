@@ -1,3 +1,11 @@
+# 2026-12-28 - The first release of the day: action buttons, the brief judge, the characters screen (Claude Code; branch `claude/release-games-1`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING DEPLOY: the three sections below on one branch. Joining them: what the buttons play measured is said once, "everything is seen" is never said beside a told fault, a missing action and a second dead button are still told, a number its own quote contradicts is not used; deleting a character never costs another character a clip when a listed entry does not answer or is written meanwhile.
+- CI: 51 -> 55 negative-control shards, the owner's approval of 2026-12-28 by number ("כן, מאשר להגדיל ל-55 חלקים"): the tree plans 287.19 s at 51 (cap 284 s), 266.37 s at 55.
+- VERIFIED LOCALLY with fakes and scripted models: specs `brief_judge` 53/53, `saved_characters` 29/29, `game_buttons` 37/37; the related tests. The full suite runs in CI (CLAUDE.md 2.8, 2026-12-12).
+- REVIEWED by a separate reviewer agent (the author's own check); its one must and the two rare deletion cases are fixed; that last round was not re-reviewed.
+- NOT VERIFIED: any live Venice, Google or model call; a real build; a real phone. The web app needs `OMNI_GAME_VIDEO=owner` for the characters screen.
+
 # 2026-12-28 - The brief judge, stage 1: report only (Claude Code; branch `claude/brief-judge-report`; a new task to upgrade the results the customer sees; the owner 2026-12-28 "כן")
 
 - IMPLEMENTED, AWAITING LIVE VERIFICATION, behind `OMNI_BRIEF_JUDGE` (code default off; `write-env.sh` writes `owner`): for the owner's own build, the summary says what of his request was not seen or could not be judged, style not as asked, unreadable text, buttons that change nothing or do not look like their label, the pause button, response time, and the dead buttons and menus `click_flow` found. Nothing here fails or repairs a build.
