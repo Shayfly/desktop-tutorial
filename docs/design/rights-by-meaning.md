@@ -20,24 +20,33 @@ name is left. (The first version replaced names in texts and files; it broke `<c
 |---|---|
 | general, original, mention ("a WhatsApp button") | goes on as written |
 | inspiration ("like Pokemon") | goes on; the builder gets the facts and the rule |
-| own_asset ("my logo") | one confirmation, kept for the project and reused in later changes, whatever the name is called there |
+| own_asset ("my logo") | one press per project: several own things are one item on the card, and "it is mine" is reused for every later own thing of the project. His own names are never treated as borrowed, also when he asks for a new design |
 | exact_use, real_person, unclear | one card with every open item: "make something original" or "I have the right" |
 
 3. **Build** (`omni_prod/rights_product.py`). Every model call of the build carries the request exactly as written and, beside it, a facts block: the quotes that are a reference, what is wanted,
    what is allowed, and the rule (invent original names, characters, looks and logos; the customer's own facts, links and ordinary words stay). The block is added at the build's gateway, so the
    stored prompt, the contract and the checkpoints do not change and a continued build gets it too.
-4. **Pictures.** A description of a paid picture or clip that holds a borrowed name as a whole word goes back once with the reason. If the name is still there, that picture is refused before its
-   price is asked.
+4. **Pictures.** A description of a paid picture or clip that holds a borrowed name as a whole word goes back once with the reason. The English line that opens every picture of a
+   game goes back once for all of them. This step never stops a build: when the call or the storage fails, or the new description still has the name, the picture is bought from the
+   description as it was, the record holds why, and the customer's line says that a picture's description still held the name. Only a rewrite without the name is stored, so a later
+   try asks again.
 5. **Look** after the build passed. Only whole words in text a person reads: never tags, attributes, code, addresses. A hit is one finding to the developer, once, on the road the other reviewers use
-   (`omni_prod/rights_return.py`); his version is taken only when it passes every check. A name the customer also uses for himself is recorded and not sent.
-6. **Release.** The gate uses the recorded decision and does not judge the text again. "The name is not in the text of the product" is said only when a name was read, the builder was told and the
-   look found nothing. Else the line says what is known: the name is left and where, it was not checked, or the version was already written.
+   (`omni_prod/rights_return.py`); his version is taken only when it passes every check. A name the customer also uses for himself is recorded and not sent. The version he returns must also name it fewer times, or the passed version stays.
+   Detection only (said as "may appear", never sent back and never changed): the name after one or two joined Hebrew letters, and a script string that is exactly the name.
+6. **Release.** The gate uses the recorded decision and does not judge the text again. The line says only what was done: the name was looked for as a separate word and not found, and
+   joined letters and titles drawn by code are not fully checked. Else it says that the name is left or may appear and where, that it was not checked, or that the version was
+   already written.
 
 ## When the reading fails
-The old gate answers, *before* spending. Clear: the build goes on and the record says `floor`. Not clear: the same card, with "check again" when another try can help. Reason: this keeps today's
-protection, adds no silent clearance and leaves no dead end. An answered card is not asked again for the same text.
+Nothing is asked and nothing stops. What the old gate would stop on (a pattern, which cannot tell a knight from a real person or goods on sale from a copy) is given to the builder as
+*possibly* somebody else's, with the rule: make an original where it does, keep it where it is the customer's own, goods he sells or a service he uses. The record says `floor`, the
+names are only reported ("may appear"), and the customer is told that the request was not read. A later admission of the same text reads again.
 
 ## What a decision is bound to
+**An approved addition to a game** (branch `claude/game-continue-stages`): the change that builds it has a mark for its text. A mark is never read (`_rights_by_meaning` returns
+nothing for it). The worker of that branch finds the change that proposed the addition (`asked_by` in the plan; same project, same account, the row's text digest equals the plan's) and calls
+`rights_product.for_original(<that row's text>, <that row's rights evidence>, account_id=..., project_key=..., store=...)`. It refuses a mark, the decision of another request and one of another project or account.
+
 The digest of the text, the project key and the account; the worker refuses a row whose record does not match. Answers are append only and hold the version and digest of the words shown, the language and
 the time. A request cannot carry a decision: the item is made on the server. The confirmation is the customer's declaration (`verified: false`), not proof of a right.
 
@@ -49,11 +58,15 @@ the time. A request cannot carry a decision: the item is made on the server. The
 With the API alone, a decision is asked for and the old gate still stops the build. To turn it off: the API first.
 
 ## Limits
-- Cost: one call, estimated at $0.01 to $0.03 for each distinct text (about 5k tokens in, 0.7k out). An estimate: no live model was called. The facts block adds about 500 tokens (an estimate) to each call of a
-  build that has a reference.
+- Cost: the reading is one call for each distinct text, two when the first answer cannot be used; estimated at $0.01 to $0.03 a call (about 5k tokens in, 0.7k out). Then, on a build
+  with a reference: about 500 tokens on each call; one rewrite for the game's line, and one for each other description that still names it (not measured: no live model was called);
+  at most one repair round.
 - A model that calls a protected use "general" is believed when its quote is right. Code proves that every flagged place was answered, not that the answer is wise.
 - Whether the builder follows the rule is not proven without a live build. What it leaves in the text is found; a look-alike with no name is not.
-- The look does not see: a name inside a finished picture; a name in an attribute (a share title, an alternative text); a Hebrew name with a joined letter ("לפוקימון"); one word alone in a script.
+- The look does not see: a name inside a finished picture; a name in an attribute (a share title, an alternative text); a title put together by code from parts; a longer script string
+  without spaces that holds the name; Arabic joined letters. "May appear" can be a word of another meaning (מה + דורה in מהדורה).
+- A name in a second place of the request that the reading did not explain is taken as the customer's own word: it is not looked for, and the line says it is in the product.
+- With a failed reading nothing is sent back and no description is rewritten: the builder's rule is all there is.
 - A return needs 1,800 s of the build's time and a repair round. A build driven by an approved plan (`OMNI_PLAN_DRIVEN`), a change, and a finished version that is only delivered get the look and no
   return: the record says `left` and so does the customer's line.
 - If the reading takes the customer's own invented name for a reference, no code renames it. Outside the wrong quote it is his word and is left alone; if it stands only inside the quote the
