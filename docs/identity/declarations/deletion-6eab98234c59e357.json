@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_google_video.py",
+ "deleted_sha256": "8ac7d20857693a0b8f86f5fe2119356caa424a62288f2c378015d1d1f5879ef1",
+ "reason": "10 USD video cap per game build (owner 2026-12-28): the asserted video limits (20, 3.00) replaced by (66, 10.00).",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

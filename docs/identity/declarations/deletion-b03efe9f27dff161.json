@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "e817ca8d342c8e5c59bf9f823dd8c0f91905613970d4f9dcc8419952858d6d0c",
+ "reason": "Action buttons (owner 2026-12-28, \"כן\"): the free game test line is rewritten to also run tests/test_game_buttons_browser.py; no test or step removed.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

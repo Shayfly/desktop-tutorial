@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/probe.py",
+ "deleted_sha256": "27c34c4fda000a56b2a724b2e4d4ca2f32dfdaa98285f174add5064d0a4d7841",
+ "reason": "Action buttons (owner 2026-12-28, \"כן\"): lines rewritten so the probe measures up to four buttons and what each press asked of the actor.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}

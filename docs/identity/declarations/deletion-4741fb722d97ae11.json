@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "ea1f1d39a903ffec80541ebe9d59676e4ea6c8e8551c6b0c47c4c13bb0979f5e",
+ "reason": "Action buttons (owner 2026-12-28, \"כן\"): the clip order is rewritten so the motions the buttons need are bought first; a page without a roster carries at most 20 MP4 files.",
+ "pr": "claude/game-action-buttons (no PR yet)",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "awaiting the owner; not signed"
+}
