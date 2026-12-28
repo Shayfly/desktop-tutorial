@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_engine_joined.py",
+ "line_sha256": "b63a87d5feb7f23bfeee5132aab5bfe3a0667a5a77a1a290262c227b5e2ec1f7",
+ "count": 1,
+ "reason": "A new browser test: TheJoinedPath is skipUnless(CHROMIUM), as the other tests that need the local browser. It weakens no existing check.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}
