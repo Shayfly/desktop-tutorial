@@ -143,6 +143,66 @@
    "envs": [
     "pg"
    ]
+  },
+  {
+   "id": "PGC8",
+   "what": "the evidence of the request travels with the mark, away from its text",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "rights_evidence=[])          # the worker",
+     "new": "rights_evidence=asked['rights_evidence'])          # the worker"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_the_build_reads_the_words_and_their_evidence_from_the_row_that_asked"
+   ],
+   "expect_failed": [
+    "test_the_build_reads_the_words_and_their_evidence_from_the_row_that_asked"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC9",
+   "what": "the worker does not judge the words before the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "def _may_be_made(engine, words: str, plan: dict, lang: str, *, target_markets, rights_evidence) -> None:\n",
+     "new": "def _may_be_made(engine, words: str, plan: dict, lang: str, *, target_markets, rights_evidence) -> None:\n    return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_name_that_is_someone_elses_is_refused_by_the_real_gate_before_anything_is_bought"
+   ],
+   "expect_failed": [
+    "test_a_name_that_is_someone_elses_is_refused_by_the_real_gate_before_anything_is_bought"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC10",
+   "what": "the worker does not read the row that asked: a mark goes on as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        request = the_request(request, repository, jobs.get_request, owner=_is_owner(request['user_id']))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_worker_with_the_flag_off_refuses_the_mark_and_the_plan_is_kept"
+   ],
+   "expect_failed": [
+    "test_a_worker_with_the_flag_off_refuses_the_mark_and_the_plan_is_kept"
+   ],
+   "envs": [
+    "pg"
+   ]
   }
  ]
 }

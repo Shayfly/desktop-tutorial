@@ -34,10 +34,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_free_continue.py::test_off_the_model_is_asked_exactly_as_before_and_the_mark_is_only_words"
+    "tests/test_game_free_continue.py::test_off_the_model_is_asked_exactly_as_before_and_a_mark_reaches_no_model"
    ],
    "expect_failed": [
-    "test_off_the_model_is_asked_exactly_as_before_and_the_mark_is_only_words"
+    "test_off_the_model_is_asked_exactly_as_before_and_a_mark_reaches_no_model"
    ]
   },
   {
@@ -133,8 +133,8 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/continue_game.py",
-     "old": "    build_id = addition_id(repository, plan)\n    _not_turned_down(engine, build_id, lang)\n    if control",
-     "new": "    build_id = addition_id(repository, plan) + engine.modification_id\n    _not_turned_down(engine, build_id, lang)\n    if control"
+     "old": "    build_id = addition_id(repository, plan)\n    _not_turned_down(engine, build_id, lang)\n    words",
+     "new": "    build_id = addition_id(repository, plan) + engine.modification_id\n    _not_turned_down(engine, build_id, lang)\n    words"
     }
    ],
    "targets": [
@@ -440,8 +440,8 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "min_quality=min_quality, art_plan=art_plan, control=control)",
-     "new": "min_quality=min_quality, art_plan=art_plan)"
+     "old": "min_quality=min_quality, art_plan=art_plan, control=control, words=",
+     "new": "min_quality=min_quality, art_plan=art_plan, words="
     }
    ],
    "targets": [
@@ -642,6 +642,23 @@
    ],
    "expect_failed": [
     "test_the_screen_shows_a_question_as_a_question_and_not_as_a_failed_change"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "with the flag off a mark is sent to the model as words",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/edit.py",
+     "old": "        elif CG.digest_in(followup) is not None:",
+     "new": "        elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py::test_off_the_model_is_asked_exactly_as_before_and_a_mark_reaches_no_model"
+   ],
+   "expect_failed": [
+    "test_off_the_model_is_asked_exactly_as_before_and_a_mark_reaches_no_model"
    ]
   }
  ]
