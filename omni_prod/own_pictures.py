@@ -4,10 +4,15 @@ A PLACE is any named part of THIS site: a section or a category, a card or a row
 a project, a branch. Which places exist is read from the customer's own brief before the build and from the site's own
 pages after it (own_pictures_page.page_places). No list of business types, trades or goods lives here.
 
-This module is the words side: the flag, the places a brief holds, matching a message to places (exact and near-exact in
-code; the rest by one small call of the conversation's model, which may only pick from the real list or quote a new
-name from the customer's own words, and may say it is not sure), and the brief's record. Never a guess: when the place
-is not certain the customer is asked one short question that lists the choices.
+UNDERSTANDING BELONGS TO THE MODEL; CODE ONLY VERIFIES. Code alone decides only when the message, apart from the
+picture, is nothing but the exact full name of one place (or the customer clicked a listed choice). Everything else goes
+to one small call of the conversation's model, which answers for EACH picture (a place of the real list, a new place,
+not a placement, or unsure) with the customer's own words, and quotes what else the message asks. Code then checks what
+can be checked: the place exists, every picture is answered once, the quote is whole words of the message and belongs to
+one place, order words ("the first", "picture 2") are respected, nothing is placed out of a refusal. Unsure or a failed
+check is one question; no model is a question. Never a guess.
+
+This module is the words side: the flag, the places a brief holds, that reading and its checks, and the brief's record.
 
 OMNI_OWN_PICTURES = off (default) | owner. `owner`: the owner's own account only (pricing.owner_account). Any other
 value raises.
@@ -24,11 +29,12 @@ _LOG = logging.getLogger(__name__)
 FLAG = 'OMNI_OWN_PICTURES'
 MODES = ('off', 'owner')
 MAX_PICTURES = 20
-MAX_PLACES = 80
 MAX_NAME = 80
 ASSET_KEY = 'place_pictures'                  # brief.assets: the pictures that have their place
 PENDING_KEY = 'place_pictures_pending'        # brief.assets: the one question that is open
-PROMPT_VERSION = 'own-pictures/1'
+PROMPT_VERSION = 'own-pictures/2'
+SHOWN = 40                                    # choices listed in a question; the rest are counted and can be typed
+UNDER = ' › '                                 # one name in two places: "parent › name"
 
 
 def mode(env=None) -> str:
@@ -81,77 +87,27 @@ def _variants(w: str) -> set[str]:
     return out
 
 
-def _one_typo(a: str, b: str) -> bool:
-    """One letter added, dropped, changed or swapped with its neighbour, in words of five letters or more."""
-    if min(len(a), len(b)) < 5 or abs(len(a) - len(b)) > 1 or a == b:
-        return False
-    i = 0
-    while i < min(len(a), len(b)) and a[i] == b[i]:
-        i += 1
-    if len(a) == len(b):
-        return a[i + 1:] == b[i + 1:] or (a[i:i + 2] == b[i:i + 2][::-1] and a[i + 2:] == b[i + 2:])
-    long, short = (a, b) if len(a) > len(b) else (b, a)
-    return long[i + 1:] == short[i:]
-
-
-def _has(word: str, line: list[set[str]]) -> int | None:
-    """Position in the line of the first word that is this word (or one typo from it)."""
-    mine = _variants(word)
-    for i, theirs in enumerate(line):
-        if mine & theirs:
-            return i
-    for i, theirs in enumerate(line):
-        if any(_one_typo(a, b) for a in mine for b in theirs):
-            return i
-    return None
-
-
 def key(name: str) -> str:
     return ' '.join(words(name))
 
 
+def leaf(name: str) -> str:
+    return name.split(UNDER)[-1]
+
+
 def same_name(a: str, b: str) -> bool:
-    """One place under two spellings: the same words, each the same word or one typo, a Hebrew prefix apart."""
+    """One name under two spellings: the same words, a Hebrew prefix or an article apart. No typos are forgiven."""
     x, y = words(a), words(b)
-    return bool(x) and len(x) == len(y) and all(_has(w, [_variants(v)]) is not None for w, v in zip(x, y))
+    return bool(x) and len(x) == len(y) and all(_variants(w) & _variants(v) for w, v in zip(x, y))
 
 
-def matches(line: str, places: list[dict]) -> list[dict]:
-    """The places the line names, each under its whole name, in the order the line names them. A shorter name inside a
-    longer matched one is not counted, and neither is a place that holds another matched place (the customer said
-    "in the pasta area, on the aglio e olio": the dish)."""
-    said = [_variants(w) for w in words(line)]
-    found: dict[str, tuple[int, set[int], dict]] = {}
-    for p in places:
-        for name in (p['name'], *p.get('aliases', ())):
-            at = [_has(w, said) for w in words(name)]
-            if at and None not in at:
-                found.setdefault(key(p['name']), (min(at), set(at), p))
-                break
-    items = list(found.values())
-    keep = [(pos, at, p) for pos, at, p in items
-            if not any(at < other for _, other, _ in items)]
-    inside = {key(a) for _, _, p in keep for a in p.get('within', ())}
-    keep = [x for x in keep if key(x[2]['name']) not in inside]
-    return [p for _, _, p in sorted(keep, key=lambda x: x[0])]
-
-
-def partial(line: str, places: list[dict]) -> tuple[dict | None, list[dict]]:
-    """(the one place, all candidates) when the line says only part of a name. A word of four letters or more that one
-    place alone holds names it, as do two or more words more than any other place shares; anything else is a choice."""
-    said = [_variants(w) for w in words(line)]
-    scored = []
-    for p in places:
-        hits = [w for w in words(p['name'])
-                if len(w) >= 4 and not _PLACING.search(w) and _has(w, said) is not None]
-        if hits:
-            scored.append((len(hits), p))
-    if not scored:
-        return None, []
-    best = max(n for n, _ in scored)
-    top = [p for n, p in scored if n == best]
-    certain = len(top) == 1 and (len(scored) == 1 or best >= 2)
-    return (top[0] if certain else None), [p for _, p in scored]
+def _span(needle: str, hay: list[str], *, loose: bool = False) -> int | None:
+    """Where the words of `needle` stand, whole and in order, in the message's words; None when they do not."""
+    want = words(needle)
+    for i in range(len(hay) - len(want) + 1 if want else 0):
+        if all(w == h or loose and _variants(w) & _variants(h) for w, h in zip(want, hay[i:i + len(want)])):
+            return i
+    return None
 
 
 # ---------------------------------------------------------------------------------------------- the brief's places
@@ -177,8 +133,17 @@ def brief_places(text: str) -> list[dict]:
 
     def add(name: str, within: tuple = ()) -> None:
         name = _entry(name)
-        if name and key(name) and key(name) not in out and len(out) < MAX_PLACES and not _HERO_WORDS.search(name):
+        if not (name and key(name)) or _HERO_WORDS.search(name):
+            return
+        there = out.get(key(name))
+        if there is None:
             out[key(name)] = {'name': name, 'within': within}
+        elif within and there['within'] and key(within[0]) != key(there['within'][0]):
+            # one name under two headings: each is named with its parent
+            for parent in (there['within'][0], within[0]):
+                full = f'{parent}{UNDER}{name}'
+                out.setdefault(key(full), {'name': full, 'within': (parent,)})
+            there['twice'] = True
     for p in Fx._prices(text or '')[0]:
         add(p['label'])
     for m in _HEADED.finditer(text or ''):
@@ -197,176 +162,254 @@ def brief_places(text: str) -> list[dict]:
     for rx in (_BULLET, _QUOTED):
         for m in rx.finditer(text or ''):
             add(m.group(1))
-    return list(out.values())
+    return [p for p in out.values() if not p.get('twice')]
 
 
 # ---------------------------------------------------------------------------------------------- reading a message
-_LOGO = re.compile(r'לוגו|\blogo\b|شعار', re.I)
 _HERO_WORDS = re.compile(r'תמונה (?:ה)?ראשית|התמונה הראשית|\b(?:main|hero) (?:image|picture|photo)\b|الصورة الرئيسية', re.I)
 _BACKGROUND = re.compile(r'(?<![א-ת])[בוהל]{0,2}רקע(?![א-ת])|\bbackground\b|خلفية', re.I)
-_PLACING = re.compile(r'תמונה|תמונות|התמונ|צילום|שייך|שייכת|\b(?:picture|photo|image|pictures|photos|images|goes|put)\b|'
-                      r'صورة|صور|(?<![א-ת])(?:זה|זו|זאת|אלה|אלו)(?![א-ת])|\b(?:this|these)\b|هذه|هذا', re.I)
-# the customer asks for a part that is not there yet, in so many words; the name is theirs
-_NEW = re.compile(
-    r'(?<![א-ת])(?:אזור|איזור|קטגוריה|קטגורית|עמוד|אלבום|מדור|פינה|פינת)\s+(?:חדשה?\s+)?(?:בשם\s+|עבור\s+|ל(?=["״]?[^\s]))["״]?([^\n,.;"״]{2,40})'
-    r'|\b(?:area|section|page|category|album)\s+(?:for|called|named)\s+["“]?([^\n,.;"”]{2,40})'
-    r'|(?:قسم|صفحة|ألبوم)\s+(?:جديدة?\s+)?(?:باسم\s+|ل(?=\S))["“]?([^\n,.;،"”]{2,40})', re.I)
-_NEW_TAIL = re.compile(r'\s+(?:עם|with|مع)\s.*$', re.I)
-_ASKS_NEW = re.compile(r'תוסיף|תוסיפי|תוסיפו|להוסיף|תפתח|תיצור|צור|\badd\b|\bcreate\b|أضف|اضف|חדש|\bnew\b|جديد', re.I)
-_NUMBERED = re.compile(r'^\s*(?:(?:תמונה|תמונות|picture|pictures|photo|photos|image|images|صورة|صور)\s*)?'
-                       r'(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*[:.)\-–—]\s*(.+)$', re.I)
+_PICTURE_WORDS = frozenset(words('תמונה התמונה תמונות התמונות צילום picture pictures photo photos image images صورة الصورة صور الصور'))
+# a part of the message that forbids is never a placement, whatever was answered
+_REFUSALS = frozenset(words('אל לא בלי אסור dont not never without no لا لن ليس بدون'))
+_SENTENCE = re.compile(r'[^.,;:!?\n،؛؟]+')
+_AND = frozenset(words('and but אבל'))
 
 
-def new_place(line: str, places: list[dict]) -> str | None:
-    """The name of a part the customer asks to add, when no part of that name exists."""
-    m = _NEW.search(line)
-    if not m or not _ASKS_NEW.search(line):
-        return None
-    name = _NEW_TAIL.sub('', next(g for g in m.groups() if g)).strip(' -–—"״\'')
-    if not name or any(same_name(name, p['name']) for p in places):
-        return None
-    return name[:MAX_NAME]
+def _count_words(table: str) -> dict:
+    return {w: n for n, line in enumerate(table.split('|'), 1) for w in words(line)}
 
 
-def _one(line: str, places: list[dict]) -> dict | None:
-    """The one place this line names (a new one asked in words, or exactly one that exists), else None."""
-    new = new_place(line, places)
-    if new:
-        return {'place': new, 'new': True}
-    found = matches(line, places)
-    if not found:
-        only = partial(line, places)[0]
-        found = [only] if only else []
-    return {'place': found[0]['name'], 'new': False} if len(found) == 1 else None
+_ORDINALS = _count_words('ראשונה ראשון first الأولى الأول|שניה שנייה השני והשני second الثانية الثاني|שלישית שלישי third الثالثة الثالث|'
+                         'רביעית רביעי fourth الرابعة الرابع|חמישית חמישי fifth الخامسة|שישית שישי sixth السادسة|'
+                         'שביעית seventh السابعة|שמינית eighth الثامنة|תשיעית ninth التاسعة|עשירית tenth العاشرة')
+_LAST = frozenset(words('אחרונה אחרון האחרונה האחרון last الأخيرة الأخير'))
+_FIRSTS = frozenset(words('ראשונות ראשונים הראשונות הראשונים'))
+_LASTS = frozenset(words('אחרונות אחרונים האחרונות האחרונים'))
+_SEVERAL = _count_words('|שתי שתיים שני two 2|שלוש שלושת שלושה three 3|ארבע ארבעת four 4|חמש חמשת five 5')
 
 
-def _group(pictures, hit: dict, quote: str) -> dict:
-    return {'pictures': list(pictures), 'place': hit['place'], 'new': bool(hit.get('new')),
-            'mode': 'background' if _BACKGROUND.search(quote) else 'picture', 'quote': ' '.join(quote.split())[:200]}
+def _forms(table, word: str):
+    every = _variants(word) | (_variants(word[1:]) if word[:1] == 'و' and len(word) > 3 else set())
+    return next((f for f in (word, *sorted(every - {word}, key=len, reverse=True)) if f in table), None)
 
 
-def read_code(message: str, count: int, places: list[dict]) -> list[dict] | None:
-    """The groups code alone is certain of, covering every picture, else None."""
-    lines = [ln.strip() for ln in (message or '').splitlines() if ln.strip()]
-    if not lines or not 0 < count <= MAX_PICTURES:
-        return None
-    numbered = [_NUMBERED.match(ln) for ln in lines]
-    if any(numbered) and count > 1:
-        groups, seen = [], []
-        for ln, m in zip(lines, numbered):
-            if m is None:
-                continue
-            a, b = int(m[1]), int(m[2] or m[1])
-            hit = _one(m[3], places)
-            if hit is None or not 1 <= a <= b <= count:
-                return None
-            seen += range(a, b + 1)
-            groups.append(_group(range(a, b + 1), hit, ln))
-        return groups if sorted(seen) == list(range(1, count + 1)) else None
-    # a whole request may come with the picture: only its lines about pictures say where this one goes
-    about = [ln for ln in lines if _PLACING.search(ln) or _BACKGROUND.search(ln) or _NEW.search(ln)]
-    if about and len(lines) != count:
-        lines = about
-    if count > 1:
-        parts = lines if len(lines) == count else []
-        if not parts and len(lines) == 1:
-            parts = [x for x in re.split(r'\s*[,;،؛]\s*', lines[0]) if x.strip()]
-            parts = parts if len(parts) == count else []
-        hits = [_one(p, places) for p in parts]
-        if parts and all(hits):
-            return [_group([i], h, p) for i, (h, p) in enumerate(zip(hits, parts), 1)]
-    # one place for all of them ("these ten are Taiwan")
-    whole = ' '.join(lines)
-    hit = _one(whole, places)
-    return [_group(range(1, count + 1), hit, whole)] if hit else None
+def _references(tokens: list[str], count: int) -> list[tuple[int, set[int]]]:
+    """(position, pictures) for each way these words point at pictures by their order or number."""
+    out, i = [], 0
+    while i < len(tokens):
+        w, after = tokens[i], tokens[i + 1] if i + 1 < len(tokens) else ''
+        many, group = _forms(_SEVERAL, w), None
+        if many and _SEVERAL[many] > 1 and (_forms(_FIRSTS, after) or _forms(_LASTS, after)):       # "שתי הראשונות"
+            k = _SEVERAL[many]
+            group = set(range(1, k + 1)) if _forms(_FIRSTS, after) else set(range(count - k + 1, count + 1))
+            step = 2
+        elif w in ('first', 'last') and _forms(_SEVERAL, after):                                     # "the last two"
+            k = _SEVERAL[_forms(_SEVERAL, after)]
+            group = set(range(1, k + 1)) if w == 'first' else set(range(count - k + 1, count + 1))
+            step = 2
+        elif _forms(_ORDINALS, w) and _ORDINALS[_forms(_ORDINALS, w)] <= count:
+            group, step = {_ORDINALS[_forms(_ORDINALS, w)]}, 1
+        elif _forms(_LAST, w):
+            group, step = {count}, 1
+        elif _forms(_PICTURE_WORDS, w) and after.isdigit():                                          # "picture 2", "תמונה 1-3"
+            end = i + 2
+            while end < len(tokens) and tokens[end].isdigit():
+                end += 1
+            numbers = [int(x) for x in tokens[i + 1:end]]
+            group = set(range(numbers[0], numbers[-1] + 1)) if len(numbers) == 2 else set(numbers)
+            step = end - i
+        elif w.isdigit() and i == 0 and len(tokens) > 1:                                             # "2: shoes", "1-2 …"
+            end = 1
+            while end < len(tokens) - 1 and tokens[end].isdigit():
+                end += 1
+            numbers = [int(x) for x in tokens[:end]]
+            group = set(range(numbers[0], numbers[-1] + 1)) if len(numbers) == 2 else set(numbers)
+            step = end
+        else:
+            step = 1
+        if group:
+            out.append((i, {n for n in group if 1 <= n <= count}))
+        i += step
+    return out
+
+
+def _conjunction(word: str) -> bool:
+    return word in _AND or len(word) > 2 and word[0] in 'וو'
+
+
+def clauses(message: str, count: int) -> list[dict]:
+    """The message cut where the customer's own punctuation cuts it, and where one sentence points at several pictures:
+    {'tokens', 'at' (its place among all the words), 'pictures' (pointed at by order or number; empty when none)}."""
+    out, at = [], 0
+    for m in _SENTENCE.finditer(message):
+        tokens = words(m[0])
+        refs = _references(tokens, count)
+        cuts = [0]
+        if len(refs) > 1:                                  # "the first to X and the second to Y"
+            cuts += [i for i, w in enumerate(tokens) if i > refs[0][0] and _conjunction(w)]
+        for a, b in zip(cuts, [*cuts[1:], len(tokens)]):
+            inside = set().union(*[g for i, g in refs if a <= i < b]) if refs else set()
+            if out and a > 0 and not inside:
+                out[-1]['tokens'] += tokens[a:b]           # a piece that points at nothing stays with the one before
+            elif tokens[a:b]:
+                out.append({'tokens': tokens[a:b], 'at': at + a, 'pictures': inside})
+        at += len(tokens)
+    return out
 
 
 SYSTEM = (
-    "A customer of a website builder uploaded numbered pictures and wrote where they belong. PLACES is the list of the "
-    "places that really exist on THIS customer's site. Answer with JSON only: {\"groups\": [{\"pictures\": [numbers], "
-    "\"place\": <number in PLACES or null>, \"new_place\": <a name copied EXACTLY from MESSAGE, only when the customer "
-    "asks for a place that is not in PLACES, else null>, \"quote\": <the words copied exactly from MESSAGE>, "
-    "\"mode\": \"picture\" or \"background\", \"sure\": true or false}], \"not_placement\": true or false}. "
-    "Match by meaning, another language or a spelling mistake. If two places fit, or none, set place null and sure "
-    "false; never guess. Do not judge what a picture shows. not_placement is true only when the message is not about "
-    "where the pictures go at all.")
+    "A customer of a website builder uploaded PICTURES, numbered 1..n in the order attached, and wrote MESSAGE. PLACES is "
+    "the list of the places that really exist on THIS customer's site. Answer with JSON only: {\"pictures\": [one entry "
+    "for EACH picture number: {\"n\": number, \"answer\": \"place\" | \"new\" | \"none\" | \"unsure\", \"place\": <number "
+    "in PLACES when answer is place>, \"new_name\": <when answer is new: the new place's title copied EXACTLY from MESSAGE, "
+    "without words about the picture>, \"candidates\": [when unsure between places: their numbers], \"quote\": <the words "
+    "about this picture copied exactly from MESSAGE>, \"mode\": \"picture\" or \"background\"}], \"rest\": [every part of "
+    "MESSAGE that asks or tells anything besides where the pictures go, each copied exactly; [] when there is nothing "
+    "else], \"cancel\": true only when the customer says not to use the pictures at all}. place: the customer says this "
+    "picture belongs there (by meaning, another language or a spelling mistake). new: they ask for a place that is not in "
+    "PLACES. none: they do not say where to put it -- a question, a refusal, a complaint, a reference to the picture as an "
+    "example, a logo or the main picture. unsure: two places fit, or none does and they did not ask for a new one. Never "
+    "guess. Do not judge what a picture shows.")
 
 
-def _payload(message: str, count: int, places: list[dict]) -> str:
-    return json.dumps({'MESSAGE': message[:2000], 'PICTURES': count,
-                       'PLACES': [{'n': i, 'name': p['name'], **({'under': p['within'][0]} if p.get('within') else {})}
-                                  for i, p in enumerate(places[:MAX_PLACES], 1)]}, ensure_ascii=False)
+def _payload(message: str, count: int, places: list[dict], *, open_question: bool = False) -> str:
+    return json.dumps({'MESSAGE': message[:4000], 'PICTURES': count,
+                       **({'ANSWERING': 'the customer was asked where these pictures go; MESSAGE may be the answer'}
+                          if open_question else {}),
+                       'PLACES': [{'n': i, 'name': leaf(p['name']), **({'under': p['within'][0]} if p.get('within') else {})}
+                                  for i, p in enumerate(places, 1)]}, ensure_ascii=False)
 
 
-def read_model(raw, message: str, count: int, places: list[dict]) -> list[dict] | str | None:
-    """The model's answer, believed only as far as it can be checked: groups, 'pass' (not about places), or None (ask)."""
+def _checked(entry: dict, n: int, message: str, hay: list[str], parts: list[dict], places: list[dict]) -> dict | None:
+    """The place this picture's answer names, only as far as it can be verified; None is 'ask'."""
+    quote = entry.get('quote')
+    at = _span(quote, hay) if isinstance(quote, str) else None
+    if at is None:
+        return None
+    end = at + len(words(quote))
+    mine = [c for c in parts if c['at'] < end and at < c['at'] + len(c['tokens'])]
+    if any(w in _REFUSALS or w[:1] in 'וש' and w[1:] in _REFUSALS for c in mine for w in c['tokens']):
+        return None
+    pointed = [c['pictures'] for c in parts if c['pictures']]
+    if pointed and len(mine) > 1 and len({frozenset(c['pictures']) for c in mine}) > 1:
+        return None
+    if any(c['pictures'] and n not in c['pictures'] for c in mine) \
+            or (not any(c['pictures'] for c in mine) and any(n in p for p in pointed)):
+        return None
+    if entry.get('answer') == 'place':
+        i = entry.get('place')
+        if type(i) is not int or not 1 <= i <= len(places):
+            return None
+        chosen = places[i - 1]['name']
+        family = {key(chosen), *(key(a) for a in places[i - 1].get('within', ()))}
+        others = [p['name'] for p in places
+                  if key(p['name']) not in family and _span(leaf(p['name']), words(leaf(chosen)), loose=True) is None]
+        if any(_span(leaf(o), words(quote), loose=True) is not None for o in others):
+            return None                                   # the words name another place
+        twins = [p for p in places if p['name'] != chosen and key(leaf(p['name'])) == key(leaf(chosen))]
+        if twins and UNDER in chosen and _span(chosen.split(UNDER)[0], hay, loose=True) is None:
+            return None                                   # one name in two places: the parent decides
+        return {'place': chosen, 'new': False}
+    new = entry.get('new_name')
+    if not (isinstance(new, str) and key(new) and len(new.strip()) <= MAX_NAME and _span(new, hay, loose=True) is not None):
+        return None
+    if _PICTURE_WORDS & set(words(new)) or any(same_name(new, p['name']) for p in places):
+        return None
+    return {'place': new.strip(), 'new': True}
+
+
+def read_model(raw, message: str, count: int, places: list[dict]) -> dict | None:
+    """The model's answer, verified: {'groups', 'unsure': [picture numbers], 'candidates': [places], 'rest': [quotes],
+    'cancel'}; None when the answer as a whole cannot be used."""
     if not isinstance(raw, dict):
         return None
-    if raw.get('not_placement') is True:
-        return 'pass'
-    said = ' '.join(words(message))
-    out, seen = [], []
-    for g in raw.get('groups') or ():
-        if not isinstance(g, dict) or g.get('sure') is not True:
-            return None
-        pics = g.get('pictures')
-        quote = str(g.get('quote') or '')
-        if not (isinstance(pics, list) and pics and all(type(n) is int and 1 <= n <= count for n in pics)):
-            return None
-        if not key(quote) or key(quote) not in said:
-            return None
-        n, new = g.get('place'), g.get('new_place')
-        if type(n) is int and 1 <= n <= len(places[:MAX_PLACES]):
-            hit = {'place': places[n - 1]['name'], 'new': False}
-        elif n is None and isinstance(new, str) and key(new) and key(new) in said:
-            hit = {'place': new.strip()[:MAX_NAME], 'new': True}
+    entries, rest = raw.get('pictures'), raw.get('rest')
+    if not (isinstance(entries, list) and isinstance(rest, list)
+            and all(isinstance(e, dict) and type(e.get('n')) is int for e in entries)
+            and sorted(e['n'] for e in entries) == list(range(1, count + 1))):
+        return None
+    hay, parts = words(message), clauses(message, count)
+    placed, unsure, candidates = [], [], []
+    for e in sorted(entries, key=lambda e: e['n']):
+        if e.get('answer') == 'none':
+            continue
+        hit = _checked(e, e['n'], message, hay, parts, places) if e.get('answer') in ('place', 'new') else None
+        if hit is None:
+            unsure.append(e['n'])
+            candidates += [places[i - 1] for i in e.get('candidates') or () if type(i) is int and 1 <= i <= len(places)]
         else:
-            return None
-        seen += pics
-        group = _group(sorted(pics), hit, quote)
-        if g.get('mode') == 'background' and _BACKGROUND.search(message):
-            group['mode'] = 'background'
-        out.append(group)
-    return out if out and sorted(seen) == list(range(1, count + 1)) else None
+            placed.append((e['n'], hit, e))
+    for n, hit, e in list(placed):                       # one quote, two places: neither is believed
+        if any(key(x[2]['quote']) == key(e['quote']) and x[1]['place'] != hit['place'] for x in placed):
+            unsure.append(n)
+    groups: list[dict] = []
+    for n, hit, e in placed:
+        if n in unsure:
+            continue
+        mode = 'background' if e.get('mode') == 'background' and _BACKGROUND.search(message) else 'picture'
+        same = next((g for g in groups if (g['place'], g['new'], g['mode']) == (hit['place'], hit['new'], mode)), None)
+        if same:
+            same['pictures'].append(n)
+        else:
+            groups.append({'pictures': [n], **hit, 'mode': mode, 'quote': ' '.join(e['quote'].split())[:200]})
+    unique = list({p['name']: p for p in candidates}.values())
+    return {'groups': groups, 'unsure': sorted(unsure), 'candidates': unique if len(unique) > 1 else [],
+            'rest': [str(r) for r in rest if str(r).strip()], 'cancel': raw.get('cancel') is True}
 
 
-def resolve(message: str, count: int, places: list[dict], choose=None) -> tuple[str, list]:
-    """('ok', groups) | ('ask', the places to choose from) | ('pass', []) -- 'pass': not this feature's message.
-    `choose(system, user) -> dict | None` is the one model call."""
+def background(message: str) -> bool:
+    return bool(_BACKGROUND.search(message or ''))
+
+
+def website(brief=None, message: str = '') -> bool:
+    """The feature is for websites: a game (or a 3D experience) keeps its own road for the pictures."""
+    from .intake.families import brief_family, classify_family
+    family = brief_family(brief) if brief is not None else classify_family(message or '')
+    return family not in ('game', '3d_experience')
+
+
+def exact(message: str, places: list[dict]) -> str | None:
+    """The one place whose full name the whole message is."""
+    text = key(message)
+    hits = {p['name'] for p in places if text and text in {key(n) for n in (p['name'], *p.get('aliases', ()))}}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def read(message: str, count: int, places: list[dict], choose=None, *, open_question: bool = False) -> dict:
+    """What the message says about these pictures: {'groups', 'unsure', 'candidates', 'rest' (None: not read),
+    'cancel'}. `choose(system, user, max_tokens) -> dict | None` is the one model call. Pictures in neither list are not
+    a placement."""
     message = (message or '').strip()
-    if not 0 < count <= MAX_PICTURES or _LOGO.search(message) or _HERO_WORDS.search(message):
-        return 'pass', []
+    everything = list(range(1, count + 1))
+    ask = {'groups': [], 'unsure': everything, 'candidates': [], 'rest': None, 'cancel': False}
+    if not 0 < count <= MAX_PICTURES:
+        return {**ask, 'unsure': [], 'rest': []}
     if not message:
-        return 'ask', places
-    groups = read_code(message, count, places)
-    if groups:
-        return 'ok', groups
-    named = matches(message, places) or partial(message, places)[1]
-    placing = bool(named or _PLACING.search(message) or _BACKGROUND.search(message))
-    if not placing:
-        return 'pass', []
-    if choose is not None:
-        got = read_model(choose(SYSTEM, _payload(message, count, places)), message, count, places)
-        if got == 'pass':
-            return 'pass', []
-        if got:
-            return 'ok', got
-    return 'ask', (named if len(named) > 1 else places)
+        return {**ask, 'rest': []}
+    name = exact(message, places)
+    if name:
+        return {**ask, 'unsure': [], 'rest': [], 'groups': [
+            {'pictures': everything, 'place': name, 'new': False, 'mode': 'picture', 'quote': message}]}
+    if choose is None:
+        return ask
+    got = read_model(choose(SYSTEM, _payload(message, count, places, open_question=open_question), 300 + 90 * count),
+                     message, count, places)
+    return got or ask
 
 
 def answer_of(message: str, choices: list[str], places: list[dict]) -> dict | None:
-    """The customer's reply to the question: a listed name or its number, or a new name asked in words."""
+    """What code alone reads as the reply to the open question: a click or a name (exact), a listed number, or the
+    cancel button. Everything else is for the model."""
     text = (message or '').strip()
-    if text in choices:                                             # a button sends the listed name itself
+    if text in {t['cancel'] for t in TEXT.values()}:
+        return {'cancel': True}
+    if text in choices:
         return {'place': text, 'new': False}
-    m = re.fullmatch(r'\s*(\d{1,2})\s*[.)]?\s*', text)
-    if m and 1 <= int(m[1]) <= len(choices):
+    m = re.fullmatch(r'\s*(\d{1,3})\s*[.)]?\s*', text)
+    if m and 1 <= int(m[1]) <= len(choices[:SHOWN]):
         return {'place': choices[int(m[1]) - 1], 'new': False}
-    new = new_place(text, places)
-    if new:
-        return {'place': new, 'new': True}
-    found = matches(text, places)
-    return {'place': found[0]['name'], 'new': False} if len(found) == 1 else None
+    name = exact(text, places)
+    return {'place': name, 'new': False} if name else None
 
 
 # ---------------------------------------------------------------------------------------------- what is said
@@ -374,15 +417,18 @@ TEXT = {
     'he': {'ask': 'איפה לשים את {n}? כתבו שם או מספר:', 'pictures': lambda n: 'התמונה' if n == 1 else f'{n} התמונות',
            'none': 'אפשר לכתוב גם "אזור חדש ל..." עם שם.', 'placed': '{n} — "{place}"', 'done': 'קיבלתי. ',
            'new': ' (אזור חדש)', 'bg': ' (ברקע)', 'left': 'לא הצלחתי להבין לאן התמונות שייכות, ולכן לא שיבצתי אותן. '
-           'צרפו אותן שוב וכתבו את שם המקום.', 'one': 'תמונה {i}', 'many': 'תמונות {i}'},
+           'צרפו אותן שוב וכתבו את שם המקום.', 'one': 'תמונה {i}', 'many': 'תמונות {i}', 'more': 'ועוד {n} מקומות — אפשר לכתוב את השם.',
+           'cancel': 'לא לשבץ את התמונה', 'cancelled': 'בסדר, לא שיבצתי את התמונה.'},
     'en': {'ask': 'Where should {n} go? Write a name or a number:', 'pictures': lambda n: 'the picture' if n == 1 else f'these {n} pictures',
            'none': 'You can also write "a new area for ..." with a name.', 'placed': '{n} — "{place}"', 'done': 'Got it. ',
            'new': ' (new area)', 'bg': ' (as background)', 'left': 'I could not tell where the pictures belong, so I did not '
-           'place them. Attach them again and write the name of the place.', 'one': 'picture {i}', 'many': 'pictures {i}'},
+           'place them. Attach them again and write the name of the place.', 'one': 'picture {i}', 'many': 'pictures {i}', 'more': 'and {n} more places — you can write the name.',
+           'cancel': 'Do not place the picture', 'cancelled': 'All right, the picture was not placed.'},
     'ar': {'ask': 'أين نضع {n}؟ اكتبوا اسمًا أو رقمًا:', 'pictures': lambda n: 'الصورة' if n == 1 else f'الصور الـ{n}',
            'none': 'يمكن أيضًا كتابة "قسم جديد باسم ..." مع اسم.', 'placed': '{n} — "{place}"', 'done': 'وصلني. ',
            'new': ' (قسم جديد)', 'bg': ' (كخلفية)', 'left': 'لم أعرف أين مكان الصور، لذلك لم أضعها. أرفقوها من جديد '
-           'واكتبوا اسم المكان.', 'one': 'صورة {i}', 'many': 'صور {i}'},
+           'واكتبوا اسم المكان.', 'one': 'صورة {i}', 'many': 'صور {i}', 'more': 'و{n} أماكن أخرى — يمكن كتابة الاسم.',
+           'cancel': 'لا تضعوا الصورة', 'cancelled': 'حسنًا، لم أضع الصورة.'},
 }
 
 
@@ -390,10 +436,18 @@ def _t(lang: str) -> dict:
     return TEXT.get(lang, TEXT['en'])
 
 
-def question(lang: str, count: int, choices: list[str]) -> str:
+def cancel_words(lang: str) -> str:
+    return _t(lang)['cancel']
+
+
+def question(lang: str, count: int, choices: list[str], numbers: list[int] | None = None) -> str:
+    """`numbers`: which of the message's pictures are asked about, when the others already have their place."""
     T = _t(lang)
-    listed = '\n'.join(f'{i}. {name}' for i, name in enumerate(choices, 1))
-    return T['ask'].format(n=T['pictures'](count)) + ('\n' + listed if listed else '') + '\n' + T['none']
+    listed = '\n'.join(f'{i}. {name}' for i, name in enumerate(choices[:SHOWN], 1))
+    if len(choices) > SHOWN:
+        listed += '\n' + T['more'].format(n=len(choices) - SHOWN)
+    what = T['many' if len(numbers) > 1 else 'one'].format(i=', '.join(map(str, numbers))) if numbers else T['pictures'](count)
+    return T['ask'].format(n=what) + ('\n' + listed if listed else '') + '\n' + T['none']
 
 
 def said(lang: str, groups: list[dict]) -> str:
@@ -420,8 +474,8 @@ def record(assets: dict, metas: list[dict], groups: list[dict]) -> None:
                            'mode': g['mode'], 'quote': g['quote']})
     ids = {c['id'] for c in chosen}
     kept = [c for c in assets.get(ASSET_KEY) or () if c['id'] not in ids]
-    assets[ASSET_KEY] = (kept + chosen)[-MAX_PICTURES * 3:]
-    assets.pop(PENDING_KEY, None)
+    if kept or chosen:
+        assets[ASSET_KEY] = (kept + chosen)[-MAX_PICTURES * 3:]
 
 
 def _q(text: str) -> str:
@@ -433,7 +487,7 @@ def brief_lines(assets: dict) -> list[str]:
     return [f'Place picture {n} attachment: {p["id"]}; sha256={p["sha256"]}; area: "{_q(p["place"])}"; '
             f'new: {"yes" if p.get("new") else "no"}; mode: {p.get("mode", "picture")}. The customer\'s own words: '
             f'"{_q(p.get("quote", ""))}". The platform puts this picture there after the page is written: keep a heading '
-            f'or an entry named exactly "{_q(p["place"])}", and write no img for it.'
+            f'or an entry named exactly "{_q(leaf(p["place"]))}", and write no img for it.'
             for n, p in enumerate(assets.get(ASSET_KEY) or (), 1)]
 
 
@@ -465,19 +519,19 @@ def chooser(interpreter, *, account_id: str, project_id: str, request_key, spent
     if not (hasattr(interpreter, 'svc') and hasattr(interpreter, 'enqueue')):
         return None
 
-    def choose(system: str, user: str):
+    def choose(system: str, user: str, max_tokens: int):
         import hashlib
-        import uuid
         from .intake import budget as B
         try:
-            quote = B.quote(system=system, user=user, max_tokens=700, task='conversation',
+            quote = B.quote(system=system, user=user, max_tokens=max_tokens, task='conversation',
                             venice_profile=interpreter.venice_profile)
             digest = hashlib.sha256(user.encode('utf-8')).hexdigest()[:24]
             r = interpreter.svc.reserve(
-                idempotency_key=f'own-pictures:{account_id}:{project_id}:{request_key or uuid.uuid4().hex}:{digest}'[:300],
+                # the same request asked again (a retry, a click on its question) is the same reservation: paid once
+                idempotency_key=f'own-pictures:{account_id}:{project_id}:{digest}:{request_key or "-"}'[:300],
                 account_id=account_id, project_id=project_id, quote_=quote, caps=interpreter.caps,
                 lane=interpreter.lane, campaign_id=interpreter.campaign_id,
-                payload={'system': system, 'user': user, 'max_tokens': 700, 'task': 'conversation',
+                payload={'system': system, 'user': user, 'max_tokens': max_tokens, 'task': 'conversation',
                          'prompt_version': PROMPT_VERSION})
         except Exception as exc:  # noqa: BLE001 -- no budget or no quote: no call, the customer is asked
             _LOG.warning('OWN_PICTURES_MODEL_NOT_USED project=%s %s: %s', project_id, type(exc).__name__, str(exc)[:200])

@@ -22,28 +22,6 @@ from . import own_pictures_page as PG
 MARK = '148ai-own-picture:'
 _REPLACE = re.compile(r'תחליף|תחליפי|תחליפו|להחליף|החלף|החליפו|במקום|\breplace\b|\bswap\b|\binstead\b|استبدل|بدل|مكان', re.I)
 _ADD = re.compile(r'תוסיף|תוסיפי|תוסיפו|להוסיף|הוסף|גם את|\badd\b|\balso\b|أضف|اضف', re.I)
-# words that only say "this picture, there": no trade, product or kind of business is here
-_FILLER = frozenset(OP.words(
-    'את התמונה התמונות תמונה תמונות הזאת הזו הזה האלה אלה אלו זה זו זאת שלי שלה שלו של על ב ל עם בבקשה תודה כאן לשם פה '
-    'תחליף תחליפי תחליפו להחליף החלף תשים תשימי שימו לשים תוסיף תוסיפי הוסף להוסיף במקום בזאת בזו בזה היא הוא הן הם '
-    'אזור האזור באזור לאזור איזור קטגוריה קטגוריית מנה מנת במנה למנה עמוד בעמוד תשייך שייך שייכת הולכת הולך לתוך לך לי '
-    'אותה אותו אותן רוצה אני תעלה העלה ו גם הבאה הבאות האחרונה חדשה חדש רקע כרקע ברקע '
-    'this these that the a an of on in to for with my our please thanks picture pictures photo photos image images one ones '
-    'replace swap put add change goes go belongs is are it them here there area section page dish product item instead new '
-    'and also as background هذه هذا الصورة الصور صورة صور في على الى من قسم ضع أضف استبدل بدل هي هو لي من فضلك'))
-
-
-def is_plain(message: str, places: list[str]) -> bool:
-    """True when the message says only which picture goes where."""
-    named = {w for p in places for w in OP.words(p)}
-    left = []
-    for w in OP.words(message):
-        forms = OP._variants(w)
-        if not (w.isdigit() or forms & _FILLER or any(f in named or any(OP._one_typo(f, n) for n in named) for f in forms)):
-            left.append(w)
-    return len(left) <= 2
-
-
 def operation(message: str) -> str:
     if _REPLACE.search(message or ''):
         return 'replace'
@@ -52,26 +30,37 @@ def operation(message: str) -> str:
 
 def plan(repository: dict, message: str, attachments: list[dict], *, choose=None, picked: str | None = None) -> dict:
     """{'status': 'pass'} -- not about places: the change road as before;
-    {'status': 'ask', 'question_count', 'choices'} -- the customer is asked;
-    {'status': 'ok', 'items': [...], 'plain': bool}."""
+    {'status': 'ask', 'count', 'choices', 'numbers'} -- the customer is asked;
+    {'status': 'ok', 'items': [...], 'plain': bool}.
+
+    A choice the customer clicked (`picked`) places the pictures that were not certain; the rest of the same reading
+    stands (the same request is the same paid call, never a second one). `plain` only when the reading says the message
+    asks nothing else."""
     images = [a for a in attachments if a.get('kind', 'image') == 'image']
     if not images or len(images) != len(attachments) or not PG.pages(repository):
         return {'status': 'pass'}                       # a screenshot, or a product with no page of its own
     places = PG.page_places(repository)
+    if not places:
+        return {'status': 'pass'}                       # a page with no readable part (drawn by script): the change road
+    if picked and picked not in {p['name'] for p in places}:
+        raise ValueError('the chosen place is not one of the site\'s places')
+    got = OP.read(message, len(images), places, choose)
+    groups, rest = list(got['groups']), got['rest']
     if picked:
-        if not any(OP.same_name(picked, p['name']) for p in places):
-            raise ValueError('the chosen place is not one of the site\'s places')
-        status, got = 'ok', [{'pictures': list(range(1, len(images) + 1)), 'place': picked, 'new': False,
-                             'mode': 'picture', 'quote': message}]
-    else:
-        status, got = OP.resolve(message, len(images), places, choose)
-    if status == 'pass':
+        unsure = got['unsure'] or list(range(1, len(images) + 1))
+        groups = [g for g in groups if not set(g['pictures']) & set(unsure)]
+        groups.append({'pictures': unsure, 'place': picked, 'new': False, 'quote': message,
+                       'mode': 'background' if OP._BACKGROUND.search(message) else 'picture'})
+    elif got['unsure']:
+        choices = [p['name'] for p in (got['candidates'] or places)]
+        partly = len(got['unsure']) < len(images)
+        return {'status': 'ask', 'count': len(got['unsure']), 'choices': choices,
+                'numbers': got['unsure'] if partly else None}
+    if not groups:
         return {'status': 'pass'}
-    if status == 'ask':
-        return {'status': 'ask', 'count': len(images), 'choices': [p['name'] for p in got][:40]}
     said = operation(message)
     items = []
-    for g in got:
+    for g in groups:
         for i in g['pictures']:
             a = images[i - 1]
             items.append({'id': a['id'], 'sha256': a['sha256'], 'place': g['place'], 'new': g['new'], 'mode': g['mode'],
@@ -79,18 +68,19 @@ def plan(repository: dict, message: str, attachments: list[dict], *, choose=None
     for it in items:                                    # said neither way: one picture for one that is there takes its place
         if it['op'] == 'auto':
             same = [x for x in items if OP.key(x['place']) == OP.key(it['place'])]
-            shown = [len(PG.content_pictures(n)) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
+            shown = [PG.shows(n) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
             it['op'] = 'replace' if len(same) == 1 and shown and max(shown) == 1 else 'add'
     if said == 'replace':
         for it in items:
             same = [x for x in items if OP.key(x['place']) == OP.key(it['place'])]
-            shown = [len(PG.content_pictures(n)) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
+            shown = [PG.shows(n) for p in PG.pages(repository) for n in PG._spots_of(repository[p], it['place'])]
             if shown and (max(shown) > 1 or len(same) > 1 and max(shown) > 0):
                 return {'status': 'ask_add', 'place': it['place']}
             if shown and max(shown) == 0:
                 it['op'] = 'add'                        # nothing to replace there: it is added
-    plain = not any(i['new'] for i in items) and is_plain(message, [p['name'] for p in places] + [i['place'] for i in items])
-    return {'status': 'ok', 'items': items, 'plain': plain, 'groups': got}
+    everything = sorted(n for g in groups for n in g['pictures']) == list(range(1, len(images) + 1))
+    plain = rest == [] and everything and not any(i['new'] for i in items)
+    return {'status': 'ok', 'items': items, 'plain': plain, 'groups': groups}
 
 
 def followup_of(message: str, project_id: str, planned: dict) -> str:
@@ -112,7 +102,7 @@ def ref_of(followup: str) -> dict:
     if not (isinstance(items, list) and 0 < len(items) <= OP.MAX_PICTURES and isinstance(ref.get('project'), str)
             and all(isinstance(i, dict) and re.fullmatch(r'att_[a-f0-9]{32}', str(i.get('id')))
                     and re.fullmatch(r'[a-f0-9]{64}', str(i.get('sha256'))) and str(i.get('place') or '').strip()
-                    and len(i['place']) <= OP.MAX_NAME and i.get('mode') in ('picture', 'background')
+                    and len(i['place']) <= 2 * OP.MAX_NAME + len(OP.UNDER) and i.get('mode') in ('picture', 'background')
                     and i.get('op') in ('add', 'replace') for i in items)):
         raise ValueError('a malformed own-picture mark')
     return ref
