@@ -54,6 +54,10 @@ def history(path: Path | None = None) -> list[dict]:
     return list(found.values())
 
 
+# one build of the engine as docs/design/site-engine.md section 10 estimates it; never measured, and said as an estimate
+EXPECTED_USD, EXPECTED_MINUTES = (3, 9), (20, 45)
+
+
 def bounds() -> dict:
     """The bounds that stop a build of the engine: what is known before anything was measured."""
     from .. import pricing, queueing, site_art
@@ -81,14 +85,18 @@ def line(found: dict, lang: str) -> str:
     (low, high), (m_low, m_high) = found['usd'], found['minutes']
     if found['basis'] == 'caps':
         p = found['parts']
-        text = {'he': 'הערכה: עד {usd} דולר ועד {min} דקות. אלה התקרות שעוצרות בנייה (מודלים עד {models} דולר, תמונות עד {pics} '
-                      'דולר), לא המחיר הצפוי: עדיין לא נמדדו {need} בניות כאלה.',
-                'en': 'Estimate: up to {usd} dollars and up to {min} minutes. These are the limits that stop a build (models up to '
-                      '{models} dollars, pictures up to {pics}), not the expected price: {need} such builds are not measured yet.',
-                'ar': 'تقدير: حتى {usd} دولار وحتى {min} دقيقة. هذه هي الحدود التي توقف البناء (النماذج حتى {models}، الصور حتى '
-                      '{pics})، وليست السعر المتوقع: لم تُقَس بعد {need} عمليات بناء مماثلة.'}
+        text = {'he': 'גבול עליון: עד {usd} דולר ועד {min} דקות. אלה התקרות שעוצרות בנייה (מודלים עד {models} דולר, תמונות עד {pics} '
+                      'דולר), לא המחיר. טווח צפוי: {low} עד {high} דולר ו-{m_low} עד {m_high} דקות. זו הערכה מהתכנון ולא מדידה: עדיין לא '
+                      'נמדדו {need} בניות כאלה.',
+                'en': 'Upper limit: up to {usd} dollars and up to {min} minutes. These are the limits that stop a build (models up to '
+                      '{models} dollars, pictures up to {pics}), not the price. Expected: {low} to {high} dollars and {m_low} to '
+                      '{m_high} minutes. That is an estimate from the design, not a measurement: {need} such builds are not measured yet.',
+                'ar': 'الحد الأعلى: حتى {usd} دولار وحتى {min} دقيقة. هذه هي الحدود التي توقف البناء (النماذج حتى {models}، الصور حتى '
+                      '{pics})، وليست السعر. المتوقع: من {low} إلى {high} دولار ومن {m_low} إلى {m_high} دقيقة. هذا تقدير من التصميم '
+                      'وليس قياسا: لم تُقَس بعد {need} عمليات بناء مماثلة.'}
+        (low, high_), (m_low_, m_high_) = EXPECTED_USD, EXPECTED_MINUTES
         return text[lg].format(usd=_usd(high), min=m_high, models=_usd(p['models_usd']), pics=_usd(p['pictures_usd']),
-                               need=MEASURED_MIN)
+                               need=MEASURED_MIN, low=low, high=high_, m_low=m_low_, m_high=m_high_)
     text = {'he': 'הערכה: בין {low} ל-{high} דולר ובין {m_low} ל-{m_high} דקות (החציון והמקסימום של {n} בניות שנמדדו).',
             'en': 'Estimate: between {low} and {high} dollars and {m_low} to {m_high} minutes (median and maximum of {n} measured '
                   'builds).',

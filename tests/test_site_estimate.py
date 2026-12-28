@@ -27,8 +27,8 @@ from omni_prod import site_content as SC  # noqa: E402
 from omni_prod.pricing import OWNER_ACCOUNT_ID  # noqa: E402
 from omni_prod.site_content import estimate as E  # noqa: E402
 
-CAPS_LINE = ('הערכה: עד 28 דולר ועד 90 דקות. אלה התקרות שעוצרות בנייה (מודלים עד 25 דולר, תמונות עד 3 דולר), לא המחיר הצפוי: '
-             'עדיין לא נמדדו 3 בניות כאלה.')
+CAPS_LINE = ('גבול עליון: עד 28 דולר ועד 90 דקות. אלה התקרות שעוצרות בנייה (מודלים עד 25 דולר, תמונות עד 3 דולר), לא המחיר. '
+             'טווח צפוי: 3 עד 9 דולר ו-20 עד 45 דקות. זו הערכה מהתכנון ולא מדידה: עדיין לא נמדדו 3 בניות כאלה.')
 
 
 def measured(*pairs):
