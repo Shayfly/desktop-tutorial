@@ -1597,19 +1597,17 @@ class ConversationSupervisor:
             intent = 'requirements'   # an image alone, before anything was built, is part of the request: never dropped
         # own_pictures: after a version exists, pictures with words are a change, however the words are classified
         if ctx.get('latest_version_id') and message and intent in ('requirements', 'attachment') and _bindable_images(attachments):
-            from ..own_pictures import enabled as own_enabled
-            if own_enabled(account_id):
+            from ..own_pictures import enabled as own_enabled, website as own_website
+            if own_enabled(account_id) and own_website(row.brief if row is not None else None):
                 intent = 'modify'
         # the customer's pictures at the places they name (own_pictures.py), before a first version exists
         own = None if answers or ctx.get('latest_version_id') else \
             self._own_pictures_read(project_id, account_id, row, message, attachments, request_key)
-        _OWN_CLAIMED.set(frozenset(m['id'] for m in own['metas']) if own else frozenset())
+        _OWN_CLAIMED.set(frozenset(own['claimed']) if own else frozenset())
         turn = Turn(intent, lang, '')
-        if own and row is not None:
-            turn.intent = 'requirements'
-            self._own_pictures_apply(turn, project_id, account_id, row, own, lang)
-            attachments = []
-        elif intent == 'attachment':
+        if own and row is not None:                      # saved first: the normal turn reads the brief with its pictures
+            row = self._own_pictures_record(project_id, account_id, row, own, lang)
+        if intent == 'attachment':
             turn.brief_row = row
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
             if led_alone:
@@ -1699,9 +1697,8 @@ class ConversationSupervisor:
             if row is not None and intent != 'attachment':
                 turn.questions = intake_agent.apply(row.brief, DeterministicInterpreter().interpret('', row.brief),
                                                     infer_defaults=False).asked if intent == 'missing' else []
-        if own and row is None:                          # the first message: the turn made the brief, the pictures join it
-            self._own_pictures_apply(turn, project_id, account_id, turn.brief_row, own, lang)
-            attachments = []
+        if own:                                          # what was understood of the pictures is said beside the turn's reply
+            attachments = self._own_pictures_say(turn, project_id, account_id, own, lang, attachments)
         _OWN_CLAIMED.set(frozenset())
         if attachments and intent != 'modify':
             # say only what really happened to the image (2026-11-15: "it goes with the change as context" was said
@@ -1776,70 +1773,118 @@ class ConversationSupervisor:
         return turn
 
     def _own_pictures_read(self, project_id, account_id, row, message, attachments, request_key) -> dict | None:
-        """What this message says about the customer's own pictures and their places, or None (not about that). Places are
-        read from the customer's own words; the one model call (only when code is not certain) may pick from them."""
+        """What this message says about the customer's own pictures and their places, or None (nothing about that).
+        Places are read from the customer's own words. Code decides only a click or an exact name; the rest is the one
+        model call, verified (own_pictures.py). The normal turn always runs as well."""
         from .. import own_pictures as OP
-        if not OP.enabled(account_id):
+        if not OP.enabled(account_id) or not OP.website(row.brief if row is not None else None, message):
             return None
         assets = row.brief.assets if row is not None else {}
+        pending = assets.get(OP.PENDING_KEY)
+        metas = _bindable_images(attachments)
+        if not (metas or pending and message) or metas and any(m.get('kind', 'image') != 'image' for m in attachments):
+            return None
         # every message the customer wrote, not only the lines the brief keeps: a list sent in a later message is a list of places too
         said = [m['content'] for m in self.store.messages_for(project_id, limit=500) if m.get('role') == 'customer']
         places = OP.brief_places('\n'.join([*([d.customer_text(row.brief)] if row is not None else []), *said, message]))
         spent: dict = {}
-        metas = _bindable_images(attachments)
-        pending = assets.get(OP.PENDING_KEY)
-        if not metas:
-            if not pending or not message:
-                return None
-            hit = OP.answer_of(message, pending['choices'], places)
-            if hit:
-                n = len(pending['metas'])
-                return {'status': 'ok', 'metas': pending['metas'], 'spent': spent, 'groups': [
-                    {'pictures': list(range(1, n + 1)), 'mode': 'picture', 'quote': pending['quote'], **hit}]}
-            if len(message) > 80 or '?' in message or '\u061f' in message:
-                return None                                  # about something else: answered as usual, the question stays
-            return {'status': 'ask' if pending['asked'] < 2 else 'left', 'metas': pending['metas'], 'spent': spent,
-                    'choices': pending['choices'], 'quote': pending['quote'], 'asked': pending['asked'] + 1}
-        if any(m.get('kind', 'image') != 'image' for m in attachments):
-            return None
         choose = OP.chooser(self._interpreter(project_id, account_id, request_key), account_id=account_id,
                             project_id=project_id, request_key=request_key, spent=spent)
-        status, got = OP.resolve(message, len(metas), places, choose)
-        if status == 'pass':
-            return None
-        metas = [{k: m.get(k) for k in OP.META} for m in metas]
-        if status == 'ok':
-            return {'status': 'ok', 'metas': metas, 'groups': got, 'spent': spent}
-        return {'status': 'ask', 'metas': metas, 'choices': [p['name'] for p in got][:20], 'quote': message[:200],
-                'asked': 1, 'spent': spent}
+        own = {'spent': spent, 'groups': [], 'unsure': [], 'cancel': False, 'left': False, 'asked': 1,
+               'choices': [p['name'] for p in places], 'mode': 'background' if OP.background(message) else 'picture',
+               'quote': message[:200]}
+        if metas:
+            got = OP.read(message, len(metas), places, choose)
+            if not got['groups'] and not got['unsure']:
+                return None                                      # not about where they go: the normal turn has them
+            own['metas'] = [{k: m.get(k) for k in OP.META} for m in metas]
+            own['claimed'] = {own['metas'][n - 1]['id'] for g in got['groups'] for n in g['pictures']} \
+                | {own['metas'][n - 1]['id'] for n in got['unsure']}
+            own.update(groups=got['groups'], unsure=got['unsure'])
+            if got['candidates']:
+                own['choices'] = [p['name'] for p in got['candidates']]
+            waiting = [m for m in (pending or {}).get('metas', ()) if m['id'] not in {x['id'] for x in own['metas']}]
+            if waiting and own['unsure']:                        # an open question's pictures are asked about too
+                own['unsure'] += range(len(own['metas']) + 1, len(own['metas']) + len(waiting) + 1)
+                own['metas'] += waiting
+            elif waiting:
+                own['keep'] = True
+            return own
+        count = len(pending['metas'])
+        own.update(metas=pending['metas'], claimed=set(), choices=pending['choices'], mode=pending['mode'],
+                   quote=pending['quote'])
+        everything = list(range(1, count + 1))
+        hit = OP.answer_of(message, pending['choices'], places)
+        if hit and hit.get('cancel'):
+            own['cancel'] = True
+        elif hit:
+            own['groups'] = [{'pictures': everything, 'mode': pending['mode'], 'quote': pending['quote'], **hit}]
+        else:
+            if choose is None:
+                return None                                      # not a click: the question stays as it is
+            got = OP.read(message, count, places, choose, open_question=True)
+            if got['cancel']:
+                own['cancel'] = True
+            elif got['rest'] is None or not (got['groups'] or got['unsure']):
+                return None                                      # about something else (or no usable reading)
+            else:
+                own['groups'] = [{**g, 'mode': pending['mode'] if g['mode'] == 'picture' else g['mode']} for g in got['groups']]
+                own['unsure'] = got['unsure']
+                if own['unsure']:
+                    own['asked'] = pending['asked'] + 1
+                    own['left'] = pending['asked'] >= 2          # asked twice already: said once, and not asked again
+        return own
 
-    def _own_pictures_apply(self, turn, project_id, account_id, row, own, lang) -> None:
+    def _own_pictures_record(self, project_id, account_id, row, own, lang):
+        """The places into the brief, and the open question (or its end)."""
         from .. import own_pictures as OP
+        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+        OP.record(brief.assets, own['metas'], own['groups'])
+        if own['unsure'] and not own['left']:
+            brief.assets[OP.PENDING_KEY] = {'metas': [own['metas'][n - 1] for n in own['unsure']], 'choices': own['choices'],
+                                            'quote': own['quote'], 'mode': own['mode'], 'asked': own['asked']}
+        elif not own.get('keep'):
+            brief.assets.pop(OP.PENDING_KEY, None)
+        if (brief.assets.get('image') or {}).get('id') in own['claimed']:
+            brief.assets.pop('image')
+        own['recorded'] = True
+        return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+
+    def _own_pictures_say(self, turn, project_id, account_id, own, lang, attachments) -> list:
+        """Beside the turn's own reply: where each picture went, or the one question with its buttons. Returns the
+        attachments the reply still has to speak of."""
+        from .. import own_pictures as OP
+        row, late = turn.brief_row, False
+        if row is not None and not own.get('recorded'):          # the first message: the turn made the brief
+            if not OP.website(row.brief):
+                return attachments
+            turn.brief_row = row = self._own_pictures_record(project_id, account_id, row, own, lang)
+            late = True
         spent = own['spent']
-        if spent.get('reservation_id'):
+        if spent.get('reservation_id') and not turn.reservation_id:
             turn.reservation_id, turn.cost_usd, turn.cost_state = spent['reservation_id'], spent.get('cost_usd'), spent['cost_state']
         turn.led = True                                  # the platform's words stand: no model rewrites the question
-        if own['status'] == 'ask':                       # the same choice as buttons, as in the change panel
-            turn.actions += [{'type': 'picture_place', 'choice': c} for c in own.get('choices', [])]
-        if row is None:                                  # nothing to keep them in yet
-            turn.reply = OP.question(lang, len(own['metas']), own.get('choices', []))
-            return
-        brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
-        if own['status'] == 'ok':
-            OP.record(brief.assets, own['metas'], own['groups'])
-            said = OP.said(lang, own['groups'])
-        elif own['status'] == 'ask':
-            brief.assets[OP.PENDING_KEY] = {k: own[k] for k in ('metas', 'choices', 'quote', 'asked')}
-            said = OP.question(lang, len(own['metas']), own['choices'])
-        else:
-            brief.assets.pop(OP.PENDING_KEY, None)
-            said = OP._t(lang)['left']
-        brief.assets.pop('image', None) if (brief.assets.get('image') or {}).get('id') in {m['id'] for m in own['metas']} else None
-        row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
-        turn.brief_row = row
-        turn.reply = '\n\n'.join(x for x in (turn.reply, said) if x)
-        if own['status'] == 'ok' and row.complete and self._feasibility(row).get('buildable') and turn.gate != 'spec':
-            turn.reply = ' '.join([turn.reply, *self._gate1(turn, row, lang)])      # the changed request is approved again
+        lines = []
+        if own['groups']:
+            lines.append(OP.said(lang, own['groups']))
+        if own['cancel']:
+            lines.append(OP._t(lang)['cancelled'])
+        elif own['unsure'] and own['left']:
+            lines.append(OP._t(lang)['left'])
+        elif own['unsure']:
+            partly = len(own['unsure']) < len(own['metas'])
+            lines.append(OP.question(lang, len(own['unsure']), own['choices'], own['unsure'] if partly else None))
+            turn.actions += [{'type': 'picture_place', 'choice': c}              # the same choice as buttons, and a way out
+                             for c in [*own['choices'][:OP.SHOWN], OP.cancel_words(lang)]]
+        turn.reply = '\n\n'.join(x for x in (turn.reply, *lines) if x)
+        # a changed request is approved again: a button offered before the pictures joined it is for another request
+        stale = late and turn.gate == 'spec'
+        if stale:
+            turn.actions, turn.gate = [a for a in turn.actions if a.get('type') != 'approve_spec'], None
+        if row is not None and (own['groups'] or stale) and row.complete and turn.gate != 'spec' \
+                and self._feasibility(row).get('buildable'):
+            turn.reply = ' '.join([turn.reply, *self._gate1(turn, row, lang)])
+        return [a for a in attachments or () if a.get('id') not in own['claimed']]
 
     def _lead_meter(self, project_id: str, turn) -> dict:
         """V2 WIP-0: what this reply shows (the same keys the stored message gets), counted with every earlier reply of
