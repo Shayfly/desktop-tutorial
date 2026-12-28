@@ -78,10 +78,10 @@ class TheAttachButton(unittest.TestCase):
         seen = []
         page.on('request', lambda r: seen.append(r.url))
         page.goto(self.base)
-        made = page.evaluate("""async (email) => (await fetch('/api/v28/auth/register', {method: 'POST',
+        made = page.evaluate("""async ([email, password]) => (await fetch('/api/v28/auth/register', {method: 'POST',
             headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({email, password: 'Secret-password-123!'})})).json()""",
-                             f'ui{time.time_ns()}@example.com')
+            body: JSON.stringify({email, password})})).json()""",
+                             [f'ui{time.time_ns()}@example.com', f'Cf-{time.time_ns()}!'])
         pricing.OWNER_ACCOUNT_ID = IA._v28.account(made['token']).id
         project = page.evaluate("""async () => (await fetch('/api/v28/projects', {method: 'POST',
             headers: {'Content-Type': 'application/json'}, body: JSON.stringify({title: 'מסעדה'})})).json()""")

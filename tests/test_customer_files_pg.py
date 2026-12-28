@@ -72,7 +72,7 @@ class Customer:
     def __init__(self):
         self.browser = TestClient(served.app, base_url=ORIGIN, headers={'Origin': ORIGIN, 'Sec-Fetch-Site': 'same-origin'})
         reg = self.browser.post('/api/v28/auth/register', json={
-            'email': f'cf-{uuid.uuid4().hex[:10]}@files.example', 'password': 'Cust-files-routes-123!'})
+            'email': f'cf-{uuid.uuid4().hex[:10]}@files.example', 'password': f'Cf-{uuid.uuid4().hex}!'})
         assert reg.status_code == 200, reg.text[:300]
         self.token, self.account_id = reg.json()['token'], reg.json()['user']['id']
         sub = TestClient(served.app).post(

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/worker_tasks.py",
+ "deleted_sha256": "387411bc8e034a8a19e2749caf6bde7a381bc9d062411643c0dcb8af4728b588",
+ "reason": "Three lines replaced: the two change guards are given the site without the customer's files (the full-page check and the business-kit check, same calls), and the error check accepts the customer_files: and own_picture: prefixes beside shot_fix:. No check is removed.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "Prepared for the owner to sign; not signed."
+}

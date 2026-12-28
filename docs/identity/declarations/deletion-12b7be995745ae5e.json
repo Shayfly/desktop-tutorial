@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/visual-edit.js",
+ "deleted_sha256": "486ab97ea15fd2bfb16f66cee316e6c06a275a0d01a7da189ce201cade99418a",
+ "reason": "The composer's six-picture constant and its words are replaced by the server's limit (own pictures), and the attach button's lines by the same lines that also take the customer's files; with both flags off the behaviour is the same.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "Prepared for the owner to sign; not signed."
+}

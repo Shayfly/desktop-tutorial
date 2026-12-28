@@ -4,6 +4,7 @@ import json
 import io
 import os
 import time
+import uuid
 from types import SimpleNamespace
 
 import pytest
@@ -31,7 +32,7 @@ def app(monkeypatch):
     people = []
     for n in range(2):
         made = client.post('/api/v28/auth/register', json={'email': f'cf{n}-{os.urandom(6).hex()}@example.com',
-                                                             'password': 'Secret-password-123!'})
+                                                             'password': f'Cf-{uuid.uuid4().hex}!'})
         assert made.status_code == 200, made.text
         head = {'Authorization': 'Bearer ' + made.json()['token']}
         me = client.get('/api/v28/me', headers=head).json()

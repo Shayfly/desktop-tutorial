@@ -1126,3 +1126,81 @@ CODEGEN_TOOLS = Pair(
         Max('LOOK_SYSTEM', r'At most (\d+) findings', lambda n: not look_problems(look_answer(findings=n)), 'the findings of one look'),
         Corpus((look_answer(), look_answer(findings=0)), look_problems, 'an ordinary look, and one with no finding, pass the gate')))
 PAIRS = PAIRS + (CODEGEN_TOOLS,)
+
+
+# Own pictures and the customer's files (owner 2026-12-28): one reading call for both. The gate is own_pictures.read_model,
+# which verifies every word of the answer against the customer's message; an answer it cannot use becomes a question.
+_OWN_MESSAGE = 'thanks, put this picture in Pasta instead of that one, add the video, new area Desserts'
+_OWN_PLACES = [{'name': 'Pasta'}]
+
+
+def _op():
+    from omni_prod import own_pictures as OP
+    return OP
+
+
+def own_answer(entry=None, outside=(), files=None, message=_OWN_MESSAGE, **top):
+    """read_model's verdict on an answer about one picture (and, with `files`, one file)."""
+    raw = {'pictures': [{'n': 1, 'answer': 'place', 'place': 1, 'quote': 'put this picture in Pasta', 'mode': 'picture',
+                         **(entry or {})}],
+           'outside': [{'quote': q, 'kind': k} for q, k in outside], **({'files': files} if files is not None else {}), **top}
+    return _op().read_model(raw, message, 1, _OWN_PLACES, None, len(files or ()))
+
+
+def own_values(key: str, text: str) -> list:
+    """The values the prompt offers for `"key": "a" | "b"`."""
+    found = re.search(rf'"{key}": ("[a-z]+"(?: (?:\([^)]*\) )?\| "[a-z]+")+)', text)
+    return re.findall(r'"([a-z]+)"(?= \||\)| \(|$)', found.group(1)) if found else []
+
+
+def own_answer_accepted(value: str) -> list:
+    entry = {'answer': value, **({'new_name': 'Desserts', 'quote': 'new area Desserts'} if value == 'new' else {})}
+    got = own_answer(entry)
+    took = got is not None and {'place': bool(got['groups']), 'new': bool(got['groups']), 'none': not got['groups']
+                                and not got['unsure'], 'unsure': got['unsure'] == [1]}.get(value)
+    return [] if took else [f'answer {value!r} is not read: {got}']
+
+
+def own_action_accepted(value: str) -> list:
+    got = own_answer({'action': value, 'action_quote': 'instead of that one'})
+    return [] if got and got['actions'] == {1: value} else [f'action {value!r} is not read: {got}']
+
+
+def own_kind_accepted(value: str) -> list:
+    got = own_answer(outside=[('thanks', value)])
+    return [] if got is not None and bool(got['rest']) == (value != 'courtesy') else [f'kind {value!r} is not read: {got}']
+
+
+def own_file_accepted(value: str) -> list:
+    got = own_answer(files=[{'file': 1, 'action': value, 'quote': 'add the video' if value in ('place', 'remove') else ''}])
+    return [] if got and got['files'][0]['action'] == value else [f'file action {value!r} is not read: {got}']
+
+
+def own_keys_are_read(text: str) -> None:
+    named = set(re.findall(r'"([a-z_]+)":', text))
+    if named != {'pictures', 'n', 'answer', 'place', 'new_name', 'candidates', 'quote', 'mode', 'action', 'action_quote',
+                 'outside', 'kind', 'cancel'}:
+        raise Mismatch(f'the keys the prompt names are not the keys this pair probes: {sorted(named)}')
+    between = own_answer({'answer': 'unsure', 'candidates': [1]}, cancel=True)
+    if not (between['cancel'] is True and [p['name'] for p in between['candidates']] in ([], ['Pasta'])):
+        raise Mismatch(f'candidates and cancel are not read: {between}')
+    if own_answer({'mode': 'background'}, message='put this picture in Pasta as the background',
+                  )['groups'][0]['mode'] != 'background':
+        raise Mismatch('mode background is not read')
+
+
+OWN_PICTURES = Pair(
+    key='own_pictures',
+    name='the own-pictures and customer-files reading prompt vs own_pictures.read_model',
+    modules=('omni_prod.own_pictures',),
+    prompts={'SYSTEM': lambda: _op().SYSTEM, 'FILES': lambda: _op().SYSTEM + _op().FILES_SYSTEM},
+    gate='own_pictures.read_model',
+    checks=(
+        Examples('SYSTEM', lambda text: own_values('answer', text), own_answer_accepted, 4, 'the answers for a picture'),
+        Examples('SYSTEM', lambda text: [v for found in re.findall(r'"action": "([a-z]+)".*? or "([a-z]+)"', text) for v in found],
+                 own_action_accepted, 2, 'replace or add'),
+        Examples('SYSTEM', lambda text: own_values('kind', text), own_kind_accepted, 3, 'the kinds of the other words'),
+        Examples('FILES', lambda text: own_values('action', text.split('FILES (', 1)[1]), own_file_accepted, 4,
+                 'the actions on a file'),
+        Custom('SYSTEM', own_keys_are_read, 'the keys of the answer')))
+PAIRS = PAIRS + (OWN_PICTURES,)
