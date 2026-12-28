@@ -155,3 +155,13 @@ def depth_enabled(is_owner: bool, env=None) -> bool:
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_DEPTH must be one of {list(MODES)}, not {raw!r}')
     return raw != 'off' and bool(is_owner)
+
+
+# OMNI_GAME_BUTTONS (the owner 2026-12-28: "I asked for 3 action buttons, got 2, and both only punched"): up to four action buttons, the request's count and actions told to the code writer, their
+# clips bought first, no strike played in place of another, and one return to the repairer for a fault of the buttons (game_free/buttons.py). `off` (default) or `owner`; any other value raises.
+def buttons_enabled(is_owner: bool, env=None) -> bool:
+    """`is_owner` is the build's own FreeState.owner (pricing.owner_account of the build's account), never a list of accounts."""
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_BUTTONS') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_BUTTONS must be one of {list(MODES)}, not {raw!r}')
+    return raw != 'off' and bool(is_owner)

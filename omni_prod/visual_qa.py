@@ -1155,6 +1155,7 @@ class VisualQAExecutor:
         self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
+        self.last_shots_repository = None  # ((path, sha256), ...) of what those pictures are of (brief_judge.web_files)
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
 
@@ -1265,6 +1266,8 @@ class VisualQAExecutor:
                     entry['screenshot_error'] = type(exc).__name__
             viewports[name] = entry
         self.last_shots = dict(shots)
+        from .brief_judge import web_files
+        self.last_shots_repository = web_files(repository)
         self.last_full_shots = None
         blocking = [(v, f) for v, e in viewports.items() for f in e.get('findings', []) if f['kind'] in enforce]
         if status == 'NOT_RUN' and not blocking:       # T4: a viewport that was not inspected verified nothing

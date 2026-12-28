@@ -12,7 +12,8 @@ import yaml
 from tests.test_write_env_dedicated_secrets import HOST, run, values
 
 DEFAULTS = {'OMNI_MEDIA_PROVIDER_VIDEO': 'venice_video', 'OMNI_GAME_DRAWN_RETURN': 'owner',
-            'OMNI_GAME_DEPTH': 'owner', 'OMNI_SITE_DESIGN_LANGUAGE': 'owner', 'OMNI_SKILL_CHECKS': 'report'}
+            'OMNI_GAME_DEPTH': 'owner', 'OMNI_SITE_DESIGN_LANGUAGE': 'owner', 'OMNI_SKILL_CHECKS': 'report',
+            'OMNI_GAME_BUTTONS': 'owner'}
 OTHER_VALUE = {'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}          # every other flag: off
 OWNER, OTHER = 'usr_GCWlMxENgr9vpwph', 'usr_someone_else'
 NO_KEY = 'title=video-provider::'
@@ -55,6 +56,7 @@ class TheDefaults(unittest.TestCase):
             self.assertEqual(design_language_mode(), 'owner')
             self.assertEqual((crew_on(OWNER), crew_on(OTHER), crew_code_on(OWNER), crew_code_on(OTHER)), (True, False, True, False))
             self.assertEqual((flag.depth_enabled(True), flag.depth_enabled(False)), (True, False))
+            self.assertEqual((flag.buttons_enabled(True), flag.buttons_enabled(False)), (True, False))
 
     def test_the_business_kit_stays_off(self):
         """Its check can stop a build: the owner approved the list of 2026-12-27 without it."""

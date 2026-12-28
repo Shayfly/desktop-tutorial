@@ -55,7 +55,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'])",
+     "old": "trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'] or m in needed)",
      "new": "trial = tuple(trial)"
     }
    ],

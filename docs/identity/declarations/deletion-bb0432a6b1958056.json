@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "1190d509e67fa8acda215dd4575e887760e70bca29471732823b4cd26c2aed79",
+ "reason": "The sha256 of omni_prod/visual_qa.py follows the file, which now remembers which files its pictures are of (the brief judge); the boundary probe was run again: exit 0, no case violated",
+ "pr": "release-games-1",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: a game gets every action button the customer asked for, each with its own motion, up to 10 USD of video a build (the owner, 2026-12-28), a report-only check of what was asked against what was made, a screen where the owner sees and deletes his saved characters, and enough control shards for them (the owner, 2026-12-28: 'כן, מאשר להגדיל ל-55 חלקים'); no rule or test is removed"
+}

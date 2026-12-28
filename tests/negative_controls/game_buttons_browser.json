@@ -1,0 +1,208 @@
+{
+ "pr": "game-action-buttons",
+ "sha256": [
+  "tests/test_game_buttons_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "BB1",
+   "what": "the third and fourth buttons lie on top of the others",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "var SPOTS = ['2 / 2', '2 / 1', '1 / 2', '1 / 1'];",
+     "new": "var SPOTS = ['2 / 2', '2 / 2', '2 / 2', '2 / 2'];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::TheLayout::test_three_and_four_buttons_fit_a_thumb_and_cover_nothing"
+   ],
+   "expect_failed": [
+    "test_three_and_four_buttons_fit_a_thumb_and_cover_nothing"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB2",
+   "what": "a game of two buttons gets the block of four",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "if (right.children.length > 2) {",
+     "new": "if (right.children.length > 1) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::TheLayout::test_one_and_two_buttons_are_where_they_were"
+   ],
+   "expect_failed": [
+    "test_one_and_two_buttons_are_where_they_were"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB3",
+   "what": "the key C holds nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "KeyC: 'action3', ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::ThePress::test_the_keys_c_and_v_hold_the_third_and_fourth_buttons"
+   ],
+   "expect_failed": [
+    "test_the_keys_c_and_v_hold_the_third_and_fourth_buttons"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB4",
+   "what": "the probe does not read what a press asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/probe.py",
+     "old": "m['button_actions'] = {",
+     "new": "_unused = {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::ThePress::test_two_buttons_with_one_motion_are_found"
+   ],
+   "expect_failed": [
+    "test_two_buttons_with_one_motion_are_found"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB5",
+   "what": "the kit does not record what the actor was asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "known(word); if (g.ownMotions) g.noteAct(a, word, find(word));",
+     "new": "known(word);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::ThePress::test_the_probe_reads_what_each_finger_asked_of_the_player"
+   ],
+   "expect_failed": [
+    "test_the_probe_reads_what_each_finger_asked_of_the_player"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB6",
+   "what": "a kick without its video plays the punch",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (other) { var punches",
+     "new": "if (false) { var punches"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_a_kick_without_its_clip_does_not_punch"
+   ],
+   "expect_failed": [
+    "test_a_kick_without_its_clip_does_not_punch"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB7",
+   "what": "the pose of a missing strike is drawn with the punch video",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "return { state: stands || ",
+     "new": "return { state: "
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_a_kick_without_its_clip_does_not_punch"
+   ],
+   "expect_failed": [
+    "test_a_kick_without_its_clip_does_not_punch"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB8",
+   "what": "Ctrl+C on a game is eaten",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "e.ctrlKey || e.metaKey || e.altKey || ",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::ThePress::test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons"
+   ],
+   "expect_failed": [
+    "test_c_and_v_stay_the_browsers_with_a_modifier_and_on_a_page_without_those_buttons"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB9",
+   "what": "an attack with no punch video plays the kick",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "attack: 'strike-b', 'sport-kick'",
+     "new": "'sport-kick'"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_an_attack_with_no_punch_clip_is_not_the_kick"
+   ],
+   "expect_failed": [
+    "test_an_attack_with_no_punch_clip_is_not_the_kick"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "BB10",
+   "what": "the kit records the state asked of it and not the video that plays",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "found.own ? (motionImgs",
+     "new": "found.own ? (false && motionImgs"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons_browser.py::NoStrikeForAnother::test_two_buttons_that_play_one_clip_are_found_in_the_page"
+   ],
+   "expect_failed": [
+    "test_two_buttons_that_play_one_clip_are_found_in_the_page"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

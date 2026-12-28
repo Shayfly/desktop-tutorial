@@ -567,6 +567,13 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .workspaceDialog header{justify-content:space-between}
 .workspaceDialog h2{font-size:22px;font-weight:500;margin:0}
 .workspaceDialog form{margin:0}
+/* saved characters: two cards a row on a phone, more where there is room */
+.characterGrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(8.5rem,1fr));gap:10px}
+.characterCard{display:flex;flex-direction:column;gap:4px;min-width:0;padding:8px;border:1px solid var(--nav-line);border-radius:12px;overflow-wrap:anywhere;font-size:14px}
+.characterCard img,.characterNoPicture{width:100%;aspect-ratio:1;border-radius:8px;object-fit:contain;background:repeating-conic-gradient(#e8e8e8 0 25%,#fff 0 50%) 0 0/16px 16px}
+.characterNoPicture{display:grid;place-items:center;text-align:center;background:none;border:1px dashed var(--nav-line)}
+.characterCard strong{font-size:15px}
+.workspaceDialog .characterCard button{margin-top:auto;width:100%}
 #workspaceDialogBody{display:grid;gap:8px;margin-block-start:8px}
 .mobileWorkspaceHead{display:none}
 @media(max-width:900px){
