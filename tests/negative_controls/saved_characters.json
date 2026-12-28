@@ -246,6 +246,7 @@
     "test_a_deletion_that_stops_half_way_is_said_stays_listed_and_finishes_on_the_next_try[motion-library/v1/picture/]",
     "test_a_picture_only_the_motion_library_keeps_is_listed_and_deleted_completely",
     "test_the_list_says_each_character_its_picture_date_and_saved_motions",
+    "test_the_routes_list_serve_and_delete_for_the_signed_in_owner_only",
     "test_the_routes_say_a_partial_deletion_and_a_store_that_does_not_answer",
     "test_what_another_saved_character_also_uses_is_left_to_it"
    ]

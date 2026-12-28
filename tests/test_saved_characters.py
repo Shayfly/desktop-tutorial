@@ -36,14 +36,13 @@ def sha_of(data: bytes) -> str:
 
 
 class Painted(Transport):
-    """Each character gets a picture of its own (the shared fake answers one picture to every request)."""
-    count = 0
+    """Each character gets a picture of its own (the shared fake answers one picture to every request). The colour comes from the request, not
+    from the order of the calls: the pictures are asked for in parallel."""
 
     def __call__(self, req, **kwargs):
         answer = json.loads(super().__call__(req, **kwargs).read())
-        Painted.count += 1
         part = answer['candidates'][0]['content']['parts'][0]['inlineData']
-        part['data'] = base64.b64encode(sprite_png((220, Painted.count % 250, 30, 255))).decode()
+        part['data'] = base64.b64encode(sprite_png((220, hashlib.sha256(req.data).digest()[0], 30, 255))).decode()
         return io.BytesIO(json.dumps(answer).encode())
 
 
