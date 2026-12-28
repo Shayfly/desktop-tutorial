@@ -145,6 +145,22 @@ class TheEffects(unittest.TestCase):
         clean = self.effects(reviews=rounds('NO_FINDINGS'))['skill:seo']
         self.assertEqual(clean, (True, False))
 
+    def test_the_picture_effect_is_what_the_per_picture_check_saw_on_the_page(self):
+        records = [{'id': f'p{n}', 'source': 'generated', 'marker': f'148ai-asset://image/{n}'} for n in range(1, 4)]
+
+        def pictures(problems):
+            route = SC.Route(SC.LEGACY, 'owner_full_page')
+            route.reading = {'mechanism': 'free_page'}
+            checker = None if problems is None else SimpleNamespace(last_check={'status': 'x', 'problems': problems})
+            core = SimpleNamespace(site_route=route, site_art={'images': [{}, {}, {}]}, site_assets=records, asset_id_check=checker)
+            row = next(r for r in SC.report(core)['effects'] if r['who'] == 'picture_plan')
+            return row['changed'], row['basis']
+
+        self.assertEqual(pictures([{'id': 'p1', 'state': 'missing'}])[0], True)
+        self.assertIn('2 of 3', pictures([{'id': 'p1', 'state': 'missing'}])[1])
+        self.assertEqual(pictures([{'id': f'p{n}', 'state': 'missing'} for n in (1, 2, 3)])[0], False)   # none on the page: no effect
+        self.assertIsNone(pictures(None)[0])                                                             # no check ran: unknown
+
     def test_the_build_evidence_carries_them_for_a_read_request_only(self):
         route = SC.Route(SC.LEGACY, 'owner_full_page')
         core = SimpleNamespace(site_route=route)

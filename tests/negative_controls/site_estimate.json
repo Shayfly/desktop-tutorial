@@ -153,10 +153,27 @@
     }
    ],
    "targets": [
-    "tests/test_site_estimate.py::TheEffects"
+    "tests/test_site_estimate.py::TheEffects::test_the_build_evidence_carries_them_for_a_read_request_only"
    ],
    "expect_failed": [
     "test_the_build_evidence_carries_them_for_a_read_request_only"
+   ]
+  },
+  {
+   "id": "SE10",
+   "what": "the picture effect ignores what the per-picture check saw",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/estimate.py",
+     "old": "    if not check or not planned:\n",
+     "new": "    if True:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_estimate.py::TheEffects::test_the_picture_effect_is_what_the_per_picture_check_saw_on_the_page"
+   ],
+   "expect_failed": [
+    "test_the_picture_effect_is_what_the_per_picture_check_saw_on_the_page"
    ]
   }
  ]

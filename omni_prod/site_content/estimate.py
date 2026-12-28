@@ -124,12 +124,17 @@ def _director(record: dict) -> dict:
                                             f'not the table\'s {record.get("contract")}')
 
 
-def _pictures(art: dict | None) -> dict:
+def _pictures(art: dict | None, check: dict | None, planned: int | None) -> dict:
+    """`check` is the last run of the engine's per-picture check (a4.EngineAssetExecutor); `planned` how many pictures it looked for."""
     asked = len((art or {}).get('images') or ())
     if not asked:
         return _row('picture_plan', False, False, 'no picture was made')
-    return _row('picture_plan', True, None, f'{asked} pictures made; whether the page shows each one at its place is not in this '
-                                            f'record (the per-picture check of package P2)')
+    if not check or not planned:
+        return _row('picture_plan', True, None, f'{asked} pictures made; the per-picture check did not run, so whether the page shows '
+                                                f'them at their places is not in this record')
+    off = len({p['id'] for p in check.get('problems') or ()})
+    return _row('picture_plan', True, planned > off, f'the last page checked shows {planned - off} of {planned} pictures at their '
+                                                     f'planned places')
 
 
 def _tools(tools_record: dict | None) -> dict:
@@ -172,9 +177,10 @@ def _skills(reviews) -> list[dict]:
     return [_row(f'skill:{k}', status in SE.EXECUTED, status == SE.FINDING_CLEARED, status) for k, status in found.items()]
 
 
-def effects(site_route: dict, *, art: dict | None, tools: dict | None, reviews) -> list[dict]:
+def effects(site_route: dict, *, art: dict | None, tools: dict | None, reviews, check: dict | None = None,
+            planned: int | None = None) -> list[dict]:
     crew = site_route.get('crew') or {}
-    return [_director(site_route), _pictures(art), _tools(tools), _reviewer(crew.get('review')), *_skills(reviews)]
+    return [_director(site_route), _pictures(art, check, planned), _tools(tools), _reviewer(crew.get('review')), *_skills(reviews)]
 
 
 def effects_of(core, site_route: dict) -> list[dict]:
@@ -183,5 +189,8 @@ def effects_of(core, site_route: dict) -> list[dict]:
     from ..product_review import ProductReviewExecutor
     own = getattr(core, '__dict__', {})
     review = find_in_chain(own.get('executor'), ProductReviewExecutor)
+    # the pictures the check looks for: the generated ones with a marker (a4.check_assets)
+    planned = sum(1 for r in own.get('site_assets') or () if r.get('source') == 'generated' and r.get('marker'))
     return effects(site_route, art=own.get('site_art'), tools=own.get('codegen_tools'),
-                   reviews=list(getattr(review, 'reviews', None) or []))
+                   reviews=list(getattr(review, 'reviews', None) or []),
+                   check=getattr(own.get('asset_id_check'), 'last_check', None), planned=planned)
