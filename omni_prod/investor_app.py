@@ -1822,6 +1822,17 @@ def _characters_screen(account_id: str) -> dict:
     return {'saved_characters': True} if on else {}
 
 
+def _owner_entry_screen(account_id: str) -> dict:
+    """{'owner_entry': True} where the flag offers the button, so the screen of everyone else asks nothing. As
+    _characters_screen: a mistyped flag must not break sign-in (the button's own route raises it)."""
+    try:
+        on = owner_access.enabled(account_id)
+    except ValueError as exc:
+        logging.getLogger(__name__).error('OWNER_ACCESS_FLAG_INVALID %s', exc)
+        return {}
+    return {'owner_entry': True} if on else {}
+
+
 @app.get('/api/v28/me')
 def v28_me(request: Request) -> dict:
     try:
@@ -1836,6 +1847,7 @@ def v28_me(request: Request) -> dict:
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         payload.update(_characters_screen(a.id))       # `saved_characters`: only where the character library runs
+        payload.update(_owner_entry_screen(a.id))      # `owner_entry`: only where the button may be offered
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
             payload.update(identity.account_state(a.id))

@@ -69,7 +69,7 @@ class TheOwnerButton(unittest.TestCase):
         cls.browser.close()
         cls.pw.stop()
 
-    def open(self, *, available=True, lang='he'):
+    def open(self, *, available=True, lang='he', offered_to_account=True):
         context = self.browser.new_context(viewport={'width': 390, 'height': 800}, service_workers='block')
         self.addCleanup(context.close)
         context.set_default_timeout(8_000)
@@ -94,7 +94,7 @@ class TheOwnerButton(unittest.TestCase):
                 ctype = 'application/javascript' if f.suffix == '.js' else 'text/css' if f.suffix == '.css' else None
                 return route.fulfill(path=str(f), **({'content_type': ctype} if ctype else {}))
             if path == '/api/v28/me':
-                return j({'email': 'owner@example.test'})
+                return j({'email': 'owner@example.test', **({'owner_entry': True} if offered_to_account else {})})
             if path == '/api/v28/m5/status':
                 return j({'blockers': []})
             if path == '/api/v28/projects':
@@ -118,9 +118,13 @@ class TheOwnerButton(unittest.TestCase):
         context.on('console', lambda m: seen['console'].append(m.text))
         page.goto(PLATFORM + '/#project=p1')
         page.wait_for_function('() => typeof S === "object" && S.signedIn && S.chat && S.me')
-        with page.expect_response(lambda r: r.url.endswith('/owner-entry')):
-            page.evaluate("""(url) => { S.previewId = 'prv_1'; S.preview = { id: 'prv_1', status: 'RUNNING', preview_url: url,
-                             version_id: 'v1' }; renderPreview(); VE.setPane('preview'); }""", PREVIEW)
+        show = """(url) => { S.previewId = 'prv_1'; S.preview = { id: 'prv_1', status: 'RUNNING', preview_url: url,
+                             version_id: 'v1' }; renderPreview(); VE.setPane('preview'); }"""
+        if offered_to_account:
+            with page.expect_response(lambda r: r.url.endswith('/owner-entry')):
+                page.evaluate(show, PREVIEW)
+        else:
+            page.evaluate(show, PREVIEW)
         page.locator('#openPreviewLink').wait_for()                    # the preview's own bar is on the screen
         page.wait_for_timeout(300)
         if SHOT:
@@ -155,6 +159,14 @@ class TheOwnerButton(unittest.TestCase):
     def test_no_button_when_the_server_does_not_offer_it(self):
         page = self.open(available=False)
         self.assertTrue(page.locator('#ownerEntryBtn').is_hidden())
+
+    def test_an_account_it_is_not_offered_to_asks_nothing_and_its_screen_is_as_before(self):
+        wrap = "() => getComputedStyle(document.querySelector('#stage .chromeActions')).flexWrap"
+        page = self.open(offered_to_account=False)                    # /me says nothing: the flag is off for this account
+        self.assertTrue(page.locator('#ownerEntryBtn').is_hidden())
+        self.assertEqual([u for u in self.seen['urls'] if u.endswith('/owner-entry')], [])
+        self.assertEqual(page.evaluate(wrap), 'nowrap')
+        self.assertEqual(self.open().evaluate(wrap), 'wrap')           # with the button, the bar wraps by buttons
 
     def test_an_error_is_said_in_the_tab_in_the_users_language(self):
         for lang in ('he', 'ar'):

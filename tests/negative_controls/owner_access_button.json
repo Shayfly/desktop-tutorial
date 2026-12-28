@@ -186,7 +186,7 @@
    "mutations": [
     {
      "file": "omni_prod/preview_inspector.py",
-     "old": "if from_query and self._authorized():",
+     "old": "if from_query and self._owner_token(token):",
      "new": "if False:"
     }
    ],
@@ -194,7 +194,9 @@
     "tests/test_owner_access_button_pg.py"
    ],
    "expect_failed": [
-    "test_the_owner_gets_in_and_the_ticket_is_nowhere_but_the_answer"
+    "test_the_owner_gets_in_and_the_ticket_is_nowhere_but_the_answer",
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PRIVATE]",
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PUBLIC]"
    ],
    "envs": [
     "pg"
@@ -280,7 +282,7 @@
    "mutations": [
     {
      "file": "omni_prod/preview_inspector.py",
-     "old": "if from_query and self._authorized():",
+     "old": "if from_query and self._owner_token(token):",
      "new": "if False:"
     }
    ],
@@ -289,6 +291,169 @@
    ],
    "expect_failed": [
     "test_one_tap_signs_the_owner_into_his_private_preview_and_again_after_a_restart"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a malformed link token reaches the router",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_inspector.py",
+     "old": "if any(not TOKEN_FORMAT.fullmatch(t) for t in given):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_link_token_never_reaches_a_header[PRIVATE]",
+    "test_a_malformed_link_token_never_reaches_a_header[PUBLIC]"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the claim sets the preview cookie for whatever token it carries",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_inspector.py",
+     "old": "if from_query and self._owner_token(token):",
+     "new": "if from_query:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_a_malformed_link_token_never_reaches_a_header[PRIVATE]",
+    "test_a_malformed_link_token_never_reaches_a_header[PUBLIC]",
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PRIVATE]",
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PUBLIC]"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "a header with a line break is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_inspector.py",
+     "old": "if _CONTROL.search(f'{keyword}{value}'):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button.py"
+   ],
+   "expect_failed": [
+    "test_a_header_with_a_line_break_in_it_is_never_sent"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the preview cookie can be read by scripts",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_inspector.py",
+     "old": "'HttpOnly; Secure; SameSite=None; Partitioned')",
+     "new": "'Secure; SameSite=None; Partitioned')"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PRIVATE]",
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PUBLIC]"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "a share link token counts as the owner's",
+   "mutations": [
+    {
+     "file": "omni_prod/preview_access.py",
+     "old": "\"AND kind = 'owner' AND revoked_at IS NULL AND expires_at > now()\",",
+     "new": "\"AND revoked_at IS NULL AND expires_at > now()\","
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PRIVATE]",
+    "test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token[PUBLIC]"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "/me offers the button to every account",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "return {'owner_entry': True} if on else {}",
+     "new": "return {'owner_entry': True}"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_pg.py"
+   ],
+   "expect_failed": [
+    "test_owner_means_the_owners_account_and_off_means_nobody"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the screen asks about the button for everyone",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (!(S.me && S.me.owner_entry === true)) { btn.hidden = true; return; }",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_browser.py"
+   ],
+   "expect_failed": [
+    "test_an_account_it_is_not_offered_to_asks_nothing_and_its_screen_is_as_before"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "a failed claim keeps the link token in the address bar",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "history.replaceState(null, \"\", \"/owner\");",
+     "new": "{}"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_button_e2e_browser.py"
+   ],
+   "expect_failed": [
+    "test_a_claim_that_fails_leaves_no_link_token_in_the_address_bar"
    ],
    "envs": [
     "browser"

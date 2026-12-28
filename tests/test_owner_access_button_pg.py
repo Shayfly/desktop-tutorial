@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import secrets
+import socket
 import subprocess
 import sys
 import tempfile
@@ -205,17 +207,76 @@ def test_the_owner_gets_in_and_the_ticket_is_nowhere_but_the_answer(owner, worke
                                {'Content-Type': 'application/x-www-form-urlencoded', 'Origin': 'null'})
     assert (status, headers['Location']) == (303, '/owner')
     cookies = headers.get_all('Set-Cookie')
-    assert any(c.startswith(COOKIE + '=') for c in cookies) and any(c.startswith('owner_access=') for c in cookies), cookies
+    assert any(c.startswith(COOKIE + '=') for c in cookies) and any(c.startswith('__Host-owner_access=') for c in cookies), cookies
     assert Product.posts[-1] == ('/owner/claim', None)        # the link token never reached the product
     jar = '; '.join(c.split(';')[0] for c in cookies)
     assert _send(port, owner.host, 'GET', '/', headers={'Cookie': jar})[::2] == (200, 'admin')
     # without the link token the private preview stays shut, and a wrong token gets no cookie
-    status, headers, _ = _send(port, owner.host, 'POST', '/owner/claim?__148ai_access=wrong', b'ticket=x')
+    status, headers, _ = _send(port, owner.host, 'POST', '/owner/claim?__148ai_access=' + 'w' * 43, b'ticket=x')
     assert status == 401 and headers['Set-Cookie'] is None
     # only that one post: a post elsewhere with the token sets no preview cookie
     status, headers, _ = _send(port, owner.host, 'POST', '/owner/other?' + parts.query, b'ticket=x',
                                {'Content-Type': 'application/x-www-form-urlencoded'})
     assert not any(c.startswith(COOKIE + '=') for c in headers.get_all('Set-Cookie') or [])
+
+
+def _raw(port, host, method, target, body=b'') -> bytes:
+    """The answer's bytes as they were sent: a header smuggled into them shows here."""
+    head = (f'{method} {target} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\nContent-Length: {len(body)}\r\n'
+            'Content-Type: application/x-www-form-urlencoded\r\n\r\n').encode('latin-1')
+    with socket.create_connection(('127.0.0.1', port), timeout=20) as sock:
+        sock.sendall(head + body)
+        answer = b''
+        while True:
+            piece = sock.recv(65536)
+            if not piece:
+                return answer
+            answer += piece
+
+
+def _router():
+    return serve(preview_inspector.make_inspecting_handler(
+        preview_router.RouteTable(PostgresPreviewRepository(IA._v28_pool).get_route, HOST), SUFFIX,
+        access=PreviewAccess(IA._v28_pool)))
+
+
+HOSTILE = ('%0d%0aX-Injected:%201', 'a' * 30 + '%0d', 'a' * 30 + '%0aX-Injected:%201', 'a' * 30 + '%00', 'a' * 30 + '%C3%A9',
+           'a' * 129, 'short', 'a' * 30 + ';%20Domain=evil', 'a' * 43 + '&__148ai_access=%0d%0aX-Injected:%201')
+
+
+@pytest.mark.parametrize('mode', ['PRIVATE', 'PUBLIC'])
+def test_a_malformed_link_token_never_reaches_a_header(owner, mode):
+    PreviewAccess(IA._v28_pool).set_mode(owner.preview, mode)
+    router = _router()
+    port = router.server_address[1]
+    for method in ('GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'OPTIONS'):
+        for path in ('/', '/owner/claim'):
+            for token in HOSTILE:
+                answer = _raw(port, owner.host, method, f'{path}?__148ai_access={token}', b'ticket=x' if method == 'POST' else b'')
+                head = answer.split(b'\r\n\r\n', 1)[0]
+                assert head.startswith(b'HTTP/1.1 400'), (mode, method, path, token, head[:200])
+                assert b'Set-Cookie' not in head and b'X-Injected' not in head and b'evil' not in head, head
+    router.shutdown()
+
+
+@pytest.mark.parametrize('mode', ['PRIVATE', 'PUBLIC'])
+def test_the_claim_sets_the_preview_cookie_only_for_a_stored_owner_token(owner, mode):
+    access = PreviewAccess(IA._v28_pool)
+    access.set_mode(owner.preview, mode)
+    token, _ = access.issue(owner.preview, kind='owner')
+    router = _router()
+    port = router.server_address[1]
+    status, headers, _ = _send(port, owner.host, 'POST', f'/owner/claim?__148ai_access={token}', b'ticket=x')
+    [cookie] = [c for c in headers.get_all('Set-Cookie') or [] if c.startswith(COOKIE + '=')]
+    for part in (f'{COOKIE}={token};', 'Path=/;', 'HttpOnly', 'Secure', 'SameSite=None', 'Partitioned'):
+        assert part in cookie, cookie
+    # well formed but never issued, or a share link: no cookie, whoever may pass
+    other = secrets.token_urlsafe(32)
+    share, _ = access.issue(owner.preview, kind='share')
+    for wrong in (other, share):
+        status, headers, _ = _send(port, owner.host, 'POST', f'/owner/claim?__148ai_access={wrong}', b'ticket=x')
+        assert not any(c.startswith(COOKIE + '=') for c in headers.get_all('Set-Cookie') or []), (mode, status)
+    router.shutdown()
 
 
 def redis_values(redis) -> bytes:
@@ -247,11 +308,18 @@ def test_another_account_gets_no_ticket_for_the_owners_preview(owner, worker, mo
 
 def test_owner_means_the_owners_account_and_off_means_nobody(owner, worker, monkeypatch):
     customer = Owner()                                             # pricing's owner is still `owner`
+    assert owner.browser.get('/api/v28/me').json().get('owner_entry') is True
+    assert 'owner_entry' not in customer.browser.get('/api/v28/me').json()
+    with monkeypatch.context() as m:                               # a mistyped flag never breaks sign-in
+        m.setenv('OMNI_OWNER_ACCESS', 'ownr')
+        mistyped = owner.browser.get('/api/v28/me')
+        assert mistyped.status_code == 200 and 'owner_entry' not in mistyped.json()
     assert customer.browser.get(customer.url).json() == {'available': False}
     refused = customer.browser.post(customer.url)
     assert (refused.status_code, refused.json()['detail']['error']) == (409, 'owner_access_off')
     assert sorted(refused.json()['detail']['messages']) == ['ar', 'en', 'he']
     monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
+    assert 'owner_entry' not in owner.browser.get('/api/v28/me').json()
     assert owner.browser.get(owner.url).json() == {'available': False}
     assert owner.browser.post(owner.url).status_code == 409
     assert owner.tickets() == [] and customer.tickets() == []
