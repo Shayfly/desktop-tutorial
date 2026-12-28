@@ -265,6 +265,15 @@ class DeterministicInterpreter:
 
 # ------------------------------------------------------------------ model path
 _ALLOWED = {q.field: (q.kind, {o.value for o in q.options}) for q in d.QUESTIONS}
+# Offered to the model only while the owner's door is switched on: with OMNI_OWNER_ACCESS off the prompt is byte for byte what it was.
+_PUBLIC_RECORDS_RULE = (' One more field: public_records, value yes. Propose it only when the customer\'s own words say that what VISITORS '
+                        'write is shown to everybody on the site (a guest book, a wall of reviews); the evidence is those words.')
+
+
+def _public_records_offered() -> bool:
+    from ..owner_access import FLAG, enabled
+    enabled()                                  # a mistyped value raises
+    return (os.getenv(FLAG) or 'off').strip().lower() != 'off'
 
 PROMPT_VERSION = 'intake-prompt/8-json-first'
 # The owner, 2026-11-26 (WAREHOUSE 136, option a): the model read only the first 4,000 characters of a message, and the
@@ -403,8 +412,8 @@ def system_for() -> str:
     """The system text of a call of this turn: the reading prompt, plus the led rules inside a led turn (the owner's account, owner_led)."""
     if _led_on():
         from . import model_led as ML
-        return ML.system(SYSTEM) + _look_rule()
-    return SYSTEM
+        return ML.system(SYSTEM) + _look_rule() + (_PUBLIC_RECORDS_RULE if _public_records_offered() else '')
+    return SYSTEM + (_PUBLIC_RECORDS_RULE if _public_records_offered() else '')
 
 
 def max_tokens_for() -> int:
@@ -765,14 +774,16 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
             dropped.append('non-object proposal')
             continue
         fld, val, conf, ev = p.get('field'), p.get('value'), p.get('confidence'), p.get('evidence')
-        if not isinstance(fld, str) or fld not in _ALLOWED or not isinstance(val, str) or conf not in CONFIDENCES \
+        if fld == 'public_records' and not _public_records_offered():
+            fld = None
+        if not isinstance(fld, str) or (fld not in _ALLOWED and fld != 'public_records') or not isinstance(val, str) or conf not in CONFIDENCES \
                 or not isinstance(ev, str):
             dropped.append(f'{str(fld)[:40]}: invalid field/value/confidence/evidence type')
             continue
         if fld in seen:
             dropped.append(f'{fld}: duplicate proposal ignored')
             continue
-        kind, opts = _ALLOWED[fld]
+        kind, opts = _ALLOWED.get(fld) or ('choice', {'yes'})
         if kind == 'choice' and val not in opts:
             dropped.append(f'{fld}: value {val[:40]!r} not an option')
             continue

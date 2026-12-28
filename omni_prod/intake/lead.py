@@ -1107,7 +1107,7 @@ def clauses(sentence: str) -> list[str]:
     return [c.strip() for c in out if c.strip()]
 
 
-MODEL_READ = ('personal_data', 'access_scope')      # the fields a model's reading may answer, and only with the customer's own quote
+MODEL_READ = ('personal_data', 'access_scope', 'public_records')      # the fields a model's reading may answer, and only with the customer's own quote
 DONE_CLAIM = re.compile(
     r'אין\s+(?:לי\s+)?עוד\s+(?:מה\s+)?(?:לשאול|שאלות)|אין\s+(?:לי\s+)?שאלות\s+(?:נוספות|נוספת)|אין\s+מה\s+לשאול|לא\s+נשארו\s+שאלות'
     r'|סיימתי\s+לשאול|(?:אני\s+)?(?:עובר|עוברת|אעבור|אעבור)\s+(?:עכשיו\s+)?לסכם|הכול\s+ברור|הכל\s+ברור|מוכן\s+לסיכום|מוכנה\s+לסיכום'
@@ -1129,6 +1129,8 @@ def model_quote(proposal, said: str, brief=None) -> bool:
         accepted = _personal_quotes(said)
     elif proposal.field == 'access_scope' and proposal.value == 'add_login':
         accepted = _admin_quotes(said)
+    elif proposal.field == 'public_records' and proposal.value == 'yes':
+        accepted = [quote]            # verbatim (checked above); what it asks for, the customer judges on the summary
     else:
         return False
     return any(quote.lower() == q.lower() for q in accepted) and not A.mixed_signal(proposal.field, said)

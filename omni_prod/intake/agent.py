@@ -166,6 +166,14 @@ def apply(brief: d.Brief, interp: Interpretation, *, infer_defaults: bool = True
         q = d.BY_ID.get(p.field)
         if q is None:
             continue
+        if p.field == 'public_records':
+            # design 13.2: only a model's reading with the customer's verbatim words, and the summary shows them; never a rule's guess
+            if getattr(p, 'origin', '') == 'model' and p.confidence == HIGH and p.field not in new.fields \
+                    and p.value == 'yes' and message is not None and _quoted_in(p.evidence, message):
+                new.fields[p.field] = {'value': 'yes', 'source': 'message', 'question_id': p.field, 'confidence': 'stated',
+                                       'explicit': p.evidence}
+                res.applied.append({'field': p.field, 'value': 'yes', 'source': 'message'})
+            continue
         if p.field == 'access_scope' and not (getattr(p, 'origin', 'deterministic') == 'model' and require_confirmation):
             # fail-closed (third review of #615): who may see what people leave is never SET by an interpretation of free
             # words, whoever made it; it stays a pre-selection, said back to the customer as one question. (On a sensitive

@@ -3693,6 +3693,14 @@ class ConversationSupervisor:
                 brief.fields[q.field] = {'value': said_so['value'], 'source': 'default', 'question_id': q.id, 'confidence': 'declared_default',
                                          'explicit': said_so['quote'], 'led': True}
                 defaults[q.field] = ML.proposed_said(q.field, said_so['value'], said_so['quote'])
+            elif q.field == 'access_scope' and d.access_scope_newly_asked(d._ctx(brief)):
+                # asked only because nobody said who uses it (design 14.2): unanswered, the records are KEPT and stay private -- "do not
+                # store people" would break the product the customer asked for
+                brief.fields[q.field] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': q.id,
+                                         'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
+                defaults[q.field] = ML.access_said(entry.get('access_said') or '')
+                closed[q.id] = 'led'
+                names[q.id] = {'he': _plain_question(q, 'he'), 'en': _plain_question(q, 'en')}
             elif q.field in SAFE_DEFAULT and not self._default_contradicts(brief, q.field):
                 brief.fields[q.field] = {'value': SAFE_DEFAULT[q.field], 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}
                 if q.field == 'access_scope' and not d.confirmed(brief, 'personal_data'):
