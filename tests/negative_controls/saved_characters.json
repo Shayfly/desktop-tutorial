@@ -396,8 +396,8 @@
    "mutations": [
     {
      "file": "omni_prod/saved_characters.py",
-     "old": "        steps += [root + name for name in sorted(damaged)] + orphans\n",
-     "new": "        steps += orphans\n"
+     "old": "        return steps + [root + name for name in sorted(damaged)], orphans, running\n",
+     "new": "        return steps, orphans, running\n"
     }
    ],
    "targets": [
@@ -552,6 +552,40 @@
    ],
    "expect_failed": [
     "test_a_deletion_reads_a_few_entries_at_a_time_and_only_the_name_entries_it_needs"
+   ]
+  },
+  {
+   "id": "SC28",
+   "what": "an entry that is listed and answers \"absent\" is taken for a damaged one",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "                raise _Unsure('an entry that is listed did not answer')\n",
+     "new": "                absent = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_an_entry_that_is_listed_and_answers_absent_stops_the_deletion_and_costs_nobody_a_clip"
+   ]
+  },
+  {
+   "id": "SC29",
+   "what": "a clip whose entry was written during the deletion is removed",
+   "mutations": [
+    {
+     "file": "omni_prod/saved_characters.py",
+     "old": "            orphans, running = [], True          # an entry",
+     "new": "            pass          # an entry"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters.py"
+   ],
+   "expect_failed": [
+    "test_an_old_clip_whose_entry_is_written_during_the_deletion_is_left"
    ]
   },
   {

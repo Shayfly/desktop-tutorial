@@ -38,6 +38,20 @@ def _words(text) -> str:
     return ' '.join(str(text or '').split()).casefold()
 
 
+_NUMBERS = {w: n for n, words in enumerate(('one אחד אחת واحد', 'two שני שתי שניים שתיים اثنان اثنين زرين زران', 'three שלושה שלוש שלושת ثلاثة ثلاث', 'four ארבעה ארבע ארבעת أربعة أربع',
+                                              'five חמישה חמש خمسة خمس', 'six שישה שש ستة ست'), 1) for w in words.split()}
+
+
+def numbers_of(text: str) -> list:
+    return [int(w) if w.isdecimal() else _NUMBERS[w] for w in re.findall(r'\d+|[^\W\d_]+', _words(text)) if w.isdecimal() or w in _NUMBERS]
+
+
+def _says(number: int, quote: str) -> bool:
+    """The number the model gives is one its own quote holds, or the sum of those it holds; a quote with no number in it says nothing against it."""
+    held = numbers_of(quote)
+    return not held or number in held or number == sum(held)
+
+
 def read(data, request: str) -> dict | None:
     """The buttons the model read in the request, verified by code: {'count': the buttons to build or None, 'asked': the customer's number (over 4 too) or None, 'words': what each does,
     'kinds': the motions known among them}, or None when the answer says nothing or anything in it does not hold: a quote that is not in the request, more than 4 in the list, a name twice."""
@@ -58,11 +72,13 @@ def read(data, request: str) -> dict | None:
         number = stated.get('number') if quoted(stated) else None
         if type(number) is not int or not 1 <= number <= 20:
             return None
+        if not _says(number, stated['quote']):          # its own quote says another number: the number is not used, the listed buttons are
+            number = None
     count = max(len(listed), number or 0)
     if not count:
         return None
     return {'count': min(count, MOST), 'asked': count, 'words': [str(r.get('does') or r['name']).strip()[:60] for r in listed], 'kinds': [r['motion'] for r in listed if r.get('motion') in MOTIONS],
-            'quotes': [' '.join(str(r['quote']).split())[:200] for r in [*listed, *([stated] if number else [])]]}
+            'number': number, 'count_quote': ' '.join(stated['quote'].split())[:200] if number else None}
 
 
 # ---- the motions they need ------------------------------------------------------------------------------------------------------------------------------------
@@ -157,6 +173,13 @@ def without_clip(measures: dict) -> list:
     """The motions a button asked for that the character has no video of (the actor's own answer): [word]."""
     got = presses(measures)
     return sorted({_SAME.get(r['w'], r['w']) for b in (got or {}).get('buttons', []) for r in b['asked'] if r['by'] == 'actor' and r.get('own') is False})
+
+
+def told_buttons(got: dict, code: str, *, video: bool) -> list:
+    """The buttons lines() says something about that a player also sees as "nothing changed": one the code never reads, and (`video`) one whose motion has no video."""
+    idle = {(r['by'], r['w']) for r in got['idle']}
+    return [b['button'] for b in got['buttons'] if b['button'] and (
+        not _words_of(b['asked'], idle) and not _read_by_the_code(b['button'], code) or video and any(r['by'] == 'actor' and r.get('own') is False for r in b['asked']))]
 
 
 def lines(measures: dict, code: str, reading: dict | None, *, lang: str, video: bool, ball: bool = False) -> list:
@@ -258,11 +281,13 @@ class ButtonsReturn(X.PictureReturns):
         from .builder import CODE_FILE
         state, row = self.stage.state, self.stage.last_behavior
         art = getattr(state, 'art', None)
-        said = lines(self._measures(), repo.get(CODE_FILE) or '', self._reading(), lang=state.lang, video=bool(art is not None and getattr(art, 'motions', None)), ball=self._ball())
+        video = bool(art is not None and getattr(art, 'motions', None))
+        said = lines(self._measures(), repo.get(CODE_FILE) or '', self._reading(), lang=state.lang, video=video, ball=self._ball())
         self.record['reading'] = self._reading()
         self.record['said'] = said
-        self.record['measured'] = presses(self._measures()) is not None          # what brief_judge.settle leaves to this step
-        self.record['pressed_dead'] = bool(without_clip(self._measures())) or any(f['kind'] == 'button_dead' for f in findings(self._measures(), repo.get(CODE_FILE) or '', self._reading(), ball=self._ball()))
+        got = presses(self._measures())          # for brief_judge.settle: what this step measured, and which buttons its lines are about
+        self.record['pressed'] = None if got is None else len(got['buttons'])
+        self.record['told_buttons'] = [] if got is None else told_buttons(got, repo.get(CODE_FILE) or '', video=video)
         if row and said:
             before = list(row.get('customer_lines') or [])
             if set(said) & _no_clip_lines(state.lang, without_clip(self._measures())):          # one line per button: ours names the motion, the video step's "shows no movement" is the same fault

@@ -343,6 +343,40 @@ def test_a_clip_of_a_save_that_stopped_before_its_entries_is_removed_and_a_new_o
 
 # ---------------------------------------------------------------------------------------------------- damaged and unexpected files
 
+def test_an_entry_that_is_listed_and_answers_absent_stops_the_deletion_and_costs_nobody_a_clip(kept, monkeypatch):
+    bucket, store, art = kept
+    theirs = [k for k in bucket.o if '/motion-library/' in '/' + k and ('/picture/' in k or '/name/' in k) and json.loads(bucket.o[k][0]).get('role') == 'drone']
+    clips = {k for k in bucket.o if k.endswith('.mp4')}
+    assert theirs
+    real, away = type(store).get_bytes, set(theirs)
+    monkeypatch.setattr(type(store), 'get_bytes', lambda self, key: (_ for _ in ()).throw(KeyError(key)) if any(key.endswith(k) or k.endswith(key) for k in away) else real(self, key))
+    pilot = by_name(store)['pilot']['id']
+    with pytest.raises(SC.PartlyDeleted):
+        mine(store).delete(pilot)
+    assert clips <= set(bucket.o)          # nothing of the motions was removed
+    away.clear()
+    assert mine(store).delete(pilot)['deleted'] is True
+    assert set(theirs) <= set(bucket.o)
+
+
+def test_an_old_clip_whose_entry_is_written_during_the_deletion_is_left(kept, monkeypatch):
+    bucket, store, art = kept
+    entry, clip = entry_of(bucket, art, 'drone', 'picture'), entry_of(bucket, art, 'drone', 'clip')
+    away = {k: bucket.o.pop(k) for k in [k for k in bucket.o if ('/picture/' in k or '/name/' in k) and json.loads(bucket.o[k][0]).get('sha256') == clip.rsplit('/', 1)[1][:-4]]}
+    assert entry in away
+    real = SC.SavedCharacters._motion_steps
+
+    def and_then_it_is_saved_again(self, *a):
+        out = real(self, *a)
+        assert any(clip.endswith(k.split('/', 1)[-1]) or k.endswith(clip) for k in out[1])          # it was going to be removed as a clip nobody names
+        bucket.o.update(away)
+        return out
+    monkeypatch.setattr(SC.SavedCharacters, '_motion_steps', and_then_it_is_saved_again)
+    with pytest.raises(SC.PartlyDeleted):
+        mine(store).delete(by_name(store)['pilot']['id'])
+    assert clip in bucket.o and entry in bucket.o
+
+
 def test_a_damaged_entry_does_not_take_the_screen_down_and_goes_with_its_character(kept):
     bucket, store, art = kept
     listed = by_name(store)

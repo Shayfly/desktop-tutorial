@@ -96,7 +96,16 @@ class TheReading(unittest.TestCase):
 
     def test_more_than_four_is_four_and_the_number_asked_is_kept(self):
         got = BT.read(said(6, '6 כפתורי פעולה'), 'משחק עם 6 כפתורי פעולה')
-        self.assertEqual((got['count'], got['asked'], got['quotes']), (4, 6, ['6 כפתורי פעולה']))
+        self.assertEqual((got['count'], got['asked'], got['number'], got['count_quote']), (4, 6, 6, '6 כפתורי פעולה'))
+
+    def test_a_number_its_own_quote_contradicts_is_not_used(self):
+        request = '3 כפתורי פעולה, אגרוף ובעיטה'
+        self.assertIsNone(BT.read(said(2, '3 כפתורי פעולה'), request))
+        self.assertIsNone(BT.read(said(4, 'two big action buttons'), 'a home screen with two big action buttons'))
+        listed = [button('punch', 'אגרוף', 'punch'), button('kick', 'בעיטה', 'kick')]
+        got = BT.read({**said(4, '3 כפתורי פעולה'), 'action_buttons': listed}, request)
+        self.assertEqual((got['count'], got['number'], got['count_quote']), (2, None, None))
+        self.assertEqual(BT.read(said(4, '2 on the left and 2 on the right'), '2 on the left and 2 on the right')['count'], 4)
 
 
 class TheFlag(unittest.TestCase):
@@ -335,15 +344,14 @@ class TheOneReturn(unittest.TestCase):
         self.assertEqual((result.status, result.report.passed, self.record['status'], len(self.gateway.asked)), ('ready', True, 'revision_rejected', 2))
         self.assertNotIn('action3', result.repository[B.CODE_FILE])
         self.assertEqual(len(self.said), 2, self.said)
-        from omni_prod import brief_judge as BJ          # the other report on the same screen, about the same game: it does not say "everything is seen", nor that the counted buttons were not
-        quote = self.record['reading']['quotes'][0]
-        for seen in ('yes', 'no'):
-            core = getattr(self.engine, 'core', self.engine)
-            core.brief_judge_record = record = {'asked': [{'quote': quote, 'seen': seen}], 'lang': 'en'}
-            record['lines'] = BJ.lines(record, 'en')
-            self.assertEqual(len(record['lines']), 1)
-            BJ.settle(self.engine)
-            self.assertEqual(record['lines'], [])
+        from omni_prod import brief_judge as BJ          # the other report on the same screen, about the same game: not "everything is seen" beside a told fault; the action that is missing is still told
+        core = getattr(self.engine, 'core', self.engine)
+        core.brief_judge_record = record = {'asked': [{'quote': 'a dark street', 'seen': 'yes'}], 'lang': 'en'}
+        record['lines'] = BJ.lines(record, 'en')
+        self.assertEqual(record['lines'], [BJ.WORDS['en']['all_seen']])
+        BJ.settle(self.engine)
+        self.assertEqual(record['lines'], [])
+        self.assertEqual((self.record['pressed'], self.record['told_buttons']), (2, []))
 
     def test_a_good_game_costs_no_call(self):
         result = self.build(THREE, plays=[GOOD])

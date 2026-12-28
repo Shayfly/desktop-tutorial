@@ -842,41 +842,42 @@
     "tests/test_brief_judge.py::TwoReportsOnOneScreen"
    ],
    "expect_failed": [
-    "test_what_the_play_measured_is_not_told_as_not_seen"
+    "test_the_number_of_buttons_is_what_the_play_counted"
    ]
   },
   {
    "id": "BJ52",
-   "what": "a longer wish stays with the judge",
+   "what": "an action the look did not see is told although the count is right",
    "mutations": [
     {
      "file": "omni_prod/brief_judge.py",
-     "old": "2 * len(short) >= len(long)",
-     "new": "len(short) > 0"
+     "old": "and _only_a_count(item['quote']):",
+     "new": ":"
     }
    ],
    "targets": [
     "tests/test_brief_judge.py::TwoReportsOnOneScreen"
    ],
    "expect_failed": [
-    "test_a_longer_wish_that_only_mentions_the_buttons_stays"
+    "test_a_longer_wish_that_only_mentions_the_buttons_stays",
+    "test_an_action_the_look_did_not_see_is_still_told"
    ]
   },
   {
    "id": "BJ53",
-   "what": "buttons that were not measured stay with the judge",
+   "what": "buttons nobody counted stay with the judge",
    "mutations": [
     {
      "file": "omni_prod/brief_judge.py",
-     "old": "if said.get('measured'):",
-     "new": "if True:"
+     "old": " and isinstance(said.get('pressed'), int):",
+     "new": ":"
     }
    ],
    "targets": [
     "tests/test_brief_judge.py::TwoReportsOnOneScreen"
    ],
    "expect_failed": [
-    "test_buttons_nobody_measured_or_nobody_listed_leave_the_judge_as_it_was"
+    "test_buttons_nobody_counted_leave_the_judge_as_it_was"
    ]
   },
   {
@@ -894,6 +895,23 @@
    ],
    "expect_failed": [
     "test_the_worker_installs_runs_and_records_the_judge"
+   ]
+  },
+  {
+   "id": "BJ55",
+   "what": "a second dead button is not lost behind the first",
+   "mutations": [
+    {
+     "file": "omni_prod/brief_judge.py",
+     "old": "b.get('button') in (record.get('told_buttons') or []):",
+     "new": "record.get('told_buttons'):"
+    }
+   ],
+   "targets": [
+    "tests/test_brief_judge.py::TwoReportsOnOneScreen"
+   ],
+   "expect_failed": [
+    "test_a_dead_button_is_told_once_and_another_dead_button_is_not_lost"
    ]
   }
  ]

@@ -74,6 +74,10 @@ class PartlyDeleted(RuntimeError):
         self.removed, self.cause = removed, cause
 
 
+class _Unsure(RuntimeError):
+    """What the store says does not add up at this moment: nothing more is removed."""
+
+
 class SavedCharacters:
     def __init__(self, store, *, account_id: str) -> None:
         self.store = store
@@ -92,6 +96,13 @@ class SavedCharacters:
         except (ArtifactIntegrityError, ValueError):
             return None
         return value if isinstance(value, dict) else None
+
+    def _absent(self, name: str) -> bool:
+        """Whether the motion library says there is no such file (a damaged one is there)."""
+        try:
+            return self.motions._get(name) is None
+        except ArtifactIntegrityError:
+            return False
 
     def _record(self, cid: str) -> dict:
         return {'id': cid, 'entries': [], 'pictures': [], 'shas': set(), 'dates': [], 'motions': set(), 'name': None, 'kind': None}
@@ -200,11 +211,16 @@ class SavedCharacters:
         return data, mime
 
     def _motion_steps(self, mine: set, listed: dict) -> tuple:
-        """(keys to delete in order, whether a clip was left because a save may be running). `listed` is the motion library's listing."""
+        """(keys to delete in order, clips no entry names, whether a clip was left because a save may be running). `listed` is the motion library's listing.
+        An entry that is listed and then answers "absent" is not a damaged one: unless it is really gone, nothing can be decided from it (_Unsure)."""
         root = self.motions.root
 
         def read(names):
-            return dict(zip(names, _each(lambda name: self._json(self.motions, name), names)))
+            facts = dict(zip(names, _each(lambda name: self._json(self.motions, name), names)))
+            absent = [name for name in names if facts[name] is None and self._absent(name)]
+            if absent and set(absent) & {name for part in ('picture/', 'name/') for name, _when in self._names(self.motions, part)}:
+                raise _Unsure('an entry that is listed did not answer')
+            return {name: value for name, value in facts.items() if name not in absent}          # gone since the listing: another deletion removed it
 
         pictures = read([name for name in listed if name.startswith('picture/')])
         clips: dict = {}          # clip sha256 -> this character's entries that name it
@@ -253,8 +269,7 @@ class SavedCharacters:
         for clip, entries in sorted(clips.items()):
             stored = clip in stored_clips and clip not in theirs
             steps += ([f'{root}clips/{clip}.mp4'] if stored else []) + [root + name for name in sorted(entries)]          # "name/" first
-        steps += [root + name for name in sorted(damaged)] + orphans
-        return steps, running
+        return steps + [root + name for name in sorted(damaged)], orphans, running
 
     def _held(self) -> set:
         return {key for library in (self.drawings, self.motions) for key, _when in self.store.list_objects(library.root)}
@@ -303,8 +318,14 @@ class SavedCharacters:
         elif not record:
             record, pictures = pictures, []
         removed = self._remove(pictures)
-        steps, running = self._motion_steps(mine, listed)          # read in full before any motion is removed
-        removed += self._remove(steps + kept)
+        try:
+            steps, orphans, running = self._motion_steps(mine, listed)          # read in full before any motion is removed
+        except _Unsure as exc:
+            raise PartlyDeleted(removed, str(exc)) from None
+        removed += self._remove(steps)
+        if orphans and any(name.startswith(('picture/', 'name/')) and name not in listed for name, _when in self._names(self.motions, '')):
+            orphans, running = [], True          # an entry was written since: it may name one of these clips (an old half save that is saved again keeps its old date)
+        removed += self._remove(orphans + kept)
         if running:
             raise PartlyDeleted(removed, 'a clip that no entry names yet is new: a save may be running')
         removed += self._remove(record)          # only once the store shows that everything else is gone

@@ -620,6 +620,23 @@
    "expect_failed": [
     "test_one_line_for_one_button_that_has_no_video"
    ]
+  },
+  {
+   "id": "GB37",
+   "what": "a number its own quote contradicts is used",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/buttons.py",
+     "old": "    return not held or number in held or number == sum(held)\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_buttons.py::TheReading"
+   ],
+   "expect_failed": [
+    "test_a_number_its_own_quote_contradicts_is_not_used"
+   ]
   }
  ]
 }

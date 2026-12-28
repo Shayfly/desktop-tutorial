@@ -253,7 +253,7 @@ def lines(record: dict, lang: str) -> list[str]:
     if text:
         out.append(w['text'].format(', '.join(text)))
     for b in record.get('buttons') or []:
-        if b.get('changed') is False and record.get('dead_said'):
+        if b.get('changed') is False and b.get('button') in (record.get('told_buttons') or []):
             continue
         if b.get('changed') is False:
             out.append(w['dead_label'].format(_quoted([_button_name(b)])))
@@ -491,6 +491,15 @@ def _same_words(quote: str, other: str) -> bool:
     return bool(short) and 2 * len(short) >= len(long) and f" {' '.join(short)} " in f" {' '.join(long)} "
 
 
+COUNT_WORDS = 4
+
+
+def _only_a_count(quote: str) -> bool:
+    """The item says how many buttons and nothing else ("three action buttons"). One that also says which ("three buttons: punch, kick and guard"), or only which, is not answered by counting."""
+    from .game_free.buttons import numbers_of
+    return bool(numbers_of(quote)) and len(_words(quote)) <= COUNT_WORDS
+
+
 def settle(engine) -> None:
     """Called after the action buttons said their lines (game_free/buttons.py): the two reports are read on one screen, and a play with a finger on every button knows more of them than
     a look at pictures. What that play measured is said by it alone, and "everything is seen" is not said beside a fault it told. Only the lines change; the record keeps every look."""
@@ -500,12 +509,12 @@ def settle(engine) -> None:
     if not isinstance(record, dict) or not isinstance(said, dict) or not isinstance(said.get('said'), list) or not isinstance(record.get('lines'), list):
         return
     try:
-        if said.get('measured'):
-            quotes = (said.get('reading') or {}).get('quotes') or []
+        reading = said.get('reading') or {}
+        if reading.get('count_quote') and isinstance(said.get('pressed'), int):          # HOW MANY buttons: counted by the play, and said by it when they are fewer. WHICH action is missing it does not know: that stays with the look
             for item in record.get('asked') or []:
-                if any(_same_words(item['quote'], q) for q in quotes):
+                if _same_words(item['quote'], reading['count_quote']) and _only_a_count(item['quote']):
                     item['measured_by'] = 'game_buttons'
-        record['faults_said'], record['dead_said'] = bool(said['said']), bool(said.get('pressed_dead'))
+        record['faults_said'], record['told_buttons'] = bool(said['said']), list(said.get('told_buttons') or [])
         record['lines'] = lines(record, record.get('lang') or 'en')
     except Exception as exc:        # noqa: BLE001 -- report only: the lines stay as they were
         _LOG.warning('BRIEF_JUDGE_SETTLE %s', type(exc).__name__)

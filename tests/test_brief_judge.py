@@ -544,41 +544,50 @@ class TwoReportsOnOneScreen(unittest.TestCase):
         BJ.settle(SimpleNamespace(core=core))
         return before, record['lines']
 
-    READING = {'count': 3, 'quotes': ['three action buttons: punch, kick']}
+    @staticmethod
+    def play(said=(), pressed=3, quote='three action buttons', told=()):
+        return {'said': list(said), 'pressed': pressed, 'told_buttons': list(told), 'reading': {'count': 3, 'number': 3, 'count_quote': quote}}
 
     def test_all_is_seen_is_not_said_beside_a_fault_of_the_buttons(self):
         asked = [{'quote': 'a dark street', 'seen': 'yes'}, {'quote': 'three action buttons', 'seen': 'yes'}]
-        before, after = self.told(asked, {'said': ['Action buttons you asked for: 3. In the game: 2.'], 'measured': True, 'reading': self.READING})
+        before, after = self.told(asked, self.play(['Action buttons you asked for: 3. In the game: 2.'], pressed=2))
         self.assertEqual((before, after), ([BJ.WORDS['en']['all_seen']], []))
-        self.assertEqual(self.told(asked, {'said': [], 'measured': True, 'reading': self.READING})[1], before)
+        self.assertEqual(self.told(asked, self.play())[1], [BJ.WORDS['en']['all_seen']])
 
-    def test_what_the_play_measured_is_not_told_as_not_seen(self):
+    def test_the_number_of_buttons_is_what_the_play_counted(self):
         asked = [{'quote': 'Three action buttons,', 'seen': 'no'}, {'quote': 'a dark street', 'seen': 'no'}]
-        before, after = self.told(asked, {'said': [], 'measured': True, 'reading': self.READING})
+        before, after = self.told(asked, self.play())
         self.assertIn('Three action buttons', before[0])
         self.assertEqual(after, [BJ.WORDS['en']['missing'].format(BJ._quoted(['a dark street']))])
 
+    def test_an_action_the_look_did_not_see_is_still_told(self):
+        """The count is right and the guard is missing (a jump in its place): counting does not answer it."""
+        for quote, counted in (('והגנה', '3 כפתורי פעולה: אגרוף, בעיטה והגנה'), ('אגרוף, בעיטה והגנה', '3 כפתורי פעולה: אגרוף, בעיטה והגנה'),
+                               ('3 כפתורי פעולה: אגרוף, בעיטה והגנה', '3 כפתורי פעולה: אגרוף, בעיטה והגנה'), ('three buttons: punch, kick and guard', 'three buttons')):
+            with self.subTest(quote):
+                before, after = self.told([{'quote': quote, 'seen': 'no'}], self.play(quote=counted))
+                self.assertEqual((len(after), after), (1, before))
+
     def test_a_longer_wish_that_only_mentions_the_buttons_stays(self):
-        asked = [{'quote': 'a night fight on the roof of a tower in the rain with three action buttons', 'seen': 'no'}]
-        before, after = self.told(asked, {'said': [], 'measured': True, 'reading': {'quotes': ['three action buttons']}})
+        asked = [{'quote': 'three buttons in the rain', 'seen': 'no'}]
+        before, after = self.told(asked, self.play(quote='three buttons'))
         self.assertEqual(after, before)
 
-    def test_buttons_nobody_measured_or_nobody_listed_leave_the_judge_as_it_was(self):
+    def test_buttons_nobody_counted_leave_the_judge_as_it_was(self):
         asked = [{'quote': 'three action buttons', 'seen': 'no'}]
-        for stage in (None, {'status': 'installed'}, {'said': [], 'measured': False, 'reading': self.READING}, {'said': [], 'measured': True, 'reading': None}):
+        for stage in (None, {'status': 'installed'}, self.play(pressed=None), self.play(quote=None), {'said': [], 'pressed': 3, 'reading': None}):
             with self.subTest(stage=stage):
                 before, after = self.told(asked, stage)
-                self.assertEqual(after, before)
-                self.assertEqual(len(after), 1)
+                self.assertEqual((len(after), after), (1, before))
 
-    def test_a_dead_button_is_told_once(self):
-        rows = [{'button': 'action', 'label': 'Kick', 'changed': False}]
-        before, after = self.told([], {'said': ['There is no motion video for a kick yet'], 'measured': True, 'pressed_dead': True}, buttons=rows)
-        self.assertEqual((len(before), after), (1, []))
-        self.assertEqual(self.told([], {'said': ['x'], 'measured': True, 'pressed_dead': False}, buttons=rows)[1], before)
+    def test_a_dead_button_is_told_once_and_another_dead_button_is_not_lost(self):
+        rows = [{'button': 'action', 'label': 'Kick', 'changed': False}, {'button': 'action2', 'label': 'Shield', 'changed': False}]
+        before, after = self.told([], self.play(['There is no motion video for a kick yet'], told=['action']), buttons=rows)
+        self.assertEqual((len(before), len(after)), (2, 1))
+        self.assertIn('Shield', after[0])
 
     def test_a_record_it_cannot_read_changes_nothing(self):
-        before, after = self.told([{'quote': 'a street', 'seen': 'no'}], {'said': [], 'measured': True, 'reading': 'broken'})
+        before, after = self.told([{'quote': 'a street', 'seen': 'no'}], {'said': [], 'pressed': 3, 'reading': 'broken'})
         self.assertEqual(after, before)
 
 
