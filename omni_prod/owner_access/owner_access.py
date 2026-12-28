@@ -7,6 +7,9 @@
 No public way creates an administrator. Only whoever can write into the data folder can: with a one-time ticket, a file
 tickets/<sha256 of the ticket>.json holding {"v": 1, "expires": <unix seconds, at most 900 from now>}, or, on a terminal,
 `python owner_access.py admin` (`reset` for a new password). Nothing here prints a ticket, a code or a password.
+
+Signing in needs https (the cookie is Secure); plain http works on localhost only. If access.db cannot be used, the product
+keeps serving, nobody is signed in, /owner answers 503 and the log says why; the file is left as it is.
 """
 import base64
 import contextlib
@@ -19,6 +22,7 @@ import os
 import re
 import secrets
 import sqlite3
+import ssl
 import stat
 import sys
 import threading
@@ -37,6 +41,9 @@ MAX_STAFF = 200
 MAX_BODY = 4096
 BODY_SECONDS = 10.0
 _ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+_LOCAL_HOSTS = re.compile(r"(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.localhost)(:[0-9]{1,5})?", re.I)
+# every answer that is not a page of this module: nothing may be loaded, framed or sent from it
+_STRICT = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 _TICKET = re.compile(r"[A-Za-z0-9_-]{32,128}")
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, name TEXT NOT NULL, key TEXT NOT NULL UNIQUE, password TEXT,
@@ -79,6 +86,29 @@ def _digest(text):
     return hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
 
 
+def _secure(request):
+    """Did the browser reach us over https? The last X-Forwarded-Proto is the one the nearest proxy wrote."""
+    if isinstance(getattr(request, "connection", None), ssl.SSLSocket):
+        return True
+    said = request.headers.get_all("X-Forwarded-Proto") or [""]
+    return said[-1].split(",")[0].strip().lower() == "https"
+
+
+def _may_sign_in(request):
+    return _secure(request) or bool(_LOCAL_HOSTS.fullmatch(request.headers.get("Host", "").strip()))
+
+
+def _cookie_name(request):
+    """Over https the `__Host-` name: no other site, a sibling preview included, can set it."""
+    return "__Host-" + COOKIE if _secure(request) else COOKIE
+
+
+def _complain(error):
+    sys.stderr.write(f"owner_access: access.db cannot be used ({type(error).__name__}). Nobody can sign in at /owner until "
+                     "it is repaired or removed by whoever runs the site. It was not changed.\n")
+    sys.stderr.flush()
+
+
 class OwnerAccess:
     def __init__(self, root, lang="he"):
         if lang not in _TEXTS:
@@ -90,10 +120,21 @@ class OwnerAccess:
         self._hashing, self._limiting = threading.Lock(), threading.Lock()
         self._attempts = {}
         self._nobody = None
-        os.makedirs(root, exist_ok=True)
-        os.close(os.open(self._path, os.O_CREAT | os.O_RDWR, 0o600))
-        with self._db() as db:
-            db.executescript(_SCHEMA)
+        self._root, self._ready = root, False
+        self._open()
+
+    def _open(self):
+        """Makes what is missing. A store that cannot be used never stops the product: it is said, and asked again later."""
+        if not self._ready:
+            try:
+                os.makedirs(self._root, exist_ok=True)
+                os.close(os.open(self._path, os.O_CREAT | os.O_RDWR, 0o600))
+                with self._db() as db:
+                    db.executescript(_SCHEMA)
+                self._ready = True
+            except (OSError, sqlite3.Error) as error:
+                _complain(error)
+        return self._ready
 
     # ---- the two things the product calls
     def handle(self, request):
@@ -102,18 +143,27 @@ class OwnerAccess:
         if path != "/owner" and not path.startswith("/owner/"):
             return False
         try:
+            if not self._open():
+                raise _Refused(503, "unavailable")
             self._route(request, path.rstrip("/"))
         except _Refused as no:
             self._error(request, no.status, no.key)
         except sqlite3.OperationalError:
             self._error(request, 503, "busy")
+        except sqlite3.DatabaseError as error:
+            _complain(error)
+            self._error(request, 503, "unavailable")
         except UnicodeError:                    # a lone surrogate in what was sent
             self._error(request, 400, "bad_request")
         return True
 
     def user(self, request):
         """The signed-in person as {"id", "name", "role"}, or None."""
-        found = self._session(request)
+        try:
+            found = self._session(request) if self._open() else None
+        except sqlite3.Error as error:
+            _complain(error)
+            found = None
         return {k: found[k] for k in ("id", "name", "role")} if found else None
 
     # ---- the store
@@ -174,7 +224,9 @@ class OwnerAccess:
     # ---- sessions
     def _tokens(self, request):
         given = request.headers.get_all("Cookie") or []
-        return re.findall(r"(?:^|;)\s*" + COOKIE + r"=([A-Za-z0-9_-]{20,100})(?=\s*(?:;|$))", "; ".join(given))[:8]
+        name = re.escape(_cookie_name(request))
+        found = re.findall(r"(?:^|;)\s*" + name + r"=([A-Za-z0-9_-]{20,100})(?=\s*(?:;|$))", "; ".join(given))
+        return list(dict.fromkeys(found))          # all of them: junk before the real one must not hide it
 
     @staticmethod
     def _elsewhere(request):
@@ -186,12 +238,13 @@ class OwnerAccess:
     def _session(self, request):
         if self._elsewhere(request):
             return None
-        now = self._clock()
-        for token in self._tokens(request):
+        now, hashes = self._clock(), [_digest(token) for token in self._tokens(request)]
+        for start in range(0, len(hashes), 500):
+            some = hashes[start:start + 500]
             with self._db() as db:
                 row = db.execute("SELECT u.id, u.name, u.role, u.password, s.fresh, s.token FROM sessions s "
-                                 "JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expires > ?",
-                                 (_digest(token), now)).fetchone()
+                                 "JOIN users u ON u.id = s.user_id WHERE s.expires > ? AND s.token IN (%s)"
+                                 % ",".join("?" * len(some)), (now, *some)).fetchone()
             if row:
                 return dict(row)
         return None
@@ -204,12 +257,12 @@ class OwnerAccess:
         return token
 
     @staticmethod
-    def _cookie(token, seconds=SESSION_SECONDS):
-        return f"{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={seconds}"
+    def _cookie(request, token, seconds=SESSION_SECONDS):
+        return f"{_cookie_name(request)}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={seconds}"
 
     def _signed(self, request, status, token, user):
         self._json(request, status, {"ok": True, "user": {k: user[k] for k in ("id", "name", "role")}},
-                   [("Set-Cookie", self._cookie(token))])
+                   [("Set-Cookie", self._cookie(request, token))])
 
     # ---- the ticket
     def _ticket_expiry(self, hashed):
@@ -270,6 +323,7 @@ class OwnerAccess:
         if stored:
             db.execute("UPDATE users SET password = ? WHERE id = ?", (stored, user["id"]))
             db.execute("DELETE FROM sessions")    # every older session ends
+            db.execute("DELETE FROM codes")       # and every open joining code: a reset takes the site back
         return self._start(db, user["id"], fresh=True), user
 
     # ---- requests
@@ -301,7 +355,10 @@ class OwnerAccess:
         if self._elsewhere(request):
             raise _Refused(403, "other_site")
         try:
-            body = json.loads(self._read(request).decode("utf-8"))
+            raw = self._read(request)
+            if not _may_sign_in(request):           # said before anything is used up: the browser would drop the cookie
+                raise _Refused(403, "needs_https")
+            body = json.loads(raw.decode("utf-8"))
         except (ValueError, RecursionError):
             raise _Refused(400, "bad_request") from None
         if not isinstance(body, dict):
@@ -339,7 +396,10 @@ class OwnerAccess:
         """The button of the platform: a top-level form post from its page. The ticket itself is the protection."""
         bucket = ("claim", 5)
         try:
-            fields = parse_qs(self._read(request).decode("ascii"), max_num_fields=8)
+            raw = self._read(request)
+            if not _may_sign_in(request):
+                raise _Refused(403, "needs_https")
+            fields = parse_qs(raw.decode("ascii"), max_num_fields=8)
             if len(fields.get("ticket", [])) != 1:
                 raise _Refused(400, "bad_request")
             token, _ = self._claim({"ticket": fields["ticket"][0]})
@@ -349,9 +409,8 @@ class OwnerAccess:
                 self._attempt(bucket)              # only failures are counted: a live ticket is never turned away
             except _Refused as limited:
                 status, key = limited.status, limited.key
-            text = _TEXTS[self.lang]
-            return self._html(request, status, f'<h1>{text[key]}</h1><a class="button" href="/owner">{text["back"]}</a>')
-        self._send(request, 303, b"", None, [("Location", "/owner"), ("Set-Cookie", self._cookie(token))])
+            return self._error(request, status, key)
+        self._send(request, 303, b"", None, [("Location", "/owner"), ("Set-Cookie", self._cookie(request, token))])
 
     def _post_claim(self, request, body):
         try:
@@ -388,13 +447,14 @@ class OwnerAccess:
         with self._write() as db:
             for token in self._tokens(request):
                 db.execute("DELETE FROM sessions WHERE token = ?", (_digest(token),))
-        self._json(request, 200, {"ok": True}, [("Set-Cookie", self._cookie("", 0))])
+        self._json(request, 200, {"ok": True}, [("Set-Cookie", self._cookie(request, "", 0))])
 
     def _post_password(self, request, body):
         found = self._session(request)
         if found is None:
             raise _Refused(401, "sign_in_first")
-        stored = self._hash(_password(body.get("password")))
+        self._attempt(("change:" + found["id"], 10))      # before any hashing: each one takes 64 MB
+        password = _password(body.get("password"))
         name = _name(body["name"]) if body.get("name") not in (None, "") else found["name"]
         fresh = found["fresh"] > self._clock()
         if not fresh:
@@ -405,6 +465,7 @@ class OwnerAccess:
                     or not self._matches(current.encode("utf-8", "replace").decode(), found["password"]):
                 raise _Refused(403, "wrong_current")
             self._succeeded(*buckets)
+        stored = self._hash(password)
         with self._write() as db:
             if not db.execute("SELECT 1 FROM sessions WHERE token = ?", (found["token"],)).fetchone():
                 raise _Refused(401, "sign_in_first")
@@ -415,6 +476,7 @@ class OwnerAccess:
                 raise _Refused(409, "name_taken") from None
             if fresh:
                 db.execute("DELETE FROM sessions")     # after a ticket this is a reset: every older session ends
+                db.execute("DELETE FROM codes")
             else:
                 db.execute("DELETE FROM sessions WHERE user_id = ?", (found["id"],))
             token = self._start(db, found["id"])
@@ -437,6 +499,10 @@ class OwnerAccess:
             raise _Refused(401, "sign_in_first")
         self._require_admin(found)
         now = self._clock()
+        if body.get("cancel_codes") is True:
+            with self._write() as db:
+                db.execute("DELETE FROM codes")
+            return self._json(request, 200, {"ok": True})
         if "remove" in body:
             member = body["remove"]
             with self._write() as db:
@@ -450,8 +516,8 @@ class OwnerAccess:
         stored = self._hash(secret)
         with self._write() as db:
             db.execute("DELETE FROM codes WHERE expires <= ? OR tries >= ?", (now, CODE_TRIES))
-            if db.execute("SELECT count(*) FROM codes").fetchone()[0] >= MAX_CODES:
-                raise _Refused(409, "too_many")
+            db.execute("DELETE FROM codes WHERE id IN (SELECT id FROM codes ORDER BY expires DESC, rowid DESC "
+                       "LIMIT -1 OFFSET ?)", (MAX_CODES - 1,))          # the oldest open code makes room
             db.execute("INSERT OR REPLACE INTO codes VALUES(?, ?, ?, 0)", (ident, stored, now + CODE_SECONDS))
         self._json(request, 201, {"code": f"{ident}-{secret[:4]}-{secret[4:]}", "expires": int(now + CODE_SECONDS)})
 
@@ -478,7 +544,7 @@ class OwnerAccess:
             if db.execute("DELETE FROM codes WHERE id = ? AND secret = ?", (code[:4], expected)).rowcount != 1:
                 raise _Refused(403, "bad_code")        # one person a code
             if db.execute("SELECT count(*) FROM users WHERE role = 'staff'").fetchone()[0] >= MAX_STAFF:
-                raise _Refused(409, "too_many")
+                raise _Refused(409, "staff_full")
             try:
                 db.execute("INSERT INTO users VALUES(?, ?, ?, ?, 'staff', ?)",
                            (user["id"], name, _key(name), stored, self._clock()))
@@ -503,6 +569,8 @@ class OwnerAccess:
         request.send_header("Referrer-Policy", "same-origin")
         for name, value in headers:
             request.send_header(name, value)
+        if not any(name == "Content-Security-Policy" for name, _ in headers):
+            request.send_header("Content-Security-Policy", _STRICT)
         if unread:                                     # what was not read would be taken for the next request
             request.close_connection = True
             request.send_header("Connection", "close")
@@ -516,9 +584,13 @@ class OwnerAccess:
 
     def _error(self, request, status, key):
         headers = [("Retry-After", "60")] if status == 429 else []
+        form = request.headers.get("Content-Type", "").lower().startswith("application/x-www-form-urlencoded")
+        if form and request.command == "POST" and request.path.split("?", 1)[0].rstrip("/") == "/owner/claim":
+            text = _TEXTS[self.lang]                # a person's tab, not a script: a page, which also leaves the address
+            return self._html(request, status, f'<h1>{text[key]}</h1><a class="button" href="/owner">{text["back"]}</a>', headers)
         self._json(request, status, {"error": _TEXTS[self.lang][key]}, headers)
 
-    def _html(self, request, status, body):
+    def _html(self, request, status, body, headers=()):
         text = _TEXTS[self.lang]
         page = (f'<!doctype html><html lang="{self.lang}" dir="{text["dir"]}"><head><meta charset="utf-8">'
                 '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
@@ -528,10 +600,13 @@ class OwnerAccess:
         policy = (f"default-src 'none'; style-src '{_sha(_STYLE)}'; script-src '{_sha(_SCRIPT)}'; connect-src 'self'; "
                   "form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
         self._send(request, status, page.encode("utf-8", "replace"), "text/html; charset=utf-8",
-                   [("Content-Security-Policy", policy), ("X-Frame-Options", "DENY")])
+                   [("Content-Security-Policy", policy), ("X-Frame-Options", "DENY"), *headers])
 
     def _page(self, request):
         text = {k: html.escape(v) for k, v in _TEXTS[self.lang].items()}
+        if not _may_sign_in(request):
+            return self._html(request, 200, f'<h1>{text["title"]}</h1><p>{text["needs_https"]}</p>'
+                                            f'<a class="button" href="/">{text["site"]}</a>')
         found = self._session(request)
         if found is None:
             with self._db() as db:
@@ -602,7 +677,8 @@ def _staff_section(text, staff):
     return (f'<section><h2>{text["staff"]}</h2>{listing}'
             f'<form data-post="/owner/staff" method="post" action="/owner/staff"><button type="submit">{text["add_staff"]}</button></form>'
             f'<div id="code" role="status" hidden><p>{text["code"]}</p><output dir="ltr"></output>'
-            f'<p class="help">{text["code_help"].replace("/owner", ADDRESS)}</p></div></section>')
+            f'<p class="help">{text["code_help"].replace("/owner", ADDRESS)}</p></div>'
+            f'<button class="quiet" type="button" data-cancel-codes>{text["cancel_codes"]}</button></section>')
 
 
 def _change_password(text, name):
@@ -636,6 +712,7 @@ output{display:block;font:700 1.6rem/1.4 ui-monospace,Menlo,Consolas,monospace;t
 _SCRIPT = """
 "use strict";
 var note = document.querySelector(".status");
+if (location.pathname === "/owner/claim") history.replaceState(null, "", "/owner");
 function send(address, data, button, done) {
   note.textContent = ""; if (button) button.disabled = true;
   fetch(address, {method: "POST", credentials: "same-origin", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)})
@@ -658,6 +735,9 @@ document.addEventListener("click", function (event) {
   var button = event.target.closest("button"); if (!button) return;
   if (button.hasAttribute("data-later")) {
     document.getElementById("first").hidden = true; document.getElementById("panel").hidden = false;
+  }
+  if (button.hasAttribute("data-cancel-codes")) {
+    send("/owner/staff", {cancel_codes: true}, button, reload);
   }
   if (button.hasAttribute("data-remove") && window.confirm(button.getAttribute("data-confirm"))) {
     send("/owner/staff", {remove: button.getAttribute("data-remove")}, button, reload);
@@ -687,6 +767,9 @@ _TEXTS = {
         "not_found": "הכתובת לא נמצאה", "not_allowed": "הפעולה לא נתמכת", "json_only": "הבקשה לא נתמכת",
         "other_site": "הבקשה הגיעה מאתר אחר", "bad_request": "הבקשה לא תקינה", "too_big": "הבקשה גדולה מדי",
         "busy": "האתר עסוק. נסה שוב.",
+        "needs_https": "הכניסה לניהול דורשת כתובת מאובטחת (https). פתח את האתר בכתובת שמתחילה ב-https.",
+        "unavailable": "הכניסה לניהול לא זמינה כרגע בגלל תקלה בנתוני הכניסה. האתר עצמו ממשיך לפעול.",
+        "staff_full": "אין מקום לעוד אנשי צוות. הסר איש צוות ונסה שוב.", "cancel_codes": "בטל את קודי ההצטרפות הפתוחים",
     },
     "en": {
         "dir": "ltr", "admin_name": "Admin", "title": "Site management", "sign_in_title": "Sign in to manage the site",
@@ -714,6 +797,10 @@ _TEXTS = {
         "not_allowed": "This is not supported", "json_only": "This request is not supported",
         "other_site": "This request came from another site", "bad_request": "The request is not valid",
         "too_big": "The request is too big", "busy": "The site is busy. Try again.",
+        "needs_https": "Signing in needs a secure address (https). Open the site at an address that starts with https.",
+        "unavailable": "Site management is not available because its sign-in data cannot be read. The site itself keeps working.",
+        "staff_full": "There is no room for more staff. Remove a staff member and try again.",
+        "cancel_codes": "Cancel the open joining codes",
     },
     "ar": {
         "dir": "rtl", "admin_name": "المدير", "title": "إدارة الموقع", "sign_in_title": "تسجيل الدخول لإدارة الموقع",
@@ -739,6 +826,9 @@ _TEXTS = {
         "admin_only": "مدير الموقع فقط يستطيع ذلك", "not_found": "العنوان غير موجود", "not_allowed": "العملية غير مدعومة",
         "json_only": "الطلب غير مدعوم", "other_site": "الطلب جاء من موقع آخر", "bad_request": "الطلب غير صالح",
         "too_big": "الطلب كبير جدًا", "busy": "الموقع مشغول. حاول مرة أخرى.",
+        "needs_https": "تسجيل الدخول يتطلب عنوانًا آمنًا (https). افتح الموقع بعنوان يبدأ بـ https.",
+        "unavailable": "إدارة الموقع غير متاحة لأن بيانات الدخول لا يمكن قراءتها. الموقع نفسه يواصل العمل.",
+        "staff_full": "لا مكان لموظفين آخرين. أزل موظفًا وحاول مرة أخرى.", "cancel_codes": "إلغاء رموز الانضمام المفتوحة",
     },
 }
 
@@ -756,6 +846,8 @@ def main(argv):
         sys.stderr.write("Set DATA_DIR to the data folder the product runs with, then run this again.\n")
         return 2
     access = OwnerAccess(os.path.join(data, "owner-access"), lang="en")
+    if not access._ready:
+        return 1
     with access._db() as db:
         row = db.execute("SELECT name FROM users WHERE role = 'admin' ORDER BY created LIMIT 1").fetchone()
     if bool(row) != (argv[0] == "reset"):

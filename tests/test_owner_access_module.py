@@ -426,6 +426,217 @@ class SignIn(Base):
         self.assertEqual(client.get("/owner/me")[0], 401)
 
 
+class Hardening(Base):
+    """The independent security review of 60420aee0 (2026-12-28)."""
+
+    def join(self, admin, name, password=None):
+        password = password or random_password()
+        member = self.client()
+        status, body = member.post("/owner/join", {"code": self.code_for(admin), "name": name, "password": password})
+        self.assertEqual(status, 201, body)
+        return member, password
+
+    def quick(self):
+        """A cheap stand-in for scrypt, for tests that only count."""
+        self.product.access._hash = lambda secret, *a, **k: "scrypt$2$1$1$00$" + hashlib.sha256(secret.encode()).hexdigest()
+        self.product.access._matches = lambda secret, stored: stored == self.product.access._hash(secret)
+
+    def rows(self, sql, *args):
+        with contextlib.closing(sqlite3.connect(os.path.join(self.root, "access.db"))) as db:
+            out = db.execute(sql, args).fetchall()
+            db.commit()
+        return out
+
+    # ---- joining codes
+    def test_a_reset_by_ticket_cancels_the_joining_codes(self):
+        admin, _ = self.admin()
+        for reset in ("claim", "after"):
+            code = self.code_for(admin)
+            if reset == "claim":
+                self.assertEqual(admin.post("/owner/claim", {"ticket": self.ticket(), "password": random_password()})[0], 200)
+            else:
+                self.assertEqual(admin.post("/owner/claim", {"ticket": self.ticket()})[0], 200)
+                self.assertEqual(admin.post("/owner/password", {"password": random_password()})[0], 200)
+            self.assertEqual(self.client().post("/owner/join", {"code": code, "name": "Gil",
+                                                                "password": random_password()})[0], 403, reset)
+
+    def test_the_administrator_cancels_the_open_codes(self):
+        admin, _ = self.admin()
+        member, _ = self.join(admin, "Noa")
+        code = self.code_for(admin)
+        self.assertIn("data-cancel-codes", admin.get("/owner")[1])
+        self.assertEqual(member.post("/owner/staff", {"cancel_codes": True})[0], 403)
+        self.assertEqual(admin.post("/owner/staff", {"cancel_codes": True})[0], 200)
+        self.assertEqual(self.client().post("/owner/join", {"code": code, "name": "Gil", "password": random_password()})[0], 403)
+
+    def test_the_twenty_first_code_replaces_the_oldest_one(self):
+        admin, _ = self.admin()
+        self.quick()
+        codes = [self.code_for(admin) for _ in range(M.MAX_CODES + 1)]
+        self.assertEqual(self.rows("SELECT count(*) FROM codes")[0][0], M.MAX_CODES)
+        self.assertEqual(self.client().post("/owner/join", {"code": codes[0], "name": "Gil", "password": random_password()})[0], 403)
+        self.assertEqual(self.client().post("/owner/join", {"code": codes[-1], "name": "Gil", "password": random_password()})[0], 201)
+
+    def test_a_full_staff_is_said_truly_and_no_more_join(self):
+        admin, _ = self.admin()
+        M.MAX_STAFF, keep = 1, M.MAX_STAFF
+        self.addCleanup(setattr, M, "MAX_STAFF", keep)
+        self.join(admin, "Noa")
+        status, body = self.client().post("/owner/join", {"code": self.code_for(admin), "name": "Gil",
+                                                          "password": random_password()})
+        self.assertEqual((status, body["error"]), (409, M._TEXTS["he"]["staff_full"]))
+
+    # ---- cookies
+    def test_over_https_the_cookie_is_the_hosts_own_and_junk_cannot_hide_it(self):
+        secure = {"X-Forwarded-Proto": "https", "Host": "shop.example"}
+        client = self.client()
+        self.assertEqual(client.post("/owner/claim", {"ticket": self.ticket()}, headers=secure)[0], 200)
+        self.assertTrue(client.cookie.startswith("__Host-owner_access="), client.cookie.split("=")[0])
+        set_cookie = client.last.getheader("Set-Cookie")
+        for part in ("; Path=/;", "; Secure", "; HttpOnly"):
+            self.assertIn(part, set_cookie)
+        self.assertNotIn("Domain", set_cookie)
+        good = client.cookie
+        client.cookie = "; ".join(["owner_access=" + "a" * 43] * 9 + [good])
+        self.assertEqual(client.get("/owner/me", headers=secure)[0], 200)
+        client.cookie = good.replace("__Host-", "")          # a sibling site can set this name, never the __Host- one
+        self.assertEqual(client.get("/owner/me", headers=secure)[0], 401)
+
+    def test_nine_junk_cookies_before_the_real_one_do_not_lock_the_owner_out(self):
+        client, _ = self.admin()
+        junk = ["owner_access=" + c * 43 for c in "abcdefghi"]
+        client.cookie = "; ".join(junk + [client.cookie])
+        self.assertEqual(client.get("/owner/me")[0], 200)
+
+    def test_plain_http_says_that_https_is_needed_and_uses_nothing_up(self):
+        ticket, plain = self.ticket(), {"Host": "shop.example"}
+        client = self.client()
+        status, body = client.post("/owner/claim", {"ticket": ticket}, headers=plain)
+        self.assertEqual((status, body["error"]), (403, M._TEXTS["he"]["needs_https"]))
+        self.assertIsNone(client.cookie)
+        status, page = client.get("/owner", headers=plain)
+        self.assertIn(M._TEXTS["he"]["needs_https"], page)
+        self.assertNotIn("<form", page)
+        self.assertEqual(client.ask("POST", "/owner/claim", raw=f"ticket={ticket}".encode(),
+                                    headers={"Content-Type": "application/x-www-form-urlencoded", **plain})[0], 403)
+        for host in ("localhost:8000", "127.0.0.1", "[::1]:8000", "app.localhost"):
+            self.assertNotIn(M._TEXTS["he"]["needs_https"], client.get("/owner", headers={"Host": host})[1], host)
+        self.assertEqual(client.post("/owner/claim", {"ticket": ticket})[0], 200)    # not used up over http
+
+    # ---- the limits
+    def test_a_password_change_is_limited_before_anything_is_hashed(self):
+        admin, _ = self.admin()
+        member, _ = self.join(admin, "Noa")
+        self.quick()
+        real, hashed, new = self.product.access._hash, [], random_password()
+        self.product.access._hash = lambda secret, *a, **k: hashed.append(secret) or real(secret, *a, **k)
+        for _ in range(3):                                    # a wrong current password: the new one is never hashed
+            member.post("/owner/password", {"password": new, "current": random_password()})
+        self.assertEqual(hashed.count(new), 0)
+        # a fresh session that keeps failing (the name is taken) is still fresh, and is stopped before the eleventh hash
+        statuses = [admin.post("/owner/password", {"password": new, "name": "Noa"})[0] for _ in range(12)]
+        self.assertEqual(statuses, [409] * 10 + [429] * 2)
+        self.assertEqual(hashed.count(new), 10)
+
+    def test_wrong_current_passwords_are_stopped(self):
+        admin, password = self.admin()
+        member, _ = self.join(admin, "Noa")
+        self.quick()
+        statuses = [member.post("/owner/password", {"password": random_password(), "current": random_password()})[0]
+                    for _ in range(6)]
+        self.assertEqual(statuses, [403] * 5 + [429])
+
+    def test_joining_is_limited(self):
+        self.admin()
+        self.quick()
+        statuses = [self.client().post("/owner/join", {"code": "2222-2222-22", "name": "Gil",
+                                                       "password": random_password()})[0] for _ in range(11)]
+        self.assertEqual(statuses, [403] * 10 + [429])
+
+    # ---- sessions and passwords
+    def test_a_member_of_staff_needs_the_current_password(self):
+        admin, _ = self.admin()
+        member, _ = self.join(admin, "Noa")
+        self.assertEqual(member.post("/owner/password", {"password": random_password()})[0], 403)
+
+    def test_an_own_password_change_ends_the_other_sessions(self):
+        admin, _ = self.admin()
+        member, password = self.join(admin, "Noa")
+        other = self.client()
+        self.assertEqual(other.post("/owner/signin", {"name": "Noa", "password": password})[0], 200)
+        self.assertEqual(member.post("/owner/password", {"password": random_password(), "current": password})[0], 200)
+        self.assertEqual((other.get("/owner/me")[0], member.get("/owner/me")[0], admin.get("/owner/me")[0]), (401, 200, 200))
+
+    def test_a_password_changed_while_it_was_checked_signs_nobody_in(self):
+        admin, password = self.admin()
+        real = self.product.access._matches
+
+        def changed_meanwhile(*args):
+            good = real(*args)
+            self.rows("UPDATE users SET password = 'scrypt$2$1$1$00$00'")
+            return good
+        self.product.access._matches = changed_meanwhile
+        self.assertEqual(self.client().post("/owner/signin", {"name": "Dana", "password": password})[0], 401)
+
+    def test_a_session_ended_while_the_new_password_was_hashed_changes_nothing(self):
+        admin, _ = self.admin()
+        before = self.rows("SELECT password FROM users")
+        real = self.product.access._hash
+
+        def signed_out_meanwhile(*args, **kwargs):
+            self.rows("DELETE FROM sessions")
+            return real(*args, **kwargs)
+        self.product.access._hash = signed_out_meanwhile
+        self.assertEqual(admin.post("/owner/password", {"password": random_password()})[0], 401)
+        self.assertEqual(self.rows("SELECT password FROM users"), before)
+
+    def test_passwords_are_slow_to_guess_and_short_ones_are_refused(self):
+        admin, _ = self.admin()
+        stored = self.rows("SELECT password FROM users")[0][0].split("$")
+        self.assertEqual(stored[:4], ["scrypt", str(2 ** 16), "8", "1"])
+        self.assertEqual((len(stored[4]), len(stored[5])), (32, 128))
+        for short in ("a", "a" * 7):
+            self.assertEqual(admin.post("/owner/password", {"password": short})[0], 400, len(short))
+
+    # ---- pages
+    def test_the_owners_own_name_is_escaped_and_no_page_may_be_framed(self):
+        self.admin(name='<img src=x onerror="a()">')
+        client = self.client()
+        self.assertEqual(client.post("/owner/claim", {"ticket": self.ticket()})[0], 200)
+        page = client.get("/owner")[1]
+        self.assertNotIn("<img", page)
+        self.assertIn("&lt;img", page)
+        self.assertEqual(client.last.getheader("X-Frame-Options"), "DENY")
+
+    def test_every_other_answer_carries_a_strict_policy(self):
+        admin, _ = self.admin()
+        for method, path in (("GET", "/owner/me"), ("GET", "/owner/nothing"), ("OPTIONS", "/owner/me")):
+            admin.ask(method, path)
+            self.assertIn("default-src 'none'", admin.last.getheader("Content-Security-Policy") or "", path)
+            self.assertEqual(admin.last.getheader("X-Content-Type-Options"), "nosniff")
+
+    # ---- a damaged store
+    def test_a_damaged_store_stops_only_the_owner_address_and_is_not_made_again(self):
+        os.makedirs(self.root, exist_ok=True)
+        path = os.path.join(self.root, "access.db")
+        self.product.stop()
+        damaged = b"not a database " * 100
+        with open(path, "wb") as file:
+            file.write(damaged)
+        said = io.StringIO()
+        with contextlib.redirect_stderr(said):
+            self.product = self.start()
+            client = self.client()
+            self.assertEqual(client.get("/")[1], "null")                 # the site itself serves
+            client.cookie = "owner_access=" + "a" * 43
+            self.assertEqual(client.get("/")[1], "null")
+            self.assertEqual(client.get("/owner/me")[0], 503)
+            self.assertEqual(client.post("/owner/claim", {"ticket": self.ticket()})[0], 503)
+        self.assertIn("owner_access: access.db", said.getvalue())
+        with open(path, "rb") as file:
+            self.assertEqual(file.read(), damaged)
+
+
 class Transport(Base):
     def test_another_site_cannot_post_to_the_json_addresses_or_use_the_session(self):
         admin, password = self.admin()

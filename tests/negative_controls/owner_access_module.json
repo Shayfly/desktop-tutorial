@@ -86,8 +86,8 @@
    "mutations": [
     {
      "file": "omni_prod/owner_access/owner_access.py",
-     "old": "        found = self._session(request)\n        return {k: found[k] for k in (\"id\", \"name\", \"role\")} if found else None",
-     "new": "        found = self._session(request) or {\"id\": \"0\", \"name\": \"x\", \"role\": \"admin\"}\n        return {k: found[k] for k in (\"id\", \"name\", \"role\")}"
+     "old": "found = self._session(request) if self._open() else None\n",
+     "new": "found = (self._session(request) if self._open() else None) or {\"id\": \"0\", \"name\": \"x\", \"role\": \"admin\"}\n"
     }
    ],
    "targets": [
@@ -339,6 +339,397 @@
    ],
    "expect_failed": [
     "test_the_form_of_the_button_answers_303_with_the_session"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "a member of staff joins with a fresh session and changes the password without knowing it",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "token = self._start(db, user[\"id\"])\n        self._succeeded(bucket)",
+     "new": "token = self._start(db, user[\"id\"], fresh=True)\n        self._succeeded(bucket)"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_member_of_staff_needs_the_current_password"
+   ],
+   "expect_failed": [
+    "test_a_member_of_staff_needs_the_current_password"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "an own password change keeps the other sessions",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "db.execute(\"DELETE FROM sessions WHERE user_id = ?\", (found[\"id\"],))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_an_own_password_change_ends_the_other_sessions"
+   ],
+   "expect_failed": [
+    "test_an_own_password_change_ends_the_other_sessions"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "joining has no limit",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "self._attempt(bucket)\n        if len(code) != 10",
+     "new": "if len(code) != 10"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_joining_is_limited"
+   ],
+   "expect_failed": [
+    "test_joining_is_limited"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "wrong current passwords have no limit",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "self._attempt(*buckets)\n            current =",
+     "new": "current ="
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_wrong_current_passwords_are_stopped"
+   ],
+   "expect_failed": [
+    "test_wrong_current_passwords_are_stopped"
+   ]
+  },
+  {
+   "id": "NC23",
+   "what": "sign-in does not look again after hashing",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "if not db.execute(\"SELECT 1 FROM users WHERE id = ? AND password = ?\", (row[\"id\"], stored)).fetchone():",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_password_changed_while_it_was_checked_signs_nobody_in"
+   ],
+   "expect_failed": [
+    "test_a_password_changed_while_it_was_checked_signs_nobody_in"
+   ]
+  },
+  {
+   "id": "NC24",
+   "what": "a password change does not look again after hashing",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "if not db.execute(\"SELECT 1 FROM sessions WHERE token = ?\", (found[\"token\"],)).fetchone():",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_session_ended_while_the_new_password_was_hashed_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_a_session_ended_while_the_new_password_was_hashed_changes_nothing"
+   ]
+  },
+  {
+   "id": "NC25",
+   "what": "scrypt is made weak",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "n=2 ** 16",
+     "new": "n=2 ** 4"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_passwords_are_slow_to_guess_and_short_ones_are_refused"
+   ],
+   "expect_failed": [
+    "test_passwords_are_slow_to_guess_and_short_ones_are_refused"
+   ]
+  },
+  {
+   "id": "NC26",
+   "what": "a password of one character is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "8 <= len(value) <= 200",
+     "new": "1 <= len(value) <= 200"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_passwords_are_slow_to_guess_and_short_ones_are_refused"
+   ],
+   "expect_failed": [
+    "test_passwords_are_slow_to_guess_and_short_ones_are_refused"
+   ]
+  },
+  {
+   "id": "NC27",
+   "what": "open joining codes are unlimited",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "\"LIMIT -1 OFFSET ?)\", (MAX_CODES - 1,))",
+     "new": "\"LIMIT -1 OFFSET ?)\", (10 ** 6,))"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_the_twenty_first_code_replaces_the_oldest_one"
+   ],
+   "expect_failed": [
+    "test_the_twenty_first_code_replaces_the_oldest_one"
+   ]
+  },
+  {
+   "id": "NC28",
+   "what": "the staff has no cap",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "fetchone()[0] >= MAX_STAFF:",
+     "new": "fetchone()[0] >= 10 ** 9:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_full_staff_is_said_truly_and_no_more_join"
+   ],
+   "expect_failed": [
+    "test_a_full_staff_is_said_truly_and_no_more_join"
+   ]
+  },
+  {
+   "id": "NC29",
+   "what": "the owner's own name is put into the page as typed",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "name = html.escape(found[\"name\"])",
+     "new": "name = found[\"name\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_the_owners_own_name_is_escaped_and_no_page_may_be_framed"
+   ],
+   "expect_failed": [
+    "test_the_owners_own_name_is_escaped_and_no_page_may_be_framed"
+   ]
+  },
+  {
+   "id": "NC30",
+   "what": "a page may be framed",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "(\"X-Frame-Options\", \"DENY\"), *headers",
+     "new": "*headers"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_the_owners_own_name_is_escaped_and_no_page_may_be_framed"
+   ],
+   "expect_failed": [
+    "test_the_owners_own_name_is_escaped_and_no_page_may_be_framed"
+   ]
+  },
+  {
+   "id": "NC31",
+   "what": "a reset by a claim with a password keeps the joining codes",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "db.execute(\"DELETE FROM codes\")       # and every open joining code",
+     "new": "pass       # and every open joining code"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_reset_by_ticket_cancels_the_joining_codes"
+   ],
+   "expect_failed": [
+    "test_a_reset_by_ticket_cancels_the_joining_codes"
+   ]
+  },
+  {
+   "id": "NC32",
+   "what": "a reset after a ticket keeps the joining codes",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "older session ends\n                db.execute(\"DELETE FROM codes\")",
+     "new": "older session ends"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_reset_by_ticket_cancels_the_joining_codes"
+   ],
+   "expect_failed": [
+    "test_a_reset_by_ticket_cancels_the_joining_codes"
+   ]
+  },
+  {
+   "id": "NC33",
+   "what": "the codes cannot be cancelled",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "if body.get(\"cancel_codes\") is True:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_the_administrator_cancels_the_open_codes"
+   ],
+   "expect_failed": [
+    "test_the_administrator_cancels_the_open_codes"
+   ]
+  },
+  {
+   "id": "NC34",
+   "what": "over https the cookie has a name a sibling site can set",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "return \"__Host-\" + COOKIE if _secure(request) else COOKIE",
+     "new": "return COOKIE"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_over_https_the_cookie_is_the_hosts_own_and_junk_cannot_hide_it"
+   ],
+   "expect_failed": [
+    "test_over_https_the_cookie_is_the_hosts_own_and_junk_cannot_hide_it"
+   ]
+  },
+  {
+   "id": "NC35",
+   "what": "only the first eight cookies are looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "return list(dict.fromkeys(found))",
+     "new": "return list(dict.fromkeys(found))[:8]"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_nine_junk_cookies_before_the_real_one_do_not_lock_the_owner_out"
+   ],
+   "expect_failed": [
+    "test_nine_junk_cookies_before_the_real_one_do_not_lock_the_owner_out"
+   ]
+  },
+  {
+   "id": "NC36",
+   "what": "a password is hashed with no limit first",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "self._attempt((\"change:\" + found[\"id\"], 10))",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_password_change_is_limited_before_anything_is_hashed"
+   ],
+   "expect_failed": [
+    "test_a_password_change_is_limited_before_anything_is_hashed"
+   ]
+  },
+  {
+   "id": "NC37",
+   "what": "a damaged store stops the product",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "except (OSError, sqlite3.Error) as error:",
+     "new": "except OSError as error:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_damaged_store_stops_only_the_owner_address_and_is_not_made_again"
+   ],
+   "expect_failed": [
+    "test_a_damaged_store_stops_only_the_owner_address_and_is_not_made_again"
+   ]
+  },
+  {
+   "id": "NC38",
+   "what": "a damaged store is removed and made again",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "                _complain(error)\n        return self._ready",
+     "new": "                os.unlink(self._path)\n                _complain(error)\n        return self._ready"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_damaged_store_stops_only_the_owner_address_and_is_not_made_again"
+   ],
+   "expect_failed": [
+    "test_a_damaged_store_stops_only_the_owner_address_and_is_not_made_again"
+   ]
+  },
+  {
+   "id": "NC39",
+   "what": "plain http answers as if the sign-in had worked",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "return _secure(request) or bool(",
+     "new": "return True or bool("
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_plain_http_says_that_https_is_needed_and_uses_nothing_up"
+   ],
+   "expect_failed": [
+    "test_plain_http_says_that_https_is_needed_and_uses_nothing_up"
+   ]
+  },
+  {
+   "id": "NC40",
+   "what": "JSON answers carry no policy",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "request.send_header(\"Content-Security-Policy\", _STRICT)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_every_other_answer_carries_a_strict_policy"
+   ],
+   "expect_failed": [
+    "test_every_other_answer_carries_a_strict_policy"
+   ]
+  },
+  {
+   "id": "NC41",
+   "what": "the new password is hashed before the current one is checked",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "fresh = found[\"fresh\"] > self._clock()\n        if not fresh:",
+     "new": "fresh = found[\"fresh\"] > self._clock()\n        self._hash(password)\n        if not fresh:"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py::Hardening::test_a_password_change_is_limited_before_anything_is_hashed"
+   ],
+   "expect_failed": [
+    "test_a_password_change_is_limited_before_anything_is_hashed"
    ]
   }
  ]
