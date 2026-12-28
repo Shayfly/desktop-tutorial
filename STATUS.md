@@ -1,3 +1,11 @@
+# 2026-12-28 - Up to four action buttons that do what was asked, and 10 USD of video a build (Claude Code; branch `claude/game-action-buttons` on a86acba4; a new task to upgrade the results the customer sees)
+
+- ROOT CAUSES (the owner: asked for 3 action buttons, got 2, both punched): the kit, the prompt and the probe knew only `action` and `action2`; a kick with no video of its own played the video of the punch; no check compared the buttons with the request or with each other.
+- IMPLEMENTED, AWAITING LIVE VERIFICATION, flag `OMNI_GAME_BUTTONS` (code default `off`, his account only, `write-env.sh` writes `owner`): `action`..`action4`; the request's count and actions (Hebrew, English, Arabic; unclear: nothing judged) told to the code writer; the clips those buttons need bought before the less needed ones; no strike shown as another; a real finger on every button in the probe; one return to the repairer, then a line to the customer. Never a failed or stuck build.
+- IMPLEMENTED, APPROVED 2026-12-28 ("תעשה תקרה של $10. בוא נבדוק"), NO LIVE RUN YET: up to 10 USD (66 clips at 0.15) of video per build on his account, in place of 3. A game without a roster carries the MP4 of at most 20 motions (a `<video>` each on the phone); the rest play their strip.
+- VERIFIED LOCALLY with fakes and a local Chromium (changed files' tests, not the full suite): see the branch report for the counts; specs `game_buttons`, `game_buttons_browser`, `venice_video`, `google_backgrounds`.
+- NOT VERIFIED: any live Venice, Google or model call; a real phone (thumb, Safari, memory with 20 videos); how long a Venice clip takes, so whether 66 fit the 30 minutes of video time of a build (what does not fit is not bought, and is said); CI. UNSIGNED: the deletion and weakening declarations of this branch (reviewer pending).
+
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 
 - DEPLOYED 2026-12-27: #1048 (head 6b594107, merge f8e0ba94): worker run 52180251332 green, main checks 118 green and 4 skipped, the web app redeployed with `OMNI_VOICE_TRANSCRIBE=owner`. NOT VERIFIED: any live Venice call, any live recording.
