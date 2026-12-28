@@ -1,5 +1,5 @@
 """OMNI_RIGHTS_BY_MEANING (omni_prod/rights_meaning.py; the owner, 2026-12-28): "a game like Pokemon" is built with original names and characters instead of being stopped
-after it was paid for. The model's answers here are SCRIPTED: no live model was asked, so these tests say what the code does with an answer, not how good an answer is. Real:
+after it was paid for, and nothing changes a word of the request or of the product. The model's answers here are SCRIPTED: no live model was asked, so these tests say what the code does with an answer, not how good an answer is. Real:
 the reader and its checks, the kept decisions, the build contract, the worker's build and change jobs, the build engine, the release gate and the rights manifest."""
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import rights_meaning as RM
+from omni_prod import rights_product as RP
 from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
 from omni_prod.intake import budget as B
 from omni_prod.memory_adapters import MemoryArtifactStore
@@ -20,13 +21,14 @@ from omni_prod.rights_ip import GateStatus, RightsEngine
 from tests.m5_worker_harness import ContractBuildHarness
 
 ON = {'OMNI_RIGHTS_BY_MEANING': 'owner'}
+HERE = os.path.dirname(os.path.abspath(__file__))
 P, KEY = 'prj_public', 'tenant_abc'
 BRIEF = '\n--- Approved project brief (binding; fingerprint {}) ---\nProduct: a small game.\nDesign: style clean.'
 A_BRIEF = BRIEF.format('0123456789abcdef')
 
 
-def ref(quote, kind, names=(), instead='משחק איסוף יצורי דמיון', spellings=(), ordinary=False):
-    return {'quote': quote, 'kind': kind, 'names': list(names), 'spellings': list(spellings), 'instead': instead, 'ordinary_word': ordinary}
+def ref(quote, kind, names=(), spirit='משחק איסוף יצורי דמיון', english=()):
+    return {'quote': quote, 'kind': kind, 'names': list(names), 'english': list(english), 'spirit': spirit}
 
 
 class Rail:
@@ -90,7 +92,7 @@ class Case(unittest.TestCase):
                                                answers={str(i['i']): c for i, c in zip(card['items'], choices)}, version=card['version'], lang='he'), **kw})
 
     def meaning(self, text, item, user=OWNER_ACCOUNT_ID, key=KEY):
-        return RM.for_worker({'user_id': user, 'rights_evidence': [item]}, text, project_key=key)
+        return RP.for_worker({'user_id': user, 'rights_evidence': [item]}, text, project_key=key, store=self.store)
 
 
 POKEMON = {'he': ('משחק כמו פוקימון עם זירות', 'פוקימון', 'משחק איסוף יצורי דמיון'), 'en': ('A game like Pokemon with arenas', 'Pokemon', 'a game of collecting fantasy creatures'),
@@ -98,25 +100,29 @@ POKEMON = {'he': ('משחק כמו פוקימון עם זירות', 'פוקימ�
 
 
 class TheTableTheOwnerApproved(Case):
-    def test_a_game_like_pokemon_is_admitted_with_no_question_and_the_name_is_not_in_what_a_model_reads(self):
-        for lang, (text, name, instead) in POKEMON.items():
+    def test_a_game_like_pokemon_is_admitted_with_no_question_and_the_facts_stand_beside_the_request(self):
+        for lang, (text, name, spirit) in POKEMON.items():
             with self.subTest(lang):
                 self.assertNotEqual((lang, RightsEngine().assess(text).status), ('en', GateStatus.CLEAR))      # today's gate stops it
-                m = self.meaning(text + A_BRIEF, self.admit(text + A_BRIEF, [ref(text[:18 + len(name)], 'inspiration', [name], instead)]))
-                read = m.instruct(m.text(text + A_BRIEF))
-                self.assertNotIn(name.lower(), read.lower())
-                self.assertIn(instead, read)
-                self.assertIn(A_BRIEF, read)                                      # the binding brief is untouched
-                self.assertTrue(read.endswith(RM.ORIGINALITY))
+                quote = text[:18 + len(name)]
+                m = self.meaning(text + A_BRIEF, self.admit(text + A_BRIEF, [ref(quote, 'inspiration', [name], spirit)]))
+                said = m.facts()
+                self.assertIn(json.dumps(RM._flat(quote), ensure_ascii=False), said)
+                self.assertIn(spirit, said)
+                self.assertTrue(said.endswith(RP.RULE))
                 self.assertIs(m.assessment(text, markets=('US',)).publish_allowed, True)
 
-    def test_an_innocent_request_is_admitted_as_it_is(self):
+    def test_an_innocent_request_is_admitted_and_adds_nothing(self):
         for text, answer in (('משחק כמו כדורגל רחוב', [ref('כמו כדורגל רחוב', 'general')]), ('משחק עם דמות של אביר עם חרב', [ref('דמות של אביר עם חרב', 'original')]),
                              ('copy the homepage layout to every page', [ref('copy the homepage layout', 'general')]), ('אתר עם כפתור וואטסאפ', [ref('כפתור וואטסאפ', 'mention', ['וואטסאפ'])]),
                              ('We repair Nike shoes', [ref('repair Nike shoes', 'mention', ['Nike'])]), ('אתר לפיצרייה', [])):
             with self.subTest(text):
                 m = self.meaning(text, self.admit(text, answer))
-                self.assertEqual(m.instruct(m.text(text)), text)
+                self.assertEqual(m.facts(), '')
+                gateway = SimpleNamespace(complete=object())
+                before = dict(vars(gateway))
+                m.tell(gateway)
+                self.assertEqual(vars(gateway), before)
                 self.assertTrue(m.assessment(text, markets=('US',)).publish_allowed)
                 self.assertEqual(m.evidence()['rights_meaning']['lines'], {'he': [], 'en': [], 'ar': []})
 
@@ -137,15 +143,16 @@ class TheTableTheOwnerApproved(Case):
 
     def test_the_thing_itself_is_asked_before_the_money_and_both_answers_go_on(self):
         text = 'משחק ריצה. שימו את פיקאצ׳ו עצמו'
-        answer = [ref('שימו את פיקאצ׳ו עצמו', 'exact_use', ['פיקאצ׳ו'], 'יצור חשמל קטן וצהוב', ['Pikachu', 'بيكاتشو'])]
+        answer = [ref('שימו את פיקאצ׳ו עצמו', 'exact_use', ['פיקאצ׳ו'], 'יצור חשמל קטן וצהוב', ['Pikachu'])]
         card = self.card(text, answer)
         self.assertEqual([(i['kind'], i['name']) for i in card['items']], [('exact_use', 'פיקאצ׳ו')])
         self.say(card, 'original')
         m = self.meaning(text, self.admit(text, rail=Rail()))
-        self.assertEqual(m.text(text), 'משחק ריצה. שימו את יצור חשמל קטן וצהוב עצמו')
+        self.assertIn('יצור חשמל קטן וצהוב', m.facts())
+        self.assertEqual([f['name'] for f in m.in_product({'a.html': '<p>Pikachu</p><b>פיקאצ׳ו</b>'})], ['Pikachu', 'פיקאצ׳ו'])
         self.say(card, 'holds_right')                                                # he changed his mind: the last answer holds
         m = self.meaning(text, self.admit(text, rail=Rail()))
-        self.assertEqual((m.instruct(m.text(text)), m.clean({'a.html': 'Pikachu'})), (text, {'a.html': 'Pikachu'}))
+        self.assertEqual((m.facts(), m.in_product({'a.html': '<p>Pikachu</p>'})), ('', []))
         self.assertIn('פיקאצ׳ו', m.evidence()['rights_meaning']['lines']['he'][0])
 
     def test_everything_open_is_one_card_and_answered_together(self):
@@ -155,13 +162,32 @@ class TheTableTheOwnerApproved(Case):
         self.assertEqual([i['kind'] for i in card['items']], ['exact_use', 'real_person', 'unclear'])
         self.say(card, 'original', 'original', 'original')
         m = self.meaning(text, self.admit(text, rail=Rail()))
-        self.assertEqual(re.findall('Nike|Dana', m.text(text)), [])
+        self.assertEqual((len(m.out), sorted(m.names)), (3, ['Dana Levi', 'Nike']))
 
-    def test_a_right_for_one_name_leaves_the_other_out(self):
+    def test_a_right_for_one_name_leaves_the_other_a_reference_and_serves_a_later_change_of_the_same_project_whatever_it_is_called_there(self):
         text = 'A game like Pokemon, and put Pikachu in it'
         card = self.card(text, [ref('A game like Pokemon', 'inspiration', ['Pokemon'], 'a creature game'), ref('put Pikachu in it', 'exact_use', ['Pikachu'], 'a small creature')])
         self.say(card, 'holds_right')
-        self.assertEqual(self.meaning(text, self.admit(text, rail=Rail())).text(text), 'A game like a creature game, and put Pikachu in it')
+        m = self.meaning(text, self.admit(text, rail=Rail()))
+        self.assertEqual((list(m.names), [r['names'] for r in m.allowed]), (['Pokemon'], [['Pikachu']]))
+        for kind in ('inspiration', 'unclear', 'exact_use'):
+            later = f'a second level in the spirit of Pikachu ({kind})'
+            m = self.meaning(later, self.admit(later, [ref('in the spirit of Pikachu', kind, ['Pikachu'])]))
+            self.assertEqual((m.facts(), m.names), ('', {}), kind)
+        two = 'a level like Pikachu and Mario'
+        self.assertEqual(set(self.meaning(two, self.admit(two, [ref('like Pikachu and Mario', 'inspiration', ['Pikachu', 'Mario'])])).names), {'Pikachu', 'Mario'})      # half a right is none
+
+    def test_the_card_never_changes_the_request_it_only_adds_the_rule_for_the_passage(self):
+        """The reading failed and the old gate asks about a knight: the knight, his sword and the dragon stay in the game."""
+        text = 'משחק עם דמות של אביר עם חרב שנלחם בדרקון, ובסוף מצילים את הכפר'
+        card = self.card(text, None, None)
+        self.assertEqual({(card['basis'], i['kind']) for i in card['items']}, {('floor', 'unclear')})                 # a pattern never says "that is a real person"
+        self.assertNotIn(RM.QUESTION['he']['ask']['real_person'].split('.')[1], json.dumps(card['items'], ensure_ascii=False))
+        self.say(card, *['original'] * len(card['items']))
+        m = self.meaning(text, self.admit(text, rail=Rail()))
+        self.assertIn('אביר עם חרב', m.facts())
+        self.assertEqual(m.names, {})
+        self.assertEqual(m.in_product({'a.html': '<p>אביר עם חרב</p>'}), [])
 
 
 class TheReadingIsCheckedByCode(Case):
@@ -180,8 +206,58 @@ class TheReadingIsCheckedByCode(Case):
                 self.assertEqual((card['basis'], len(self.rail.asked), card['can_retry']), ('floor', RM.CALLS_PER_TEXT, False))
                 self.say(card, *['original'] * len(card['items']))
                 m = self.meaning(self.TEXT, self.admit(self.TEXT, rail=Rail()))        # answered: no second question and no call
-                self.assertNotIn('pokemon', m.text(self.TEXT).lower())
-                self.assertIn(RM.ORIGINALITY, m.instruct(''))
+                self.assertIn('Pokemon', m.names)
+                self.assertTrue(m.facts().endswith(RP.RULE))
+
+    def test_an_inspiration_with_no_name_is_sent_back_once_with_the_reason_and_then_asked(self):
+        nameless = [ref('A game like Pokemon', 'inspiration', [])]
+        item = self.admit(self.TEXT, nameless, self.GOOD)
+        self.assertEqual((item['meaning']['basis'], item['meaning']['references'][0]['names']), ('model', ['Pokemon']))
+        self.assertNotIn('<returned>', self.rail.asked[0]['user'])
+        self.assertIn('<returned>an inspiration with no name', self.rail.asked[1]['user'])
+        self.store = MemoryArtifactStore()
+        card = self.card(self.TEXT, nameless, nameless)
+        self.assertEqual((card['basis'], [(i['kind'], i['quote']) for i in card['items']]), ('model', [('unclear', 'A game like Pokemon')]))
+
+    def test_a_name_that_stands_in_a_second_place_must_be_explained_there(self):
+        text = 'A task board like Monday. We are open Monday to Friday.'
+        one, both = [ref('like Monday', 'inspiration', ['Monday'], 'a task board')], [ref('like Monday', 'inspiration', ['Monday'], 'a task board'), ref('open Monday to Friday', 'general')]
+        m = self.meaning(text, self.admit(text, one, both))
+        self.assertIn('another place', self.rail.asked[1]['user'])
+        self.assertTrue(m.names['Monday']['own'])
+        self.store = MemoryArtifactStore()
+        self.assertTrue(self.meaning(text, self.admit(text, one, one)).names['Monday']['own'])           # said twice and not explained: it is the customer's word, never a hit to repair
+
+    def test_the_two_reads_fit_in_the_time_the_host_gives_a_request(self):
+        waited, now = [], [0.0]
+        rail = Rail([], [])
+        it = rail.interpreter()
+        it.clock = lambda: now[0]
+
+        def wait(svc, rid, *, seconds, **kw):
+            waited.append(seconds)
+            now[0] += seconds - 5                                      # each answer comes near the end of its wait, and is not usable
+            return rail.rows[rid]
+        with mock.patch.object(B, 'wait_until_final', wait):
+            self.assertEqual(RM.reader(it, account_id='a', project_id=P)(self.TEXT), (None, False))
+        self.assertEqual(waited, [60.0, 35.0])
+        self.assertLess(sum(waited), 100)
+        now[0], waited[:] = 0.0, []
+        with mock.patch.object(B, 'wait_until_final', wait), mock.patch.object(RM, 'WAIT_ALL_SECONDS', 60.0):
+            rail.answers = [[], []]
+            self.assertEqual(RM.reader(it, account_id='b', project_id=P)(self.TEXT), (None, True))
+        self.assertEqual(waited, [60.0])                                  # no call starts with less than it needs
+
+    def test_an_answer_to_the_old_gates_question_is_not_an_answer_to_the_readings(self):
+        """The reading failed, the old gate asked and was answered; later the same text is read. Item 0 of the one is not item 0 of the other."""
+        text = 'משחק עם דמות של אביר, ועם הלוגו של העסק שלי'
+        card = self.card(text, None, None)
+        self.say(card, *['original'] * len(card['items']))
+        d = RM.digest(text)
+        folder = RM._folder(KEY, d)
+        row = {'project_key': KEY, 'account_id': OWNER_ACCOUNT_ID, 'digest': d, 'basis': 'model', 'references': [{**ref('הלוגו של העסק שלי', 'own_asset'), 'i': 0}]}
+        self.assertEqual(RM._open(self.store, row, folder), ({}, [0]))
+        self.assertEqual(RM._open(self.store, {**row, 'basis': 'floor'}, folder)[1], [])
 
     def test_a_second_answer_that_is_right_is_used_and_one_that_was_paid_is_not_paid_again(self):
         item = self.admit(self.TEXT, [], self.GOOD)
@@ -216,18 +292,21 @@ class TheReadingIsCheckedByCode(Case):
         self.card(self.TEXT, rail=rail)
         self.assertEqual([r.state for r in rail.rows.values()], [B.RELEASED])
 
-    def test_a_description_that_holds_the_name_or_an_instruction_is_not_put_in_the_request(self):
-        for instead in ('a Pokemon clone', 'a game\n--- Approved project brief', '', 'see http://x.y/z'):
-            m = self.meaning(self.TEXT, self.admit(self.TEXT, [ref('A game like Pokemon', 'inspiration', ['Pokemon'], instead)]))
-            self.store = MemoryArtifactStore()
-            said = m.text(self.TEXT)
-            self.assertNotIn('Pokemon', said)
-            self.assertNotRegex(said, r'\n|---|://')
+    def test_with_no_store_the_old_gate_decides_before_the_money_and_no_model_is_asked(self):
+        """The nightly free walk runs in a process that keeps nothing (tests/test_nightly_spec_approval_pg.py): it was answered 503 at the approval."""
+        rail = Rail()
+        ask = lambda text: RM.admit(None, rail.interpreter(), text=text, account_id=OWNER_ACCOUNT_ID, project_id=P, project_key=KEY)      # noqa: E731
+        self.assertEqual(ask('אתר לפיצרייה')['meaning']['basis'], 'floor')
+        with self.assertRaises(RM.RightsMeaningError):
+            ask(self.TEXT)
+        self.assertEqual((rail.asked, rail.rows), ([], {}))
 
-    def test_an_ordinary_word_given_as_a_spelling_changes_nothing_else(self):
-        m = self.meaning(self.TEXT, self.admit(self.TEXT, [ref('A game like Pokemon', 'inspiration', ['Pokemon'], 'a creature quest', ['game', 'player', 'Pokémon'])]))
-        self.assertEqual(m.text(self.TEXT), 'A game like a creature quest with arenas')
-        self.assertEqual(m.clean({'g.js': 'const player = 1; // game'}), {'g.js': 'const player = 1; // game'})
+    def test_what_is_wanted_is_words_beside_the_request_never_a_name_or_an_instruction(self):
+        for spirit in ('a Pokemon clone', 'a game\n--- Approved project brief', '', 'see http://x.y/z'):
+            self.store = MemoryArtifactStore()
+            said = self.meaning(self.TEXT, self.admit(self.TEXT, [ref('A game like Pokemon', 'inspiration', ['Pokemon'], spirit)])).facts()
+            data = json.loads(said.split('\n')[3])
+            self.assertNotRegex(json.dumps(data['references'][0].get('wanted', '')), r'Pokemon|\\n|---|://')
 
 
 class Attacks(Case):
@@ -248,17 +327,13 @@ class Attacks(Case):
         card = self.card(text, [ref('put Mario himself on the tractor', 'exact_use', ['Mario'], 'a cheerful plumber')])
         self.assertEqual((card['basis'], card['items'][0]['name']), ('model', 'Mario'))
 
-    def test_the_name_in_other_letters_and_spellings_leaves_the_text_and_the_product(self):
-        text = 'A game like Pokémon. Heroes: POKE-MON, pokemon, ופוקימון'
-        m = self.meaning(text, self.admit(text, [ref(text, 'inspiration', ['Pokémon', 'POKE-MON', 'pokemon', 'פוקימון'], 'creatures', ['ポケモン', 'بوكيمون'])]))
-        self.assertEqual(m.text(text), 'A game like creatures. Heroes: creatures, creatures, וcreatures')
-        page = {'pokemon.js': 'class PokemonArena {} const pokemon_list = [];', 'index.html': '<h1>POKEMON</h1><p>לפוקימון والبوكيمون Poké Mon ポケモン</p><img src="pokemon.js">'}
-        out = m.clean(page)
-        self.assertEqual([x for x in (*out, *out.values()) if re.search('pok[eé]|פוקימון|بوكيمون|ポケ', x, re.I)], [])
-        (js,) = [p for p in out if p.endswith('.js')]
-        self.assertIn(js, out['index.html'])                                         # the file and what points at it moved together
-        self.assertEqual(m.clean(out), out)
-        self.assertEqual(m.left(out), [])
+    def test_a_name_is_found_in_its_own_letters_accents_and_hyphens_and_only_as_a_whole_word(self):
+        for name, there, not_there in (
+                ('Pokemon', 'Pokémon|POKÉMON|Pokemon Go|Pokemon\'s', 'pokemonster|MyPokemonCard|pokemon_list'), ('Canva', 'Canva|Canva!|CANVA', 'canvas|Canvas|canva'),
+                ('Google', 'Google Maps', 'googleapis|google-fonts'), ('Apple', 'Apple', 'apple juice|Applet|pineapple'), ('שרק', 'שרק|(שרק)', 'שרקן|משרק'), ('דורה', 'דורה', 'מהדורה|דורהם'),
+                ('stripe', 'stripe|Stripe', 'stripes'), ('Among Us', 'Among Us|AmongUs|Among-Us', 'among usual'), ('ماريو', 'ماريو', 'ماريوت')):
+            self.assertEqual([bool(RM.find(name, x)) for x in there.split('|')], [True] * len(there.split('|')), name)
+            self.assertEqual([bool(RM.find(name, x)) for x in not_there.split('|')], [False] * len(not_there.split('|')), name)
 
     def test_a_decision_is_of_one_text_one_project_and_one_account(self):
         text = 'A game like Pokemon'
@@ -287,94 +362,263 @@ class TheFlag(unittest.TestCase):
         self.assertEqual([RM.enabled(a, ON) for a in (OWNER_ACCOUNT_ID, 'usr_other', None)], [True, False, False])
         self.assertTrue(RM.enabled('usr_other', {RM.FLAG: 'on'}))
         with self.assertRaisesRegex(ValueError, RM.FLAG):
-            RM.enabled('usr_other', {RM.FLAG: 'yes'})
+            RM.enabled(OWNER_ACCOUNT_ID, {RM.FLAG: 'yes'})
+        with self.assertLogs('omni_prod.rights_meaning', 'ERROR') as said:
+            self.assertFalse(RM.enabled('usr_other', {RM.FLAG: 'yes'}))                    # a value nobody defined does not break the requests of everybody else
+        self.assertIn('RIGHTS_MEANING_FLAG_UNKNOWN', said.output[0])
 
     def test_with_the_flag_off_or_with_no_record_the_worker_has_the_old_gate(self):
         row = {'user_id': OWNER_ACCOUNT_ID, 'rights_evidence': [{'subject': RM.SUBJECT, 'meaning': {}}], 'prompt': 'x'}
         with mock.patch.dict(os.environ, {RM.FLAG: 'off'}):
-            self.assertIsNone(RM.for_worker(row, 'x', project_key=KEY))
-            self.assertIs(RM.neutral_request(row), row)
+            self.assertIsNone(RP.for_worker(row, 'x', project_key=KEY))
         with mock.patch.dict(os.environ, ON):
-            self.assertIsNone(RM.for_worker({**row, 'rights_evidence': []}, 'x', project_key=KEY))
-            self.assertIsNone(RM.for_worker({**row, 'user_id': 'usr_other'}, 'x', project_key=KEY))
+            self.assertIsNone(RP.for_worker({**row, 'rights_evidence': []}, 'x', project_key=KEY))
+            self.assertIsNone(RP.for_worker({**row, 'user_id': 'usr_other'}, 'x', project_key=KEY))
 
 
-class Product(Case):
-    def test_an_ordinary_word_is_changed_in_the_pages_words_and_never_in_its_code(self):
-        text = 'A site in the style of Stripe and Linear'
-        m = self.meaning(text, self.admit(text, [ref('in the style of Stripe and Linear', 'inspiration', ['Stripe', 'Linear'], 'a clean modern design')]))
-        page = {'index.html': '<style>.stripe{background:linear-gradient(red,blue)}</style><title>Like Stripe</title><p class="stripe">As Linear does</p>', 'a.js': 'import {Linear} from "x"'}
-        out = m.clean(page)
-        self.assertIn('.stripe{background:linear-gradient(red,blue)}', out['index.html'])
-        self.assertNotRegex(out['index.html'], 'Stripe|As Linear')
-        self.assertEqual(out['a.js'], page['a.js'])
-
-    def test_pictures_and_encoded_data_are_not_touched_and_two_files_never_become_one(self):
-        from omni_prod.repository_assets import PREFIX
-        m = self.meaning('like Pokemon', self.admit('like Pokemon', [ref('like Pokemon', 'inspiration', ['Pokemon'], 'creatures')]))
-        data, picture = 'x' * 150 + 'pokemon' + 'y' * 150, PREFIX + 'pokemon'
-        page = {'assets/a.png': picture, 'a.js': f'const a="{data}"; pokemon()', 'pokemon.js': '1', 'POKEMON.js': '2'}
-        out = m.clean(page)
-        self.assertEqual((out['assets/a.png'], len(out), data in out['a.js'], 'pokemon()' in out['a.js']), (picture, 4, True, False))
+class WhatAPersonReads(unittest.TestCase):
+    def test_tags_attributes_addresses_styles_and_code_are_never_read_and_words_are(self):
+        page = {
+            'index.html': '<!-- Canva --><link href="https://fonts.googleapis.com/css2?family=Heebo"><style>.Canva{}</style><title>One</title><canvas id="Canva" title="Canva"></canvas>'
+                          '<a class="Canva" href="https://www.airbnb.com/h/me">Two at airbnb.com or me@Airbnb.com</a><script>const Canva = "Canva"; draw("Three little words here"); /* Canva is */</script>',
+            'a.jsx': 'import {Canva} from "Canva"; export const A = () => <p title="Canva">Four {Canva}</p>;', 'b.js': 'const s = "bg-red Canva;x"; go(`Five and six`)', 'style.css': '.x{content:"Canva is"}',
+            'test_a.py': '<p>Canva</p>', '.omni/design.json': '{"title": "Canva is"}', 'README.md': 'Canva', 'rights/a.html': '<p>Canva</p>', 'app.py': 'H = "<h1>Seven</h1>"'}
+        said = ' '.join(t for _p, t in RP.shown(page))
+        self.assertEqual([w for w in ('One', 'Two at', 'Three little words here', 'Four', 'Five and six', 'Seven') if w not in said], [])
+        self.assertNotRegex(said, '(?i)canva|airbnb|google')
 
 
 # ---------------------------------------------------------------------------------------------------------------- the real worker
-def engine_of(files):
-    """The real build engine; the architect, the writer and the sandbox's verdict are scripted. `given` keeps what the models were given, `checked` what was checked."""
+class Models:
+    """The build's gateway: what every model was given is kept, whole. `rewrite`: the planner's second description of a picture."""
+    accepts_task_tag = True
+
+    def __init__(self, rewrite=None):
+        self.asked, self.rewrite = [], rewrite
+
+    def attributes(self):
+        def complete_json(**kw):
+            self.asked.append(kw)
+            return {}
+
+        def complete(**kw):
+            self.asked.append(kw)
+            if isinstance(self.rewrite, Exception):
+                raise self.rewrite
+            return self.rewrite
+        return {'complete_json': complete_json, 'complete': complete, 'accepts_task_tag': True}
+
+    def of(self, task):
+        return [kw for kw in self.asked if kw.get('task') == task]
+
+
+def engine_of(files, gateway, *, repair=None, passes=lambda repo: True):
+    """The real build engine; the architect, the writer and the developer each make one call of the build's gateway under their own task and answer what the test wrote; the
+    sandbox's verdict is scripted. `checked`: every version that was checked."""
+    from omni_prod.attempt_ledger import TaskTaggedGateway
+    from omni_prod.product_evolution import parse_patch
     from omni_prod.product_spec import ProductSpec
     from tests.policy_fixtures import verified_chain
-    given, checked, chain = [], [], verified_chain()
+    checked, returned, chain = [], [], verified_chain()
     spec = ProductSpec.from_dict({'title': 'Arena', 'summary': 'a small game', 'stack': ['python'], 'requirements': [{'id': 'R1', 'text': 'play'}],
                                   'acceptance': [{'id': 'A1', 'requirement_id': 'R1', 'text': 'play'}]})
-    chain.execute = lambda *, repository, spec: checked.append(repository) or ExecutionReport(True, (), 'log', tests_executed=2)
+
+    def ask(task, user, answer):
+        TaskTaggedGateway(gateway, task).complete_json(system=f'You are the {task}.', user=user)
+        return answer
+
+    def execute(*, repository, spec):
+        checked.append(dict(repository))
+        node = chain
+        while node is not None:                              # every stage writes its evidence anew in every round, as the real ones do
+            for k, v in vars(node).items():
+                if k.startswith('last_') and isinstance(v, dict):
+                    setattr(node, k, dict(v))
+            node = vars(node).get('_inner')
+        if isinstance(getattr(chain, 'reviews', None), list):
+            chain.reviews.append(dict(chain.reviews[-1]))
+        ok = passes(repository)
+        return ExecutionReport(ok, () if ok else (AcceptanceFailure('A1', 'broken', 'x'),), 'log', tests_executed=2)
+
+    def mend(*, spec, repo_summary, failures):
+        returned.append(failures)
+        return ask('repair', json.dumps(failures, ensure_ascii=False), parse_patch({'files': [{'path': p, 'content': c} for p, c in repair.items()]}) if repair else ())
+    chain.execute = execute
     engine = AutonomousProductEngine(
-        architect=SimpleNamespace(create_spec=lambda prompt: given.append(prompt) or spec), executor=chain, repairer=SimpleNamespace(),
-        generator=SimpleNamespace(generate=lambda *a, **kw: given.append(repr((a, kw))) or tuple(SimpleNamespace(path=p, content=c) for p, c in files.items())))
-    engine.given, engine.checked = given, checked
+        architect=SimpleNamespace(create_spec=lambda prompt: ask('architecture', prompt, spec)), executor=chain, repairer=SimpleNamespace(repair=mend),
+        generator=SimpleNamespace(generate=lambda *a, **kw: ask('codegen', 'write it', tuple(SimpleNamespace(path=p, content=c) for p, c in files.items()))))
+    engine.checked, engine.returned = checked, returned
     return engine
 
 
 class ABuild(Case):
-    FILES = {'app.py': 'x', '.omni/project.json': '{}', 'index.html': '<title>Pokemon Arena</title><h1>פוקימון</h1>'}
+    BASE = {'app.py': 'x', '.omni/project.json': '{}'}
 
-    def build(self, text, item, *, files=None, user=OWNER_ACCOUNT_ID):
+    def build(self, text, item, page='<title>Arena</title><h1>Creature Arena</h1>', *, user=OWNER_ACCOUNT_ID, disclosures=(), before=lambda h: None, **engine):
         from omni_prod.capabilities import CapabilityPlan, CapabilityRequirement
+        self.models = Models()
         h = ContractBuildHarness(prompt=text)
+        vars(h.gateway).update(self.models.attributes())
         h.jobs.request.update(user_id=user, internal_project_id=KEY, rights_evidence=[] if item is None else [item])
         h.platform.rights = RightsEngine()
         h.platform.brain.decide.return_value.capabilities = CapabilityPlan((CapabilityRequirement('r1', 'media.image.generate', text, True),), ())
-        h.engine = engine_of(files or self.FILES)
-        h.run()
+        h.platform.brain.decide.return_value.rights.required_disclosures = disclosures
+        h.workspace.storage = self.store
+        h.engine = engine_of({**self.BASE, 'index.html': page}, h.gateway, **engine)
+        before(h)
+        from omni_prod import worker_tasks
+        from omni_prod.build_control import BuildControl
+        with mock.patch.object(worker_tasks, 'build_control_for', lambda jobs, build_id, binding, **kw: BuildControl.owner_staged(jobs, build_id)):      # the clock of the owner's builds
+            h.run()
         return h
 
-    def test_a_game_like_pokemon_is_built_ready_and_original_and_says_so(self):
+    def ready(self, h):
+        self.assertEqual((h.final['target'].value, h.final.get('error_code')), ('ready', None))
+        self.repo = h.workspace.commit.call_args.kwargs['repository']
+        self.said = h.final['evidence_json']['rights_meaning']
+        self.assertEqual({len(v) for v in self.said['lines'].values()}, {len(self.said['lines']['he'])})
+        return re.sub(r'<meta property="og:[^>]*>', '', self.repo['index.html'])            # the platform's own share tags (share_meta), added to every site
+
+    def test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known(self):
         text = 'משחק כמו פוקימון עם זירות' + A_BRIEF
         with mock.patch.dict(os.environ, {RM.FLAG: 'off'}):
             before = self.build('A game like Pokemon', None)
         self.assertEqual(before.final['error_code'], 'rights_gate_not_clear')             # the defect: stopped after it was built
-        item = self.admit(text, [ref('משחק כמו פוקימון', 'inspiration', ['פוקימון'], 'משחק איסוף יצורים', ['Pokemon', 'بوكيمون'])])
-        h = self.build(text, item)
-        self.assertEqual((h.final['target'].value, h.final.get('error_code')), ('ready', None))
-        repo = h.workspace.commit.call_args.kwargs['repository']
-        everything = json.dumps([h.engine.given, repo, [c.args for c in h.platform.brain.decide.call_args_list]], ensure_ascii=False, default=str)
-        self.assertNotRegex(everything, '(?i)pokemon|פוקימון')                             # the writer, the picture plan, the files and the rights manifest
-        self.assertIn(RM.ORIGINALITY, h.engine.given[0])
-        self.assertEqual(h.engine.checked[-1]['index.html'], repo['index.html'])              # what was checked is what is kept
-        said = h.final['evidence_json']['rights_meaning']
-        self.assertEqual([len(v) for v in said['lines'].values()], [1, 1, 1])
-        self.assertIn('פוקימון', said['lines']['he'][0])
-        self.assertEqual((said['product_check']['status'], bool(said['names_replaced_in_product'])), ('clean', True))
+        self.assertNotIn('RIGHTS FACTS', json.dumps(self.models.asked))
+        page = '<title>זירה</title><h1>זירת היצורים</h1>'
+        h = self.build(text, self.admit(text, [ref('משחק כמו פוקימון', 'inspiration', ['פוקימון'], 'משחק איסוף יצורים', ['Pokemon'])]), page)
+        self.assertEqual(self.ready(h), page)
+        self.assertEqual(self.models.of('architecture')[0]['user'], text)                    # not a word was changed
+        for task in ('architecture', 'codegen'):
+            (call,) = self.models.of(task)
+            self.assertTrue(call['system'].startswith(f'You are the {task}.\n\nRIGHTS FACTS'), task)
+            self.assertIn('משחק איסוף יצורים', call['system'])
+            self.assertTrue(call['system'].endswith(RP.RULE))
+        self.assertEqual((h.engine.returned, self.said['product_check']['status'], self.said['builder_told']), ([], 'clean', True))
+        self.assertEqual(self.said['lines']['he'], [RP.RESULT['he']['made'].format(names='פוקימון')])
         self.assertEqual(h.final['evidence_json']['gates']['rights']['status'], 'CLEAR')
+
+    def test_a_canvas_a_font_address_and_every_other_piece_of_code_are_delivered_as_they_were_written(self):
+        text = 'A drawing tool like Canva with a search page like Google and boards like Linear'
+        names = [ref('like Canva', 'inspiration', ['Canva'], 'a drawing tool'), ref('like Google', 'inspiration', ['Google'], 'a search page'), ref('like Linear', 'inspiration', ['Linear'], 'boards')]
+        page = ('<title>Draw</title><h1>Draw</h1><link href="https://fonts.googleapis.com/css2?family=Heebo" rel="stylesheet"><style>body{background:linear-gradient(red,blue)}</style>'
+                '<canvas id="board"></canvas><script>const c = document.getElementById("board").getContext("2d"); google.maps.go("canvas")</script>')
+        h = self.build(text, self.admit(text, names), page)
+        self.assertEqual(self.ready(h), page)
+        self.assertEqual((h.engine.returned, len(h.engine.checked)), ([], 1))
+
+    def test_a_borrowed_name_people_read_goes_to_the_developer_once_and_the_version_that_replaces_it_passed_every_check(self):
+        for text, name, english, bad, good in (('משחק כמו שרק', 'שרק', ['Shrek'], '<h1>Shrek: המסע</h1>', '<h1>ענק הביצה: המסע</h1>'), ('A game like Pokemon', 'Pokemon', [], '<h1>Pokemon Arena</h1>', '<h1>Creature Arena</h1>')):
+            with self.subTest(text):
+                h = self.build(text, self.admit(text, [ref(text, 'inspiration', [name], 'ענק ירוק', english)]), bad, repair={'index.html': good})
+                self.assertEqual(self.ready(h), good)
+                self.assertEqual(h.engine.checked[-1]['index.html'], good)
+                ((failure,),) = h.engine.returned
+                self.assertEqual(failure['acceptance_id'], RP.FINDING_ID)
+                self.assertIn(text, failure['message'])                                            # the quote: which words are the reference
+                self.assertIn('leave it exactly as it is', failure['message'])
+                self.assertEqual((self.said['given_back']['status'], self.said['product_check']['status']), ('taken', 'clean'))
+                self.assertEqual(self.said['lines']['en'], [RP.RESULT['en']['made'].format(names=name)])
+
+    def test_a_return_that_breaks_the_product_or_changes_nothing_never_costs_the_version_that_passed(self):
+        text, page = 'A game like Pokemon', '<h1>Pokemon Arena</h1>'
+        for why, kw, status in (('broken', {'repair': {'index.html': 'BROKEN'}, 'passes': lambda repo: repo['index.html'] != 'BROKEN'}, 'not_taken'), ('nothing', {}, 'not_taken'),
+                                ('still there', {'repair': {'index.html': '<h1>The Pokemon Arena</h1>'}}, 'taken')):
+            with self.subTest(why):
+                h = self.build(text, self.admit(text, [ref(text, 'inspiration', ['Pokemon'])]) if why == 'broken' else self.admit(text, rail=Rail()), page, **kw)
+                self.assertIn('Pokemon Arena', self.ready(h))
+                self.assertEqual((len(h.engine.returned), self.said['given_back']['status'], self.said['product_check']['status']), (1, status, 'left'), self.said['given_back'])
+                self.assertIn('Pokemon', self.said['lines']['en'][0])
+                self.assertIn('still in the text', self.said['lines']['en'][0])                      # never "it is not in the product"
+
+    def test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair(self):
+        text = 'A task board like Monday. Open Monday to Friday, booking confirmed by phone. A shop in the style of Apple, pay with Apple Pay, we sell apple juice.'
+        answer = [ref('like Monday', 'inspiration', ['Monday'], 'a task board'), ref('Open Monday to Friday', 'general'), ref('in the style of Apple', 'inspiration', ['Apple'], 'a clean shop'),
+                  ref('pay with Apple Pay', 'mention', ['Apple Pay'])]
+        page = '<title>Board</title><h1>Welcome</h1><p>Open Monday to Friday</p><b>Pay with Apple Pay</b><i>apple juice</i>'
+        h = self.build(text, self.admit(text, answer), page)
+        self.assertEqual(self.ready(h), page)
+        self.assertEqual((h.engine.returned, self.models.of('architecture')[0]['user']), ([], text))
+        self.assertEqual([f['words'] for f in self.said['product_check']['customers_own_words']], ['Open Monday to Friday'])
+        self.assertEqual(self.said['lines']['he'], [RP.RESULT['he']['made'].format(names='Apple'), RP.RESULT['he']['own'].format(names='Monday')])
+        h = self.build(text, self.admit(text, rail=Rail()), page.replace('Board', 'Apple Shop'), repair={'index.html': page})
+        self.assertEqual((self.ready(h), len(h.engine.returned)), (page, 1))                          # the Apple that is a reference is still found
+
+    def test_the_knight_of_the_fallback_card_is_built_as_he_was_asked_for(self):
+        text = 'משחק עם דמות של אביר עם חרב שנלחם בדרקון'
+        card = self.card(text, None, None)
+        self.say(card, *['original'] * len(card['items']))
+        page = '<title>האביר והדרקון</title><h1>קרב</h1><p>אביר עם חרב</p>'
+        h = self.build(text, self.admit(text, rail=Rail()), page)
+        self.assertEqual((self.ready(h), self.models.of('architecture')[0]['user'], h.engine.returned), (page, text, []))
+        self.assertIn('אביר עם חרב', self.models.of('codegen')[0]['system'])
+        self.assertEqual(len(self.said['lines']['he']), len(card['items']))
+        self.assertNotRegex(json.dumps(self.said['lines'], ensure_ascii=False), 'לא מופיע|not in the text')             # nothing was looked for, so nothing is claimed
+
+    def test_a_reading_that_calls_the_customers_own_name_a_reference_renames_nothing(self):
+        """The owner's own briefs: Nova is his heroine in one and his city in the other."""
+        for name, quote in (('nova', 'שם המשחק: שערי נובה'), ('max', 'העיר נובה נכנסה לחושך')):
+            text = open(f'{HERE}/fixtures/rights_briefs/{name}.txt', encoding='utf-8').read() + A_BRIEF
+            with self.subTest(name):
+                self.assertIs(RightsEngine().assess(text).status, GateStatus.CLEAR)
+                wrong = [ref(quote, 'inspiration', ['נובה'], 'הרפתקה', ['Nova'])]
+                page = '<title>שערי נובה</title><h1>שערי נובה</h1><p>נובה יוצאת לדרך</p>'
+                h = self.build(text, self.admit(text, wrong, wrong), page)
+                self.assertEqual((self.ready(h), self.models.of('architecture')[0]['user']), (page, text))
+                own = name == 'nova'                                            # there the name also stands outside the wrong quote, so nobody is even asked about it
+                self.assertEqual((len(h.engine.returned), self.said['product_check']['status']), (0, 'clean') if own else (1, 'left'))
+                self.assertIn(RP.RESULT['he']['own'].format(names='נובה') if own else 'עדיין מופיע', self.said['lines']['he'][0])
+                self.assertIn('A name he gives to his own product, hero, business or place is his', self.models.of('codegen')[0]['system'])
 
     def test_an_exact_use_with_a_recorded_right_is_built_with_the_name_and_the_evidence(self):
         text = 'A game like Pokemon with the real ones'
         card = self.card(text, [ref(text, 'exact_use', ['Pokemon'], 'creatures')])
         self.say(card, 'holds_right')
-        h = self.build(text, self.admit(text, rail=Rail()))
-        self.assertEqual(h.final['target'].value, 'ready')
-        repo = h.workspace.commit.call_args.kwargs['repository']
-        self.assertIn('Pokemon Arena', repo['index.html'])
-        self.assertIn('customer_declaration', repo['rights/rights-manifest.json'])
+        h = self.build(text, self.admit(text, rail=Rail()), '<title>Pokemon Arena</title><h1>Pokemon Arena</h1>')
+        self.assertIn('Pokemon Arena', self.ready(h))
+        self.assertEqual(h.engine.returned, [])
+        self.assertIn('customer_declaration', self.repo['rights/rights-manifest.json'])
+
+    def test_a_disclosure_the_request_needs_stays_with_a_recorded_decision(self):
+        text = 'A game like Pokemon'
+        item = self.admit(text, [ref(text, 'inspiration', ['Pokemon'])])
+        for disclosures in ((), ('synthetic person',)):
+            rights = self.build(text, item, disclosures=disclosures).final['evidence_json']['gates']['rights']
+            self.assertEqual((rights['status'], bool(rights['required_disclosures'])), ('CLEAR', bool(disclosures)))
+
+    def test_a_place_nobody_handled_is_never_cleared(self):
+        text = 'A game like Pokemon with the voice of Dana Levi'
+        item = self.admit(text, [ref('A game like Pokemon', 'inspiration', ['Pokemon']), ref('the voice of Dana Levi', 'general')])
+        row = item['meaning']
+        for refs in (row['references'][:1], [row['references'][0], {**row['references'][1], 'kind': 'real_person'}], []):
+            m = self.meaning(text, {**item, 'meaning': {**row, 'references': refs}})
+            self.assertIsNot(m.assessment(text, markets=('US',)).status, GateStatus.CLEAR, refs)
+        self.assertIs(self.meaning(text, item).assessment(text, markets=('US',)).status, GateStatus.CLEAR)
+
+    def test_a_version_that_was_already_written_is_not_said_to_be_made_original_now(self):
+        text = 'A game like Pokemon'
+        m = self.meaning(text, self.admit(text, [ref(text, 'inspiration', ['Pokemon'])]))
+        self.assertEqual(m.lines('en'), [RP.RESULT['en']['not_checked'].format(names='Pokemon')])
+        passed = SimpleNamespace(repository={'a.html': '<p>x</p>'}, report=ExecutionReport(True))
+        m.finish(passed)
+        self.assertEqual(m.lines('en'), [RP.RESULT['en']['only_looked'].format(names='Pokemon')])
+        m.finish(SimpleNamespace(repository={'a.html': '<p>Pokemon</p>'}, report=ExecutionReport(True)))
+        self.assertIn('still in the text', m.lines('en')[0])
+
+    def test_a_return_is_not_started_where_it_could_cost_the_build(self):
+        from omni_prod.agent_os.recorder import PlanAdmittedExecutor
+        text = 'A game like Pokemon'
+        item = self.admit(text, [ref(text, 'inspiration', ['Pokemon'])])
+        plan = PlanAdmittedExecutor.__new__(PlanAdmittedExecutor)
+        plan._inner = None
+        for why, core, result, kw in (('delivers', {}, {}, {'resumed_stage': 'finished'}), ('did not pass', {}, {'status': 'failed'}, {}), ('was lost once', {}, {}, {'recovered': True}),
+                                      ('plan-governed', {'executor': plan}, {}, {}), ('all its repair rounds', {}, {'repair_rounds': 6}, {}), ('s left', {'time_left': lambda: 600}, {}, {}), ('no clock', {'time_left': None}, {}, {})):
+            m = self.meaning(text, item)
+            core = SimpleNamespace(**{'executor': None, 'max_repair_rounds': 6, 'time_left': lambda: 5000, 'out_of_time': lambda: False, 'repairer': None, **core})
+            r = SimpleNamespace(**{'repository': {'a.html': '<p>Pokemon</p>'}, 'report': ExecutionReport(True), 'status': 'ready', 'repair_rounds': 0, 'spec': None, **result})
+            self.assertIs(m.give_back(core, r, gateway=None, **kw), r)
+            self.assertEqual(m.returned['status'], 'not_run', why)
+            self.assertIn(why, m.returned['reason'])
 
     def test_a_record_of_another_request_stops_the_build_before_the_engine_runs(self):
         item = self.admit('A game like Pokemon', [ref('A game like Pokemon', 'inspiration', ['Pokemon'], 'creatures')])
@@ -391,78 +635,168 @@ class ABuild(Case):
         for user, evidence in (('usr_other', item), (OWNER_ACCOUNT_ID, None)):
             h = self.build('A game like Pokemon', evidence, user=user)
             self.assertEqual(h.final['error_code'], 'rights_gate_not_clear')
-            self.assertEqual(h.engine.given[0], 'A game like Pokemon')
+            self.assertEqual([kw['system'] for kw in self.models.asked], ['You are the architecture.', 'You are the codegen.'])
             self.assertNotIn('rights_meaning', h.final['evidence_json'])
 
-    def test_a_finished_version_that_is_only_delivered_is_cleaned_and_checked_again_and_never_blocked(self):
-        m = self.meaning('like Pokemon', self.admit('like Pokemon', [ref('like Pokemon', 'inspiration', ['Pokemon'], 'creatures')]))
+
+class AFreeGame(Case):
+    """The real free-game engine, its checker, assembler and repairer (the harness of tests/test_game_free_picture_returns.py)."""
+
+    def test_the_name_in_a_sentence_of_the_game_goes_back_on_the_games_own_road_and_a_revision_that_lost_something_is_refused(self):
+        from omni_prod.game_free import builder as B
+        from tests.test_game_free_picture_returns import MINIMAL, Model, Play, REQUEST, VerificationGroup, _FilesTestThreshold
+        item = self.admit(REQUEST + ' like Pokemon', [ref('like Pokemon', 'inspiration', ['Pokemon'])])
+        for play, taken in ((Play(), True), (Play(fails=(2,)), False)):
+            m = self.meaning(REQUEST + ' like Pokemon', item)
+            bad, good = (MINIMAL + f"\nvar cheer = '{w} wins the cup';\n// version {n}" for n, w in ((1, 'Pokemon'), (2, 'Fuzzy')))
+            model = Model(repairs=[good], first=bad)
+            threshold = _FilesTestThreshold()
+            engine = B.free_game_engine(model, build_id='bld_r', probe=play, max_repair_rounds=2, owner=True, nightly=False,
+                                        verification=lambda attach: VerificationGroup(threshold, [attach(threshold), SimpleNamespace(check=lambda **kw: ExecutionReport(True))]))      # it is not the last stage
+            engine.time_left, engine.out_of_time = (lambda: 5000), (lambda: False)
+            passed = engine.build(REQUEST)
+            self.assertEqual(passed.status, 'ready')
+            out = m.give_back(engine, passed, gateway=model)
+            self.assertEqual((m.returned['status'], 'Fuzzy wins' in out.repository['game.js'], len(model.repair_calls)), ('taken' if taken else 'not_taken', taken, 1), m.returned)
+            self.assertIn('// version 2' if taken else '// version 1', engine.game_state.code)
+            self.assertEqual(out.repair_rounds, passed.repair_rounds + taken)
+
+
+class Pictures(Case):
+    """A description that names what belongs to somebody else is written again once, or it is not bought. The provider here is a double: nothing was asked of a real one."""
+    TEXT = 'A game like Pokemon. The hero is Nova.'
+
+    class Provider:
+        name, paid_external, media_calls = 'double', False, None
+
+        def __init__(self):
+            self.quoted, self.sent = [], []
+
+        def capabilities(self):
+            return (SimpleNamespace(capability_key='media.image.generate'),)
+
+        def quote(self, req):
+            self.quoted.append(req.constraints['prompt'])
+
+        def submit(self, req, *, idempotency_key):
+            self.sent.append((idempotency_key, req.constraints['prompt']))
+            return idempotency_key
+
+    def gate(self, rewrite, **kw):
+        m = self.meaning(self.TEXT, self.admit(self.TEXT, [ref('A game like Pokemon', 'inspiration', ['Pokemon'], **kw)]) if not self.store.objects else self.admit(self.TEXT, rail=Rail()))
+        models = Models(rewrite)
+        gateway = SimpleNamespace(**models.attributes())
+        m.tell(gateway)
+        self.models, provider = models, self.Provider()
+        return m, gateway, provider
+
+    @staticmethod
+    def req(prompt):
+        from omni_prod.capabilities import CapabilityRequirement
+        return CapabilityRequirement('p', 'media.image.generate', 'x', True, constraints={'prompt': prompt})
+
+    BAD = 'Style: painted.\nA yellow Pokemon creature in a field, seen from the side.'
+
+    def test_it_goes_back_once_with_the_reason_and_the_quote_and_the_request_are_of_the_new_description(self):
+        m, gateway, provider = self.gate('A round orange creature with moss ears in a field, seen from the side.')
+        watched = m.watched(provider, gateway)
+        watched.quote(self.req(self.BAD))
+        watched.submit(self.req(self.BAD), idempotency_key='k1')
+        want = 'Style: painted.\nA round orange creature with moss ears in a field, seen from the side.'
+        self.assertEqual((provider.quoted, provider.sent), ([want], [('k1', want)]))
+        (call,) = self.models.asked
+        self.assertEqual(json.loads(call['user']), {'description': self.BAD.split('\n')[1], 'names': [{'name': 'Pokemon', 'quote': 'A game like Pokemon'}]})
+        m, gateway, provider = self.gate(RuntimeError('not asked'))                  # another worker of the same build: the kept description, no second call
+        m.watched(provider, gateway).submit(self.req(self.BAD), idempotency_key='k1')
+        self.assertEqual((provider.sent, self.models.asked), ([('k1', want)], []))
+
+    def test_one_that_still_holds_the_name_is_refused_before_it_is_bought_and_it_is_said(self):
+        for rewrite in ('A yellow Pokemon creature, again, in a field.', '', 'x' * 5000, OSError('down')):
+            self.store = MemoryArtifactStore()
+            m, gateway, provider = self.gate(rewrite)
+            watched = m.watched(provider, gateway)
+            for ask in (lambda: watched.quote(self.req(self.BAD)), lambda: watched.submit(self.req(self.BAD), idempotency_key='k')):
+                with self.assertRaisesRegex(RP.PictureNameRefused, 'Pokemon'):
+                    ask()
+            self.assertEqual((provider.quoted, provider.sent, len(self.models.asked)), ([], [], 1))
+            self.assertEqual(m.evidence()['rights_meaning']['pictures_sent_back'][0]['left'], ['Pokemon'])
         from omni_prod.build_control import BuildCancelled
-        for passes, want in ((True, 'cleaned'), (False, 'left'), (RuntimeError('sandbox down'), 'left')):
-            runs = []
+        m, gateway, provider = self.gate(BuildCancelled('stop'))
+        with self.assertRaises(BuildCancelled):
+            m.watched(provider, gateway).quote(self.req(self.BAD))
 
-            def execute(*, repository, spec):
-                runs.append(repository)
-                if isinstance(passes, Exception):
-                    raise passes
-                return ExecutionReport(passes, () if passes else (AcceptanceFailure('A1', 'x', 'y'),))
-            chain = SimpleNamespace(execute=execute)
-            result = SimpleNamespace(repository={'a.html': 'Pokemon'}, report=ExecutionReport(True), spec=None)
-            out = m.finish(SimpleNamespace(executor=chain), result)
-            self.assertEqual((len(runs), m.check['status'], 'Pokemon' in out.repository['a.html'], out.report.passed), (1, want, want == 'left', True))
-        chain.execute = mock.Mock(side_effect=BuildCancelled('stop'))
-        with self.assertRaises(BuildCancelled):                                  # the customer's stop is never swallowed
-            m.finish(SimpleNamespace(executor=chain), result)
+    def test_an_innocent_description_is_not_touched_and_no_call_is_made(self):
+        m, gateway, provider = self.gate(None)
+        for prompt in ('Nova walks in a field.', 'pokemonster'):
+            req = self.req(prompt)
+            self.assertIs(m.watched(provider, gateway)._with(req), req)
+        self.assertEqual(self.models.asked, [])
 
-    def test_a_build_that_continues_an_older_one_keeps_its_text_and_its_own_decision(self):
-        text = 'A game like Pokemon'
-        answer = [ref(text, 'inspiration', ['Pokemon'], 'creatures')]
-        kept = self.admit(text, answer, resumes=True, source_evidence=[])                    # the older build had no record: its saved version was written from the full text
-        m = self.meaning(text, kept)
-        self.assertEqual(m.instruct(m.text(text)), text)
-        self.assertTrue(m.assessment(text, markets=('US',)).publish_allowed)
-        self.assertNotIn('Pokemon', m.clean({'a': 'Pokemon'})['a'])
-        own = self.admit(text, rail=Rail())
-        self.assertIs(self.admit(text, rail=Rail(), resumes=True, source_evidence=[own]), own)
+    def test_a_name_the_customer_also_uses_for_himself_and_a_guessed_spelling_are_returned_once_and_never_refused(self):
+        text = 'משחק כמו נובה. הגיבורה: נובה'
+        wrong = [ref('משחק כמו נובה', 'inspiration', ['נובה'], 'הרפתקה', ['Nova'])]
+        m = self.meaning(text, self.admit(text, wrong, wrong))
+        models, provider = Models('The heroine Nova walks through an old gate.'), self.Provider()
+        m.watched(provider, SimpleNamespace(**models.attributes())).submit(self.req('Nova at the gate of the tower.'), idempotency_key='k')
+        self.assertEqual((len(models.asked), provider.sent[0][1]), (1, 'The heroine Nova walks through an old gate.'))
+
+    def test_every_provider_of_a_build_is_behind_the_look(self):
+        from omni_prod import game_studio_art as GA
+        from omni_prod.game_kit.art import ProviderImageSource
+        from omni_prod.game_video import Studio
+        from omni_prod.provider_registry import ProviderRegistry
+        m, gateway, _ = self.gate('no')
+        plan = GA.ArtPlan(provider=self.Provider(), translate=None, video=Studio(self.Provider(), 'b', loops=Studio(self.Provider(), 'b')))
+        engine = SimpleNamespace(game_state=SimpleNamespace(art_plan=plan, art_source=ProviderImageSource(self.Provider(), build_id='b')))
+        stage = SimpleNamespace(executor=SimpleNamespace(provider_registry=ProviderRegistry([self.Provider()])))
+        m.watch_pictures(engine, stage, gateway)
+        every = [plan.provider, plan.video.provider, plan.video.loops.provider, engine.game_state.art_source.provider, stage.executor.provider_registry.get('double'), RP.picture_provider(engine, self.Provider())]
+        for p in every:
+            with self.assertRaises(RP.PictureNameRefused):
+                p.submit(self.req(self.BAD), idempotency_key='k')
+        provider = self.Provider()
+        self.assertIs(RP.picture_provider(SimpleNamespace(), provider), provider)                  # a build with no decision
 
 
 class AChange(Case):
     def change(self, followup, item, content='<p>Mario</p>', user=OWNER_ACCOUNT_ID):
         from omni_prod import worker_tasks
+        from omni_prod.attempt_ledger import TaskTaggedGateway
         from omni_prod.product_evolution import parse_patch
         from omni_prod.product_spec import ProductSpec
         from tests import test_m4_worker as M
+        models = Models()
 
         class Evolver:
-            calls = []
-
             def evolve(self, *, spec, repo_summary, followup):
-                self.calls.append(followup)
+                TaskTaggedGateway(h.gateway, 'modification').complete_json(system='You change it.', user=followup)
                 return ProductSpec.from_dict(M.EVOLVED_SPEC), parse_patch({'files': [{'path': 'app.py', 'content': 'WORKING'}, {'path': 'hero.html', 'content': content}]})
-        evolver = Evolver()
-        h = M.ModHarness(category='change_request', evolver=evolver, repo={'app.py': 'BROKEN', 'old.html': 'Mario'}, request={
+        h = M.ModHarness(category='change_request', evolver=Evolver(), repo={'app.py': 'BROKEN', 'old.html': '<p>Mario</p>'}, request={
             'project_id': KEY, 'user_id': user, 'source_version_id': 'v10', 'followup': followup, 'target_markets': ('US',), 'rights_evidence': [] if item is None else [item]})
         h.rights = RightsEngine()
         h.gateway.bind_budget = lambda ceiling: {'effective_budget_usd': str(ceiling)}
+        vars(h.gateway).update(models.attributes())
         worker_tasks._run_modification_job('mod_1', jobs=h.jobs, spec_repo=h.spec_repo, workspace=h.workspace, subscriptions=h.subs, components_factory=h.factory,
                                            quality_fn=lambda **kw: h.quality, security_fn=lambda repo: h.security, rights_engine=h.rights)
-        return h, Evolver.calls
+        return h, models.asked[-1]
 
-    def test_a_change_takes_the_same_road(self):
-        for text, name, instead in (('תוסיף גיבור כמו מריו', 'מריו', 'שרברב עליז'), ('add a hero like Mario', 'Mario', 'a cheerful plumber'), ('أضف بطلا مثل ماريو', 'ماريو', 'سباك مرح')):
-            with self.subTest(text):
-                item = self.admit(text, [ref(text, 'inspiration', [name], instead, ['Mario'] if name != 'Mario' else [])])
-                h, read = self.change(text, item)
-                self.assertEqual((h.jobs.final['status'], h.jobs.final.get('error_code')), ('READY_FOR_REVIEW', None))
-                self.assertNotIn(name, read[-1])
-                self.assertIn(instead, read[-1])
-                candidate = h.jobs.final['candidate_repository']
-                self.assertNotIn('Mario', candidate['hero.html'])
-                self.assertEqual(candidate['old.html'], 'Mario')                             # what the product had before is not this change's
-                self.assertEqual(h.jobs.final['evidence_json']['rights_meaning']['product_check']['status'], 'cleaned')
+    def test_a_change_takes_the_same_road_and_says_what_it_brought(self):
+        for text, name, english in (('תוסיף גיבור כמו מריו', 'מריו', ['Mario']), ('add a hero like Mario', 'Mario', []), ('أضف بطلا مثل ماريو', 'ماريو', ['Mario'])):
+            for content, status in (('<p>Luca the plumber</p>', 'clean'), ('<p>Mario</p>', 'left')):
+                with self.subTest(text, status=status):
+                    self.store = MemoryArtifactStore()
+                    h, read = self.change(text, self.admit(text, [ref(text, 'inspiration', [name], 'שרברב עליז', english)]), content)
+                    self.assertEqual((h.jobs.final['status'], h.jobs.final.get('error_code')), ('READY_FOR_REVIEW', None))
+                    self.assertEqual(read['user'], text)
+                    self.assertTrue(read['system'].endswith(RP.RULE))
+                    candidate = h.jobs.final['candidate_repository']
+                    self.assertEqual((candidate['hero.html'], candidate['old.html']), (content, '<p>Mario</p>'))
+                    said = h.jobs.final['evidence_json']['rights_meaning']
+                    self.assertEqual((said['product_check']['status'], {f['file'] for f in said['product_check']['left']}), (status, {'hero.html'} if status == 'left' else set()))      # what the product had before is not this change's
 
     def test_a_change_without_a_record_meets_the_old_gate(self):
         h, read = self.change('add a hero like Mario', None)
-        self.assertEqual((h.jobs.final['status'], h.jobs.final['error_code'], read[-1]), ('FAILED', 'rights', 'add a hero like Mario'))
+        self.assertEqual((h.jobs.final['status'], h.jobs.final['error_code'], read['user'], read['system']), ('FAILED', 'rights', 'add a hero like Mario', 'You change it.'))
 
 
 class TheOwnersBriefs(Case):
@@ -475,7 +809,7 @@ class TheOwnersBriefs(Case):
                 self.store = MemoryArtifactStore()
                 item = self.admit(text, [ref(p, 'general') for p in RM.passages(text)])
                 self.assertEqual(item['meaning']['basis'], 'model')
-                self.assertEqual(self.meaning(text, item).text(text), text)
+                self.assertEqual(self.meaning(text, item).facts(), '')
 
 
 class TheHosts(unittest.TestCase):
@@ -488,7 +822,7 @@ class TheHosts(unittest.TestCase):
 
 
 class TheWords(unittest.TestCase):
-    PINNED = 'f1e12cf9c8f82791'
+    PINNED = 'e6c8b3db82238c72'
 
     def test_the_words_are_in_three_languages_and_change_with_their_version(self):
         import hashlib
@@ -496,8 +830,9 @@ class TheWords(unittest.TestCase):
             q = RM.QUESTION[lang]
             self.assertEqual(set(q['ask']), set(RM.ASKED))
             self.assertEqual({frozenset(c) for c in q['choices'].values()}, {frozenset(RM.CHOICES)})
-            self.assertTrue(all('{quote}' in a for a in q['ask'].values()) and RM.UNAVAILABLE[lang] and '{names}' in RM.RESULT[lang]['made'])
-        self.assertEqual((RM.WORDS_VERSION, hashlib.sha256(json.dumps(RM.QUESTION, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]), ('v1', self.PINNED))
+            self.assertTrue(all('{quote}' in a for a in q['ask'].values()) and RM.UNAVAILABLE[lang] and q['kept'] and '{names}' in RP.RESULT[lang]['made'])
+            self.assertEqual(set(RP.RESULT[lang]), set(RP.RESULT['en']))
+        self.assertEqual((RM.WORDS_VERSION, hashlib.sha256(json.dumps(RM.QUESTION, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:16]), ('v2', self.PINNED))
 
 
 if __name__ == '__main__':

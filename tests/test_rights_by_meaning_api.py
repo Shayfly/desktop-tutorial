@@ -99,16 +99,23 @@ class Api(unittest.TestCase):
         self.assertIsNone(RM.item_of([row]))
         self.assertNotIn('meaning', row)
 
-    def test_a_continued_build_reads_only_a_source_of_this_project_and_account(self):
+    def test_a_continued_build_of_the_same_request_takes_the_same_decision_with_no_second_reading(self):
         text = 'A game like Pokemon'
         self.rail = Rail([ref(text, 'inspiration', ['Pokemon'], 'a creature game')])
-        own = IA._rights_by_meaning(text, project_id=P, account_id=OWNER_ACCOUNT_ID, request=None, key=KEY)[0]
-        forged = {**own, 'meaning': {**own['meaning'], 'references': []}}
-        for owner, key, want in ((OWNER_ACCOUNT_ID, KEY, forged), ('usr_other', KEY, None), (OWNER_ACCOUNT_ID, 'tenant_b', None)):
-            jobs = SimpleNamespace(get_request=lambda b, owner=owner, key=key: {'user_id': owner, 'internal_project_id': key, 'rights_evidence': [forged]})
-            with mock.patch.object(IA, 'PostgresBuildRepository', lambda pool, jobs=jobs: jobs):
-                got = IA._rights_by_meaning(text, project_id=P, account_id=OWNER_ACCOUNT_ID, request=None, key=KEY, resumes='bld_old')[0]
-            self.assertEqual(got == forged, want is not None, (owner, key))
+        first, again = (IA._rights_by_meaning(text, project_id=P, account_id=OWNER_ACCOUNT_ID, request=None, key=KEY)[0] for _ in range(2))
+        self.assertEqual((first['meaning'], len(self.rail.asked)), (again['meaning'], 1))
+
+    def test_a_flag_value_nobody_defined_stops_the_owner_loudly_and_nobody_else(self):
+        self.env({RM.FLAG: 'yes'})
+        for call in self.routes().values():
+            with self.assertRaises((ValueError, HTTPException)) as ctx:
+                call()
+            self.assertNotIsInstance(ctx.exception, Reached)
+        self.account.id = 'usr_other'
+        for call in self.routes().values():
+            with self.assertRaises(Reached):
+                call()
+        self.assertEqual(self.rail.asked, [])
 
 
 if __name__ == '__main__':

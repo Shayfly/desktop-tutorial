@@ -456,7 +456,7 @@ jobs:
           bash scripts/ci_install_chromium.sh 160 "the free-form game tests cannot run" python -m playwright install --with-deps chromium
       - name: Free game tests
         timeout-minutes: 16
-        run: python -m pytest -q -rs -s --junitxml=free-a.xml tests/test_rights_card_browser.py tests/test_game_free_browser.py tests/test_game_hero_preview_browser.py
+        run: python -m pytest -q -rs -s --junitxml=free-a.xml tests/test_game_free_browser.py tests/test_game_hero_preview_browser.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -1265,7 +1265,7 @@ jobs:
           bash scripts/ci_install_chromium.sh 160 "the change screen tests cannot run" python -m playwright install --with-deps chromium
       - name: Change screen tests
         timeout-minutes: 4
-        run: python -m pytest -q -rs --junitxml=modscreen.xml tests/test_modification_failure_screen.py tests/test_window_approval.py
+        run: python -m pytest -q -rs --junitxml=modscreen.xml tests/test_modification_failure_screen.py tests/test_window_approval.py tests/test_rights_card_browser.py
       - name: No test may be skipped
         if: always()
         run: |

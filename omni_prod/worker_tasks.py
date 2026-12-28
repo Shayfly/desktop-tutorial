@@ -1603,7 +1603,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         prompt = build_contract.prompt
     else:
         prompt = request['prompt']
-    plan_contract, meaning = build_contract, None
+    meaning = None
 
     gateway = None
     engine = None
@@ -1644,14 +1644,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # ...and its settlement or release too (re-review of 73ed4b7): a stale epoch raises StaleWorker
             subscriptions = build_checkpoint.FencedBilling(subscriptions, claim['epoch'])
         _report_phase(jobs, build_id, 'PLANNING', 'validating the build contract and product plan')
-        # OMNI_RIGHTS_BY_MEANING (rights_meaning.py): the rights decision recorded before this build was admitted; None with the flag off or on a row without one. A row that
-        # carries the decision of another request raises here, before anything is paid for. With it the names of others leave every text the models read.
-        from . import rights_meaning
-        meaning = rights_meaning.for_worker(request, prompt, project_key=internal_project_id)
-        if meaning is not None:
-            request, plan_contract, prompt = meaning.data(request), meaning.data(build_contract), meaning.text(prompt)
-            if getattr(agent_recorder, 'acceptance_criteria', None):
-                agent_recorder.acceptance_criteria = meaning.data(agent_recorder.acceptance_criteria)
+        # OMNI_RIGHTS_BY_MEANING (rights_product.py): the rights decision recorded before this build was admitted; None with the flag off or on a row without one. A row that
+        # carries the decision of another request raises here, before anything is paid for. The request stays as it is written: the models get the decision beside it.
+        from . import rights_product
+        meaning = rights_product.for_worker(request, prompt, project_key=internal_project_id, store=getattr(workspace, 'storage', None))
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the build ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
         # The pair is the one on THIS request row: no public id (an unbound request) means no digest.
@@ -1671,7 +1667,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             )
         stage_timer.mark('ASSEMBLING')                  # E05: a stage of the evidence only (build_stages), never a customer phase
         brain = platform.brain.decide(prompt, target_markets=markets)
-        capability_plan = plan_contract.capability_plan if build_contract is not None else getattr(brain, 'capabilities', None)
+        capability_plan = build_contract.capability_plan if build_contract is not None else getattr(brain, 'capabilities', None)
         if capability_stage is not None and capability_plan is None:
             raise RuntimeError('capability stage requires a bound or planned capability plan')
         if meaning is None:
@@ -1682,9 +1678,12 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             )
         else:                                           # the recorded decision, not a second judgement of the same text
             rights = meaning.assessment(prompt, markets=markets, synthetic_person_media=bool(brain.rights.required_disclosures),
-                                        evidence=_rights_evidence_from_dicts(rights_meaning.without_item(request.get('rights_evidence'))))
+                                        evidence=_rights_evidence_from_dicts(rights_product.without_item(request.get('rights_evidence'))))
         engine, gateway = components_factory()
         media_timing.watch(gateway, capability_stage)          # E13: time only
+        if meaning is not None:
+            meaning.tell(gateway)                       # every model of this build gets the facts beside the request
+            meaning.watch_pictures(engine, capability_stage, gateway)      # and no picture is bought from a description that names what belongs to somebody else
         # The content-document route (omni_prod/site_content; OMNI_SITE_LIBRARY, off by default): decided on every
         # build, logged and kept for the evidence; on the route it replaces the architect, generator and repairer --
         # before any install below wraps the architect.
@@ -1696,8 +1695,6 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .uploaded_assets import install as install_uploaded_assets
         install_uploaded_assets(engine,prompt=prompt,pool=attempt_pool,store=getattr(workspace,'storage',None),
                                 project_id=request.get('public_project_id'),account_id=str(request['user_id']))
-        if meaning is not None:
-            meaning.install(engine)                     # after the one transform that replaces the chain, before the ones that join it
         # 2026-11-30: the logo the customer chose in the chat (logo_picker): its kit's files and markers, by the brief's own hash
         from .logo_picker import install as install_logo_kit
         install_logo_kit(engine, prompt=prompt, store=getattr(workspace, 'storage', None),
@@ -1836,7 +1833,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         from .brief_judge import attach as attach_brief_judge      # OMNI_BRIEF_JUDGE=owner: report only; nothing with the flag off
         attach_brief_judge(engine, request, prompt, build_id=build_id)
         install_rejected_json_sink(gateway, workspace, build_id)
-        set_acceptance_scope(engine, plan_contract.to_dict() if build_contract is not None else None)
+        set_acceptance_scope(engine, build_contract.to_dict() if build_contract is not None else None)
         from .behavior_acceptance import bind_account
         bind_account(getattr(engine, 'executor', None), request.get('user_id'))
         control.checkpoint()
@@ -1903,8 +1900,6 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         getattr(engine, 'core', engine).site_art_build_id = pictures_of   # site_art (inside BuildGates.install) keys its pictures by the build
         build_prompt = BuildGates.install(engine, build_prompt=build_prompt, prompt=prompt, request=request,
                                           attempt_pool=attempt_pool, workspace=workspace, gateway=gateway)
-        if meaning is not None:
-            build_prompt = meaning.instruct(build_prompt)
         _report_phase(jobs, build_id, 'GENERATING', 'generating code, building, testing and repairing')
         from .fact_canon import needs_customer_input
         getattr(engine, 'core', engine).missing_input = (                    # #335 (d)
@@ -1966,6 +1961,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # product that passed every gate; a revision replaces the result only when it passes every gate again
         resumed_stage = None if resume is None else ('round' if resume.fresh_rounds else resume.stage)
         result = site_content.review_crew(engine, result, resumed_stage=resumed_stage)
+        if meaning is not None:           # a borrowed name in text people read goes to the developer once; a version that passed is never lost to it
+            result = meaning.give_back(engine, result, gateway=gateway, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))
         # the size of a free game's hero on a phone goes back once (game_free/size_return.py, OMNI_GAME_PHONE_PLAY); the same object back when it is not installed
         from .game_free.size_return import evidence as size_return_evidence, run as run_size_return
         result = run_size_return(engine, result, resumed_stage=resumed_stage, recovered=bool(claim) and bool(claim.get('epoch')))
@@ -1985,7 +1982,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         say_buttons(engine, result)          # last: a check of the collected clips writes the behaviour row anew
         settle_brief_judge(engine)          # the two reports are read on one screen: they do not contradict each other
         if meaning is not None:
-            result = meaning.finish(engine, result)
+            meaning.finish(result)              # the last look, at the version that is delivered
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2444,8 +2441,7 @@ def game_engine_for(jobs, build_id: str, engine, gateway, *, picture_build_id: s
     pictures = picture_build_id or build_id
     from .game_kit.builder import art_mode, game_engine, is_game_build
     from .stage_routing import request_is_selftest
-    from .rights_meaning import neutral_request
-    request = neutral_request(jobs.get_request(build_id))      # the same row; with OMNI_RIGHTS_BY_MEANING and a recorded decision, without the names of others
+    request = jobs.get_request(build_id)
     if not is_game_build(request):
         return engine
     from .feature_flags import output_rollout
@@ -2784,11 +2780,12 @@ class BuildGates:
             from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider, continued_journal
             from . import investor_app as _site_app
             _site_provider = media_timing.watched(gateway, _site_provider)          # E13: time only
+            from .rights_product import picture_provider
             build_prompt = site_art.install(
                 engine, request=request, prompt=build_prompt, build_id=_site_build, translate=_site_translator(gateway),
-                provider_factory=lambda: _site_provider(os.environ, journal=continued_journal(
+                provider_factory=lambda: picture_provider(engine, _site_provider(os.environ, journal=continued_journal(
                     _SiteJournal(getattr(_site_app, '_v28_pool', None)), build_id=_own_build, picture_build_id=_site_build, prefixes=(f'{_site_build}:site-art:',)),
-                                                        artifact_store=getattr(workspace, 'storage', None)),
+                                                        artifact_store=getattr(workspace, 'storage', None))),
                 store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
                 # what the planner's own pictures of this build already cost counts in the build cap; read only, after the owner check above
                 planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),     # its own rows: they hold the ones it took over
@@ -3019,14 +3016,13 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     try:
         if preflight is not None:
             preflight()
-        # OMNI_RIGHTS_BY_MEANING: the decision recorded for this followup before the change was admitted (rights_meaning.py)
-        from . import rights_meaning
+        # OMNI_RIGHTS_BY_MEANING: the decision recorded for this followup before the change was admitted (rights_product.py)
+        from . import rights_product
         from .shot_fix import carries_mark
-        meaning = None if carries_mark(request['followup']) else rights_meaning.for_worker(request, request['followup'], project_key=project_id)
+        meaning = None if carries_mark(request['followup']) else rights_product.for_worker(request, request['followup'], project_key=project_id)
         if meaning is not None:
-            request = {**request, 'followup': meaning.instruct(meaning.text(request['followup'])),
-                       'rights_evidence': rights_meaning.without_item(request['rights_evidence'])}
-            rights_engine = rights_meaning.RecordedRights(meaning)
+            request = {**request, 'rights_evidence': rights_product.without_item(request['rights_evidence'])}
+            rights_engine = rights_product.RecordedRights(meaning)
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the change ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
         memory_mode = effective_project_memory_mode(request['user_id'])     # the owner's account only (#836)
@@ -3052,6 +3048,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             ) from exc
 
         classifier, repairer, evolver, executor, gateway = components_factory()
+        if meaning is not None:
+            meaning.tell(gateway)
         # the owner's full page (site_content/full_page.py): a change is judged by the same gate as the build
         from .site_content.full_page import guard_modification, platform_files_of
         executor = guard_modification(executor, repository=repository, followup=request['followup'],
@@ -3101,7 +3099,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         )
         executor = getattr(engine, 'executor', None) or executor      # the game road's own chain (the same object as `executor` on the general road)
         if meaning is not None:
-            outcome = meaning.change(outcome, executor, spec)
+            meaning.finish_change(outcome)
         # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
         # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
         if outcome.status == 'ready_for_review':

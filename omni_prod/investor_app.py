@@ -3990,8 +3990,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 "unresolved_questions": [q.to_dict() for q in exc.contract.unresolved_questions],
             }) from exc
         _require_photo_answer(build_contract.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
-        rights_record = _rights_by_meaning(build_contract.prompt, project_id=project_id, account_id=account.id, request=request, key=key,
-                                           resumes=req.resume_from_build_id)
+        rights_record = _rights_by_meaning(build_contract.prompt, project_id=project_id, account_id=account.id, request=request, key=key)
         plan = _v28.subscriptions.plan_for(account.id)
         from .pricing import m5_build_terms
         # CEO 2026-10-19: a build is reserved, budgeted and charged by its
@@ -5001,7 +5000,7 @@ def _rights_unavailable(exc: Exception) -> HTTPException:
     return HTTPException(503, detail={'error': 'rights_check_unavailable', 'message': RM.UNAVAILABLE['en'], 'messages': RM.UNAVAILABLE})
 
 
-def _rights_by_meaning(text: str, *, project_id: str, account_id: str, request: Request, key: str | None = None, resumes: str | None = None) -> list:
+def _rights_by_meaning(text: str, *, project_id: str, account_id: str, request: Request, key: str | None = None) -> list:
     """OMNI_RIGHTS_BY_MEANING (rights_meaning.py): [the recorded rights decision of this text], before a quote, an approval or a reservation exists; [] with the flag off
     or for another account. A request that needs an answer raises 409 `rights_question` with the one card the screen shows."""
     from . import rights_meaning as RM
@@ -5009,15 +5008,8 @@ def _rights_by_meaning(text: str, *, project_id: str, account_id: str, request: 
         return []
     key = key or _owner(project_id, request)[1]
     try:
-        source = None
-        if resumes:
-            try:
-                row = PostgresBuildRepository(_v28_pool).get_request(resumes)
-                source = row.get('rights_evidence') if (row.get('internal_project_id'), str(row.get('user_id'))) == (key, str(account_id)) else None
-            except KeyError:
-                source = None                                    # the build it names is refused below, by name (resume_checkpoint)
         return [RM.admit(getattr(_v28.engine.workspace, 'storage', None), _supervisor(key, account_id)._interpreter(project_id, account_id, None), text=text,
-                         account_id=str(account_id), project_id=project_id, project_key=key, source_evidence=source, resumes=bool(resumes))]
+                         account_id=str(account_id), project_id=project_id, project_key=key)]
     except RM.RightsQuestion as q:
         needed = {lang: w['needed'] for lang, w in RM.QUESTION.items()}
         raise HTTPException(409, detail={'error': 'rights_question', 'message': needed['en'], 'messages': needed, 'rights': q.card}) from q
@@ -5030,7 +5022,7 @@ class V28RightsAnswer(BaseModel):
     basis: str = Field(pattern='^(model|floor)$')
     version: str = Field(max_length=20)
     lang: str = Field(pattern='^(he|en|ar)$')
-    answers: dict[str, str] = Field(min_length=1, max_length=20)
+    answers: dict[str, str] = Field(min_length=1, max_length=200)
 
 
 @app.post('/api/v28/projects/{project_id}/rights-answer')

@@ -1,5 +1,5 @@
 """The rights card (omni_prod/rights_meaning.py) in a real browser at a phone's width, in the three languages: the shipped index.html and app.js run, the API is answered by the
-test. Runs in browser-python's `Free game tests` step, where a skip fails; v24-ci has no Python playwright and skips it."""
+test. Runs in browser-python's `Change screen tests` step (the card stops a build or a change), where a skip fails; v24-ci has no Python playwright and skips it."""
 from __future__ import annotations
 
 import unittest
@@ -87,6 +87,26 @@ class TheRightsCard(unittest.TestCase):
         self.assertEqual((page.evaluate('() => window.doors'), page.locator('[data-rights]:disabled').count()), (1, 0))
         page.locator('.rightsCard button', has_text=RM.QUESTION['he']['again']).click()
         page.wait_for_function('() => window.doors === 2')
+        page.close()
+
+    def test_the_card_leaves_the_screen_and_says_the_answer_was_kept_when_nothing_can_start_now(self):
+        """The plan was asked for again, or the change box was emptied, while the card was open: the card stayed locked with its buttons off."""
+        kept = RM.QUESTION['he']['kept']
+        page = self.stopped('he')
+        page.evaluate('() => { S.plan = { ...S.plan, can_build: false }; }')
+        page.locator('[data-rights="0:original"]').click()
+        page.locator('[data-rights="1:original"]').click()
+        page.wait_for_function('() => !document.querySelector(".rightsCard")')
+        self.assertEqual((page.locator('#planMsg').inner_text(), page.evaluate('() => window.doors')), (kept, 1))
+        page.close()
+        page, _ = _open(self.browser, lang='he', width=375)
+        page.evaluate(SETUP, [the_card(), {k: RM.QUESTION[k]['title'] for k in RM.QUESTION}, True])
+        page.evaluate("""card => { $('modifyPanel').hidden = false; $('followup').value = ''; S.rightsWaiting = { project: S.projectId, change: true, extra: null, card, picked: {}, error: '' };
+                               S.mod = { status: 'RIGHTS' }; renderMod(); }""", the_card())
+        for i in (0, 1):
+            page.evaluate('i => document.querySelector(`#modifyState [data-rights="${i}:original"]`).click()', i)
+        page.wait_for_function('() => !document.querySelector("#modifyState .rightsCard")')
+        self.assertEqual((page.evaluate("() => $('modifyState').textContent"), page.evaluate('() => window.doors')), (kept, 0))
         page.close()
 
     def test_the_result_says_that_original_ones_were_made(self):

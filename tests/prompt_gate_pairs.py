@@ -1192,7 +1192,7 @@ def rights_reading_problems(answer) -> list[str]:
 
 
 def rights_reference(quote='A game like Pokemon', kind='inspiration', names=('Pokemon',)) -> dict:
-    return {'quote': quote, 'names': list(names), 'spellings': ['פוקימון'], 'kind': kind, 'instead': 'a creature game', 'ordinary_word': False}
+    return {'quote': quote, 'names': list(names), 'english': [], 'kind': kind, 'spirit': 'a creature game'}
 
 
 RIGHTS_WHOLE = [rights_reference(), rights_reference('the logo of my shop', 'own_asset', ()), rights_reference('a WhatsApp button', 'mention', ('WhatsApp',))]
@@ -1217,3 +1217,28 @@ RIGHTS_MEANING = Pair(
         Corpus(({'references': RIGHTS_WHOLE}, {'references': [*RIGHTS_WHOLE, rights_reference('with a knight', 'original', ())]}), rights_reading_problems,
                'an answer in the shape the prompt asks for passes the reader')))
 PAIRS = PAIRS + (RIGHTS_MEANING,)
+
+
+# ---- a picture's description that named what belongs to somebody else (rights_product.py) ----------------------------
+def rights_picture_problems(description) -> list[str]:
+    from types import SimpleNamespace
+
+    from omni_prod import rights_product as RP
+    row = {'digest': '0' * 64, 'references': [{**rights_reference(), 'i': 0}]}
+    meaning = RP.Meaning({'meaning': row}, 'k', RIGHTS_REQUEST)
+    try:
+        bought = meaning.described('A Pokemon with moss ears runs through a painted field, seen from the side.', SimpleNamespace(complete=lambda **kw: description))
+    except RP.PictureNameRefused as exc:
+        return [str(exc)]
+    return [] if bought == description else ['another description would be bought']
+
+
+RIGHTS_PICTURE = Pair(
+    key='rights_picture',
+    name='a picture described again without a borrowed name (rights_product.PICTURE_AGAIN) vs Meaning.described',
+    modules=('omni_prod.rights_product',),
+    prompts={'PICTURE_AGAIN': lambda: __import__('omni_prod.rights_product', fromlist=['x']).PICTURE_AGAIN},
+    gate='rights_product.Meaning.described',
+    checks=(Corpus(('A round orange creature with moss ears runs through a painted field, seen from the side.',), rights_picture_problems,
+                   'one paragraph without the names is what is bought'),))
+PAIRS = PAIRS + (RIGHTS_PICTURE,)

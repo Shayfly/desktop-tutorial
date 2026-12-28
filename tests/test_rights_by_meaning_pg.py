@@ -17,7 +17,7 @@ from tests import test_image_reading_pg as IRPG
 from tests.test_shot_fix_pg import Transport, gateway_with
 
 TEXT = 'A game like Pokemon with arenas'
-GOOD = {'references': [{'quote': 'A game like Pokemon', 'names': ['Pokemon'], 'spellings': [], 'kind': 'inspiration', 'instead': 'a creature game', 'ordinary_word': False}]}
+GOOD = {'references': [{'quote': 'A game like Pokemon', 'names': ['Pokemon'], 'english': [], 'kind': 'inspiration', 'spirit': 'a creature game'}]}
 
 
 class OnTheRealRail(IRPG.PG):

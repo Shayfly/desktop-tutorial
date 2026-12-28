@@ -3310,6 +3310,7 @@ function renderMod() {
       h('div', { class: 'row' }, h('button', { onclick: () => decideMod(true) }, t('accept')),
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
   } else if (m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('modAccepted')));
+  else if (m.status === 'KEPT') kids.push(h('p', { class: 'hint', role: 'status' }, m.said));
   else if (m.status === 'REJECTED') kids.push(h('p', { class: 'hint' }, t('modRejected')));
   else if (['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status)) {
     const mv = modOutcomeView(m);
@@ -3933,6 +3934,8 @@ function photoQuestion(id, st, done) {
 // build or the change goes on by itself.
 function rightsCard(w, redraw, go) {
   const card = w.card, q = card.text[S.lang] || card.text.en, lang = card.text[S.lang] ? S.lang : 'en';
+  // the card leaves the screen first: when the build or the change cannot start now (the plan changed, the box was emptied), what is on the screen says so and nothing stays locked
+  const leave = words => { S.rightsWaiting = null; if (w.change) S.mod = words ? { status: 'KEPT', said: words } : null; else S.buildAdmissionError = words; redraw(); go(); };
   const pick = async (i, choice) => {
     w.picked[i] = choice; w.error = '';
     if (card.items.some(x => !w.picked[x.i])) { redraw(); return; }
@@ -3940,17 +3943,16 @@ function rightsCard(w, redraw, go) {
     try {
       await api(`/api/v28/projects/${encodeURIComponent(w.project)}/rights-answer`, { method: 'POST', body: { digest: card.digest, basis: card.basis, version: card.version, lang, answers: w.picked } });
       if (S.rightsWaiting !== w || !stillOn(w.project)) return;
-      S.rightsWaiting = null; go();
+      leave(q.kept);
     } catch (e) { w.busy = false; w.picked = {}; w.error = explain(e); redraw(); }
   };
-  const again = () => { S.rightsWaiting = null; go(); };
   return h('section', { class: 'heroCard rightsCard', 'aria-label': q.title }, h('div', { class: 'photoQuestion' }, h('strong', {}, q.title),
     card.basis === 'floor' ? h('p', { class: 'hint' }, q.failed) : null,
     ...card.items.map(x => h('div', { class: 'rightsItem', role: 'group' }, h('p', { dir: 'auto' }, q.ask[x.kind].replace('{quote}', () => x.quote)),
       h('div', { class: 'actions' }, Object.entries(q.choices[x.kind] || q.choices.other).map(([choice, label], n) => h('button', { type: 'button', class: n ? 'secondary' : 'primary', 'data-rights': `${x.i}:${choice}`,
         'aria-pressed': String(w.picked[x.i] === choice), disabled: Boolean(w.busy), onclick: () => pick(x.i, choice) }, label))))),
     h('p', { class: 'hint' }, `${q.free} ${q.record} ${q.edit}`), w.error ? h('p', { role: 'alert', class: 'hint', dir: 'auto' }, w.error) : null,
-    card.can_retry ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', disabled: Boolean(w.busy), onclick: again }, q.again)) : null));
+    card.can_retry ? h('div', { class: 'actions' }, h('button', { type: 'button', class: 'secondary', disabled: Boolean(w.busy), onclick: () => leave('') }, q.again)) : null));
 }
 // the question could not be read: said, with a way to ask for it again (never silently missing)
 function heroUnread(id, st) {
