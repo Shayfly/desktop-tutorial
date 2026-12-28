@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.css",
+ "deleted_sha256": "a9bbf9b16b12f1ec1e8e400ae9fdccf2406c12f03b48770deea4b6d925a05226",
+ "reason": "The one selector line that hides the chat's parts on the versions pane is replaced by the same line with .fileCards added; nothing is removed from it.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

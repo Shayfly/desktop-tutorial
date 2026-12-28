@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/sites_app.py",
+ "deleted_sha256": "69fdb32cc88ad6746284f44a78f3f84c2c4537d1223fc4421508ef234c3f0527",
+ "reason": "The sites app passes the request's Range header on to serve().",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

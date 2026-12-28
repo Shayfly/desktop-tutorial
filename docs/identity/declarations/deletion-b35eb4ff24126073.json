@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "pyproject.toml",
+ "deleted_sha256": "ae0939839c2bb5c3404aec3660880f22875d5ed044323f31c9fe892c8fca8ca1",
+ "reason": "The last dependency line gains a comma: pypdf==6.17.0 is added after it.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

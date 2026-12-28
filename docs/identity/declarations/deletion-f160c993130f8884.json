@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_publish/snapshot.py",
+ "deleted_sha256": "2413c8d84015ca34f2aac1fce1488ec65dd910d7c6bf46626102cff15c4e7feb",
+ "reason": "The manifest's content type is read from a map that adds pdf, mp4 and jpg for customer files; a public/ file of those types is still refused.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

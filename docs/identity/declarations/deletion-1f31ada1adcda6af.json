@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/repository_assets.py",
+ "deleted_sha256": "5b26bbedec79013bb450d1b93def269d7e96f2f56cd6f3f50220849090abe0cc",
+ "reason": "Three lines of decode are replaced by the same three checks with the customer file names taken first; every other name is checked as before.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

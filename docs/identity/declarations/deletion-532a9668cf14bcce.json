@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_publish/serve.py",
+ "deleted_sha256": "98d03bf462b4bd86ca693dde8709a35f0dad186ee10153673523ef099b56d912",
+ "reason": "serve() takes a range header and its last line answers a range for video only; every other answer is as before.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

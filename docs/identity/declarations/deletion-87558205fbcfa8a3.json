@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/visual-edit.js",
+ "deleted_sha256": "a5d9cb96b5d3df879b910afdaee438235a1cb70cd561691fcd3f6cf356abe34d",
+ "reason": "The attach button's one click line is replaced: it opens the same input, and sets accept to pictures plus PDF and video only for an account the server says may use customer files.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

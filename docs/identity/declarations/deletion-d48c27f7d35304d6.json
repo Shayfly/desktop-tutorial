@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/part_ledger.py",
+ "deleted_sha256": "3f7ae23ab736677f466a2b0ea7f9ca06222f07104089c926a4dd9d4d46bb9d6e",
+ "reason": "Three lines are replaced to also import and handle the customer file names; the image rules stay.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}
