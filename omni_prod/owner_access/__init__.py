@@ -2,8 +2,7 @@
 
 OMNI_OWNER_ACCESS = off | owner | on, default off (`owner`: the owner's account only, pricing.owner_account through
 feature_flags.owner_or_all); any other value raises. This package holds the flag and the one question the platform asks of
-a version; the product module itself (owner_access.py) and its placement in a build are a separate package of work and
-extend this file.
+a version. owner_access.py is placed in the product byte for byte (placement.py).
 """
 from __future__ import annotations
 

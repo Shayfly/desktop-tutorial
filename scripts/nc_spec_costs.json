@@ -3,8 +3,8 @@
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "_owner_only_sign_in": "added by hand on 2026-12-28, an estimate and not a v24-ci measurement: 54 controls took 383 s wall in a local run with NC_JOBS=3 on a loaded 4-core machine; scaled to 4 workers and divided by 3.3 (the factor measured the same day on intake_explicit_brief)",
-  "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
-  "controls": {
+ "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
+ "controls": {
   "brief_judge.json": 53,
   "saved_characters.json": 29,
   "owner_only_sign_in.json": 87,
@@ -550,7 +550,8 @@
   "worker_disk_cleanup_no_sudo.json": 11,
   "workflow_secrets_trust_323.json": 34,
   "workspace_tests_in_ci.json": 11,
-  "write_env_build_incidents.json": 2
+  "write_env_build_incidents.json": 2,
+  "owner_access_module.json": 18
  },
  "costs": {
   "brief_judge.json": 84,
@@ -1098,6 +1099,8 @@
   "worker_disk_cleanup_no_sudo.json": 5,
   "workflow_secrets_trust_323.json": 1,
   "workspace_tests_in_ci.json": 4,
-  "write_env_build_incidents.json": 1
- }
+  "write_env_build_incidents.json": 1,
+  "owner_access_module.json": 17
+ },
+ "_owner_access_module": "added by hand on 2026-12-28: an estimate from a local run with NC_JOBS=3 (17 s wall for 18 controls), not a v24-ci measurement"
 }
