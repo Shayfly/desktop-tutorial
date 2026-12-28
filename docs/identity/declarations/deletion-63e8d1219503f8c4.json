@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_tenant_isolation_pg.py",
+ "deleted_sha256": "e917360bc29de6ae4cae01d8d3066ee732e3fbdc24111c22d296dbbf4af8c53d",
+ "reason": "Two table lines are replaced by the same lines with file_id and number added, so the matrix can call the six new file routes; no probe is removed.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_customer_files_ui.py",
+ "line_sha256": "93d6de24927189c55ef3a49a8726e269d6a073c5f6b48d6419c5f20fd5339b61",
+ "count": 1,
+ "reason": "The new browser test skips where Python playwright is absent (v24-ci), as the other browser tests do; browser-python runs it and fails on any skip.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}

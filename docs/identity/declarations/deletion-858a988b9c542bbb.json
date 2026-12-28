@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/tenant_isolation_routes.json",
+ "deleted_sha256": "ca159b287292d20f6e3938885b08f337ad161b49233eb4eed391820dfc30b9a6",
+ "reason": "The identifiers line is replaced by the same line with file_id added before attachment_id; no route or identifier is removed.",
+ "pr": "customer-files",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: waits for the owner's signature; the date is the day the record was written"
+}
