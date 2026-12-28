@@ -218,7 +218,7 @@ jobs:
           sudo bash scripts/ci_drop_broken_apt_sources.sh
           bash scripts/ci_install_chromium.sh 160 "the full page tests cannot run" python -m playwright install --with-deps chromium
       - name: Full page tests
-        timeout-minutes: 30      # 2026-12-28: and the joined engine test (170 s on a loaded 4-core machine)
+        timeout-minutes: 20
         run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py tests/test_site_engine_joined.py
       - name: No test may be skipped
         if: always()
