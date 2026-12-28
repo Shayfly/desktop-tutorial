@@ -13,6 +13,23 @@
     "omni_prod/brand_logo/palette.py"
   ],
   "controls": [
+{
+ "id": "NC10",
+ "what": "a kind the addition prompt offers is no longer accepted",
+ "mutations": [
+  {
+   "file": "omni_prod/game_free/continue_game.py",
+   "old": "NEW_KINDS = ('enemy', 'boss', ",
+   "new": "NEW_KINDS = ('enemy', "
+  }
+ ],
+ "targets": [
+  "tests/test_prompt_gate_pairs.py::EveryPairAgrees::test_pair_game_addition"
+ ],
+ "expect_failed": [
+  "test_pair_game_addition"
+ ]
+},
     {
       "id": "NC1",
       "what": "number drift: the gate's column limit moves (600 to 500) and the game prompt still says 600",
