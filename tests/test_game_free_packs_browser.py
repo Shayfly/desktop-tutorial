@@ -50,6 +50,20 @@ def test_added_stages_the_game_does_not_read_are_caught(built, flags):
     assert out.status == 'failed' and 'never read its data' in json.dumps(out.to_evidence_dict()['verification'])
 
 
+def test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest(built):
+    """Real Chromium, the probe's own simple player. Doors near the start are reachable by it; a far door is not: that is "not decided", never a fault."""
+    from omni_prod.game_free.probe import _bot
+    repo = {**built, B.CODE_FILE: NEW_GAME, PK.INDEX: PK.index_text(PK.new_index(3, FORMAT, EXAMPLE))}
+    stages = [{'background': 0, 'door': 0.2, 'enemy': 0.5} for _ in range(12)]
+    stages[1]['door'] = 0.95
+    repo, index = PK.add(repo, PK.read(repo), stages[:10])
+    repo, index = PK.add(repo, index, stages[10:])
+    notes = json.loads(repo[B.NOTES_FILE])
+    repo[B.PAGE_FILE] = B.build_page(NEW_GAME, title=notes['title'], lang=notes['lang'], art=B.art_paths(repo), max_chars=B.limits_for(True)[0])
+    got = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(repo).items()}, trace=False, stages=[], bot=[0, 1, 9, 11], script=_bot(960, 540))
+    assert [(r['k'], r['finished']) for r in got['bot']] == [(0, True), (1, False), (9, True), (11, True)], got
+
+
 def test_the_games_own_probe_is_given_the_pack_files(built):
     from omni_prod.game_free import probe as P
     seen = {}

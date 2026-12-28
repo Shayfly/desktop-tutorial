@@ -8,10 +8,13 @@ import os
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 PREFIX = 'OMNI_PACKS_PROBE '
 SAMPLE = 6                       # added stages played per check: the first, the last and others spread between them
+BOT_BUDGET_S = 60                # the winnability bot stops here; the stages it did not reach are said to be not checked
+BOT_STEPS = 600                  # the bot's script is played this many steps at a time, and the finish is looked for after each
 
 TRACE_JS = """() => { const S = window.__studio, keys = ['right', 'right', 'action', 'left', 'up', 'right', 'action', 'down'], out = [];
   S.persist(false); S.start();
@@ -23,6 +26,18 @@ STAGE_JS = """async (k) => { const S = window.__studio; S.persist(false); const 
   const used = window.Packs.used().indexOf(k) >= 0;
   for (let i = 0; i < 6; i++) { S.run(100, [[0, 'right', true], [50, 'action', true], [60, 'action', false]]); }
   return { loaded: loaded, used: used, status: S.stats().status }; }"""
+
+
+# The winnability bot: the probe's own simple player (probe._bot, given as `script`) from the start of added stage k. It can only say "finished": the game asked for the
+# next stage's data, or (the last stage) it was won. Anything else is "cannot decide", never "impossible": the bot does not know the game.
+BOT_JS = """async (a) => { const S = window.__studio, k = a[0], script = a[1], per = a[2], last = k === window.Packs.count() - 1; S.persist(false); await window.Packs.ready(k); S.start(); S.run(30);
+  if (!last) await window.Packs.ready(k + 1);          // the next pack is there: synchronous steps cannot wait for a file
+  const end = script.length ? script[script.length - 1][0] + 1 : 0;
+  for (let from = 0; from < end && S.status() === 'playing'; from += per) {
+    S.run(per, script.filter(e => e[0] >= from && e[0] < from + per).map(e => [e[0] - from].concat(e.slice(1))));
+    if (!last && window.Packs.used().indexOf(k + 1) >= 0) return true;
+  }
+  return last && S.status() === 'won'; }"""
 
 
 def sample_of(count: int, newest: int = 0) -> list:
@@ -45,11 +60,11 @@ class _Quiet(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
 
-def play(directory: str, *, trace: bool, stages: list) -> dict:
+def play(directory: str, *, trace: bool, stages: list, bot: list = (), script: list = ()) -> dict:
     from playwright.sync_api import sync_playwright
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(_Quiet, directory=directory))
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    out = {'trace': None, 'stages': []}
+    out = {'trace': None, 'stages': [], 'bot': []}
     try:
         with sync_playwright() as p:
             kw = {'args': ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu']}
@@ -77,6 +92,12 @@ def play(directory: str, *, trace: bool, stages: list) -> dict:
             for k in stages:
                 got, errors = visit(k, STAGE_JS, k)
                 out['stages'].append({'k': k, 'errors': errors, **(got or {})})
+            until = time.monotonic() + BOT_BUDGET_S
+            for k in bot:
+                if time.monotonic() >= until:
+                    break
+                got, errors = visit(k, BOT_JS, [k, list(script), BOT_STEPS])
+                out['bot'].append({'k': k, 'finished': got is True and not errors})
             browser.close()
     finally:
         server.shutdown()
@@ -84,7 +105,7 @@ def play(directory: str, *, trace: bool, stages: list) -> dict:
     return out
 
 
-def play_files(files: dict, *, trace: bool, stages: list) -> dict:
+def play_files(files: dict, *, trace: bool, stages: list, bot: list = (), script: list = ()) -> dict:
     """`files`: {path: text or bytes} of the game."""
     with tempfile.TemporaryDirectory() as d:
         for name, data in files.items():
@@ -93,7 +114,7 @@ def play_files(files: dict, *, trace: bool, stages: list) -> dict:
                 raise ValueError(f'packs_probe: {name!r} is outside the game')
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data if isinstance(data, bytes) else data.encode('utf-8'))
-        return play(d, trace=trace, stages=stages)
+        return play(d, trace=trace, stages=stages, bot=bot, script=script)
 
 
 def problems_of(got: dict) -> list:
@@ -132,5 +153,9 @@ def differences(before: list | None, after: list | None) -> list:
 
 
 if __name__ == '__main__' and len(sys.argv) > 1:          # staged into the sandbox: the game is the working directory
-    _trace, _stages = sys.argv[1] == 'trace', [int(x) for x in sys.argv[2:]]
-    print(PREFIX + json.dumps(play('.', trace=_trace, stages=_stages)), flush=True)
+    _mode, _stages = sys.argv[1], [int(x) for x in sys.argv[2:]]
+    if _mode == 'bot':
+        _got = play('.', trace=False, stages=[], bot=_stages, script=json.loads(Path('omni_bot.json').read_text(encoding='utf-8')))
+    else:
+        _got = play('.', trace=_mode == 'trace', stages=_stages)
+    print(PREFIX + json.dumps(_got), flush=True)

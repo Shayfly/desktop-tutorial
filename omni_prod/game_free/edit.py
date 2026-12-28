@@ -146,7 +146,7 @@ class FreeGameEditEngine:
     """propose() has the signature of CandidateModificationEngine.propose and returns its CandidateOutcome (kind 'game_edit')."""
 
     def __init__(self, gateway, *, modification_id: str, verification, sandbox=None, executor_wrapper=None, owner: bool = False, max_repair_rounds: int = 3,
-                 quality_fn, security_fn, rights_engine, min_quality: int = 80, probe=None, art_plan=None):
+                 quality_fn, security_fn, rights_engine, min_quality: int = 80, probe=None, art_plan=None, control=None):
         if verification is None:
             raise ValueError('a game change needs its verification chain (verification=...): the probe alone leaves the other stages unrun')
         self.gateway, self.modification_id, self.verification, self.sandbox, self.executor_wrapper = gateway, modification_id, verification, sandbox, executor_wrapper
@@ -155,7 +155,8 @@ class FreeGameEditEngine:
                                                  rights_engine=rights_engine, min_quality=min_quality)
         self.executor = None
         self.state = None
-        self.art_plan = art_plan          # build id -> builder.ArtPlan: only an approved addition buys pictures (continue_game.py)
+        self.art_plan = art_plan          # continue_game.art_plans: only an approved addition buys pictures
+        self.control = control            # the change's BuildControl: its owner's stop, its time budget and its live log
 
     def propose(self, *, spec: ProductSpec, repository: dict, followup: str, target_markets: tuple = ('US', 'EU', 'IL'), rights_evidence: tuple = ()) -> CandidateOutcome:
         if not followup.strip():
@@ -178,7 +179,7 @@ class FreeGameEditEngine:
             if (mark := CG.MARK.fullmatch(followup.strip())):
                 return CG.build(self, spec=spec, repository=repository, digest=mark[1], state=state, target_markets=target_markets, rights_evidence=rights_evidence)
             try:
-                result, _ = self.road(spec, repository, followup, state, more=CG.ASK, gateway=CG.Listening(self.gateway, asks=True))
+                result, _ = self.road(spec, repository, followup, state, more=CG.ask_for(repository), gateway=CG.Listening(self.gateway, asks=True))
             except CG.Asked as asked:
                 try:
                     return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer, followup=followup)

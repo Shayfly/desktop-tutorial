@@ -4560,6 +4560,27 @@ def v28_preview_stop(project_id: str, preview_id: str, request: Request):
 
 _MODIFICATION_CREDITS = int(os.getenv('OMNI_MODIFICATION_CREDITS', '30'))
 
+def _answering(mods, key: str, account_id: str, version_id: str, followup: str) -> str:
+    """OMNI_GAME_CONTINUE: when the last change of this version ended in a question to the customer, this message answers it, and goes with what he asked
+    before (continue_game.answered). With the flag off nothing is read."""
+    from .game_free import continue_game as CG
+    from .pricing import owner_account
+    if not CG.enabled(owner_account(account_id)):
+        return followup
+    last = mods.latest_for_project(key)
+    if last is None or last.status != 'FAILED' or last.error_code != 'game_question' or last.source_version_id != version_id:
+        return followup
+    return CG.answered(mods.get_request(last.id)['followup'], str(last.error_message or ''), followup)
+
+
+def _asked_about(d) -> dict:
+    """For a question to the customer: his own message, so the screen shows what the question is about."""
+    if d.error_code != 'game_question':
+        return {}
+    from .game_free.continue_game import own_words
+    return {'asked_about': own_words(PostgresModificationRepository(_v28_pool).get_request(d.id)['followup'])}
+
+
 def _modification_error_words(d, request: Request):
     """The message a customer reads for a failed change. A refused screenshot fix is stored as a code (`shot_fix:<code>`, N3 of the
     review of 51591f5) and worded here in the customer's language; every other change keeps the text it always had."""
@@ -4643,6 +4664,8 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
+    if not req.shot_fix and not followup.startswith('[['):
+        followup = _answering(mods, key, account.id, version_id, followup)
     rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])]
 
     from .modification_admission import admit_modification
@@ -4699,7 +4722,7 @@ def v28_modification_latest(project_id: str, request: Request) -> dict:
         'classification_reason': d.classification_reason, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
         'error_code': d.error_code, 'error_message': _modification_error_words(d, request),
-        'created_at': d.created_at, 'completed_at': d.completed_at,
+        'created_at': d.created_at, 'completed_at': d.completed_at, **_asked_about(d),
     }
 
 @app.post('/api/v28/projects/{project_id}/modifications/{modification_id}/cancel')
@@ -4746,7 +4769,7 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code,
         'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'started_at': d.started_at, 'completed_at': d.completed_at,
-        'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at,
+        'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at, **_asked_about(d),
     }
 
 @app.get('/api/v28/projects/{project_id}/modifications/{modification_id}/candidate')

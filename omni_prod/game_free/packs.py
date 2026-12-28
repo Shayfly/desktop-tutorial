@@ -118,15 +118,36 @@ def check_stages(stages, count: int, backgrounds: int) -> list[str]:
     return problems[:8]
 
 
+def _file(number: int, stages: list) -> str:
+    body = json.dumps(stages, ensure_ascii=True, separators=(',', ':')).replace('<', '\\u003c')
+    return f'window.__studio_pack({number}, {body});\n'
+
+
+def at(index: dict, stage: int) -> tuple[int, int]:
+    """(which pack, place in it) of stage `stage`, counted from 1 over the whole game. A stage written in the code, or past the end, raises."""
+    k = stage - index['builtin'] - 1
+    for i, p in enumerate(index['packs']):
+        if 0 <= k < p['count']:
+            return i, k
+        k -= p['count']
+    raise ValueError(f'stage {stage} is not in a pack')
+
+
+def replace(repository: dict, index: dict, pack: int, stages: list) -> dict:
+    """The repository with that one pack written again. A stage whose object is the same is written byte for byte as before; no other file is touched."""
+    if len(stages) != index['packs'][pack]['count']:
+        raise ValueError('a pack keeps its number of stages')
+    return {**repository, index['packs'][pack]['path']: _file(pack, stages)}
+
+
 def add(repository: dict, index: dict, stages: list) -> tuple[dict, dict]:
     """(repository with one more pack file, index that names it). The files that were there are not touched."""
     number = len(index['packs']) + 1
     path = f'packs/pack-{number:05d}.js'
     if path in repository:
         raise ValueError(f'{path} exists and is not in the index')
-    body = json.dumps(stages, ensure_ascii=True, separators=(',', ':')).replace('<', '\\u003c')
     index = {**index, 'packs': [*index['packs'], {'path': path, 'count': len(stages)}]}
-    return {**repository, path: f'window.__studio_pack({number - 1}, {body});\n', INDEX: index_text(index)}, index
+    return {**repository, path: _file(number - 1, stages), INDEX: index_text(index)}, index
 
 
 def data_of(repository: dict, path: str) -> list:

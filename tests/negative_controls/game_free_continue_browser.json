@@ -108,6 +108,27 @@
     "browser",
     "game"
    ]
+  },
+  {
+   "id": "NC6",
+   "what": "the bot does not wait for the next pack",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  if (!last) await window.Packs.ready(k + 1);",
+     "new": "  if (false) await window.Packs.ready(k + 1);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
   }
  ]
 }

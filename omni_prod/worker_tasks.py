@@ -553,7 +553,7 @@ def failure_code(exc: BaseException) -> str:
     was reported as the generic worker_exception ("internal error")."""
     from .game_free.continue_game import Refused as GameAdditionRefused
     if isinstance(exc, GameAdditionRefused):          # an addition to a built game that cannot be made: its message is the customer's
-        return 'game_addition'
+        return 'game_question' if type(exc).__name__ == 'Question' else 'game_addition'
     from .model_gateway import ModelGatewayError, ProviderQuotaUnavailable
     from .model_policy import ModelPolicyViolation
     from .agent_os.recorder import PlanUnavailable, PlanViolation
@@ -3252,7 +3252,7 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
                                 store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None))
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
-                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality, art_plan=art_plan)
+                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality, art_plan=art_plan, control=control)
 
 
 def shot_record_lookup(pool):

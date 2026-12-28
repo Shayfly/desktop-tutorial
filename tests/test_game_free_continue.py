@@ -9,6 +9,9 @@ import json
 from decimal import Decimal
 
 import pytest
+from types import SimpleNamespace
+
+from omni_prod.build_control import BuildCancelled
 
 from omni_prod import game_studio_art as GA
 from omni_prod.game_free import builder as B
@@ -120,10 +123,11 @@ def change(repo, followup, model, bought=None, probe=lambda page, files=None: OK
 
 
 def no_browser(monkeypatch, runs=None):
-    def check(files, sandbox, *, trace, stages):
+    def check(files, sandbox, *, trace, stages, bot=(), script=()):
         if runs is not None:
-            runs.append({'trace': trace, 'stages': stages})
-        return {'trace': [{'v': [{'x': 1}], 'score': 0, 'lives': 3, 'status': 'playing'}], 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages]}
+            runs.append({'trace': trace, 'stages': stages, 'bot': list(bot)})
+        return {'trace': [{'v': [{'x': 1}], 'score': 0, 'lives': 3, 'status': 'playing'}], 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages],
+                'bot': [{'k': k, 'finished': k % 2 == 0} for k in bot]}
     monkeypatch.setattr(CG, 'stages_check', check)
 
 
@@ -201,13 +205,251 @@ def test_a_role_that_exists_is_not_bought_again(built, flags):
 
 
 def test_the_comparison_with_the_old_game_is_not_repeated_after_the_stages_are_written(built, flags, monkeypatch):
-    def check(files, sandbox, *, trace, stages):          # with its new stages the game no longer ends where the old one did
+    def check(files, sandbox, *, trace, stages, bot=(), script=()):          # with its new stages the game no longer ends where the old one did
         later = any(p.startswith('packs/') for p in files)
         return {'trace': [{'v': [{'x': 2 if later else 1}], 'score': 0, 'lives': 3, 'status': 'playing'}] if trace else None,
                 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages]}
     monkeypatch.setattr(CG, 'stages_check', check)
     _, out = approve(built, Model(plan=addition(stages=3)), Bought())
     assert out.status == 'ready_for_review', out.to_evidence_dict()
+
+
+# ---- a stage that is data is changed by its pack alone --------------------------------------------------------------------------------------------------
+class Editing(Model):
+    """A model that also rewrites stages of a pack: harder, another background, or nothing at all (`same`)."""
+
+    def __init__(self, *, edits, same=False, **kw):
+        super().__init__(**kw)
+        self.edits, self.same, self.asked_edits = edits, same, []
+
+    def complete_json(self, **kw):
+        user = json.loads(kw['user'])
+        if 'stages_now' in user and isinstance(user['stages_now'], list):
+            self.calls.append(user)
+            self.asked_edits.append(user)
+            new = [dict(e['data']) if self.same else {**e['data'], 'door': 0.95, 'background': user['backgrounds'] - 1} for e in user['stages_now']]
+            return {'stages': new}
+        return super().complete_json(**kw)
+
+
+def changes(*stages, **more):
+    return {**addition(), 'stage_changes': [{'stage': n, 'change': f'make stage {n} harder', 'quote': f'stage {n}'} for n in stages], **more}
+
+
+def grown(built, stages=25):
+    _, out = approve(built, Model(plan=addition(stages=stages)), Bought())
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    return out.candidate_repository
+
+
+def test_a_change_of_a_stage_in_a_pack_rewrites_that_pack_alone(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    v2 = grown(built)
+    model, bought = Editing(edits=[5, 16], plan=changes(5, 16), code='NOT USED'), Bought()
+    first = change(v2, 'make stage 5 harder and also stage 16', model, bought)
+    lines = ' '.join(first.to_evidence_dict()['game_addition']['lines'])
+    assert first.status == 'ready_for_review' and 'Stages that will change: 5: make stage 5 harder' in lines and len(model.calls) == 1
+    out = change(first.candidate_repository, f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]", model, bought)
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    v3 = out.candidate_repository
+    assert {p for p in v3 if v3[p] != v2.get(p)} == {'packs/pack-00001.js', 'packs/pack-00002.js', CG.FILE} and bought.transport.calls == []
+    index = PK.read(v3)
+    for path in ('packs/pack-00001.js', 'packs/pack-00002.js'):
+        before, after = PK.data_of(v2, path), PK.data_of(v3, path)
+        differ = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
+        assert differ == [PK.at(index, 5)[1]] if path.endswith('1.js') else differ == [PK.at(index, 16)[1]], (path, differ)
+    assert 'Stages changed: [5, 16]' in ' '.join(out.to_evidence_dict()['game_addition']['lines'])
+
+
+def test_a_new_background_for_one_stage_is_bought_and_only_that_stage_uses_it(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    v2 = grown(built)
+    plan = changes(7, backgrounds=[{'about': 'snow', 'moving': None}])
+    plan['backgrounds'][0]['quote'] = 'stage 7'
+    model, bought = Editing(edits=[7], plan=plan), Bought()
+    first = change(v2, 'put snow behind stage 7', model, bought)
+    out = change(first.candidate_repository, f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]", model, bought)
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    v3 = out.candidate_repository
+    assert len(bought.transport.calls) == 1 and set(assets(v2).items()) <= set(assets(v3).items()) and len(assets(v3)) == len(assets(v2)) + 1
+    index = PK.read(v3)
+    pack, i = PK.at(index, 7)
+    assert PK.data_of(v3, index['packs'][pack]['path'])[i]['background'] == len(B.art_paths(v3)['stages']) - 1
+    assert v3['packs/pack-00002.js'] == v2['packs/pack-00002.js']
+
+
+def test_a_stage_that_stays_as_it_was_is_not_delivered_as_changed(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    v2 = grown(built, stages=5)
+    model = Editing(edits=[5], same=True, plan=changes(5))
+    first = change(v2, 'make stage 5 harder', model, Bought())
+    with pytest.raises(CG.Refused) as said:
+        change(first.candidate_repository, f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]", model, Bought())
+    assert 'could not be changed' in str(said.value) and len(model.asked_edits) == 2
+
+
+def test_a_stage_that_the_code_holds_is_changed_as_code_and_a_stage_that_is_not_there_is_asked_about(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    v2 = grown(built, stages=5)
+    model = Editing(edits=[2], plan=changes(2), code=NEW_GAME.replace('You fell', 'Harder'))
+    out = change(v2, 'make stage 2 harder', model, Bought())
+    assert CG.FILE not in {p for p in out.candidate_repository if out.candidate_repository[p] != v2.get(p)} and model.asked_edits == []
+    assert out.candidate_repository[B.CODE_FILE] != v2[B.CODE_FILE]
+    with pytest.raises(CG.Question) as asked:
+        change(v2, 'change stage 99', Model(plan=changes(99)), Bought())
+    assert 'no stage 99' in str(asked.value)
+
+
+# ---- the money and the stop -----------------------------------------------------------------------------------------------------------------------------
+class Stopper:
+    """A change's control: says stop from the `at`-th purchase check on."""
+
+    def __init__(self, at=10 ** 9):
+        self.at, self.asked, self.lines = at, 0, []
+
+    def checkpoint(self):
+        self.asked += 1
+        if self.asked >= self.at:
+            raise BuildCancelled('stopped by its owner')
+
+    def log(self, kind, message):
+        self.lines.append(message)
+
+    def time_left(self):
+        return 10 ** 6
+
+
+def approved(built, model, bought, control=None, followup='add to the game'):
+    first = change(built, followup, model, bought)
+    e = engine(model, lambda page, files=None: OK_PROBE, owner=True, art_plan=bought.plans(model), control=control)
+    return first, lambda: e.propose(spec=SPEC, repository=first.candidate_repository, followup=f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]")
+
+
+THREE = addition(backgrounds=[{'about': f'forest {i}', 'moving': None} for i in range(3)])
+
+
+def test_the_stop_is_asked_before_every_purchase(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    whole, control = Bought(), Stopper()
+    _, build = approved(built, Model(plan=THREE), whole, control)
+    assert build().status == 'ready_for_review'
+    pictures = len(whole.transport.calls)
+    assert pictures >= 3 and control.asked > pictures
+    bought = Bought()
+    control = Stopper()
+    _, build = approved(built, Model(plan=THREE), bought, control)
+    real = bought.transport
+    def after_first(req, **kw):
+        control.at = control.asked + 1          # the owner presses stop while the first picture is made
+        return real(req, **kw)
+    plans = CG.art_plans(Model(plan=THREE), account_id=OWNER, rows=lambda: bought.journal, store=bought.store, urlopen=after_first)
+    e = engine(Model(plan=THREE), lambda page, files=None: OK_PROBE, owner=True, art_plan=plans, control=control)
+    first = change(built, 'add to the game', Model(plan=THREE), bought)
+    with pytest.raises(BuildCancelled):
+        e.propose(spec=SPEC, repository=first.candidate_repository, followup=f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]")
+    assert len(real.calls) == 1, 'not one request after the stop'
+
+
+def test_the_accepted_total_is_the_most_that_is_spent(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    bought = Bought()
+    model = Model(plan=THREE)
+    first = change(built, 'add three places', model, bought)
+    record = json.loads(first.candidate_repository[CG.FILE])
+    total = Decimal(record['plan']['limit_usd'])
+    record['plan']['limit_usd'] = str(total / 3)          # as if he had accepted a third of it
+    record['digest'] = CG.digest_of(record['plan'])
+    repo = {**first.candidate_repository, CG.FILE: json.dumps(record)}
+    with pytest.raises(CG.Refused) as said:
+        change(repo, f"[[148ai-game-add:{record['digest']}]]", model, bought)
+    assert len(bought.transport.calls) == 1 and 'Missing' in str(said.value)
+
+
+def test_progress_is_said_stage_by_stage(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    control = Stopper()
+    _, build = approved(built, Model(plan=addition(stages=25)), Bought(), control)
+    assert build().status == 'ready_for_review'
+    assert [x for x in control.lines if 'written' in x] == ['Stage 10 of 25 written', 'Stage 20 of 25 written', 'Stage 25 of 25 written']
+
+
+def test_a_clip_is_gated_like_a_picture_and_the_workers_change_is_given_its_control(built, flags, monkeypatch):
+    from omni_prod import game_video as GV, worker_tasks
+    journal = GV.budget_journal(Durable(), build_id='gadd-x', env=ENV, picture_cap=40, cap_usd=Decimal('1'), kind=CG.AdditionJournal)
+    control = Stopper(at=1)
+    journal.stop = control.checkpoint
+    with pytest.raises(BuildCancelled):
+        journal.begin_priced(GV.video_prefix('gadd-x') + 'bear:walk', provider='venice_video', usd=Decimal('0.15'))
+    assert journal.keys_with_prefix('gadd-x:') == set()
+    monkeypatch.setenv('OMNI_GAME_FREE_EDIT', 'owner')
+    control = Stopper()
+    got = worker_tasks.game_edit_engine_for(repository=built, request={'followup': 'add a bear', 'user_id': OWNER}, gateway=Model(), modification_id='m', control=control,
+                                            quality_fn=None, security_fn=None, rights_engine=None, min_quality=80)
+    assert got.control is control and got.art_plan is not None
+
+
+def test_two_additions_that_leave_the_code_alone_are_two_journals_and_a_second_attempt_is_one(built, flags):
+    packed = {**built, PK.INDEX: PK.index_text(PK.new_index(3, FORMAT, EXAMPLE))}
+    grown_ = PK.add(packed, PK.read(packed), [stage_data(1)])[0]
+    assert CG.addition_id(packed) == CG.addition_id(dict(packed)) and CG.addition_id(grown_) != CG.addition_id(packed)
+
+
+def test_an_addition_keeps_the_action_buttons_of_the_game(built, flags, monkeypatch):
+    """Release games 1: the buttons the customer asked for stay, also on a version that adds to the game (the change road)."""
+    no_browser(monkeypatch)
+    monkeypatch.setenv('OMNI_GAME_BUTTONS', 'owner')
+    notes = {**json.loads(built[B.NOTES_FILE]), 'action_buttons': {'actions': [{'action': 'jump', 'quote': 'jump'}]}}
+    repo = {**built, B.NOTES_FILE: json.dumps(notes), B.PAGE_FILE: built[B.PAGE_FILE] + B.BUTTONS_MARK}
+    _, out = approve(repo, Model(plan=addition(stages=3)), Bought())
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    assert json.loads(out.candidate_repository[B.NOTES_FILE])['action_buttons'] == notes['action_buttons']
+    assert B.BUTTONS_MARK in out.candidate_repository[B.PAGE_FILE]
+
+
+def test_the_screen_shows_a_question_as_a_question_and_not_as_a_failed_change():
+    from tests.test_modification_failure_words import LANGS, run_js
+    for lang in LANGS:
+        m = {'status': 'FAILED', 'error_code': 'game_question', 'error_message': 'Question: How many stages?', 'evidence': {}}
+        view, errors = run_js(f'modOutcomeView({json.dumps(m)})', lang=lang)
+        assert view['question'] is True and view['text'] == 'How many stages?' and not errors
+        other, _ = run_js(f'modOutcomeView({json.dumps({**m, "error_code": "game_addition", "error_message": "Refused: no room"})})', lang=lang)
+        assert 'question' not in other and 'no room' in other['text']
+        words, _ = run_js("[t('modAsks'), t('modAskedAbout'), t('modAnswerHint')(t('modifySend'))]", lang=lang)
+        assert all(w and 'undefined' not in w for w in words)
+
+
+# ---- a question ------------------------------------------------------------------------------------------------------------------------------------------
+def test_a_question_is_answered_by_the_next_message_and_nothing_he_wrote_is_lost(built, flags):
+    both = CG.answered('add stages and a bear', 'Question: How many stages?', 'three')
+    assert CG.own_words(both) == 'add stages and a bear\nthree'
+    plan = says(3, quote='three', roles=[('bear', 'a bear')])
+    out = change(built, both, Model(plan=plan), Bought())
+    assert out.status == 'ready_for_review' and json.loads(out.candidate_repository[CG.FILE])['plan']['new_stages'] == 3
+    with pytest.raises(CG.Question):          # the question's own words are ours, not his: no quote may be taken from them
+        change(built, both, Model(plan=says(3, quote='How many stages?')), Bought())
+
+
+def test_the_next_change_after_a_question_is_joined_with_it_on_the_server(flags, monkeypatch):
+    from omni_prod import investor_app, worker_tasks
+    from omni_prod.pricing import OWNER_ACCOUNT_ID
+    monkeypatch.setenv('OMNI_GAME_CONTINUE', 'owner')
+    assert worker_tasks.failure_code(CG.Question('How many?')) == 'game_question' and worker_tasks.failure_code(CG.Refused('no')) == 'game_addition'
+
+    class Mods:
+        row = SimpleNamespace(id='mod_q', status='FAILED', error_code='game_question', error_message='Question: How many?', source_version_id='v1')
+
+        def latest_for_project(self, key):
+            return self.row
+
+        def get_request(self, mid):
+            return {'followup': 'add stages'}
+    mods = Mods()
+    joined = investor_app._answering(mods, 'k', OWNER_ACCOUNT_ID, 'v1', 'three')
+    assert joined == CG.answered('add stages', 'How many?', 'three') and 'add stages' in joined
+    assert investor_app._answering(mods, 'k', OWNER_ACCOUNT_ID, 'v2', 'three') == 'three'          # another version: nothing joined
+    assert investor_app._answering(mods, 'k', 'usr_other', 'v1', 'three') == 'three'
+    monkeypatch.setenv('OMNI_GAME_CONTINUE', 'off')
+    assert investor_app._answering(mods, 'k', OWNER_ACCOUNT_ID, 'v1', 'three') == 'three'
 
 
 # ---- what he means is the model's answer, held to his own words ------------------------------------------------------------------------------------------
@@ -315,8 +557,11 @@ def test_the_first_stages_change_the_code_once_and_every_later_addition_writes_o
     v2 = out.candidate_repository
     assert PK.total(v2) == 28 and [p['count'] for p in PK.read(v2)['packs']] == [10, 10, 5] and len(bought.transport.calls) == 1
     assert v2[B.CODE_FILE] == NEW_GAME and '"packs/pack-00001.js", 10' in v2[B.PAGE_FILE] and "'unsafe-inline' 'self'" in v2[B.PAGE_FILE]
-    assert [r['trace'] for r in runs][:2] == [True, True] and runs[-1]['trace'] is False          # before, after the change of the code, then the sample of the new stages
-    assert runs[-1]['stages'][0] == 0 and runs[-1]['stages'][-1] == 24
+    assert [r['trace'] for r in runs][:2] == [True, True] and runs[-1]['bot'] == list(range(25)), 'the bot is asked about every new stage'
+    sample = [r for r in runs if not r['bot']][-1]          # before, after the change of the code, then the sample of the new stages
+    assert sample['trace'] is False and sample['stages'][0] == 0 and sample['stages'][-1] == 24
+    lines = ' '.join(out.to_evidence_dict()['game_addition']['lines'])
+    assert 'finished stages: [4, 6,' in lines and 'Not decided' in lines and 'does not mean they cannot be finished' in lines
     assert '25 of 25 stages were written; the game has 28' in ' '.join(out.to_evidence_dict()['game_addition']['lines'])
 
     model2, bought2 = Model(plan=addition(stages=12), code='NOT USED'), Bought()
