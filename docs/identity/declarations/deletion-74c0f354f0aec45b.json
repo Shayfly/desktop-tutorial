@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "4eb4bf972fa6e41a6d2e46d5314f4dafce41e69e8f1a30afcda49486c03c7481",
+ "reason": "Upgrade: a game build buys only the character motions and backgrounds the approved brief asks for or the game plays, a paid Venice clip is no longer thrown away, the project is named by the brief's value, my characters is reachable on a phone and a used approval is shown as done (owner 2026-12-28). The replaced lines keep what they did; no check is loosened.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}
