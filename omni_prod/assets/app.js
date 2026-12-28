@@ -871,8 +871,11 @@ Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing
   guidedMode:'מצב שאלון מובנה — שיחת AI אינה פעילה כרגע', aiMode:'מצב שיחת AI מוגדר — הזמינות תלויה בספק ובתקציב', draftNote:'אפשר לשנות כמה פרטים. רק ״עדכן״ יחיל את השינויים.',
   aiFallback:'התשובה הזו נבנתה מכללים קבועים, בלי מודל בינה מלאכותית.',
   attachmentSchema:'צירוף תמונות עוד לא זמין כאן. התמונה והטקסט נשמרו כאן לניסיון חוזר.' });
+T.he.fewPictures = 'נמסרו {k} תמונות מתוך {n} שתוכננו.';
 T.he.failKeepsPictures = 'מה שכבר נוצר ונקנה נשמר, ובניסיון חוזר לא ישולם עליו שוב.';
+T.en.fewPictures = '{k} of the {n} planned pictures were delivered.';
 T.en.failKeepsPictures = 'What was already made and bought is kept, and trying again does not pay for it again.';
+T.ar.fewPictures = 'تم تسليم {k} من أصل {n} صور مخططة.';
 T.ar.failKeepsPictures = 'ما تم إنشاؤه وشراؤه محفوظ، ولن يُدفع ثمنه مرة أخرى عند إعادة المحاولة.';
 Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still missing before we continue', stillMissingNone:'One more answer is needed in the chat before we continue.', actDescribeInstead:'Describe a site or app instead', describeWebStart:'I want a site that ', openRequirements:'Choose in the "Requirements" tab', updateDraft:'Update the plan', editAll:'Edit requirements', minimizeContext:'Close',
   colourExample:'For example: soft pink with cream and gold', fontSample:'This is how your website text will look', fontUnavailable:'Preview has not loaded yet',
@@ -2719,6 +2722,7 @@ function renderTrack() {
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    for (const line of pictureCountLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-pictures-count': '1' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
@@ -3245,6 +3249,12 @@ function iconFromLogoLine(ev) {
   if (!row || row.generated !== false) return '';
   return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')
     : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
+}
+// The site's own pictures (site_art): when fewer arrived than were planned, the ready message says how many.
+function pictureCountLines(ev) {
+  const row = ev && ev.capabilities && ev.capabilities.site_art;
+  if (!row || !(row.planned > row.delivered)) return [];
+  return [t('fewPictures').replace('{k}', row.delivered).replace('{n}', row.planned)];
 }
 function leftOutImageRows(ev) {
   const lines = leftOutImageLines(ev);

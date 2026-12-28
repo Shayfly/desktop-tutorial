@@ -172,6 +172,11 @@ class SiteArtHeroFailed(CapabilityProviderFailure):
     will not use; the pictures an earlier attempt paid for are stored under their keys."""
 
 
+class SiteArtTooFew(SiteArtHeroFailed):
+    """More than half of the planned pictures are missing: the writer is not paid for a page without its pictures. The ones made are
+    kept under their keys, and trying again asks only for the missing ones."""
+
+
 def item_budget(pictures: int, workers: int) -> float:
     """The wall-clock budget of the item pass for `pictures` requests asked `workers` at a time."""
     rounds = -(-max(int(pictures), 0) // max(int(workers), 1))
@@ -1199,6 +1204,7 @@ class EngineArt:
                 rep['failed'].append({'id': job['asset']['id'], 'role': job['role'], 'reason': reason})
                 rep['fallbacks'].append({'id': job['asset']['id'], 'role': job['role'], 'kept': 'the build stops: the page writer is not paid', 'reason': reason})
                 rep['hero_failed' if job['asset']['role'] == 'hero' else 'logo_failed'] = reason
+                self._record_bought(provider, jobs, spend)
                 self._keep_for_retry(provider, job)
                 raise SiteArtHeroFailed(f'the {"hero picture" if job["asset"]["role"] == "hero" else "logo"} of the site could not be made: {reason}')
         rest = [j for j in jobs if not j['must']]
@@ -1214,13 +1220,40 @@ class EngineArt:
                 job['note']['retried_after_rate_limit'] = True
                 job['note'].pop('sent', None)
                 fetch(job)
+        missing = [j for j in jobs if 'got' not in j]
+        if ask and len(missing) * 2 > len(jobs):       # a resumed or delivering build (ask False) goes on with what it has
+            for job in missing:
+                reason = f'{type(job["error"]).__name__}: {str(job["error"])[:200]}'
+                rep['failed'].append({'id': job['asset']['id'], 'role': job['role'], 'reason': reason})
+            reason = f'only {len(jobs) - len(missing)} of {len(jobs)} pictures of the site could be made'
+            rep['planned'], rep['delivered'] = len(jobs), len(jobs) - len(missing)
+            rep['fallbacks'].append({'kept': 'the build stops: the page writer is not paid', 'reason': reason})
+            self._record_bought(provider, jobs, spend)
+            self._keep_for_retry(provider, *missing)
+            raise SiteArtTooFew(reason)
         self._bind(brief, jobs, spend, started)
 
-    def _keep_for_retry(self, provider, job: dict) -> None:
+    def _record_bought(self, provider, jobs: list, spend: dict) -> None:
+        """Before a stop: what this build bought (made, or stored under its key) and what it cost at most, for the evidence and the
+        message to the customer."""
+        bought = []
+        for job in jobs:
+            try:
+                paid = 'got' in job or (provider is not None and stored_handle(provider, idempotency_key(self.build_id, job['role'])) is not None)
+            except Exception:  # noqa: BLE001 -- the store cannot be read: counted as not known to be bought
+                paid = False
+            if paid:
+                bought.append({'id': job['asset']['id'], 'role': job['role']})
+        total = spend['earlier'] + spend['quoted']
+        self.report['bought'] = bought
+        self.report['cost'] = {'quoted_usd': str(spend['quoted']), 'calls': spend['calls'], 'build_upper_bound_usd': str(total),
+                               'actual_usd': 'not reported by the provider connector (the quote is its maximum)'}
+
+    def _keep_for_retry(self, provider, *jobs: dict) -> None:
         """Offer "try again" without paying again (build_checkpoint.PICTURES_STAGE). Not when the failed picture arrived and our own
-        check refused it: the next attempt would read the same stored picture and stop on it too."""
+        check refused every missing one: the next attempt would read the same stored pictures and stop on them too."""
         try:
-            refused = provider is not None and stored_handle(provider, idempotency_key(self.build_id, job['role'])) is not None
+            refused = provider is not None and all(stored_handle(provider, idempotency_key(self.build_id, j['role'])) is not None for j in jobs)
         except Exception:  # noqa: BLE001 -- the store cannot be read: nothing is promised
             return
         hook = getattr(self.core, '_checkpoint', None)
