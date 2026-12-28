@@ -212,6 +212,101 @@ class AssetPlanExecutor:
         return ExecutionReport(False, tuple(report.failures) + failures, report.build_log)
 
 
+# ---- the engine's picture plan (docs/design/site-engine.md: "the page shows it at the planned place, by asset id") ----------------------------
+# The pictures are made after the build's brief (site_art.EngineArt), so this check is installed empty and reads core.site_assets every time.
+ENGINE_ACCEPTANCE_ID = 'asset-plan-ids'
+_VOID = frozenset({'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr'})
+
+
+def _images_with_context(html: str) -> list[tuple[dict, set]]:
+    """(attributes, the ids and part names of the elements around it) of every <img> of a page."""
+    from html.parser import HTMLParser
+
+    class P(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.open, self.found = [], []
+
+        def handle_starttag(self, tag, attrs):
+            a = {k: (v or '') for k, v in attrs}
+            names = {a.get('id', ''), a.get('data-148-part', ''), 'header' if tag == 'header' else ''} - {''}
+            if tag == 'img':
+                self.found.append((a, {n for _, ns in self.open for n in ns} | names))
+            elif tag not in _VOID:
+                self.open.append((tag, names))
+
+        def handle_endtag(self, tag):
+            for i in range(len(self.open) - 1, -1, -1):
+                if self.open[i][0] == tag:
+                    del self.open[i:]
+                    break
+    parser = P()
+    parser.feed(html)
+    parser.close()
+    return parser.found
+
+
+def check_assets(repository: dict, records) -> list[dict]:
+    """[{id, state, why}] for every planned picture of the engine that the page does not show where the plan put it: missing, without its
+    data-148-asset id, outside its section, or not lazy-loaded below the first screen."""
+    from ..skill_units.gate import pages
+    images = [(a, around) for _, html in pages(repository) for a, around in _images_with_context(html)]
+    problems = []
+    for r in records or ():
+        if r.get('source') != 'generated' or not r.get('marker'):
+            continue
+        mine = [(a, around) for a, around in images if r['marker'] == a.get('src') or r['file'] == a.get('src')]
+        if not mine:
+            problems.append({'id': r['id'], 'state': 'missing', 'why': 'the page does not show it'})
+            continue
+        attrs, around = mine[0]
+        section = str(r.get('place') or '').partition('/')[2]
+        if attrs.get('data-148-asset') != r['id']:
+            problems.append({'id': r['id'], 'state': 'no_id', 'why': f'its <img> does not carry data-148-asset="{r["id"]}"'})
+        elif section and section not in around:
+            problems.append({'id': r['id'], 'state': 'misplaced', 'why': f'it is not inside the section "{section}"'})
+        elif bool(r.get('lazy')) != (attrs.get('loading') == 'lazy'):
+            problems.append({'id': r['id'], 'state': 'loading', 'why': 'it must load lazily' if r.get('lazy') else 'it is on the first screen: no lazy loading'})
+    return problems
+
+
+class EngineAssetExecutor:
+    """warn: the findings are recorded and the build goes on. block: each finding is a failed acceptance check. Reads the records when it runs."""
+
+    def __init__(self, inner, core, mode: str):
+        self._inner, self.core, self.mode, self.last_check = inner, core, mode, None
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def execute(self, *, repository, spec):
+        from ..autonomous_core import AcceptanceFailure, ExecutionReport
+        report = self._inner.execute(repository=repository, spec=spec)
+        records = getattr(self.core, 'site_assets', None)
+        if not records:
+            return report
+        problems = check_assets(repository, records)
+        self.last_check = {'status': 'fail' if problems else 'pass', 'mode': self.mode, 'problems': problems}
+        if not problems or self.mode != 'block':
+            if problems:
+                _LOG.warning('A4_ASSET_IDS mode=%s problems=%s', self.mode, [(p['id'], p['state']) for p in problems])
+            return report
+        failures = tuple(AcceptanceFailure(ENGINE_ACCEPTANCE_ID, f'Picture "{p["id"]}": {p["why"]}. Fix its <img>; do not remove the picture.')
+                         for p in problems)
+        return ExecutionReport(False, tuple(report.failures) + failures, report.build_log)
+
+
+def install_asset_check(engine) -> None:
+    """The engine's plan check, in the gate mode of A4 (nothing when the gate is off, said in the log)."""
+    from ..skill_units import gate as G
+    core = getattr(engine, 'core', engine)
+    mode = G.mode(GATE)
+    if mode == 'off':
+        _LOG.warning('GATE_OFF gate=%s: the engine\'s picture plan is NOT checked', GATE)
+        return
+    core.executor = core.asset_id_check = EngineAssetExecutor(core.executor, core, mode)
+
+
 def install(engine, *, prompt: str) -> str:
     """Plan the images the worker bound (raising on a plan that cannot be), keep the plan on the engine, install the
     placement check in its gate mode, and return the prompt with the plan's rules. Unchanged when there is no image.
@@ -251,7 +346,8 @@ def report(engine) -> dict:
     modes = getattr(core, 'gate_modes', None)
     return {'agent': 'A4', 'mode': modes.get(GATE) if isinstance(modes, dict) else None,
             'plan': slots if isinstance(slots, list) else None,
-            'check': checker.last_check if isinstance(checker, AssetPlanExecutor) else None}
+            'check': checker.last_check if isinstance(checker, AssetPlanExecutor) else None,
+            **({'asset_ids': engine_check.last_check} if isinstance(engine_check := getattr(core, 'asset_id_check', None), EngineAssetExecutor) else {})}
 
 
 PAGE_WEIGHT_WARNING = 'PAGE_WEIGHT_OVER_BUDGET'

@@ -10,6 +10,11 @@
 - VERIFIED LOCALLY with a scripted model (no paid call): `tests/test_site_reading.py` 23/23 on the real supervisor and the real `decide()`; spec `site_reading` 12/12; a phone screenshot of the card for one page and four pages.
 - NEEDED TO SWITCH ON: `OMNI_SITE_FULL_PAGE=owner` on the worker AND on the API host (the API host asks the model for the reading). NOT VERIFIED: what the live model answers to the addendum; the production values of either host.
 - LIMITS: several pages are still built by the library; a customer whose build is refused sees the general "site_render_defect" text (the missing setting is in the build's error record); `site_art` still reads "בלי תמונות מלאי" as no pictures until package P2 reads the decision.
+# 2026-12-28 - Website engine stage 1, package P2: brief /2, the pictures and the logo (Claude Code; branch `claude/site-engine-pictures`; a new task to upgrade the results the customer sees)
+
+- IMPLEMENTED, AWAITING LIVE VERIFICATION: on the free page of the owner's account (`OMNI_SITE_FULL_PAGE=owner` and `OMNI_SITE_ART=owner`) the art director writes `148ai.design_brief/2` with a picture plan of 20 to 30 and the logo; the pictures are made after the brief and before the writer; the brief is kept so a restarted worker pays for nothing twice. Every other account and the flag off keep brief /1.
+- VERIFIED LOCALLY with fakes: `tests/test_site_art_plan.py` 17/17; spec `site_art_plan` 20/20. With an assumed 18 s a picture, 30 pictures took 217 s (253 s with an assumed limit of 10 a minute); the step's own budget is 600 s. NOT VERIFIED: any live Google or model call, the real latency and rate limit, the real weight of real pictures.
+- NOT DONE HERE: the page writer and its gate (P3), the reading of the request (P1). No record signed: the deletion declarations of this branch say `pending`.
 
 # 2026-12-28 - The release after #1048: moving backgrounds, the video lock check, four rollback hashes (Claude Code; branch `claude/bundle-2026-12-28`)
 

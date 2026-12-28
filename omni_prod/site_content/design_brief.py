@@ -38,6 +38,7 @@ import json
 import re
 
 SCHEMA = '148ai.design_brief/1'
+SCHEMA2 = '148ai.design_brief/2'      # the website engine's brief (docs/design/site-engine.md section 2; SITE profile, validate_site)
 CONTRACT_SOURCE = 'art_director'
 COLOUR_ROLES = ('primary', 'accent', 'background', 'ink')
 LAYOUT_AXES = ('hero', 'services', 'process', 'faq', 'testimonials')
@@ -53,6 +54,7 @@ NOT_ITEMS = (2, 5)
 NOT_TEXT = (6, 140)
 MAX_SECTIONS = 12
 LIBRARY, CODE = 'library', 'code'
+SITE = 'site'                  # the engine's brief /2 (validate_site); not a profile of validate()
 PROFILES = (LIBRARY, CODE)
 CODE_KEYS = tuple(k for k in KEYS if k not in ('layout', 'hero_art', 'placement'))
 SCREEN_NAME = (2, 60)          # a screen's name, when the director names the screens itself (code profile, no Screens line)
@@ -296,6 +298,220 @@ def validate(brief, *, sheet, offered: dict | None, script: str, fixed_order: li
             _text(f'not[{i}]', n, NOT_TEXT, out, hebrew=hebrew, stock=False)
     return out
 
+
+
+# ---- the website engine's brief, /2 (docs/design/site-engine.md sections 2 to 4; the owner's requirements of 2026-12-28) --------------------
+# The same idea, palette, fonts and voice as /1, and what /1 lacked: the pages and their sections, the navigation, the motion, this site's own
+# components, the art direction every picture's prompt carries, and the PICTURE PLAN (`assets`).
+SITE_KEYS = ('schema', 'idea', 'quote', 'direction', 'palette', 'fonts', 'pages', 'navigation', 'motion', 'components', 'art_direction', 'assets',
+             'signature', 'voice', 'not')
+NAV_KINDS = ('bar', 'side', 'drawer', 'none')
+ASSET_KINDS = ('image', 'logo')
+ASSET_ROLES = ('hero', 'symbol', 'story', 'picture')        # 'symbol' is the logo's role (site_art.py); the share scene is derived from the hero
+ASSET_RATIOS = ('16:9', '4:3', '3:4', '1:1', '9:16')
+MIN_PICTURES, MAX_ASSETS = 20, 30          # the owner: 20 to 30 pictures; 30 entries at most (site_art.MAX_SITE_IMAGES 40 leaves room for the share scene)
+MAX_NAV_ITEMS = 8
+MAX_MOMENTS = 8
+MAX_COMPONENTS = 10
+ART_DIRECTION = (40, 320)
+SUBJECT_TEXT = (8, 200)
+ALT_TEXT = (6, 120)
+ID_RX = re.compile(r'[a-z][a-z0-9-]{0,30}')
+STAGE1_PAGE = 'home'           # stage 1 has one page (docs/design/site-engine.md section 4)
+HEADER_PLACE = 'header'        # where the logo goes when it is not inside a section
+# What no picture may claim: a person the brief does not hold, an award, a certificate, a rating, a sign or a brand. A picture states nothing about
+# the business the customer did not say; these are refused in the subject, the alt and the art direction (not corrected).
+_CLAIM = re.compile(
+    r'\b(?:awards?|award.winning|trophy|trophies|medals?|certificat\w*|diplomas?|licen[cs]e[ds]?|michelin|ratings?|reviews?|testimonials?|'
+    r'\d+\s*stars?|five.star|best.selling|portrait of|our (?:chef|team|owner|staff|founder)|the (?:owner|founder|chef|staff|team)|'
+    r'brand name|logo of|sign(?:board|age)? (?:reading|that says))\b|'
+    r'פרס(?:ים)?(?![א-ת])|תעוד[הת](?![א-ת])|מדלי[הת]|גביע(?![א-ת])|דיפלומה|כוכבים|ביקורות|המלצות לקוחות', re.I)
+
+
+def _slug(path: str, value, out: list, seen: set) -> str | None:
+    if not isinstance(value, str) or not ID_RX.fullmatch(value):
+        out.append(_problem(path, 'SCHEMA_SHAPE', 'an id of small Latin letters, digits and "-", starting with a letter, at most 31 characters'))
+        return None
+    if value in seen:
+        out.append(_problem(path, 'ID_REPEATED', f'{value!r} twice'))
+        return None
+    seen.add(value)
+    return value
+
+
+def _exact(path: str, value, keys: tuple, out: list) -> bool:
+    if not isinstance(value, dict) or set(value) != set(keys):
+        out.append(_problem(path, 'SCHEMA_SHAPE', f'exactly {list(keys)}'))
+        return False
+    return True
+
+
+# The picture's prompt leaves the platform: no contact detail goes with it.
+_CONTACT = re.compile(r'\d{3}[\s.-]?\d{3,}|\d{5,}|@|https?:|www\.', re.I)
+
+
+def _claim(path: str, value, out: list) -> None:
+    if isinstance(value, str) and _CONTACT.search(value):
+        out.append(_problem(path, 'CONTACT_IN_PICTURE', 'no phone number, address of mail or web address in a picture'))
+    if isinstance(value, str) and _CLAIM.search(value):
+        out.append(_problem(path, 'CLAIM_IN_PICTURE', f'{_CLAIM.search(value).group(0)!r}: a picture claims nothing the customer did not say (no '
+                                                      'person of the business, no award, certificate, rating or sign)'))
+
+
+def site_sections(brief: dict) -> list[dict]:
+    """The sections of a /2 brief, page by page, as [{page, id, name, job}]; malformed entries are left out."""
+    out = []
+    for page in (brief.get('pages') if isinstance(brief.get('pages'), list) else ()):
+        if not isinstance(page, dict) or not isinstance(page.get('sections'), list):
+            continue
+        for s in page['sections']:
+            if isinstance(s, dict):
+                out.append({'page': page.get('id'), 'id': s.get('id'), 'name': s.get('name'), 'job': s.get('job')})
+    return out
+
+
+def validate_site(brief, *, sheet, offered: dict | None, script: str, fixed_order: list[str] | None = None, locked: dict | None = None,
+                  functions=(), min_pictures: int = MIN_PICTURES, no_pictures: bool = False, need_logo: bool = True, need_hero: bool = True,
+                  language: bool = False) -> list[dict]:
+    """[] when the /2 brief is valid, else every problem found as {path, code, why}. The look, the quote and the screens are judged by validate()
+    itself on the /1 view of the brief (one place holds those rules). `functions`: the ids a component may bind (the platform's own abilities,
+    never the designer's). `min_pictures`: pictures the plan must hold (0 when the customer refused pictures or gave their own). `need_logo` /
+    `need_hero`: the site lacks them (site_art.needs_for), so the plan must hold each, marked `must`."""
+    out: list[dict] = []
+    if not isinstance(brief, dict):
+        return [_problem('', 'SCHEMA_SHAPE', 'the brief is one JSON object')]
+    if brief.get('schema') != SCHEMA2:
+        out.append(_problem('schema', 'SCHEMA_VERSION', f'schema must be {SCHEMA2!r}'))
+    known = (*SITE_KEYS, 'language', 'language_values') if language else SITE_KEYS
+    for k in sorted(set(brief) - set(known)):
+        out.append(_problem(k, 'SCHEMA_SHAPE', f'unknown key {k!r} (allowed: {list(SITE_KEYS)})'))
+    for k in SITE_KEYS:
+        if k not in brief:
+            out.append(_problem(k, 'SCHEMA_SHAPE', f'missing {k!r}'))
+    hebrew = script == 'hebrew'
+    # ---- pages and sections
+    page_ids: set = set()
+    section_ids: set = set()
+    pages = brief.get('pages')
+    if not isinstance(pages, list) or len(pages) != 1:
+        out.append(_problem('pages', 'PAGES_STAGE_1', 'exactly one page in this stage, id "home"'))
+    else:
+        page = pages[0]
+        if _exact('pages[0]', page, ('id', 'job', 'sections'), out):
+            _slug('pages[0].id', page['id'], out, page_ids)
+            if page['id'] != STAGE1_PAGE:
+                out.append(_problem('pages[0].id', 'PAGES_STAGE_1', f'the one page is {STAGE1_PAGE!r}'))
+            _text('pages[0].job', page['job'], GOAL, out, hebrew=hebrew)
+            sections = page['sections']
+            if not isinstance(sections, list) or not sections:
+                out.append(_problem('pages[0].sections', 'SCHEMA_SHAPE', 'a list of {"id", "name", "job"}'))
+            else:
+                for i, s in enumerate(sections):
+                    if _exact(f'pages[0].sections[{i}]', s, ('id', 'name', 'job'), out):
+                        _slug(f'pages[0].sections[{i}].id', s['id'], out, section_ids)
+    view = {k: brief.get(k) for k in ('idea', 'quote', 'direction', 'palette', 'fonts', 'signature', 'voice', 'not', 'language', 'language_values')
+            if k in brief}
+    view['schema'] = SCHEMA
+    view['sections'] = [{'key': s['name'], 'goal': s['job']} for s in site_sections(brief)]
+    out += validate(view, sheet=sheet, offered=offered, script=script, fixed_order=fixed_order, locked=locked, profile=CODE, language=language)
+    # ---- navigation and motion: intent, never a template
+    nav = brief.get('navigation')
+    if _exact('navigation', nav, ('kind', 'items', 'why'), out):
+        if nav['kind'] not in NAV_KINDS:
+            out.append(_problem('navigation.kind', 'SCHEMA_SHAPE', f'one of {list(NAV_KINDS)}'))
+        items = nav['items']
+        if not isinstance(items, list) or len(items) > MAX_NAV_ITEMS or (nav['kind'] == 'none') != (items == []):
+            out.append(_problem('navigation.items', 'SCHEMA_SHAPE', f'1 to {MAX_NAV_ITEMS} {{"label", "to"}} (none for kind "none")'))
+        else:
+            for i, item in enumerate(items):
+                if _exact(f'navigation.items[{i}]', item, ('label', 'to'), out):
+                    _text(f'navigation.items[{i}].label', item['label'], (2, 30), out, hebrew=hebrew, stock=False)
+                    if item['to'] not in section_ids | page_ids:
+                        out.append(_problem(f'navigation.items[{i}].to', 'NAV_NOWHERE', f'{item["to"]!r} is no section or page id of this brief'))
+        _text('navigation.why', nav['why'], GOAL, out, hebrew=hebrew, stock=False)
+    motion = brief.get('motion')
+    if _exact('motion', motion, ('intent', 'moments'), out):
+        _text('motion.intent', motion['intent'], GOAL, out, hebrew=hebrew, stock=False)
+        moments = motion['moments']
+        if not isinstance(moments, list) or len(moments) > MAX_MOMENTS:
+            out.append(_problem('motion.moments', 'SCHEMA_SHAPE', f'at most {MAX_MOMENTS} {{"where", "what"}}'))
+        else:
+            for i, m in enumerate(moments):
+                if _exact(f'motion.moments[{i}]', m, ('where', 'what'), out):
+                    if m['where'] not in section_ids | {'header', 'page'}:
+                        out.append(_problem(f'motion.moments[{i}].where', 'MOTION_NOWHERE', 'a section id, "header" or "page"'))
+                    _text(f'motion.moments[{i}].what', m['what'], GOAL, out, hebrew=hebrew, stock=False)
+    # ---- this site's own components; a function only through the platform's ids
+    components = brief.get('components')
+    if not isinstance(components, list) or len(components) > MAX_COMPONENTS:
+        out.append(_problem('components', 'SCHEMA_SHAPE', f'at most {MAX_COMPONENTS} {{"id", "name", "job", "binds"}}'))
+    else:
+        ids: set = set()
+        for i, c in enumerate(components):
+            if _exact(f'components[{i}]', c, ('id', 'name', 'job', 'binds'), out):
+                _slug(f'components[{i}].id', c['id'], out, ids)
+                _text(f'components[{i}].name', c['name'], (2, 60), out, hebrew=hebrew, stock=False)
+                _text(f'components[{i}].job', c['job'], GOAL, out, hebrew=hebrew, stock=False)
+                if c['binds'] is not None and c['binds'] not in tuple(functions):
+                    out.append(_problem(f'components[{i}].binds', 'BINDS_UNKNOWN',
+                                        f'{c["binds"]!r} is not one of the functions {list(functions)} (or null): the designer cannot invent a server ability'))
+    # ---- the art direction and the picture plan
+    direction = brief.get('art_direction')
+    if 'art_direction' in brief:
+        _art_text('art_direction', direction, out, ART_DIRECTION)
+        _claim('art_direction', direction, out)
+    _check_assets(brief.get('assets'), sheet=sheet, pages=page_ids, sections=section_ids, out=out, hebrew=hebrew, min_pictures=min_pictures,
+                  no_pictures=no_pictures, need_logo=need_logo, need_hero=need_hero)
+    return out
+
+
+def _check_assets(assets, *, sheet, pages: set, sections: set, out: list, hebrew: bool, min_pictures: int, no_pictures: bool, need_logo: bool,
+                  need_hero: bool) -> None:
+    if not isinstance(assets, list):
+        out.append(_problem('assets', 'SCHEMA_SHAPE', 'a list of pictures, each {"id", "kind", "role", "subject", "alt", "quote", "ratio", "place", "must"}'))
+        return
+    if len(assets) > MAX_ASSETS:
+        out.append(_problem('assets', 'TOO_MANY_PICTURES', f'{len(assets)} entries; at most {MAX_ASSETS}'))
+    said = squash(sheet.model_text(sheet.customer))
+    ids: set = set()
+    roles: dict = {}
+    images = 0
+    for i, a in enumerate(assets):
+        path = f'assets[{i}]'
+        if not _exact(path, a, ('id', 'kind', 'role', 'subject', 'alt', 'quote', 'ratio', 'place', 'must'), out):
+            continue
+        _slug(f'{path}.id', a['id'], out, ids)
+        kind, role = a['kind'], a['role']
+        if kind not in ASSET_KINDS or role not in ASSET_ROLES or (kind == 'logo') != (role == 'symbol'):
+            out.append(_problem(f'{path}.role', 'SCHEMA_SHAPE', f'kind one of {list(ASSET_KINDS)}, role one of {list(ASSET_ROLES)}; a logo has role "symbol"'))
+            continue
+        roles[role] = roles.get(role, 0) + 1
+        images += kind == 'image'
+        _art_text(f'{path}.subject', a['subject'], out, SUBJECT_TEXT)
+        _claim(f'{path}.subject', a['subject'], out)
+        _text(f'{path}.alt', a['alt'], ALT_TEXT, out, hebrew=hebrew, stock=False)
+        _claim(f'{path}.alt', a['alt'], out)
+        if not isinstance(a['quote'], str) or len(squash(a['quote'])) < 3 or squash(a['quote']) not in said:
+            out.append(_problem(f'{path}.quote', 'ASSET_NO_QUOTE', 'the customer\'s own words this picture rests on, verbatim (at least 3 characters)'))
+        if a['ratio'] not in ASSET_RATIOS:
+            out.append(_problem(f'{path}.ratio', 'SCHEMA_SHAPE', f'one of {list(ASSET_RATIOS)}'))
+        place = str(a['place'])
+        page, _, section = place.partition('/')
+        if page not in pages or (section not in sections and not (role == 'symbol' and section == HEADER_PLACE)):
+            out.append(_problem(f'{path}.place', 'ASSET_NO_PLACE', f'{place!r}: "<page id>/<section id>" of this brief (the logo may be "<page>/header")'))
+        if not isinstance(a['must'], bool) or (a['must'] and role not in ('hero', 'symbol')):
+            out.append(_problem(f'{path}.must', 'SCHEMA_SHAPE', 'true or false; true only for the hero and the logo'))
+    for role, many in roles.items():
+        if many > 1 and role in ('hero', 'symbol', 'story'):
+            out.append(_problem('assets', 'ROLE_REPEATED', f'{many} entries of role {role!r}; one'))
+    must = {a.get('role') for a in assets if isinstance(a, dict) and a.get('must') is True}
+    for role, needed in (('hero', need_hero and not no_pictures), ('symbol', need_logo)):
+        if needed and role not in must:
+            out.append(_problem('assets', 'MUST_MISSING', f'the site has no {"main picture" if role == "hero" else "logo"}: plan one, "must": true'))
+    if no_pictures and images:
+        out.append(_problem('assets', 'PICTURES_REFUSED', 'the customer asked for no pictures: the plan holds the logo only'))
+    elif not no_pictures and images < min_pictures:
+        out.append(_problem('assets', 'TOO_FEW_PICTURES', f'{images} pictures; the site has {min_pictures} to {MAX_ASSETS}'))
 
 def fingerprint(brief: dict) -> str:
     """16 hex characters of the brief's canonical JSON: the evidence names the brief a page was built from."""
