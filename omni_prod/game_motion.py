@@ -1258,7 +1258,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     def carry_clip(key, extra, value) -> dict:
         """The clip of a motion beside its strip, when there is one and it fits what is left once every job still out has had its room. The reason it is not there is written on the report."""
         reason = value.clip_missing
-        if value.clip is not None:
+        most = None if art.roster else getattr(getattr(studio, 'provider', None), 'clips_on_page', None)          # a roster holds two fighters at a time; every other game loads all its videos at once
+        if value.clip is not None and most is not None and sum('clip' in m for by in art.motions.values() for m in by.values()) >= most:
+            reason = f'a phone holds the videos of {most} motions: this one plays its picture strip'
+        elif value.clip is not None:
             out = [j for j in jobs if j not in absorbed] + [j for j in left_out if not later(j)]          # what a repair round may still ask for keeps its room: strips come before clips
             free = room_chars(art, limit) - (held_chars + REPAIR_PICTURES * -(-MAX_SPRITE_CHARS_BYTES * 4 // 3)) - worst_case_chars(sum(j[0] == 'motion' for j in out), sum(j[0] == 'live' for j in out))
             need = -(-len(value.clip) * 4 // 3) + 120

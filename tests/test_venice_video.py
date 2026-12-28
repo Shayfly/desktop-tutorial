@@ -69,6 +69,13 @@ def desk(venice, *, inner=None, store=None, env=ENV):
     return GV.open_studio('b1', env=env, journal=journal, artifact_store=store if store is not None else MemoryArtifactStore(), urlopen=venice.urlopen, sleep=lambda s: None, account_id='usr_GCWlMxENgr9vpwph')
 
 
+@pytest.fixture(autouse=True)
+def scarce(monkeypatch):
+    """A scarce budget for the tests of the ORDER the money buys in (the cap of 2026-12-27: 3 USD, 20 clips). The cap of today is held at its edge in
+    test_venice_video.test_ten_dollars_of_video_is_the_edge_of_a_build."""
+    monkeypatch.setattr(VV.VeniceVideoProvider, 'trial_limits', (20, Decimal('3.00')))
+
+
 def clip(studio, role='walk', **kw):
     return GV.make_clip(studio, **{'role': role, 'first_frame': (png('green'), 'image/png'), 'description': 'walks in place', 'seconds': 5, 'shows_person': False, **kw})
 
@@ -119,11 +126,42 @@ def test_the_dollar_cap_and_the_clip_cap_stop_before_the_queue_and_hold_across_a
     got = failed(desk(v, inner=inner, store=store), role='c10')
     assert got.code == 'cap' and '3.00 USD' in got.reason and len(v.queued()) == 10
     v, inner, store = Venice(price='0.01'), Durable(), MemoryArtifactStore()
-    for n in range(VV.TRIAL_MAX_CLIPS):
+    for n in range(20):          # the scarce budget of this file
         clip(desk(v, inner=inner, store=store), role=f'c{n}')
     got = failed(desk(v, inner=inner, store=store), role='one-more')
     assert got.code == 'cap' and '20 video clips' in got.reason and len(v.queued()) == 20
-    assert VV.TRIAL_MAX_CLIPS == 20 and VV.TRIAL_MAX_USD == Decimal('3.00')          # the count follows the money at the list price of 0.15
+    assert VV.TRIAL_MAX_CLIPS == 66 and VV.TRIAL_MAX_USD == Decimal('10.00')          # the count follows the money at the list price of 0.15
+
+
+def test_ten_dollars_of_video_is_the_edge_of_a_build(monkeypatch):
+    monkeypatch.setattr(VV.VeniceVideoProvider, 'trial_limits', (VV.TRIAL_MAX_CLIPS, VV.TRIAL_MAX_USD))          # the real cap, not the scarce one of this file
+    v, inner, store = Venice(price='0.20'), Durable(), MemoryArtifactStore()
+    for n in range(50):
+        clip(desk(v, inner=inner, store=store), role=f'c{n}')          # exactly 10.00
+    got = failed(desk(v, inner=inner, store=store), role='one-more')
+    assert got.code == 'cap' and '10.00 USD' in got.reason and len(v.queued()) == 50
+    v, inner, store = Venice(price='0.01'), Durable(), MemoryArtifactStore()
+    for n in range(66):
+        clip(desk(v, inner=inner, store=store), role=f'c{n}')
+    got = failed(desk(v, inner=inner, store=store), role='one-more')
+    assert got.code == 'cap' and '66 video clips' in got.reason and len(v.queued()) == 66
+
+
+@pytest.mark.parametrize('roster,most', [(None, 20), (['hero'], 66)])
+def test_a_phone_is_not_given_more_videos_than_it_holds(roster, most, monkeypatch):
+    """Each MP4 is one <video> element, and a game without a roster loads all of them: past 20 motions the strip plays alone. No clip that was bought is lost."""
+    monkeypatch.setattr(VV.VeniceVideoProvider, 'trial_limits', (VV.TRIAL_MAX_CLIPS, VV.TRIAL_MAX_USD))
+    monkeypatch.setattr(GM, 'make_motion', lambda data, *, role, motion, **kw: GM.Motion(b'strip', 4, 64, 64, 10, True, 100, {'role': role, 'motion': motion}, clip=b'mp4', clip_box=(0, 0, 1, 1), clip_s=0.4))
+    art = crowd()
+    art.roster = roster
+    art.report['characters'] = {f'e{n}': {'human': True, 'moves': []} for n in range(1, 6)}
+    monkeypatch.setattr(GM, '_ffmpeg_version', lambda exe: 'test')
+    monkeypatch.setattr(GM, '_ffmpeg', lambda: 'ffmpeg')
+    v = Venice()
+    GM.draw_videos(desk(v), art, looks={}, shows_person=False, chars_limit=50_000_000, parallel=1, clips=True)
+    motions = [m for by in art.motions.values() for m in by.values()]
+    assert len(motions) == len(v.queued()) > 20
+    assert sum('clip' in m for m in motions) == min(most, len(motions))
 
 
 def test_no_price_means_nothing_is_queued():

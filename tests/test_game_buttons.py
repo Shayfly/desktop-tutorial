@@ -8,6 +8,7 @@ import json
 import os
 import types
 import unittest
+from decimal import Decimal
 from unittest import mock
 
 import pytest
@@ -160,7 +161,7 @@ class TheClips(unittest.TestCase):
 
 
 def _bought(monkeypatch, motions):
-    """The real video step on the capped route, five rivals and a hero: the clips in the order they were asked, under the same 3 USD and 20 clips."""
+    """The real video step on the capped route, five rivals and a hero: the clips in the order they were asked, under one cap of money and clips."""
     from omni_prod.memory_adapters import MemoryArtifactStore
     from tests.test_game_free_art import Durable
     from tests.test_venice_video import GV, Venice, crowd, desk, step
@@ -169,6 +170,7 @@ def _bought(monkeypatch, motions):
     if motions is not None:
         art.report['button_motions'] = motions
     monkeypatch.setattr(GM, 'make_clip', lambda studio, *, role, **kw: (asked.append(role), GV.make_clip(studio, role=role, **kw))[1])
+    monkeypatch.setattr(VV.VeniceVideoProvider, 'trial_limits', (20, Decimal('3.00')))          # a scarce budget: the ORDER is what is checked
     rep = step(v, art, monkeypatch, studio=desk(v, inner=inner, store=store), parallel=1)
     return asked, rep
 
