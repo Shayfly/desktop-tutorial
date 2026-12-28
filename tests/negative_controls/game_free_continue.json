@@ -275,6 +275,117 @@
    "expect_failed": [
     "test_the_workers_failure_code_and_the_server_flag"
    ]
+  },
+  {
+   "id": "NC17",
+   "what": "a quote he never wrote is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "if not all(isinstance(q, str) and q.split() and ' '.join(q.split()) in said for q in quotes):",
+     "new": "if not quotes and said is None:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[26-question]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[27-question]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[28-question]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[29-question]"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the model's one question is not asked",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "if isinstance(question, str) and question.strip():",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[11-question]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[14-question]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[15-question]"
+   ]
+  },
+  {
+   "id": "NC19",
+   "what": "the other things he asked for are dropped from the offer",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "'motions': motions, 'also': also,",
+     "new": "'motions': motions, 'also': [],"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[16-proposal+also]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[17-proposal+also]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[18-proposal+also]",
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[19-proposal+also]",
+    "test_the_other_things_of_his_message_are_made_after_the_approval"
+   ]
+  },
+  {
+   "id": "NC20",
+   "what": "the other things he asked for are not made",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "if plan.get('also') and (report is None or report.passed):",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_the_other_things_of_his_message_are_made_after_the_approval"
+   ]
+  },
+  {
+   "id": "NC21",
+   "what": "an answer with nothing new is refused instead of being made as a change",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "            raise Plain()",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_what_is_offered_follows_the_models_answer_held_to_his_own_words[30-plain]"
+   ]
+  },
+  {
+   "id": "NC22",
+   "what": "the comparison with the old game is run again on the grown game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "            executor = executor.inner\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue.py"
+   ],
+   "expect_failed": [
+    "test_the_comparison_with_the_old_game_is_not_repeated_after_the_stages_are_written"
+   ]
   }
  ]
 }

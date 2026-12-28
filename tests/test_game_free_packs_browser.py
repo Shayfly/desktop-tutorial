@@ -33,7 +33,8 @@ def test_a_three_stage_game_is_converted_once_and_grows_again_with_the_stages_re
     got = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(v3).items()}, trace=True, stages=[0, 13, 23])
     assert PP.problems_of(got) == [], got
     before = PP.play_files({p: file_bytes(p, c) for p, c in CG.played(built).items()}, trace=True, stages=[])
-    assert PP.differences(before['trace'], got['trace']) == [], 'stage 1 plays as before'
+    won = next(i for i, row in enumerate(before['trace']) if row['status'] != 'playing')          # the old game ends there, the grown one goes on
+    assert PP.differences(before['trace'][:won], got['trace']) == [], 'the three stages he had play as before'
     assert before['trace'][-1]['v'] != before['trace'][0]['v'], 'the scripted run moves the player: the comparison compares something'
 
 
@@ -96,9 +97,9 @@ def test_three_hundred_stages_open_play_across_packs_save_and_continue(built, tm
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = f'http://127.0.0.1:{server.server_port}/index.html'
     # every stage, one after the other: the right arrow is held until the door, the next pack is waited for as a player's device loads it
-    walk = """async (upTo) => { const S = window.__studio; let most = 0, level = () => S.declared().tracked, guard = 0;
-      const at = () => JSON.parse(S.savedText() || '{}'); 
-      for (let i = 0; i < upTo && S.status() === 'playing'; i++) { if (i >= 3) await window.Packs.ready(i - 3); S.run(75, [[0, 'right', true]]); most = Math.max(most, window.Packs.held().length); }
+    walk = """async (upTo) => { const S = window.__studio; let most = 0;
+      const done = () => JSON.parse(JSON.parse(S.savedText() || '{}').save || '{"level":0}').level;
+      for (let i = 0; i < upTo && S.status() === 'playing'; i++) { if (i >= 3) await window.Packs.ready(i - 3); for (let n = 0; n < 60 && done() === i && S.status() === 'playing'; n++) S.run(5, [[0, 'right', true]]); most = Math.max(most, window.Packs.held().length); }
       return { status: S.status(), score: S.stats().score, most: most, error: window.__packError || null }; }"""
     try:
         with sync_playwright() as p:
@@ -126,8 +127,8 @@ def test_three_hundred_stages_open_play_across_packs_save_and_continue(built, tm
             page.reload()          # closed and opened again: the save is on the device
             page.wait_for_function('() => window.__studio')
             page.evaluate('() => window.__studio.start()')
-            assert json.loads(page.evaluate('() => window.__studio.savedText()'))['save'] == {'level': 157}
-            rest = page.evaluate("""async () => { const S = window.__studio; let n = 0; for (let i = 157; i < 300 && S.status() === 'playing'; i++) { await window.Packs.ready(i - 3); S.run(75, [[0, 'right', true]]); n++; }
+            assert json.loads(json.loads(page.evaluate('() => window.__studio.savedText()'))['save']) == {'level': 157}
+            rest = page.evaluate("""async () => { const S = window.__studio; let n = 0; const done = () => JSON.parse(JSON.parse(S.savedText()).save).level; for (let i = 157; i < 300 && S.status() === 'playing'; i++) { await window.Packs.ready(i - 3); for (let m = 0; m < 60 && done() === i && S.status() === 'playing'; m++) S.run(5, [[0, 'right', true]]); n++; }
               return { status: S.status(), played: n, used: window.Packs.used().length, last: Math.max(...window.Packs.used()), held: window.Packs.held().length }; }""")
             last = heap()
             assert rest == {'status': 'won', 'played': 143, 'used': 143, 'last': 296, 'held': rest['held']}, rest

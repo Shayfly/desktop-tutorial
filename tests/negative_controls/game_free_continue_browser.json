@@ -87,6 +87,27 @@
     "browser",
     "game"
    ]
+  },
+  {
+   "id": "NC5",
+   "what": "a stage the player only walks to counts as the stage that was asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  return { loaded: loaded, used: used, status: S.stats().status }; }",
+     "new": "  return { loaded: loaded, used: window.Packs.used().indexOf(k) >= 0, status: S.stats().status }; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py"
+   ],
+   "expect_failed": [
+    "test_added_stages_the_game_does_not_read_are_caught"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
   }
  ]
 }

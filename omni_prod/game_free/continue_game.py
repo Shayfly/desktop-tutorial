@@ -45,7 +45,11 @@ ASK = (' ADDITIONS. When change_request asks to ADD something the game does not 
        'Answer ONLY {"addition": {"summary": "one sentence in the game\'s language saying what will be added", "new_stages": <how many new game stages>, "stages_now": <how many stages the game has now>, '
        '"backgrounds": [{"about": "what the NEW background picture shows", "moving": "what moves in it, or null"}], '
        '"roles": [{"role": "new-role-name", "kind": "enemy|boss|npc|collectible|powerup|obstacle|prop|projectile|hero", "look": "what the picture shows", "human": true or false}], '
-       '"motions": [{"role": "a role that exists", "motion": "walk|run|idle|jump|hit|fall|win|strike-a|strike-b|attack|special"}]}}. '
+       '"motions": [{"role": "a role that exists", "motion": "walk|run|idle|jump|hit|fall|win|strike-a|strike-b|attack|special"}], '
+       '"stages_quote": "the words of change_request that ask for the new stages", "other_changes": ["the words of change_request of every OTHER thing it asks for"]}}. '
+       'Every background, role and motion also has "quote". EVERY quote is copied character for character from change_request; never translate, shorten inside or invent one. '
+       'Nothing he asked for is left out: what is not an addition goes to "other_changes". When you are not sure what to add or how many (for example "more stages" with no number), do not guess: answer {"addition": {"question": "ONE short question in the language of change_request"}}. '
+       'A question of his, something he says NOT to do, and a change of what exists ("make stage 2 harder") are not additions. '
        'existing_art.stages is the number of background pictures the game already HAS: a new stage may use one of them, so list in "backgrounds" only NEW pictures he needs or asks for. '
        'Stages may reuse the pictures the game has: ask for a new background or role only where he asked for something new or a stage cannot be made without it. '
        '"roles" are only NEW pictures: never a role that already exists. Anything else (a bug, a change of a rule, of speed, of difficulty, of a text or of a control) is NOT an addition: return the whole game as usual.')
@@ -112,9 +116,30 @@ def _lines_of(value, lang: str) -> list:
     return value
 
 
-def plan_of(answer: dict, repository: dict, state) -> dict:
+class Plain(Exception):
+    """The model called it an addition but names nothing new, only other changes: it is a change of the game, on the road of before."""
+
+
+def _quotes(answer: dict, followup: str, lang: str) -> list[str]:
+    """Every part of the answer quotes his message word for word (spaces aside), or nothing is offered and he is asked once. Code reads no meaning
+    from the words: it only checks that the model's quotes are his. Returns the other things he asked for."""
+    said = ' '.join(followup.split())
+    other = answer.get('other_changes') or []
+    items = [x for key in ('backgrounds', 'roles', 'motions') for x in _lines_of(answer.get(key), lang)]
+    quotes = [x.get('quote') for x in items] + ([answer.get('stages_quote')] if answer.get('new_stages') else []) + (other if isinstance(other, list) else [other])
+    if not all(isinstance(q, str) and q.split() and ' '.join(q.split()) in said for q in quotes):
+        raise Refused(_say(lang, 'לא הייתי בטוח מה להוסיף. מה בדיוק להוסיף, וכמה? לא נקנה דבר.', 'I was not sure what to add. What exactly should be added, and how many? Nothing was bought.',
+                           'لم أكن متأكداً مما يجب إضافته. ماذا بالضبط، وكم؟ لم يتم شراء أي شيء.'))
+    return list(other)
+
+
+def plan_of(answer: dict, repository: dict, state, followup: str) -> dict:
     """The validated plan: what is new, and the motions that will be asked. Refused when it names something that exists, something unknown, or passes MAX_STAGES."""
     lang = state.lang
+    question = answer.get('question')
+    if isinstance(question, str) and question.strip():          # the model is not sure: its one question is what he reads
+        raise Refused(' '.join(question.split())[:300])
+    also = _quotes(answer, followup, lang)
     art = B.art_paths(repository)
     have = set(art['sprites']) | ({'hero'} if art['hero'] else set())
     stages, now = answer.get('new_stages') or 0, PK.total(repository) or answer.get('stages_now')
@@ -153,8 +178,11 @@ def plan_of(answer: dict, repository: dict, state) -> dict:
             if motion not in (made.get(role) or {}) and [role, motion] not in motions:
                 motions.append([role, motion])
     plan = {'of': hashlib.sha256(repository[B.CODE_FILE].encode('utf-8')).hexdigest(), 'summary': str(answer.get('summary') or '')[:400], 'new_stages': stages,
-            'backgrounds': backgrounds, 'roles': roles, 'characters': characters, 'motions': motions}
+            'backgrounds': backgrounds, 'roles': roles, 'characters': characters, 'motions': motions, 'also': also,
+            'quotes': [q for q in [answer.get('stages_quote') if stages else None, *(x.get('quote') for key in ('backgrounds', 'roles', 'motions') for x in answer.get(key) or [])] if q]}
     if not (stages or backgrounds or roles or motions):
+        if also:
+            raise Plain()
         raise Refused(_say(lang, 'כל מה שביקשתם כבר קיים במשחק.', 'Everything you asked for is already in the game.', 'كل ما طلبتموه موجود بالفعل في اللعبة.'))
     return plan
 
@@ -267,9 +295,9 @@ class Outcome(CandidateOutcome):
         return {**super().to_evidence_dict(), 'game_addition': getattr(self, 'addition', {})}
 
 
-def proposal(engine, *, spec, repository: dict, state, answer: dict) -> CandidateOutcome:
+def proposal(engine, *, spec, repository: dict, state, answer: dict, followup: str) -> CandidateOutcome:
     """Step 1: the candidate is the same game and the plan. Nothing is bought, nothing is billed."""
-    plan = plan_of(answer, repository, state)
+    plan = plan_of(answer, repository, state, followup)
     art = B.art_paths(repository)
     if not (art['hero'] or art['stages'] or art['sprites']):
         raise Refused(_say(state.lang, 'המשחק הזה נבנה בלי תמונות שנוצרו, ולכן אי אפשר להוסיף לו ציורים באותו סגנון.', 'This game was made without generated pictures, so nothing can be added in its style.', 'صُنعت هذه اللعبة بدون صور مولدة.'))
@@ -283,7 +311,10 @@ def proposal(engine, *, spec, repository: dict, state, answer: dict) -> Candidat
     lines = [plan['summary'] or _say(state.lang, 'תוספת למשחק', 'An addition to the game', 'إضافة إلى اللعبة'),
              _say(state.lang, f"שלבים חדשים: {plan['new_stages']}. רקעים חדשים: {len(plan['backgrounds'])}. דמויות וחפצים חדשים: {', '.join(r['role'] for r in plan['roles']) or 'אין'}.",
                   f"New stages: {plan['new_stages']}. New backgrounds: {len(plan['backgrounds'])}. New characters and items: {', '.join(r['role'] for r in plan['roles']) or 'none'}.",
-                  f"مراحل جديدة: {plan['new_stages']}."), *guess['lines'],
+                  f"مراحل جديدة: {plan['new_stages']}."),
+             *([_say(state.lang, 'מהמילים שלכם: ', 'From your words: ', 'من كلماتكم: ') + ' | '.join(f'"{q}"' for q in dict.fromkeys(plan['quotes']))] if plan['quotes'] else []),
+             *([_say(state.lang, 'ובאותה פעם גם: ', 'And in the same step: ', 'وأيضاً: ') + ' | '.join(f'"{q}"' for q in plan['also'])] if plan['also'] else []),
+             _say(state.lang, 'מה שלא מופיע כאן לא ייעשה.', 'What is not listed here will not be done.', 'ما ليس مذكوراً هنا لن يتم.'), *guess['lines'],
              _say(state.lang, 'אישור = להתחיל. השלבים והתמונות הקיימים לא משתנים ולא משולמים שוב.', 'Approve = start. What exists does not change and is not paid again.', 'الموافقة = البدء.')]
     return Outcome('ready_for_review', ChangeAssessment('change_request', 'an addition to a game, proposed and estimated (game_free/continue_game.py): nothing was bought', (), False),
                    repository, spec, candidate, spec, 0, None, None, None, False, 'game_edit').with_lines(proposal=digest_of(plan), lines=lines)
@@ -503,6 +534,10 @@ def art_plans(gateway, *, account_id, rows, store, env=None, urlopen=None):
 
 
 # ---- step 2: build --------------------------------------------------------------------------------------------------------------------------------------
+ALSO = ('The customer asked for these other changes in the same message as an addition, in his own words. Make exactly them to current_code and nothing else; keep the pictures, the '
+        'way added stages are read (Packs), every g.save and g.load key and everything he did not name. His words: ')
+
+
 class Checked:
     """The verification chain, and then one more check of this addition: a problem of it is a finding the repair round gets."""
     def __init__(self, inner, check):
@@ -562,11 +597,16 @@ def build(engine, *, spec, repository: dict, digest: str, state, target_markets:
     else:
         result, executor = engine.road(spec, after, plan['summary'], state, instead=ADD + json.dumps(plan, ensure_ascii=False))
         candidate, report = dict(result.repository), result.report
+    if plan.get('also') and (report is None or report.passed):          # the rest of his message
+        result, executor = engine.road(spec, candidate, ' | '.join(plan['also']), state, instead=ALSO + json.dumps(plan['also'], ensure_ascii=False))
+        candidate, report = dict(result.repository), result.report
     if plan['new_stages'] and (report is None or report.passed):
         index = PK.read(candidate)
         if index['builtin'] + sum(p['count'] for p in index['packs']) + plan['new_stages'] > PK.MAX_STAGES:
             raise Refused(_say(lang, f"משחק מחזיק עד {PK.MAX_STAGES} שלבים, ובקוד שלו כבר {index['builtin']}.", f"A game holds up to {PK.MAX_STAGES} stages.", f'تتسع اللعبة لـ {PK.MAX_STAGES} مرحلة.'))
         candidate, made, why = write_packs(TaskTaggedGateway(engine.gateway, 'modification'), candidate, plan, state)
+        if isinstance(executor, Checked):          # the conversion comparison is of the code before the stages were written: with them the game no longer ends where it did
+            executor = executor.inner
         state.code, state.rejection = candidate[B.CODE_FILE], []
         candidate = {**candidate, **E._files(state, candidate)}
         if executor is None:

@@ -19,8 +19,10 @@ TRACE_JS = """() => { const S = window.__studio, keys = ['right', 'right', 'acti
   return out; }"""
 
 STAGE_JS = """async (k) => { const S = window.__studio; S.persist(false); const loaded = await window.Packs.ready(k); S.start(); S.run(30); await window.Packs.ready(k);
-  S.start(); for (let i = 0; i < 6; i++) { S.run(100, [[0, 'right', true], [50, 'action', true], [60, 'action', false]]); }
-  return { loaded: loaded, used: window.Packs.used().indexOf(k) >= 0, status: S.stats().status }; }"""
+  S.start(); S.run(30);          // nothing pressed yet: the stage asked for must be the one on screen, not one he would walk to
+  const used = window.Packs.used().indexOf(k) >= 0;
+  for (let i = 0; i < 6; i++) { S.run(100, [[0, 'right', true], [50, 'action', true], [60, 'action', false]]); }
+  return { loaded: loaded, used: used, status: S.stats().status }; }"""
 
 
 def sample_of(count: int, newest: int = 0) -> list:
@@ -108,15 +110,15 @@ def problems_of(got: dict) -> list:
 
 def differences(before: list | None, after: list | None) -> list:
     """Where the first scripted run of the converted game differs from the game it was made from: the tracked values, the score and the lives, step by step.
-    It covers that run (the first stage), not the whole game."""
+    It covers what that run reaches, not the whole game."""
     if not before or not after:
         return ['the first run could not be recorded']
     for i, a in enumerate(before):
         b = after[i] if i < len(after) else None
         if b is None:
             return [f'the run ended early at second {i}']
-        seen = b.get('v') or {}
-        changed = {k: (v, seen.get(k)) for k, v in (a.get('v') or {}).items() if seen.get(k) != v}
+        seen = list(b.get('v') or [])          # one {field: value} for each object the game declared (g.track)
+        changed = {f'{j}.{k}': (v, (seen[j] if j < len(seen) else {}).get(k)) for j, row in enumerate(a.get('v') or []) for k, v in row.items() if (seen[j] if j < len(seen) else {}).get(k) != v}
         for key in ('score', 'lives'):
             if a.get(key) != b.get(key):
                 changed[key] = (a.get(key), b.get(key))

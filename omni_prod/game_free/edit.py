@@ -180,7 +180,10 @@ class FreeGameEditEngine:
             try:
                 result, _ = self.road(spec, repository, followup, state, more=CG.ASK, gateway=CG.Listening(self.gateway, asks=True))
             except CG.Asked as asked:
-                return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer)
+                try:
+                    return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer, followup=followup)
+                except CG.Plain:          # nothing new was named: it is a change of the game
+                    result, _ = self.road(spec, repository, followup, state)
         else:
             result, _ = self.road(spec, repository, followup, state)
         candidate = dict(result.repository)

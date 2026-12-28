@@ -64,7 +64,14 @@ class Model:
             self.portions += 1
             return {'stages': stage_data(user['count'], user['backgrounds'] - 1)}
         if 'ADDITIONS.' in user['instruction'] and self.plan is not None and 'approved' not in user['instruction']:
-            return {'addition': self.plan}
+            said = user['change_request']          # a model that quotes: whatever the plan does not quote itself is the whole message
+            plan = json.loads(json.dumps(self.plan))
+            for key in ('backgrounds', 'roles', 'motions'):
+                for item in plan.get(key) or []:
+                    item.setdefault('quote', said)
+            if plan.get('new_stages'):
+                plan.setdefault('stages_quote', said)
+            return {'addition': plan}
         extra = {'builtin_stages': 3, 'stage_format': FORMAT, 'stage_example': EXAMPLE} if self.answer_extra else {}
         return {'title': 't', 'lang': 'en', 'design_notes': 'n', 'code': self.code, 'sprites': SPRITES, **extra}
 
@@ -116,7 +123,7 @@ def no_browser(monkeypatch, runs=None):
     def check(files, sandbox, *, trace, stages):
         if runs is not None:
             runs.append({'trace': trace, 'stages': stages})
-        return {'trace': [{'v': {'x': 1}, 'score': 0, 'lives': 3, 'status': 'playing'}], 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages]}
+        return {'trace': [{'v': [{'x': 1}], 'score': 0, 'lives': 3, 'status': 'playing'}], 'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages]}
     monkeypatch.setattr(CG, 'stages_check', check)
 
 
@@ -191,6 +198,96 @@ def test_a_role_that_exists_is_not_bought_again(built, flags):
     with pytest.raises(CG.Refused) as said:
         change(built, 'add a bat', Model(plan=addition(roles=[{'role': 'bat', 'kind': 'enemy', 'look': 'a bat'}])), bought)
     assert 'already exists' in str(said.value) and bought.transport.calls == []
+
+
+def test_the_comparison_with_the_old_game_is_not_repeated_after_the_stages_are_written(built, flags, monkeypatch):
+    def check(files, sandbox, *, trace, stages):          # with its new stages the game no longer ends where the old one did
+        later = any(p.startswith('packs/') for p in files)
+        return {'trace': [{'v': [{'x': 2 if later else 1}], 'score': 0, 'lives': 3, 'status': 'playing'}] if trace else None,
+                'stages': [{'k': k, 'errors': [], 'loaded': True, 'used': True} for k in stages]}
+    monkeypatch.setattr(CG, 'stages_check', check)
+    _, out = approve(built, Model(plan=addition(stages=3)), Bought())
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+
+
+# ---- what he means is the model's answer, held to his own words ------------------------------------------------------------------------------------------
+def says(stages=0, roles=(), backgrounds=(), other=(), quote=None, question=None):
+    """One scripted answer of the model: (kind of thing, the words it quotes)."""
+    if question:
+        return {'question': question}
+    plan = addition(stages=stages, roles=[{**BEAR, 'role': r, 'quote': q} for r, q in roles], backgrounds=[{'about': 'x', 'moving': None, 'quote': q} for q in backgrounds])
+    return {**plan, 'other_changes': list(other), **({'stages_quote': quote} if quote else {})}
+
+
+PLAIN = None          # the model returns the changed game: not an addition
+SENTENCES = [
+    ('תוסיף עוד שלושה שלבים', says(3, quote='עוד שלושה שלבים'), 'proposal'),
+    ('אני רוצה להמשיך את המשחק עם שלבים 4, 5 ו-6', says(3, quote='שלבים 4, 5 ו-6'), 'proposal'),
+    ('תוסיף דוב כאויב', says(roles=[('bear', 'דוב כאויב')]), 'proposal'),
+    ('add two more levels', says(2, quote='two more levels'), 'proposal'),
+    ('can you add a bear enemy?', says(roles=[('bear', 'a bear enemy')]), 'proposal'),
+    ('תוסיף רקע של יער בלילה', says(backgrounds=['רקע של יער בלילה']), 'proposal'),
+    ('תעשה את שלב 2 יותר קשה', PLAIN, 'plain'),
+    ('make stage 2 harder', PLAIN, 'plain'),
+    ('אל תוסיף שלבים, רק תתקן את הקפיצה', PLAIN, 'plain'),
+    ("don't add any more enemies, just slow them down", PLAIN, 'plain'),
+    ('כמה שלבים אפשר להוסיף?', PLAIN, 'plain'),
+    ('how much would three more stages cost?', says(question='Do you want me to add the three stages now?'), 'question'),
+    ('תוריד את האויב בשלב 3 ותוסיף אחד בשלב 4', PLAIN, 'plain'),
+    ('remove the enemy in stage 3 and add one in 4', PLAIN, 'plain'),
+    ('תוסיף עוד שלבים', says(question='כמה שלבים להוסיף?'), 'question'),
+    ('more stuff please', says(question='What should be added, and how many?'), 'question'),
+    ('תוסיף שני שלבים וגם תעשה את שלב 1 יותר מהיר', says(2, quote='שני שלבים', other=['תעשה את שלב 1 יותר מהיר']), 'proposal+also'),
+    ('add a bear, fix the jump and change the title color', says(roles=[('bear', 'add a bear')], other=['fix the jump', 'change the title color']), 'proposal+also'),
+    ('תוסיף דוב, ינשוף ושלושה שלבים, ותקטין את הניקוד', says(3, roles=[('bear', 'דוב'), ('owl', 'ינשוף')], quote='ושלושה שלבים', other=['ותקטין את הניקוד']), 'proposal+also'),
+    ('add 3 stages. also make the hero faster. also no sound', says(3, quote='add 3 stages', other=['make the hero faster', 'no sound']), 'proposal+also'),
+    ('the music is too loud', PLAIN, 'plain'),
+    ('למה אין שלב 4?', PLAIN, 'plain'),
+    ('I liked stage 3, keep it as it is', PLAIN, 'plain'),
+    ('אני לא רוצה עוד דמויות', PLAIN, 'plain'),
+    ('תוסיף   שלב\nאחד', says(1, quote='שלב אחד'), 'proposal'),
+    ('add one level with a boss', says(1, quote='one level', roles=[('giant', 'a boss')]), 'proposal'),
+    # the model quotes words he never wrote: nothing is offered, he is asked once
+    ('תעשה את שלב 2 יותר קשה', says(1, quote='תוסיף שלב'), 'question'),
+    ('make it prettier', says(roles=[('bear', 'add a bear')]), 'question'),
+    ('add a bear', says(roles=[('bear', 'add a bear')], other=['and ten stages']), 'question'),
+    ('תוסיף שלבים', says(2, quote='add stages'), 'question'),          # a translated quote is not his words
+    # "addition" with nothing new in it is a change
+    ('put one more of the bats in stage 2', says(other=['one more of the bats in stage 2']), 'plain'),
+]
+
+
+@pytest.mark.parametrize('sentence,reply,expected', SENTENCES, ids=[f'{i:02d}-{e}' for i, (_s, _r, e) in enumerate(SENTENCES)])
+def test_what_is_offered_follows_the_models_answer_held_to_his_own_words(built, flags, sentence, reply, expected):
+    """A scripted model: this proves what the CODE does with each answer, not that a real model understands the sentence."""
+    model, bought = Model(plan=reply, code=OLD_GAME.replace('You fell', 'Changed')), Bought()
+    if expected == 'question':
+        with pytest.raises(CG.Refused) as asked:
+            change(built, sentence, model, bought)
+        assert '?' in str(asked.value) and len(model.calls) == 1
+    elif expected == 'plain':
+        out = change(built, sentence, model, bought)
+        assert out.status == 'ready_for_review' and CG.FILE not in out.candidate_repository
+    else:
+        out = change(built, sentence, model, bought)
+        plan = json.loads(out.candidate_repository[CG.FILE])['plan']
+        assert plan['new_stages'] == reply['new_stages'] and [r['role'] for r in plan['roles']] == [r['role'] for r in reply['roles']]
+        assert plan['also'] == reply['other_changes'] and bool(plan['also']) == (expected == 'proposal+also')
+        lines = ' '.join(out.to_evidence_dict()['game_addition']['lines'])
+        assert all(q in lines for q in plan['also'])
+    assert bought.transport.calls == []
+
+
+def test_the_other_things_of_his_message_are_made_after_the_approval(built, flags, monkeypatch):
+    no_browser(monkeypatch)
+    plan = {**addition(stages=2), 'other_changes': ['make the hero faster']}
+    model = Model(plan=plan)
+    bought = Bought()
+    first = change(built, 'add 2 stages and make the hero faster', model, bought)
+    out = change(first.candidate_repository, f"[[148ai-game-add:{first.to_evidence_dict()['game_addition']['proposal']}]]", model, bought)
+    assert out.status == 'ready_for_review', out.to_evidence_dict()
+    also = [c for c in model.calls if c.get('change_request') == 'make the hero faster']
+    assert also and 'His words' in also[0]['instruction']
 
 
 # ---- step 2: only the new art, then the stages --------------------------------------------------------------------------------------------------------------
@@ -303,10 +400,10 @@ def test_a_stage_answer_is_held_to_its_count_and_backgrounds_and_a_script_cannot
 
 
 def test_a_converted_game_whose_first_run_differs_is_named():
-    a = [{'v': {'x': 1}, 'score': 0, 'lives': 3, 'status': 'playing'}]
+    a = [{'v': [{'x': 1}], 'score': 0, 'lives': 3, 'status': 'playing'}]
     assert PP.differences(a, a) == []
-    assert PP.differences(a, [{'v': {'x': 2}, 'score': 0, 'lives': 3, 'status': 'playing'}])
-    assert PP.differences(a, [{'v': {'x': 1}, 'score': 5, 'lives': 3, 'status': 'playing'}])
+    assert PP.differences(a, [{'v': [{'x': 2}], 'score': 0, 'lives': 3, 'status': 'playing'}])
+    assert PP.differences(a, [{'v': [{'x': 1}], 'score': 5, 'lives': 3, 'status': 'playing'}])
     assert PP.differences(a, []) and PP.differences(None, a)
 
 
