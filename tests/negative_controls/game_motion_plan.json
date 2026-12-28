@@ -1,0 +1,299 @@
+{
+ "pr": "game-motion-plan",
+ "sha256": [
+  "tests/test_game_motion_plan.py"
+ ],
+ "controls": [
+  {
+   "id": "MP1",
+   "what": "the plan is not put on the report: every motion of the role is bought as before",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        state.art.report['motion_plan'] = _motion_plan(state, state.art.report.get('characters') or {}, kinds, state.art.report.get('motion_plan'))\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_that_says_nothing_about_motions_gets_the_base_set_of_each_role",
+    "test_a_clip_that_failed_is_said_per_character_with_its_reason",
+    "test_a_guard_that_blocks_gets_a_block_and_the_other_enemy_does_not_and_asked_comes_first",
+    "test_a_platformer_with_a_crouching_hero",
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[missing]",
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[unverifiable]",
+    "test_an_english_brief",
+    "test_every_enemy_can_jump",
+    "test_the_list_is_said_before_any_clip_or_background_is_bought_and_the_report_says_what_came",
+    "test_the_owners_brief_buys_the_thirty_motions_it_asks_for_and_three_backgrounds"
+   ]
+  },
+  {
+   "id": "MP2",
+   "what": "a quote is taken whatever the request says",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_plan.py",
+     "old": "    return isinstance(quote, str) and len(_words(quote)) >= 2 and any(_words(quote) in _words(r) for r in requests)\n",
+     "new": "    return True\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[missing]",
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[unverifiable]"
+   ]
+  },
+  {
+   "id": "MP3",
+   "what": "a character with no verified list falls back without a word",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_plan.py",
+     "old": "            LOG.error('game motion plan: %s (%s) gets the base set of its role: %s', role, kind, why)\n",
+     "new": "            why = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[missing]",
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[unverifiable]"
+   ]
+  },
+  {
+   "id": "MP4",
+   "what": "the asked clips are not put first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_plan.py",
+     "old": "    return [next(motions) if j[0] == 'motion' else j for j in jobs]\n",
+     "new": "    return jobs\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_guard_that_blocks_gets_a_block_and_the_other_enemy_does_not_and_asked_comes_first"
+   ]
+  },
+  {
+   "id": "MP5",
+   "what": "a boss's asked moves are bought last",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "        if (role, motion) in early and motion not in ('walk', 'run'):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_brief_buys_the_thirty_motions_it_asks_for_and_three_backgrounds"
+   ]
+  },
+  {
+   "id": "MP6",
+   "what": "the stated number of stages buys five backgrounds",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "stages=state.stage_count or GA.STAGES)\n    except",
+     "new": "stages=GA.STAGES)\n    except"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_platformer_with_a_crouching_hero",
+    "test_an_english_brief",
+    "test_every_enemy_can_jump",
+    "test_the_owners_brief_buys_the_thirty_motions_it_asks_for_and_three_backgrounds"
+   ]
+  },
+  {
+   "id": "MP7",
+   "what": "the last stage does not get the final mood",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    mood = STAGE_MOODS[-1] if n == total else STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]          # the last stage of the game, however many, is its finale\n",
+     "new": "    mood = STAGE_MOODS[-1] if n == STAGES else STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]          # the last stage of the game, however many, is its finale\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_the_owners_brief_buys_the_thirty_motions_it_asks_for_and_three_backgrounds"
+   ]
+  },
+  {
+   "id": "MP8",
+   "what": "the list is not said before the clips are bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "        for line in MP.plan_lines(planned, lang, clip_usd=GM.clip_price(state.art_plan.video), stages=state.stage_count or GA.STAGES):\n",
+     "new": "        for line in ():\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[missing]",
+    "test_an_answer_that_cannot_be_checked_falls_back_loudly_to_the_base_set_never_to_nothing[unverifiable]",
+    "test_an_english_brief",
+    "test_the_list_is_said_before_any_clip_or_background_is_bought_and_the_report_says_what_came"
+   ]
+  },
+  {
+   "id": "MP9",
+   "what": "the report does not say asked, bought, arrived",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    _report_motions(state, note)\n",
+     "new": "    pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_clip_that_failed_is_said_per_character_with_its_reason",
+    "test_the_list_is_said_before_any_clip_or_background_is_bought_and_the_report_says_what_came"
+   ]
+  },
+  {
+   "id": "MP10",
+   "what": "a ball game is planned too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": " or GM.genre_of(state.request or '', fight=False) == 'sport':",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_football_game_is_bought_as_before"
+   ]
+  },
+  {
+   "id": "MP11",
+   "what": "a version made before the plan is planned when it is continued",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    return not getattr(state, 'restored', False) or ",
+     "new": "    return True or "
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_version_made_before_the_plan_keeps_its_road"
+   ]
+  },
+  {
+   "id": "MP12",
+   "what": "a later round takes back what an earlier plan held",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_plan.py",
+     "old": "    out = {role: dict(row) for role, row in (before or {}).items()}\n",
+     "new": "    out, before = {}, None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_plan_of_an_earlier_round_is_never_taken_back"
+   ]
+  },
+  {
+   "id": "MP13",
+   "what": "a sound or a button name is read as a motion",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion_plan.py",
+     "old": "    code = _NOT_A_MOTION.sub(' ', code or '')\n",
+     "new": "    code = code or ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_platformer_with_a_crouching_hero",
+    "test_the_hero_is_bought_what_the_code_plays_and_a_sound_or_a_button_name_is_not_a_motion"
+   ]
+  },
+  {
+   "id": "MP14",
+   "what": "a character with no get-up video pops up from a knockdown",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "      if (a.down && !p.out && a.planned() && find('fall').own && !find('get-up').own) a.down = false;\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_character_with_no_get_up_video_takes_a_knockdown_standing_and_still_falls_when_he_is_out"
+   ]
+  },
+  {
+   "id": "MP15",
+   "what": "the opponents choose a strike they have no video of",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "var own = a.planned() ? C.words.filter(function (w) { return a.shows(w); }) : [];",
+     "new": "var own = [];"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_the_opponents_strike_only_with_the_strikes_they_have_a_video_of"
+   ]
+  },
+  {
+   "id": "MP16",
+   "what": "the plan is applied to the video route that has no cap of clips too",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "    if not getattr(provider, 'trial_motions', None) or R.is_fight(state.request)",
+     "new": "    if getattr(state.art_plan, 'video', None) is None or R.is_fight(state.request)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_motion_plan.py"
+   ],
+   "expect_failed": [
+    "test_a_version_made_before_the_plan_keeps_its_road"
+   ]
+  }
+ ]
+}

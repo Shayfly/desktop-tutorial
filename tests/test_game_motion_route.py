@@ -18,7 +18,7 @@ ANSWER = {'sprites': [{'role': 'hero', 'kind': 'hero', 'look': 'a knight', 'huma
                       {'role': 'enemy', 'kind': 'enemy', 'look': 'a guard', 'human': True}]}
 
 
-def observe(monkeypatch, video) -> dict:
+def observe(monkeypatch, video, answer=ANSWER) -> dict:
     """The real builder: what the model is told, what is accepted from its answer, and which clips the video step asks for."""
     asked: list = []
 
@@ -32,7 +32,7 @@ def observe(monkeypatch, video) -> dict:
     state = B.FreeState(build_id='r1', art_plan=GA.ArtPlan(None, lambda text: text, video=video), owner=True)
     state.request = REQUEST
     told = B._sprite_note(state)['video']
-    B._take_sprites(state, ANSWER)
+    B._take_sprites(state, answer)
     accepted = {role: [m['name'] for m in rec['moves']] for role, rec in state.characters.items()}
     state.art, state.sprites = art_of(('hero', 'hero'), ('enemy', 'enemy'), stages=0), []
     B._ensure_videos(state)
@@ -57,6 +57,7 @@ def test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_appl
     from tests.test_venice_video import ENV, Durable, Venice
     journal = GV.budget_journal(Durable(), build_id='r2', env=ENV, picture_cap=40)
     studio = GV.open_studio('r2', env=ENV, journal=journal, artifact_store=MemoryArtifactStore(), urlopen=Venice().urlopen, sleep=lambda s: None)
-    got = observe(monkeypatch, studio)
+    asks = {**ANSWER, 'sprites': [ANSWER['sprites'][0], {**ANSWER['sprites'][1], 'asked': [{'motion': 'win', 'quote': 'a platformer game'}]}]}          # the capped route buys only what is asked or played (game_motion_plan)
+    got = observe(monkeypatch, studio, asks)
     assert got['told'] != BASE['told'] and got['accepted'] == {'hero': [], 'enemy': []}          # dribble is refused
     assert 'hero-strike-b' not in got['asked'] and 'enemy-win' in got['asked']

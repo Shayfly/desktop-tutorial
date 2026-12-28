@@ -120,6 +120,9 @@ def _check_video_art(art: dict) -> None:
     moves = art.get('moves', [])
     if not (isinstance(moves, list) and all(isinstance(x, str) and re.fullmatch(r'[a-z]{2,16}', x) for x in moves)):
         raise ValueError(f'art moves is a list of one-word move names, not {moves!r}')
+    planned = art.get('planned', [])          # the roles whose videos follow a motion plan (game_motion_plan)
+    if not (isinstance(planned, list) and all(isinstance(x, str) and SPRITE_PATH.fullmatch(f'assets/148ai-sprite-{x}.png') for x in planned)):
+        raise ValueError(f'art planned is a list of roles, not {planned!r}')
     ui = art.get('ui')
     if ui is not None and not (isinstance(ui, dict) and set(ui) == {'panel', 'bar'} and all(_frame(n, d) for n, d in ui.items())):
         raise ValueError(f'art ui is the two frames of game_parts, {{panel, bar: {{path: assets/148ai-ui-<part>.png, w, h, window: [x, y, w, h] inside it, r}}}}, not {ui!r}')
@@ -157,7 +160,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     `photos` are the repository paths of the customer's pictures (assets/148ai-photo-1.jpg); the kit loads them as g.photo(i).
     `phone`: phone play is on for this build (flag.phone_play_enabled); without it the page has nothing of it."""
     art = art or {}
-    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'roster', 'roster_gone', 'ui') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
+    video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'planned', 'roster', 'roster_gone', 'ui') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     layers = art.get('layers')          # the depth layers of the stages (game_layers), checked by their own rules
     art = {k: v for k, v in art.items() if k != 'layers'}
     art = {k: v for k, v in art.items() if k not in video}
