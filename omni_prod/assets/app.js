@@ -2840,6 +2840,7 @@ function renderTrack() {
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     for (const line of judgeLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-judge-line': '1', dir: 'auto' }, line));
+    for (const line of privateLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-private-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
   else if (status === 'failed') {
@@ -3400,6 +3401,14 @@ function leftOutImageLines(ev) {
 function gameLines(ev) {
   const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
   return last && Array.isArray(last.customer_lines) ? last.customer_lines.filter(x => typeof x === 'string' && x) : [];
+}
+// Who sees what visitors leave (owner_access/report_lines.py): what was tried, what held, what was found open and what was
+// not checked, in the reader's language. A build the check did not run for has none.
+function privateLines(ev) {
+  const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
+  const all = last && last.private_lines;
+  const lines = all && (all[S.lang] || all.he);
+  return Array.isArray(lines) ? lines.filter(x => typeof x === 'string' && x) : [];
 }
 // The brief judge's summary (brief_judge.py, OMNI_BRIEF_JUDGE, report only): what of the request was not seen, what could not be judged and which controls do not work, already
 // in the build's language. A build it did not run on has none.

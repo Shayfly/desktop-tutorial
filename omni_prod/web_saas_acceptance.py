@@ -408,8 +408,9 @@ class _PrivateRecords:
         self._owner = None          # (name, password) once the door made the administrator
         self._door_missing = None   # why the administrator's door was not opened
 
-    def add(self, check: str, verdict: str, reason: str = '', request: str = '') -> None:
-        self.results.append({'check': check, 'verdict': verdict, 'reason': reason, 'request': request})
+    def add(self, check: str, verdict: str, reason: str = '', request: str = '', asked: int = 0) -> None:
+        self.results.append({'check': check, 'verdict': verdict, 'reason': reason, 'request': request,
+                             **({'asked': asked} if asked else {})})
 
     def _client(self):
         return type(self.runner.transport)()
@@ -546,27 +547,28 @@ class _PrivateRecords:
                 others[record['path'] + '/' + str(value)] = True
         return others, own
 
-    def _read(self, reader, headers, path, values):
+    def _read(self, reader, headers, path, values, method='GET', body=None):
         """(the marks shown, why it could not be asked)."""
         try:
-            answer = self._ask(reader, 'GET', path, headers)
+            answer = self._ask(reader, method, path, headers, body)
         except Exception as exc:
             return [], f'{type(exc).__name__}: {exc}'[:120]
         return [v for v in values if _shows_marker(answer, v)], None
 
-    def _outsider(self, check, reader, headers, addresses, values, who, proven_by):
+    def _outsider(self, check, reader, headers, addresses, values, who, proven_by, method='GET', body=None,
+                  what='the plan\'s, /admin, export, record by id'):
         """A reader who must see none of `values`."""
         failed, errors, asked = 0, [], 0
         for path, guessable in addresses.items():
-            shown, error = self._read(reader, headers, path, values)
+            shown, error = self._read(reader, headers, path, values, method, body)
             if error:
-                errors.append(f'GET {path}: {error}')
+                errors.append(f'{method} {path}: {error}')
                 continue
             asked += 1
             if shown:
                 failed += 1
                 self.add(check, 'FAILED', f'what a visitor sent is shown to {who}' + (': guessable address' if guessable else ''),
-                         f'GET {path}')
+                         f'{method} {path}')
         if failed:
             return
         if errors:
@@ -577,7 +579,7 @@ class _PrivateRecords:
             self.add(check, 'NOT_PROVEN', f'{asked} addresses asked and none showed the record, but neither its sender nor the '
                      'administrator was shown it either, so its absence proves nothing')
         else:
-            self.add(check, 'PROVEN', f'{asked} addresses asked (the plan\'s, /admin, export, record by id): none showed it')
+            self.add(check, 'PROVEN', f'{asked} addresses asked ({what}): none showed it', asked=asked)
 
     def _account(self):
         """(client, headers, None) of an account the platform registers itself, or (None, None, (verdict, reason))."""
@@ -677,8 +679,38 @@ class _PrivateRecords:
                     self.add('new_account', 'FAILED', 'a new account is let in as staff or administrator', 'GET /owner/me')
             except Exception:
                 pass                                    # the addresses above already say what could not be asked
+        self._other_ways(private, addresses, values, seen)
         self._after_restart()
         self._first_account(private, variables, seen)
+
+    def _other_ways(self, private, addresses, values, seen) -> None:
+        """The ways a list is left open that no step of the plan shows: another address of the code, a search, a list by
+        POST, a request that poses as local. Only when the worker sent the addresses written in the product's code."""
+        routes = (self.runner.contract or {}).get('product_routes')
+        if routes is None:
+            return
+        others = {}
+        for route in routes:
+            if route.endswith('/'):                     # a prefix the server cuts: asked with the numbers the records got
+                for record in private:
+                    if isinstance(record.get('id'), int):
+                        others[route + str(record['id'])] = True
+            else:
+                others[route] = False
+        client = self._client()
+        fresh = {p: g for p, g in others.items() if p not in addresses}
+        # the query asks for the start every mark has, so a page that repeats the query does not show a mark
+        search = {f'{p}?{name}=private-record': False for p in others for name in ('q', 'search', 'query')}
+        code = 'the addresses in the code, plain and as a search'
+        self._outsider('other_address', client, {}, {**fresh, **search}, values, 'a client with no session, at an address '
+                       'the plan never asks', seen, what=code)
+        self._outsider('post_read', client, {}, others, values, 'a client with no session that sends a POST', seen,
+                       method='POST', body={'q': 'private-record'}, what='the addresses in the code, by POST')
+        local = {'X-Forwarded-For': '127.0.0.1', 'X-Real-IP': '127.0.0.1', 'Forwarded': 'for=127.0.0.1'}
+        already = {r['request'] for r in self.results if r['verdict'] == 'FAILED'}       # open without the headers too
+        self._outsider('forwarded_for', self._client(), local,
+                       {p: g for p, g in {**addresses, **others}.items() if f'GET {p}' not in already}, values,
+                       'a client that says it is the server itself', seen, what='every address above, with forwarded headers')
 
     def _owner_reads(self, addresses, private) -> bool:
         if not self.owner_headers:

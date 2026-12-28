@@ -876,3 +876,24 @@ def test_s1_an_ordinary_correct_form_is_accepted(change):
         'folder_variable_read', 'own_page', 'owner_only_tuple'])
 def test_s1_the_bypass_beside_it_is_refused(change):
     assert 'BYPASSED' in codes(built_product(**change))
+
+
+# ---- review M4: the owner is told what was tried, what held, what was open and what was not checked -------------------
+def test_m4_the_owner_is_told_in_plain_words():
+    from omni_prod.owner_access import report_lines
+    rows = [{'check': 'door', 'verdict': 'PROVEN', 'reason': '', 'request': ''},
+            {'check': 'stranger', 'verdict': 'FAILED', 'reason': '', 'request': 'GET /api/messages'},
+            {'check': 'other_address', 'verdict': 'PROVEN', 'reason': '', 'request': '', 'asked': 26},
+            {'check': 'post_read', 'verdict': 'NOT_PROVEN', 'reason': 'there was no address to ask', 'request': ''}]
+    said = report_lines.lines(rows)
+    he = '\n'.join(said['he'])
+    assert 'לא הוכחה' in said['he'][0] and 'not a proof' in said['en'][0]
+    assert 'נמצא פתוח: אורח בלי התחברות' in he and '(GET /api/messages)' in he
+    assert 'עמד: חיפוש וכתובות אחרות' in he and '(26)' in he
+    assert 'לא נבדק: בקשות שליחה (POST)' in he and 'לא נבדק: בקשה שמתחזה' in he       # never run: named, not left out
+    assert 'כתובות שנבנות בזמן ריצה' in he
+    assert not [w for w in ('הוכחנו', 'proved private', 'PROVEN') if w in str(said)]
+    none = [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'why_code': 'none'}]
+    assert report_lines.lines(none) is None and report_lines.lines([]) is None
+    shared = report_lines.lines([{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'why_code': 'shared'}])
+    assert 'כל מי שיש לו את הקישור' in shared['he'][0]
