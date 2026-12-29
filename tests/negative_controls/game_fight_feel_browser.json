@@ -131,7 +131,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/probe.py",
-     "old": "if x['left'] > 0 and not x['left'] - 1 <= x['at'] <= x['right'] + 1:",
+     "old": "if x['left'] > 0 and 0 <= x['at'] <= x['W'] and not x['left'] - 1 <= x['at'] <= x['right'] + 1:",
      "new": "if False:"
     }
    ],
