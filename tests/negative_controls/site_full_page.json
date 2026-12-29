@@ -1533,7 +1533,7 @@
    "id": "PHONE1",
    "envs": ["browser"],
    "what": "the sample's phone number is sized so a wider fallback font runs it past the screen",
-   "mutations": [{"file": "docs/design/samples/site-engine-sample.html", "old": "clamp(2.6rem,11vw,10rem)", "new": "clamp(2.6rem,13vw,12rem)"}],
+   "mutations": [{"file": "docs/design/samples/site-engine-sample.html", "old": "clamp(2.6rem,9.5vw,8.5rem)", "new": "clamp(2.6rem,13vw,12rem)"}],
    "targets": ["tests/test_site_full_page.py::TheControlsPressed::test_the_phone_number_fits_every_width_in_a_wider_fallback_font"],
    "expect_failed": ["test_the_phone_number_fits_every_width_in_a_wider_fallback_font"]
   }
