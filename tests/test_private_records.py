@@ -109,11 +109,73 @@ def test_a_brochure_and_a_game_are_not_touched(built):
         assert not private(built(text)[2]), text
 
 
-def test_a_shared_tool_only_by_the_customers_answer(built):
+def test_a_shared_tool_only_by_the_customers_explicit_choice(built):
     said = 'A shared task list for our team, everyone sees everything'
     assert private(built(said, {'personal_data': 'yes'})[2])    # words alone turn nothing off
-    _, full, contract = built(said, {'audience': 'internal', 'login': 'none', 'personal_data': 'yes'})
+    _, full, contract = built(said, {'audience': 'internal', 'login': 'none', 'personal_data': 'yes',
+                                     'access_scope': 'open_link'})
     assert d.SHARED_TOOL_LINE in full and not private(contract)
+
+
+# ---- review M3: nothing that sounds private opens the records, and nothing is recorded that was not chosen -------------
+SOUNDS_PRIVATE = ['אתר להזמנת תורים למספרה, רק הצוות רואה את התורים', 'אתר לסלון יופי עם קביעת תורים. רק אני רואה את התורים',
+                  'אתר לברבר, לקוחות קובעים תור ורק אני והעובדים רואים', 'אתר לעסק עם טופס יצירת קשר',
+                  'אתר לבניין: הדיירים נכנסים עם סיסמה לשלם ועד בית, ורק אני רואה את התשלומים', 'מערכת לניהול תורים, רק לצוות']
+ANSWERS = [{'personal_data': 'yes', 'audience': 'internal'},
+           {'personal_data': 'yes', 'audience': 'internal', 'login': 'roles'},
+           {'personal_data': 'yes', 'audience': 'internal', 'login': 'none', 'access_scope': 'internal_link'}]
+
+
+@pytest.mark.parametrize('answers', ANSWERS, ids=['team', 'team_with_sign_in', 'internal_tool'])
+@pytest.mark.parametrize('text', SOUNDS_PRIVATE)
+def test_our_team_and_internal_tool_keep_the_records_behind_the_door(built, text, answers):
+    brief, full, contract = built(text, answers)
+    assert private(contract), full
+    assert d.SHARED_TOOL_LINE not in full and d.PRIVATE_RECORDS_LINE in full
+    said = json.dumps(d.summary(brief, 'he', account_id='usr_x'), ensure_ascii=False)
+    assert 'את מה שמבקרים משאירים רואים רק אתם והצוות שלכם' in said and 'כל מי שיש לו את הקישור רואה' not in str(
+        d.summary(brief, 'he', account_id='usr_x')['included'])
+
+
+def test_the_open_choice_says_what_it_does_and_the_summary_repeats_it(built, monkeypatch):
+    brief, full, contract = built(SOUNDS_PRIVATE[1], {'personal_data': 'yes', 'audience': 'internal', 'login': 'none'})
+    asked = next(q for q in d.pending(brief) if q.id == 'access_scope')      # "our team": the choice is put to them
+    option = next(o for o in asked.options if o.value == 'open_link')
+    assert 'כל מי שיש לו את הקישור רואה ומשנה את כל הרשומות' in option.he
+    opened, full, contract = built(SOUNDS_PRIVATE[1], {'personal_data': 'yes', 'audience': 'internal', 'login': 'none',
+                                                       'access_scope': 'open_link'})
+    assert not private(contract) and d.SHARED_TOOL_LINE in full
+    for lang, words in (('he', 'כל מי שיש לו את הקישור רואה ומשנה את כל הרשומות, כפי שבחרתם'),
+                        ('en', 'Anyone with the link sees and changes every record, as you chose'),
+                        ('ar', 'كل من لديه الرابط يرى كل السجلات ويغيّرها')):
+        assert words in str(d.summary(opened, lang, account_id='usr_x')['included'])
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')                            # off: three options, and no fourth value
+    assert 'open_link' not in [o.value for o in d.as_shown(d.BY_ID['access_scope']).options]
+    with pytest.raises(ValueError):
+        d.answer(brief, {'access_scope': 'open_link'})
+
+
+def test_with_the_door_on_words_pick_no_access_option(monkeypatch):
+    from omni_prod.intake import conversation_agent as agent
+    words = ['רק הצוות רואה את התורים', 'רק אנחנו', 'כלי פנימי', 'only my staff', 'internal tool', 'רק אני רואה אותם']
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
+    assert agent.access_scope_choice('רק הצוות רואה את התורים') == 'internal_link'      # main's word reading, unchanged
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'on')
+    assert [agent.access_scope_choice(w) for w in words] == [None] * len(words)
+    for number, o in enumerate(d.ACCESS_SCOPE_DOOR.options, 1):
+        assert agent.access_scope_choice(str(number)) == agent.access_scope_choice(o.he) == o.value
+
+
+BRIEFS_THAT_ANSWER = ['גישה: האתר פתוח לכולם לצפייה, בלי התחברות. הפניות מהטופס נשמרות במערכת ורק אני רואה אותן. זו תשובה סופית.',
+                      'Access: internal tool; only the owner gets the link (no public pages).',
+                      'הרשמה לשיעור היא טופס עם שם וטלפון בלבד. המתחרה שלנו עשה כך. כניסה למנהל בלבד.',
+                      'רק המנהל מתחבר למערכת הסאונד', 'בחרתם: האתר הוא כלי פנימי']
+
+
+@pytest.mark.parametrize('text', BRIEFS_THAT_ANSWER)
+def test_an_assumed_audience_brings_no_extra_question(built, text):
+    brief = built(text, {'personal_data': 'yes'})[0]
+    assert 'access_scope' not in [q.id for q in d.pending(brief)]
 
 
 # ---- public display: only a typed answer or a quote the customer can see --------------------------------------------
@@ -151,7 +213,7 @@ def test_off_the_reading_and_the_questions_are_mains(built, monkeypatch):
     assert not sign_in_line(built(text)[1]).startswith('Sign-in: NONE')        # on: no wording removes a sign-in
     for text in M2:                                             # off too, a sign-in main recommended is still recommended
         assert not sign_in_line(built(text, flag='off')[1]).startswith('Sign-in: NONE'), text
-    values = {'login': 'none', 'personal_data': 'yes', 'audience': 'internal', '_own_personal': True}
+    values = {'login': 'none', 'personal_data': 'yes', 'audience': 'internal', '_own_audience': True}
     monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
     assert not d.access_scope_newly_asked(values)
     monkeypatch.setenv('OMNI_OWNER_ACCESS', 'on')
@@ -615,7 +677,7 @@ def engine():
 
 def test_the_module_is_installed_only_where_records_are_private_and_the_switch_is_on(monkeypatch):
     from omni_prod.owner_access import FILE, placement
-    contract = scope()
+    contract = {'defaults_applied': [pa.PRIVATE_DEFAULT]}
     monkeypatch.setenv('OMNI_OWNER_ACCESS', 'off')
     off = engine()
     assert placement.install(off, contract=contract) == 'flag_off'
@@ -625,7 +687,7 @@ def test_the_module_is_installed_only_where_records_are_private_and_the_switch_i
     assert placement.install(on, contract=contract) == 'on'
     assert on.repository_transform({FILE: 'mine'})[FILE] == placement.SOURCE
     assert isinstance(on.architect, placement.OwnerAccessArchitect) and placement.report(on)['status'] == 'NOT_RUN'
-    for kwargs in ({'contract': dict(contract, defaults=[])}, {'contract': contract, 'is_game': True}):
+    for kwargs in ({'contract': dict(contract, defaults_applied=[])}, {'contract': contract, 'is_game': True}):
         other = engine()
         assert placement.install(other, **kwargs) == 'not_applicable' and other.repository_transform is None
     kit = engine()
@@ -693,3 +755,175 @@ def test_a_product_with_the_business_kit_is_left_to_the_kits_own_check():
         executor.scope = scope()
         executor.execute(repository=repo, spec=spec)
         assert ('private_submissions' in staged[-1]['scope']['defaults']) is kept, kit
+
+
+# ---- review M5 and S3: with `owner`, one account only -- and its own contract is the one its screens compile ----------
+OWNER_ACCOUNT, OTHER_ACCOUNT = 'usr_GCWlMxENgr9vpwph', 'usr_somebody_else'
+
+
+def _as_account(account, work):
+    token = d.ASKING.set(account)
+    try:
+        return work()
+    finally:
+        d.ASKING.reset(token)
+
+
+@pytest.mark.parametrize('led', [False, True], ids=['plain', 'led_turn'])
+def test_m5_another_accounts_prompt_and_brief_are_mains_byte_for_byte(monkeypatch, led):
+    from omni_prod.intake import interpreter
+    monkeypatch.setattr(interpreter, '_led_on', lambda: led)
+
+    def seen(flag, account):
+        monkeypatch.setenv('OMNI_OWNER_ACCESS', flag)
+
+        def work():
+            brief = d.answer(d.start('אתר לעסק עם טופס יצירת קשר', d.RECOMMEND), {'personal_data': 'yes'})
+            return interpreter.system_for(), d.build_prompt(brief)[0], [q.to_dict() for q in d.pending(brief)]
+        return _as_account(account, work)
+    off = seen('off', OTHER_ACCOUNT)
+    assert seen('owner', OTHER_ACCOUNT) == off and seen('owner', None) == off
+    mine = seen('owner', OWNER_ACCOUNT)
+    assert 'public_records' in mine[0] and 'public_records' not in off[0] and d.PRIVATE_RECORDS_LINE in mine[1]
+
+
+def test_every_conversation_turn_knows_who_is_asking(monkeypatch):
+    from omni_prod import investor_app as app
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'owner')
+    monkeypatch.setattr(app, '_brief_repo', lambda: None)          # no database here: what is asked is who the turn is for
+    monkeypatch.setattr(app, '_conversation_store', lambda: None)
+    before = d.ASKING.set(None)
+    try:
+        app._supervisor('key', OWNER_ACCOUNT)
+        assert d.switched_on()
+        app._supervisor('key', OTHER_ACCOUNT)
+        assert not d.switched_on()
+    finally:
+        d.ASKING.reset(before)
+
+
+def test_s3_the_dismissal_check_and_the_first_gate_compile_as_the_account_does(monkeypatch):
+    from omni_prod import investor_app as app
+    from omni_prod.conversation.supervisor import ConversationSupervisor
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'owner')
+
+    def work():
+        brief = d.answer(d.start('אתר לעסק עם טופס יצירת קשר', d.RECOMMEND), {'personal_data': 'yes'})
+        row = SimpleNamespace(brief=brief, revision=1)
+        full = d.build_prompt(brief)[0]
+        own = pa.ProductArchitect(account_id=OWNER_ACCOUNT).compile(full, project_id='p', contract_version=1)
+        assert app._dismissal_plan_keys(row) == ([r.key for r in own.capability_plan.requirements]
+                                                 + [r.kind for r in own.infrastructure])
+        seen = []
+        real = pa.ProductArchitect.compile
+
+        def watch(self, *a, **k):
+            seen.append(self.account_id)
+            return real(self, *a, **k)
+        monkeypatch.setattr(pa.ProductArchitect, 'compile', watch)
+        ConversationSupervisor._contract_open(SimpleNamespace(_CONTRACT_CARD={}), row)
+        return seen
+    assert _as_account(OWNER_ACCOUNT, work)[-1] == OWNER_ACCOUNT
+
+
+# ---- review S1: ordinary correct forms are accepted, and the bypasses beside them stay refused -----------------------
+_ACCESS = 'access = OwnerAccess(os.path.join(os.environ["DATA_DIR"], "owner-access"), lang="en")'
+_HEAD = 'import os\nfrom pathlib import Path\nDATA = Path(os.environ["DATA_DIR"])\n'
+
+
+def _routes(old, new):
+    assert old in PRODUCT, old
+    return PRODUCT.replace(old, new)
+
+
+@pytest.mark.parametrize('change', [
+    lambda: {'app.py': _routes(_ACCESS, 'OWNER_DIR = os.path.join(os.environ["DATA_DIR"], "owner-access")\n'
+                                        'access = OwnerAccess(OWNER_DIR, lang="en")')},
+    lambda: {'app.py': '"""Clinic site. The administrator (owner-access folder) comes from owner_access.py."""\n' + PRODUCT},
+    lambda: {'index.html': '<a href="/owner/">Manager</a>'},
+    lambda: {'helper.py': 'FOOTER = "<a href=\'/owner/\'>Manager</a>"\n'},
+    lambda: {'helper.py': 'def one(path):\n    return path.startswith("/api/owner/")\n'},
+    lambda: {'static/app.js': "fetch('/api/owner/' + id)"},
+    lambda: {'index.html': '<img src="/static/owner/photo.jpg">'},
+    lambda: {'helper.py': _HEAD + 'FILES = list(DATA.glob("*.json"))\n'},
+    lambda: {'app.py': _routes('        if access.handle(self):\n            return\n        path =',
+                               '        if self.path.startswith("/owner"):\n            access.handle(self)\n'
+                               '            return\n        path =')},
+    lambda: {'helper.py': 'def free(p):\n    return p.startswith(("/owner", "/health"))\n'},
+    lambda: {'helper.py': 'LOG = "gate-access.db"\n'},
+    lambda: {'.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'web_saas_acceptance': {'personas': [
+        {'id': 'v', 'steps': [{'method': 'GET', 'path': '/owner/me', 'expect_status': 401}]}]}})},
+], ids=['folder_variable', 'docstring', 'link_slash', 'server_link', 'api_owner', 'js_api_owner', 'picture', 'glob_json',
+        'guard', 'csrf_tuple', 'gate_access_db', 'plan_owner_me'])
+def test_s1_an_ordinary_correct_form_is_accepted(change):
+    assert codes(built_product(**change())) == set()
+
+
+@pytest.mark.parametrize('change', [
+    {'helper.py': 'def url(x):\n    return "/owner/" + x\n'},
+    {'helper.py': 'def url(x):\n    return f"/owner/{x}"\n'},
+    {'helper.py': 'CLAIM = "/owner/claim"\n'},
+    {'static/app.js': "fetch('/owner/' + what)"},
+    {'static/app.js': 'fetch(`/owner/${what}`)'},
+    {'static/app.js': "fetch('http://localhost:8000/owner/claim')"},
+    {'helper.py': _HEAD + 'FILES = list(DATA.glob("**/*.db"))\n'},
+    {'helper.py': _HEAD + 'FILES = list(DATA.glob("*"))\n'},
+    {'helper.py': _HEAD + 'import shutil\nshutil.make_archive("/tmp/b", "zip", os.environ["DATA_DIR"])\n'},
+    {'helper.py': _HEAD + 'OWNER_DIR = DATA / "owner-access"\nx = list(OWNER_DIR.iterdir())\n'},
+    {'helper.py': 'def mine(p):\n    if p.startswith("/owner"):\n        return "my own page"\n'},
+    {'helper.py': 'def mine(p):\n    return p.startswith(("/owner",))\n'},
+], ids=['concat', 'fstring', 'literal', 'js_concat', 'js_template', 'full_url', 'glob_deep', 'glob_all', 'archive',
+        'folder_variable_read', 'own_page', 'owner_only_tuple'])
+def test_s1_the_bypass_beside_it_is_refused(change):
+    assert 'BYPASSED' in codes(built_product(**change))
+
+
+# ---- review M4: the owner is told what was tried, what held, what was open and what was not checked -------------------
+def test_m4_the_owner_is_told_in_plain_words():
+    from omni_prod.owner_access import report_lines
+    rows = [{'check': 'door', 'verdict': 'PROVEN', 'reason': '', 'request': ''},
+            {'check': 'stranger', 'verdict': 'FAILED', 'reason': '', 'request': 'GET /api/messages'},
+            {'check': 'other_address', 'verdict': 'PROVEN', 'reason': '', 'request': '', 'asked': 26},
+            {'check': 'post_read', 'verdict': 'NOT_PROVEN', 'reason': 'there was no address to ask', 'request': ''}]
+    said = report_lines.lines(rows)
+    he = '\n'.join(said['he'])
+    assert 'לא הוכחה' in said['he'][0] and 'not a proof' in said['en'][0]
+    assert 'נמצא פתוח: אורח בלי התחברות' in he and '(GET /api/messages)' in he
+    assert 'עמד: חיפוש וכתובות אחרות' in he and '(26)' in he
+    assert 'לא נבדק: בקשות שליחה (POST)' in he and 'לא נבדק: בקשה שמתחזה' in he       # never run: named, not left out
+    assert 'כתובות שנבנות בזמן ריצה' in he
+    assert not [w for w in ('הוכחנו', 'proved private', 'PROVEN') if w in str(said)]
+    none = [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'why_code': 'none'}]
+    assert report_lines.lines(none) is None and report_lines.lines([]) is None
+    shared = report_lines.lines([{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'why_code': 'shared'}])
+    assert 'כל מי שיש לו את הקישור' in shared['he'][0]
+
+
+# ---- review S2: the finding has an owner and words the customer reads -------------------------------------------------
+@pytest.mark.parametrize('code', ['CHANGED', 'BYPASSED', 'NOT_USED'])
+def test_s2_a_placement_finding_has_an_owner_and_words(code):
+    from omni_prod import gate_words
+    from omni_prod.owner_access import placement
+    from omni_prod.site_content import owners
+    finding = placement.ACCEPTANCE_PREFIX + code
+    assert owners.owner_of(finding) == 'platform' == owners.owner_of(placement.REQUIREMENT)
+    key = gate_words.key_of(finding, 'app.py holds "/owner/"')
+    assert 'הכניסה של בעל העסק לרשומות' in json.dumps(gate_words.words(key, 'he'), ensure_ascii=False), key
+
+
+def test_s3_the_dismissal_route_knows_who_is_asking(monkeypatch):
+    from omni_prod import investor_app as app
+    from tests.capability_dismissal_harness import HE_BRIEF, Harness
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'owner')
+    before = d.ASKING.set(None)
+    try:
+        with Harness() as h:
+            h.v28.resolve_project_key.return_value = (SimpleNamespace(id=OWNER_ACCOUNT), 'tenant')
+            app.v28_discovery_start('prj_9', app.V28DiscoveryStart(prompt=HE_BRIEF, mode='recommend'), h.req)
+            d.ASKING.set(None)
+            with pytest.raises(app.HTTPException):
+                app.v28_capability_dismissal(
+                    'prj_9', app.V28CapabilityDismissal(key='game.matchmaking', brief_revision=1), h.req)
+            assert d.ASKING.get() == OWNER_ACCOUNT
+    finally:
+        d.ASKING.reset(before)

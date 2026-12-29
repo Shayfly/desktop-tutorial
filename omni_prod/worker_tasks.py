@@ -65,8 +65,9 @@ def set_acceptance_scope(engine, contract: dict | None) -> None:
     target = find_in_chain(getattr(engine, 'executor', None), BehaviorAcceptanceExecutor)
     if target is None or not contract:
         return
-    target.scope = {k: contract.get(k) for k in ('infrastructure', 'required_integrations', 'user_roles',
-                                                  'defaults_applied', 'prompt')}
+    target.scope = {k: contract.get(k) for k in ('infrastructure', 'required_integrations', 'user_roles', 'prompt')}
+    # one name in every scope, a build's and a change's (contract_scope_for_version): 'defaults'
+    target.scope['defaults'] = contract.get('defaults_applied')
 
 
 APPROVED_PREFIX = 'APPROVED-'

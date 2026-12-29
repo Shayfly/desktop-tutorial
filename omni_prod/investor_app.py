@@ -2357,7 +2357,7 @@ def _discovery_view(row, lang: str) -> dict:
     for q in d.QUESTIONS:
         f = brief.fields.get(q.field)
         if f:
-            answered.append({**q.to_dict(lang), 'value': f['value'], 'value_label': d._label(q, f['value'], lang),
+            answered.append({**d.as_shown(q).to_dict(lang), 'value': f['value'], 'value_label': d._label(q, f['value'], lang),
                              'source': f['source']})
     return {
         'brief': row.to_dict(), 'prompt': brief.prompt, 'mode': brief.mode,
@@ -2976,6 +2976,7 @@ def _supervisor(key: str, account_id: str | None = None):
     """Paid intake runs only through durable reservations on the worker (Issue #12):
     no model gateway is built on the API host."""
     from .conversation.supervisor import ConversationSupervisor
+    _asked_by(account_id)        # every turn's questions, lines and reading prompt follow the asking account (owner_access, `owner`)
     reservations = enqueue = None
     redis_url = os.getenv('OMNI_REDIS_URL', '').strip()
     if os.getenv('OMNI_INTAKE_MODEL') == '1' and os.getenv('OMNI_INTAKE_VIA_WORKER') == '1' \
@@ -3880,6 +3881,7 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
     lang = _lang(request)
+    _asked_by(account.id)        # the plan compiled here is the asking account's, as the plan screen's (owner_access)
 
     def refuse(status: int, code: str, **detail):
         return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
@@ -3970,7 +3972,7 @@ def _dismissal_plan_keys(row) -> list[str]:
         prompt = d.build_prompt(row.brief)[0]
     except ValueError as exc:
         raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
-    contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
+    contract = ProductArchitect(account_id=d.ASKING.get()).compile(prompt, project_id='dismissal-check', contract_version=1)
     return [r.key for r in contract.capability_plan.requirements] + [r.kind for r in contract.infrastructure]
 
 

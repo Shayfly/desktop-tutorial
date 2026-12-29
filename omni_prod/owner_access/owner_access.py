@@ -621,7 +621,8 @@ class OwnerAccess:
         parts = []
         if fresh:
             parts.append(_first_entry(text, name, bool(found["password"])))
-        panel = f'<h1>{role}</h1><p class="who"><bdi>{name}</bdi></p><a class="button" href="/">{text["site"]}</a>'
+        level = "h2" if fresh else "h1"            # one h1 on a page: on a first entry it is the question above
+        panel = f'<{level}>{role}</{level}><p class="who"><bdi>{name}</bdi></p><a class="button" href="/">{text["site"]}</a>'
         if found["role"] == "admin":
             panel += _staff_section(text, self._staff())
         if found["password"]:

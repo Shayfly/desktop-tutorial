@@ -23,6 +23,7 @@ repair can change the code or correct a wrong test step, but a plan that
 drops coverage still fails (missing IDs/kinds).
 """
 from __future__ import annotations
+import ast
 
 import json
 import re
@@ -187,15 +188,31 @@ def _who_reads_not_checked(scope, kit: bool, account_id) -> list | None:
     from .owner_access import enabled
     if not enabled(account_id) or not scope:
         return None
-    private = 'private_submissions' in (scope.get('defaults') or scope.get('defaults_applied') or ())
+    private = 'private_submissions' in (scope.get('defaults') or ())
     if private and not kit:
         return None
     from .discovery import SHARED_TOOL_LINE
     block = str(scope.get('prompt') or '').rpartition('--- Approved project brief (binding; fingerprint ')[2]
-    why = ('the business kit keeps the records and has its own check' if private else
-           'the customer chose a shared tool: everyone with the link sees and changes' if SHARED_TOOL_LINE in block else
-           'the approved contract keeps no records of visitors')
-    return [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'reason': why, 'request': ''}]
+    code, why = (('kit', 'the business kit keeps the records and has its own check') if private else
+                 ('shared', 'the customer chose a shared tool: everyone with the link sees and changes')
+                 if SHARED_TOOL_LINE in block else ('none', 'the approved contract keeps no records of visitors'))
+    return [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'reason': why, 'request': '', 'why_code': code}]
+
+
+_ROUTE_CONSTANT = re.compile(r'/[A-Za-z0-9_\-./]{1,79}')
+_MOST_ROUTES = 40
+
+
+def _product_routes(repository) -> list[str]:
+    """The addresses written in the product's server code, for the check of who reads (not those under /owner)."""
+    from .owner_access.placement import _docstrings, _server_files
+    found = set()
+    for tree in _server_files(repository).values():
+        skip = _docstrings(tree)
+        found |= {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and id(node) not in skip
+                  and isinstance(node.value, str) and _ROUTE_CONSTANT.fullmatch(node.value)
+                  and not node.value.startswith(('/owner', '//'))}
+    return sorted(found)[:_MOST_ROUTES]
 
 
 def bind_account(executor, account_id) -> None:
@@ -273,8 +290,10 @@ class BehaviorAcceptanceExecutor:
             config['kit_roles'] = declared_roles(repository)
             config['runner'], script = kit_acceptance.ship(config['runner'], script)
         if 'private_submissions' in ((config['scope'] or {}).get('defaults') or ()):
-            from .owner_access import gate_script                    # the platform as the product's operator, in this sandbox only
+            from .owner_access import enabled, gate_script          # the platform as the product's operator, in this sandbox only
             script = gate_script.ship(script)
+            if enabled(self.account_id):
+                config['scope'] = {**config['scope'], 'product_routes': _product_routes(repository)}
         # what the customer decided about people's details, against what the site does: written down, it stops nothing (privacy_report)
         from . import privacy_report
         look, looking, looks_for = privacy_report.prepare(self.scope, script)     # with whatever was added above
@@ -338,6 +357,9 @@ class BehaviorAcceptanceExecutor:
                                                         'missing_kinds', 'not_required_kinds', 'covered_kinds')}
         if unchecked or parsed.get('private_records'):
             self.last_report['private_records'] = unchecked or parsed['private_records']
+            from .owner_access import enabled, report_lines
+            if enabled(self.account_id) and (said := report_lines.lines(self.last_report['private_records'])):
+                self.last_report['private_lines'] = said
         if organisations:
             self.last_report['organisations'] = organisations
         if look:

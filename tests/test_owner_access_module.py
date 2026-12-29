@@ -254,6 +254,7 @@ class Claim(Base):
         page = client.get("/owner", headers={"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate"})[1]
         self.assertIn('id="first"', page)
         self.assertIn("אתה מחובר כמנהל", page)
+        self.assertEqual(page.count("<h1>"), 1, "one heading of the first level on a page (review B1)")
         with contextlib.closing(sqlite3.connect(os.path.join(self.root, "access.db"))) as db:
             self.assertIsNone(db.execute("SELECT password FROM users").fetchone()[0])
 

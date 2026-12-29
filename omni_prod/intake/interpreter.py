@@ -271,9 +271,7 @@ _PUBLIC_RECORDS_RULE = (' One more field: public_records, value yes. Propose it 
 
 
 def _public_records_offered() -> bool:
-    from ..owner_access import FLAG, enabled
-    enabled()                                  # a mistyped value raises
-    return (os.getenv(FLAG) or 'off').strip().lower() != 'off'
+    return d.switched_on()         # the asking account's (review M5): with `owner`, every other account's prompt is main's
 
 PROMPT_VERSION = 'intake-prompt/8-json-first'
 # The owner, 2026-11-26 (WAREHOUSE 136, option a): the model read only the first 4,000 characters of a message, and the
