@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "omni_prod/assets/app.js",
- "deleted_sha256": "08648acb7dfe87b74d50bfeb0b5edf4aaad5d7088659c5ce18704061548690d8",
+ "deleted_sha256": "4140edc162d920193ddbbdadf4b8fdb709efd7817e2a8d61a5d178b060a6eb47",
  "reason": "Upgrade: a failed, stopped or lost addition shows what was bought, what may have been charged with no answer, and a button that asks a new estimate for the same plan; a proposal is worded as a proposal. The words of other changes are kept.",
  "pr": "game-continue",
  "author": "claude-code",

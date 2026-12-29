@@ -1,7 +1,7 @@
 {
  "kind": "deletion",
  "path": "omni_prod/assets/visual-edit.js",
- "deleted_sha256": "49abac498a0e9c80ec6788de500e0234acfadb04d1100d744fb6f3dd57aaee47",
+ "deleted_sha256": "28a5b29271562826f87325ef6bf8f8d6dc1f8bc654b995f0823c99c87926daa0",
  "reason": "Upgrade: the visual editor shows the plan and the estimate of an addition to a game beside the button that starts its purchase, and its question and its try-again button. The words of every other change are the same; no check is removed.",
  "pr": "game-continue",
  "author": "claude-code",
