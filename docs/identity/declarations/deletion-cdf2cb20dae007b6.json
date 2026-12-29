@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/saved_characters.json",
+ "deleted_sha256": "e43843902e206931c3f5950f7d51fe3918f017ae661135cde84518740f2d1ba6",
+ "reason": "SC10: with the joined art changes the first listing page holds another character, so under the mutation the two picture tests fail instead of the routes test. The mutation is unchanged and still caught.",
+ "pr": "claude/game-quality",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "pending the owner's signature"
+}
