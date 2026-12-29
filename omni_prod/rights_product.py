@@ -483,6 +483,13 @@ class RecordedRights:
     def assess(self, prompt, *, target_markets=('US', 'EU', 'IL'), evidence=(), synthetic_person_media=False):
         return self._meaning.assessment(prompt, markets=target_markets, evidence=evidence, synthetic_person_media=synthetic_person_media)
 
+    def undecided(self, text: str) -> str:
+        """A description a model planned for this request (a picture, a stage), without the names the decision already settled, in his spelling and in
+        English (he wrote "מריו", the plan writes "Mario"): one the customer may use stays his, and a
+        borrowed one goes back before its picture is bought (watch_pictures). What is left is for the old gate: a name nobody decided on."""
+        m = self._meaning
+        return blank(text, [*(n for r in m.allowed for n in (*r['names'], *(r.get('english') or ()))), *m.names, *m.unsure])
+
 
 def without_item(evidence) -> list:
     return [x for x in evidence or () if x is not item_of([x])]

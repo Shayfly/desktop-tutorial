@@ -11,6 +11,7 @@ from pathlib import Path
 from ..game_layers import check as check_layers
 from ..game_roster import STRIKES
 from .guard import MAX_CODE_CHARS, check_code
+from . import packs as PK
 
 KIT_FILES = ('art.js', 'physics.js', 'save.js', 'studio.js')       # in this order: studio.js reads what the others put on window
 STUDIO = '\n'.join(Path(__file__).with_name(n).read_text(encoding='utf-8') for n in KIT_FILES)
@@ -97,6 +98,7 @@ SPRITE_PATH = re.compile(r'assets/148ai-sprite-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.
 
 
 MOTION_PATH = re.compile(r'^assets/148ai-motion-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall|block|run|crouch|get-up|move-[a-z]{2,16})\.webp$')
+
 LIVE_PATH = re.compile(r'^assets/148ai-live-[0-9]+\.mp4$')
 CLIP_PATH = re.compile(r'^assets/148ai-clip-([a-z][a-z0-9]*(?:-[a-z0-9]+)*)-(idle|walk|strike-a|strike-b|jump|hit|win|attack|special|fall|block|run|crouch|get-up|move-[a-z]{2,16})\.mp4$')
 
@@ -162,7 +164,8 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
     art = art or {}
     video = {k: art[k] for k in ('motions', 'live', 'video_on', 'moves', 'planned', 'roster', 'roster_gone', 'ui') if k in art}          # Google's videos (game_motion): checked by their own rules below, the rest of the art by the keys it always had
     layers = art.get('layers')          # the depth layers of the stages (game_layers), checked by their own rules
-    art = {k: v for k, v in art.items() if k != 'layers'}
+    packs = art.get('packs')            # added stages as data files (packs.py, OMNI_GAME_CONTINUE): only a continued game has the key
+    art = {k: v for k, v in art.items() if k not in ('layers', 'packs')}
     art = {k: v for k, v in art.items() if k not in video}
     if set(art) - {'hero', 'stages', 'sprites', 'kinds', 'sheets', 'walk'}:
         raise ValueError(f'art has only hero, stages, sprites, kinds, sheets and walk, not {sorted(set(art) - {"hero", "stages", "sprites", "kinds", "sheets", "walk"})}')
@@ -215,6 +218,8 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         CSP = CSP.replace("media-src 'none'", "media-src 'self'")
     if any(d.get('clip') for by in (video.get('motions') or {}).values() for d in by.values()):      # the motion clips are the page's own files too
         CSP = CSP.replace("media-src 'none'", "media-src 'self'")
+    if packs is not None:          # its pack files are scripts of its own address
+        CSP = CSP.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'self'")
     return (
         '<!doctype html>\n'
         f'<html lang="{lang}" dir="{direction}">\n<head>\n<meta charset="utf-8">\n'
@@ -231,6 +236,7 @@ def build_page(code: str, *, title: str, lang: str, photos: tuple = (), art: dic
         + (f'<script>window.__photos = {json.dumps(list(photos))};</script>\n' if photos else '')
         + (f'<script>window.__art = {json.dumps({k: v for k, v in {**art, **video}.items() if v})};</script>\n' if any({**art, **video}.values()) else '') +
         (ROSTER_BLOCK if video.get('roster') else '') +
+        (PK.block(packs) if packs is not None else '') +
         f'<script>{STUDIO}</script>\n<script>\n{code}\n</script>\n</body>\n</html>\n')
 
 

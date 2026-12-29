@@ -1,0 +1,228 @@
+{
+ "pr": "game-continue",
+ "sha256": [
+  "tests/test_game_free_continue_pg.py"
+ ],
+ "controls": [
+  {
+   "id": "PGC1",
+   "what": "a QUEUED addition no longer holds a second one",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "(key, _ADDITION_MARK, ['QUEUED', 'RUNNING']))",
+     "new": "(key, _ADDITION_MARK, ['RUNNING']))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_while_one_addition_is_queued_no_second_one_starts"
+   ],
+   "expect_failed": [
+    "test_while_one_addition_is_queued_no_second_one_starts"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC2",
+   "what": "accepting a second proposal does not look for a running addition",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if _pending_addition(cur, key, followup, lang):\n            return",
+     "new": "        if False:\n            return"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_while_one_addition_is_queued_no_second_one_starts"
+   ],
+   "expect_failed": [
+    "test_while_one_addition_is_queued_no_second_one_starts"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC3",
+   "what": "\"try again\" builds at once, with no new estimate and no approval",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "followup = CG.again_mark(addition)",
+     "new": "followup = CG.mark(addition)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_lost_worker_says_what_was_bought_and_the_same_plan_is_offered_and_finished"
+   ],
+   "expect_failed": [
+    "test_a_lost_worker_says_what_was_bought_and_the_same_plan_is_offered_and_finished"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC4",
+   "what": "a lost worker reads .repository without calling it",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "version_id=d.source_version_id)).repository()\n        got = CG.ending_of",
+     "new": "version_id=d.source_version_id)).repository\n        got = CG.ending_of"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_lost_worker_says_what_was_bought_and_the_same_plan_is_offered_and_finished"
+   ],
+   "expect_failed": [
+    "test_a_lost_worker_says_what_was_bought_and_the_same_plan_is_offered_and_finished"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC5",
+   "what": "the worker is not told that the version was rejected",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "standing=lambda journal: PostgresModificationRepository(getattr(investor_app, '_v28_pool', None)).addition_standing(request['project_id'], journal, request['source_version_id'])",
+     "new": "standing=lambda journal: set()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC6",
+   "what": "a rejection in another project counts",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_repository.py",
+     "old": "WHERE project_id = %s AND evidence_json->'game_addition'->>'journal' = %s \"\n                            \"AND (%s::text IS NULL OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)\", (project_id, journal, version_id, version_id))",
+     "new": "WHERE evidence_json->'game_addition'->>'journal' = %s \"\n                            \"AND (%s::text IS NULL OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)\", (journal, version_id, version_id))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC7",
+   "what": "the flag is not asked on the web host before the accept",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _addition_needs_the_flag(account.id)\n    lang = _lang(request)",
+     "new": "    if not CG.enabled(True):\n        return None, queued\n    lang = _lang(request)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_web_host_with_the_flag_off_refuses_the_approval_aloud_and_changes_nothing"
+   ],
+   "expect_failed": [
+    "test_a_web_host_with_the_flag_off_refuses_the_approval_aloud_and_changes_nothing"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC8",
+   "what": "the evidence of the request travels with the mark, away from its text",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "rights_evidence=[])          # the worker",
+     "new": "rights_evidence=asked['rights_evidence'])          # the worker"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_the_build_reads_the_words_and_their_evidence_from_the_row_that_asked"
+   ],
+   "expect_failed": [
+    "test_the_build_reads_the_words_and_their_evidence_from_the_row_that_asked"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC9",
+   "what": "the worker does not judge the words before the pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "def _may_be_made(engine, words: str, plan: dict, lang: str, *, target_markets, rights_evidence) -> None:\n",
+     "new": "def _may_be_made(engine, words: str, plan: dict, lang: str, *, target_markets, rights_evidence) -> None:\n    return\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_name_that_is_someone_elses_is_refused_by_the_real_gate_before_anything_is_bought"
+   ],
+   "expect_failed": [
+    "test_a_name_that_is_someone_elses_is_refused_by_the_real_gate_before_anything_is_bought"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC10",
+   "what": "the worker does not read the row that asked: a mark goes on as it is",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        request = the_request(request, repository, jobs.get_request, owner=_is_owner(request['user_id']))\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_a_worker_with_the_flag_off_refuses_the_mark_and_the_plan_is_kept"
+   ],
+   "expect_failed": [
+    "test_a_worker_with_the_flag_off_refuses_the_mark_and_the_plan_is_kept"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC11",
+   "what": "a version that a restore left behind blocks its plan for good",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_repository.py",
+     "old": "OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)",
+     "new": "OR status <> 'READY_FOR_REVIEW' OR %s IS NOT NULL)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "envs": [
+    "pg"
+   ]
+  }
+ ]
+}

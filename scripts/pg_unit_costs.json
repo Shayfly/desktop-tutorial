@@ -23,6 +23,7 @@
   "tests/test_image_reading_pg.py": 1.1,
   "tests/test_rights_by_meaning_pg.py": 0.7,
   "tests/test_shot_fix_routes_pg.py": 7.5,
+  "tests/test_game_free_continue_pg.py": 12.7,
   "tests/test_crash_recovery_and_change_parity.py": 0.7,
   "tests/test_golden_mod_path_live_postgres.py": 1.7,
   "tests/test_crash_resume_pg.py": 13.7,

@@ -159,7 +159,7 @@ def _pictures_affordable(provider, studio, report: dict) -> int | None:
     return max(0, int(money // payer.provider.journal.picture_usd))
 
 
-def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: int = 0, budget_s: float = GA.ART_BUDGET_S, time_left=None, progress=None, stop=None, studio=None) -> None:
+def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: int = 0, budget_s: float = GA.ART_BUDGET_S, time_left=None, progress=None, stop=None, studio=None, only=None) -> None:
     """Both layers of every stage that has room for both, in the order of the stages. What was made is in art.files and report['layers'], the rest in report['layers_failed']."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from . import game_motion as GM
@@ -183,6 +183,8 @@ def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: i
     slots, money = GA.MAX_IMAGES - KEPT_PICTURES - len(used) - art.extra, _pictures_affordable(provider, studio, rep)
     jobs, full = [], None
     for n in range(1, len(art.stages) + 1):
+        if only is not None and n not in only:                  # an addition to a built game (game_free/continue_game.py): its new pictures only
+            continue
         fresh = sum(1 for x in LAYERS if f'layer-{n}-{x}' not in used)          # one an earlier attempt of this build paid for holds its slot already
         if full is None and budget_s <= 0:
             full = 'the build has no time left for optional pictures'

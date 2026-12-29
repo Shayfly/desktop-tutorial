@@ -847,6 +847,7 @@
   "tests/test_shot_fix_pg.py": 0.01,
   "tests/test_shot_fix_review.py": 1.94,
   "tests/test_shot_fix_routes_pg.py": 0.01,
+  "tests/test_game_free_continue_pg.py": 0.01,
   "tests/test_shot_fix_station.py": 0.01,
   "tests/test_sibling_imports_have_path.py": 4.34,
   "tests/test_signup_not_outbound.py": 3.91,

@@ -56,12 +56,21 @@ MODIFICATION_JOB = 'omni_prod.worker_tasks.execute_modification_job'
 
 def enqueue_job(pool, redis_url: str, func: str, item: str) -> None:
     """Send a build or a change back to the queue. A build's queue limit follows its account (the owner 2026-12-12:
-    queueing.build_job_timeout_for); a change keeps the queue's default."""
+    queueing.build_job_timeout_for); a change keeps the queue's default, except an addition to a game of the owner's (continue_game.long_road)."""
     from .queueing import build_job_timeout_for, enqueue_build
     if func == BUILD_JOB:
         enqueue_build(redis_url, func, item, job_id=item, timeout=build_job_timeout_for(pool, item))
     else:
-        enqueue_build(redis_url, func, item, job_id=item)
+        with pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute('SELECT user_id, followup FROM modification_requests WHERE id = %s', (item,))
+                row = cur.fetchone()
+        from .game_free.continue_game import long_road
+        if row and long_road(row[1], row[0]):
+            from .queueing import build_job_timeout
+            enqueue_build(redis_url, func, item, job_id=item, timeout=build_job_timeout(row[0]))
+        else:
+            enqueue_build(redis_url, func, item, job_id=item)
 
 
 def _say(msg: str) -> None:

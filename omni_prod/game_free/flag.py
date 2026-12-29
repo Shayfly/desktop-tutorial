@@ -165,3 +165,15 @@ def buttons_enabled(is_owner: bool, env=None) -> bool:
     if raw not in MODES:
         raise ValueError(f'OMNI_GAME_BUTTONS must be one of {list(MODES)}, not {raw!r}')
     return raw != 'off' and bool(is_owner)
+
+
+# OMNI_GAME_CONTINUE (the owner 2026-12-28: "להמשיך את השלבים", "להוסיף עוד אויבים"): a game change may add stages, enemies, backgrounds and motions, buying only the new art
+# after an estimate the owner approves (game_free/continue_game.py). It rides the change road, so OMNI_GAME_FREE_EDIT=owner is needed too. `off` (default) or `owner`; any other value raises.
+# TWO hosts read it, in this order. On: first OMNI_GAME_CONTINUE=owner on the web host (Vercel production), confirmed live, then the worker release (infra/worker-host/write-env.sh adds it
+# there). Off: the reverse, the worker first and with no addition queued (a queued one reaches a worker that refuses its mark aloud, with nothing bought and the plan kept), then the web host. Between the two the web host
+# is the one that is on, and no proposal exists yet. The other way round is refused aloud: a web host with the flag off answers the approval of an addition with 503, "nothing was started".
+def continue_enabled(is_owner: bool, env=None) -> bool:
+    raw = ((os.environ if env is None else env).get('OMNI_GAME_CONTINUE') or 'off').strip().lower()
+    if raw not in MODES:
+        raise ValueError(f'OMNI_GAME_CONTINUE must be one of {list(MODES)}, not {raw!r}')
+    return raw != 'off' and bool(is_owner)

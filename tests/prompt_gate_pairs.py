@@ -1274,3 +1274,78 @@ GAME_FACING = Pair(
                 {'facing': [{'n': 3, 'way': 'unsure'}, {'n': 1, 'way': 'right'}, {'n': 2, 'way': 'left'}]}),
                facing_accepted, 'an answer in the shape the prompt asks for passes the reader')))
 PAIRS = PAIRS + (GAME_FACING,)
+
+
+# A game that is continued (owner 2026-12-28): the addition the model is asked to name, and the stages it is asked to write, against the code that reads them
+# (continue_game.plan_of on a repository with one role and video, and packs.check_stages).
+def _cg():
+    from omni_prod.game_free import continue_game as CG
+    return CG
+
+
+_ADD_QUOTE = 'add a bear'
+
+
+def addition_answer(**changed) -> dict:
+    return {'summary': 'more', 'new_stages': 1, 'stages_now': 3, 'stages_quote': _ADD_QUOTE, 'other_changes': [_ADD_QUOTE],
+            'backgrounds': [{'about': 'a forest', 'moving': 'leaves', 'quote': _ADD_QUOTE}],
+            'roles': [{'role': 'bear', 'kind': 'enemy', 'look': 'a brown bear', 'human': False, 'quote': _ADD_QUOTE}],
+            'motions': [{'role': 'bat', 'motion': 'hit', 'quote': _ADD_QUOTE}],
+            'stage_changes': [{'stage': 1, 'change': 'darker', 'quote': _ADD_QUOTE}], **changed}
+
+
+def addition_problems(answer: dict) -> list:
+    from types import SimpleNamespace
+    CG = _cg()
+    repository = {CG.B.CODE_FILE: 'code', CG.B.NOTES_FILE: json.dumps({'lang': 'en', 'title': 't', 'generated_art': {'video': {}}}),
+                  'assets/148ai-stage-1.png': 'x', 'assets/148ai-sprite-bat.png': 'x'}
+    try:
+        CG.plan_of(answer, repository, SimpleNamespace(lang='en'), _ADD_QUOTE)
+    except CG.Refused as exc:
+        return [str(exc)]
+    return []
+
+
+def addition_keys_taught(text: str) -> None:
+    doc = addition_answer()
+    wanted = {'addition', 'question', 'quote', *doc} | {k for v in doc.values() if isinstance(v, list) for x in v if isinstance(x, dict) for k in x}
+    said = set(re.findall(r'"(\w+)":', text))
+    if said - wanted or wanted - said - {'quote'}:
+        raise AssertionError(f'the prompt names keys {sorted(said)}, the reader is given {sorted(wanted)}')
+    if problems := addition_problems(doc):
+        raise AssertionError(f'an answer with every key the prompt teaches is refused: {problems}')
+
+
+def addition_kinds_and_motions_accepted(text: str) -> None:
+    kinds = re.search(r'"kind": "([a-z|]+)"', text).group(1).split('|')
+    motions = re.search(r'"motion": "([a-z|-]+)"', text).group(1).split('|')
+    for kind in kinds:
+        if problems := addition_problems(addition_answer(roles=[{'role': 'bear', 'kind': kind, 'look': 'a bear', 'quote': _ADD_QUOTE}])):
+            raise AssertionError(f'the kind {kind!r} is offered and refused: {problems}')
+    for motion in motions:
+        if problems := addition_problems(addition_answer(motions=[{'role': 'bat', 'motion': motion, 'quote': _ADD_QUOTE}])):
+            raise AssertionError(f'the motion {motion!r} is offered and refused: {problems}')
+
+
+def stage_answers_accepted(text: str) -> None:
+    from omni_prod.game_free import packs as PK
+    if '{"stages": [' not in text or '"background" is an index from 0 to backgrounds-1' not in text:
+        raise AssertionError('the prompt no longer teaches the answer the gate reads: update the check')
+    if PK.check_stages([{'background': 0}, {'background': 2}], 2, 3):
+        raise AssertionError('the first and last background index the prompt allows are refused')
+    if not PK.check_stages([{'background': 3}], 1, 3):
+        raise AssertionError('an index past backgrounds-1 is accepted, and the prompt says it is not one')
+
+
+GAME_ADDITION = Pair(
+    key='game_addition',
+    name='the prompts of a continued game (continue_game.ASK, PACK_SYSTEM, PACK_EDIT_SYSTEM) vs continue_game.plan_of and packs.check_stages',
+    modules=('omni_prod.game_free.continue_game',),
+    prompts={'ASK': lambda: _cg().ASK, 'PACK_SYSTEM': lambda: _cg().PACK_SYSTEM, 'PACK_EDIT_SYSTEM': lambda: _cg().PACK_EDIT_SYSTEM},
+    gate='continue_game.plan_of, packs.check_stages',
+    checks=(
+        Custom('ASK', addition_keys_taught, 'the keys the prompt teaches are the keys the reader is given, and such an answer is accepted'),
+        Custom('ASK', addition_kinds_and_motions_accepted, 'every kind and motion the prompt offers is accepted'),
+        Custom('PACK_SYSTEM', stage_answers_accepted, 'the stages and the background index the prompt teaches pass the gate'),
+        Custom('PACK_EDIT_SYSTEM', stage_answers_accepted, 'the changed stages and the background index the prompt teaches pass the gate')))
+PAIRS = PAIRS + (GAME_ADDITION,)

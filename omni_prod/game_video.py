@@ -130,14 +130,14 @@ def music_prefix(build_id: str) -> str:
     return f'{build_id}:game-music:'         # game_music.py; its pieces count under the same one cap
 
 
-def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_before: int = 0, cap_usd: Decimal = MAX_BUILD_USD):
+def budget_journal(inner, *, build_id: str, env, picture_cap: int, pictures_before: int = 0, cap_usd: Decimal = MAX_BUILD_USD, kind=None):
     """The journal of one game build, holding the one cap of its pictures, its video and its music. A picture counts at the highest configured Google
     picture price, or at the most one picture may cost (game_studio_art.MAX_IMAGE_USD) when no price is configured."""
     from .game_studio_art import MAX_IMAGE_USD, art_prefix
     from .providers.google_image import price, transparent_price
     from .providers.image_provider import BuildBudgetJournal
     known = [p for p in (price(env), transparent_price(env)) if p is not None]
-    return BuildBudgetJournal(inner, build_prefix=f'{build_id}:', picture_prefix=art_prefix(build_id), picture_cap=picture_cap,
+    return (kind or BuildBudgetJournal)(inner, build_prefix=f'{build_id}:', picture_prefix=art_prefix(build_id), picture_cap=picture_cap,
                               picture_usd=max(known) if known else MAX_IMAGE_USD, video_prefix=video_prefix(build_id), cap_usd=cap_usd,
                               pictures_before=pictures_before, music_prefix=music_prefix(build_id))
 
