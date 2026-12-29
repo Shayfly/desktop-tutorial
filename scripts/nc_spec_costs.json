@@ -568,7 +568,22 @@
   "worker_disk_cleanup_no_sudo.json": 11,
   "workflow_secrets_trust_323.json": 34,
   "workspace_tests_in_ci.json": 11,
-  "write_env_build_incidents.json": 2
+  "write_env_build_incidents.json": 2,
+  "site_art_guards.json": 9,
+  "site_art_plan.json": 23,
+  "site_full_page.json": 73,
+  "site_estimate.json": 11,
+  "site_reading.json": 15,
+  "site_engine_joined.json": 6,
+  "brief_judge_request.json": 1,
+  "site_addresses.json": 3,
+  "site_asks.json": 4,
+  "site_claims.json": 7,
+  "site_engine_guards.json": 10,
+  "site_gate_pages.json": 3,
+  "site_own_pictures.json": 4,
+  "site_pictures_retry.json": 6,
+  "site_same_value.json": 6
  },
  "costs": {
   "rights_by_meaning.json": 96,
@@ -1132,6 +1147,22 @@
   "worker_disk_cleanup_no_sudo.json": 5,
   "workflow_secrets_trust_323.json": 1,
   "workspace_tests_in_ci.json": 4,
-  "write_env_build_incidents.json": 1
- }
+  "write_env_build_incidents.json": 1,
+  "site_art_guards.json": 42,
+  "site_art_plan.json": 70,
+  "site_full_page.json": 118,
+  "site_estimate.json": 1,
+  "site_reading.json": 17,
+  "site_engine_joined.json": 43,
+  "brief_judge_request.json": 1,
+  "site_addresses.json": 1,
+  "site_asks.json": 1,
+  "site_claims.json": 1,
+  "site_engine_guards.json": 12,
+  "site_gate_pages.json": 7,
+  "site_own_pictures.json": 2,
+  "site_pictures_retry.json": 1,
+  "site_same_value.json": 3
+ },
+ "_site_engine_run": "2026-12-29: the website specs this pull request adds or changes are measured, not estimated: from the negative-controls (1)-(55) logs of v24-ci run 52519831388 on the pull request (scripts/nc_spec_costs_refresh.measure); it replaces the hand estimates of 2026-12-28."
 }

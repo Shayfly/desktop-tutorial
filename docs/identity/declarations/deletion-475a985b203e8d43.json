@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_full_page.py",
+ "deleted_sha256": "59348f3543bb35e37faf0818361bfe09607ef15c5c22d4e3e4ce5d4eea023304",
+ "reason": "The tests follow the new gate; the desktop width tried is 1280px.",
+ "pr": "site-free-design",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/fact_canon.py",
+ "deleted_sha256": "e5d4a5dd419bbe7996d4252379ca5a5fd897447e6e74b87b572d40aaab1ab898",
+ "reason": "Opening hours: a day letter must stand alone, not end the word before it.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

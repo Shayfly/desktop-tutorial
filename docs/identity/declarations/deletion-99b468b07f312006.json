@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_modification_failure_words.py",
+ "deleted_sha256": "54d74e87fadaaca82deef6c1cd0390c6f8b404cae3a0dae016c4921bd907eff3",
+ "reason": "The list of build-only failure codes gains site_request_not_read; the line is rewritten, no code is removed.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

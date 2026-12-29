@@ -473,6 +473,7 @@ class Turn:
     unsupported: str | None = None                 # A0 (warehouse 69): the family refused in this turn (no output profile)
     keep_none: str | None = None                   # "do not keep personal details" (intake/keep_none.py): ask / again / yes / no / left
     look_changed: bool = False                     # the customer changed the look of the game's pictures in this turn (game_look_choice)
+    site_changed: bool = False                     # what was read of the website changed in this turn (site_content/reading.py)
 
     def to_dict(self, lang: str, founder: bool = False) -> dict:
         return {'intent': self.intent, 'language': self.language, 'reply': self.reply,
@@ -1317,6 +1318,42 @@ class ConversationSupervisor:
         return again + [intro, open_qs[0].question]
 
     @staticmethod
+    def _site_reading(brief, before, account_id) -> bool:
+        """The website engine's reading (site_content/reading.py), kept on a website brief of the owner's account only: any other
+        brief keeps no site.* decision. A website brief of that account is marked as read, so the approved block says so and the
+        build chooses from it. True when what was read changed."""
+        from .. import discovery as d
+        from ..semantic_capabilities import SITE_KEYS
+        from ..site_content import reading as SR
+        if d.is_website(brief) and SR.on(account_id):
+            brief.assets[SR.ASSET] = {'version': 1}
+        elif not d.is_website(brief):
+            brief.semantic_decisions = [x for x in brief.semantic_decisions if x.get('key') not in SITE_KEYS]
+            brief.assets.pop(SR.ASSET, None)
+
+        def said(b):
+            return {x['key']: x.get('decision') for x in (b.semantic_decisions if b is not None else ()) if x.get('key') in SITE_KEYS}
+        return said(brief) != said(before.brief if before is not None else None)
+
+    def _site_question_instead_of_gate1(self, turn, row, lang, project_id=None):
+        """One question when the request leaves the kind of site unclear (site_content/reading.py): gate 1 is not shown, the question
+        is, in words. Asked at most ASK_AT_MOST times for each thing; then gate 1 says the choice it made. None when nothing is open."""
+        from ..site_content import reading as SR
+        found = SR.plan_of_brief(row.brief)
+        if found is None:
+            return None
+        said = [m for m in self._messages(project_id or row.project_id) if m.get('role') == 'assistant']
+        key = next((k for k in found.unclear
+                    if sum((m.get('interpretation') or {}).get('site_question') == k for m in said) < SR.ASK_AT_MOST), None)
+        if key is None:
+            return None
+        turn.gate, turn.questions = None, []
+        turn.actions = [a for a in turn.actions if a.get('type') != 'approve_spec']
+        turn.actions.append({'type': 'edit_requirements', 'brief_revision': row.revision})
+        turn.interpretation = {**(turn.interpretation or {}), 'site_question': key}
+        return [SR.question(key, lang)]
+
+    @staticmethod
     def _main_phone_note(row, lang) -> list[str]:
         """Review I5: when several phones were written and none was chosen as the main one, the call button takes the
         first one written -- said in the spec the customer approves, never only in the build."""
@@ -1333,6 +1370,9 @@ class ConversationSupervisor:
     def _gate1(self, turn, row, lang, project_id=None):
         """Step 1 of 2: the spec + the cost range, and the approve-spec control. No plan exists here."""
         held = self._open_question_instead_of_gate1(turn, row, lang, project_id)
+        if held is not None:
+            return held
+        held = self._site_question_instead_of_gate1(turn, row, lang, project_id)
         if held is not None:
             return held
         from ..intake import approval_flow as AF
@@ -1401,10 +1441,18 @@ class ConversationSupervisor:
         from .spec_card import card as spec_card
         from .. import game_look_choice as GLC
         look_row = [GLC.row(row.brief, lang)] if d.is_game(row.brief) and GLC.on(_TURN_ACCOUNT.get()) else []
+        from ..site_content import reading as SR       # the website engine: what the customer gets, and what was read, in their words
+        found = SR.plan_of_brief(row.brief)
+        site_rows = [] if found is None else [
+            ({'he': 'מה תקבלו', 'ar': 'ما ستحصلون عليه'}.get(lang, 'What you get'),
+             SR.line(found, SR.prompt_of_brief(row.brief), lang), False),
+            *SR.rows(row.brief.semantic_decisions, lang, SR.LABELS)]
+        if found is not None:
+            excluded += SR.notes(found, lang)
         card = spec_card(
             stage=t['stage1'], lang=lang, excluded=excluded, canon_lines=list(canon['lines']),
             price=AF.range_line(lang, lo, hi), next_step=t['gate1'],
-            rows=[_PRIVACY_ROW[lang if lang in _PRIVACY_ROW else 'en'] if k == 'content_only' else
+            rows=site_rows + [_PRIVACY_ROW[lang if lang in _PRIVACY_ROW else 'en'] if k == 'content_only' else
                   (_short(k, lang), d._label(d.BY_ID[k], v['value'], lang) if k in d.BY_ID else str(v['value']),
                    v.get('confidence') == SAFE_CONFIDENCE) for k, v in items if 'value' in v] + look_row)
         turn.actions[-1]['card'] = card
@@ -1898,6 +1946,10 @@ class ConversationSupervisor:
                              {'type': 'edit_requirements', 'brief_revision': row.revision}]
         elif plan.get('executable'):
             parts.extend(AF.budget_lines(cmp, lang, plan.get('complexity')))
+            from ..site_content.estimate import line_for as _engine_line      # the website engine: dollars and minutes, with their basis
+            engine_line = _engine_line(row.brief, account_id, lang)
+            if engine_line:
+                parts.append(engine_line)
             parts.append(t['gate2'])
             turn.actions += [{'type': 'show_plan', 'brief_revision': row.revision},
                              {'type': 'approve_build', 'brief_revision': row.revision, 'cost': cmp}]
@@ -2535,9 +2587,12 @@ class ConversationSupervisor:
         # brief revision. They remain reviewable and bind to the normal approval
         # fingerprint; deterministic fallback cannot silently invent exclusions.
         if interp is not None and getattr(interp, 'semantic_decisions', None) and str(interp.interpreter).startswith('model'):
-            from ..semantic_capabilities import updated_decisions
-            new_brief.semantic_decisions = updated_decisions(
-                new_brief.semantic_decisions, interp.semantic_decisions)
+            from ..semantic_capabilities import UNSAID, updated_decisions
+            found = interp.semantic_decisions
+            if (new_brief.assets or {}).get('site_reading'):      # already read once: a later turn that leaves a field out asks nothing
+                found = [x for x in found if x.get('reason') != UNSAID]
+            new_brief.semantic_decisions = updated_decisions(new_brief.semantic_decisions, found)
+        site_changed = self._site_reading(new_brief, row, account_id)
         recorded = False
         whole = message
         if keep_none == 'ask':
@@ -2631,6 +2686,7 @@ class ConversationSupervisor:
                                    expected_revision=expected, request_key=request_key)
         turn = Turn('answer' if answers and not message else 'requirements', lang, '', row, res.asked)
         turn.look_changed = look_changed
+        turn.site_changed = site_changed
         turn.interpretation = interp.to_dict() if interp else None
         if turn.interpretation is not None:
             turn.interpretation.update(complexity=cls.to_dict() if cls else None, lane=lane,
@@ -3401,7 +3457,7 @@ class ConversationSupervisor:
         last_reply = next((str(m.get('content') or '') for m in reversed(messages) if m.get('role') == 'assistant'), '')
         row, typed_answered = self._led_typed_answer(project_id, account_id, row, previous, message, last_reply)
         answered = answered or typed_answered or turn.look_changed      # the look of the pictures the customer changed: the summary is said again
-        answered = answered or turn.keep_none == 'yes'
+        answered = answered or turn.keep_none == 'yes' or turn.site_changed      # what was read of the site changed: said again
         fp_changed = row.fingerprint != prev_fp
         # progress is what the CUSTOMER's words changed (a fact read from them, a quoted change, a typed answer), never the brief's own
         # bookkeeping (the detector marking a fact as asked changes the fingerprint too): the bounds below count this, not the fingerprint
@@ -3498,7 +3554,9 @@ class ConversationSupervisor:
             out = '\n'.join(x for x in [FC.drop_questions(reply) if reply else '', ML.note(note, lang) if note in ('incomplete', 'contract') else ''] if x)
         else:
             out = reply
-        if asks_change:
+        if (turn.interpretation or {}).get('site_question') and lines is not None:
+            out = '\n'.join(x for x in [FC.drop_questions(reply) if reply else '', *lines] if x)
+        elif asks_change:
             out = reply
         elif lines is not None and not will_close and shown_fp is not None:
             out = reply                         # the summary stands: only the approve action is carried, not the text again
@@ -3660,6 +3718,8 @@ class ConversationSupervisor:
             log.error('LED_UNPRICED_NOT_EXCLUDABLE project=%s', project_id)
             return row, [str(x) for x in unpriced], 'unpriced'
         lines = self._gate1(turn, row, lang, project_id)
+        if (turn.interpretation or {}).get('site_question'):     # one question about the kind of site: it stands in place of the summary
+            return row, lines, None
         if turn.gate != 'spec':                     # the contract still holds a question nothing in the conversation can answer
             log.error('LED_CONTRACT_QUESTION_UNANSWERABLE project=%s ids=%s', project_id, (turn.interpretation or {}).get('gate1_held'))
             turn.questions = []
@@ -4080,6 +4140,8 @@ class ConversationSupervisor:
             per-brief bound allows; otherwise the fixed words);
           * the reply ends with one clear next step.
         Nothing here asks, records or approves: it only shapes the words and closes; the stored `fc` says what it did."""
+        if (turn.interpretation or {}).get('site_question'):
+            return                             # one question about the kind of site, asked at most twice: nothing to shape or to close
         if turn.keep_none in ('ask', 'again'):
             return                             # one question, asked at most twice (_keep_none): nothing to shape or to close
         log = logging.getLogger(__name__)

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/brief_judge.py",
+ "deleted_sha256": "3726e55ab36b757da52f1197f6a6eba18f79643675de5463f773509aec49cbf6",
+ "reason": "The request given to the judge is the customer's words, not the whole approved prompt with the platform's lines.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

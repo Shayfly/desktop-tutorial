@@ -380,7 +380,8 @@ class SiteJudge:
             not_checked(record, 'asked', 'off', 'this gateway cannot be held to one request')
             return
         from .secret_redaction import redact
-        whole_request = redact(str(self.prompt or ''))
+        from .site_content.facts import customer_text
+        whole_request = redact(customer_text(str(self.prompt or '')))      # his words: no platform line is quoted as his request
         request = whole_request[:REQUEST_CHARS]
         judge = J.GameJudge(self.gateway, cap=SITE_CAP_USD, journal=self.journal or B._review_journal(), build_id=self.build_id,
                             time_left=getattr(self.gateway, 'time_left', None))

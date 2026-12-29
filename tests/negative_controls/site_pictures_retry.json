@@ -1,0 +1,111 @@
+{
+ "pr": "site-pictures-retry",
+ "sha256": [
+  "tests/test_site_pictures_retry.py"
+ ],
+ "controls": [
+  {
+   "id": "PR1",
+   "what": "a failed must picture offers no retry",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    return bool(isinstance(record, dict) and",
+     "new": "    return False and bool(isinstance(record, dict) and"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pictures_retry.py::TheOffer"
+   ],
+   "expect_failed": [
+    "test_a_build_that_stopped_on_its_picture_can_be_tried_again_and_keeps_what_it_bought",
+    "test_a_second_failure_that_wrote_nothing_still_offers_the_first_builds_pictures"
+   ]
+  },
+  {
+   "id": "PR2",
+   "what": "the pictures record replaces a save point",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        if stage == PICTURES_STAGE and self.last is not None:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pictures_retry.py::TheRecord"
+   ],
+   "expect_failed": [
+    "test_it_never_replaces_a_save_point_a_build_can_go_on_from"
+   ]
+  },
+  {
+   "id": "PR3",
+   "what": "a route that cannot resume writes no pictures record",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "        if stage not in ('spec', PICTURES_STAGE) and self.why_not:\n",
+     "new": "        if stage != 'spec' and self.why_not:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pictures_retry.py::TheRecord"
+   ],
+   "expect_failed": [
+    "test_it_is_written_under_the_first_builds_pictures_also_on_a_route_that_cannot_resume"
+   ]
+  },
+  {
+   "id": "PR4",
+   "what": "the server refuses to try again from it",
+   "mutations": [
+    {
+     "file": "omni_prod/job_repository.py",
+     "old": "        if not ok and not pictures_only(row[3]):",
+     "new": "        if not ok:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pictures_retry.py::TheNextBuild"
+   ],
+   "expect_failed": [
+    "test_the_server_accepts_it_as_the_build_to_try_again"
+   ]
+  },
+  {
+   "id": "PR5",
+   "what": "the worker refuses the build that tries again",
+   "mutations": [
+    {
+     "file": "omni_prod/build_checkpoint.py",
+     "old": "    if recovery.get('manual') and pictures_only(claim.get('checkpoint')):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pictures_retry.py::TheNextBuild"
+   ],
+   "expect_failed": [
+    "test_the_worker_builds_anew_under_the_first_builds_picture_keys"
+   ]
+  },
+  {
+   "id": "PR6",
+   "what": "the chat does not say it will not be paid again",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "'retry_pictures' if keeps_pictures else 'retry_saved'",
+     "new": "'retry_saved'"
+    }
+   ],
+   "targets": [
+    "tests/test_site_pictures_retry.py::TheOffer"
+   ],
+   "expect_failed": [
+    "test_the_chat_says_it_will_not_be_paid_again"
+   ]
+  }
+ ]
+}

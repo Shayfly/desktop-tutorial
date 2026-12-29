@@ -1,0 +1,111 @@
+{
+ "pr": "site-same-value",
+ "sha256": [
+  "tests/test_site_same_value.py"
+ ],
+ "controls": [
+  {
+   "id": "SV1",
+   "what": "the customer's value in another form is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    out = same_value.mask(' '.join(text.split()), sheet.customer, tuple(p.get('span') or '' for p in sheet.prices))\n",
+     "new": "    out = ' '.join(text.split())\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_same_value.py::TheSameValueInAnotherForm"
+   ],
+   "expect_failed": [
+    "test_the_customers_dates_and_prices_pass_however_they_are_written",
+    "test_a_page_counting_its_own_pictures_is_no_claim_and_a_percentage_is"
+   ]
+  },
+  {
+   "id": "SV2",
+   "what": "a date of another year passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/same_value.py",
+     "old": "(y is None or y == ty)",
+     "new": "True"
+    }
+   ],
+   "targets": [
+    "tests/test_site_same_value.py::TheSameValueInAnotherForm"
+   ],
+   "expect_failed": [
+    "test_a_different_date_or_price_is_refused"
+   ]
+  },
+  {
+   "id": "SV3",
+   "what": "any price passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/same_value.py",
+     "old": "    cut += [(a, b) for a, b, value in _money(out) if value in paid]\n",
+     "new": "    cut += [(a, b) for a, b, value in _money(out)]\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_same_value.py::TheSameValueInAnotherForm"
+   ],
+   "expect_failed": [
+    "test_a_different_date_or_price_is_refused"
+   ]
+  },
+  {
+   "id": "SV4",
+   "what": "the page's own picture counter is a claim",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/same_value.py",
+     "old": "    out = _COUNTER.sub(' ', text)\n",
+     "new": "    out = text\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_same_value.py::TheSameValueInAnotherForm"
+   ],
+   "expect_failed": [
+    "test_a_page_counting_its_own_pictures_is_no_claim_and_a_percentage_is"
+   ]
+  },
+  {
+   "id": "SV5",
+   "what": "every percentage in a script is a position",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "(?:0|50|\\d00)%(?:\\s+",
+     "new": "\\d+%(?:\\s+"
+    }
+   ],
+   "targets": [
+    "tests/test_site_same_value.py::TheSameValueInAnotherForm"
+   ],
+   "expect_failed": [
+    "test_a_page_counting_its_own_pictures_is_no_claim_and_a_percentage_is"
+   ]
+  },
+  {
+   "id": "SV6",
+   "what": "the approved English language is ignored",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/reading.py",
+     "old": "hebrew=rtl_language(prompt) == 'he' and not language,",
+     "new": "hebrew=rtl_language(prompt) == 'he',"
+    }
+   ],
+   "targets": [
+    "tests/test_site_same_value.py::TheApprovedLanguage"
+   ],
+   "expect_failed": [
+    "test_an_english_or_bilingual_site_is_not_a_hebrew_free_page_and_the_card_says_so"
+   ]
+  }
+ ]
+}

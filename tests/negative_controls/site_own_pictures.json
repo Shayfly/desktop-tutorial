@@ -1,0 +1,78 @@
+{
+ "pr": "site-own-pictures",
+ "sha256": [
+  "tests/test_site_own_pictures.py"
+ ],
+ "controls": [
+  {
+   "id": "OW1",
+   "what": "an own picture in a picture's place reads as the picture missing",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if not asset.get('file') or asset['id'] in own:",
+     "new": "if not asset.get('file'):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_own_pictures.py"
+   ],
+   "expect_failed": [
+    "test_an_own_picture_in_a_pictures_place_is_that_picture",
+    "test_the_gate_hands_both_checks_the_repository"
+   ]
+  },
+  {
+   "id": "OW2",
+   "what": "a change check reads the customer's own picture as another picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "and ident not in own and",
+     "new": "and"
+    }
+   ],
+   "targets": [
+    "tests/test_site_own_pictures.py"
+   ],
+   "expect_failed": [
+    "test_an_own_picture_in_a_pictures_place_is_that_picture",
+    "test_the_gate_hands_both_checks_the_repository"
+   ]
+  },
+  {
+   "id": "OW3",
+   "what": "a mark with no own-picture file counts",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "and any(_same_file(a.get('src', ''), p) for p in held):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_site_own_pictures.py"
+   ],
+   "expect_failed": [
+    "test_a_mark_with_no_such_file_is_nothing"
+   ]
+  },
+  {
+   "id": "OW4",
+   "what": "one place replaced and one left reads as two pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": " if src not in own.get(asset, ())}) > 1:",
+     "new": "}) > 1:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_own_pictures.py"
+   ],
+   "expect_failed": [
+    "test_one_place_replaced_and_another_left_is_not_two_pictures"
+   ]
+  }
+ ]
+}

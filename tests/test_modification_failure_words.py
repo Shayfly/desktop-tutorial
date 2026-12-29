@@ -68,7 +68,7 @@ def failed_mod(code, **evidence):
 # until one is done.
 BUILD_ONLY = {'build_not_found', 'needs_customer_input', 'unsupported_dependency', 'image_mismatch', 'site_content_invalid',
               'site_render_defect', 'release_policy_failed', 'release_policy_unavailable', 'preview_not_ready',
-              'capability_gate_failed', 'capability_not_configured', 'infrastructure_not_configured'}
+              'capability_gate_failed', 'capability_not_configured', 'infrastructure_not_configured', 'site_request_not_read'}
 EDIT_CODES = {'rights_gate_not_clear', 'model_budget_exhausted', NO_CHANGE_PRODUCED}
 GATE_CODES_WORDS = ('verification_failed', 'quality_gate_failed', 'security_gate_failed', 'rights_gate_not_clear', NO_CHANGE_PRODUCED)
 MACHINERY = re.compile(r'שרת|server|redis|worker|queue|docker|sandbox|خادم|سيرفر|الخادم', re.IGNORECASE)

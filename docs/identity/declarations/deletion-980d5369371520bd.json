@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "eaf41aaf9ee0479d2d4bb5193f966421ea6567c5ded8ecfe2df165968a16705d",
+ "reason": "56th negative-control shard: the shard count and the lines naming it are rewritten; no control or test is removed. At 55 the slowest shard plans 282.9 s of 284 and NC10 of nc_shards trips.",
+ "pr": "site-free-design",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (off unless OMNI_SITE_FULL_PAGE=owner); this part adds the customer words for a new failure code, keeps the sample page inside a phone screen, and records test timings; no check is removed"
+}

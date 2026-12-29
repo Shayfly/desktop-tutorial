@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/crew_stage.py",
+ "deleted_sha256": "c26c1f7b2e2a61d3596f25eb6d3b11644f1836d17e9d7727828f5146f1949f39",
+ "reason": "Join: a /2 brief takes only the customer's own screens as fixed section names. Carried from the package record: Website engine P2: the crew stage asks the /2 brief on an engine build, keeps it before the pictures and validates it on resume; a /1 build takes the same calls.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

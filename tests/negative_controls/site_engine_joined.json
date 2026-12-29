@@ -1,0 +1,130 @@
+{
+ "pr": "site-engine-joined",
+ "sha256": [
+  "tests/test_site_engine_joined.py"
+ ],
+ "controls": [
+  {
+   "id": "J1",
+   "what": "the writer is told the file while the pictures requirement tells it the marker",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "f'{a[\"id\"]} = {a.get(\"marker\") or a[\"file\"]} (",
+     "new": "f'{a[\"id\"]} = {a[\"file\"]} ("
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheSeamsBetweenTheParts"
+   ],
+   "expect_failed": [
+    "test_the_writer_is_told_one_address_and_the_gate_takes_it"
+   ]
+  },
+  {
+   "id": "J2",
+   "what": "the gate refuses the address the writer was told",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "(_same_file(src, asset['file']) or src == asset.get('marker'))",
+     "new": "_same_file(src, asset['file'])"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheSeamsBetweenTheParts"
+   ],
+   "expect_failed": [
+    "test_the_writer_is_told_one_address_and_the_gate_takes_it"
+   ]
+  },
+  {
+   "id": "J3",
+   "what": "a brief /2 read by the crew counts every screen twice",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "    if goals:\n        return goals\n    for page",
+     "new": "    for page"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheSeamsBetweenTheParts"
+   ],
+   "expect_failed": [
+    "test_one_screen_is_one_point_of_the_look"
+   ]
+  },
+  {
+   "id": "J4",
+   "what": "an engine build with no picture records writes a page without them",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if records is None and getattr(core, 'site_engine_art', None) is not None:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheSeamsBetweenTheParts"
+   ],
+   "expect_failed": [
+    "test_an_engine_build_whose_pictures_are_missing_writes_no_page"
+   ]
+  },
+  {
+   "id": "J5",
+   "what": "the platform's default screen list is taken as the customer's section names",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "return None if out is None or out == default or screens_delegated(prompt) else out",
+     "new": "return out"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheScreensTheEngineFixes"
+   ],
+   "expect_failed": [
+    "test_only_the_customers_own_screens_name_sections"
+   ]
+  },
+  {
+   "id": "J6",
+   "what": "a failed must picture leaves no record to try again from",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                self._keep_for_retry(provider, job)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::TheRetryKeepsWhatWasBought"
+   ],
+   "envs": [
+    "browser"
+   ],
+   "expect_failed": [
+    "test_a_failed_logo_leaves_the_record_and_the_next_attempt_buys_only_the_logo_and_the_rest"
+   ]
+  },
+  {
+   "id": "J7",
+   "what": "a request approved without the site reading is built with pictures and no estimate",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/__init__.py",
+     "old": "            if site_art.site_art_mode() == 'owner' and reading.plan_of_prompt(prompt) is None:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_joined.py::AnApiHostWithTheFlagOff"
+   ],
+   "expect_failed": [
+    "test_the_build_stops_before_any_purchase_and_says_to_send_the_request_again"
+   ]
+  }
+ ]
+}

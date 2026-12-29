@@ -1,0 +1,399 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<!--
+  SAMPLE, WRITTEN BY HAND (not the engine's output). It shows the freedom the site engine's page rules allow, under
+  exactly the rules the writer gets (omni_prod/site_content/full_page.py, rules_text). The restaurant is fictional. The
+  grey-and-ink boxes marked "תמונת Google" are labelled placeholders where Google's pictures will stand; nothing here
+  draws a picture by code. The request it is judged against: site-engine-sample.request.txt.
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>המזח של נוגה · מסעדת דגים ביפו (דוגמה בדיונית)</title>
+<meta name="description" content="מסעדת דגים על המזח ביפו. הדגים מגיעים כל בוקר מסירות הדייג, והגריל עובד על פחמים.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;700&amp;family=Karantina:wght@400;700&amp;display=swap">
+<style>
+:root{
+  --color-primary: #0a3a46;
+  --color-deep: #06242d;
+  --color-foam: #f4efe3;
+  --color-sand: #e6dcc6;
+  --color-ink: #10201f;
+  --color-coral: #b23c1c;
+  --color-coral-light: #ff9b7a;
+  --color-slot: #1d5260;
+  --color-slot-2: #7a4a34;
+  --color-slot-3: #35595a;
+  --font-display: 'Karantina', 'Assistant', system-ui, sans-serif;
+  --font-body: 'Assistant', system-ui, sans-serif;
+  --step-0: 1.0625rem;
+  --step-2: clamp(1.5rem, 2.6vw, 2.25rem);
+  --step-4: clamp(3.5rem, 9vw, 8.5rem);
+  --step-hero: clamp(6.5rem, min(20vw, 31vh), 21rem);
+  --rail: 150px;
+  --gap: clamp(20px, 5vw, 80px);
+  --ease: cubic-bezier(.2,.7,.1,1);
+  --slow: 900ms;
+  --quick: 320ms;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--color-foam);color:var(--color-ink);font-family:var(--font-body);font-size:var(--step-0);line-height:1.65}
+a{color:inherit}
+h1,h2,h3{font-family:var(--font-display);font-weight:700;line-height:.9;letter-spacing:.005em}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--color-coral-light);outline-offset:3px}
+.skip{position:absolute;top:0;inset-inline-start:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.skip:focus{width:auto;height:auto;clip-path:none;inset-inline-start:12px;top:12px;z-index:9;background:var(--color-foam);padding:10px 16px}
+
+/* placeholders: a flat labelled box where a picture from Google will stand */
+.slot{position:relative;background:var(--color-slot);color:var(--color-foam);display:flex;align-items:flex-start;justify-content:flex-start;overflow:hidden;min-height:180px}
+.slot b{display:block;margin:14px;padding:6px 10px;border:1px dashed var(--color-foam);font-weight:700;font-size:.85rem;line-height:1.35;max-width:24ch}
+.slot--warm{background:var(--color-slot-2)}
+.slot--sea{background:var(--color-slot-3)}
+
+/* ---- side menu: a rail on wide screens, a drawer on a phone ---- */
+.rail{position:fixed;inset-block:0;inset-inline-start:0;width:var(--rail);background:var(--color-deep);color:var(--color-foam);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:22px 8px;z-index:5}
+.mark{width:74px;height:74px;border:1px dashed var(--color-foam);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.8rem;font-weight:700;text-align:center;line-height:1.2;text-decoration:none}
+.rail nav{width:100%}
+.rail nav ul{list-style:none;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;text-align:center}
+.rail nav a{display:block;font-family:var(--font-display);font-size:2.2rem;line-height:1;padding:9px 2px;text-decoration:none;position:relative}
+.rail nav a::after{content:"";position:absolute;inset-inline:22%;bottom:2px;height:3px;background:var(--color-coral-light);transform:scaleX(0);transition:transform var(--quick) var(--ease)}
+.rail nav a:hover::after,.rail nav a[aria-current="true"]::after{transform:scaleX(1)}
+.cta{display:inline-block;background:var(--color-coral);color:var(--color-foam);border:0;padding:12px 18px;min-height:48px;font-weight:700;text-decoration:none;transition:transform var(--quick) var(--ease)}
+.cta:hover{transform:translateY(-2px)}
+.rail .cta{width:100%;padding:12px 6px;line-height:1.2}
+.close{display:none}
+.topbar{display:none}
+main,footer{margin-inline-start:var(--rail)}
+
+/* ---- opening ---- */
+.hero{position:relative;min-height:100vh;min-height:100svh;display:grid;grid-template-rows:1fr auto;background:var(--color-primary);color:var(--color-foam);overflow:hidden}
+.hero .slot{position:absolute;inset:0;justify-content:flex-end}
+.hero .slot b{margin:26px}
+.hero-shade{position:absolute;inset:auto 0 0 0;height:100%;background:linear-gradient(transparent,var(--color-deep) 48%);pointer-events:none}
+.hero-words{position:relative;grid-row:2;padding:150px var(--gap) 68px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,21rem);gap:var(--gap);align-items:end}
+.hero h1{font-size:var(--step-hero);line-height:.74}
+.hero h1 span{display:block}
+.hero h1 small{display:block;font-size:.22em;line-height:1;color:var(--color-coral-light);margin-bottom:.35em}
+.hero p{font-size:1.2rem;margin-bottom:18px}
+.hero-actions{display:flex;flex-wrap:wrap;gap:12px}
+.line-link{display:inline-flex;align-items:center;min-height:48px;padding:0 4px;font-weight:700;text-underline-offset:6px}
+
+/* ---- from the boat ---- */
+.boat{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:var(--gap);padding:var(--gap) var(--gap) calc(var(--gap) * 1.4);align-items:start}
+.boat-picture{margin-top:calc(var(--gap) * -1.6);position:relative;z-index:1}
+.boat-picture .slot{height:min(92vh,860px)}
+.boat h2{font-size:var(--step-4);color:var(--color-primary)}
+.boat h2 em{font-style:normal;color:var(--color-coral)}
+.boat-words{padding-top:calc(var(--gap) * .5);display:grid;gap:26px}
+.boat-words p{max-width:34ch;font-size:var(--step-2);line-height:1.35}
+.boat-words .slot{height:300px;margin-inline-start:calc(var(--gap) * -2.2);width:calc(100% + var(--gap) * 1.2);border:10px solid var(--color-foam);z-index:2;justify-content:flex-end}
+
+/* ---- the grill: the dish being read brings its picture ---- */
+.grill{background:var(--color-deep);color:var(--color-foam);padding:var(--gap);display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:var(--gap)}
+.grill h2{font-size:var(--step-4);grid-column:1/-1;border-bottom:2px solid var(--color-coral-light);padding-bottom:18px}
+.dishes{list-style:none}
+.dish{min-height:34vh;display:flex;flex-direction:column;justify-content:center;border-bottom:1px solid var(--color-slot);padding:24px 0;gap:6px}
+.dish h3{font-size:clamp(2.6rem,5.4vw,5rem)}
+.dish p{max-width:34ch}
+.dish .price{font-family:var(--font-display);font-size:2.6rem;color:var(--color-coral-light);line-height:1}
+.dish .slot{display:none}
+.plates{position:sticky;top:8vh;height:84vh;align-self:start}
+.plates .slot{position:absolute;inset:0;opacity:0;transform:scale(1.06);transition:opacity var(--slow) var(--ease),transform var(--slow) var(--ease)}
+.plates .slot.on{opacity:1;transform:none}
+
+/* ---- the evening on the pier ---- */
+.evening{padding:var(--gap) 0}
+.evening-head{padding:0 var(--gap);display:flex;flex-wrap:wrap;gap:20px;align-items:end;justify-content:space-between}
+.evening h2{font-size:var(--step-4);color:var(--color-primary)}
+.evening-head p{max-width:30ch;font-size:1.2rem}
+.strip{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:34px var(--gap) 18px;list-style:none}
+.strip li{flex:0 0 min(62vw,620px);scroll-snap-align:start}
+.strip li:nth-child(2){flex-basis:min(40vw,400px);padding-top:56px}
+.strip .slot{height:520px}
+
+/* ---- come ---- */
+footer{background:var(--color-coral);color:var(--color-foam);padding:var(--gap)}
+.come h2{font-size:var(--step-4)}
+.phone{display:inline-block;font-family:var(--font-display);font-size:clamp(2.6rem,9.5vw,8.5rem);white-space:nowrap;line-height:1;text-decoration:none;margin:18px 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px;border-top:2px solid var(--color-foam);padding-top:24px}
+.facts a{display:inline-block;min-height:44px;padding-block:8px}
+.colophon{margin-top:40px;font-size:.95rem}
+
+/* ---- the reservation drawer ---- */
+.drawer{position:fixed;inset-block:0;inset-inline-end:0;width:min(440px,100%);background:var(--color-foam);color:var(--color-ink);z-index:7;padding:26px 28px 40px;overflow-y:auto;visibility:hidden;transform:translateX(-104%);transition:transform var(--quick) var(--ease),visibility 0s linear var(--quick)}
+.drawer.open{visibility:visible;transform:none;transition:transform var(--quick) var(--ease)}
+.drawer h2{font-size:4rem;color:var(--color-primary);margin:14px 0 6px}
+.drawer form{display:grid;gap:14px;margin-top:20px}
+.drawer label{display:grid;gap:6px;font-weight:700}
+.drawer input,.drawer select,.drawer textarea{min-height:48px;padding:10px 12px;border:2px solid var(--color-primary);background:var(--color-foam);color:var(--color-ink);width:100%}
+.shut{background:none;border:2px solid var(--color-primary);color:var(--color-primary);min-width:48px;min-height:48px;padding:0 16px;font-weight:700}
+.veil{position:fixed;inset:0;background:var(--color-deep);opacity:0;visibility:hidden;z-index:6;transition:opacity var(--quick),visibility 0s linear var(--quick)}
+.veil.open{opacity:.62;visibility:visible;transition:opacity var(--quick)}
+
+/* ---- motion, only when script runs: without it everything is simply there ---- */
+.js .rise{opacity:0;transform:translateY(46px);transition:opacity var(--slow) var(--ease),transform var(--slow) var(--ease)}
+.js .rise.in{opacity:1;transform:none}
+.js .hero h1 span{animation:surface 1.3s var(--ease) both}
+.js .hero h1 span + span{animation-delay:.16s}
+.js .hero .slot{animation:settle 2.4s var(--ease) both}
+@keyframes surface{from{transform:translateY(.55em);opacity:0}}
+@keyframes settle{from{transform:scale(1.08)}}
+
+/* ---- phone ---- */
+@media (max-width:900px){
+  main,footer{margin-inline-start:0}
+  .topbar{display:flex;position:sticky;top:0;z-index:4;background:var(--color-deep);color:var(--color-foam);align-items:center;justify-content:space-between;gap:10px;padding:10px 14px}
+  .topbar .name{font-family:var(--font-display);font-size:2rem;line-height:1;text-decoration:none;flex:1;min-height:44px;display:flex;align-items:center}
+  .topbar .shut{color:var(--color-foam);border-color:var(--color-foam)}
+  .topbar .cta{padding:8px 14px}
+  .rail{width:min(320px,86%);align-items:stretch;justify-content:flex-start;gap:26px;z-index:8;padding:20px 24px;overflow-y:auto;visibility:hidden;transform:translateX(104%);transition:transform var(--quick) var(--ease),visibility 0s linear var(--quick)}
+  .rail.open{visibility:visible;transform:none;transition:transform var(--quick) var(--ease)}
+  .rail .close{display:block;align-self:flex-end;color:var(--color-foam);border-color:var(--color-foam)}
+  .rail .mark{align-self:center;flex-shrink:0}
+  .rail nav a{font-size:3.2rem}
+  .rail .cta{display:none}
+  .hero{min-height:calc(100svh - 68px)}
+  .hero-words{grid-template-columns:minmax(0,1fr);padding:110px 18px 48px;gap:18px}
+  .hero h1{font-size:35vw}
+  .boat,.grill{grid-template-columns:minmax(0,1fr);padding:34px 18px}
+  .boat-picture{margin-top:-58px}
+  .boat-picture .slot{height:64vh}
+  .boat-words .slot{margin:0;width:100%;border:0;height:240px}
+  .plates{display:none}
+  .dish{min-height:0}
+  .dish .slot{display:flex;height:250px;margin-bottom:14px}
+  .evening{padding:40px 0}
+  .evening-head{padding:0 18px}
+  .strip{padding-inline:18px}
+  .strip li,.strip li:nth-child(2){flex-basis:80vw;padding-top:0}
+  .strip .slot{height:380px}
+  footer{padding:40px 18px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{animation:none !important;transition:none !important}
+  .js .rise{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#top">דילוג לתוכן</a>
+
+<div class="topbar" data-148-part="header">
+  <button class="shut" type="button" aria-controls="menu" aria-expanded="false">תפריט</button>
+  <a class="name" href="#top">המזח של נוגה</a>
+  <button class="cta" type="button" aria-controls="reserve" aria-expanded="false">שולחן</button>
+</div>
+
+<aside class="rail" id="menu" data-148-panel data-148-part="nav" aria-label="תפריט האתר">
+  <button class="shut close" type="button" data-148-close>סגירה</button>
+  <a class="mark" href="#top" data-148-asset="logo">לוגו<br>המסעדה</a>
+  <nav aria-label="אזורי העמוד">
+    <ul>
+      <li><a href="#boat">מהסירה</a></li>
+      <li><a href="#grill">על הפחמים</a></li>
+      <li><a href="#evening">על המזח</a></li>
+      <li><a href="#come">להגיע</a></li>
+    </ul>
+  </nav>
+  <button class="cta" type="button" aria-controls="reserve" aria-expanded="false">הזמנת שולחן</button>
+</aside>
+
+<main>
+<section class="hero" id="top">
+  <div class="slot" data-148-asset="hero"><b>תמונת Google (מקום שמור): המזח ביפו לפנות ערב, שולחנות מול המים</b></div>
+  <div class="hero-shade"></div>
+  <div class="hero-words">
+    <h1><small>מסעדת דגים על המים, יפו</small><span>המזח</span><span>של נוגה</span></h1>
+    <div>
+      <p>הדגים מגיעים כל בוקר מסירות הדייג של יפו. הגריל עובד על פחמים. יושבים על המזח, מול המים.</p>
+      <div class="hero-actions">
+        <button class="cta" type="button" aria-controls="reserve" aria-expanded="false">הזמנת שולחן</button>
+        <a class="line-link" href="#grill">לתפריט</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="boat" id="boat">
+  <div class="boat-picture rise">
+    <div class="slot slot--sea" data-148-asset="catch"><b>תמונת Google: ארגזי דגים עולים מסירת דייג</b></div>
+  </div>
+  <div class="boat-words">
+    <h2 class="rise">מהסירה<br><em>ישר לאש</em></h2>
+    <p class="rise">כל בוקר הסירות של יפו קושרות, והדגים עולים אלינו. אין כאן דרך ארוכה בין הים לצלחת.</p>
+    <div class="slot slot--warm rise" data-148-asset="coals"><b>תמונת Google: גחלים לוחשות מתחת לרשת</b></div>
+  </div>
+</section>
+
+<section class="grill" id="grill">
+  <h2>על הפחמים</h2>
+  <ul class="dishes">
+    <li class="dish" data-148-item="dish">
+      <div class="slot slot--warm" data-148-asset="dish-bream"><b>תמונת Google: דניס שלם על הפחמים</b></div>
+      <h3 data-148-field="name">דניס שלם על הפחמים</h3>
+      <p>נצלה שלם, העור נחרך והבשר נשאר עסיסי. מגיע לשולחן כמו שהוא.</p>
+      <span class="price" data-148-field="price">128 ₪</span>
+    </li>
+    <li class="dish" data-148-item="dish">
+      <div class="slot" data-148-asset="dish-mullet"><b>תמונת Google: ברבוניות מטוגנות</b></div>
+      <h3 data-148-field="name">ברבוניות מטוגנות</h3>
+      <p>קטנות, פריכות, אוכלים אותן בידיים. לימון בצד.</p>
+      <span class="price" data-148-field="price">96 ₪</span>
+    </li>
+    <li class="dish" data-148-item="dish">
+      <div class="slot slot--sea" data-148-asset="dish-bass"><b>תמונת Google: פילה לברק על עשבים</b></div>
+      <h3 data-148-field="name">פילה לברק על עשבים</h3>
+      <p>על מצע עשבים ירוקים, שמן זית ולימון שרוף.</p>
+      <span class="price" data-148-field="price">112 ₪</span>
+    </li>
+    <li class="dish" data-148-item="dish">
+      <div class="slot slot--warm" data-148-asset="dish-squid"><b>תמונת Google: קלמארי על הפלנצ׳ה</b></div>
+      <h3 data-148-field="name">קלמארי על הפלנצ׳ה</h3>
+      <p>אש גבוהה, זמן קצר, שום ופטרוזיליה.</p>
+      <span class="price" data-148-field="price">74 ₪</span>
+    </li>
+    <li class="dish" data-148-item="dish">
+      <div class="slot" data-148-asset="dish-soup"><b>תמונת Google: מרק דגים בסיר</b></div>
+      <h3 data-148-field="name">מרק דגים של הבית</h3>
+      <p>מתבשל לאט, אדום וחריף בעדינות, עם לחם לניגוב.</p>
+      <span class="price" data-148-field="price">58 ₪</span>
+    </li>
+  </ul>
+  <div class="plates" aria-hidden="true">
+    <div class="slot slot--warm on" data-148-asset="dish-bream"><b>תמונת Google: דניס שלם על הפחמים</b></div>
+    <div class="slot" data-148-asset="dish-mullet"><b>תמונת Google: ברבוניות מטוגנות</b></div>
+    <div class="slot slot--sea" data-148-asset="dish-bass"><b>תמונת Google: פילה לברק על עשבים</b></div>
+    <div class="slot slot--warm" data-148-asset="dish-squid"><b>תמונת Google: קלמארי על הפלנצ׳ה</b></div>
+    <div class="slot" data-148-asset="dish-soup"><b>תמונת Google: מרק דגים בסיר</b></div>
+  </div>
+</section>
+
+<section class="evening" id="evening">
+  <div class="evening-head">
+    <h2 class="rise">ערב על המזח</h2>
+    <p class="rise">השמש יורדת מול השולחנות, והפנסים נדלקים. גוללים הצידה.</p>
+  </div>
+  <ul class="strip" tabindex="0" aria-label="תמונות מהמזח">
+    <li><div class="slot slot--warm" data-148-asset="evening-sunset"><b>תמונת Google: שקיעה מעל המים, שולחן ערוך</b></div></li>
+    <li><div class="slot slot--sea" data-148-asset="evening-lamps"><b>תמונת Google: פנסים על חבלים</b></div></li>
+    <li><div class="slot" data-148-asset="evening-table"><b>תמונת Google: חברים סביב דגים ולחם</b></div></li>
+  </ul>
+</section>
+</main>
+
+<footer id="come" data-148-part="footer">
+  <div class="come">
+    <h2 class="rise">בואו למים</h2>
+    <a class="phone" href="tel:+972501234567" data-148-fn="call"><bdi dir="ltr">050-1234567</bdi></a>
+    <div class="facts">
+      <p><strong>איפה</strong><br>שדרות הנמל 12, יפו</p>
+      <p><strong>מתי</strong><br><bdi dir="ltr">א׳–ה׳ 12:00–23:00</bdi></p>
+      <p><strong>שולחן</strong><br><a href="https://wa.me/972501234567" data-148-fn="contact_whatsapp">הודעה בוואטסאפ</a></p>
+    </div>
+    <p class="colophon">המזח של נוגה. עסק בדיוני, עמוד לדוגמה שנכתב ביד.</p>
+  </div>
+</footer>
+
+<div class="veil"></div>
+<aside class="drawer" id="reserve" data-148-panel data-148-part="reserve" role="dialog" aria-modal="true" aria-labelledby="reserve-title">
+  <button class="shut" type="button" data-148-close>סגירה</button>
+  <h2 id="reserve-title">שולחן מול המים</h2>
+  <p>ממלאים, ונפתחת הודעה מוכנה בוואטסאפ. שום דבר לא נשמר באתר.</p>
+  <form method="get" action="https://wa.me/972501234567" data-wa="https://wa.me/972501234567" data-148-fn="contact_whatsapp">
+    <label>שם מלא<input name="name" autocomplete="name"></label>
+    <label>טלפון<input name="phone" inputmode="tel" autocomplete="tel"></label>
+    <label>נושא הפנייה<select name="topic"><option>ארוחת צהריים</option><option>ארוחת ערב</option><option>אירוע</option></select></label>
+    <label>כמה מילים על הפנייה<textarea name="message" rows="3"></textarea></label>
+    <button class="cta" type="submit">שליחה בוואטסאפ</button>
+  </form>
+</aside>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var narrow = matchMedia('(max-width: 900px)');
+  var veil = document.querySelector('.veil');
+  var current = null, opener = null;
+
+  function focusable(panel) {
+    return Array.prototype.filter.call(panel.querySelectorAll('a[href], button, input, select, textarea'), function (el) {
+      return el.getClientRects().length > 0;
+    });
+  }
+  function mark(panel, on) {
+    document.querySelectorAll('[aria-controls="' + panel.id + '"]').forEach(function (b) { b.setAttribute('aria-expanded', String(on)); });
+  }
+  function shut(back) {
+    if (!current) return;
+    current.classList.remove('open');
+    veil.classList.remove('open');
+    mark(current, false);
+    current = null;
+    if (back && opener) opener.focus({preventScroll: true});
+  }
+  function show(panel, button) {
+    shut(false);
+    current = panel;
+    opener = button;
+    panel.classList.add('open');
+    veil.classList.add('open');
+    mark(panel, true);
+    var first = focusable(panel)[0];
+    if (first) first.focus({preventScroll: true});
+  }
+  document.querySelectorAll('button[aria-controls]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var panel = document.getElementById(button.getAttribute('aria-controls'));
+      if (current === panel) shut(true); else show(panel, button);
+    });
+  });
+  document.querySelectorAll('[data-148-close]').forEach(function (button) {
+    button.addEventListener('click', function () { shut(true); });
+  });
+  veil.addEventListener('click', function () { shut(true); });
+  document.getElementById('menu').querySelectorAll('a').forEach(function (link) {
+    link.addEventListener('click', function () { if (narrow.matches) shut(false); });
+  });
+  narrow.addEventListener('change', function () { shut(false); });
+  document.addEventListener('keydown', function (event) {
+    if (!current) return;
+    if (event.key === 'Escape') { shut(true); return; }
+    if (event.key !== 'Tab') return;
+    var items = focusable(current);
+    if (!items.length) return;
+    var first = items[0], last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+
+  if (!('IntersectionObserver' in window)) return;
+  var plates = document.querySelectorAll('.plates .slot');
+  var dishes = Array.prototype.slice.call(document.querySelectorAll('.dish'));
+  var reading = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (!entry.isIntersecting) return;
+      var at = dishes.indexOf(entry.target);
+      plates.forEach(function (plate, n) { plate.classList.toggle('on', n === at); });
+    });
+  }, {rootMargin: '-45% 0px -45% 0px'});
+  dishes.forEach(function (dish) { reading.observe(dish); });
+
+  if (still) return;
+  root.classList.add('js');
+  var rising = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) { entry.target.classList.add('in'); rising.unobserve(entry.target); }
+    });
+  }, {rootMargin: '0px 0px -8% 0px'});
+  document.querySelectorAll('.rise').forEach(function (el) { rising.observe(el); });
+})();
+</script>
+</body>
+</html>

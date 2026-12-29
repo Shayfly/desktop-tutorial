@@ -1,0 +1,188 @@
+{
+ "pr": "site-claims",
+ "sha256": [
+  "tests/test_site_claims.py"
+ ],
+ "controls": [
+  {
+   "id": "CL1",
+   "what": "a claim nobody wrote passes: the quote is not looked up in the customer words",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/claims.py",
+     "old": "        if not quote or quote not in said:\n",
+     "new": "        if not quote:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_a_claim_with_no_quote_or_a_quote_nobody_wrote_is_refused"
+   ]
+  },
+  {
+   "id": "CL2",
+   "what": "praise passes on any quote of the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/claims.py",
+     "old": "        elif claim.get('kind') == 'praise' and text.strip(' \"\\'“”„«».!') not in said:\n",
+     "new": "        elif False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_praise_is_only_the_customers_own_words"
+   ]
+  },
+  {
+   "id": "CL3",
+   "what": "a right number on the wrong item passes: the price is not compared with the quote",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/claims.py",
+     "old": "            if why:\n                findings.append(",
+     "new": "            if False:\n                findings.append("
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_the_price_of_one_item_is_never_shown_on_another",
+    "test_a_quote_stretched_over_two_items_does_not_price_the_first"
+   ]
+  },
+  {
+   "id": "CL4",
+   "what": "a quote stretched over two items prices the first",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/claims.py",
+     "old": "    if re.search(r'[^\\W\\d_]', between) and not",
+     "new": "    if False and not"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_a_quote_stretched_over_two_items_does_not_price_the_first"
+   ]
+  },
+  {
+   "id": "CL5",
+   "what": "a price the reader never tied to an item passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/claims.py",
+     "old": "            if (n, value) not in priced:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_a_price_the_reader_did_not_tie_to_its_item_is_refused"
+   ]
+  },
+  {
+   "id": "CL6",
+   "what": "an answer that skips blocks is used",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/claims.py",
+     "old": "    if missing:\n        return f'blocks",
+     "new": "    if False:\n        return f'blocks"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_skips_a_block_or_quotes_other_words_is_not_used"
+   ]
+  },
+  {
+   "id": "CL7",
+   "what": "a page that was not read passes as checked",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "could not be checked against the customer\\'s words'] if report.passed else []",
+     "new": "could not be checked against the customer\\'s words'] if False else []"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::Verified"
+   ],
+   "expect_failed": [
+    "test_a_page_the_reader_never_answered_for_is_not_passed"
+   ]
+  },
+  {
+   "id": "CL8",
+   "what": "the gate reads the claims and drops them",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            findings += self.claimed(html, report)\n",
+     "new": "            self.claimed(html, report)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::InTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_claim_nobody_wrote_is_sent_back_and_the_repaired_page_is_delivered"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "CL9",
+   "what": "the product review never hands its answer to the reader",
+   "mutations": [
+    {
+     "file": "omni_prod/product_review.py",
+     "old": "            self.claims.read(repository, data)\n",
+     "new": "            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::InTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_claim_nobody_wrote_is_sent_back_and_the_repaired_page_is_delivered"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "CL10",
+   "what": "the build installs no reader",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        review.claims = reader\n",
+     "new": "        pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_claims.py::InTheBuild"
+   ],
+   "expect_failed": [
+    "test_a_claim_nobody_wrote_is_sent_back_and_the_repaired_page_is_delivered"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

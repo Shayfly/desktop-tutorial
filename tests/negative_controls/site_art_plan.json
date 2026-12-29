@@ -1,0 +1,399 @@
+{
+ "pr": "site-engine-pictures",
+ "sha256": [
+  "tests/test_site_art_plan.py"
+ ],
+ "controls": [
+  {
+   "id": "P1",
+   "what": "a component binds a function the platform does not have",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "                if c['binds'] is not None and c['binds'] not in tuple(functions):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_a_component_may_bind_only_a_platform_function"
+   ],
+   "expect_failed": [
+    "test_a_component_may_bind_only_a_platform_function"
+   ]
+  },
+  {
+   "id": "P2",
+   "what": "a picture with no place in the brief passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "        if page not in pages or (section not in sections and not (role == 'symbol' and section == HEADER_PLACE)):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_every_picture_has_a_place_in_the_brief"
+   ],
+   "expect_failed": [
+    "test_every_picture_has_a_place_in_the_brief"
+   ]
+  },
+  {
+   "id": "P3",
+   "what": "31 pictures pass",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    if len(assets) > MAX_ASSETS:",
+     "new": "    if len(assets) > 10 * MAX_ASSETS:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_thirty_pictures_at_most_and_twenty_at_least"
+   ],
+   "expect_failed": [
+    "test_thirty_pictures_at_most_and_twenty_at_least"
+   ]
+  },
+  {
+   "id": "P4",
+   "what": "twelve pictures pass for a site",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    elif not no_pictures and images < min_pictures:",
+     "new": "    elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_thirty_pictures_at_most_and_twenty_at_least"
+   ],
+   "expect_failed": [
+    "test_thirty_pictures_at_most_and_twenty_at_least"
+   ]
+  },
+  {
+   "id": "P5",
+   "what": "a picture may claim a person or an award",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    if isinstance(value, str) and _CLAIM.search(value):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_a_picture_claims_nothing_the_customer_did_not_say"
+   ],
+   "expect_failed": [
+    "test_a_picture_claims_nothing_the_customer_did_not_say"
+   ]
+  },
+  {
+   "id": "P6",
+   "what": "a phone number goes into a picture prompt",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    if isinstance(value, str) and _CONTACT.search(value):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_a_picture_claims_nothing_the_customer_did_not_say"
+   ],
+   "expect_failed": [
+    "test_a_picture_claims_nothing_the_customer_did_not_say"
+   ]
+  },
+  {
+   "id": "P7",
+   "what": "the hero and the logo need not be planned",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "        if needed and role not in must:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_the_hero_and_the_logo_must_be_planned_as_must"
+   ],
+   "expect_failed": [
+    "test_the_hero_and_the_logo_must_be_planned_as_must"
+   ]
+  },
+  {
+   "id": "P8",
+   "what": "pictures are planned for a customer who refused them",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/design_brief.py",
+     "old": "    if no_pictures and images:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_a_customer_who_refused_pictures_gets_the_logo_only"
+   ],
+   "expect_failed": [
+    "test_a_customer_who_refused_pictures_gets_the_logo_only"
+   ]
+  },
+  {
+   "id": "P9",
+   "what": "the picture plan reads the words itself, not the approved reading's decision about pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    found = wants_no_pictures(prompt)\n",
+     "new": "    found = None\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_stock_photos_refused_is_not_pictures_refused"
+   ],
+   "expect_failed": [
+    "test_stock_photos_refused_is_not_pictures_refused"
+   ]
+  },
+  {
+   "id": "P10",
+   "what": "the planner pictures are paid before the brief",
+   "mutations": [
+    {
+     "file": "omni_prod/generated_images.py",
+     "old": "    if every and site_art.site_art_enabled((request or {}).get('user_id')) and site_art.is_engine_build(getattr(engine, 'core', engine)):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::Validator::test_no_picture_is_left_to_the_planner_on_an_engine_build"
+   ],
+   "expect_failed": [
+    "test_no_picture_is_left_to_the_planner_on_an_engine_build"
+   ]
+  },
+  {
+   "id": "P11",
+   "what": "the pictures are asked before the brief (the ordinary site path)",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if is_engine_build(core) and not is_game_build(request):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed"
+   ],
+   "expect_failed": [
+    "test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed"
+   ]
+  },
+  {
+   "id": "P12",
+   "what": "a picture goes without the art direction of the business",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return (f'Art direction of this whole set: {look}. This picture shows:",
+     "new": "    return (f'This picture shows:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed"
+   ],
+   "expect_failed": [
+    "test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed"
+   ]
+  },
+  {
+   "id": "P13",
+   "what": "every picture loads at once",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "'bytes': len(data), 'place': asset['place'], 'lazy': not (asset['role'] in ('hero', 'symbol') or section in (first, 'header'))})",
+     "new": "'bytes': len(data), 'place': asset['place'], 'lazy': False})"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed"
+   ],
+   "expect_failed": [
+    "test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed"
+   ]
+  },
+  {
+   "id": "P14",
+   "what": "a picture that would come under 780 is asked at 1K",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    return '2K' if ONE_K_SHORT.get(ratio, MIN_SHORT_SIDE) < MIN_SHORT_SIDE else None",
+     "new": "    return None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_a_wide_picture_is_asked_at_2k_at_its_price_and_no_setting_changes"
+   ],
+   "expect_failed": [
+    "test_a_wide_picture_is_asked_at_2k_at_its_price_and_no_setting_changes"
+   ]
+  },
+  {
+   "id": "P15",
+   "what": "the build cap is not checked before a request",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if fresh and not build_cap_allows(spend['earlier'], spend['quoted'], price):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_the_build_cap_holds_before_every_request"
+   ],
+   "expect_failed": [
+    "test_the_build_cap_holds_before_every_request"
+   ]
+  },
+  {
+   "id": "P16",
+   "what": "a missing hero lets the page writer start",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                raise SiteArtHeroFailed(f'the {\"hero picture\" if job[\"asset\"][\"role\"] == \"hero\" else \"logo\"} of the site could not be made: {reason}')",
+     "new": "                continue"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_a_missing_hero_stops_the_build_before_the_writer_is_paid"
+   ],
+   "expect_failed": [
+    "test_a_missing_hero_stops_the_build_before_the_writer_is_paid"
+   ]
+  },
+  {
+   "id": "P17",
+   "what": "the brief is not kept: a restarted worker asks the director again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "                art.keep_brief(brief)                # kept BEFORE",
+     "new": "                pass                                 # kept BEFORE"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_a_restarted_worker_places_the_paid_pictures_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_a_restarted_worker_places_the_paid_pictures_and_asks_nothing"
+   ]
+  },
+  {
+   "id": "P18",
+   "what": "a restarted worker pays for the pictures again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                data, mime = ask_retrying(provider, build_id=self.build_id, role=role,",
+     "new": "                data, mime = ask_retrying(provider, build_id=f'{self.build_id}-{time.monotonic_ns()}', role=role,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_a_restarted_worker_places_the_paid_pictures_and_asks_nothing"
+   ],
+   "expect_failed": [
+    "test_a_restarted_worker_places_the_paid_pictures_and_asks_nothing"
+   ]
+  },
+  {
+   "id": "P19",
+   "what": "a resumed build does not place the paid pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        art.restore(stored)          # the pictures",
+     "new": "        pass                         # the pictures"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_a_resume_from_the_spec_checkpoint_places_them_too"
+   ],
+   "expect_failed": [
+    "test_a_resume_from_the_spec_checkpoint_places_them_too"
+   ]
+  },
+  {
+   "id": "P20",
+   "what": "the page check accepts a planned picture that is not shown",
+   "mutations": [
+    {
+     "file": "omni_prod/a4/__init__.py",
+     "old": "        if not mine:\n            problems.append({'id': r['id'], 'state': 'missing', 'why': 'the page does not show it'})\n            continue",
+     "new": "        if not mine:\n            continue"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::PageCheck::test_the_page_shows_each_planned_picture_at_its_place"
+   ],
+   "expect_failed": [
+    "test_the_page_shows_each_planned_picture_at_its_place"
+   ]
+  },
+  {
+   "id": "P21",
+   "what": "a build approved for the engine goes on with no picture maker",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        if art is None and plan is not None and plan.get('mechanism') == 'free_page':\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ],
+   "expect_failed": [
+    "test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ]
+  },
+  {
+   "id": "P22",
+   "what": "a resume with no picture maker drops the pictures silently",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "    if engine_brief and art is None:     # the build that stopped",
+     "new": "    if False:     # the build that stopped"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py::TheBuild::test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ],
+   "expect_failed": [
+    "test_an_approved_engine_build_never_goes_on_without_its_picture_maker"
+   ]
+  },
+  {
+   "id": "P23",
+   "what": "an unread request is built without pictures by the plain word rule",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_stage.py",
+     "old": "        if art is not None and plan is None and art.bounds()['no_pictures']:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::UnreadRequest"
+   ],
+   "expect_failed": [
+    "test_the_director_is_not_asked_for_an_unread_request_the_plain_words_would_leave_without_pictures"
+   ]
+  }
+ ]
+}

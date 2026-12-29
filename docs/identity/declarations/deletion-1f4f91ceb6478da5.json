@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "d821eecd276f3dfcb46e021998f65e9d6f1ec3caeb701e8bc223d13dbbdb3509",
+ "reason": "Website engine P1: system_for and prompt_version_for take the brief and message and append the site rule on the owner's flagged turns only; byte for byte the same otherwise (tests/test_site_reading.py TheModelIsAsked).",
+ "pr": "claude/site-engine-reading (no PR yet)",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

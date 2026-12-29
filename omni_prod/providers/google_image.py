@@ -17,6 +17,7 @@ required: a transparent model with no positive, source-backed price is BLOCKED, 
 from __future__ import annotations
 
 import base64
+import copy
 import http.client
 import hashlib
 import json
@@ -242,13 +243,30 @@ class GoogleImageProvider:
         return ProviderQuote(self.name, requirement.key, self.maximum * count, self.maximum * count,
                              self.model + ':1K:' + str(self.maximum) + ':' + self.price_source, 'image', count)
 
+    asked_size = None      # set on a COPY of the provider (_sized) for a requirement that asks its own size; never on the shared instance
+
+    def _sized(self, asked):
+        """This provider for one requirement that asks its own picture size (constraints['image_size'], the website engine's pictures that would
+        be under 780 px at 1K): itself when it asks none. Only an opaque 2K of a model with a recorded 2K price."""
+        if asked is None:
+            return self
+        if asked != '2K' or self.model not in PRICE_2K:
+            raise ValueError('image_size ' + repr(asked)[:20] + ' cannot be asked of this request: only an opaque 2K of a model with a recorded 2K price')
+        one = copy.copy(self)
+        one.asked_size = asked
+        return one
+
     def _size_for(self, ratio: str, transparent) -> str:
         """'2K' only when the one setting asks for it and the picture is wide and opaque; else '1K'."""
+        if self.asked_size is not None:
+            if transparent:
+                raise ValueError('a transparent picture cannot ask a size')
+            return self.asked_size
         wanted = str(self.env.get('OMNI_GOOGLE_IMAGE_SIZE', '')).strip() == '2K'
         return '2K' if wanted and ratio in WIDE_RATIOS and not transparent else '1K'
 
     def _size(self, requirement) -> str:
-        return self._size_for(str(requirement.constraints.get('aspect_ratio') or '1:1'),
+        return self._sized(requirement.constraints.get('image_size'))._size_for(str(requirement.constraints.get('aspect_ratio') or '1:1'),
                               requirement.constraints.get('background'))
 
     def _transparent(self, requirement) -> bool:
@@ -437,6 +455,10 @@ class GoogleImageProvider:
         reference = self._reference(requirement, self.transparent_model if transparent else self.model)
         if reference is not None:
             parts += ['REFERENCE', reference[2]]
+        size = requirement.constraints.get('image_size')
+        if size is not None:            # a request that asks its own size hashes it; every other request hashes exactly what it did
+            self._sized(size)._size_for(ratio, transparent)          # refused here, before anything is journalled
+            parts += ['SIZE', size]
         digest = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         task = hashlib.sha256((self.name + '\0' + idempotency_key).encode()).hexdigest()
         manifest_key = 'provider-results/google-image/' + task + '/manifest.json'
@@ -460,7 +482,7 @@ class GoogleImageProvider:
                 from .image_provider import AmbiguousSubmission
                 raise AmbiguousSubmission('Previous Google image request needs reconciliation')
             try:
-                image = {**self._generate(prompt, ratio, transparent=transparent, reference=reference), 'request_hash': digest}
+                image = {**self._sized(size)._generate(prompt, ratio, transparent=transparent, reference=reference), 'request_hash': digest}
             except GoogleImageRefused as exc:
                 # A DEFINITE refusal (a 4xx, a safety block) created and charged nothing: close the journal entry so a later
                 # retry is not refused as ambiguous. An ambiguous outcome (5xx, timeout, unreadable answer) stays open.

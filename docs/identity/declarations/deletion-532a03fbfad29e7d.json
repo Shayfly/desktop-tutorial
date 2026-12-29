@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/__init__.py",
+ "deleted_sha256": "64fe0577284529c7db62991f10b375f82e24197cb6793d84e99a76ab5b8bb63c",
+ "reason": "Website engine P1: decide() is split so an approved reading chooses the mechanism; the old rules are kept whole in _decide_by_rules for every unread request.",
+ "pr": "claude/site-engine-reading (no PR yet)",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

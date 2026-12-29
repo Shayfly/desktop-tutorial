@@ -103,10 +103,28 @@ def prompt_sha256(prompt: str) -> str:
     return sha256_hex((prompt or '').encode('utf-8'))
 
 
+# The engine's pictures are made inside create_spec, before the first checkpoint: a must picture that fails there leaves this record.
+# Nothing is loaded from it. A build the customer approves to try again builds anew under the first build's picture keys, so what was
+# bought (the art director's kept brief, every stored picture) is read and not paid again. A lost worker is never requeued on it.
+PICTURES_STAGE = 'pictures'
+
+
+def pictures_only(record) -> bool:
+    return bool(isinstance(record, dict) and record.get('version') == CHECKPOINT_VERSION and record.get('stage') == PICTURES_STAGE
+                and record.get('picture_build_id'))
+
+
+def keeps_pictures(evidence) -> bool:
+    """Whether trying this build again reads the pictures it bought: its own save point, or the one it was given."""
+    evidence = evidence if isinstance(evidence, dict) else {}
+    given = evidence.get('resume_from') if isinstance(evidence.get('resume_from'), dict) else {}
+    return pictures_only(evidence.get('checkpoint')) or (not usable(evidence.get('checkpoint'))[0] and pictures_only(given.get('checkpoint')))
+
+
 def label(record: dict) -> str:
     """How a checkpoint is named in the evidence: 'spec', 'round 2', 'finished after round 3'."""
     stage, rounds = record.get('stage'), record.get('round')
-    return stage if stage in ('spec', 'code') else (f'round {rounds}' if stage == 'round' else f'finished after round {rounds}')
+    return stage if stage in ('spec', 'code', PICTURES_STAGE) else (f'round {rounds}' if stage == 'round' else f'finished after round {rounds}')
 
 
 def usable(record) -> tuple[bool, str]:
@@ -160,10 +178,11 @@ def continue_from(evidence, *, build_id: str, status, error_code) -> str | None:
     evidence = evidence if isinstance(evidence, dict) else {}
     if not can_continue(status, error_code) or error_code == 'checkpoint_unusable':
         return None
-    if usable(evidence.get('checkpoint'))[0]:
+    if usable(evidence.get('checkpoint'))[0] or pictures_only(evidence.get('checkpoint')):
         return str(evidence.get('checkpoint_build_id') or build_id)
     given = evidence.get('resume_from') if isinstance(evidence.get('resume_from'), dict) else {}
-    return str(given['build_id']) if given.get('build_id') and usable(given.get('checkpoint'))[0] else None
+    given_ok = usable(given.get('checkpoint'))[0] or pictures_only(given.get('checkpoint'))
+    return str(given['build_id']) if given.get('build_id') and given_ok else None
 
 
 def picture_build(resume_from, build_id: str) -> str:
@@ -285,6 +304,8 @@ def resume_record(claim: dict | None) -> dict | None:
     recovery = (claim or {}).get('recovery')
     if not isinstance(recovery, dict) or recovery.get('decision') != 'resume':
         return None
+    if recovery.get('manual') and pictures_only(claim.get('checkpoint')):
+        return None                 # the pictures only: a new build from the start, under the first build's picture keys
     if recovery.get('recovery_attempt') != claim.get('epoch'):
         raise CheckpointUnusable(f"the recovery record is for recovery attempt {recovery.get('recovery_attempt')!r}; "
                                  f"the build is at attempt {claim.get('epoch')!r}")
@@ -558,6 +579,10 @@ class CheckpointWriter:
         return dict(self._repos[checksum])
 
     def record(self, stage: str, payload: dict) -> dict:
+        if stage == PICTURES_STAGE:
+            return {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None, 'epoch': self.epoch, 'worker': self.worker,
+                    'contract_fingerprint': self.contract_fingerprint, 'picture_build_id': self.picture_build_id,
+                    'resumable': False, 'why_not': 'only the pictures are kept: the build starts again and reads them'}
         loop = payload.get('loop')
         resumable = stage == 'spec' or not self.why_not
         record = {'version': CHECKPOINT_VERSION, 'stage': stage, 'round': None if loop is None else int(loop['rounds']),
@@ -602,7 +627,9 @@ class CheckpointWriter:
 
     def __call__(self, stage: str, payload: dict) -> None:
         rounds = (payload.get('loop') or {}).get('rounds')
-        if stage != 'spec' and self.why_not:
+        if stage == PICTURES_STAGE and self.last is not None:
+            return                  # a save point a build can go on from is never replaced by this one
+        if stage not in ('spec', PICTURES_STAGE) and self.why_not:
             # A record no build can continue from must not replace the one it can: the content route's rounds wrote over its spec, and a
             # build that could have gone on from the spec had nothing to go on from.
             _LOG.info('CHECKPOINT_KEPT build=%s stage=%s round=%s is not resumable: %s', self.build_id, stage, rounds, self.why_not)

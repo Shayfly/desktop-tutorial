@@ -778,6 +778,15 @@ const T = {
 const LANGS = { he: { name: 'עברית', dir: 'rtl', locale: 'he-IL' }, en: { name: 'English', dir: 'ltr', locale: 'en-GB' },
                 ar: { name: 'العربية', dir: 'rtl', locale: 'ar-u-nu-latn' } };
 const locale = () => (LANGS[S.lang] || LANGS.he).locale;
+T.he.errCodes.site_engine_not_configured = 'לא בנינו את האתר: חסרה אצלנו הגדרה של מנוע האתרים. זו תקלה שלנו ולא בבקשה שלכם, ולא נקנה שום דבר חדש. אפשר לנסות שוב אחרי שנתקן אותה.';
+T.en.errCodes.site_engine_not_configured = 'We did not build the site: a setting of our website engine is missing. The fault is ours, not your request, and nothing new was bought. You can try again after we fix it.';
+T.ar.errCodes.site_engine_not_configured = 'لم نبنِ الموقع: ينقص لدينا إعداد في محرّك المواقع. الخلل من جانبنا وليس في طلبكم، ولم يُشترَ أي شيء جديد. يمكنكم المحاولة مرة أخرى بعد أن نصلحه.';
+T.he.modErrCodes.site_engine_not_configured = 'לא ביצענו את השינוי: חסרה אצלנו הגדרה של מנוע האתרים. זו תקלה שלנו ולא בבקשה שלכם.';
+T.en.modErrCodes.site_engine_not_configured = 'We did not make the change: a setting of our website engine is missing. The fault is ours, not your request.';
+T.ar.modErrCodes.site_engine_not_configured = 'لم ننفّذ التغيير: ينقص لدينا إعداد في محرّك المواقع. الخلل من جانبنا وليس في طلبكم.';
+T.he.errCodes.site_request_not_read = 'לא התחלנו לבנות ולא נקנה כלום: הבקשה אושרה בלי שקראנו אותה עד הסוף. שלחו את הבקשה שוב בצ׳אט, כדי שנכין כרטיס חדש, ואשרו אותו.';
+T.en.errCodes.site_request_not_read = 'We did not start building and nothing was bought: the request was approved before we had read it fully. Send the request again in the chat so we prepare a new card, and approve it.';
+T.ar.errCodes.site_request_not_read = 'لم نبدأ البناء ولم يُشترَ أي شيء: تمت الموافقة على الطلب قبل أن نقرأه بالكامل. أرسلوا الطلب مرة أخرى في المحادثة لنجهّز بطاقة جديدة، ثم وافقوا عليها.';
 const S = {
   lang: (l => (l in LANGS ? l : 'he'))(localStorage.getItem('148ai_lang') || 'he'),
   langPicked: false,      // a language picked while THIS project is open (the saved choice is the screen's language only; see convLangQuery)
@@ -878,6 +887,12 @@ Object.assign(T.he, { actRetryBuild:'לנסות לבנות שוב', stillMissing
   guidedMode:'מצב שאלון מובנה — שיחת AI אינה פעילה כרגע', aiMode:'מצב שיחת AI מוגדר — הזמינות תלויה בספק ובתקציב', draftNote:'אפשר לשנות כמה פרטים. רק ״עדכן״ יחיל את השינויים.',
   aiFallback:'התשובה הזו נבנתה מכללים קבועים, בלי מודל בינה מלאכותית.',
   attachmentSchema:'צירוף תמונות עוד לא זמין כאן. התמונה והטקסט נשמרו כאן לניסיון חוזר.' });
+T.he.fewPictures = 'נמסרו {k} תמונות מתוך {n} שתוכננו.';
+T.he.failKeepsPictures = 'מה שכבר נוצר ונקנה נשמר, ובניסיון חוזר לא ישולם עליו שוב.';
+T.en.fewPictures = '{k} of the {n} planned pictures were delivered.';
+T.en.failKeepsPictures = 'What was already made and bought is kept, and trying again does not pay for it again.';
+T.ar.fewPictures = 'تم تسليم {k} من أصل {n} صور مخططة.';
+T.ar.failKeepsPictures = 'ما تم إنشاؤه وشراؤه محفوظ، ولن يُدفع ثمنه مرة أخرى عند إعادة المحاولة.';
 Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still missing before we continue', stillMissingNone:'One more answer is needed in the chat before we continue.', actDescribeInstead:'Describe a site or app instead', describeWebStart:'I want a site that ', openRequirements:'Choose in the "Requirements" tab', updateDraft:'Update the plan', editAll:'Edit requirements', minimizeContext:'Close',
   colourExample:'For example: soft pink with cream and gold', fontSample:'This is how your website text will look', fontUnavailable:'Preview has not loaded yet',
   guidedMode:'Guided questionnaire — AI conversation is not active right now', aiMode:'AI conversation configured — availability depends on provider and budget', draftNote:'Change as many details as you like. Only Update applies the changes.',
@@ -2558,6 +2573,7 @@ function renderPlan() {
   const sum = (p.brief_revision && S.disc && S.disc.summary) ? S.disc.summary : null;
   const briefKids = sum ? [
     h('h3', {}, t('sumGoal')), h('p', { class: 'summary' }, sum.goal),
+    ...(sum.what_you_get ? [h('p', { class: 'summary what-you-get' }, sum.what_you_get)] : []),   // the website engine: one line of what they get (site_content/reading.py)
     ...Object.entries(sum.sections).filter(([, items]) => items.length).map(([g, items]) => [
       h('h3', {}, sum.group_titles[g]),
       h('ul', { class: 'answers' }, items.map(x => h('li', {}, h('span', { class: 'q' }, x.question), h('b', {}, x.value),
@@ -2875,6 +2891,7 @@ function renderTrack() {
   const msg = $('buildMsg'); msg.className = 'msg';
   if (status === 'ready') { msg.className = 'msg ok'; msg.textContent = t('buildReady'); const nr = notRunLine(b); if (nr) msg.append(h('div', { class: 'notrun' }, nr));
     for (const line of leftOutImageLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-left-out': '1' }, line));
+    for (const line of pictureCountLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-pictures-count': '1' }, line));
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     for (const line of rightsLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-rights-line': '1', dir: 'auto' }, line));
     for (const line of judgeLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-judge-line': '1', dir: 'auto' }, line));
@@ -3088,7 +3105,7 @@ const NOT_CHARGED_CODES = ['worker_lost', 'build_not_found', 'preview_no_build_q
 // The charge is not known yet (maintenance: the reservation is held for reconciliation): never "not charged", whatever else is recorded.
 const CHARGE_UNKNOWN_CODES = ['provider_liability_unknown'];
 // The one action. Trying the same request again cannot help for these; the request itself has to change.
-const FAIL_ACTION = { needs_customer_input: 'input', model_budget_exhausted: 'edit', unsupported_dependency: 'edit', rights_gate_not_clear: 'edit' };
+const FAIL_ACTION = { site_request_not_read: 'edit', needs_customer_input: 'input', model_budget_exhausted: 'edit', unsupported_dependency: 'edit', rights_gate_not_clear: 'edit' };
 function failureView(b) {
   const what = friendlyError(b);
   const billing = b.evidence && b.evidence.billing;
@@ -3100,7 +3117,9 @@ function failureView(b) {
   const label = action === 'retry' ? t('actRetryBuild') : t('editAll');
   const anew = action === 'retry' && b.evidence && b.evidence.game_written_anew === true ? t('failWrittenAnew') : '';      // game_free/kept_answer.py
   const text = [what, notCharged ? t('failNotCharged') : '', t('failNext')[action](label)].filter(Boolean).join(' ');
-  return { what, notCharged, action, label, text: anew ? `${what} ${anew}${text.slice(what.length)}` : text, resumeFrom: action === 'retry' ? (b.resume_from_build_id || null) : null };
+  const resumeFrom = action === 'retry' ? (b.resume_from_build_id || null) : null;
+  const kept = resumeFrom && b.retry_keeps_pictures === true ? ' ' + t('failKeepsPictures') : '';      // build_checkpoint.keeps_pictures
+  return { what, notCharged, action, label, text: (anew ? `${what} ${anew}${text.slice(what.length)}` : text) + kept, resumeFrom };
 }
 // Warehouse 70 (and the review of #574): a change request that failed (modification_requests) ends with the engine's gate
 // name -- verification, quality, security, rights -- or a build code, or no_change_produced, and its message is the
@@ -3472,6 +3491,12 @@ function iconFromLogoLine(ev) {
   if (!row || row.generated !== false) return '';
   return row.status === 'from_uploaded_logo' ? t('iconFromUploadedLogo')
     : row.status === 'awaiting_brand_logo_capability' ? t('iconFromBrandLogo') : '';
+}
+// The site's own pictures (site_art): when fewer arrived than were planned, the ready message says how many.
+function pictureCountLines(ev) {
+  const row = ev && ev.capabilities && ev.capabilities.site_art;
+  if (!row || !(row.planned > row.delivered)) return [];
+  return [t('fewPictures').replace('{k}', row.delivered).replace('{n}', row.planned)];
 }
 function leftOutImageRows(ev) {
   const lines = leftOutImageLines(ev);

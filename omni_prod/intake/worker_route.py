@@ -94,7 +94,7 @@ class ReservedWorkerInterpreter:
     def interpret(self, message: str, brief=None) -> Interpretation:
         base = self.fallback.interpret(message, brief)
         user = contextual_user(message, brief, getattr(self, 'history', ()), getattr(self, 'platform', None), getattr(self, 'led', None))
-        system, max_tokens, version = system_for(), max_tokens_for(), prompt_version_for()      # the reading prompt; a led turn adds its rules
+        system, max_tokens, version = system_for(brief, message), max_tokens_for(), prompt_version_for(brief, message)      # the reading prompt; a led turn adds its rules
         if self.led_max_tokens and _led_on():
             max_tokens = max(max_tokens, int(self.led_max_tokens))         # only inside a led turn of the owner's account
         try:

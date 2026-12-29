@@ -28,6 +28,7 @@ from omni_prod.site_content import facts as Fx
 from omni_prod.site_content import full_page as FP
 from omni_prod.site_content import render as R
 
+from tests import claims_double
 from tests.test_site_content_engine import CHROMIUM
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -421,7 +422,7 @@ class TheModification(unittest.TestCase):
             failed = () if run.returncode == 0 else (AcceptanceFailure('site-tests', run.stderr[-600:], ''),)
             return ExecutionReport(run.returncode == 0, failed, '')
 
-        def change(repo, followup, edit):
+        def change(repo, followup, edit, *allows):
             class Evolver:
                 def evolve(self, **_):
                     page = edit(repo['public/index.html'])
@@ -434,6 +435,7 @@ class TheModification(unittest.TestCase):
                     return ()
             h = ModHarness(category='change_request', acceptance_ids=(), repo=repo, evolver=Evolver(),
                            repairer=Repairer(), executor=SimpleNamespace(execute=fixed_tests))
+            h.classifier = classifier(*allows)
             h.gateway.bind_budget = lambda usd: {}
             h.jobs.request = {**h.jobs.request, 'user_id': OWNER, 'followup': followup}
             with env():
@@ -445,7 +447,8 @@ class TheModification(unittest.TestCase):
 
         first = self.repo()
         self.assertIn('250 ₪', json.loads(first[R.FACTS_JSON])['spans'])
-        priced = change(first, 'שנו את המחיר ל-300 ₪', lambda p: p.replace('250 ₪', '300 ₪'))
+        priced = change(first, 'שנו את המחיר ל-300 ₪', lambda p: p.replace('250 ₪', '300 ₪'),
+                        ('fact', '250 ₪', 'replace', 'שנו את המחיר'))
         self.assertEqual([s for s in json.loads(priced[R.FACTS_JSON])['spans'] if '₪' in s], ['300 ₪'])
         self.assertEqual(priced['public/legal.html'], first['public/legal.html'])
         sale = change(priced, 'הוסיפו הנחה של 30%',
@@ -454,7 +457,8 @@ class TheModification(unittest.TestCase):
                        lambda p: p.replace(BEFORE_MAIN_END, '<p>שלום לכולם</p>' + BEFORE_MAIN_END))
         self.assertEqual(json.loads(later[FP.CANON_JSON])['changes'],
                          ['שנו את המחיר ל-300 ₪', 'הוסיפו הנחה של 30%', 'הוסיפו שורת שלום'])
-        no_form = change(later, 'הסירו את הטופס', lambda p: p[:p.index('<form')] + p[p.index('</form>') + 7:])
+        no_form = change(later, 'הסירו את הטופס', lambda p: p[:p.index('<form')] + p[p.index('</form>') + 7:],
+                         *(('text', words, 'remove', 'הסירו את הטופס') for words in ('שם מלא', 'נושא הפנייה', 'שליחה בוואטסאפ')))
         self.assertFalse(json.loads(no_form['content/legal.json'])['collects']['form'])
         self.assertTrue(json.loads(first['content/legal.json'])['collects']['form'])
 
@@ -466,6 +470,7 @@ class TheModification(unittest.TestCase):
                      'החליפו את המייל: new@cohen-law.co.il', 'החלף את המייל: new@cohen-law.co.il', 'שנו את המייל לכתובת new@cohen-law.co.il'):
             guarded = FP.guard_modification(SimpleNamespace(execute=lambda **k: None), repository=repo, followup=said,
                                             account_id=OWNER)
+            guarded.scope.read([{'what': 'fact', 'which': 'office@cohen-law.co.il', 'action': 'replace', 'quote': said}])
             page = repo['public/index.html'].replace('office@cohen-law.co.il', 'new@cohen-law.co.il')
             changed = FP.platform_files_of(guarded)({**repo, 'public/index.html': page}, spec)
             spans = json.loads(changed[R.FACTS_JSON])['spans']
@@ -495,10 +500,13 @@ class TheModification(unittest.TestCase):
 
     def test_a_fact_leaves_only_when_the_change_is_about_it(self):
         spans = ['03-5551234', '250 ₪']
-        self.assertEqual(FP._changed_facts(spans, 'הוסיפו שורה', (), 'הדף'), spans)
-        self.assertEqual(FP._changed_facts(spans, 'הוסיפו ביקור ב-100 ₪', ('100 ₪',), 'ביקור 100 ₪'), [*spans, '100 ₪'])
-        self.assertEqual(FP._changed_facts(spans, 'הסירו את המחיר', (), 'הדף'), ['03-5551234'])
-        self.assertEqual(FP._changed_facts(spans, 'עדכנו את המחיר ל-300 ₪', ('300 ₪',), '300 ₪'), ['03-5551234', '300 ₪'])
+        nothing = read_as('הוסיפו שורה')
+        self.assertEqual(FP._changed_facts(spans, nothing, (), 'הדף'), spans)
+        self.assertEqual(FP._changed_facts(spans, nothing, ('100 ₪',), 'ביקור 100 ₪'), [*spans, '100 ₪'])
+        gone = read_as('הסירו את המחיר', ('fact', '250 ₪', 'remove', 'הסירו את המחיר'))
+        self.assertEqual(FP._changed_facts(spans, gone, (), 'הדף'), ['03-5551234'])
+        self.assertEqual(FP._changed_facts(spans, gone, ('300 ₪',), '300 ₪'), ['03-5551234', '300 ₪'])
+        self.assertEqual(FP._changed_facts(spans, gone, (), '250 ₪'), spans)
 
     def test_another_account_and_a_library_site_keep_their_chain(self):
         repo = self.repo()
@@ -533,6 +541,27 @@ class TheReturnAndTheMoney(unittest.TestCase):
 
 
 # ---- the real worker job ---------------------------------------------------------------------------------------------
+def read_as(followup: str, *allows, inventory=None):
+    """A change's scope after its model call answered `allows` as [(what, which, action, quote)], verified by the real code."""
+    from omni_prod.site_content.change_allows import Scope
+    rows = [dict(zip(('what', 'which', 'action', 'quote'), a)) for a in allows]
+    scope = Scope(followup, inventory or {'facts': [a[1] for a in allows if a[0] == 'fact'],
+                                          'sections': [{'id': a[1]} for a in allows if a[0] == 'section'],
+                                          'pictures': [{'id': a[1]} for a in allows if a[0] == 'picture'],
+                                          'look': {a[1]: '' for a in allows if a[0] == 'look'}})
+    scope.read(rows)
+    assert len(scope.allows) == len(rows), scope.refused
+    return scope
+
+
+def classifier(*allows):
+    """The real change classifier over a scripted gateway: it answers the change's one call with these `allows`."""
+    from omni_prod.autonomous_agents import ChangeClassifierAgent
+    answer = {'category': 'change_request', 'reason': 'a change', 'acceptance_ids': [],
+              'allows': [dict(zip(('what', 'which', 'action', 'quote'), a)) for a in allows]}
+    return ChangeClassifierAgent(SimpleNamespace(complete_json=lambda **k: answer))
+
+
 def director_brief() -> dict:
     """A brief the crew's code profile accepts for the lawyers' request: the customer's colours kept, their words quoted."""
     return {'schema': '148ai.design_brief/1',
@@ -551,6 +580,8 @@ class Provider:
     log: list = []
     pages: list = []
     reviews: list = []
+    unsaid: tuple = ()      # words of a page block the reader answers as a claim the customer never wrote
+    praise: tuple = ()      # ... and as praise he never wrote
 
     def __init__(self, endpoint):
         self.endpoint = endpoint
@@ -583,8 +614,8 @@ class Provider:
                       'seen': {'desktop': ['תחומי התמחות', 'שליחה בוואטסאפ'], 'mobile': ['משך ההליך תלוי בנסיבות המקרה']}, 'findings': []}
             if self.reviews:
                 answer = self.reviews.pop(0)
-        elif system == _REVIEW_SYSTEM:
-            role, answer = 'qa_review', {'findings': []}
+        elif system.startswith(_REVIEW_SYSTEM):
+            role, answer = 'qa_review', claims_double.answer(kw, unsaid=self.unsaid, praise=self.praise)
         elif system.startswith(DR._SYSTEM[:60]):
             role, answer = 'design_critic', {'score': 80, 'summary': 'fine', 'findings': []}
         elif any(system.startswith(v[:60]) for v in GR.SYSTEM.values()):
@@ -808,6 +839,395 @@ class TheGoodPageInABrowser(unittest.TestCase):
             found = VE.locate({'public/index.html': PAGE, 'app.py': R.APP_PY},
                               {'tag': tag, 'text': text, 'classes': [], 'attrs': {}})
             self.assertEqual(found['status'], 'UNIQUE', (tag, text, found))
+
+
+# ---- the site engine's page (docs/design/site-engine.md, package P3) ------------------------------------------------
+SAMPLES = ROOT / 'docs' / 'design' / 'samples'
+SAMPLE = (SAMPLES / 'site-engine-sample.html').read_text(encoding='utf-8')
+SAMPLE_PROMPT = (SAMPLES / 'site-engine-sample.request.txt').read_text(encoding='utf-8')
+PNG = (b'\x89PNG\r\n\x1a\n' + bytes(64))
+BRIEF2 = {'schema': '148ai.design_brief/2', 'idea': 'x', 'quote': 'y', 'palette': {}, 'fonts': {},
+          'pages': [{'id': 'home', 'job': 'פנייה', 'sections': [{'id': 'services', 'name': 'תחומים', 'job': 'מה עושים'},
+                                                                {'id': 'about', 'name': 'על המשרד', 'job': 'מי אנחנו'}]}],
+          'navigation': {'kind': 'drawer', 'items': [{'label': 'תחומים', 'to': 'services'}], 'why': 'מסך קטן'},
+          'motion': {'intent': 'התיק נפתח', 'moments': [{'where': 'פתיח', 'what': 'לשונית עולה'}]},
+          'components': [{'id': 'folder', 'name': 'תיק', 'job': 'לארגן', 'binds': 'call'}],
+          'assets': [{'id': 'hero', 'role': 'hero', 'subject': 'שולחן עבודה', 'place': 'home/services'}]}
+
+
+def sample_canon():
+    sheet = Fx.fact_sheet(SAMPLE_PROMPT)
+    return FP.canon_of(SAMPLE_PROMPT, wa=FP.wa_url(sheet), year='2026', domain=None)
+
+
+def stored(html, canon_now):
+    """The page as the platform stores it: its functions marked and its policy written."""
+    return FP._with_csp(FP._with_hooks(html, canon_now))
+
+
+def engine_core(**extra):
+    core = ThePlatformsFiles().installed()
+    for name, value in extra.items():
+        setattr(core, name, value)
+    core.architect.create_spec(PROMPT)
+    return core
+
+
+class TheEnginesGate(unittest.TestCase):
+    def found(self, html):
+        return FP.page_findings(html, canon())
+
+    def repo_found(self, html, **kw):
+        return FP.check({'public/index.html': stored(html, canon()), **kw.pop('files', {})}, canon(), **kw)
+
+    def test_the_sample_page_passes_the_gate(self):
+        canon_now = sample_canon()
+        self.assertEqual(FP.check({'public/index.html': stored(SAMPLE, canon_now)}, canon_now), [])
+        self.assertEqual(FP.advice(SAMPLE), [])
+        shown = ' '.join(' '.join(FP.parse(SAMPLE).visible).split())
+        self.assertEqual([s for s in Fx.fact_sheet(SAMPLE_PROMPT).spans() if ' '.join(s.split()) not in shown], [])
+
+    def test_a_broken_link_toggle_or_repeated_id_is_refused(self):
+        for markup, words in (('<a href="#">א</a>', 'dead link'), ('<a href="#nowhere">א</a>', 'broken link'),
+                              ('<button type="button" aria-controls="ghost" aria-expanded="false">א</button>', "'ghost'"),
+                              ('<div id="contact">א</div>', "the id 'contact'")):
+            self.assertTrue(any(words in f for f in self.found(add(markup))), markup)
+        self.assertEqual(self.found(add('<a href="#top">א</a><a href="#about">ב</a>')), [])
+
+    def test_a_picture_drawn_by_code_is_refused(self):
+        self.assertTrue(any('drawn by code' in f for f in self.found(add('<img src="data:image/svg+xml,x" alt="א">'))))
+        art = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>'
+        found = self.repo_found(PAGE, files={'assets/fish.svg': art})
+        self.assertTrue(any(f.startswith('assets/fish.svg') and 'drawn by code' in f for f in found), found)
+        self.assertEqual(self.repo_found(PAGE, files={'assets/brand/logo.svg': art},
+                                         platform_pictures={'assets/brand/logo.svg': art}), [])
+
+    def test_a_function_is_reached_only_through_its_binding(self):
+        self.assertTrue(any('is no function' in f for f in self.found(add('<a href="#about" data-148-fn="pay">א</a>'))))
+        self.assertTrue(any('is not its element' in f
+                            for f in self.found(add('<a href="#about" data-148-fn="call">א</a>'))))
+        bare = PAGE.replace('<a href="https://wa.me/972505551234">לשליחת הודעה</a>', 'הודעה')
+        bare = bare[:bare.index('<form')] + bare[bare.index('</form>') + len('</form>'):]
+        self.assertTrue(any("the function 'contact_whatsapp'" in f for f in self.repo_found(bare)))
+        self.assertEqual([f['id'] for f in FP.functions_of(canon())], ['contact_whatsapp', 'call'])
+
+    def test_the_platform_marks_the_functions_once_and_never_inside_a_script(self):
+        page = add('<script>var a = \'<a href="tel:+972505551234">\';</script>')
+        once = FP._with_hooks(page, canon())
+        self.assertEqual(FP._with_hooks(once, canon()), once)
+        self.assertIn('<form data-148-fn="contact_whatsapp" method="get"', once)
+        self.assertIn('<a data-148-fn="call" href="tel:+97235551234">', once)
+        self.assertIn('var a = \'<a href="tel:+972505551234">\';', once)
+
+    def test_the_names_of_the_brief_and_of_the_pictures(self):
+        ids = ['services', 'about']
+        self.assertEqual(FP.name_findings(PAGE, ids, []), [])
+        self.assertTrue(any('0 times' in f for f in FP.name_findings(PAGE, ['gallery'], [])))
+        self.assertTrue(any('2 times' in f for f in FP.name_findings(add('<p id="about">א</p>'), ids, [])))
+        given = [{'id': 'hero', 'file': 'assets/148ai-image-1.webp'}]
+        self.assertTrue(any("'hero' is not on the page" in f for f in FP.name_findings(PAGE, ids, given)))
+        shown = '<img data-148-asset="hero" src="assets/148ai-image-1.webp" alt="א">'
+        self.assertEqual(FP.name_findings(add(shown + shown), ids, given), [])       # twice the same file is a design choice
+        other = shown.replace('image-1', 'image-2')
+        self.assertTrue(any('two different pictures' in f for f in FP.name_findings(add(shown + other), ids, given)))
+        self.assertEqual(FP.name_findings(PAGE, ids, [{'id': 'hero', 'file': None}]), [])     # it failed: nothing is owed
+
+    def test_taste_advises_and_never_refuses(self):
+        rough = PAGE.replace('<style>', '<style>.a{color:#123456;transition:width 1s}')
+        notes = ' '.join(FP.advice(rough, BRIEF2))
+        for words in ('outside :root', 'moves the layout', 'prefers-reduced-motion', 'data-148-item', "'folder'"):
+            self.assertIn(words, notes)
+        self.assertEqual(self.repo_found(rough), [])
+        # no kind, number or order of sections is asked for
+        odd = PAGE.replace('<section id="services">', '<div id="services">', 1).replace('</section>', '</div>', 1)
+        self.assertEqual(self.repo_found(odd), [])
+
+    def test_what_was_refused_and_should_not_have_been(self):
+        for markup in ('<script>function open(){document.body.classList.add("o")} open()</script>',
+                       '<script>var d={open(){return 1}}; d.open()</script>',
+                       '<script>var i=document.querySelector("img"); if(i){i.src=i.dataset.big}</script>',
+                       '<script>new IntersectionObserver(function(){}, {rootMargin: "0px 0px -8% 0px"})</script>',
+                       '<p data-delay="120">א</p>', '<svg width="100%" height="4"></svg>',
+                       '<p data-148-asset="dish-2">א</p>',
+                       '<div><span>1</span></div><div><span>2</span></div><div><span>3</span></div>'):
+            self.assertEqual(self.found(add('<section>' + markup + '</section>')), [], markup)
+        self.assertEqual(self.found(PAGE.replace('</head>', '<meta property="og:image:width" content="1200"></head>')), [])
+
+    def test_and_what_stays_refused(self):
+        for markup, words in (('<script>open("https://evil.example")</script>', 'open('),
+                              ('<script>function open(){} open("https://evil.example")</script>', 'open('),
+                              ('<script>window.open()</script>', 'window.open'),
+                              ('<script>open()</script>', 'open('),
+                              ('<script>var i=0; i.src="https://evil.example/x"</script>', 'a script uses'),
+                              ('<script>var i=0; i.setAttribute("src", "//evil.example/x")</script>', 'a script uses'),
+                              ('<p data-target="900">א</p>', '900'), ('<section><p>7</p></section>', '7')):
+            self.assertTrue(any(words in f for f in self.found(add(markup))), (markup, self.found(add(markup))))
+
+
+class TheRecordAndTheBrief(unittest.TestCase):
+    PICTURE = {'id': 'hero', 'role': 'hero', 'file': 'assets/148ai-image-1.png', 'subject': 'שולחן', 'source': 'generated',
+               'width': 1376, 'height': 768}
+
+    def core(self):
+        return engine_core(site_brief=copy.deepcopy(BRIEF2), site_assets=[dict(self.PICTURE)])
+
+    def repo(self, core):
+        from omni_prod.repository_assets import envelope
+        page = add('<img data-148-asset="hero" src="assets/148ai-image-1.png" alt="שולחן">')
+        return core.repository_transform({'public/index.html': page,
+                                          'assets/148ai-image-1.png': envelope(PNG, 'image/png')})
+
+    def test_the_platform_writes_the_site_record(self):
+        import hashlib
+        core = self.core()
+        repo = self.repo(core)
+        site = json.loads(repo['.omni/project.json'])['site']
+        self.assertEqual(site['schema'], '148ai.site/1')
+        self.assertEqual(site['pages'], [{'id': 'home', 'path': '/', 'file': 'public/index.html',
+                                          'sections': ['services', 'about']}])
+        self.assertEqual([f['id'] for f in site['functions']], ['contact_whatsapp', 'call', 'legal_page'])
+        self.assertEqual(site['design']['tokens']['--color-primary'], '#1e3a5f')
+        self.assertEqual(site['design']['brief']['navigation']['kind'], 'drawer')
+        self.assertEqual(site['assets'][0]['sha256'], hashlib.sha256(PNG).hexdigest())
+        self.assertEqual((site['assets'][0]['id'], site['assets'][0]['width']), ('hero', 1376))
+        self.assertIn('data-148-fn="legal_page"', repo['public/index.html'])
+        self.assertEqual(core.repository_transform(repo), repo)
+
+    def test_the_writer_gets_the_directors_intent_and_the_pictures(self):
+        core = self.core()
+        text = next(r.text for r in core.architect.create_spec(PROMPT).requirements if r.id == FP.REQUIREMENT)
+        for words in ('drawer', 'התיק נפתח', 'id="services"', 'folder', 'uses call', 'hero = assets/148ai-image-1.png',
+                      'No picture drawn by code', 'aria-controls', 'data-148-close', 'prefers-reduced-motion',
+                      'transform and opacity'):
+            self.assertIn(words, text)
+        self.assertNotIn('SVG files under assets/', text)
+
+    def test_the_heading_order_holds_only_for_the_customers_own_outline(self):
+        from omni_prod.site_content import full_page
+        chosen = PROMPT + "\nChosen by 148AI on the user's behalf (recommended defaults): colors, screens."
+        with env():
+            route = SC.decide(PROMPT, request(), year='2026')
+            names = lambda prompt: full_page.install(
+                SimpleNamespace(generator=SimpleNamespace(), architect=None, executor=SimpleNamespace(),
+                                design_contract=None, repository_transform=None), prompt=prompt, route=route).order_names
+            self.assertTrue(names(PROMPT))
+            self.assertEqual(names(chosen), [])
+
+    def test_the_gate_holds_the_page_to_the_brief_and_records_its_advice(self):
+        from omni_prod.autonomous_core import ExecutionReport
+        record: dict = {}
+        inner = SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), ''))
+        gate = FP.FullPageGate(inner, canon(), record, names=lambda: (['gallery'], [], BRIEF2))
+        report = gate.execute(repository={'public/index.html': stored(PAGE, canon())}, spec=None)
+        self.assertFalse(report.passed)
+        self.assertIn("'gallery'", report.failures[0].message)
+        self.assertTrue(any('folder' in note for note in record['advice']), record)
+        self.assertEqual(record['controls']['status'], 'NOT_RUN')
+
+    def test_a_page_that_cannot_be_tried_is_never_a_silent_pass(self):
+        from omni_prod.autonomous_core import ExecutionReport
+
+        class Broken:
+            def execute(self, **k):
+                return ExecutionReport(True, (), '')
+
+            def _run(self, *a, **k):
+                raise RuntimeError('the sandbox is away')
+        record: dict = {}
+        gate = FP.FullPageGate(Broken(), canon(), record)
+        report = gate.execute(repository={'public/index.html': stored(PAGE, canon())}, spec=None)
+        self.assertFalse(report.passed)
+        self.assertIn('could not be tried', report.failures[0].message)
+
+    def test_the_reviewers_read_the_whole_page(self):
+        from omni_prod.preview_smoke import SERVED_CUT, PreviewReadyExecutor
+        preview = PreviewReadyExecutor(SimpleNamespace())
+        FP._whole_page_review(preview)
+        self.assertEqual(preview.whole_page, 'public/index.html')
+        long = PAGE.replace('</main>', '<p>א</p>' * 9000 + '<p id="end">ב</p></main>')
+        self.assertGreater(len(long), SERVED_CUT)
+        served = json.dumps({'/': long[:SERVED_CUT], 'assets': ''}, ensure_ascii=False)
+        preview._inner = SimpleNamespace(_run=lambda *a, **k: {'returncode': 0, 'stderr': '',
+                                                              'stdout': 'PREVIEW-SMOKE OK\nPREVIEW-PAGE ' + served})
+        from omni_prod.autonomous_core import ExecutionReport
+        repo = {'public/index.html': long, 'app.py': R.APP_PY,
+                '.omni/project.json': json.dumps({'schema_version': 2, 'runtime': 'python:3.11-slim',
+                                                  'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'})}
+        report = preview.check(repository=repo, spec=SimpleNamespace(requirements=()),
+                               report=ExecutionReport(True, (), ''))
+        self.assertTrue(report.passed, preview.last_smoke)
+        self.assertEqual(preview.last_pages['/'], long)
+        preview.whole_page = None                       # every other route: the captured page, as before
+        preview.check(repository=repo, spec=SimpleNamespace(requirements=()), report=ExecutionReport(True, (), ''))
+        self.assertEqual(preview.last_pages['/'], long[:SERVED_CUT])
+
+    def test_the_crew_reviewer_judges_against_brief_2_and_reads_brief_1_as_before(self):
+        from omni_prod.site_content import crew_review as CR
+        points = CR.points_of(BRIEF2)
+        for point in ('navigation', 'motion', 'components', 'screen:services'):
+            self.assertIn(point, points)
+        sent = CR.payload_for(BRIEF2, [], points)
+        self.assertEqual(sent['screen_goals'], {'services': 'מה עושים', 'about': 'מי אנחנו'})
+        self.assertEqual(sent['design_brief']['motion']['intent'], 'התיק נפתח')
+        one = director_brief()
+        self.assertEqual(CR.points_of(one), [p for p in CR.BRIEF_POINTS if p in one] + ['screen:' + one['sections'][0]['key']])
+        self.assertEqual(set(CR.payload_for(one, [], [])['design_brief']), {p for p in CR.BRIEF_POINTS if p in one})
+
+    def test_the_writers_own_run_knows_this_gate_and_blocks_on_its_visual_rules(self):
+        from omni_prod import codegen_tools as CT
+        from omni_prod.verification_group import VerificationGroup
+        from omni_prod.visual_qa import VisualQAExecutor
+        fresh = VerificationGroup(SimpleNamespace(), (SimpleNamespace(),))
+        record = {'rounds': 1, 'findings': []}
+        built = FP.FullPageGate(VerificationGroup(SimpleNamespace(), (SimpleNamespace(),)), canon(), record)
+        chain, copies, not_run = CT._on_top(built, fresh)
+        self.assertIsInstance(chain, FP.FullPageGate)
+        self.assertEqual(len(copies), 1)
+        self.assertEqual([n for n in not_run if 'FullPage' in n], [])
+        chain.record['rounds'] = 9
+        self.assertEqual(record['rounds'], 1)                     # the writer's run is not the build's evidence
+        visual = VisualQAExecutor(SimpleNamespace())
+        build_visual = VisualQAExecutor(SimpleNamespace())
+        build_visual.extra_enforce = FP.VISUAL_ENFORCED
+        session = CT.Session.__new__(CT.Session)
+        session.chain_factory = lambda: VerificationGroup(SimpleNamespace(), (visual,))
+        session.core = SimpleNamespace(_acceptance_scope=lambda: None,
+                                       executor=VerificationGroup(SimpleNamespace(), (build_visual,)))
+        with mock.patch('omni_prod.behavior_acceptance.find_in_chain',
+                        lambda chain, kind: (chain._stages[0] if chain._stages else None) if kind is VisualQAExecutor else None):
+            session._chain()
+        self.assertEqual(visual.extra_enforce, FP.VISUAL_ENFORCED)
+
+
+class TheChangeKeepsTheSite(unittest.TestCase):
+    SITE = {'pages': [{'id': 'home', 'sections': ['services', 'about']}], 'assets': [{'id': 'hero'}],
+            'design': {'brief': BRIEF2, 'tokens': {'--color-primary': '#1e3a5f'}}}
+    KEPT = add('<img data-148-asset="hero" src="assets/a.png" alt="א">')
+
+    def test_a_section_a_picture_and_a_token_stay_unless_the_change_is_about_them(self):
+        other = read_as('שנו את הכותרת')
+        self.assertEqual(FP.change_findings(self.KEPT, self.SITE, other), [])
+        self.assertEqual(FP.change_findings(self.KEPT, self.SITE, None), [])
+        gone = self.KEPT.replace('id="about"', 'id="story"')
+        self.assertTrue(any('section id="about"' in f for f in FP.change_findings(gone, self.SITE, other)))
+        self.assertEqual(FP.change_findings(gone, self.SITE, read_as('הסירו את על המשרד', ('section', 'about', 'remove', 'הסירו את על המשרד'))), [])
+        self.assertTrue(any('dropped the section' in f for f in FP.change_findings(
+            gone, self.SITE, read_as('הסירו את השירותים', ('section', 'services', 'remove', 'הסירו את השירותים')))))
+        self.assertTrue(any('hero' in f for f in FP.change_findings(PAGE, self.SITE, other)))
+        no_picture = read_as('הסירו את התמונה', ('picture', 'hero', 'remove', 'הסירו את התמונה'))
+        self.assertEqual(FP.change_findings(PAGE, self.SITE, no_picture), [])
+        recolored = self.KEPT.replace('--color-primary: #1e3a5f', '--color-primary: #ff0000')
+        self.assertTrue(any('--color-primary' in f for f in FP.change_findings(recolored, self.SITE, other)))
+        red = read_as('שנו את הצבע לאדום', ('look', '--color-primary', 'restyle', 'שנו את הצבע לאדום'))
+        self.assertEqual(FP.change_findings(recolored, self.SITE, red), [])
+
+    def test_another_picture_under_the_same_id_is_a_finding_unless_it_was_asked_for(self):
+        site = {**self.SITE, 'assets': [{'id': 'hero', 'file': 'assets/a.png'}]}
+        swapped = self.KEPT.replace('assets/a.png', 'assets/b.png')
+        self.assertTrue(any('another picture' in f for f in FP.change_findings(swapped, site, None)))
+        taken = read_as('הסירו את התמונה', ('picture', 'hero', 'remove', 'הסירו את התמונה'))
+        self.assertTrue(any('another picture' in f for f in FP.change_findings(swapped, site, taken)))
+        asked = read_as('החליפו את התמונה', ('picture', 'hero', 'replace', 'החליפו את התמונה'))
+        self.assertEqual(FP.change_findings(swapped, site, asked), [])
+
+    def test_the_modification_gate_reads_the_stored_site_and_rewrites_it(self):
+        from omni_prod.autonomous_core import ExecutionReport
+        core = engine_core(site_brief=copy.deepcopy(BRIEF2))
+        repo = core.repository_transform({'public/index.html': PAGE})
+        inner = SimpleNamespace(execute=lambda **k: ExecutionReport(True, (), ''))
+        gate = FP.guard_modification(inner, repository=repo, followup='שנו את הכותרת', account_id=OWNER)
+        spec = core.architect.create_spec(PROMPT)
+        changed = {**repo, 'public/index.html': repo['public/index.html'].replace('id="about"', 'id="story"')}
+        candidate = gate.platform_files(changed, spec)
+        self.assertIn('services', json.loads(candidate['.omni/project.json'])['site']['pages'][0]['sections'])
+        report = gate.execute(repository=candidate, spec=spec)
+        self.assertFalse(report.passed)
+        self.assertTrue(any('section id="about"' in f.message for f in report.failures), report.failures)
+        same = gate.platform_files(dict(repo), spec)
+        self.assertTrue(gate.execute(repository=same, spec=spec).passed, gate.record)
+
+
+def tried(html: str, canon_now: dict) -> list[str]:
+    """The page's controls pressed in a real browser by the gate's own probe, through the local sandbox."""
+    from omni_prod.autonomous_core import ExecutionReport
+    from tests.test_site_content_engine import local_urlopen
+    from omni_prod.remote_sandbox import RemoteSandboxConfig, RemoteSandboxRepositoryExecutor
+
+    class Passed(RemoteSandboxRepositoryExecutor):
+        def execute(self, *, repository, spec):
+            return ExecutionReport(True, (), '')
+    executor = Passed(RemoteSandboxConfig('http://127.0.0.1:1', 'x' * 32), urlopen=local_urlopen)
+    record: dict = {}
+    gate = FP.FullPageGate(executor, canon_now, record)
+    repository = {'app.py': R.APP_PY, 'public/index.html': stored(html, canon_now),
+                  '.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'})}
+    with tempfile.TemporaryDirectory() as folder, mock.patch('tests.test_site_content_engine.CHROMIUM',
+                                                             offline_chromium(folder)):
+        findings = gate.tried(repository, repository['public/index.html'], ExecutionReport(True, (), ''))
+    assert record['controls']['status'] == 'RUN', record
+    return findings
+
+
+def broken(old: str, new: str) -> str:
+    assert old in SAMPLE, old
+    return SAMPLE.replace(old, new, 1)
+
+
+@unittest.skipUnless(CHROMIUM, 'chromium is not installed')
+class TheControlsPressed(unittest.TestCase):
+    def refused(self, html, words):
+        found = tried(html, sample_canon())
+        self.assertTrue(any(words in f for f in found), f'{words!r} not in {found}')
+
+    def test_the_samples_menu_drawer_and_buttons_work_on_both_widths(self):
+        self.assertEqual(tried(SAMPLE, sample_canon()), [])
+
+    def test_a_panel_that_does_not_close_with_escape(self):
+        self.refused(broken("if (event.key === 'Escape') { shut(true); return; }", ''), 'Escape does not close')
+
+    def test_focus_that_does_not_return_to_the_button(self):
+        self.refused(broken('if (back && opener) opener.focus({preventScroll: true});', ''), 'focus does not return')
+
+    def test_a_drawer_that_stays_reachable_when_closed(self):
+        self.refused(broken('z-index:7;padding:26px 28px 40px;overflow-y:auto;visibility:hidden;',
+                            'z-index:7;padding:26px 28px 40px;overflow-y:auto;'), 'still takes keyboard focus')
+
+    def test_a_button_that_does_nothing(self):
+        self.refused(broken('<h2 class="rise">בואו למים</h2>', '<h2>בואו למים</h2><button type="button">לפרטים</button>'),
+                     'dead button')
+
+    def test_a_menu_that_does_not_open(self):
+        self.refused(broken("panel.classList.add('open');\n    veil", "veil"), 'does not open it')
+
+    def test_content_that_only_a_script_shows(self):
+        self.refused(broken('.js .rise{opacity:0;', '.rise{opacity:0;'), 'without JavaScript')
+
+    def test_a_heading_cut_by_the_edge_of_the_phone_is_named_at_both_widths(self):
+        found = tried(broken('.hero h1{font-size:35vw}', '.hero h1{font-size:40vw}'), sample_canon())
+        for width in (360, 390):
+            self.assertTrue(any(f'cut by the edge of a {width}px screen' in f and 'המזח' in f for f in found), found)
+
+    def test_english_text_cut_by_the_edge_is_named_on_the_phone_and_on_the_desktop(self):
+        line = '<h2 style="white-space:nowrap;font-size:120px">Grilled sea bream from the morning boats of Jaffa</h2>'
+        found = tried(broken('<div class="hero-shade"></div>', '<div class="hero-shade"></div>' + line), sample_canon())
+        for width in (360, 390, 1280):
+            self.assertTrue(any(f'cut by the edge of a {width}px screen' in f and 'Grilled' in f for f in found), found)
+
+    def test_the_phone_number_fits_every_width_in_a_wider_fallback_font(self):
+        # offline the web font is blocked and v24-ci's fallback ran the sample's number 53px past a 1280px screen
+        # (2026-12-29, PR #1059); letter-spacing widens it whatever fonts this machine has
+        found = tried(broken('.phone{', '.phone{letter-spacing:.08em;'), sample_canon())
+        self.assertEqual([f for f in found if 'cut by the edge' in f], [])
+
+    def test_a_sideways_strip_and_decoration_are_not_cut_text(self):
+        long = '<p style="white-space:nowrap;font-size:90px">Grilled sea bream from the morning boats</p>'
+        quiet = f'<div style="position:absolute;overflow-x:auto;width:300px">{long}</div><div aria-hidden="true" style="position:absolute;width:300px">{long}</div>'
+        found = tried(broken('<div class="hero-shade"></div>', '<div class="hero-shade"></div>' + quiet), sample_canon())
+        self.assertEqual([f for f in found if 'cut by the edge' in f], [])
+
+    def test_a_large_drawing_by_code(self):
+        self.refused(broken('<div class="hero-shade"></div>', '<svg width="300" height="200"><circle r="90"/></svg>'),
+                     'drawn by code')
 
 
 if __name__ == '__main__':

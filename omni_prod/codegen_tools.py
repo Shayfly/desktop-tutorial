@@ -186,7 +186,7 @@ def _both_ends(text: str, head: int = 2500, tail: int = 1500) -> str:
 _FREE = frozenset({'WindowGateExecutor', 'SkillGateExecutor', 'MainImageExecutor', 'LogoExecutor', 'GeneratedImagesExecutor',
                    'BadgeTableExecutor', 'PlatformIconsExecutor', 'AppStatesExecutor', 'AppDesignExecutor', 'AssetPlanExecutor',
                    'AssetMarkerExecutor'})
-_BROWSER = frozenset({'RtlVerifyExecutor', 'RuntimeLoadExecutor', 'ClickFlowExecutor', 'AppleGateExecutor'})
+_BROWSER = frozenset({'RtlVerifyExecutor', 'RuntimeLoadExecutor', 'ClickFlowExecutor', 'AppleGateExecutor', 'FullPageGate'})
 _NO_CHECK = frozenset({'ControlledExecutor', 'PlanAdmittedExecutor'})      # the build's bookkeeping, no check of the product
 _LAST = ('last_gate', 'last_check', 'last_load', 'last_rtl', 'last_apple')
 MODEL_REVIEWS = 'the model reviews of the build (product review, design critic): they cost money and run after you submit'
@@ -224,6 +224,9 @@ def _on_top(build_chain, chain) -> tuple[object, list, list[str]]:
         vars(copy).pop('execute', None)                    # build_stages.time_checks: the build's own timed run, never the copy's
         if kind == 'PlatformIconsExecutor':                # its rows are the build's evidence
             copy._state = type(wrapper._state)(wrapper._state.platforms)
+        if kind == 'FullPageGate':                         # its rounds, findings and advice are the build's evidence
+            copy.record = dict(wrapper.record)
+            copy.claims = None                              # read by the product review, a paid call (not run here)
         if kind == 'AppleGateExecutor':                    # its static and render checks; the reviewers are paid calls
             copy.gateway = None
             not_run.append(f'{_gate_name(wrapper)}: its two model reviewers')
@@ -635,6 +638,9 @@ class Session:
             behaviour.account_id = own.account_id
         visual = find_in_chain(chain, VisualQAExecutor)
         visual.full_page_review = False
+        own_visual = find_in_chain(getattr(self.core, 'executor', None), VisualQAExecutor)
+        if own_visual is not None and getattr(own_visual, 'extra_enforce', None):    # the rules this route blocks on
+            visual.extra_enforce = own_visual.extra_enforce
         browser = find_in_chain(chain, BrowserFlowExecutor)
         chain, copies, not_run = _on_top(self.core.executor, chain)
         return chain, visual, browser, copies, not_run

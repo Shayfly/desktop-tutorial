@@ -1,0 +1,180 @@
+{
+ "pr": "site-engine-guards",
+ "sha256": [
+  "tests/test_site_engine_guards.py",
+  "tests/test_site_blank_picture.py"
+ ],
+ "controls": [
+  {
+   "id": "EG1",
+   "what": "the planner's pictures are not counted against the build cap",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "totals.update(earlier=kept_usd + planner_usd,",
+     "new": "totals.update(earlier=kept_usd,"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::TheEnginesPictures"
+   ],
+   "expect_failed": [
+    "test_the_planners_pictures_are_counted_against_the_build_cap"
+   ]
+  },
+  {
+   "id": "EG2",
+   "what": "try again is promised although every missing picture arrived and was refused",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if not refused and callable(hook):\n",
+     "new": "        if callable(hook):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::TheEnginesPictures"
+   ],
+   "expect_failed": [
+    "test_try_again_is_offered_only_when_it_could_end_differently"
+   ]
+  },
+  {
+   "id": "EG3",
+   "what": "the page may connect to its own origin",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "img-src 'self' data:; connect-src 'none'; ",
+     "new": "img-src 'self' data:; connect-src 'self'; "
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::ThePolicyAndTheNumber"
+   ],
+   "expect_failed": [
+    "test_the_page_may_connect_to_nothing"
+   ]
+  },
+  {
+   "id": "EG4",
+   "what": "a missing setting is told as a defect of prepared content",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        return 'site_engine_not_configured'\n",
+     "new": "        return 'site_render_defect'\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::UnreadRequest"
+   ],
+   "expect_failed": [
+    "test_a_missing_setting_has_its_own_failure_words"
+   ]
+  },
+  {
+   "id": "EG5",
+   "what": "only a plainly written number is accepted as the new WhatsApp",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/change_allows.py",
+     "old": "    for m in fact_canon._PHONE.finditer(text):\n",
+     "new": "    for m in re.finditer(r'\\+?\\d[\\d \\-]{6,15}\\d', text):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::ThePolicyAndTheNumber"
+   ],
+   "expect_failed": [
+    "test_a_whatsapp_number_is_read_as_the_customer_writes_it"
+   ]
+  },
+  {
+   "id": "EG6",
+   "what": "a blank picture is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "    if _blank(r['data']):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_blank_picture.py::Blank"
+   ],
+   "expect_failed": [
+    "test_a_blank_or_one_colour_picture_is_refused"
+   ]
+  },
+  {
+   "id": "EG7",
+   "what": "a minimal picture is refused as blank",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "BLANK_SHARE = 0.0025\n",
+     "new": "BLANK_SHARE = 0.5\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_blank_picture.py::Blank"
+   ],
+   "expect_failed": [
+    "test_a_minimal_picture_is_kept"
+   ]
+  },
+  {
+   "id": "EG8",
+   "what": "a change to one thing may rewrite any other text",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if text in shown or scope.may('text', text)",
+     "new": "        if True or scope.may('text', text)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::AChangeToOneThing"
+   ],
+   "expect_failed": [
+    "test_a_text_nobody_asked_to_change_stays_as_it_was"
+   ]
+  },
+  {
+   "id": "EG9",
+   "what": "the change gate never sees the delivered page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    scope.before = before\n",
+     "new": "    scope.before = ''\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::AChangeToOneThing"
+   ],
+   "expect_failed": [
+    "test_a_text_nobody_asked_to_change_stays_as_it_was"
+   ]
+  },
+  {
+   "id": "EG10",
+   "what": "the text the customer asked to change is held too",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if text in shown or scope.may('text', text) or",
+     "new": "        if text in shown or"
+    }
+   ],
+   "targets": [
+    "tests/test_site_engine_guards.py::AChangeToOneThing"
+   ],
+   "expect_failed": [
+    "test_a_text_nobody_asked_to_change_stays_as_it_was",
+    "test_the_text_that_was_asked_for_may_change"
+   ]
+  }
+ ]
+}

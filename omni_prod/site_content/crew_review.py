@@ -101,6 +101,8 @@ SYSTEM = (
     "- Every finding points at something visible: its picture, and the visible_text copied exactly from that picture. "
     "Never a finding that could be said of any page ('improve the design', 'make it more modern'). Judge it against the "
     "brief_point you name.\n"
+    "- A block of text in another language than the rest of the site, or praise signed by a person who looks invented, is "
+    "also a finding: name it.\n"
     "- Only the LOOK (layout, type, colour within the brief's palette, spacing, imagery, ornament). Never ask for "
     "different words, facts, prices, a feature, a screen or a colour outside the palette: those are not yours to change.\n"
     "- `pass` only when every score is at least %d and findings is empty. Otherwise `fix`, with 1 to %d findings, the "
@@ -190,9 +192,24 @@ def _on_page(text: str, source: str) -> bool:
     return f' {norm(text)} ' in source
 
 
+INTENT_POINTS = ('navigation', 'components', 'motion')       # keys of brief /2; a /1 brief has none of them
+
+
+def screen_goals(brief: dict) -> dict:
+    """{screen: its job}: the screens the brief lists as `sections` (/1, and a /2 brief as the crew hands it to its readers,
+    crew_stage.readers_view, by the customer's screen names); else the sections of each page of a /2 brief. Never both: one screen
+    is one point."""
+    goals = {s['key']: s['goal'] for s in brief.get('sections') or () if isinstance(s, dict) and s.get('key')}
+    if goals:
+        return goals
+    for page in brief.get('pages') or ():
+        goals.update({s['id']: s.get('job', '') for s in (page.get('sections') or () if isinstance(page, dict) else ())
+                      if isinstance(s, dict) and s.get('id')})
+    return goals
+
+
 def points_of(brief: dict) -> list[str]:
-    return [p for p in BRIEF_POINTS if p in brief] + [SCREEN_POINT + s['key'] for s in brief.get('sections') or ()
-                                                      if isinstance(s, dict) and s.get('key')]
+    return [p for p in (*BRIEF_POINTS, *INTENT_POINTS) if p in brief] + [SCREEN_POINT + k for k in screen_goals(brief)]
 
 
 def validate(data, *, pictures: list[str], points: list[str], source: str, sent: str) -> tuple[dict | None, list[dict]]:
@@ -432,9 +449,9 @@ class ShotReviewer:
 
 
 def payload_for(brief: dict, records: list[dict], points: list[str]) -> dict:
-    return {'design_brief': {k: brief[k] for k in BRIEF_POINTS if k in brief},
+    return {'design_brief': {k: brief[k] for k in (*BRIEF_POINTS, *INTENT_POINTS) if k in brief},
             **language_words(brief),
-            'screen_goals': {s['key']: s['goal'] for s in brief.get('sections') or () if isinstance(s, dict)},
+            'screen_goals': screen_goals(brief),
             'pictures': [{k: r[k] for k in ('picture', 'viewport', 'size', 'page', 'whole_page', 'first_screen', 'cut',
                                             'not_shown_after') if k in r} for r in records],
             'brief_points': points,

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/art_director.py",
+ "deleted_sha256": "236b436ed4d15189503fda7a13a2af30c89426935b004ed11f862123c66167c9",
+ "reason": "Website engine P2: the shape guard takes the brief schema and the SITE profile is added; the /1 profiles send the same system prompt and token cap.",
+ "pr": "claude/site-engine-pictures (no PR yet)",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

@@ -1,0 +1,60 @@
+{
+ "pr": "site-addresses",
+ "sha256": [
+  "tests/test_site_addresses.py"
+ ],
+ "controls": [
+  {
+   "id": "AD1",
+   "what": "a piece of a longer address is his",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "and not _said_address(url.strip(), said_by_customer)):",
+     "new": "and url.strip() not in said_by_customer):"
+    }
+   ],
+   "targets": [
+    "tests/test_site_addresses.py::Addresses"
+   ],
+   "expect_failed": [
+    "test_a_piece_of_it_or_another_path_is_not_his",
+    "test_the_address_he_wrote_passes_in_its_usual_forms"
+   ]
+  },
+  {
+   "id": "AD2",
+   "what": "any path of a host he named is his",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "return (parsed.hostname or '').removeprefix('www.'), parsed.path.rstrip('/'), parsed.query",
+     "new": "return (parsed.hostname or '').removeprefix('www.'), '', parsed.query"
+    }
+   ],
+   "targets": [
+    "tests/test_site_addresses.py::Addresses"
+   ],
+   "expect_failed": [
+    "test_a_piece_of_it_or_another_path_is_not_his"
+   ]
+  },
+  {
+   "id": "AD3",
+   "what": "the last letter of a word is read as a day",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "(?:(?<![א-ת])[א-ת]",
+     "new": "(?:[א-ת]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_addresses.py::Hours"
+   ],
+   "expect_failed": [
+    "test_the_last_letter_of_a_word_is_not_a_day"
+   ]
+  }
+ ]
+}

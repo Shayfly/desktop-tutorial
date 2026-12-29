@@ -39,6 +39,11 @@ BUILDER = 'code'
 # The code crew's brief in the spec. Its own id, not the content route's DESIGN-BRIEF (agents.BRIEF_REQUIREMENT): a resume
 # restores only a brief this crew wrote, never validates a content-route brief against the code profile (review B1).
 REQUIREMENT = 'DESIGN-BRIEF-CODE'
+# The engine's pictures (site_art.EngineArt), as the writer reads them: non-mandatory, beside the brief (brief /2 only).
+ASSETS_REQUIREMENT = 'SITE-ASSETS'
+NOT_READ = ('מנוע האתרים לא מוגדר במלואו: הבקשה אושרה בלי קריאת האתר (OMNI_SITE_FULL_PAGE לא זהה בשרת המאשר ובשרת הבונה), '
+            'ולכן לא ברור אם ביקשתם אתר בלי תמונות. הבנייה נעצרה; אשרו את הבקשה מחדש')
+NO_ENGINE_PICTURES = 'מנוע האתרים לא מוגדר במלואו: יוצר התמונות לא הותקן לבנייה הזאת (OMNI_SITE_ART או מזהה הבנייה), ולכן היא נעצרה'
 _LOG = logging.getLogger(__name__)
 _SCREENS = re.compile(r'(?m)^Screens: (.+)$')
 _STYLE = re.compile(r'(?m)^Design: style ([\w-]+);')
@@ -61,6 +66,16 @@ def screens(prompt: str) -> list[str] | None:
         if name and name not in out:
             out.append(name)
     return out or None
+
+
+def customer_screens(prompt: str) -> list[str] | None:
+    """For the engine's brief /2: the screens only when they are the customer's. A list the platform chose for them (its default
+    sentence, or screens they delegated) names no section; the director plans them (docs/design/site-engine.md section 5)."""
+    from ..discovery import _website_screens
+    from .full_page import screens_delegated
+    out = screens(prompt)
+    default = [' '.join(x.split()).strip(' .') for x in _website_screens('').split(';')]
+    return None if out is None or out == default or screens_delegated(prompt) else out
 
 
 def table_contract(prompt: str) -> tuple[dict, str, str, str]:
@@ -105,6 +120,19 @@ def _script(prompt: str) -> str:
     return T.script_for_language(rtl_language(prompt) or 'en')
 
 
+def functions_of(sheet) -> list[str]:
+    """The platform's abilities a component may bind (brief /2): ids, never the designer's to invent (docs/design/site-engine.md section 2)."""
+    return (['contact_whatsapp'] if sheet.whatsapp else []) + (['call'] if sheet.phones else []) + ['legal_page']
+
+
+def readers_view(brief: dict) -> dict:
+    """core.site_brief as the crew's reviewer reads it: a /2 brief keeps its pages and also lists their screens as `sections`
+    [{key, goal}], the /1 shape the reviewer judges screen goals by. Any other brief is itself."""
+    if brief.get('schema') != DB.SCHEMA2:
+        return brief
+    return {**brief, 'sections': [{'key': s['name'], 'goal': s['job']} for s in DB.site_sections(brief)]}
+
+
 class CrewSpecArchitect:
     """Wraps the code builder's architect: the art director writes the brief before the spec is written, the gate is
     re-locked to the brief's contract, the prompt's contract block is the brief's, and the spec carries the brief."""
@@ -130,7 +158,11 @@ class CrewSpecArchitect:
                 _LOG.warning('SITE_CREW_CODE_RULES_BLOCK_NOT_FOUND contract=%s: the prompt carries no block to replace',
                              before['fingerprint'])
         spec = self._inner.create_spec(prompt, *args, **kwargs)
-        return with_brief(spec, brief, REQUIREMENT)
+        spec = with_brief(spec, brief, REQUIREMENT)
+        art = getattr(self.core, 'site_engine_art', None)
+        if art is not None and brief.get('schema') == DB.SCHEMA2:
+            spec = with_requirement(spec, ASSETS_REQUIREMENT, art.writer_text())
+        return spec
 
     def _direct(self) -> tuple:
         """The director's brief, validated, locked as the contract and the gate re-locked to it: (brief, contract, the
@@ -138,7 +170,7 @@ class CrewSpecArchitect:
         SiteRenderDefect (the platform's defect). Neither falls back to the Design line's contract."""
         from ..g_apple import contract as GC
         from .agents import SiteRenderDefect
-        from .art_director import DesignBriefInvalid, build_code_payload
+        from .art_director import DesignBriefInvalid, build_code_payload, build_site_payload
         from . import facts as Fx
         core, director = self.core, self.director
         record = core.site_crew_code
@@ -147,21 +179,51 @@ class CrewSpecArchitect:
         try:                                  # what the director reads; a brief the platform cannot read stops loudly
             sheet = Fx.fact_sheet(approved)
             script = _script(approved)
-            fixed = screens(approved)
+            fixed = (screens if getattr(core, 'site_engine_art', None) is None else customer_screens)(approved)
             locked = stated_colours(approved)
             start = starting_point(before, approved)
         except Exception as exc:
             record.update(status='failed', calls=director.calls, defect=f'{type(exc).__name__}: {exc}'[:500])
             raise SiteRenderDefect(f'the approved brief cannot be read for the art director: {exc}') from exc
         offered = {name: 'required' for name in fixed} if fixed else None
+        art = getattr(core, 'site_engine_art', None)         # the engine's pictures (site_art.EngineArt); None: the brief /1, as ever
+        plan = getattr(getattr(core, 'site_route', None), 'reading', None)
+        if art is None and plan is not None and plan.get('mechanism') == 'free_page':
+            # approved for the engine, and no picture maker was installed (no build id, or the pictures are switched off): never a page without them
+            record.update(status='failed', calls=director.calls, defect=NO_ENGINE_PICTURES)
+            from .reading import SiteEngineNotConfigured
+            raise SiteEngineNotConfigured(NO_ENGINE_PICTURES)
+        if art is not None and plan is None and art.bounds()['no_pictures']:
+            # the worker builds with the engine, the request was approved without the site reading (OMNI_SITE_FULL_PAGE is not the
+            # same on the API host), and the words alone would leave the page without pictures: refused, he approves it again
+            record.update(status='failed', calls=director.calls, defect=NOT_READ)
+            from .reading import SiteEngineNotConfigured
+            raise SiteEngineNotConfigured(NOT_READ)
 
         def check(candidate):
+            if art is not None:
+                return DB.validate_site(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
+                                        functions=functions_of(sheet), language=director.language, **art.bounds())
             return DB.validate(candidate, sheet=sheet, offered=offered, script=script, fixed_order=fixed, locked=locked,
                                profile=DB.CODE, language=director.language)
         record.update(locked_colours=locked, screens=fixed, rounds=director.rounds)
-        payload = build_code_payload(sheet, start=start, locked=locked, script=script, screens=fixed)
+        kept = None
+        if art is not None:
+            director.site_engine()
+            record['schema'] = DB.SCHEMA2
+            payload = build_site_payload(sheet, start=start, locked=locked, script=script, screens=fixed, functions=functions_of(sheet),
+                                         **art.bounds())
+            kept = art.stored_brief()                # a restarted worker: the brief it kept before its first picture, never asked again
+            if kept is not None:
+                problems = check(kept)
+                if problems:
+                    record.update(status='failed', calls=director.calls, problems=problems)
+                    raise SiteRenderDefect(f'the design brief kept for this build no longer validates: {problems[:3]}')
+                record['brief_reused'] = True
+        else:
+            payload = build_code_payload(sheet, start=start, locked=locked, script=script, screens=fixed)
         try:
-            brief = director.direct(payload, check=check, approved=approved)
+            brief = kept if kept is not None else director.direct(payload, check=check, approved=approved)
         except Exception as exc:              # a refused brief, or the gateway's own error: the calls made are recorded
             record.update(status='failed', calls=director.calls,
                           **({'problems': exc.problems} if isinstance(exc, DesignBriefInvalid) else {'error': type(exc).__name__}))
@@ -175,6 +237,7 @@ class CrewSpecArchitect:
         skipped = None if getattr(core, 'design_contract_carried', False) and before is not None else NOT_CARRIED
         relocked = False if skipped else relock_gate(core, contract, source)
         core.site_brief = brief
+        core.site_brief = readers_view(core.site_brief)      # a /2 brief also lists its screens for the reviewer
         record.update(status='applied', calls=director.calls, brief=brief, fingerprint=DB.fingerprint(brief),
                       contract=contract['fingerprint'], gate_relocked=relocked,
                       replaced={'contract': before['fingerprint'] if before else None, 'rules_block': False},
@@ -184,6 +247,10 @@ class CrewSpecArchitect:
             _LOG.warning('SITE_CREW_CODE_RELOCK_SKIPPED contract=%s: %s', contract['fingerprint'], skipped)
         _LOG.info('SITE_CREW builder=code brief=%s contract=%s relocked=%s', record['fingerprint'], contract['fingerprint'],
                   relocked)
+        if art is not None:
+            if kept is None:
+                art.keep_brief(brief)                # kept BEFORE any picture is asked: a restarted worker draws the same plan under the same keys
+            art.make(brief)                          # after the brief and before the writer: no picture before the brief, a failed must stops here
         return brief, contract, before
 
 
@@ -195,6 +262,16 @@ def relock_gate(core, contract: dict, source: str) -> bool:
     """g_apple.relock, the one place the contract changes (named here so a test can see it was not called)."""
     from ..g_apple import relock
     return relock(core, contract, source)
+
+
+def with_requirement(spec, requirement_id: str, text: str):
+    """The spec with one more non-mandatory requirement; as it is when it already has that id or there is nothing to say."""
+    from ..product_spec import ProductSpec
+    data = spec.to_dict()
+    if not text or any(r['id'] == requirement_id for r in data['requirements']):
+        return spec
+    data['requirements'].append({'id': requirement_id, 'kind': 'quality', 'mandatory': False, 'text': text})
+    return ProductSpec.from_dict(data)
 
 
 def with_brief(spec, brief: dict, requirement_id: str):
@@ -279,9 +356,17 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
         record.update(status='failed', restored_from_spec=True, calls=calls, defect=f'{type(exc).__name__}: {exc}'[:500])
         raise SiteRenderDefect(f'the design brief stored in the spec cannot be read: {exc}') from exc
     from . import facts as Fx
-    fixed = screens(approved)
-    problems = DB.validate(stored, sheet=Fx.fact_sheet(approved), offered={n: 'required' for n in fixed} if fixed else None,
-                           script=_script(approved), fixed_order=fixed, locked=stated_colours(approved), profile=DB.CODE,
+    engine_brief = stored.get('schema') == DB.SCHEMA2
+    fixed = (customer_screens if engine_brief else screens)(approved)
+    offered = {n: 'required' for n in fixed} if fixed else None
+    sheet = Fx.fact_sheet(approved)
+    if engine_brief:           # its plan was judged when it was written; what the site lacks may read differently on the second run
+        problems = DB.validate_site(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,
+                                    locked=stated_colours(approved), functions=functions_of(sheet), min_pictures=0, need_logo=False,
+                                    need_hero=False, language=True)
+    else:
+        problems = DB.validate(stored, sheet=sheet, offered=offered, script=_script(approved), fixed_order=fixed,
+                               locked=stated_colours(approved), profile=DB.CODE,
                            language=True)
     if problems:
         record.update(status='failed', problems=problems, restored_from_spec=True, calls=calls)
@@ -300,6 +385,14 @@ def resume(engine, spec, *, prompt: str | None = None) -> bool:
                                  'generator was not given'
     relocked = False if skipped else relock_gate(core, contract, source)
     core.site_brief = stored
+    core.site_brief = readers_view(core.site_brief)
+    art = getattr(core, 'site_engine_art', None)
+    if engine_brief and art is None:     # the build that stopped had pictures: going on without the maker would deliver a page without them
+        record.update(status='failed', calls=calls, defect=NO_ENGINE_PICTURES, restored_from_spec=True)
+        from .reading import SiteEngineNotConfigured
+        raise SiteEngineNotConfigured(NO_ENGINE_PICTURES)
+    if engine_brief:
+        art.restore(stored)          # the pictures the build already paid for, read and placed again; none is asked
     record.update(status='applied', restored_from_spec=True, calls=calls, brief=stored,
                   fingerprint=DB.fingerprint(stored), contract=contract['fingerprint'], gate_relocked=relocked,
                   **({'relock_skipped': skipped} if skipped else {}))

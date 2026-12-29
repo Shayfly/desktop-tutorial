@@ -578,6 +578,12 @@ def failure_code(exc: BaseException) -> str:
         return 'model_budget_exhausted'
     if isinstance(exc, SiteContentInvalid):        # the model's content document, still invalid after its correction
         return 'site_content_invalid'
+    from .site_content.reading import SiteRequestNotRead
+    if isinstance(exc, SiteRequestNotRead):        # approved without the site reading: he sends it again (nothing was bought)
+        return 'site_request_not_read'
+    from .site_content.reading import SiteEngineNotConfigured
+    if isinstance(exc, SiteEngineNotConfigured):   # a flag or a setting of ours is missing: nothing was prepared and nothing new bought
+        return 'site_engine_not_configured'
     if isinstance(exc, SiteRenderDefect):          # the platform's own render (library, fact sheet, contract)
         return 'site_render_defect'
     if isinstance(exc, (BuildDeadline, *queue_timeouts())):   # the build's own limit, or the queue's as the last resort
@@ -3085,6 +3091,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         executor = guard_modification(executor, repository=repository, followup=request['followup'],
                                       account_id=request['user_id'])
         platform_files = platform_files_of(executor)
+        from .site_content.full_page import scope_the_classifier
+        scope_the_classifier(executor, classifier)
         change_binding = bind_founder_change_request(gateway, request)   # the owner 2026-11-26 (founder only)
         # Requirements-aware behavioural acceptance for the change too.
         from .behavior_acceptance import BehaviorAcceptanceExecutor, find_in_chain

@@ -1,0 +1,166 @@
+{
+ "pr": "site-art-guards",
+ "sha256": [
+  "tests/test_site_art_guards.py"
+ ],
+ "controls": [
+  {
+   "id": "AG1",
+   "what": "unknown outcomes never stop the asking",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "ITEM_UNKNOWN_STOP = 3     #",
+     "new": "ITEM_UNKNOWN_STOP = 999     #"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TheGuards::test_three_unknown_outcomes_in_a_row_stop_the_asking"
+   ],
+   "expect_failed": [
+    "test_three_unknown_outcomes_in_a_row_stop_the_asking"
+   ]
+  },
+  {
+   "id": "AG2",
+   "what": "no time budget",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "self.clock() - started >= self.budget:\n                        state",
+     "new": "False:\n                        state"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TheGuards::test_no_picture_is_asked_once_the_time_budget_is_used"
+   ],
+   "expect_failed": [
+    "test_no_picture_is_asked_once_the_time_budget_is_used"
+   ]
+  },
+  {
+   "id": "AG3",
+   "what": "a resume asks for the missing picture",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "state = {'stop': needs.no_new if ask is False else None, 'unknown_in_a_row': 0}",
+     "new": "state = {'stop': None, 'unknown_in_a_row': 0}"
+    },
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if not ask and state['stop'] is None:\n            state['stop'] = 'the build was resumed: no new picture is asked for'\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TheGuards::test_a_resumed_build_asks_for_no_picture_even_a_missing_one"
+   ],
+   "expect_failed": [
+    "test_a_resumed_build_asks_for_no_picture_even_a_missing_one"
+   ]
+  },
+  {
+   "id": "AG4",
+   "what": "an unreadable spend is read as zero",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                state['stop'] = f'the earlier spend of this build could not be read: {type(exc).__name__}: {str(exc)[:160]}'",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TheGuards::test_a_spend_that_cannot_be_read_asks_for_nothing"
+   ],
+   "expect_failed": [
+    "test_a_spend_that_cannot_be_read_asks_for_nothing"
+   ]
+  },
+  {
+   "id": "AG5",
+   "what": "an unreadable kept brief is no brief",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "            raise SiteArtError(f'the brief kept for this build could not be read: {type(exc).__name__}') from exc",
+     "new": "            return None"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TheGuards::test_a_kept_brief_that_cannot_be_read_stops_before_a_second_plan"
+   ],
+   "expect_failed": [
+    "test_a_kept_brief_that_cannot_be_read_stops_before_a_second_plan"
+   ]
+  },
+  {
+   "id": "AG6",
+   "what": "the writer is paid with most pictures missing",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        if ask and len(missing) * 2 > len(jobs):",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TooFewPictures::test_more_than_half_missing_stops_before_the_writer_and_says_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_more_than_half_missing_stops_before_the_writer_and_says_what_was_bought"
+   ]
+  },
+  {
+   "id": "AG7",
+   "what": "what was bought is not recorded",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "        self.report['bought'] = bought\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TooFewPictures::test_more_than_half_missing_stops_before_the_writer_and_says_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_more_than_half_missing_stops_before_the_writer_and_says_what_was_bought"
+   ]
+  },
+  {
+   "id": "AG8",
+   "what": "the customer is not told what was bought",
+   "mutations": [
+    {
+     "file": "omni_prod/build_announcement.py",
+     "old": "        parts.append(T['bought'].format(k=bought[0], usd=bought[1]))",
+     "new": "        pass"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TooFewPictures::test_more_than_half_missing_stops_before_the_writer_and_says_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_more_than_half_missing_stops_before_the_writer_and_says_what_was_bought"
+   ]
+  },
+  {
+   "id": "AG9",
+   "what": "the ready screen hides a missing picture",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  if (!row || !(row.planned > row.delivered)) return [];",
+     "new": "  return [];"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_guards.py::TooFewPictures::test_the_ready_screen_says_how_many_arrived"
+   ],
+   "expect_failed": [
+    "test_the_ready_screen_says_how_many_arrived"
+   ]
+  }
+ ]
+}

@@ -232,6 +232,7 @@ grep -q '^OMNI_IMAGE_READING=.' .env || echo "OMNI_IMAGE_READING=on" >> .env
 # from WORKER_ENV or a secret wins. The per-image price is the owner's decision of 2026-12-13 ("אשר מחיר 0.0336 לתמונה"): $0.0336
 # an image (1K), source the Google pricing page, so every image is quoted at it and counted against the build's money bounds
 # instead of being `unpriced` ($0). Resolutions 2K/4K are NOT approved. OMNI_GOOGLE_IMAGE_COMMERCIAL_USE=true is the operator's declaration that the output may be sold.
+# Note 2026-12-28: website engine pictures are asked at 2K per request (sites only), under the owner's order (at least 780p, up to 0.35 USD a picture, 3 USD a build; STATUS.md).
 grep -q '^OMNI_GOOGLE_IMAGE_MODEL=.' .env || echo "OMNI_GOOGLE_IMAGE_MODEL=gemini-nano-banana-2.1" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_MAXIMUM_USD=.' .env || echo "OMNI_GOOGLE_IMAGE_MAXIMUM_USD=0.0336" >> .env
 grep -q '^OMNI_GOOGLE_IMAGE_PRICE_SOURCE=.' .env || echo "OMNI_GOOGLE_IMAGE_PRICE_SOURCE=https://ai.google.dev/gemini-api/docs/pricing" >> .env

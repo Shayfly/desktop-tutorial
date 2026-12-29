@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/assets/app.js",
+ "deleted_sha256": "d3b48f1d6a1ab8f2e4b72f4eb33b870523279313db9c2b8da696b84eb92f9a9e",
+ "reason": "Failure texts and the ready screen gain the retry and picture-count lines; rewritten lines keep every earlier entry.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}

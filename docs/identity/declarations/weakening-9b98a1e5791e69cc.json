@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_engine_joined.py",
+ "line_sha256": "b63a87d5feb7f23bfeee5132aab5bfe3a0667a5a77a1a290262c227b5e2ec1f7",
+ "count": 2,
+ "reason": "A new browser test: TheJoinedPath is skipUnless(CHROMIUM), as the other tests that need the local browser. It weakens no existing check.",
+ "pr": "claude/free-site-engine",
+ "author": "claude",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: it adds free page design for the owner's content sites (the developer writes the whole page, off unless OMNI_SITE_FULL_PAGE=owner), with fact checks and a browser check; the added skips are only for browser tests where no browser is installed"
+}
