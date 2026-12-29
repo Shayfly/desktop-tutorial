@@ -46,6 +46,7 @@ from ..intake import model_led as ML                # the model-led conversation
 LEAD_READ_LIMIT = 500                           # the meter's read; a conversation that fills it is recorded `partial`
 from ..intake.families import ROLLOUT_GATED
 from ..intake import media_reading as MR    # warehouse 128: a file's reading is a draft the customer approves first
+from .. import picture_understanding as PU     # what the model understood of each picture, its role, and the customer's correction
 from ..intake.interpreter import MAX_MESSAGE_CHARS, DeterministicInterpreter, interpreter_from_env
 from . import arabic as AR_
 from . import language as LANG
@@ -895,6 +896,8 @@ def _bindable_images(attachments) -> list[dict]:
     """Owner-checked image attachments (id + digest), one per distinct image (the same bytes twice count once)."""
     out, seen = [], set()
     for a in attachments or ():
+        if PU.refused(a):                                  # a picture that may not be used joins no request
+            continue
         if (a.get('kind', 'image') == 'image' and re.fullmatch(r'att_[a-f0-9]{32}', a.get('id', ''))
                 and re.fullmatch(r'[a-f0-9]{64}', a.get('sha256', '')) and a['sha256'] not in seen):
             seen.add(a['sha256'])
@@ -1450,6 +1453,7 @@ class ConversationSupervisor:
         led_scope = None
         try:
             FC.mode()      # the free-conversation flag is read on every turn too: an unknown value raises here, before anything is stored
+            PU.enabled(account_id)      # and so is the flag of the pictures, for the owner's account
             fc_scope = FC.enter(account_id)      # first: the conversation agent and V2's reading below both follow it
             led_scope = FC.enter_led(account_id)      # owner_led: the model leads this turn (intake/model_led.py)
             scope = L.enter(account_id)  # V2 WIP-1: the negation rules below read this turn's scope, not an account argument
@@ -1595,6 +1599,8 @@ class ConversationSupervisor:
         if intent == 'attachment':
             turn.brief_row = row
             turn.reply = T['attached_only'].format(n=T['images'](len(attachments)))
+            if PU.enabled(account_id) and all(PU.of(a) for a in attachments):
+                turn.reply = ''                       # "there is no image analysis yet" is not true of them: each has its own sentence below
             if led_alone:
                 # a picture alone in a led conversation (the owner, 2026-12-19): the model reads it and answers; the fixed "no analysis yet" text is
                 # not said (it was false once the picture had a reading)
@@ -1687,6 +1693,9 @@ class ConversationSupervisor:
             # while the image went nowhere). The context note stays for a change to a built version only.
             T = {**T, 'attached_note': T['attached_bound' if intent in ('answer', 'requirements')
                                          and _bindable_images(attachments) else 'attached_kept']}
+        pictures = PU.enabled(account_id) and any(PU.of(a) for a in attachments)
+        if pictures and all(PU.of(a) for a in attachments):
+            T = {**T, 'attached_note': ''}                    # each picture has its own sentence below: what it is and what it is for
         if attachments and intent != 'attachment':
             self._label_carries_its_question(turn, lang)          # before the note: after it, a label with no question is no longer the last words
             turn.reply = (turn.reply + ' ' + T['attached_note'].format(n=T['images'](len(attachments)))).strip()
@@ -1716,6 +1725,8 @@ class ConversationSupervisor:
         site_after = (final.brief.fields.get('languages') or {}).get('value') if final is not None else None
         if picked and lang in _SITE_LANG_NOW and site_after in _SITE_LANG_NAME and site_after != site_before:
             turn.reply = (_SITE_LANG_NOW[lang].format(language=_SITE_LANG_NAME[site_after]) + '\n\n' + turn.reply).strip()
+        if pictures or getattr(turn, 'picture_fixes', None) or getattr(turn, 'picture_joined', None):
+            self._say_pictures(turn, project_id, attachments, lang, built=bool(ctx.get('latest_version_id')))
         shown = [q.id for q in turn.questions] + list(getattr(turn, 'asked_in_words', None) or ())
         if turn.brief_row is not None and set(shown) & set(OPEN_TOPIC['en']) and self._words_only():
             turn.interpretation = {**(turn.interpretation or {}), 'asked_when': self._decision_stamps(turn.brief_row.brief)}
@@ -1753,6 +1764,58 @@ class ConversationSupervisor:
                                cost_usd=turn.cost_usd, request_key=request_key,
                                cost_state=turn.cost_state if paid else None, reservation_id=turn.reservation_id)
         return turn
+
+    def _say_pictures(self, turn, project_id, attachments, lang, *, built: bool) -> None:
+        """What was understood of this message's pictures, one plain sentence each under the reply (whatever the model wrote), with the control that corrects it; the rows are
+        stored with the message, so a later message can correct a picture by its number."""
+        brief = turn.brief_row.brief if turn.brief_row is not None else None
+        spoken = PU.known(self._messages(project_id))
+        def now(r):
+            role = PU.role_now(brief, r['sha256'])
+            return {**r, 'role': role or r['understanding']['role'], 'state': 'used' if role else 'unclear'}
+        fixed = [now(r) for r in getattr(turn, 'picture_fixes', None) or ()]
+        joined = [now(r) for r in getattr(turn, 'picture_joined', None) or ()]          # came before there was a request, and are in it now
+        new = [*joined, *PU.rows(attachments, brief, before=spoken[-1]['n'] if spoken else 0, built=built)]
+        said = [PU.say(fixed, lang, fixed=True), PU.say(new, lang, fixable=not built)]
+        turn.reply = '\n\n'.join(x for x in ((turn.reply or '').strip(), *said) if x)
+        turn.actions += PU.actions([*fixed, *new], lang, game=brief is not None and d.is_game(brief))
+        turn.interpretation = {**(turn.interpretation or {}), 'pictures': [*fixed, *new]}
+
+    @_for_account
+    @_in_lead_scope
+    def correct_picture(self, *, project_id: str, account_id: str, attachment: dict, understanding: dict, lang: str | None = None,
+                        request_key: str | None = None) -> Turn:
+        """The customer corrected a picture with the control under the sentence: the brief follows (no model is called), and the summary they approve is shown again when it had
+        been shown. `understanding` is already the corrected one (picture_understanding.fix)."""
+        messages = self._messages(project_id)
+        lang = LANG.of_conversation(self.store.messages_for(project_id, limit=500), '', lang)
+        ctx = self.context(project_id) or {}
+        built = bool(ctx.get('latest_version_id'))
+        row = self._collected(project_id, account_id, self.briefs.latest(project_id))
+        before = row.fingerprint if row is not None else None
+        game = row is not None and d.is_game(row.brief)
+        if row is not None and not built:
+            brief = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+            PU.place(brief, attachment, understanding, game=game, corrected=True)
+            if brief.fingerprint() != row.fingerprint:
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
+        spoken = PU.known(messages)
+        number = next((r['n'] for r in spoken if r['sha256'] == attachment.get('sha256')), (spoken[-1]['n'] if spoken else 0) + 1)
+        role = PU.role_now(row.brief if row is not None else None, attachment.get('sha256'))
+        self._customer_says(project_id, account_id, row, PU.fixed_shown(understanding, role or understanding['role'], lang),
+                            {'picture_fix': {'attachment_id': attachment.get('id')}}, request_key)
+        turn = Turn('picture_fixed', lang, '', row)
+        now = {**{k: attachment.get(k) for k in ('id', 'sha256', 'mime', 'size_bytes', 'width', 'height')}, 'kind': 'image', 'n': number, 'understanding': understanding,
+               'state': 'used' if role else 'kept' if row is None else 'seen' if built else 'unclear', 'role': role or understanding['role']}
+        parts = [PU.built_note(lang)] if built else [PU.say([now], lang, fixed=True)]
+        turn.interpretation = {'pictures': [now]}
+        if row is not None and row.fingerprint != before and any((m.get('interpretation') or {}).get('gate') == 'spec' for m in messages) \
+                and row.complete and self._feasibility(row).get('buildable'):
+            parts += ['\n'.join(str(x) for x in self._gate1(turn, row, lang, project_id))]       # what they approve changed: it is shown again
+        others = [r for r in spoken if r['n'] != number and r['state'] in ('used', 'unclear')]       # the screen shows the controls of the last answer only
+        turn.actions += PU.actions([now, *others], lang, game=game)
+        turn.reply = '\n\n'.join(x for x in parts if x)
+        return self._finish(project_id, account_id, turn, request_key)
 
     def _lead_meter(self, project_id: str, turn) -> dict:
         """V2 WIP-0: what this reply shows (the same keys the stored message gets), counted with every earlier reply of
@@ -2338,6 +2401,10 @@ class ConversationSupervisor:
                     led_ctx['blocking'] = holds[:6]
                 if attachments:                           # what each attached picture shows (its one reading), or why it was not read
                     led_ctx['attachments'] = ML.attachment_facts(attachments)
+                if PU.enabled(account_id):                # what was understood of the pictures of earlier messages: a message may correct it (rule 12)
+                    spoken = PU.led_pictures(PU.known(led_messages))
+                    if spoken:
+                        led_ctx['pictures'] = spoken
                 source.led = led_ctx                      # read by contextual_user, only inside the led turn
                 self._led_wait(source)
                 # the owner, 2026-12-17: "אני חושב שצריך לבטל כרגע את ההצעת מחיר הזאת ... אם זה משהו שמונע את הבנייה ... תבטל את זה": the quote taken
@@ -2554,6 +2621,15 @@ class ConversationSupervisor:
                           if m.get('role') == 'assistant'), None)
             d.note_customer_texts(new_brief, [d.answer_in_context(message, asked)])
             d.note_handle_answers(new_brief, self._messages(project_id))      # round 6 of #647: from the stored messages
+        picture_fixes, early = [], []
+        if PU.enabled(account_id):
+            game, spoken = d.is_game(new_brief), PU.known(self._messages(project_id))
+            picture_fixes = PU.fixes(getattr(interp, 'pictures', None), spoken)      # corrected in this message's own words
+            for fixed in picture_fixes:
+                PU.place(new_brief, fixed, fixed['understanding'], game=game, corrected=True)
+            # a picture that came before there was a request to join (a first message with no words) joins it now
+            early = [p for p in spoken if p['state'] == 'kept'] if row is None else []
+            attachments = PU.settle(new_brief, [*early, *attachments], game=game)       # what is left is asked about as before
         if len(attachments) == 1 and re.search(r'לוגו|\blogo\b', message, re.I):
             a = attachments[0]
             if re.fullmatch(r'att_[a-f0-9]{32}', a.get('id','')) and re.fullmatch(r'[a-f0-9]{64}',a.get('sha256','')):
@@ -2571,6 +2647,8 @@ class ConversationSupervisor:
                     new_brief.fields.pop(f, None)
                 new_brief.hints.pop('image_change', None)
             new_brief.assets['image'] = {k: a.get(k) for k in ('id', 'sha256', 'mime', 'size_bytes', 'width', 'height')}
+        if PU.enabled(account_id):
+            PU.prefill(new_brief, attachments)
         # QUESTIONS-001: the gap detector decides what is asked. It reads the open discovery questions as candidates,
         # writes the values the request implies into the brief (shown as assumptions), and its ONE ordered question
         # replaces the questionnaire's list. Only a conflict with a confirmed value is still asked back first.
@@ -2631,6 +2709,9 @@ class ConversationSupervisor:
                                    expected_revision=expected, request_key=request_key)
         turn = Turn('answer' if answers and not message else 'requirements', lang, '', row, res.asked)
         turn.look_changed = look_changed
+        turn.picture_joined = early
+        if picture_fixes:                       # said again with what the pictures are now, and stored for the next message
+            turn.look_changed, turn.picture_fixes = True, picture_fixes
         turn.interpretation = interp.to_dict() if interp else None
         if turn.interpretation is not None:
             turn.interpretation.update(complexity=cls.to_dict() if cls else None, lane=lane,
@@ -3055,6 +3136,11 @@ class ConversationSupervisor:
     def _bind_picture_alone(self, project_id, account_id, row, attachments):
         """What `_requirements` does with a picture before anything was built (and what the old path did for a picture alone): bind it to the brief as its
         image, its role to be decided, unless that image is already decided. No brief yet: nothing to bind to, and the picture stays in the conversation."""
+        if row is not None and PU.enabled(account_id):
+            settled = d.Brief.from_dict(json.loads(json.dumps(row.brief.to_dict())))
+            attachments = PU.settle(settled, attachments, game=d.is_game(settled))
+            if settled.fingerprint() != row.fingerprint:
+                row = self.briefs.save(project_id=project_id, account_id=account_id, brief=settled, expected_revision=row.revision)
         images = _bindable_images(attachments)
         if row is None or not images:
             return row
@@ -3069,6 +3155,7 @@ class ConversationSupervisor:
                 brief.fields.pop(f, None)
             brief.hints.pop('image_change', None)
             brief.assets['image'] = {k: a.get(k) for k in ('id', 'sha256', 'mime', 'size_bytes', 'width', 'height')}
+            PU.prefill(brief, attachments)
             return self.briefs.save(project_id=project_id, account_id=account_id, brief=brief, expected_revision=row.revision)
         return row
 

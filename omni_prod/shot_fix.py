@@ -552,6 +552,8 @@ class ReservedShotReader:
     sent, and the customer is told in words."""
     name = 'reserved'
     task, purpose = TASK, PURPOSE        # a reader of another reserved vision task (image_reading) changes these two and nothing else
+    key_text = None                      # what the reservation's key is made of beside the request key; None: the text sent (a reading whose text may differ while
+    #                                      the thing paid for is the same, as the understanding of a picture, names it: picture_understanding.KEY_TEXT)
 
     def __init__(self, service, enqueue, *, account_id: str, project_id: str, request_key: str | None, caps,
                  wait_seconds: float | None = None, sleep=time.sleep, clock=time.monotonic):
@@ -569,6 +571,8 @@ class ReservedShotReader:
         except B.QuoteUnavailable as exc:
             raise ShotReadFailed('not_connected', f'no quote: {exc}') from exc
         key = f'{self.task}:{self.account_id}:{self.project_id}:{self.request_key or time.time_ns()}:{hashlib.sha256(user.encode()).hexdigest()[:16]}'
+        if self.key_text is not None:
+            key = f'{self.task}:{self.account_id}:{self.project_id}:{self.request_key or time.time_ns()}:{hashlib.sha256(self.key_text.encode()).hexdigest()[:16]}'
         try:
             r = self.svc.reserve(idempotency_key=key[:300], account_id=self.account_id, project_id=self.project_id, quote_=quote,
                                  caps=self.caps, purpose=self.purpose,

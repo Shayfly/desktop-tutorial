@@ -829,6 +829,9 @@ def placed_images(brief: 'Brief') -> list[dict]:
     out = [dict(img) for img in brief.assets.get('images') or () if img.get('use') == 'as_is' and img.get('place')]
     for n, img in enumerate(out, start=1):
         img['marker'] = f'{UPLOAD_MARKER}{n}'
+    if any(img.get('role') for img in out) and is_game(brief):       # only a picture that was understood has a role (picture_understanding)
+        from .picture_understanding import for_game
+        for_game(out)
     return out
 
 
@@ -856,6 +859,10 @@ def image_canon_lines(brief: 'Brief', lang: str = 'he') -> list[str]:
     """One line per decided image: what it is, the customer's words, and what happens to it (where it appears)."""
     out = []
     for img in brief.assets.get('images') or ():
+        if img.get('role'):                             # understood, said with the same words as in the conversation
+            from .picture_understanding import canon_line
+            out.append(canon_line(img, lang))
+            continue
         if lang == 'ar':
             use = (f'ستظهر في الصفحة كما هي: {_IMAGE_PLACES_AR[img["place"]]}' if img.get('use') == 'as_is'
                    else 'مصدر إلهام فقط، لا تظهر في الصفحة')

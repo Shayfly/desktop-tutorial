@@ -442,6 +442,12 @@ body.signed-in main{flex:1;min-height:0;display:flex;flex-direction:column}
 .cmpWait{position:static;padding:1rem}
 .edResultRow{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.4rem}
 .attachTray{display:flex;flex-wrap:wrap;gap:.45rem;margin:.3rem clamp(.9rem,4vw,2.5rem) 0}
+.attachTray .pictureNotice{flex:1 0 100%;margin:0}
+.pictureFix{display:block;max-width:26rem;width:100%}
+.pictureFix summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline}
+.pictureFix label{display:block;margin-top:.4rem}
+.pictureFix input,.pictureFix select{width:100%;box-sizing:border-box;min-height:44px}
+.pictureFix button{margin-top:.6rem}
 .attachTray figure{margin:0;position:relative;width:64px;height:64px;border-radius:10px;overflow:hidden;border:1px solid var(--rule);background:var(--sunk)}
 .attachTray img{width:100%;height:100%;object-fit:cover;display:block}
 .attachTray button{position:absolute;inset-block-start:2px;inset-inline-end:2px;padding:0 .35rem!important;line-height:1.3;font-size:.8rem;
