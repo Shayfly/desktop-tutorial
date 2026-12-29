@@ -2631,7 +2631,7 @@ function renderPlan() {
   }
   const approved = Boolean(usedApproval() && usedApproval().build_contract_id === p.build_contract_id);          // the server answers a second start of this plan with the same build
   kids.push(h('div', { class: 'row' },
-    h('button', { id: 'confirmBtn', disabled: approved || !p.can_build || Boolean(S.build && !isTerminal(S.build.status)), onclick: startBuild },
+    h('button', { id: 'confirmBtn', disabled: !p.can_build || approved || Boolean(S.build && !isTerminal(S.build.status)), onclick: startBuild },
       approved ? t('approvalDone') : p.brief_revision ? t('approveBuild') : t('confirm')),
     h('button', { class: 'secondary', onclick: () => {
       if (S.disc) { beginBriefEdit(); }
