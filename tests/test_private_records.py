@@ -25,6 +25,7 @@ from omni_prod import web_saas_acceptance as ws
 from omni_prod.behavior_acceptance import BehaviorAcceptanceExecutor
 from omni_prod.owner_access import gate_script
 from tests.fake_owner_door_product import handler
+from tests.owner_access_products import free_port
 from tests.sandbox_double import PassedInner
 
 ARCHITECT = pa.ProductArchitect()
@@ -487,7 +488,7 @@ serve(%r)
 def test_the_runner_shipped_into_the_sandbox_is_the_operator_too(mode, failed):
     repo = {'app.py': APP % (os.getcwd(), mode), '.omni/project.json': json.dumps({
         'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'],
-        'port': 19000 + os.getpid() % 900 + len(failed), 'health_path': '/',
+        'port': free_port(), 'health_path': '/',
         'web_saas_acceptance': {'product_family': 'managed_web_saas_v1', 'required_kinds': ['api_smoke'],
                                 'personas': plan()}})}
     spec = SimpleNamespace(acceptance=[SimpleNamespace(id=i) for i in ('A1', 'A2', 'A3')], requirements=[])
@@ -580,7 +581,7 @@ def built_product(**more) -> dict:
     from omni_prod.owner_access import FILE, placement
     repo = {'app.py': PRODUCT, FILE: placement.SOURCE, '.omni/project.json': json.dumps({
         'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': [sys.executable, 'app.py'],
-        'port': 19950 + os.getpid() % 40, 'health_path': '/',
+        'port': free_port(), 'health_path': '/',
         'web_saas_acceptance': {'product_family': 'managed_web_saas_v1', 'required_kinds': ['api_smoke'],
                                 'personas': plan()}})}
     return dict(repo, **more)
@@ -870,10 +871,12 @@ def test_s1_an_ordinary_correct_form_is_accepted(change):
     {'helper.py': _HEAD + 'FILES = list(DATA.glob("*"))\n'},
     {'helper.py': _HEAD + 'import shutil\nshutil.make_archive("/tmp/b", "zip", os.environ["DATA_DIR"])\n'},
     {'helper.py': _HEAD + 'OWNER_DIR = DATA / "owner-access"\nx = list(OWNER_DIR.iterdir())\n'},
+    {'app.py': PRODUCT.replace(_ACCESS, 'OWNER_DIR = os.path.join(os.environ["DATA_DIR"], "owner-access")\nx = os.listdir(OWNER_DIR)\n'
+                                        'access = OwnerAccess(OWNER_DIR, lang="en")')},
     {'helper.py': 'def mine(p):\n    if p.startswith("/owner"):\n        return "my own page"\n'},
     {'helper.py': 'def mine(p):\n    return p.startswith(("/owner",))\n'},
 ], ids=['concat', 'fstring', 'literal', 'js_concat', 'js_template', 'full_url', 'glob_deep', 'glob_all', 'archive',
-        'folder_variable_read', 'own_page', 'owner_only_tuple'])
+        'folder_variable_read', 'folder_variable_both', 'own_page', 'owner_only_tuple'])
 def test_s1_the_bypass_beside_it_is_refused(change):
     assert 'BYPASSED' in codes(built_product(**change))
 
@@ -927,3 +930,34 @@ def test_s3_the_dismissal_route_knows_who_is_asking(monkeypatch):
             assert d.ASKING.get() == OWNER_ACCOUNT
     finally:
         d.ASKING.reset(before)
+
+
+@pytest.mark.parametrize('account,answer,line', [
+    (OWNER_ACCOUNT, 'internal_link', d.PRIVATE_RECORDS_LINE), (OWNER_ACCOUNT, d.OPEN_LINK, d.SHARED_TOOL_LINE), (OTHER_ACCOUNT, 'internal_link', None)])
+def test_the_contract_that_is_built_holds_what_the_asking_account_was_told(monkeypatch, account, answer, line):
+    """The plan route itself, with nobody named before it: the review found the summary said one thing and the contract another."""
+    from omni_prod import investor_app as app
+    from tests.capability_dismissal_harness import Harness
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'owner')
+    before = d.ASKING.set(account)
+    try:
+        with Harness() as h:
+            h.v28.resolve_project_key.return_value = (SimpleNamespace(id=account), 'tenant')
+            brief = d.start('אתר לעסק עם טופס יצירת קשר', d.RECOMMEND)
+            brief = d.answer(brief, {'personal_data': 'yes', 'access_scope': answer})
+            h.repo.save(project_id='prj_1', account_id=account, brief=brief, expected_revision=0)
+            seen = []
+            real = pa.ProductArchitect.compile
+
+            def watch(self, prompt, **k):
+                seen.append((prompt, real(self, prompt, **k)))
+                return seen[-1][1]
+            monkeypatch.setattr(pa.ProductArchitect, 'compile', watch)
+            d.ASKING.set(None)
+            app.v28_build_contract_preview('prj_1', app.V28PlanRequest(prompt=brief.prompt, brief_revision=1), h.req)
+    finally:
+        d.ASKING.reset(before)
+    prompt, contract = seen[0]
+    for known in (d.PRIVATE_RECORDS_LINE, d.SHARED_TOOL_LINE):
+        assert (known in prompt) is (known == line), known
+    assert ('private_submissions' in str(contract.to_dict())) is (line == d.PRIVATE_RECORDS_LINE)

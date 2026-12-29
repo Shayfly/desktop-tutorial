@@ -3825,6 +3825,7 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
         account, _ = _v28.resolve_project_key(token=token, project_id=project_id)
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    _asked_by(account.id)        # the contract that is built follows the asking account's answers (owner_access), as every screen before it
     repository = PostgresBuildContractRepository(_v28_pool) if _v28_pool is not None else _memory_build_contracts
     prompt = req.prompt
     brief_row = None

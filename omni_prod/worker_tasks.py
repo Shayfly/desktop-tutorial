@@ -161,6 +161,14 @@ def behavior_evidence(engine) -> dict | None:
     return {'last': target.last_report, 'rounds': list(target.history)}
 
 
+def private_lines_of_change(target) -> dict:
+    """Who reads the visitors' records after a change, as a build's evidence says it (owner_access/report_lines.py). Nothing
+    when the check said nothing: every other account's evidence is what it was."""
+    last = getattr(target, 'last_report', None) or {}
+    said = {k: last[k] for k in ('private_lines', 'private_records') if last.get(k)} if last.get('private_lines') else {}
+    return {'behavior_acceptance': {'last': said}} if said else {}
+
+
 class RoundEvidence:
     """The stage evidence each verified round produced, paired with that round's snapshot sha256 (round_snapshots).
 
@@ -3173,6 +3181,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     if meaning is not None:
         evidence.update(meaning.evidence())
     evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
+    evidence.update(private_lines_of_change(acceptance_target))
     evidence.update(memory_evidence)
     if memory_mode != 'off' and status == 'READY_FOR_REVIEW':      # a change that produced a candidate: what it ADDED, for a later check (M4)
         evidence.update(_modification_fix_marks_evidence(

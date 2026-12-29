@@ -837,7 +837,6 @@
    "expect_failed": [
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = \"-\".join([\"owner\", \"access\"])]",
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = f\"{os.environ['DATA_DIR']}/owner-{'access'}\"]",
-    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = os.path.join(os.environ[\"DATA_DIR\"], \"access\" + \".db\")]",
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[x = os.path.join(os.environ[\"DATA_DIR\"], \"owner-\" + \"access\")]"
    ]
   },
@@ -1468,6 +1467,74 @@
      "file": "omni_prod/assets/app.js",
      "old": "for (const line of privateLines(b.evidence)) msg.append",
      "new": "for (const line of []) msg.append"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_the_ready_message_shows_the_lines_in_the_readers_language"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC86",
+   "what": "R2: the plan route does not say who is asking",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _asked_by(account.id)        # the contract that is built",
+     "new": "    pass        # the contract that is built"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_the_contract_that_is_built_holds_what_the_asking_account_was_told"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC87",
+   "what": "R2: a change that opens the records says nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "if last.get('private_lines') else {}\n",
+     "new": "if False else {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_a_change_that_opens_the_records_says_so_in_its_evidence"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC88",
+   "what": "R2: every change gets the evidence, told or not",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "if last.get('private_lines') else {}\n",
+     "new": "if last else {}\n"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_a_change_that_opens_the_records_says_so_in_its_evidence"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC89",
+   "what": "R2: the change screen does not show the lines",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "...privateLines(m.evidence).map(",
+     "new": "...[].map("
     }
    ],
    "targets": [

@@ -73,7 +73,8 @@ def test_a_correct_product_passes_the_workers_chain_without_a_repair(name):
 @pytest.mark.parametrize('leak,check', [('list', 'stranger'), ('search', 'other_address'), ('post', 'post_read'),
                                         ('forwarded', 'forwarded_for')])
 def test_the_same_product_with_its_records_open_is_reported(leak, check):
-    _, last = build('contact', leak)
+    report, last = build('contact', leak)
+    assert report.passed          # reported, not refused (design section 15, stage P5): the lines below are all the owner gets
     assert 'FAILED' in verdicts(last, check), last['private_records']
     assert any(line.startswith('נמצא פתוח') for line in last['private_lines']['he'])
 
@@ -103,3 +104,12 @@ def test_the_ready_message_shows_the_lines_in_the_readers_language():
                          capture_output=True, text=True, check=True).stdout
     assert json.loads(out) == [['א'], ['a'], ['א'], []]
     assert 'for (const line of privateLines(b.evidence)) msg.append' in app
+    assert '...privateLines(m.evidence).map(' in app          # a later change says it too, where it is accepted or refused
+
+
+def test_a_change_that_opens_the_records_says_so_in_its_evidence():
+    _, last = build('contact', 'list')
+    said = worker_tasks.private_lines_of_change(NS(last_report=last))['behavior_acceptance']['last']
+    assert any(line.startswith('נמצא פתוח') for line in said['private_lines']['he']) and said['private_records']
+    assert worker_tasks.private_lines_of_change(NS(last_report={'status': 'PASS', 'private_records': [{'check': 'gate'}]})) == {}
+    assert worker_tasks.private_lines_of_change(None) == {}

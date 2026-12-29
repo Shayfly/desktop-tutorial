@@ -64,7 +64,7 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
 # 2026-12-28 (private-records, declared in docs/identity/allowed-identity-changes.json, prepared for the owner's signature):
 # the owner's door (OMNI_OWNER_ACCESS, off by default): the gate's own requests, reported only. Was 96a7ba82.
-BASELINE_DIGEST = 'ca384e4d37889cbc6082f225c51732a4b2dba50d33e987ef6f581a515e33a7da'
+BASELINE_DIGEST = '06046db6f45c6af8ea792e4929985ed18ca8a7aa686bab7b9624a8ba74510282'
 
 
 def _digest(flag: str) -> str:

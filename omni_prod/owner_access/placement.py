@@ -40,7 +40,7 @@ RULE = (
     'access = OwnerAccess(os.path.join(os.environ["DATA_DIR"], "owner-access"), lang="he") with lang "he", "en" or "ar" '
     'as the product\'s language. The first line of every request method (do_GET, do_POST and the others) is '
     '`if access.handle(self): return`: it answers /owner and everything under it, the sign-in pages included. Before any '
-    'record that a visitor left is returned, `who = access.user(self)` must not be None; answer 401 when it is. These two '
+    'record that a visitor left is returned, changed or deleted, `who = access.user(self)` must not be None; answer 401 when it is. These two '
     'calls are all of the module that the product uses: no address of the product is under /owner, no page of it calls one, '
     'and it writes no sign-up, password or first account for the administrator or the staff. A link to /owner for them is '
     'fine.')

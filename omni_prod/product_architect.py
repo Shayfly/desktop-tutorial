@@ -240,7 +240,7 @@ def private_requirement(request: str) -> str:
             "no sign-up, seed or password for them), otherwise through the roles of the business kit; by the one who sent it (their own session, or an unguessable code "
             "of 16 characters or more that they were given); and by everybody only where the approved brief has a PUBLIC DISPLAY "
             'line and that create step is marked "public": true. No other account reads it, the first one that registers '
-            "included: public sign-up never creates an administrator. In the acceptance plan, the GET by which the "
+            "included: public sign-up never creates an administrator. Nobody but the administrator and the staff changes or deletes it. In the acceptance plan, the GET by which the "
             'administrator reads such a record is marked "session": "administrator"; the platform signs in for it. The '
             "request, as written: " + request)
 

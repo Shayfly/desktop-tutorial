@@ -3379,6 +3379,7 @@ function renderMod() {
   if (m.status === 'READY_FOR_REVIEW') {
     kids.push(h('p', {}, t('modReview')),
       m.classification ? h('p', { class: 'hint' }, `${t('classification')}: ${m.classification}`) : null,
+      ...privateLines(m.evidence).map(line => h('p', { class: 'hint', 'data-private-line': '1', dir: 'auto' }, line)),
       h('div', { class: 'row' }, h('button', { onclick: () => decideMod(true) }, t('accept')),
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
   } else if (m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('modAccepted')));

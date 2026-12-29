@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import socket
 
 SERVER = r'''import hashlib, http.server, json, os, secrets, sqlite3
 from owner_access import OwnerAccess
@@ -216,6 +217,13 @@ def plan(kind: str, accounts: bool, acceptance: list, owners: bool) -> list:
     return [{'id': 'visitor', 'steps': steps}]
 
 
+def free_port() -> int:
+    """Its own port: controls and shards run side by side on one machine, and a fixed one answered for another test's product."""
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        return s.getsockname()[1]
+
+
 def repository(name: str, acceptance: list, leak: str | None = None) -> dict:
     """`leak`: None (correct), or the one way the records are left open."""
     _, _, kind, accounts, business, about, form, field = PRODUCTS[name]
@@ -239,7 +247,7 @@ def repository(name: str, acceptance: list, leak: str | None = None) -> dict:
     page = (PAGE.replace('__SIGN_IN__', SIGN_IN if accounts else '').replace('__SIGN_IN_SCRIPT__', SIGN_IN_SCRIPT if accounts else '')
             .replace('__NAME__', business).replace('__ABOUT__', about).replace('__FORM__', form).replace('__FIELD__', field)
             .replace('__KIND__', kind))
-    manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': 8000,
+    manifest = {'schema_version': 2, 'runtime': 'python:3.11-slim', 'start': ['python', 'app.py'], 'port': free_port(),
                 'health_path': '/api/health', 'build': [['python', '-m', 'compileall', '-q', '.']],
                 'verify': [{'name': 'unit tests', 'argv': ['python', '-m', 'pytest', '-q'], 'acceptance_ids': list(acceptance)}],
                 'web_saas_acceptance': {'product_family': 'managed_web_saas_v1',
