@@ -276,6 +276,12 @@ def test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same
     assert investor_app._addition_ending(d, 'key') == {}
     d.status, d.error_code = 'QUEUED', None
     assert investor_app._addition_ending(d, 'key') == {}
+    followup[0], d.status = mark_of(first), 'CONFLICT'          # it was finished, and the game changed before he accepted it
+    d.evidence = {'game_addition': {'journal': 'gadd-x', 'receipt': {'text': 'what the candidate said'}}}
+    got = investor_app._addition_ending(d, 'key')['game_addition']
+    assert got['again'] == digest(first) and got['receipt']['items'] == ['bear']          # the version of now still holds the plan
+    workspace.commit(project_id='key', repository=built, message='another version')
+    assert investor_app._addition_ending(d, 'key') == d.evidence          # it does not: what was bought is still said, and nothing is offered
 
 
 def test_a_receipt_keeps_what_arrived_apart_from_what_got_no_answer_and_never_calls_one_picture_both(built, flags):
@@ -453,6 +459,30 @@ def test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change(
     assert calls == ['poll'] and mod['id'] == 'mod_x'
     assert reloaded(addition_ended=True, status='CANCELLED')[0] == ['poll']
     assert reloaded() == [[], None] and reloaded(addition_ended=True, source_version_id='v0') == [[], None]
+    assert reloaded(addition_ended=True, source_version_id='v0', status='CONFLICT')[0] == ['poll'] and reloaded(source_version_id='v0', status='CONFLICT') == [[], None]
+    calls, mod = reloaded(status='READY_FOR_REVIEW')
+    assert calls == ['poll'] and mod['status'] == 'RUNNING', 'no accept button before the plan and its estimate were read'
+
+
+def test_accepting_a_built_addition_the_game_moved_away_from_asks_the_server_what_was_bought():
+    def refused(status, addition):
+        state = {'mod': {'id': 'm', 'status': 'READY_FOR_REVIEW', 'evidence': {'game_addition': addition}}}
+        return _page(('decideMod',), state, f"const api = async () => {{ throw Object.assign(new Error('no'), {{ status: {status} }}); }}; decideMod(true).then(() => console.log(JSON.stringify([calls, S.mod.status])));")
+    assert refused(409, {'journal': 'gadd-x'}) == [['poll'], 'ERROR']
+    assert refused(409, {'proposal': 'a'}) == refused(503, {'journal': 'gadd-x'}) == [[], 'ERROR']
+
+
+@pytest.mark.parametrize('lang', LANGS)
+def test_a_finished_addition_in_conflict_says_what_was_bought(lang):
+    m = {'id': 'm', 'status': 'CONFLICT', 'evidence': {'game_addition': {'receipt': RECEIPT, 'again': 'a' * 64}}}
+    again_words = run_js("[t('modAgain')]", lang=lang)[0][0]
+    assert RECEIPT['text'] in _screen(m, lang) and again_words in _screen(m, lang) and RECEIPT['text'] in ' '.join(_editor(m, lang))
+
+
+def test_a_retry_that_was_refused_keeps_its_button():
+    state = {'mod': {'id': 'm', 'status': 'READY_FOR_REVIEW', 'evidence': {'game_addition': {'proposal': 'b', 'again': 'a' * 64}}}}
+    calls, mod = _page(('againOf', 'retryAddition'), state, "let n = 0; const api = async () => { if (n++) throw new Error('503'); return {}; }; retryAddition().then(() => console.log(JSON.stringify([calls, S.mod])));")
+    assert mod['status'] == 'ERROR' and mod['sending'] is False and mod['evidence']['game_addition']['again'] == 'a' * 64          # the failed state draws againRow from it
 
 
 # ---- 4: the owner's limits, and what was written is delivered -------------------------------------------------------------------------------------------

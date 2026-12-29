@@ -135,7 +135,7 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition') or d.error_code == 'game_addition':",
+     "old": "    if not conflict and (d.status not in ('FAILED', 'CANCELLED') or said or d.error_code == 'game_addition'):",
      "new": "    if True:"
     }
    ],
@@ -797,8 +797,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "version_id=d.source_version_id).repository()\n        got = CG.ending_of",
-     "new": "version_id=d.source_version_id).repository\n        got = CG.ending_of"
+     "old": "version_id=d.source_version_id)).repository()\n        got = CG.ending_of",
+     "new": "version_id=d.source_version_id)).repository\n        got = CG.ending_of"
     }
    ],
    "targets": [

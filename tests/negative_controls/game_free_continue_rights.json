@@ -218,6 +218,76 @@
    "expect_failed": [
     "test_a_new_motion_the_kit_plays_itself_is_a_change_even_when_the_code_is_the_same"
    ]
+  },
+  {
+   "id": "NC13",
+   "what": "a finished addition in conflict does not offer its plan again",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "conflict = d.status == 'CONFLICT' and bool(said.get('journal'))",
+     "new": "conflict = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
+   ],
+   "expect_failed": [
+    "test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a finished addition in conflict says nothing about what was bought",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (m.status === 'CONFLICT' && built)",
+     "new": "if (false)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_finished_addition_in_conflict_says_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_a_finished_addition_in_conflict_says_what_was_bought[he]",
+    "test_a_finished_addition_in_conflict_says_what_was_bought[en]",
+    "test_a_finished_addition_in_conflict_says_what_was_bought[ar]"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a reloaded page offers to accept before the plan was read",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "...(d.status === 'READY_FOR_REVIEW' ? { status: 'RUNNING' } : {})",
+     "new": "...{}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change"
+   ],
+   "expect_failed": [
+    "test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a refused accept of a built addition never asks what was bought",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (e.status === 409 && added && !added.proposal) pollMod();",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_accepting_a_built_addition_the_game_moved_away_from_asks_the_server_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_accepting_a_built_addition_the_game_moved_away_from_asks_the_server_what_was_bought"
+   ]
   }
  ]
 }

@@ -236,6 +236,8 @@ def test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over
     assert owner.work(build) == 'READY_FOR_REVIEW' and len(owner.transport.calls) == 1
     journal, mods = owner.addition(build)['journal'], PostgresModificationRepository(IA._v28_pool)
     assert mods.addition_standing(owner.key, journal) == {'READY_FOR_REVIEW'}
+    source = next(r for r in _sql('SELECT source_version_id FROM modification_requests WHERE id = %s', (build,)))[0]
+    assert mods.addition_standing(owner.key, journal, source) == {'READY_FOR_REVIEW'} and mods.addition_standing(owner.key, journal, 'ver_restored') == set()
     assert owner.decide(build, 'reject').status_code == 200
     assert mods.addition_standing(owner.key, journal) == {'REJECTED'} and mods.addition_standing('another-project', journal) == set() and mods.addition_standing(owner.key, 'gadd-x') == set()
     old = next(r[2] for r in owner.rows() if r[0] == build)

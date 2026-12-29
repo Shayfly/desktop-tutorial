@@ -3146,6 +3146,9 @@ function modOutcomeView(m) {
   if (m.status === 'FAILED') return modFailureView(m);
   if (m.status === 'NEEDS_CLARIFICATION' || m.status === 'CLARIFICATION_REQUIRED')
     return { text: t('modNeedsClarity')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
+  const built = m.evidence && m.evidence.game_addition && m.evidence.game_addition.receipt;
+  if (m.status === 'CONFLICT' && built)          // a finished addition that can no longer be taken: what was bought for it is said
+    return { text: `${t('modConflict')(t('modifySend'))} ${built.text}`, raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
   if (m.status === 'CONFLICT') return { text: t('modConflict')(t('modifySend')), raw: [m.status, m.classification_reason].filter(Boolean).join(': ') };
   return { text: m.error_message || t('modFailUnknown'), raw: '' };
 }
@@ -3300,9 +3303,10 @@ async function restoreMod() {
   if (!vid) return;
   try {
     const d = await api(`/api/v28/projects/${pid()}/modifications/latest`);
-    if (!d || !d.modification_id || d.source_version_id !== vid) return;
+    if (!d || !d.modification_id || d.source_version_id !== vid && !(d.status === 'CONFLICT' && d.addition_ended)) return;
     if (!['QUEUED', 'RUNNING', 'READY_FOR_REVIEW'].includes(d.status) && d.error_code !== 'game_question' && !d.addition_ended) return;
-    S.mod = { id: d.modification_id, ...d }; renderMod();
+    // a version that waits shows its buttons only once its status is read: accepting a plan buys, so its estimate comes first
+    S.mod = { id: d.modification_id, ...d, ...(d.status === 'READY_FOR_REVIEW' ? { status: 'RUNNING' } : {}) }; renderMod();
     pollMod();   // also for a candidate that waits and for an addition that ended: what it is (plan, estimate, what was bought) is in its status
   } catch { /* the panel simply starts empty */ }
 }
@@ -3329,7 +3333,11 @@ async function decideMod(accept) {
       // an addition's approval queued its build on the server, in the same step: here it is only followed
       if (d.build_modification_id) { S.mod = { id: d.build_modification_id, status: 'QUEUED', source_version_id: currentVersionId(), visual_edit: null }; renderMod(); pollMod(); }
     }
-  } catch (e) { S.mod = { ...S.mod, status: 'ERROR', error_message: explain(e) }; renderMod(); }
+  } catch (e) {
+    S.mod = { ...S.mod, status: 'ERROR', error_message: explain(e) }; renderMod();
+    const added = S.mod.evidence && S.mod.evidence.game_addition;
+    if (e.status === 409 && added && !added.proposal) pollMod();          // a built addition whose game changed meanwhile: the server says what was bought and whether the plan can go on
+  }
 }
 // A proposal of an addition passed no checks: nothing was built yet
 function reviewWords(m) {

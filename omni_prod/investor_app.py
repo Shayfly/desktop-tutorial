@@ -4808,7 +4808,9 @@ def _addition_ending(d, key: str) -> dict:
     """The evidence of an ended change that builds an addition and says nothing about what was bought (its worker was lost): read from the journal, with the plan
     that "try again" uses. A change that ended with the addition's own words (game_addition) said all there is."""
     evidence = d.evidence
-    if d.status not in ('FAILED', 'CANCELLED') or (evidence or {}).get('game_addition') or d.error_code == 'game_addition':
+    said = (evidence or {}).get('game_addition') or {}
+    conflict = d.status == 'CONFLICT' and bool(said.get('journal'))          # a finished addition that the game moved away from: its plan can go on where the version of now still holds it
+    if not conflict and (d.status not in ('FAILED', 'CANCELLED') or said or d.error_code == 'game_addition'):
         return evidence
     try:
         followup = PostgresModificationRepository(_v28_pool).get_request(d.id)['followup']
@@ -4817,7 +4819,7 @@ def _addition_ending(d, key: str) -> dict:
             return evidence
         from .providers.image_provider import PostgresSubmissionJournal
         workspace = _v28.engine.workspace
-        repository = workspace.get(project_id=key, version_id=d.source_version_id).repository()
+        repository = (workspace.current(key) if conflict else workspace.get(project_id=key, version_id=d.source_version_id)).repository()
         got = CG.ending_of(repository, followup, PostgresSubmissionJournal(_v28_pool), store=workspace.storage)
     except Exception:          # noqa: BLE001 -- the status itself must still be answered
         logging.getLogger(__name__).warning('the receipt of addition %s could not be read', d.id, exc_info=True)
@@ -4840,7 +4842,7 @@ def v28_modification_latest(project_id: str, request: Request) -> dict:
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
         'error_code': d.error_code, 'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'completed_at': d.completed_at, **_asked_about(d),
-        **({'addition_ended': True} if (_addition_ending(d, key) or {}).get('game_addition') and d.status in ('FAILED', 'CANCELLED') else {}),
+        **({'addition_ended': True} if (_addition_ending(d, key) or {}).get('game_addition') and (d.status in ('FAILED', 'CANCELLED') or d.status == 'CONFLICT' and 'receipt' in d.evidence['game_addition']) else {}),
     }
 
 @app.post('/api/v28/projects/{project_id}/modifications/{modification_id}/cancel')

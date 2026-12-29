@@ -305,12 +305,14 @@ class PostgresModificationRepository:
                 row = cur.fetchone()
         return self.get_details(row[0], project_id) if row else None
 
-    def addition_standing(self, project_id: str, journal: str) -> set[str]:
+    def addition_standing(self, project_id: str, journal: str, version_id: str | None = None) -> set[str]:
         """The statuses of the changes of this project that built the pictures of one journal into a version (game_free/continue_game.py writes the journal's name in
-        their evidence): a REJECTED one means those pictures are never used again."""
+        their evidence): a REJECTED one means those pictures are never used again. With `version_id`, a version that waits for an answer counts only when it was built from
+        that one: after a restore the screen no longer shows it, and accepting it would be a conflict."""
         with self.pool.connection() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT DISTINCT status FROM modification_requests WHERE project_id = %s AND evidence_json->'game_addition'->>'journal' = %s", (project_id, journal))
+                cur.execute("SELECT DISTINCT status FROM modification_requests WHERE project_id = %s AND evidence_json->'game_addition'->>'journal' = %s "
+                            "AND (%s::text IS NULL OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)", (project_id, journal, version_id, version_id))
                 return {row[0] for row in cur.fetchall()}
 
     def get_candidate(self, modification_id: str, project_id: str) -> dict:

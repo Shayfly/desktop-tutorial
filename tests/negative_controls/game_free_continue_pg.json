@@ -70,8 +70,8 @@
    "mutations": [
     {
      "file": "omni_prod/investor_app.py",
-     "old": "version_id=d.source_version_id).repository()\n        got = CG.ending_of",
-     "new": "version_id=d.source_version_id).repository\n        got = CG.ending_of"
+     "old": "version_id=d.source_version_id)).repository()\n        got = CG.ending_of",
+     "new": "version_id=d.source_version_id)).repository\n        got = CG.ending_of"
     }
    ],
    "targets": [
@@ -90,7 +90,7 @@
    "mutations": [
     {
      "file": "omni_prod/worker_tasks.py",
-     "old": "standing=lambda journal: PostgresModificationRepository(getattr(investor_app, '_v28_pool', None)).addition_standing(request['project_id'], journal)",
+     "old": "standing=lambda journal: PostgresModificationRepository(getattr(investor_app, '_v28_pool', None)).addition_standing(request['project_id'], journal, request['source_version_id'])",
      "new": "standing=lambda journal: set()"
     }
    ],
@@ -110,8 +110,8 @@
    "mutations": [
     {
      "file": "omni_prod/modification_repository.py",
-     "old": "WHERE project_id = %s AND evidence_json->'game_addition'->>'journal' = %s\", (project_id, journal))",
-     "new": "WHERE evidence_json->'game_addition'->>'journal' = %s\", (journal,))"
+     "old": "WHERE project_id = %s AND evidence_json->'game_addition'->>'journal' = %s \"\n                            \"AND (%s::text IS NULL OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)\", (project_id, journal, version_id, version_id))",
+     "new": "WHERE evidence_json->'game_addition'->>'journal' = %s \"\n                            \"AND (%s::text IS NULL OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)\", (journal, version_id, version_id))"
     }
    ],
    "targets": [
@@ -199,6 +199,26 @@
    ],
    "expect_failed": [
     "test_a_worker_with_the_flag_off_refuses_the_mark_and_the_plan_is_kept"
+   ],
+   "envs": [
+    "pg"
+   ]
+  },
+  {
+   "id": "PGC11",
+   "what": "a version that a restore left behind blocks its plan for good",
+   "mutations": [
+    {
+     "file": "omni_prod/modification_repository.py",
+     "old": "OR status <> 'READY_FOR_REVIEW' OR source_version_id = %s)",
+     "new": "OR status <> 'READY_FOR_REVIEW' OR %s IS NOT NULL)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_pg.py::test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
+   ],
+   "expect_failed": [
+    "test_the_pictures_of_a_rejected_version_are_bought_anew_and_the_plan_is_over"
    ],
    "envs": [
     "pg"

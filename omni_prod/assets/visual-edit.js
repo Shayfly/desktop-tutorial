@@ -462,7 +462,9 @@ const VE = (() => {
     else if (m && ['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status))
     { const mv = modOutcomeView(m);     // warehouse 70: the customer's words (app.js); the engine's raw text is the owner's
       if (mv.question) kids.push(h('p', { class: 'msg ask' }, questionWords(m)));
-      else kids.push(h('p', { class: 'msg' }, t('edFailed') + mv.text), ...againRow(m));
+      else {
+      kids.push(h('p', { class: 'msg' }, t('edFailed') + mv.text));
+      kids.push(...againRow(m)); }
       if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`)); }
     if (S.lastChange) {
       if (m && m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('edAccepted')));
