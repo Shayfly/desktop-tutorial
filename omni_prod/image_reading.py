@@ -250,3 +250,50 @@ def read_attachment(repo, row: dict, data: bytes, *, account_id, project_id: str
     except Exception as exc:        # the outcome is returned and logged; the attachment stays pending, and a re-upload is the same reservation
         _LOG.error('IMAGE_READING_NOT_STORED attachment=%s %s', row['id'], type(exc).__name__)
     return record
+
+
+class Asked:
+    """The same reader with a fuller question (picture_understanding.Ask): one call answers what the picture shows AND what it is for, with the customer's words. The key of the
+    reservation is the picture and the project, never the words: one payment for one picture, whatever was written beside it."""
+
+    def __init__(self, reader, ask):
+        self.reader, self.ask, self.raw = reader, ask, None
+        reader.key_text = ask.key_text
+
+    def __getattr__(self, name):                 # model, reservation_id, the measured cost: the reader's own
+        return getattr(self.reader, name)
+
+    def read(self, *, image, **_plain):
+        self.raw = self.reader.read(system=self.ask.system, user=self.ask.user, image=image, max_tokens=self.ask.max_tokens)
+        return self.ask.described(self.raw)
+
+    def completed(self, record: dict) -> dict:
+        """The record with what was understood. A part that is not usable is named and loses nothing of the description: the question of before stays."""
+        if not saw(record):
+            return record
+        try:
+            return {**record, 'understanding': self.ask.understood(self.raw)}
+        except ValueError as exc:
+            _LOG.warning('PICTURE_NOT_UNDERSTOOD sha256=%s %s', record.get('sha256'), str(exc)[:200])
+            return {**record, 'understanding_failed': str(exc)[:200]}
+
+
+def understand_attachment(repo, row: dict, data: bytes, *, account_id, project_id: str, supervisor, ask) -> dict | None:
+    """`read_attachment` with the fuller question. A picture this project already read is not paid for again, also when that reading is from before the understanding (it then has
+    none, and the old question is asked); the customer's correction is part of the stored reading, so it comes with it."""
+    if not allowed(account_id):
+        return None
+    ids = {'project_id': project_id, 'account_id': str(account_id), 'attachment_id': row['id']}
+    earlier = repo.reading_for_sha(project_id=project_id, account_id=str(account_id), sha256=row['sha256'])
+    if earlier and saw(earlier):                      # one payment for one picture of a project
+        record = {**earlier, 'reused': True}
+    else:
+        reader = Asked(reader_for(supervisor, account_id=str(account_id), project_id=project_id, sha256=row['sha256']), ask)
+        record = read_picture(data=data, account_id=account_id, project_id=project_id, reader=reader,
+                              register=lambda pending: repo.set_reading(**ids, reading=pending))
+        record = reader.completed(record)
+    try:
+        repo.set_reading(**ids, reading=record)
+    except Exception as exc:        # as in read_attachment: returned and logged; a re-upload is the same reservation
+        _LOG.error('IMAGE_READING_NOT_STORED attachment=%s %s', row['id'], type(exc).__name__)
+    return record

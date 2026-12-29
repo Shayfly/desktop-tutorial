@@ -180,6 +180,7 @@ const VE = (() => {
     });
   }
   async function upload(blob, kind, annotation) {
+    if (kind === 'image' && st.telling) return api(`/api/v28/projects/${pid()}/attachments`, { method: 'POST', body: { kind, data_base64: await b64(blob), annotation: annotation || null, ...st.telling } });
     return api(`/api/v28/projects/${pid()}/attachments`, { method: 'POST', body: { kind, data_base64: await b64(blob), annotation: annotation || null } });
   }
   async function addFiles(files) {
@@ -202,7 +203,10 @@ const VE = (() => {
       h('button', { type: 'button', 'aria-label': t('removeImage'), title: t('removeImage'), onclick: () => {
         URL.revokeObjectURL(p.url); st.pending.splice(i, 1); renderTray(); } }, '✕'),
       h('figcaption', {}, `${Math.max(1, Math.round(p.blob.size / 1024))}KB`))));
+    if (st.pending.length && S.me && S.me.picture_understanding) tray.append(h('p', { class: 'hint pictureNotice' }, t(st.pending.length > 1 ? 'picturesNotice' : 'pictureNotice')));
   }
+  // picture_understanding: what the customer wrote goes with each picture of the message; null: this account's pictures are not understood, and nothing more is sent
+  function tell(text) { st.tell = text; }
   async function uploadPending() {
     $('composerMsg').textContent = t('imgUploading');
     const ids = [], visit = st.visit;
@@ -210,6 +214,7 @@ const VE = (() => {
       if (!st.pending.includes(p)) continue;                  // removed by the customer while another one went up
       // Retain successful uploads across a failed send/partial upload retry.
       if(p.uploadedProject !== S.projectId){p.uploadedId=null;p.uploadedProject=S.projectId;}
+      st.telling = st.tell == null ? null : { said: st.tell, picture: st.pending.indexOf(p) + 1, of: st.pending.length };
       if(!p.uploadedId)p.uploadedId=(await upload(p.blob,'image')).id;
       if (st.pending.includes(p)) ids.push(p.uploadedId);
     }
@@ -574,6 +579,7 @@ const VE = (() => {
   }
   document.addEventListener('DOMContentLoaded', wire);
   return { onPreview, onChangeAccepted, reset, render, pendingCount: () => st.pending.length, uploadPending, clearPending,
+    tell,
            _state: st, _locate: onSelection, setPane };
 })();
 window.VE = VE;

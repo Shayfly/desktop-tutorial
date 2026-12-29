@@ -226,6 +226,8 @@ def compose_followup(instruction: str, *, target: dict | None, selection: dict |
             lines.append(f'- {a["kind"]} {a["id"]} ({a["width"]}x{a["height"]})'
                          + (f'; marked regions (px): {regions}' if regions else '')
                          + (f'; note: {note}' if note else ''))
+            from .picture_understanding import followup_note
+            lines[-1] += followup_note(a)              # what the customer's picture shows and what it is for, when it was understood
         parts.append('\n[Attached images — not analyzed automatically (no vision budget enabled); '
                      'rely on the text and the marked regions]\n' + '\n'.join(lines))
     if region and not target:

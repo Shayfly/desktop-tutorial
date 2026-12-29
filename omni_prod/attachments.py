@@ -269,6 +269,18 @@ class AttachmentRepository:
             return None
         return json.loads(r[0]) if isinstance(r[0], str) else r[0]
 
+    def correct_understanding(self, *, project_id: str, account_id: str, sha256: str, understanding: dict) -> int:
+        """The customer's correction of what a picture is (picture_understanding.fix), on every live copy of it in this project, so it also holds when the same picture is
+        uploaded again. Only a finished reading is corrected. Returns how many copies were."""
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                done = conn.execute(
+                    "UPDATE conversation_attachments SET annotation = jsonb_set(annotation, '{reading,understanding}', %s::jsonb) "
+                    'WHERE project_id = %s AND account_id = %s AND sha256 = %s AND deleted_at IS NULL '
+                    "AND annotation -> 'reading' ->> 'status' = 'read' RETURNING id",
+                    (json.dumps(understanding), project_id, account_id, sha256)).fetchall()
+        return len(done)
+
     def read(self, row: dict) -> bytes:
         data = self.store.get_bytes(row['storage_key'])
         if hashlib.sha256(data).hexdigest() != row['sha256']:

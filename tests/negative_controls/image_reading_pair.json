@@ -19,6 +19,7 @@
     "tests/test_prompt_gate_pairs.py"
    ],
    "expect_failed": [
+    "test_pair_picture_understanding",
     "test_pair_image_reading"
    ]
   }

@@ -1833,6 +1833,8 @@ def v28_me(request: Request) -> dict:
         payload.update(_me_outputs(a.id))
         from .intake import voice
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
+        from . import picture_understanding
+        payload.update(picture_understanding.screen(a.id))    # only when this account's pictures are sent to the model: the notice beside the upload
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         payload.update(_characters_screen(a.id))       # `saved_characters`: only where the character library runs
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
@@ -2884,6 +2886,18 @@ class V28AttachmentUpload(BaseModel):
     kind: str = Field(default='image', max_length=20)
     data_base64: str = Field(min_length=8, max_length=4_300_000)
     annotation: dict | None = None
+    # picture_understanding: what the customer wrote beside the picture, and which of the message's pictures this one is (the browser uploads when the message is sent)
+    said: str = Field(default='', max_length=20_000)
+    picture: int = Field(default=1, ge=1, le=20)
+    of: int = Field(default=1, ge=1, le=20)
+
+
+class V28PictureFix(BaseModel):
+    """The customer's correction of what a picture is and what it is for (picture_understanding.fix checks the values)."""
+    kind: str | None = Field(default=None, max_length=20)
+    role: str | None = Field(default=None, max_length=30)
+    words: str | None = Field(default=None, max_length=200)
+    request_key: str | None = Field(default=None, max_length=80)
 
 
 class V28HeroPreview(BaseModel):
@@ -3102,6 +3116,11 @@ def v28_conversation_turn(project_id: str, req: V28ConversationMessage, request:
         raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
     except ValueError as exc:
         raise HTTPException(422, detail={'error': 'invalid_answer', 'message': str(exc)}) from exc
+    for fixed in getattr(turn, 'picture_fixes', None) or ():      # corrected in words: kept with the picture, so it holds when the picture is uploaded again
+        try:
+            _attachments().correct_understanding(project_id=project_id, account_id=account.id, sha256=fixed['sha256'], understanding=fixed['understanding'])
+        except Exception:  # noqa: BLE001 -- the request already follows the correction; only the copy beside the picture is missing, and the log says so
+            logging.getLogger(__name__).exception('PICTURE_FIX_NOT_KEPT project=%s', project_id)
     return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
 
 
@@ -4828,6 +4847,17 @@ def _owner(project_id: str, request: Request):
         raise HTTPException(403, str(exc)) from exc
 
 
+def _picture_product(project_id: str) -> str | None:
+    """What the project builds, when it is known: a hint for what its picture is for. Unknown, or unreadable (logged), is no hint: the message says it."""
+    from . import discovery as d
+    try:
+        row = _brief_repo().latest(project_id)
+    except Exception:  # noqa: BLE001 -- only a hint is missing
+        logging.getLogger(__name__).warning('PICTURE_PRODUCT_UNREAD project=%s', project_id, exc_info=True)
+        return None
+    return None if row is None else 'game' if d.is_game(row.brief) else 'website' if d.is_website(row.brief) else None
+
+
 @app.post('/api/v28/projects/{project_id}/attachments')
 def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Request) -> dict:
     from .attachments import AttachmentError, decode_base64, public
@@ -4835,11 +4865,17 @@ def v28_attachment_upload(project_id: str, req: V28AttachmentUpload, request: Re
     account, key = _owner(project_id, request)
     repo = _attachments()
     reading_allowed = IR.allowed(account.id)        # first: an unknown OMNI_IMAGE_READING raises before anything is stored
+    from . import picture_understanding as PU
+    understanding = PU.enabled(account.id)          # and so does an unknown OMNI_PICTURE_UNDERSTANDING, for the owner's account
     try:
         data = decode_base64(req.data_base64)
         row = repo.create(project_id=project_id, account_id=account.id, kind=req.kind, data=data, annotation=req.annotation)
     except AttachmentError as exc:
         raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    if reading_allowed and understanding and row['kind'] == 'image':      # the same one reading, asked with the customer's words (picture_understanding)
+        ask = PU.Ask(req.said, lang=_lang(request), picture=req.picture, of=req.of, product=_picture_product(project_id))
+        record = IR.understand_attachment(repo, row, data, account_id=account.id, project_id=project_id, supervisor=_supervisor(key, account.id), ask=ask)
+        return public(repo.get(project_id=project_id, account_id=account.id, attachment_id=row['id']) if record is not None else row)
     if reading_allowed and row['kind'] == 'image':  # a screenshot of a build is the shot-fix's, not a picture to understand
         # the picture is stored either way; the reading is its own outcome, with a code when it failed (never a silent skip)
         record = IR.read_attachment(repo, row, data, account_id=account.id, project_id=project_id,
@@ -4930,6 +4966,14 @@ def _hero_parts(project_id: str, request: Request):
     return account, store
 
 
+def _refuse_unsafe_picture(attachments, lang: str) -> None:
+    """A picture that may not be used (picture_understanding.refused) is not drawn and not sent with a change: 422 with the sentence, before anything is asked of a provider."""
+    from . import picture_understanding as PU
+    for a in attachments:
+        if PU.refused(a):
+            raise HTTPException(422, detail={'error': 'picture_refused', 'message': PU.refusal(a, lang), 'messages': {k: PU.refusal(a, k) for k in ('he', 'en', 'ar')}})
+
+
 def _hero_photo(project_id: str, account, attachment_id: str) -> tuple:
     """(row, bytes, digest) of the caller's own picture in this project. A missing row or object is 404; any other failure is said plainly (nothing was asked of the provider yet)."""
     import hashlib as _hashlib
@@ -4942,6 +4986,7 @@ def _hero_photo(project_id: str, account, attachment_id: str) -> tuple:
         if _absent(exc):
             raise HTTPException(404, 'attachment not found') from exc
         raise _hero_unavailable(exc, 'picture read') from exc
+    _refuse_unsafe_picture([row], 'he')
     return row, data, _hashlib.sha256(data).hexdigest()
 
 
@@ -5285,6 +5330,41 @@ class V28ReadingDecision(BaseModel):
     request_key: str | None = Field(default=None, max_length=80)
 
 
+@app.post('/api/v28/projects/{project_id}/attachments/{attachment_id}/understanding')
+def v28_picture_fix(project_id: str, attachment_id: str, req: V28PictureFix, request: Request) -> dict:
+    """The customer corrects what a picture is or what it is for. No model is called; the correction wins, is kept with every copy of the picture in the project, and the
+    request follows it."""
+    from . import picture_understanding as PU
+    from .attachments import public
+    from .brief_repository import StaleBrief
+    account, key = _owner(project_id, request)
+    if not PU.enabled(account.id):
+        raise HTTPException(404, 'not found')
+    lang = _lang(request) if request.query_params.get('lang') else None
+    store = _conversation_store()
+    if req.request_key and store.find_reply(project_id, req.request_key):
+        return _conversation_view(project_id, lang, founder=_founder(account.id))     # a retried click
+    repo = _attachments()
+    try:
+        picture = public(repo.get(project_id=project_id, account_id=account.id, attachment_id=attachment_id))
+    except KeyError:
+        raise HTTPException(404, 'attachment not found') from None
+    held = PU.of(picture)
+    if held is None:
+        raise HTTPException(409, detail={'error': 'picture_not_understood', 'message': 'there is no understanding of this picture to correct'})
+    try:
+        fixed = PU.fix(held, kind=req.kind, role=req.role, words=req.words)
+    except ValueError as exc:
+        raise HTTPException(422, detail={'error': 'picture_fix_invalid', 'message': str(exc)}) from exc
+    repo.correct_understanding(project_id=project_id, account_id=account.id, sha256=picture['sha256'], understanding=fixed)
+    try:
+        turn = _supervisor(key, account.id).correct_picture(project_id=project_id, account_id=account.id, attachment=picture, understanding=fixed, lang=lang,
+                                                            request_key=req.request_key)
+    except StaleBrief as exc:
+        raise HTTPException(409, detail={'error': 'brief_stale', 'message': str(exc)}) from exc
+    return _conversation_view(project_id, turn.language, turn, founder=_founder(account.id))
+
+
 @app.post('/api/v28/projects/{project_id}/attachments/{attachment_id}/reading')
 def v28_attachment_reading(project_id: str, attachment_id: str, req: V28ReadingRequest, request: Request) -> dict:
     from .attachments import AttachmentError, public
@@ -5485,6 +5565,7 @@ def _visual_followup(project_id: str, account_id: str, key: str, version_id: str
                                                                   ids=req.attachment_ids)]
         except AttachmentError as exc:
             raise HTTPException(exc.status, detail={'error': exc.code, 'message': str(exc)}) from exc
+    _refuse_unsafe_picture(attachments, 'en')
     followup = compose_followup(req.followup, target=target, selection=selection, attachments=attachments)
     return followup, {'target': {'file': target['file'], 'line': target['line']} if target else None,
                       'anchor': located['anchor'] if located else None,

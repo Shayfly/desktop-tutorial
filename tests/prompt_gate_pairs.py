@@ -1037,6 +1037,40 @@ IMAGE_READING = Pair(
 PAIRS = PAIRS + (IMAGE_READING,)
 
 
+# What a customer's picture is and what it is for (2026-12-29): the question to the vision model and the gate that reads its answer (picture_understanding.understood).
+# Every kind, role and refusal the prompt names is accepted by the gate, and the gate accepts nothing the prompt does not name.
+def _pu():
+    from omni_prod import picture_understanding as PU
+    return PU
+
+
+def understanding_accepted(doc) -> list:
+    PU = _pu()
+    try:
+        out = PU.understood({'kind': 'other', 'what': 'a box', 'role': 'gallery', 'words': '', 'safe': True, **doc}, '', 'en')
+    except PU.NotUnderstood as exc:
+        return [str(exc)]
+    named = [v for v in (*PU.KINDS, *PU.ROLES, *PU.UNSAFE) if f'"{v}"' not in PU.SYSTEM]
+    if doc.get('unsafe') and out.get('unsafe') != doc['unsafe']:
+        named.append(f'the refusal {doc["unsafe"]} was not kept')
+    return named
+
+
+PICTURE_UNDERSTANDING = Pair(
+    key='picture_understanding',
+    name='the understanding of a customer\'s picture vs picture_understanding.understood',
+    modules=('omni_prod.picture_understanding',),
+    prompts={'SYSTEM': lambda: _pu().SYSTEM},
+    gate='picture_understanding.understood, and image_reading.description_of for the description',
+    checks=(
+        Max('SYSTEM', r'up to (\d+) main colours', colours_kept, 'the colours the reading keeps'),
+        Corpus((*({'kind': k} for k in ('person', 'product', 'place', 'logo', 'other')),
+                *({'role': r} for r in ('main_character', 'character', 'background', 'object', 'main_picture', 'story', 'products', 'gallery', 'logo', 'style', 'unclear')),
+                *({'safe': False, 'unsafe': u} for u in ('sexual', 'violence', 'hate', 'private_document', 'other'))),
+               understanding_accepted, 'every value the prompt names passes the gate, and every value the gate accepts is named'),))
+PAIRS = PAIRS + (PICTURE_UNDERSTANDING,)
+
+
 # The owner's site art (2026-12-20, #843): the business-type prompt and the gate that judges its answer (site_art.valid_type: plain words,
 # at most MAX_TYPE_WORDS, every word in the closed vocabulary). Every example the prompt quotes must pass the gate, and the word limit it
 # states is the one the gate holds.

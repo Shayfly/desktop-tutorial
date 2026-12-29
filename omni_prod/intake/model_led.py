@@ -158,8 +158,13 @@ def attachment_facts(attachments) -> list[dict]:
     empty reading, never a guess."""
     import json
     from .. import image_reading as IR
+    from .. import picture_understanding
     out = []
     for i, a in enumerate(list(attachments or ())[:ATTACH_LISTED]):
+        understood = picture_understanding.of(a)
+        if understood is not None and (i >= ATTACH_MAX or not understood['safe']):      # understood by its own reading: never told as "not read"
+            out.append({'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12], 'understood': picture_understanding.led_item(understood)})
+            continue
         if i >= ATTACH_MAX:          # beyond the bound: listed, never read, and the platform says so (over_limit)
             out.append({'id': str(a.get('id', ''))[:40], 'kind': str(a.get('kind', ''))[:12], 'not_read': 'over_limit'})
             continue
@@ -173,6 +178,8 @@ def attachment_facts(attachments) -> list[dict]:
             code = reading.get('code') if isinstance(reading, dict) else None
             status = reading.get('status') if isinstance(reading, dict) else None
             item['not_read'] = code if code in IR.CODES else ('pending' if status == 'pending' else ('no_reading' if not reading else 'unknown'))
+        if understood is not None:
+            item['understood'] = picture_understanding.led_item(understood)
         out.append(item)
     return out
 

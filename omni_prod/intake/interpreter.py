@@ -78,6 +78,8 @@ class Interpretation:
     # the owner, 2026-12-24 ("זה כאילו שיחה חופשית"): the model read the message as "go on without what holds the build". It decides nothing by
     # itself: the supervisor then removes only what blocks and may be released (capability_dismissal), and says it by name
     release: bool | list | None = None
+    # the pictures the customer corrects in words (picture_understanding.typed): number, and what the message itself says of it. Decides nothing by itself
+    pictures: list = field(default_factory=list)
 
     def to_dict(self):
         return {'schema': SCHEMA, 'language': self.language, 'product_family': self.product_family,
@@ -91,6 +93,7 @@ class Interpretation:
                 **({'asks': list(self.asks)} if self.asks else {}),
                 **({'changes': list(self.changes)} if self.changes else {}),
                 **({'game_look': dict(self.game_look)} if self.game_look else {}),
+                **({'picture_fixes': [dict(p) for p in self.pictures]} if self.pictures else {}),
                 **({'release': self.release} if self.release is not None else {})}
 
 
@@ -399,8 +402,19 @@ def _look_rule() -> str:
     return MODEL_RULE if _look_on() else ''
 
 
+def _pictures_on() -> bool:
+    """Are the pictures of this account's conversation understood (picture_understanding.enabled)?"""
+    from .. import picture_understanding as PU
+    from . import conversation_agent as agent
+    return PU.enabled(agent.current_account())
+
+
 def system_for() -> str:
     """The system text of a call of this turn: the reading prompt, plus the led rules inside a led turn (the owner's account, owner_led)."""
+    if _led_on() and _pictures_on():
+        from . import model_led as ML
+        from ..picture_understanding import MODEL_RULE
+        return ML.system(SYSTEM) + _look_rule() + MODEL_RULE
     if _led_on():
         from . import model_led as ML
         return ML.system(SYSTEM) + _look_rule()
@@ -415,6 +429,9 @@ def max_tokens_for() -> int:
 
 
 def prompt_version_for() -> str:
+    if _led_on() and _pictures_on():
+        from . import model_led as ML
+        return ML.LED_PROMPT_VERSION + ('+look' if _look_on() else '') + '+pictures'
     if _led_on():
         from . import model_led as ML
         return ML.LED_PROMPT_VERSION + ('+look' if _look_on() else '')
@@ -744,6 +761,8 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
     led_on = _led_on()
     look_on = led_on and _look_on()
     dropped: list[str] = [f'unknown key {k!r}' for k in sorted(set(map(str, raw)) - _TOP_KEYS - (_LED_KEYS if led_on else set()) - ({'game_look'} if look_on else set()))][:10]
+    if led_on and 'pictures' in raw and _pictures_on():
+        dropped = [x for x in dropped if x != "unknown key 'pictures'"]      # rule 12 of the led text asks for it; it is read below
     notices: list[dict] = []
     proposals, requirements = raw.get('proposals', []), raw.get('requirements', [])
     if not isinstance(proposals, list) or not isinstance(requirements, list):
@@ -844,6 +863,11 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
             dropped.append(f'release {str(release)[:20]!r}')            # "true" as text releases nothing: read as not said
             release = None
         led_fields['release'] = release
+        if raw.get('pictures') is not None and _pictures_on():
+            from ..picture_understanding import typed
+            led_fields['pictures'] = typed(raw['pictures'], message)
+            if not led_fields['pictures']:
+                dropped.append('pictures: no correction the message itself says')
         if look_on and raw.get('game_look') is not None:
             from .. import game_look_choice as GL
             led_fields['game_look'] = GL.valid(raw['game_look'], message)
@@ -853,6 +877,19 @@ def validate_model_output(raw, message: str) -> tuple[Interpretation | None, lis
                           reply=reply.strip(), semantic_decisions=semantic, notices=notices, is_request=is_request, **led_fields), dropped
 
 
+def _with_pictures(merge_):
+    """The typed corrections of pictures are the model's alone (no word list reads them), so they pass a merge as they are."""
+    import functools
+
+    @functools.wraps(merge_)
+    def merged(base, model, **kw):
+        out = merge_(base, model, **kw)
+        out.pictures = [dict(p) for p in model.pictures]
+        return out
+    return merged
+
+
+@_with_pictures
 def merge(base: Interpretation, model: Interpretation, *, interpreter: str, cost_usd, cost_state: str,
           reservation_id: str | None = None) -> Interpretation:
     """Deterministic HIGH (the customer's own words) wins a conflict; otherwise the model may add."""

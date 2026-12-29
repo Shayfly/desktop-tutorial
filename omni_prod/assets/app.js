@@ -882,6 +882,10 @@ function usedApproval() {
   const u = S.usedApproval;
   return u && !(S.build && S.build.id === u.build_id && ['failed', 'cancelled'].includes(String(S.build.status).toLowerCase())) ? u : null;
 }
+// what the model understood of an uploaded picture (omni_prod/picture_understanding.py): the notice beside the upload and the control that corrects it
+Object.assign(T.he, { pictureNotice:'התמונה נשלחת למודל כדי להבין מה יש בה.', picturesNotice:'התמונות נשלחות למודל כדי להבין מה יש בהן.', pictureFix:'תיקון', pictureFixN:'תיקון תמונה {n}', pictureKind:'מה זה', pictureWords:'מה רואים בה', pictureRole:'למה היא משמשת', pictureRoleOpen:'בחרו', pictureSave:'שמירת התיקון', pictureShown:'תיקנתי את התמונה' });
+Object.assign(T.en, { pictureNotice:'The picture is sent to the model, to understand what is in it.', picturesNotice:'The pictures are sent to the model, to understand what is in them.', pictureFix:'Correct', pictureFixN:'Correct picture {n}', pictureKind:'What it is', pictureWords:'What it shows', pictureRole:'What it is for', pictureRoleOpen:'Choose', pictureSave:'Save the correction', pictureShown:'I corrected the picture' });
+Object.assign(T.ar, { pictureNotice:'تُرسل الصورة إلى النموذج لفهم ما فيها.', picturesNotice:'تُرسل الصور إلى النموذج لفهم ما فيها.', pictureFix:'تصحيح', pictureFixN:'تصحيح الصورة {n}', pictureKind:'ما هذا', pictureWords:'ماذا يظهر فيها', pictureRole:'لماذا تُستخدم', pictureRoleOpen:'اختاروا', pictureSave:'حفظ التصحيح', pictureShown:'صحّحت الصورة' });
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
@@ -1304,6 +1308,8 @@ function explain(err) {
   // The hero card's translation step failed (2026-12-21): the server says it in the three languages, never the class name.
   const heroSaid = err.status === 422 && err.detail && err.detail.error === 'hero_preview_failed' && err.detail.messages;
   if (heroSaid && typeof heroSaid[S.lang] === 'string') return heroSaid[S.lang];
+  const refusedPicture = err.status === 422 && err.detail && err.detail.error === 'picture_refused' && err.detail.messages;
+  if (refusedPicture && typeof refusedPicture[S.lang] === 'string') return refusedPicture[S.lang];
   // A named 503 of the logo and photo cards (2026-12-20): the server says what is missing in Hebrew, Arabic and English;
   // the screen shows its sentence in the screen's language, never the English one.
   const unanswered = err.status === 409 && err.detail && ['photo_consent_needed', 'photo_consent_refused'].includes(err.detail.error) && err.detail.messages;
@@ -3685,6 +3691,7 @@ async function submitText(e) {
   let ids = [];
   const project = S.projectId;
   if (images) {
+    VE.tell(S.me && S.me.picture_understanding ? text : null);      // the words go with each picture, so the one reading knows what the picture is for
     S.uploading = true;
     try { ids = await VE.uploadPending(); }
     catch (err) { $('composerMsg').textContent = explain(err); return; }
@@ -3742,6 +3749,27 @@ function windowsChoice(offer) {
       h('span', { class: 'wtext' }, h('b', {}, w.label), h('span', { class: 'benefit' }, w.benefit)))));
   return { node, read: () => Object.fromEntries(offer.map((w, i) => [w.id, Boolean(boxes[i].checked)])) };
 }
+// The correction of one picture: what it is, what it shows, what it is for. The choices and their names are the server's. What was typed is kept when the conversation is drawn again.
+const pictureEdits = {};
+function pictureFix(a, many) {
+  const kept = pictureEdits[a.attachment_id] || (pictureEdits[a.attachment_id] = { open: false, kind: a.kind, role: a.role, words: a.what });
+  const id = `pic_${a.attachment_id}`;
+  const pick = (name, choices) => h('select', { id: `${id}_${name}`, onchange: ev => { kept[name] = ev.target.value; save.disabled = !changed(); } },
+    ...(choices.some(([v]) => v === kept[name]) ? [] : [h('option', { value: '', selected: true, disabled: true }, t('pictureRoleOpen'))]),
+    ...choices.map(([v, label]) => h('option', { value: v, selected: v === kept[name] }, label)));
+  const changed = () => kept.kind !== a.kind || kept.role !== a.role || (kept.words.trim() && kept.words.trim() !== a.what);
+  const save = h('button', { type: 'button', class: 'secondary', disabled: !changed(), onclick: async () => {
+    const body = { ...(kept.kind !== a.kind ? { kind: kept.kind } : {}), ...(kept.role !== a.role ? { role: kept.role } : {}),
+      ...(kept.words.trim() && kept.words.trim() !== a.what ? { words: kept.words.trim() } : {}) };
+    if (await sendChat(body, t('pictureShown'), () => `/api/v28/projects/${pid()}/attachments/${encodeURIComponent(a.attachment_id)}/understanding`)) delete pictureEdits[a.attachment_id];
+  } }, t('pictureSave'));
+  const box = h('details', { class: 'pictureFix', 'data-picture': String(a.n), open: kept.open, ontoggle: ev => { kept.open = ev.target.open; } },
+    h('summary', {}, many ? t('pictureFixN').replace('{n}', a.n) : t('pictureFix')),
+    h('label', { for: `${id}_words` }, t('pictureWords')),
+    h('input', { type: 'text', id: `${id}_words`, maxlength: 120, dir: 'auto', value: kept.words, oninput: ev => { kept.words = ev.target.value; save.disabled = !changed(); } }),
+    h('label', { for: `${id}_kind` }, t('pictureKind')), pick('kind', a.kinds), h('label', { for: `${id}_role` }, t('pictureRole')), pick('role', a.roles), save);
+  return box;
+}
 function actionButtons(actions) {
   const out = [];
   for (const a of actions || []) {
@@ -3762,6 +3790,7 @@ function actionButtons(actions) {
       out.push(btn);
     }
     // warehouse 128: the customer saw the draft in the message above; nothing enters the request until they approve it
+    if (a.type === 'fix_picture') out.push(pictureFix(a, actions.filter(x => x.type === 'fix_picture').length > 1 || a.n > 1));
     if (a.type === 'approve_reading') out.push(h('button', { type: 'button', class: 'primary', onclick: () => sendChat(
       {}, t('actApproveReading'), () => readingPath(a.draft_fingerprint, 'approve')) }, t('actApproveReading')));
     if (a.type === 'discard_reading') out.push(h('button', { type: 'button', class: 'secondary', onclick: () => sendChat(
