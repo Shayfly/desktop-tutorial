@@ -527,6 +527,36 @@ def _checked_noted(note: dict, data: bytes, mime: str, *, role: str, place: str)
     return out
 
 
+# A picture is blank when, shrunk to 128x128, fewer than BLANK_SHARE of its pixels differ from the picture's typical colour by
+# more than BLANK_LEVELS of 255 in any channel: about 40 pixels of 16,384. A thin line or a small mark on a plain ground is over
+# it (a 4px stroke across a 1024px picture alone marks some 128); a flat fill, or a fill with faint grain, is under it. A picture
+# with transparency is blank only if it is blank on white AND on black, so a white or a black mark is kept.
+BLANK_LEVELS = 12
+BLANK_SHARE = 0.0025
+
+
+def _median(histogram: list) -> int:
+    half, seen = sum(histogram) / 2, 0
+    for level, count in enumerate(histogram):
+        seen += count
+        if seen >= half:
+            return level
+    return 255
+
+
+def _blank(data: bytes) -> bool:
+    from PIL import Image, ImageChops
+    im = _open(data).convert('RGBA')
+
+    def flat_on(ground: str) -> bool:
+        flat = Image.alpha_composite(Image.new('RGBA', im.size, ground), im).convert('RGB').resize((128, 128), Image.BOX)
+        typical = tuple(_median(flat.getchannel(c).histogram()) for c in range(3))
+        far = ImageChops.difference(flat, Image.new('RGB', flat.size, typical))
+        most = ImageChops.lighter(ImageChops.lighter(far.getchannel(0), far.getchannel(1)), far.getchannel(2))
+        return sum(most.histogram()[BLANK_LEVELS + 1:]) < BLANK_SHARE * 128 * 128
+    return flat_on('white') and flat_on('black')
+
+
 def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, str, int, int]:
     """The picture as the page carries it: re-encoded without metadata within MAX_IMAGE_BYTES (web_rendition), then game_kit.art.check_image."""
     from .game_kit.art import MAX_SIDE as MAX_ART_SIDE, check_image
@@ -558,6 +588,8 @@ def checked(data: bytes, mime: str, *, role: str, place: str) -> tuple[bytes, st
     why = check_image('background', r['data'], r['mime'])
     if why:
         raise SiteArtError(f'{role} failed check_image: {why}')
+    if _blank(r['data']):
+        raise SiteArtError(f'{role} came back blank or one colour: nothing to show')
     _LAST.picture = {'size': [r['width'], r['height']], 'similarity': r['similarity'], 'bytes': r['bytes']}
     under = floor and min(r['width'], r['height']) < min(floor, *r['original_size'])
     if floor and (under or r['similarity'] < r['threshold']):     # named in the build's report

@@ -102,6 +102,9 @@
    "targets": [
     "tests/test_site_engine_joined.py::TheRetryKeepsWhatWasBought"
    ],
+   "envs": [
+    "browser"
+   ],
    "expect_failed": [
     "test_a_failed_logo_leaves_the_record_and_the_next_attempt_buys_only_the_logo_and_the_rest"
    ]

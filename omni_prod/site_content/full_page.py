@@ -39,7 +39,7 @@ from ..browser_probe import BROWSER_PROFILE
 from ..sandbox_script import staged_script
 from . import legal as LEGAL
 from . import same_value
-from .change_allows import Scope
+from .change_allows import NO_WHATSAPP, Scope
 from . import numbers as N
 
 _LOG = logging.getLogger(__name__)
@@ -164,6 +164,7 @@ class _Page(HTMLParser):
         self.items: dict[int, list[int]] = {}   # per section: the sizes of its lists, then its <h3> count
         self.headed: dict[int, int] = {}
         self._sections, self._section = [0], 0
+        self.section_ids: dict[int, str | None] = {}      # per <section> index: its id
         self._lists: list[list[int]] = []
         self._li = 0
         self.said: list[str] = []               # everything else a visitor or a search engine reads
@@ -204,6 +205,7 @@ class _Page(HTMLParser):
         if tag == 'section':
             self._section += 1
             self._sections.append(self._section)
+            self.section_ids[self._section] = a.get('id')
         elif tag in ('ul', 'ol'):
             self._lists.append([0])
         elif tag == 'li':
@@ -1036,6 +1038,12 @@ def rules_text(state: State, brief=None, assets=()) -> str:
         'No testimonials, ratings or statistics of your own.',
         'Show each of these exactly as written: ' + ' | '.join(sheet.spans()),
         'Every control has a visible label or aria-label.',
+        'A phone number is never broken over two lines (white-space:nowrap), and the business name in the header stays on one '
+        'line on a phone when it fits. Words over a picture have a shade behind them strong enough to read on any part of it.',
+        'Every word the page ever shows is written in the HTML: scripts show, hide and move elements and never add text of their '
+        'own. Every address is written in an href or action of the HTML; no script changes one or sends the visitor anywhere.',
+        'Each dish or product shows the price the customer wrote for that very item, next to its name. State nothing about the '
+        'business the customer did not write: no certification, allergen, accessibility, opening day, delivery area or name of a person.',
     ]
     if state.order_names:
         lines.append('The customer gave this outline; inside <main> these headings appear exactly and in this order: '
@@ -1108,12 +1116,13 @@ class FullPageGate:
     `frozen` is {path: texts it may hold} for the platform's files of a change."""
 
     def __init__(self, inner, canon: dict, record: dict, frozen=None, platform_files=None, names=None,
-                 platform_pictures=None, changed=None):
+                 platform_pictures=None, changed=None, claims=None):
         """`names`: () -> (the section ids of the brief, the pictures [{id, file}], the brief); `platform_pictures`: () ->
         {path: text} of the platform's .svg files; `changed`: page -> findings of a change against the stored site."""
         self._inner, self.canon, self.record = inner, canon, record
         self.frozen, self.platform_files = frozen, platform_files
         self.names, self.platform_pictures, self.changed = names, platform_pictures, changed
+        self.claims = claims     # claims.ClaimsReader the product review feeds; None: this chain has no model reviewer
         self.mode = 'block'      # on the instance: the writer's own run (codegen_tools) reads it to run this gate
 
     def __getattr__(self, item):
@@ -1134,6 +1143,7 @@ class FullPageGate:
             if self.changed is not None:
                 findings += self.changed(html, repository)
             findings += self.tried(repository, html, report)
+            findings += self.claimed(html, report)
             self.record['advice'] = (advice(html, brief) + getattr(self, 'weak', []))[:MAX_FINDINGS]
         self.record['rounds'] = self.record.get('rounds', 0) + 1
         self.record['findings'] = findings[:MAX_FINDINGS]
@@ -1144,6 +1154,19 @@ class FullPageGate:
         failures += tuple(AcceptanceFailure(GATE_ID, w, 'change public/index.html') for w in getattr(self, 'weak', [])[:2])
         return replace(report, passed=False, failures=tuple(report.failures) + failures)
 
+
+    def claimed(self, html: str, report) -> list[str]:
+        """What the model reviewer read on this very page, as verified by code (claims.py). A page that passed everything
+        else and was not read is a finding: never a silent pass."""
+        if self.claims is None:      # no reader on this gate: the writer's own run, where the paid review does not run
+            self.record['claims'] = {'status': 'NOT_RUN', 'reason': 'no model reviewer on this run'}
+            return []
+        verdict = self.claims.verdict(html)
+        self.record['claims'] = {**self.claims.record,
+                                 **({'status': 'NOT_READ'} if verdict is None else {'status': 'READ', 'findings': verdict})}
+        if verdict is None:
+            return ['the facts the page states could not be checked against the customer\'s words'] if report.passed else []
+        return list(verdict)
 
     def tried(self, repository, html: str, report) -> list[str]:
         """The controls pressed in a real browser (PROBE_SCRIPT). A page that passed everything else and could not be
@@ -1174,6 +1197,27 @@ class FullPageGate:
         if why and report.passed:
             findings.append(f'the controls of the page could not be tried in a browser ({why})')
         return findings
+
+
+def _claims_of(executor, canon: dict, required: bool = True):
+    """The claim reader the chain's product review feeds (claims.py). `required` (a build): with no model reviewer it is
+    never fed, so no page of that chain passes as checked. A change's chain is the build's own; with no reviewer (no model
+    gateway, so no change either) the gate records NOT_RUN."""
+    from ..behavior_acceptance import find_in_chain
+    from ..product_review import ProductReviewExecutor
+    from .claims import ClaimsReader, blocks_of
+
+    def texts(html: str) -> list:
+        page = parse(html)
+        return blocks_of(page.visible, [*page.said, *page.data_blocks])
+    reader = ClaimsReader(texts, lambda: sheet_of(canon)[0].customer)
+    review = find_in_chain(executor, ProductReviewExecutor)
+    if review is None:
+        _LOG.warning('SITE_FULL_PAGE_NO_REVIEWER the chain has no model reviewer: what the page claims cannot be checked')
+        return reader if required else None
+    else:
+        review.claims = reader
+    return reader
 
 
 def _whole_page_review(executor) -> None:
@@ -1233,7 +1277,8 @@ def install(engine, *, prompt: str, route) -> State:
         from ..logo_picker import SITE_FILES
         kit = getattr(core, 'logo_kit_files', None) or {}
         return {path: kit[name].decode('utf-8') for name, path in SITE_FILES.values() if name in kit and path.endswith('.svg')}
-    core.executor = FullPageGate(core.executor, canon, state.record, names=names_of, platform_pictures=platform_pictures)
+    core.executor = FullPageGate(core.executor, canon, state.record, names=names_of, platform_pictures=platform_pictures,
+                                 claims=_claims_of(core.executor, canon))
     _LOG.info('SITE_FULL_PAGE installed domain=%s', canon['domain'])
     return state
 
@@ -1258,19 +1303,38 @@ def _changed_facts(spans: list[str], scope, extra: tuple, page_text: str) -> lis
     return out
 
 
-def site_inventory(site: dict, spans: list[str], wa: str | None) -> dict:
+def site_inventory(site: dict, spans: list[str], wa: str | None, page: str = '') -> dict:
     """What the change's model call is shown of the stored site, and the only things its `allows` may name."""
     brief = (site.get('design') or {}).get('brief') or {}
     names = {s['id']: s.get('name', '') for s in brief_sections(brief)}
     return {'sections': [{'id': i, 'name': names.get(i, '')} for i in (site.get('pages') or [{}])[0].get('sections') or ()],
             'pictures': [{'id': a['id'], 'subject': a.get('subject'), 'alt': a.get('alt'), 'section': _section_of(brief, a['id'])}
                          for a in site.get('assets') or ()],
-            'facts': list(spans), 'look': dict((site.get('design') or {}).get('tokens') or {}), 'whatsapp': wa}
+            'facts': list(spans), 'look': dict((site.get('design') or {}).get('tokens') or {}), 'whatsapp': wa,
+            'texts': list(dict.fromkeys(' '.join(t.split()) for t in parse(page).visible)) if page else []}
 
 
 def _section_of(brief: dict, asset_id: str) -> str | None:
     return next((str(a.get('place') or '').partition('/')[2] or None for a in brief.get('assets') or ()
                  if isinstance(a, dict) and a.get('id') == asset_id), None)
+
+
+def lost_texts(before: str, html: str, scope) -> list[str]:
+    """The delivered site's visible texts the changed page no longer shows, and the change was not read as asking to rewrite
+    (change_allows: that very text, a fact inside it, its section, or the WhatsApp number it shows)."""
+    old, now = parse(before), parse(html)
+    shown = ' '.join(' '.join(now.visible).split())
+    digits = [re.sub(r'\D', '', a['which'])[-9:] for a in scope.allows if a['what'] == 'whatsapp' and a['which'] != NO_WHATSAPP]
+    facts = [a['which'] for a in scope.allows if a['what'] == 'fact']
+    out = []
+    for text, (section, _) in zip(old.visible, old.places):
+        text = ' '.join(text.split())
+        if text in shown or scope.may('text', text) or any(f in text for f in facts) \
+                or any(d and d in re.sub(r'\D', '', text) for d in digits) \
+                or scope.may('section', old.section_ids.get(section) or ''):
+            continue
+        out.append(f'the change rewrote or removed the text {text[:80]!r}, which nobody asked to change: keep it as it was')
+    return out
 
 
 def change_findings(html: str, site: dict, scope, files=()) -> list[str]:
@@ -1298,6 +1362,8 @@ def change_findings(html: str, site: dict, scope, files=()) -> list[str]:
         elif asset.get('file') and ident not in own and not may('picture', ident, 'replace') \
                 and not any(_same_file(src, asset['file']) for src in shown[ident] if src):
             out.append(f'the change put another picture under data-148-asset="{ident}" (was {asset["file"]}): keep it')
+    if scope is not None and getattr(scope, 'before', None):
+        out += lost_texts(scope.before, html, scope)[:8]
     now = root_tokens(html)
     for name, value in ((site.get('design') or {}).get('tokens') or {}).items():
         if now.get(name, '').lower() != value.lower() and not may('look', name):
@@ -1336,7 +1402,9 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
 
     # what may go is the model's reading of the request, verified by code; until the change's classification call answered,
     # nothing may (change_allows)
-    scope = Scope(said, site_inventory(stored_site or {}, facts['spans'], stored.get('wa')), read)
+    before = repository.get(R.PAGE) if isinstance(repository.get(R.PAGE), str) else ''
+    scope = Scope(said, site_inventory(stored_site or {}, facts['spans'], stored.get('wa'), before), read)
+    scope.before = before
 
     def written(candidate: dict, spec) -> dict:
         """The platform's files of this candidate."""
@@ -1401,7 +1469,8 @@ def guard_modification(executor, *, repository: dict, followup: str, account_id)
     _whole_page_review(executor)
     pictures = {p: t for p, t in repository.items() if p.lower().endswith('.svg') and isinstance(t, str)}
     changed = (lambda html, files: change_findings(html, stored_site, scope, files)) if stored_site else None
-    gate = FullPageGate(executor, canon, record, frozen, platform_files, platform_pictures=lambda: pictures, changed=changed)
+    gate = FullPageGate(executor, canon, record, frozen, platform_files, platform_pictures=lambda: pictures, changed=changed,
+                        claims=_claims_of(executor, canon, required=False))
     gate.scope = scope
     return gate
 
@@ -1474,14 +1543,96 @@ CONTRAST_JS = r"""() => { const low = [], weak = [];
     else if (ratio < 4.5 && !large) weak.push([own.slice(0, 30), ratio.toFixed(1)]);
   }
   return {low: low.slice(0, 4), weak: weak.slice(0, 4)}; }"""
+# ---- what the page does once its scripts run ----------------------------------------------------------------------------
+# Where a script sends the visitor is read from the browser itself, never from its source: every navigation is observed (the
+# Navigation API sees a computed `location`, Reflect.set, a.host and an inserted meta refresh alike), stopped and reported,
+# unless it is an address the page's own HTML holds. Timers are run forward, so a delayed one is seen too.
+WATCH_JS = r"""(() => { const n = window.navigation; const say = (u) => window.__148nav && window.__148nav(String(u));
+  window.open = (u) => { say(u || 'a new window'); return null; };
+  if (n) n.addEventListener('navigate', (e) => { const u = e.destination.url;
+    if (u.split('#')[0] !== location.href.split('#')[0]) { e.preventDefault(); say(u); } }); })()"""
+ADDRESSES_JS = r"""() => [...document.querySelectorAll('a[href], area[href]')].map(a => a.href)
+  .concat([...document.querySelectorAll('form[action]')].map(f => f.action),
+          [...document.querySelectorAll('[formaction]')].map(f => f.formAction))"""
+STATIC_TEXT_JS = r"""() => [...document.querySelectorAll('*')].map(e => [...e.childNodes].filter(n => n.nodeType === 3)
+  .map(n => n.textContent).join(' ') + ' ' + [...e.attributes].map(a => a.value).join(' ')).join(' ') + ' ' + document.documentElement.textContent"""
+SEEN_JS = r"""() => { const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const el = node.parentElement, own = node.textContent.trim();
+    if (!own || el.closest('script, style, noscript, template') || !el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    if (/[\u05d0-\u05ea]|[₪$€]\s*\d|\d\s*[₪$€]|\d[\d\-\s]{6,}\d/.test(own)) out.push(own);
+  }
+  return out.slice(0, 600); }"""
+# ---- what a phone screen does to a number, a name and words on a picture -----------------------------------------------------
+PHONES_JS = r"""() => { const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const el = node.parentElement;
+    if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    for (const m of node.textContent.matchAll(/(?:\+972|\b0)(?:[\s\-().\/]*\d){8,9}/g)) {
+      const range = document.createRange(); range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length);
+      const boxes = [...range.getClientRects()].filter(r => r.width > 0);
+      if (boxes.some(r => Math.abs(r.top - boxes[0].top) > boxes[0].height / 2)) out.push(m[0]);
+    }
+  }
+  return out.slice(0, 3); }"""
+NAME_JS = r"""() => { const head = document.querySelector('header'); if (!head) return null;
+  const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+  let el = head.querySelector('[data-148-brand]');
+  if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+    for (let node = walk.nextNode(); node && !el; node = walk.nextNode()) {
+      const at = node.parentElement;
+      if (node.textContent.trim().length > 1 && seen(at) && !at.closest('button, nav, [role="dialog"], [data-148-panel]')) el = at; } }
+  if (!el || !seen(el)) return null;
+  const range = document.createRange(); range.selectNodeContents(el);
+  const boxes = [...range.getClientRects()].filter(r => r.width > 1 && r.height > 8);
+  if (!boxes.length || !boxes.some(r => r.top > boxes[0].bottom - 2)) return null;
+  const was = el.style.whiteSpace; el.style.whiteSpace = 'nowrap';
+  const wide = el.scrollWidth; el.style.whiteSpace = was;
+  return wide <= head.clientWidth * 0.7 ? el.textContent.trim().slice(0, 40) : null; }"""
+OVER_JS = r"""() => { const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const pictured = (e) => e.tagName === 'IMG' || e.tagName === 'VIDEO' || getComputedStyle(e).backgroundImage.includes('url(');
+  const done = new Set(); let k = 0;
+  for (let node = walk.nextNode(); node && out.length < 8; node = walk.nextNode()) {
+    const el = node.parentElement, own = node.textContent.trim();
+    if (own.length < 2 || done.has(el) || el.closest('[aria-hidden="true"], script, style, noscript, svg')) continue;
+    if (!el.checkVisibility({checkOpacity: true, checkVisibilityCSS: true})) continue;
+    const range = document.createRange(); range.selectNodeContents(node);
+    const r = range.getClientRects()[0];
+    if (!r || r.width < 8 || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) continue;
+    const stack = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    const at = stack.indexOf(el);
+    if (at < 0 || !stack.slice(at).some(pictured)) continue;
+    done.add(el); el.setAttribute('data-148-over', String(k));
+    const style = getComputedStyle(el);
+    out.push({k: k++, text: own.slice(0, 30), color: style.color,
+              box: {x: r.left, y: r.top, width: r.width, height: r.height}}); }
+  return out; }"""
+PIXELS_JS = r"""async ([png, color]) => { const img = new Image(); img.src = 'data:image/png;base64,' + png; await img.decode();
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+  const lum = (r, gg, b) => [r, gg, b].map(v => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    .reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ink = lum(...color.match(/[\d.]+/g).slice(0, 3).map(Number)), px = g.getImageData(0, 0, c.width, c.height).data, all = [];
+  for (let i = 0; i < px.length; i += 4) { const back = lum(px[i], px[i + 1], px[i + 2]);
+    all.push((Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05)); }
+  all.sort((a, b) => a - b);
+  return all[Math.floor(all.length / 10)]; }"""
 PROBE_SCRIPT = r'''
-import json, os, subprocess, sys, time, urllib.request
+import base64, json, os, re, subprocess, sys, time, urllib.request
 VIEW = %(views)r[sys.argv[1]]
 MARK = %(mark)r
 MIN_LETTERS = %(letters)d
 NARROW = 360
 CUT = %(cut)r
 CONTRAST = %(contrast)r
+WATCH = %(watch)r
+ADDRESSES = %(addresses)r
+STATIC_TEXT = %(static_text)r
+SEEN = %(seen)r
+PHONES = %(phones)r
+NAME = %(name)r
+OVER = %(over)r
+PIXELS = %(pixels)r
 WEAK = []
 c = json.load(open(".omni/project.json"))
 port = int(c["port"])
@@ -1549,6 +1700,8 @@ with sync_playwright() as p:
     got = page.evaluate(HIDDEN)
     if got["letters"] < MIN_LETTERS or got["lost"]:
         add("without JavaScript the page does not show its content (%%d Hebrew letters visible; hidden: %%s)" %% (got["letters"], "; ".join(got["lost"][:3])))
+    written = set(page.evaluate(ADDRESSES))
+    static = "".join(page.evaluate(STATIC_TEXT).split())
     plain.close()
     still = context(reduced_motion="reduce")
     page = opened(still)
@@ -1572,9 +1725,56 @@ with sync_playwright() as p:
         for text, over in page.evaluate(CUT, width):
             add("text is cut by the edge of a %%dpx screen: %%r runs %%dpx past it (size headings so the longest word fits at 360px, "
                 "in the fallback font too)" %% (width, text, over))
+        for number in page.evaluate(PHONES):
+            add("on a %%dpx screen the phone number %%r breaks over two lines (white-space:nowrap on the number)" %% (width, number))
+        name = page.evaluate(NAME)
+        if name:
+            add("on a %%dpx screen the header breaks the business name %%r over two lines although it fits on one" %% (width, name))
+        for item in page.evaluate(OVER):
+            mine = page.locator("[data-148-over='%%d']" %% item["k"])
+            was = mine.get_attribute("style")
+            mine.evaluate("e => { e.style.setProperty('color', 'transparent', 'important'); e.style.setProperty('-webkit-text-fill-color', 'transparent', 'important'); }")
+            shot = base64.b64encode(page.screenshot(clip=item["box"], animations="disabled")).decode()
+            mine.evaluate("(e, was) => was === null ? e.removeAttribute('style') : e.setAttribute('style', was)", was)
+            ratio = page.evaluate(PIXELS, [shot, item["color"]])
+            if ratio < 3:
+                add("text on a picture cannot be read: %%r has a contrast of %%.1f:1 on the first screen (put a shade behind the words)"
+                    %% (item["text"], ratio))
+            elif ratio < 4.5:
+                WEAK.append("low contrast %%.1f:1 on %%r over a picture: deepen the shade behind it" %% (ratio, item["text"]))
     for tag, w, h in page.evaluate(DRAWN):
         add("a picture drawn by code: a <%%s> shown at %%dx%%d (only an icon, at most 64px, may be drawn)" %% (tag, w, h))
     still.close()
+
+    left = []
+    watched = context()
+    watched.expose_function("__148nav", lambda url: left.append(url))
+    watched.add_init_script(WATCH)
+    watched.on("request", lambda r: None if r.url.startswith((base, "data:", "blob:")) or r.is_navigation_request() else
+               (None if re.match(r"https://fonts\.(googleapis|gstatic)\.com/", r.url) else left.append(r.url)))
+    page = watched.new_page()
+    page.clock.install()
+    page.goto(base, wait_until="load", timeout=15000)
+    height = page.evaluate("document.documentElement.scrollHeight")
+    for n in range(min(40, height // (VIEW[1] // 2) + 1)):
+        page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", n * (VIEW[1] // 2))
+    for _ in range(2):
+        page.clock.fast_forward(600000)
+    page.evaluate("""() => [...document.querySelectorAll('a, button, [role="button"], summary, img, h1, p, main, body')].slice(0, 300)
+      .forEach(e => e.click())""")
+    page.clock.fast_forward(600000)
+    for address in page.evaluate(ADDRESSES):
+        if address not in written:
+            add("a script rewrites where a link or a form leads, to %%r: write every address in the HTML" %% address[:80])
+    added = [t for t in page.evaluate(SEEN) if "".join(t.split()) not in static]
+    if added:
+        add("a script puts words on the page that its HTML does not hold (%%r): write every word in the HTML; scripts only show "
+            "and hide it" %% added[0][:60])
+    page.wait_for_timeout(300)
+    for url in left:
+        if url not in written and not url.startswith(base):
+            add("the page tries to go to or fetch %%r on its own: a visitor is sent only where the HTML's own links lead" %% url[:80])
+    watched.close()
 
     ctx = context()
     def state(page, ident):
@@ -1694,7 +1894,9 @@ with sync_playwright() as p:
     browser.close()
 srv.terminate()
 print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
-''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS}
+''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS,
+       'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
+       'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS}
 
 
 # ---- money -----------------------------------------------------------------------------------------------------------

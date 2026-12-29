@@ -578,6 +578,9 @@ def failure_code(exc: BaseException) -> str:
     from .site_content.reading import SiteRequestNotRead
     if isinstance(exc, SiteRequestNotRead):        # approved without the site reading: he sends it again (nothing was bought)
         return 'site_request_not_read'
+    from .site_content.reading import SiteEngineNotConfigured
+    if isinstance(exc, SiteEngineNotConfigured):   # a flag or a setting of ours is missing: nothing was prepared and nothing new bought
+        return 'site_engine_not_configured'
     if isinstance(exc, SiteRenderDefect):          # the platform's own render (library, fact sheet, contract)
         return 'site_render_defect'
     if isinstance(exc, (BuildDeadline, *queue_timeouts())):   # the build's own limit, or the queue's as the last resort

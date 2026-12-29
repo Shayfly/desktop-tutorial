@@ -226,6 +226,7 @@ def _on_top(build_chain, chain) -> tuple[object, list, list[str]]:
             copy._state = type(wrapper._state)(wrapper._state.platforms)
         if kind == 'FullPageGate':                         # its rounds, findings and advice are the build's evidence
             copy.record = dict(wrapper.record)
+            copy.claims = None                              # read by the product review, a paid call (not run here)
         if kind == 'AppleGateExecutor':                    # its static and render checks; the reviewers are paid calls
             copy.gateway = None
             not_run.append(f'{_gate_name(wrapper)}: its two model reviewers')

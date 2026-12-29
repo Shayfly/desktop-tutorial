@@ -81,6 +81,7 @@ class ProductReviewExecutor:
         self.skill_checks = None                    # OMNI_SKILL_CHECKS for this build: 'report' | 'repair' (skill_checks.install); None = not run
         self.gate_modes = dict                      # () -> {gate: mode} of this build, set with skill_checks
         self.engine_written = None                  # content route: () -> {path: sha256} of the files it wrote (site_content.install)
+        self.claims = None                          # full page: site_content.claims.ClaimsReader, read by the same call
         self.reviews: list[dict] = []
         # Michael 2026-11-10 §4: a static gate that repeats the same finding in three consecutive rounds is suspected
         # of judging the wrong artefact. It is quarantined: reported as advisory with the reason, and the rounds it
@@ -189,7 +190,10 @@ class ProductReviewExecutor:
         previous = self._previous_blocking()
         if previous:
             payload['previous_blocking'] = previous
-        kwargs = dict(system=_REVIEW_SYSTEM, user=json.dumps(payload, ensure_ascii=False), max_tokens=3000)
+        system, user, max_tokens = _REVIEW_SYSTEM, json.dumps(payload, ensure_ascii=False), 3000
+        if self.claims is not None:
+            system, user, max_tokens = self.claims.extend(repository, system, user, max_tokens)
+        kwargs = dict(system=system, user=user, max_tokens=max_tokens)
         try:
             if getattr(self._gateway, 'accepts_task_tag', False):
                 data = self._gateway.complete_json(task='review', **kwargs)
@@ -197,6 +201,8 @@ class ProductReviewExecutor:
                 data = self._gateway.complete_json(**kwargs)
         except Exception as exc:  # outage: say so, never invent a review
             return [], {'reviewer': 'unavailable', 'error': f'{type(exc).__name__}: {exc}'[:300]}
+        if self.claims is not None:
+            self.claims.read(repository, data)
         usage = getattr(self._gateway, 'last_usage', None)
         meta = {'reviewer': 'model', 'model': getattr(usage, 'model', None)}
         items = data.get('findings') if isinstance(data, dict) else None

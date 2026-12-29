@@ -1137,12 +1137,13 @@ def _ca():
 
 
 ALLOW_SITE = {'facts': ['03-5551234'], 'sections': [{'id': 'menu'}], 'pictures': [{'id': 'hero'}], 'look': {'--accent': '#8a3b08'},
-              'whatsapp': None}
+              'whatsapp': None, 'texts': ['התפריט שלנו']}
 ALLOW_SAID = 'תמחקו את התפריט, את התמונה הראשית ואת הטלפון, צבע אחר, והווטסאפ 050-1234567'
 
 
 def allow_entry(what: str, action: str) -> dict:
-    which = {'fact': '03-5551234', 'section': 'menu', 'picture': 'hero', 'look': '--accent', 'whatsapp': _ca().NO_WHATSAPP}[what]
+    which = {'fact': '03-5551234', 'section': 'menu', 'picture': 'hero', 'look': '--accent', 'whatsapp': _ca().NO_WHATSAPP,
+             'text': 'התפריט שלנו'}[what]
     return {'what': what, 'which': which, 'action': action,
             'quote': 'והווטסאפ 050-1234567' if what == 'whatsapp' else 'תמחקו את התפריט'}
 
@@ -1174,7 +1175,8 @@ CHANGE_ALLOWS = Pair(
         Custom('SYSTEM', allow_vocabulary_taught, 'the keys, kinds and actions the prompt offers are the ones the code reads'),
         Corpus(tuple(allow_entry(what, action) for what, actions in
                      (('fact', ('remove', 'replace')), ('section', ('remove', 'replace')), ('picture', ('remove', 'replace')),
-                      ('look', ('restyle', 'replace', 'remove')), ('whatsapp', ('remove', 'replace'))) for action in actions),
+                      ('look', ('restyle', 'replace', 'remove')), ('whatsapp', ('remove', 'replace')), ('text', ('remove', 'replace')))
+                     for action in actions),
                allow_problems, 'an ordinary entry of every kind and action is accepted')))
 PAIRS = PAIRS + (CHANGE_ALLOWS,)
 
@@ -1225,3 +1227,50 @@ GAME_BUTTONS = Pair(
                 {'action_buttons': [], 'action_button_count': {'number': 3, 'quote': 'three action buttons'}}),
                buttons_accepted, 'an answer in the shape the prompt asks for passes buttons.read')))
 PAIRS = PAIRS + (GAME_BUTTONS,)
+
+
+# ---- what a full page claims (site_content/claims.py): the reader's prompt and the code that verifies its answer ---------------
+def _cl():
+    from omni_prod.site_content import claims
+    return claims
+
+
+CLAIM_BLOCKS = ['דניס שלם', '128 ₪', 'יושבים על המזח']
+CLAIM_SAID = 'מסעדת דגים. דניס שלם 128 ₪. יושבים על המזח.'
+
+
+def claim(**changes) -> dict:
+    return {'blocks': [1, 2], 'text': 'דניס שלם 128 ₪', 'kind': 'price', 'item': 'דניס שלם', 'quote': 'דניס שלם 128 ₪', **changes}
+
+
+def claims_answer(*rows, plain=(3,)) -> dict:
+    return {'claims': list(rows), 'plain': list(plain)}
+
+
+def claim_problems(answer) -> list:
+    why, findings = _cl().verify(answer, CLAIM_BLOCKS, CLAIM_SAID)
+    return [why] if why else findings
+
+
+def claim_keys_taught(text: str) -> None:
+    for key in ('claims', 'plain', 'blocks', 'text', 'kind', 'item', 'quote'):
+        if f'"{key}"' not in text and f'`{key}`' not in text:
+            raise AssertionError(f'the prompt no longer names the key {key!r} that verify() reads')
+
+
+CLAIMS = Pair(
+    key='page_claims',
+    name='the claims of a page (claims.SYSTEM) vs claims.verify, the code that checks the quotes',
+    modules=('omni_prod.site_content.claims',),
+    prompts={'SYSTEM': lambda: _cl().SYSTEM},
+    gate='site_content.claims.verify',
+    checks=(
+        Custom('SYSTEM', claim_keys_taught, 'every key the code reads is named in the prompt'),
+        Corpus((claims_answer(claim()),
+                claims_answer(claim(), {'blocks': [3], 'text': 'יושבים על המזח', 'kind': 'fact', 'item': '', 'quote': 'יושבים על המזח'}, plain=()),
+                ), claim_problems, 'ordinary answers are accepted'),
+        Messages((('a claim nobody wrote', claims_answer(claim(), {'blocks': [3], 'text': 'יושבים על המזח', 'quote': ''}, plain=()),
+                   'יושבים על המזח'),
+                  ('a price given to another item', claims_answer(claim(quote='יושבים על המזח')), 'דניס שלם')),
+                 claim_problems, 'the refusal names the words on the page')))
+PAIRS = PAIRS + (CLAIMS,)

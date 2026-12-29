@@ -101,11 +101,12 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: |
-          python scripts/run_negative_controls.py library_cookie_banner; a=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic; b=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer; c=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design; d=$?     # #737: GC-49..GC-51, the browser check's own controls
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_google_art; e=$?       # site art 5: the repair round places the item pictures again (one control, one engine build, about 60 s locally: an estimate for CI)
+          a=0; b=0; c=0; d=0; e=0          # GitHub runs `bash -e`: a bare `cmd; a=$?` would stop at the first failure
+          python scripts/run_negative_controls.py library_cookie_banner || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py font_load_deterministic || b=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_menu_drawer || c=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_crew_design || d=$?     # #737: GC-49..GC-51, the browser check's own controls
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_google_art || e=$?       # site art 5: the repair round places the item pictures again (one control, one engine build, about 60 s locally: an estimate for CI)
           exit $(( a | b | c | d | e ))
       - name: Negative controls (browser, shard 2)
         if: always() && matrix.shard == 2
@@ -150,10 +151,11 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: |
-          NC_SHARD=3/3 python scripts/run_negative_controls.py section_library; a=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129; b=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen; c=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking; d=$?
+          a=0; b=0; c=0; d=0
+          NC_SHARD=3/3 python scripts/run_negative_controls.py section_library || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py typography_126_129 || b=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py repair_converge_offscreen || c=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py hero_overlay_stacking || d=$?
           exit $(( a | b | c | d ))
 
   # visual-s0 / #558 (2026-11-29, run 46221008170, job 141201513539): the hero overlay's rendered-pixel tests
@@ -219,7 +221,7 @@ jobs:
           bash scripts/ci_install_chromium.sh 160 "the full page tests cannot run" python -m playwright install --with-deps chromium
       - name: Full page tests
         timeout-minutes: 30
-        run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py tests/test_site_engine_joined.py tests/test_site_gate_pages.py
+        run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py tests/test_site_engine_joined.py tests/test_site_gate_pages.py tests/test_site_claims.py tests/test_site_probe_behaviour.py tests/test_site_retry_unknown.py
       - name: No test may be skipped
         if: always()
         run: |
@@ -244,9 +246,14 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: |
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_full_page; a=$?
-          NC_SCOPE=declared python scripts/run_negative_controls.py site_gate_pages; b=$?
-          exit $((a+b))
+          a=0; b=0; c=0; d=0; e=0; f=0
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_full_page || a=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_gate_pages || b=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_claims || c=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_engine_joined || d=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_probe_behaviour || e=$?
+          NC_SCOPE=declared python scripts/run_negative_controls.py site_retry_unknown || f=$?
+          exit $(( a | b | c | d | e | f ))
 
   # site-crew PR 3 (2026-12-12): tests/test_site_crew_facts_browser.py opens the crew's page (real build, stub developer
   # stylesheet) in Chromium at 1440 and 390 px and asks that every fact stays visible. A job of its own, as hero-overlay is.

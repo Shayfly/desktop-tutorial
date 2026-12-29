@@ -1,0 +1,129 @@
+{
+ "pr": "site-probe-behaviour",
+ "sha256": [
+  "tests/test_site_probe_behaviour.py"
+ ],
+ "controls": [
+  {
+   "id": "PB1",
+   "what": "where a script sends the visitor is not observed",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "e.preventDefault(); say(u); } }); })()",
+     "new": "e.preventDefault(); } }); })()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_probe_behaviour.py::TheProbeWatches"
+   ],
+   "expect_failed": [
+    "test_a_delayed_redirect_by_a_computed_name",
+    "test_a_redirect_on_a_click"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB2",
+   "what": "a link a script rewrites is not compared with the HTML",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if address not in written:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_probe_behaviour.py::TheProbeWatches"
+   ],
+   "expect_failed": [
+    "test_a_link_a_script_points_elsewhere"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB3",
+   "what": "words a script adds are not read",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    if added:\n        add(",
+     "new": "    if False:\n        add("
+    }
+   ],
+   "targets": [
+    "tests/test_site_probe_behaviour.py::TheProbeWatches"
+   ],
+   "expect_failed": [
+    "test_words_a_script_adds"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB4",
+   "what": "a broken phone number passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        for number in page.evaluate(PHONES):\n",
+     "new": "        for number in []:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_probe_behaviour.py::TheProbeWatches"
+   ],
+   "expect_failed": [
+    "test_a_phone_number_broken_over_two_lines"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB5",
+   "what": "a broken business name passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        if name:\n            add(\"on a",
+     "new": "        if False:\n            add(\"on a"
+    }
+   ],
+   "targets": [
+    "tests/test_site_probe_behaviour.py::TheProbeWatches"
+   ],
+   "expect_failed": [
+    "test_a_business_name_broken_although_it_fits"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "PB6",
+   "what": "unreadable words on a picture pass",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "            if ratio < 3:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_probe_behaviour.py::TheProbeWatches"
+   ],
+   "expect_failed": [
+    "test_words_on_a_picture_that_cannot_be_read"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

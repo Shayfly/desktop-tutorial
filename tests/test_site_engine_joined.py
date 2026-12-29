@@ -233,8 +233,8 @@ class World:
         """The production worker job on the approved prompt; returns (harness, engine, outcome)."""
         real = IP.build_image_provider
 
-        def provider(env_, journal=None, artifact_store=None, urlopen=None):
-            return real(env_, journal=self.journal, artifact_store=self.store, urlopen=self.transport)
+        def provider(env_, journal=None, artifact_store=None, urlopen=None):        # the worker's own journal, wrapper and all
+            return real(env_, journal=journal, artifact_store=self.store, urlopen=self.transport)
         review = {'schema': CR.SCHEMA, 'verdict': 'pass', 'scores': {'identity': 8, 'hierarchy': 8, 'not_a_template': 8},
                   'seen': {'desktop': SEEN[:2], 'mobile': SEEN[2:]}, 'findings': []}
         captured = {}
@@ -254,6 +254,7 @@ class World:
         outcome, raised = None, None
         F.Provider.log = []
         with mock.patch.object(IP, 'build_image_provider', provider), mock.patch.object(CS, 'install', install), \
+                mock.patch.object(IP, 'PostgresSubmissionJournal', lambda pool: self.journal), \
                 mock.patch.object(W, '_site_planner_spend', lambda app, build_id, **kw: (0, Decimal('0'))), \
                 mock.patch.object(M3, 'BuildHarness', Harness), mock.patch.object(F, 'Provider', Model), \
                 mock.patch.object(F, 'PROMPT', prompt), mock.patch.object(CE, 'local_urlopen', runner_urlopen):
@@ -284,6 +285,7 @@ def setUpModule():
     unittest.enterModuleContext(mock.patch.dict(os.environ, F.NO_WAY_OUT))
 
 
+@unittest.skipIf(os.environ.get('OMNI_TESTS_NO_BROWSER') == '1', 'NOT_RUN: OMNI_TESTS_NO_BROWSER=1')
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
 class TheJoinedPath(unittest.TestCase):
     maxDiff = None
@@ -372,6 +374,7 @@ class AnApiHostWithTheFlagOff(unittest.TestCase):
         self.assertEqual(msg['interpretation']['actions'][0]['type'], 'edit_requirements')
 
 
+@unittest.skipIf(os.environ.get('OMNI_TESTS_NO_BROWSER') == '1', 'NOT_RUN: OMNI_TESTS_NO_BROWSER=1')
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
 class TheRetryKeepsWhatWasBought(unittest.TestCase):
     def test_a_failed_logo_leaves_the_record_and_the_next_attempt_buys_only_the_logo_and_the_rest(self):

@@ -1,0 +1,48 @@
+{
+ "pr": "site-retry-unknown",
+ "sha256": [
+  "tests/test_site_retry_unknown.py"
+ ],
+ "controls": [
+  {
+   "id": "RU1",
+   "what": "the customer's retry reuses the first build's journal row and the hero stays impossible",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "journal=continued_journal(\n                    _SiteJournal(getattr(_site_app, '_v28_pool', None)), build_id=_own_build, picture_build_id=_site_build, prefixes=(f'{_site_build}:site-art:',)),\n",
+     "new": "journal=_SiteJournal(getattr(_site_app, '_v28_pool', None)),\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_retry_unknown.py::TheUnknownHero"
+   ],
+   "expect_failed": [
+    "test_the_customers_retry_asks_that_picture_again_and_reuses_what_arrived"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "RU2",
+   "what": "the same build queued again buys the unknown picture again",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/image_provider.py",
+     "old": "    return inner if picture_build_id == build_id else ContinuedJournal(",
+     "new": "    return ContinuedJournal("
+    }
+   ],
+   "targets": [
+    "tests/test_site_retry_unknown.py::TheUnknownHero"
+   ],
+   "expect_failed": [
+    "test_the_same_build_queued_again_after_a_lost_worker_never_buys_the_unknown_picture"
+   ],
+   "envs": [
+    "browser"
+   ]
+  }
+ ]
+}

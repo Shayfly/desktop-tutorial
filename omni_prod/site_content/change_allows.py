@@ -14,17 +14,19 @@ import re
 _LOG = logging.getLogger(__name__)
 
 ACTIONS = {'fact': ('remove', 'replace'), 'section': ('remove', 'replace'), 'picture': ('remove', 'replace'),
-           'look': ('restyle', 'replace', 'remove'), 'whatsapp': ('remove', 'replace')}
+           'look': ('restyle', 'replace', 'remove'), 'whatsapp': ('remove', 'replace'), 'text': ('remove', 'replace')}
 NO_WHATSAPP = 'none'              # `which` for a site that has no WhatsApp number yet: the change gives one
 QUOTE_MIN = 3
-ENTRIES_MAX = 40
+ENTRIES_MAX = 200
 
 SYSTEM = (
     ' The user message also holds `site`: what the page holds today. Add `allows`: a list of what this request asks to take '
-    'away or rewrite, each {"what": "fact"|"section"|"picture"|"look"|"whatsapp", "which": the id or the exact text from '
+    'away or rewrite, each {"what": "fact"|"section"|"picture"|"look"|"whatsapp"|"text", "which": the id or the exact text from '
     '`site`, "action": "remove"|"replace"|"restyle", "quote": the words of `followup` that ask for it, copied character for '
     'character}. One entry per thing: a request that asks for several things gives several entries; a new colour or font names '
-    'every token of `site.look` it changes; a new WhatsApp number is {"what":"whatsapp","which": the number in `site.whatsapp` '
+    'every token of `site.look` it changes; every entry of `site.texts` the request rewrites, shortens or removes is its own '
+    '{"what":"text"} entry with the exact entry as `which` (a text that only gets something added after it needs none); '
+    'a new WhatsApp number is {"what":"whatsapp","which": the number in `site.whatsapp` '
     'or "none"}, with the new number inside the quote. Allow nothing the customer did not ask for: adding something, a '
     'question, or "do not remove" allows nothing. When the request is too vague to know what may be taken away (for example '
     '"make it cleaner"), never list a removal: answer category "ambiguous" with one short question as the reason, in the '
@@ -46,6 +48,8 @@ class Scope:
 
     def _known(self, what: str, which: str) -> bool:
         site = self.inventory
+        if what == 'text':
+            return which in site.get('texts', ())
         if what == 'fact':
             return which in site.get('facts', ())
         if what in ('section', 'picture'):
@@ -101,8 +105,13 @@ class Scope:
 
 
 def _number_in(quote: str) -> str | None:
-    """The one phone number inside the words the model quoted, as a WhatsApp link holds it; None for none or two."""
-    from .. import section_library as L
-    found = {L.wa(m.group(0)) for m in re.finditer(r'\+?\d[\d \-]{6,15}\d', quote)}
+    """The one phone number inside the words the model quoted, as a WhatsApp link holds it; None for none or two. The number
+    is read as a person writes it (brackets, dots, slashes, any dash, +972 (0)) by the platform's one phone reader."""
+    from .. import fact_canon, section_library as L
+    text = re.sub(r'(?<=\d)\s*/\s*(?=\d)', '-', quote)
+    found = set()
+    for m in fact_canon._PHONE.finditer(text):
+        read = fact_canon.parse_phone(m.group(0))
+        found.add(L.wa(read.e164) if read.ok else (L.wa(m.group(0)) if m.group(0).startswith('+') else None))
     found.discard(None)
     return next(iter(found)) if len(found) == 1 else None

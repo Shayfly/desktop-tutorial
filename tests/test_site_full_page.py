@@ -28,6 +28,7 @@ from omni_prod.site_content import facts as Fx
 from omni_prod.site_content import full_page as FP
 from omni_prod.site_content import render as R
 
+from tests import claims_double
 from tests.test_site_content_engine import CHROMIUM
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -456,7 +457,8 @@ class TheModification(unittest.TestCase):
                        lambda p: p.replace(BEFORE_MAIN_END, '<p>שלום לכולם</p>' + BEFORE_MAIN_END))
         self.assertEqual(json.loads(later[FP.CANON_JSON])['changes'],
                          ['שנו את המחיר ל-300 ₪', 'הוסיפו הנחה של 30%', 'הוסיפו שורת שלום'])
-        no_form = change(later, 'הסירו את הטופס', lambda p: p[:p.index('<form')] + p[p.index('</form>') + 7:])
+        no_form = change(later, 'הסירו את הטופס', lambda p: p[:p.index('<form')] + p[p.index('</form>') + 7:],
+                         *(('text', words, 'remove', 'הסירו את הטופס') for words in ('שם מלא', 'נושא הפנייה', 'שליחה בוואטסאפ')))
         self.assertFalse(json.loads(no_form['content/legal.json'])['collects']['form'])
         self.assertTrue(json.loads(first['content/legal.json'])['collects']['form'])
 
@@ -578,6 +580,8 @@ class Provider:
     log: list = []
     pages: list = []
     reviews: list = []
+    unsaid: tuple = ()      # words of a page block the reader answers as a claim the customer never wrote
+    praise: tuple = ()      # ... and as praise he never wrote
 
     def __init__(self, endpoint):
         self.endpoint = endpoint
@@ -610,8 +614,8 @@ class Provider:
                       'seen': {'desktop': ['תחומי התמחות', 'שליחה בוואטסאפ'], 'mobile': ['משך ההליך תלוי בנסיבות המקרה']}, 'findings': []}
             if self.reviews:
                 answer = self.reviews.pop(0)
-        elif system == _REVIEW_SYSTEM:
-            role, answer = 'qa_review', {'findings': []}
+        elif system.startswith(_REVIEW_SYSTEM):
+            role, answer = 'qa_review', claims_double.answer(kw, unsaid=self.unsaid, praise=self.praise)
         elif system.startswith(DR._SYSTEM[:60]):
             role, answer = 'design_critic', {'score': 80, 'summary': 'fine', 'findings': []}
         elif any(system.startswith(v[:60]) for v in GR.SYSTEM.values()):

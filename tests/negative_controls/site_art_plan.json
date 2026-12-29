@@ -389,10 +389,10 @@
     }
    ],
    "targets": [
-    "tests/test_site_art_plan.py::TheBuild::test_an_unread_request_is_never_left_without_pictures_by_the_words_alone"
+    "tests/test_site_engine_guards.py::UnreadRequest"
    ],
    "expect_failed": [
-    "test_an_unread_request_is_never_left_without_pictures_by_the_words_alone"
+    "test_the_director_is_not_asked_for_an_unread_request_the_plain_words_would_leave_without_pictures"
    ]
   }
  ]
