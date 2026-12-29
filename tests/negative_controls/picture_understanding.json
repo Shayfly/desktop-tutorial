@@ -1,0 +1,492 @@
+{
+ "pr": "picture-understanding",
+ "sha256": [
+  "omni_prod/picture_understanding.py",
+  "tests/test_picture_understanding.py",
+  "tests/test_picture_understanding_ui.py",
+  "tests/test_picture_understanding_routes.py"
+ ],
+ "controls": [
+  {
+   "id": "PU1",
+   "what": "an answer that does not say whether the picture is safe is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "    if not isinstance(safe, bool):\n",
+     "new": "    if False:  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_a_whole_answer_is_kept_and_an_unknown_value_is_not_understood"
+   ],
+   "expect_failed": [
+    "test_a_whole_answer_is_kept_and_an_unknown_value_is_not_understood"
+   ]
+  },
+  {
+   "id": "PU2",
+   "what": "a role outside the list is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "    if role not in ROLES:\n        raise NotUnderstood(",
+     "new": "    if role is None:\n        raise NotUnderstood("
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_a_whole_answer_is_kept_and_an_unknown_value_is_not_understood"
+   ],
+   "expect_failed": [
+    "test_a_whole_answer_is_kept_and_an_unknown_value_is_not_understood"
+   ]
+  },
+  {
+   "id": "PU3",
+   "what": "an origin, a faith or a state of health of a person is shown and used",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": " or (kind == 'person' and _personal(text)):",
+     "new": ":  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_a_person_is_never_given_a_name_an_origin_a_faith_or_a_state_of_health"
+   ],
+   "expect_failed": [
+    "test_a_person_is_never_given_a_name_an_origin_a_faith_or_a_state_of_health"
+   ]
+  },
+  {
+   "id": "PU4",
+   "what": "the name of a known person is shown and used",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": " or _names().search(text)",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_a_person_is_never_given_a_name_an_origin_a_faith_or_a_state_of_health"
+   ],
+   "expect_failed": [
+    "test_a_person_is_never_given_a_name_an_origin_a_faith_or_a_state_of_health"
+   ]
+  },
+  {
+   "id": "PU5",
+   "what": "the generic description keeps what may not be said of a person",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "            return {**raw, 'subject': 'a person', 'style': '', 'layout': ''}",
+     "new": "            return raw  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_a_person_is_never_given_a_name_an_origin_a_faith_or_a_state_of_health"
+   ],
+   "expect_failed": [
+    "test_a_person_is_never_given_a_name_an_origin_a_faith_or_a_state_of_health"
+   ]
+  },
+  {
+   "id": "PU6",
+   "what": "a name the model added passes for the words of the customer",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "    return text if re.search(r'(?<!\\w)' + re.escape(quote) + r'(?!\\w)', said) else ''",
+     "new": "    return text  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_the_customers_own_words_are_theirs_only_when_the_message_holds_them"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_words_are_theirs_only_when_the_message_holds_them"
+   ]
+  },
+  {
+   "id": "PU7",
+   "what": "an address or a phone number inside the picture is carried out of it",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": " or _CARRIED.search(text) or _names()",
+     "new": " or _names()"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheAnswerIsAClosedList::test_text_in_the_picture_is_data"
+   ],
+   "expect_failed": [
+    "test_text_in_the_picture_is_data"
+   ]
+  },
+  {
+   "id": "PU8",
+   "what": "every account is understood, not the owner alone",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "    return owner_account(account_id) and mode(env) == 'owner'",
+     "new": "    return mode(env) == 'owner'  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheSwitch::test_off_by_default_the_owner_alone_and_an_unknown_value_is_loud"
+   ],
+   "expect_failed": [
+    "test_off_by_default_the_owner_alone_and_an_unknown_value_is_loud"
+   ]
+  },
+  {
+   "id": "PU9",
+   "what": "the notice is shown when nothing is sent",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "if enabled(account_id) and IR.allowed(account_id) else {}",
+     "new": "if enabled(account_id) else {}"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheSwitch::test_off_by_default_the_owner_alone_and_an_unknown_value_is_loud"
+   ],
+   "expect_failed": [
+    "test_off_by_default_the_owner_alone_and_an_unknown_value_is_loud"
+   ]
+  },
+  {
+   "id": "PU10",
+   "what": "the same picture is paid for again when other words are written beside it",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "        reader.key_text = ask.key_text",
+     "new": "        pass  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::OnePaymentPerPicture::test_the_reservations_key_does_not_change_with_the_words"
+   ],
+   "expect_failed": [
+    "test_the_reservations_key_does_not_change_with_the_words"
+   ]
+  },
+  {
+   "id": "PU11",
+   "what": "a picture this project already read is read again",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "    if earlier is not None and saw(earlier):\n        record = {**earlier, 'reused': True}\n    else:\n        reader = Asked(",
+     "new": "    if False:  # NEGATIVE CONTROL\n        record = {**earlier, 'reused': True}\n    else:\n        reader = Asked("
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::OnePaymentPerPicture::test_the_same_picture_is_read_once_and_the_correction_comes_with_it"
+   ],
+   "expect_failed": [
+    "test_the_same_picture_is_read_once_and_the_correction_comes_with_it"
+   ]
+  },
+  {
+   "id": "PU12",
+   "what": "an answer that is not usable fails the whole reading",
+   "mutations": [
+    {
+     "file": "omni_prod/image_reading.py",
+     "old": "        except ValueError as exc:\n            _LOG.warning('PICTURE_NOT_UNDERSTOOD",
+     "new": "        except KeyError as exc:  # NEGATIVE CONTROL\n            _LOG.warning('PICTURE_NOT_UNDERSTOOD"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::OnePaymentPerPicture::test_an_answer_that_is_not_usable_keeps_the_description_and_the_old_question"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_usable_keeps_the_description_and_the_old_question"
+   ]
+  },
+  {
+   "id": "PU13",
+   "what": "two pictures both take the first place",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "        else:\n            role = second\n",
+     "new": "        else:\n            pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::EveryPictureHasItsRole::test_one_picture_leads_the_page_and_one_is_the_hero"
+   ],
+   "expect_failed": [
+    "test_one_picture_leads_the_page_and_one_is_the_hero"
+   ]
+  },
+  {
+   "id": "PU14",
+   "what": "an unclear role is used without a question",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "        if u is None or role_in(u, game=game) == UNCLEAR:\n            rest.append(a)",
+     "new": "        if u is None:  # NEGATIVE CONTROL\n            rest.append(a)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::EveryPictureHasItsRole::test_an_unclear_role_keeps_the_question_and_asks_only_what_is_open"
+   ],
+   "expect_failed": [
+    "test_an_unclear_role_keeps_the_question_and_asks_only_what_is_open"
+   ]
+  },
+  {
+   "id": "PU15",
+   "what": "a background with a person in it is drawn as the hero",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "'person' if role == 'main_character' else ('product' if img['kind'] in ('person', 'other') else img['kind'])",
+     "new": "img['kind']"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::EveryPictureHasItsRole::test_one_picture_leads_the_page_and_one_is_the_hero"
+   ],
+   "expect_failed": [
+    "test_one_picture_leads_the_page_and_one_is_the_hero"
+   ]
+  },
+  {
+   "id": "PU16",
+   "what": "a picture that came before the request is forgotten",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            early = [p for p in spoken if p['state'] == 'kept'] if row is None else []",
+     "new": "            early = []  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::EveryPictureHasItsRole::test_a_picture_before_any_request_joins_the_first_one"
+   ],
+   "expect_failed": [
+    "test_a_picture_before_any_request_joins_the_first_one"
+   ]
+  },
+  {
+   "id": "PU17",
+   "what": "a picture that may not be used joins the request",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if PU.refused(a):                                  # a picture that may not be used joins no request\n            continue\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::APictureThatMayNotBeUsed::test_a_correction_does_not_change_that_and_an_unknown_reason_is_still_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_change_that_and_an_unknown_reason_is_still_a_refusal"
+   ]
+  },
+  {
+   "id": "PU18",
+   "what": "a correction makes a refused picture usable",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "    if not u['safe']:\n        raise ValueError('this picture is not used, and a correction does not change that')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::APictureThatMayNotBeUsed::test_a_correction_does_not_change_that_and_an_unknown_reason_is_still_a_refusal"
+   ],
+   "expect_failed": [
+    "test_a_correction_does_not_change_that_and_an_unknown_reason_is_still_a_refusal"
+   ]
+  },
+  {
+   "id": "PU19",
+   "what": "what is in a refused picture is told to the model of the conversation",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/model_led.py",
+     "old": "        if understood is not None and (i >= ATTACH_MAX or not understood['safe']):",
+     "new": "        if understood is not None and i >= ATTACH_MAX:"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::APictureThatMayNotBeUsed::test_it_is_said_and_joins_nothing"
+   ],
+   "expect_failed": [
+    "test_it_is_said_and_joins_nothing"
+   ]
+  },
+  {
+   "id": "PU20",
+   "what": "the hero of a game is not marked for the question about a photo of a person",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "'person' if role == 'main_character' else (",
+     "new": "'product' if role == 'main_character' else ("
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheQuestionAboutAPhotoOfAPersonStays::test_the_hero_still_waits_for_the_answer_and_nothing_here_writes_one"
+   ],
+   "expect_failed": [
+    "test_the_hero_still_waits_for_the_answer_and_nothing_here_writes_one"
+   ]
+  },
+  {
+   "id": "PU21",
+   "what": "a correction does not take the first place from the other picture",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "            PU.place(brief, attachment, understanding, game=game, corrected=True)",
+     "new": "            PU.place(brief, attachment, understanding, game=game)"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheCustomerCorrects::test_a_correction_takes_the_first_place_from_the_one_that_held_it"
+   ],
+   "expect_failed": [
+    "test_a_correction_takes_the_first_place_from_the_one_that_held_it"
+   ]
+  },
+  {
+   "id": "PU22",
+   "what": "a correction the message does not say is taken from the model",
+   "mutations": [
+    {
+     "file": "omni_prod/picture_understanding.py",
+     "old": "        words = _own_words(item.get('words'), message)",
+     "new": "        words = item.get('words')  # NEGATIVE CONTROL"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheCustomerCorrects::test_a_correction_the_message_does_not_say_is_not_one"
+   ],
+   "expect_failed": [
+    "test_a_correction_the_message_does_not_say_is_not_one"
+   ]
+  },
+  {
+   "id": "PU23",
+   "what": "a correction after the build changes the approved request",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "        if row is not None and not built:\n            brief = d.Brief",
+     "new": "        if row is not None:  # NEGATIVE CONTROL\n            brief = d.Brief"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding.py::TheCustomerCorrects::test_after_the_build_the_product_is_not_said_to_have_changed"
+   ],
+   "expect_failed": [
+    "test_after_the_build_the_product_is_not_said_to_have_changed"
+   ]
+  },
+  {
+   "id": "PU24",
+   "what": "the customer is not told the picture goes to the model",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "    if (st.pending.length && S.me && S.me.picture_understanding) tray.append(",
+     "new": "    if (false) tray.append("
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding_ui.py::TheUpload::test_the_notice_is_said_and_the_words_go_with_each_picture"
+   ],
+   "expect_failed": [
+    "test_the_notice_is_said_and_the_words_go_with_each_picture"
+   ]
+  },
+  {
+   "id": "PU25",
+   "what": "the words of every account are sent with its pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "    if (kind === 'image' && st.telling) return",
+     "new": "    if (true) return"
+    },
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "      st.telling = st.tell == null ? null : {",
+     "new": "      st.telling = {"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding_ui.py::TheUpload::test_another_account_sees_no_notice_and_sends_what_it_sent"
+   ],
+   "expect_failed": [
+    "test_another_account_sees_no_notice_and_sends_what_it_sent"
+   ]
+  },
+  {
+   "id": "PU26",
+   "what": "the correction sends what was not changed",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "...(kept.role !== a.role ? { role: kept.role } : {}),",
+     "new": "role: kept.role, kind: kept.kind,"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding_ui.py::TheCorrection::test_only_what_was_changed_is_sent_to_the_pictures_own_route"
+   ],
+   "expect_failed": [
+    "test_only_what_was_changed_is_sent_to_the_pictures_own_route"
+   ]
+  },
+  {
+   "id": "PU27",
+   "what": "a refused picture is still drawn or sent with a change",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        if PU.refused(a):\n            raise HTTPException(422",
+     "new": "        if False:  # NEGATIVE CONTROL\n            raise HTTPException(422"
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding_routes.py::ARefusedPicture::test_it_is_not_drawn_and_not_sent_with_a_change"
+   ],
+   "expect_failed": [
+    "test_it_is_not_drawn_and_not_sent_with_a_change"
+   ]
+  },
+  {
+   "id": "PU28",
+   "what": "the correction is not kept beside the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    repo.correct_understanding(project_id=project_id, account_id=account.id, sha256=picture['sha256'], understanding=fixed)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_picture_understanding_routes.py::TheCorrection::test_it_is_kept_with_the_picture_and_the_request_follows"
+   ],
+   "expect_failed": [
+    "test_it_is_kept_with_the_picture_and_the_request_follows"
+   ]
+  }
+ ]
+}
