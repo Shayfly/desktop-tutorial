@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/nc_shards.json",
+ "deleted_sha256": "eaf41aaf9ee0479d2d4bb5193f966421ea6567c5ded8ecfe2df165968a16705d",
+ "reason": "56th negative-control shard: the shard count and the lines naming it are rewritten; no control or test is removed. At 55 the slowest shard plans 282.9 s of 284 and NC10 of nc_shards trips.",
+ "pr": "site-free-design",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "pending: not signed"
+}

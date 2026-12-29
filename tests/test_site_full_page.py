@@ -1213,6 +1213,12 @@ class TheControlsPressed(unittest.TestCase):
         for width in (360, 390, 1280):
             self.assertTrue(any(f'cut by the edge of a {width}px screen' in f and 'Grilled' in f for f in found), found)
 
+    def test_the_phone_number_fits_every_width_in_a_wider_fallback_font(self):
+        # offline the web font is blocked and v24-ci's fallback ran the sample's number 53px past a 1280px screen
+        # (2026-12-29, PR #1059); letter-spacing widens it whatever fonts this machine has
+        found = tried(broken('.phone{', '.phone{letter-spacing:.08em;'), sample_canon())
+        self.assertEqual([f for f in found if 'cut by the edge' in f], [])
+
     def test_a_sideways_strip_and_decoration_are_not_cut_text(self):
         long = '<p style="white-space:nowrap;font-size:90px">Grilled sea bream from the morning boats</p>'
         quiet = f'<div style="position:absolute;overflow-x:auto;width:300px">{long}</div><div aria-hidden="true" style="position:absolute;width:300px">{long}</div>'
