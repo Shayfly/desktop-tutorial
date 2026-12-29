@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_clips.py",
+ "deleted_sha256": "0395062c73410b27ead7a030180330e46810559627f2efe648f548b53f4c1346",
+ "reason": "The fake art of the test gains the report the facing check reads; the assertion is unchanged.",
+ "pr": "claude/game-quality",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "pending the owner's signature"
+}

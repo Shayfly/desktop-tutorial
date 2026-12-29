@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_motion_catalog.json",
+ "deleted_sha256": "b36cf17d95fe638f6870fe84d8bd7ddfa586f3571604f10aee8a5265d3c434a4",
+ "reason": "MS1, MS3, MS4: on the capped route the motion plan now decides what a planned character gets (what the brief asks or the game plays), so the route test no longer depends on the kind filter; the kind tests still fail under each mutation.",
+ "pr": "claude/game-quality",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "pending the owner's signature"
+}
