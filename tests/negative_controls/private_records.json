@@ -7,7 +7,10 @@
   "omni_prod/web_saas_acceptance.py",
   "omni_prod/behavior_acceptance.py",
   "omni_prod/owner_access/gate_script.py",
-  "omni_prod/owner_access/placement.py"
+  "omni_prod/owner_access/placement.py",
+  "omni_prod/owner_access/report_lines.py",
+  "tests/test_owner_access_full_chain.py",
+  "tests/owner_access_products.py"
  ],
  "controls": [
   {
@@ -77,10 +80,10 @@
     }
    ],
    "targets": [
-    "tests/test_private_records.py::test_a_shared_tool_only_by_the_customers_answer"
+    "tests/test_private_records.py::test_a_shared_tool_only_by_the_customers_explicit_choice"
    ],
    "expect_failed": [
-    "test_a_shared_tool_only_by_the_customers_answer"
+    "test_a_shared_tool_only_by_the_customers_explicit_choice"
    ]
   },
   {
@@ -142,7 +145,7 @@
    "mutations": [
     {
      "file": "omni_prod/intake/interpreter.py",
-     "old": "return (os.getenv(FLAG) or 'off').strip().lower() != 'off'",
+     "old": "return d.switched_on()",
      "new": "return True"
     }
    ],
@@ -568,7 +571,7 @@
    "mutations": [
     {
      "file": "omni_prod/behavior_acceptance.py",
-     "old": "return [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'reason': why, 'request': ''}]",
+     "old": "return [{'check': 'gate', 'verdict': 'NOT_APPLICABLE', 'reason': why, 'request': '', 'why_code': code}]",
      "new": "return None"
     }
    ],
@@ -962,6 +965,516 @@
    ],
    "expect_failed": [
     "test_a_product_with_the_business_kit_is_left_to_the_kits_own_check"
+   ]
+  },
+  {
+   "id": "NC56",
+   "what": "B1: the page gates judge the module",
+   "mutations": [
+    {
+     "file": "omni_prod/skill_units/gate.py",
+     "old": "is_platform_file(",
+     "new": "False and is_platform_file("
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_a_correct_product_passes_the_workers_chain_without_a_repair"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC57",
+   "what": "B1: two h1 on the first entry",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/owner_access.py",
+     "old": "level = \"h2\" if fresh else \"h1\"",
+     "new": "level = \"h1\""
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_module.py"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC58",
+   "what": "B2: a build's scope names the defaults differently",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "target.scope['defaults'] = contract.get('defaults_applied')",
+     "new": "target.scope['defaults_applied'] = contract.get('defaults_applied')"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_a_correct_product_passes_the_workers_chain_without_a_repair"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC59",
+   "what": "M3: a shared tool without the explicit choice",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "_own(brief, 'access_scope') == OPEN_LINK",
+     "new": "_own(brief, 'access_scope') != 'no_personal'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_our_team_and_internal_tool_keep_the_records_behind_the_door"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC60",
+   "what": "M3: words pick the option with the door on",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/conversation_agent.py",
+     "old": "    if d.switched_on():\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_with_the_door_on_words_pick_no_access_option"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC61",
+   "what": "M3: an assumed audience brings the question",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "and v.get('_own_audience'))",
+     "new": "and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_an_assumed_audience_brings_no_extra_question"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC62",
+   "what": "M5: another account's model is asked too",
+   "mutations": [
+    {
+     "file": "omni_prod/intake/interpreter.py",
+     "old": "return d.switched_on()",
+     "new": "return (__import__('os').environ.get('OMNI_OWNER_ACCESS') or 'off') != 'off'"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m5_another_accounts_prompt_and_brief_are_mains_byte_for_byte"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC63",
+   "what": "M5: a turn does not say who is asking",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _asked_by(account_id)        # every turn's",
+     "new": "    pass        # every turn's"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_every_conversation_turn_knows_who_is_asking"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC64",
+   "what": "S3: the dismissal route does not say who is asking",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "    _asked_by(account.id)        # the plan compiled here",
+     "new": "    pass                         # the plan compiled here"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s3_the_dismissal_route_knows_who_is_asking"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC65",
+   "what": "S3: the dismissal check compiles for nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "contract = ProductArchitect(account_id=d.ASKING.get()).compile(",
+     "new": "contract = ProductArchitect().compile("
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s3_the_dismissal_check_and_the_first_gate_compile_as_the_account_does"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC66",
+   "what": "S3: the first gate compiles for nobody",
+   "mutations": [
+    {
+     "file": "omni_prod/conversation/supervisor.py",
+     "old": "ProductArchitect(account_id=d.ASKING.get())",
+     "new": "ProductArchitect()"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s3_the_dismissal_check_and_the_first_gate_compile_as_the_account_does"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC67",
+   "what": "S1: a longer word ending in owner is an address of /owner",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "r'|(?:(?<![\\w\\-])|",
+     "new": "r'|(?:|"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_an_ordinary_correct_form_is_accepted"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC68",
+   "what": "S1: docstrings are read as code",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "allowed, handed = told | _docstrings(tree), _handed_over(tree, instances)",
+     "new": "allowed, handed = told, _handed_over(tree, instances)"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_an_ordinary_correct_form_is_accepted"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC69",
+   "what": "S1: a folder name kept in a variable is refused",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "                inside |= {id(inner) for inner in ast.walk(node.value)}",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_an_ordinary_correct_form_is_accepted"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC70",
+   "what": "S1: a variable read elsewhere is free",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "t.id in names - elsewhere",
+     "new": "t.id in names"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_the_bypass_beside_it_is_refused"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC71",
+   "what": "S1: any glob passes",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "and '**' not in pattern and '/' not in pattern",
+     "new": "and True"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_the_bypass_beside_it_is_refused"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC72",
+   "what": "S1: only the first argument of a walk is read",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "walked = [*node.args, *(k.value for k in node.keywords), receiver]",
+     "new": "walked = [first, receiver]"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_the_bypass_beside_it_is_refused"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC73",
+   "what": "S1: a guard that hands over is an answer",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "if id(node) in handed:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_an_ordinary_correct_form_is_accepted"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC74",
+   "what": "S1: any startswith under an if is free",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "for part in (node.test, *node.body) for n in ast.walk(part)):",
+     "new": "for part in (node.test, *node.body) for n in ast.walk(part)) or True:"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_the_bypass_beside_it_is_refused"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC75",
+   "what": "S1: the plan is scanned as product text",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/placement.py",
+     "old": "path == FILE or path in trees or path == '.omni/project.json' or",
+     "new": "path == FILE or path in trees or"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s1_an_ordinary_correct_form_is_accepted"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC76",
+   "what": "S2: the finding has no words",
+   "mutations": [
+    {
+     "file": "omni_prod/gate_words.py",
+     "old": "    'owner-access:': _OWNER_ACCESS,                    # every finding of owner_access.placement.check, by the prefix\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s2_a_placement_finding_has_an_owner_and_words"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC77",
+   "what": "S2: the finding has no owner",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/owners.py",
+     "old": "    'owner-access:': 'platform',\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_s2_a_placement_finding_has_an_owner_and_words"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC78",
+   "what": "M4: no other address is asked",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "self._outsider('other_address',",
+     "new": "(lambda *a, **k: None)('other_address',"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_the_same_product_with_its_records_open_is_reported"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC79",
+   "what": "M4: no list by POST is asked",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "self._outsider('post_read',",
+     "new": "(lambda *a, **k: None)('post_read',"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_the_same_product_with_its_records_open_is_reported"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC80",
+   "what": "M4: no forwarded header is tried",
+   "mutations": [
+    {
+     "file": "omni_prod/web_saas_acceptance.py",
+     "old": "self._outsider('forwarded_for',",
+     "new": "(lambda *a, **k: None)('forwarded_for',"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_the_same_product_with_its_records_open_is_reported"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC81",
+   "what": "M4: the addresses of the code are not sent",
+   "mutations": [
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "config['scope'] = {**config['scope'], 'product_routes': _product_routes(repository)}",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_the_same_product_with_its_records_open_is_reported"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC82",
+   "what": "M4: another account is asked the new addresses",
+   "mutations": [
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "            if enabled(self.account_id):\n                config['scope']",
+     "new": "            if True:\n                config['scope']"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_another_account_is_asked_no_new_address_and_told_nothing_new"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC83",
+   "what": "M4: the owner is told nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/behavior_acceptance.py",
+     "old": "self.last_report['private_lines'] = said",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_a_correct_product_passes_the_workers_chain_without_a_repair"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC84",
+   "what": "M4: what was open is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/owner_access/report_lines.py",
+     "old": "            if failed:\n",
+     "new": "            if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_private_records.py::test_m4_the_owner_is_told_in_plain_words"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
+   ]
+  },
+  {
+   "id": "NC85",
+   "what": "M4: the screen does not show the lines",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "for (const line of privateLines(b.evidence)) msg.append",
+     "new": "for (const line of []) msg.append"
+    }
+   ],
+   "targets": [
+    "tests/test_owner_access_full_chain.py::test_the_ready_message_shows_the_lines_in_the_readers_language"
+   ],
+   "expect_failed": [
+    "PLACEHOLDER"
    ]
   }
  ]

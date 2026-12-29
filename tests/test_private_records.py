@@ -909,3 +909,21 @@ def test_s2_a_placement_finding_has_an_owner_and_words(code):
     assert owners.owner_of(finding) == 'platform' == owners.owner_of(placement.REQUIREMENT)
     key = gate_words.key_of(finding, 'app.py holds "/owner/"')
     assert 'הכניסה של בעל העסק לרשומות' in json.dumps(gate_words.words(key, 'he'), ensure_ascii=False), key
+
+
+def test_s3_the_dismissal_route_knows_who_is_asking(monkeypatch):
+    from omni_prod import investor_app as app
+    from tests.capability_dismissal_harness import HE_BRIEF, Harness
+    monkeypatch.setenv('OMNI_OWNER_ACCESS', 'owner')
+    before = d.ASKING.set(None)
+    try:
+        with Harness() as h:
+            h.v28.resolve_project_key.return_value = (SimpleNamespace(id=OWNER_ACCOUNT), 'tenant')
+            app.v28_discovery_start('prj_9', app.V28DiscoveryStart(prompt=HE_BRIEF, mode='recommend'), h.req)
+            d.ASKING.set(None)
+            with pytest.raises(app.HTTPException):
+                app.v28_capability_dismissal(
+                    'prj_9', app.V28CapabilityDismissal(key='game.matchmaking', brief_revision=1), h.req)
+            assert d.ASKING.get() == OWNER_ACCOUNT
+    finally:
+        d.ASKING.reset(before)

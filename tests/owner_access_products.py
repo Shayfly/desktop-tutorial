@@ -4,6 +4,7 @@ a salon's bookings, tenants who sign in, property owners with /api/owner/12."""
 from __future__ import annotations
 
 import json
+import secrets
 
 SERVER = r'''import hashlib, http.server, json, os, secrets, sqlite3
 from owner_access import OwnerAccess
@@ -202,7 +203,7 @@ def plan(kind: str, accounts: bool, acceptance: list, owners: bool) -> list:
     steps = [step('page', 'api_smoke', 'GET', '/', expect_status=200), step('phone', 'responsive', 'GET', '/', expect_status=200,
                                                                           expect_text_contains='width=device-width')]
     if accounts:
-        who = {'email': 'tenant-dana@example.com', 'password': 'Tenant-pass-1234'}
+        who = {'email': 'tenant-dana@example.com', 'password': secrets.token_urlsafe(16)}
         steps += [step('signup', 'auth', 'POST', '/api/signup', json=who, expect_status=201),
                   step('login', 'auth', 'POST', '/api/login', json=who, expect_status=200),
                   step('blocked', 'role', 'GET', f'/api/{kind}', expect_status=401)]
