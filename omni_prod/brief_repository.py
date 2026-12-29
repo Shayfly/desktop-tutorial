@@ -144,6 +144,15 @@ class PostgresBriefRepository:
                          build_contract_id, contract_fingerprint, budget_fingerprint, expires))
         return {'approval_id': aid, 'expires_at': expires.isoformat(), 'brief_revision': brief_row.revision}
 
+    def used_approval(self, project_id: str) -> dict | None:
+        """The newest approval of this project that a build consumed and that build is queued, running or ready: the screen shows that approval as done
+        instead of offering it again. A build that failed or was stopped does not count."""
+        with self.pool.connection() as conn:
+            r = conn.execute("SELECT a.brief_revision, a.brief_fingerprint, a.build_contract_id, b.id FROM build_approvals a JOIN build_jobs b ON b.id = a.used_by_build_id"
+                             " WHERE a.project_id = %s AND a.status = 'USED' AND b.status IN ('queued', 'running', 'ready')"
+                             " ORDER BY a.brief_revision DESC, b.created_at DESC LIMIT 1", (project_id,)).fetchone()
+        return {'brief_revision': r[0], 'brief_fingerprint': r[1], 'build_contract_id': r[2], 'build_id': r[3]} if r else None
+
     def consume(self, cur, *, approval_id: str, project_id: str, account_id: str, build_contract_id: str,
                 contract_fingerprint: str, budget_fingerprint: str, build_id: str) -> dict:
         """Inside the build transaction. Raises ApprovalError; on success the

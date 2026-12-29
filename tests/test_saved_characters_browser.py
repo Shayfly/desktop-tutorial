@@ -268,3 +268,36 @@ def test_on_a_desktop_in_english_and_arabic(screen):
 def test_the_screen_is_not_offered_to_an_account_without_the_library(screen):
     s = screen(DESKTOP, owner=False, seeded=False)
     assert not s.page.locator('#sbCharacters').is_visible()
+
+
+# ---- the side menu of a phone (the owner, 2026-12-28: he could not find "my characters", the menu looked as if it ended above it) ----
+SMALL_PHONE = dict(PHONE, viewport={'width': 390, 'height': 740})
+SEEN = '''id => { const n = document.getElementById(id), r = n.getBoundingClientRect(), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.height > 0 && (at === n || n.contains(at) || (n.disabled && at === n.parentNode)); }'''
+
+
+def test_on_a_small_phone_my_characters_is_seen_first_and_the_menu_says_that_it_goes_on(screen):
+    s = screen(SMALL_PHONE)
+    page = s.page
+    s.phone = True
+    for n in range(5):          # the way the app itself starts a project
+        assert page.evaluate('async t => Boolean(await api("/api/v28/projects", { method: "POST", body: { title: t } }))', f'project number {n}')
+    page.reload()
+    page.locator('#workspaceView').wait_for()
+    page.locator('#mobileMenuBtn').tap()
+    page.wait_for_function('() => document.querySelectorAll("#sbProjects li").length === 5 && !document.getElementById("sbCharacters").hidden')
+    page.wait_for_function('() => Math.abs(document.getElementById("sidebar").getBoundingClientRect().right - innerWidth) < 2')
+    links = ['sbCharacters', 'sbAll', 'sbTemplates', 'sbDomains', 'projectMenuBtn']
+    assert page.evaluate('() => [...document.querySelectorAll(".sbLinks button")].map(b => b.id)') == links
+    assert page.evaluate(SEEN, 'sbCharacters')          # without scrolling
+    arrow = '() => getComputedStyle(document.querySelector("#sidebar .sbFoot"), "::before").content'
+    hidden = [i for i in links if not page.evaluate(SEEN, i)]
+    assert hidden, 'this size no longer hides a link: the cue is not exercised'
+    page.wait_for_function('() => document.getElementById("sidebar").classList.contains("more")')
+    assert page.evaluate(arrow) == '"▾"'
+    s.shot('phone-menu-he')
+    for i in links:          # every link is reached by scrolling the menu as a whole
+        page.evaluate('id => document.getElementById(id).scrollIntoView({ block: "center" })', i)
+        assert page.evaluate(SEEN, i), i
+    page.evaluate('() => { const n = document.getElementById("sidebar"); n.scrollTop = n.scrollHeight; }')
+    page.wait_for_function('() => !document.getElementById("sidebar").classList.contains("more")')
+    assert page.evaluate(arrow) == 'none'

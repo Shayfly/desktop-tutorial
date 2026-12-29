@@ -1,0 +1,42 @@
+{
+ "pr": "project-title-from-a-form",
+ "sha256": [
+  "tests/test_project_title.py"
+ ],
+ "controls": [
+  {
+   "id": "PT1",
+   "what": "a brief written as a form is named by the label of its first line",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "  let one = String(fieldValue(text) || text || '')",
+     "new": "  let one = String(text || '')"
+    }
+   ],
+   "targets": [
+    "tests/test_project_title.py"
+   ],
+   "expect_failed": [
+    "test_a_brief_written_as_a_form_is_named_by_the_value_not_the_label"
+   ]
+  },
+  {
+   "id": "PT2",
+   "what": "one colon line alone is read as a form, and a plain message loses its topic",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "lines.filter(line => FIELD_LINE.test(line)).length >= 2",
+     "new": "lines.filter(line => FIELD_LINE.test(line)).length >= 1"
+    }
+   ],
+   "targets": [
+    "tests/test_project_title.py"
+   ],
+   "expect_failed": [
+    "test_a_message_that_is_not_a_form_is_named_as_before"
+   ]
+  }
+ ]
+}

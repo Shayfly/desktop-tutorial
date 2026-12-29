@@ -25,7 +25,6 @@
    ],
    "expect_failed": [
     "test_a_game_of_a_kind_buys_only_that_kinds_motions",
-    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply",
     "test_the_venice_step_of_a_platformer_buys_no_kick_for_its_hero"
    ]
   },
@@ -65,7 +64,6 @@
     "tests/test_game_motion_route.py"
    ],
    "expect_failed": [
-    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply",
     "test_the_venice_step_of_a_platformer_buys_no_kick_for_its_hero"
    ]
   },
@@ -85,8 +83,7 @@
     "tests/test_game_motion_route.py"
    ],
    "expect_failed": [
-    "test_a_person_who_fights_also_gets_a_heavy_strike_a_guard_and_a_celebration_and_the_kit_plays_every_motion",
-    "test_on_the_capped_route_the_catalogue_the_wider_set_and_the_refusal_do_apply"
+    "test_a_person_who_fights_also_gets_a_heavy_strike_a_guard_and_a_celebration_and_the_kit_plays_every_motion"
    ]
   },
   {

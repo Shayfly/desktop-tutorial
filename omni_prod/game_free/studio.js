@@ -19,7 +19,7 @@
   var KEYS = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
                Space: 'action', Enter: 'action', KeyZ: 'action', KeyJ: 'action', KeyX: 'action2', ShiftLeft: 'action2', KeyK: 'action2', KeyC: 'action3', KeyL: 'action3', KeyV: 'action4', Semicolon: 'action4' };
   var ACTION_NAMES = ['action', 'action2', 'action3', 'action4'];
-  var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout'];
+  var DEF_KEYS = ['title', 'lang', 'texts', 'init', 'update', 'draw', 'drawUI', 'controls', 'hud', 'seed', 'theme', 'lives', 'timeLimit', 'sound', 'onEnd', 'music', 'relayout', 'mirror'];
   var WORDS = {
     he: { start: 'התחילו', again: 'שוב', resume: 'המשך', paused: 'הפסקה', score: 'נקודות', best: 'שיא', lives: 'חיים', time: 'זמן', mute: 'השתקה', pause: 'הפסקה', newbest: 'שיא חדש!', notsaved: 'ההתקדמות לא נשמרת במכשיר הזה' },
     ar: { start: 'ابدأ', again: 'مرة أخرى', resume: 'متابعة', paused: 'إيقاف مؤقت', score: 'نقاط', best: 'الأفضل', lives: 'أرواح', time: 'الوقت', mute: 'كتم', pause: 'إيقاف', newbest: 'رقم قياسي!', notsaved: 'التقدم غير محفوظ على هذا الجهاز' },
@@ -402,10 +402,18 @@
       if (!thing && role !== 'hero' && ['hero', 'enemy', 'boss', 'npc', 'pose'].indexOf(kind) < 0) return window.StudioArt.sprite(c, im, x, y, h, o);
       im.bbox = whole ? { x: b.x * im.naturalWidth, y: b.y * im.naturalHeight, w: b.w * im.naturalWidth, h: b.h * im.naturalHeight } : { x: 0, y: 0, w: im.naturalWidth, h: low * im.naturalHeight };
       try { return window.StudioArt.sprite(c, im, x, y, whole ? h : h * low, o); } finally { delete im.bbox; } }
+    // `mirror` of the definition: the roles whose pictures face the wrong way. They are drawn flipped, standing pictures and videos alike; a game that exists is corrected by an edit and nothing is bought.
+    var MIRROR = {};
+    if (def.mirror !== undefined) { if (!Array.isArray(def.mirror) || def.mirror.some(function (r) { return typeof r !== 'string' || !r; })) fail('mirror is a list of sprite roles, for example mirror: [\'enemy\']'); def.mirror.forEach(function (r) { MIRROR[r] = true; }); }
+    function mirrored(role) { var pm = poseMark(role), base = String(pm ? pm[0] : role).replace(/-(walk-a|walk-b|jump|action)$/, ''); return MIRROR[base] === true || MIRROR[role] === true; }
     g.sheetFrames = function (role, action) { var f = sheetReady(role, action); return f ? f.length : 0; };
     g.drawSprite = function (c, role, x, y, h, o, fallback) {
-      var pm = poseMark(role), mode;
+      var pm = poseMark(role);
       if (motionImgs[pm ? pm[0] : role]) { var mr = drawMotion(c, pm ? pm[0] : role, pm ? pm[1] : null, x, y, h, o); if (mr) return mr; if (pm) role = pm[0]; }      // Google's video of that state, else the standing picture below
+      if (!mirrored(role)) return drawPicture(c, role, x, y, h, o, fallback);
+      c.save(); c.translate(x, 0); c.scale(-1, 1); c.translate(-x, 0); try { return drawPicture(c, role, x, y, h, o, fallback); } finally { c.restore(); } };
+    function drawPicture(c, role, x, y, h, o, fallback) {
+      var pm = poseMark(role), mode;
       if (pm) {          // g.poseRole of a role with sheets: the game said which state it is in
         if ((pm[1] === 'walk' || pm[1] === 'action') && sheetReady(pm[0], pm[1]) && g.sprite(pm[0])) { role = pm[0]; mode = pm[1]; }     // the sheet of that state, which has loaded
         else if ((pm[1] === 'idle' || pm[1] === 'jump') && pm[2] === pm[0]) { role = pm[0]; mode = 'still'; }                               // the standing picture at once: no walking frames
@@ -423,7 +431,7 @@
       if (im && PHONE) return drawStill(c, role, im, x, y, h, o);
       if (im) return window.StudioArt.sprite(c, im, x, y, h, o);
       if (pending(spriteImgs[role])) use(role).loading += 1; else use(role).fallback += 1;
-      if (typeof fallback === 'function' && !window.__art) fallback(c); return false; };      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
+      if (typeof fallback === 'function' && !window.__art) fallback(c); return false; }      // generated art is on: a role with no picture is not drawn by the code (the owner 2026-12-21); the probe reports it (art_role_missing)
     var heroPx = 0;      // the tallest the hero was drawn in this play, in screen pixels (with phone play on)
     if (PHONE) g.drawSprite = (function (draw) { return function (c, role, x, y, h, o, fallback) {
       var pm = poseMark(role), base = pm ? pm[0] : role;
@@ -605,6 +613,7 @@
       var e = m.e, d = e.d, i = (d.loop || !m.own) ? (d.pp ? (function (j) { return j < d.frames ? j : 2 * (d.frames - 1) - j; })(Math.floor(g.time * d.fps) % Math.max(1, 2 * (d.frames - 1))) : Math.floor(g.time * d.fps) % d.frames) : Math.min(d.frames - 1, Math.floor((g.time - tr.t0) * d.fps));      // a motion that plays once holds its last frame; the stand-in (idle) loops
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
       var film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
+      if (mirrored(role)) face = -face;
       if (film) {          // the motion's own video, over the same box as its strip
         var bx = d.clip.box, left = -dw * (d.ax == null ? 0.5 : d.ax);
         c.save(); c.translate(x, y + oy); c.scale(face, 1);
@@ -669,7 +678,8 @@
     // not drawn when less than NEAR_LEAST is left, and not over the kit's own screens (the choice of a fighter), which are not the game's drawing. A path given as a Path2D cannot be measured: no near
     // layer in that frame.
     var DEPTH_MID = 0.35, DEPTH_NEAR = 1.3, NEAR_LEAST = 0.02, NEAR_RISE = 0.25, NEAR_HOLD = 90, layers = (ART.layers || []).map(function (l) {
-      if (!l) return null; var out = {}; ['mid', 'near'].forEach(function (k) { var im = new Image(); im.src = l[k].path; out[k] = { im: im, h: l[k].h }; }); return out; });
+      if (!l) return null; var out = {}; ['mid', 'near'].forEach(function (k) { if (!l[k]) return; var im = new Image(); im.src = l[k].path; out[k] = { im: im, h: l[k].h }; }); return out; });
+    function depthReady(l) { return ['mid', 'near'].every(function (k) { return !l[k] || ready(l[k].im); }); }        // every layer the stage declares (one, or both)
     var depthOn = layers.some(function (l) { return !!l; }), depthNow = null, depthLow = 0, nearTrack = null, depthLast = null, depthPath = null, depthMost = 0, depthSeen = false;
     function depthReach(box, x0, y0, x1, y1) {        // grows box ([left, top, right, bottom] of the screen, in world units) by a rectangle of the current transform
       var m = c2.getTransform();
@@ -698,9 +708,9 @@
     if (depthOn) {
       g.depthMid = function (c, img, o) {
         var i = stageImgs.indexOf(img), l = layers[i]; depthNow = null;
-        if (c !== c2 || !l || !ready(l.mid.im) || !ready(l.near.im)) return;
-        var world = g.cam.x || o.camX, walks = ART.walk || [], w = walks[i], h = o.h * l.mid.h, pan = o.pan + (world - o.pan) * DEPTH_MID;      // between the picture, wherever the game moved it, and the world
-        strip(l.mid.im, pan, o.y0 + o.h * (w ? w.walk_top : 0.67) - h, o.w, h);
+        if (c !== c2 || !l || !depthReady(l)) return;
+        var world = g.cam.x || o.camX, walks = ART.walk || [], w = walks[i], pan = o.pan + (world - o.pan) * DEPTH_MID;      // between the picture, wherever the game moved it, and the world
+        if (l.mid) { var h = o.h * l.mid.h; strip(l.mid.im, pan, o.y0 + o.h * (w ? w.walk_top : 0.67) - h, o.w, h); }
         if (codeDrawing) depthNow = { stage: i, world: world, w: o.w, h: o.h, far: o.pan, mid: pan }; };
       // The measuring below only looks, and only while the game draws and until something reaches the bottom of the screen: every call goes on to the canvas as it came.
       var watch = function (name, look) { var was = c2[name]; if (!was) return; c2[name] = function () { if (codeDrawing && screenM && depthLow < g.H) look(arguments); return was.apply(c2, arguments); }; };
@@ -722,7 +732,8 @@
     }
     function depthNear() {
       var d = depthNow; if (!d || g.status === 'title') return;
-      var l = layers[d.stage].near, h = d.h * l.h, top = Math.max(g.H - h, depthLow, g.groundY(d.stage, 0.5, g.H * 0.81)), t = nearTrack, held = g.steps;      // never above the middle of the walkway either
+      var l = layers[d.stage].near; if (!l) { depthLast = { stage: d.stage, far: d.far, mid: d.mid, near: null, low: depthLow, top: g.H, shown: false }; return; }
+      var h = d.h * l.h, top = Math.max(g.H - h, depthLow, g.groundY(d.stage, 0.5, g.H * 0.81)), t = nearTrack, held = g.steps;      // never above the middle of the walkway either
       if (t && t.stage === d.stage && t.top > top) {        // room again: it waits, then rises
         held = t.held; top = Math.max(top, t.top - g.H * NEAR_RISE * Math.max(0, g.steps - Math.max(t.step, held + NEAR_HOLD)) / 60); }
       if (!passive) nearTrack = { stage: d.stage, top: top, step: g.steps, held: held };
@@ -747,6 +758,18 @@
     var OWN = window.__ownMotions === true, motionsAsked = [];
     g.ownMotions = OWN;
     function askedNow(by, word, own, shown) { if (OWN && motionsAsked.length < 400 && !motionsAsked.some(function (r) { return r.by === by && r.w === word; })) motionsAsked.push({ by: by, w: word, own: own, m: shown || null }); }
+    // What Studio.actor and Studio.foes ask: is this actor the player's, and where may a fighter stand so that no button covers him (only while opponents are still in the fight, and only where
+    // the controls stand at the sides: a phone held sideways). It follows the camera.
+    var fightAt = -1;
+    g.isPlayer = function (actor) { return !actor.foe && (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })); };
+    g.noteFight = function () { fightAt = g.time; };
+    var struck = null;          // the word of the player's last strike ('heavy' for a fighter the game asked to be slow), for the probe
+    g.noteStrike = function (word) { struck = word; };
+    g.keepIn = function (actor) {
+      if (fightAt < 0 || g.time - fightAt > 0.1 || !(actor.foe || g.isPlayer(actor))) return null;
+      var safe = g.safe, z = g.cam.zoom || 1, half = 0.15 * (actor.limits.tall || 0); if (!(safe.left > 0 || safe.right > 0)) return null;
+      var left = g.cam.x + safe.left / z + half, right = g.cam.x + (g.W - safe.right) / z - half;
+      return right - left > Math.max(120, 6 * half) ? { left: left, right: right } : null; };
     g.noteAct = function (actor, word, found) { if (actor.role === 'hero' || tracked.some(function (t) { return t.o === actor; })) askedNow('actor', word, found.own, found.own ? (motionImgs[actor.role] ? motionName(motionImgs[actor.role], found.state) : found.state) : null); };          // `shown`: the video that plays ("attack" may be the video of the punch)
     // ---- what the game declares so the probe can check the REAL game and not the kit: the playing area (g.play = {x, y, w, h} in world units: the pitch, the arena, the board)
     // and the things the player moves (g.track(obj, ['x', 'y']): the player, the ball, the aim). Both are emptied before every play; init, update or draw sets them again.
@@ -770,7 +793,10 @@
       for (var i = 0; i < n; i++) { var a = a0 + (g.fx() - 0.5) * spread, v = sp * (0.35 + g.fx() * 0.65);
         parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, g: o.gravity === undefined ? 600 : o.gravity, t: life * (0.6 + g.fx() * 0.4), life: life,
                      s: (o.size || 5) * (0.6 + g.fx() * 0.8), c: Array.isArray(o.color) ? o.color[Math.floor(g.fx() * o.color.length)] : (o.color || theme.accent), shape: o.shape || 'circle', glow: !!o.glow }); } };
-    g.floatText = function (x, y, text, o) { o = o || {}; floats.push({ x: x, y: y, text: String(text).replace(/^[+\-\u2212]\d+([.,]\d+)?/, '\u2066$&\u2069'), t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 }); };
+    g.floatText = function (x, y, text, o) { o = o || {}; var said = String(text).replace(/^[+\-\u2212]\d+([.,]\d+)?/, '\u2066$&\u2069'), f = { x: x, y: y, text: said, t: o.life || 0.9, life: o.life || 0.9, c: o.color || theme.accent, size: o.size || 26 };
+      // the same WORDS said again while they are still on the screen refresh that one (a button pressed five times wrote five on top of each other); a number is a count and every one of them shows
+      if (!/\d/.test(said)) for (var i = 0; i < floats.length; i++) if (floats[i].text === said) { floats[i] = f; return; }
+      floats.push(f); };
     g.shake = function (amount) { shakeT = Math.min(1, shakeT + (amount === undefined ? 0.4 : amount)); };
     g.hitstop = function (ms) { hitstop = Math.max(hitstop, (ms || 60) / 1000); };
     // g.impact(x, y, {power, color}): a hit the player SEES on a small screen. The frame holds on the moment of contact, the view moves in on it and back out, a shake and sparks. x, y: where the fist meets.
@@ -833,8 +859,11 @@
     // A page zoomed by a pinch (visualViewport.scale > 1) must not be laid out from its zoomed window: the layout is kept, and the zoom is undone (resetZoom).
     function zoomed() { var v = window.visualViewport; return !!v && v.scale > 1.01; }
     var viewMeta = document.querySelector('meta[name=viewport]'), VIEW_OK = 'width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover', resetAt = 0;
+    var resetLater = null;
     function resetZoom() {
-      var now = Date.now(); if (!viewMeta || now - resetAt < 400) return; resetAt = now;
+      if (!viewMeta) return; var now = Date.now();
+      if (now - resetAt < 400) { if (resetLater === null) resetLater = setTimeout(function () { resetLater = null; if (zoomed()) resetZoom(); }, 400 - (now - resetAt)); return; }      // asked again too soon: once more when the pause ends, if the page is still zoomed
+      resetAt = now;
       viewMeta.setAttribute('content', 'width=device-width,initial-scale=1,maximum-scale=1.01'); window.scrollTo(0, 0);
       setTimeout(function () { viewMeta.setAttribute('content', VIEW_OK); }, 60); }
     function fit() {
@@ -904,6 +933,10 @@
     ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
     document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
     document.addEventListener('dblclick', function (e) { e.preventDefault(); }, { passive: false });
+    // iOS zooms on a double tap and on a tap with a second finger before any touchend can stop it: the touch is refused at its start, on the playing surface and the game's own buttons ONLY.
+    // Pointer events (what the kit reads) still come; the pause, sound and screen buttons keep their click.
+    document.addEventListener('touchstart', function (e) { var t = e.target; if (e.cancelable && (t === canvas || (t.closest && t.closest('.tb')))) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchend', function () { g.sound.unlock(); }, { capture: true, passive: true });          // a refused touchstart gives no click: the end of the touch starts the sound
     var lastTap = 0;
     document.addEventListener('touchend', function (e) { var t = e.target, now = Date.now(), ours = t === canvas || (t.closest && t.closest('.tb'));
       if (ours && now - lastTap < 350 && e.cancelable) e.preventDefault(); lastTap = now; }, { passive: false });
@@ -1029,7 +1062,7 @@
       g.rand = rng(g.seed); g.fx = rng(g.seed ^ 0x9e3779b9); g.status = 'playing'; g.score = 0; g.lives = def.lives === undefined ? 0 : def.lives; g.time = 0; g.steps = 0; motionTrack = {}; walkTrack = {}; callIdx = {};
       parts = []; floats = []; tweens = []; timers = []; flashes = []; shakeT = 0; hitstop = 0; g.cam.x = g.cam.y = 0; g.cam.zoom = 1; g.state = {};
       nearTrack = null; depthLast = null; depthMost = 0; depthSeen = false;
-      tracked = []; motionsAsked = []; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
+      tracked = []; motionsAsked = []; struck = null; fightAt = -1; g.play = null; goal = null; clearMeters(); hudLines = Object.create(null); hudOrder = []; textRects = {}; textRectsN = 0; figures = { count: 0, maxPx: 0 }; hudBars = Object.create(null); barOrder = [];
       Object.keys(held).forEach(function (k) { held[k] = false; }); edge = {}; extraStats = [];
       var P0 = input.pointer; P0.x = P0.y = P0.dx = P0.dy = 0; P0.down = P0.justDown = P0.justUp = false; input.swipe = null; stick.on = false; stick.x = stick.y = 0; swipeStart = null;     // a play starts from no touch at all
       screenEl.hidden = true; sProgress.hidden = true; runInit(); if (toTheFight && rosterNow) rosterNow.skip(); g.sound.play('click'); if (def.music) g.sound.music(def.music);
@@ -1173,6 +1206,12 @@
           one = cut(); break; }
         lines = [{ t: isolate(one), w: c2.measureText(isolate(one)).width }]; xrows = []; thin = extras;
       }
+      if (isTouchScreen() && lines.length + xrows.length > 2) {          // a phone: two lines at most. What was on the further ones joins the second, cut; the labelled bars become thin ones
+        if (lines.length > 2) { c2.font = '700 ' + size + 'px system-ui, -apple-system, "Segoe UI", Arial, sans-serif';
+          var rest = lines.slice(1).map(function (l) { return l.t.replace(/[\u2066-\u2069]/g, ''); }).join(sep);
+          if (c2.measureText(isolate(rest)).width > avail) { while (rest.length > 1 && c2.measureText(isolate(rest + '\u2026')).width > avail) rest = rest.slice(0, -1); rest += '\u2026'; }
+          lines = [lines[0], { t: isolate(rest), w: c2.measureText(isolate(rest)).width }]; }
+        xrows = []; thin = extras; }
       c2.restore();
       var n = lines.length + xrows.length, width = Math.max.apply(null, lines.map(function (l) { return l.w; }).concat(xrows.map(function (x) { return x.w; })));
       hudCache = { key: key, lay: { size: size, pad: pad, lines: lines, xrows: xrows, thin: thin, bar: bar, width: width, rows: n, bottom: size * (1.2 + 1.4 * (n - 1) + 0.85 + (thin.length ? 0.35 : 0)) } };
@@ -1294,8 +1333,8 @@
                                     touch: g.isTouch, photos: { declared: g.photos.length, loaded: g.photos.filter(function (p) { return p.complete && p.naturalWidth; }).length, draws: photoDraws },
                                     safe: g.safe, counters: Object.keys(counterTexts), counters_overflow: counterOverflow, save: S.stats(),
                                     art: { hero: { declared: !!heroImg, loaded: ready(heroImg), draws: heroDraws }, stages: { declared: stageImgs.length, loaded: stageImgs.filter(ready).length, draws: stageDraws }, sprites: spriteStats() }, controls: { move: ctl.move, buttons: (ctl.buttons || []).length, buttonNames: (ctl.buttons || []).map(function (b) { return b.name; }), pointer: ctl.pointer }, sound: g.sound.info(), hudPx: Math.max(22, 17 / view.s) * view.s,
-                                    depth: depthOn ? { declared: layers.filter(Boolean).length, loaded: layers.filter(function (l) { return l && ready(l.mid.im) && ready(l.near.im); }).length, last: depthLast, most: depthMost, seen: depthSeen } : null,
-                                    hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable }; },
+                                    depth: depthOn ? { declared: layers.filter(Boolean).length, loaded: layers.filter(function (l) { return l && depthReady(l); }).length, last: depthLast, most: depthMost, seen: depthSeen } : null,
+                                    hud: { bars: barsDrawn, frame: UI ? { declared: Object.keys(UI).length, loaded: Object.keys(UI).filter(function (n) { return ready(uiImgs[n]); }).length } : null, box: hudBox, top: g.safe.top, lines: hudOrder.map(function (k) { return hudLines[k]; }), rendered: hudCache.lay ? hudCache.lay.lines.map(function (l) { return l.t; }) : [] }, textRects: Object.keys(textRects).map(function (k) { return textRects[k]; }), figures: { count: figures.count, maxPx: figures.maxPx }, bands: kitBands(), phone: PHONE ? { moves: moves, axis: stickAxis, ways: ways, heroPx: heroPx, camX: g.cam.x, zoom: punch ? 1 + punch.zoom * punch.t / PUNCH_LIFE : 1, safe: { left: g.safe.left, right: g.safe.right } } : null, progress: { text: progressText, shown: !sProgress.hidden }, goal: goal, meters: meters, keyHints: !touchCapable, struck: struck, fight: fightAt >= 0 && g.time - fightAt <= 0.1 }; },
       start: function () { begin(); return g.status; },            // always a fresh play from the seed: what a replay needs
       // run n steps with scripted input: script = [[step, 'left', true], ...]; returns the status. Draws once at the end (and every `every` steps when it is given: the probe's look at an animation).
       run: function (n, sc, every) { sc = (sc || []).slice().sort(function (a, b) { return a[0] - b[0]; }); var i = 0, at = 0;

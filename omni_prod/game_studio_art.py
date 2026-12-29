@@ -197,7 +197,7 @@ OBJECT_NOTE = (f'Seen straight from the side, flat (no three-quarter view, no pe
 
 
 def stage_prompt(english: str, n: int, total: int, look: str | None = None) -> str:
-    mood = STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]
+    mood = STAGE_MOODS[-1] if n == total else STAGE_MOODS[min(n, len(STAGE_MOODS)) - 1]          # the last stage of the game, however many, is its finale
     kind, scene, ground = (('An illustrated', 'Wide painterly cartoon scene', 'a painted street') if look is None else ('A', 'Wide scene in exactly this art style', 'a street'))
     return (style_anchor(english, look) + '\n'
             f'{kind} side-scrolling game background for this game: {english.rstrip(".")}. Stage {n} of {total}: {mood}. '
@@ -218,12 +218,18 @@ _ISOLATED = ('isolated on a fully transparent background, nothing behind it: no 
 _GREEN = 'on one flat, solid, bright green background (#00ff00): no ground, no shadow, no scenery, no frame, nothing else, and no green anywhere on the character'
 
 
+FACING_RIGHT = ('A character or a creature faces right (face, chest and feet toward the right edge of the picture), unless the description above asks for a front view, a view from above '
+                'or another direction.')
+
+
 def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False, art_look: str | None = None, cartoon_only: bool = False) -> str:
     """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
     a transparent background, game_kit.art)."""
     lines = [style_anchor(english, art_look),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
              f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
+    if kind in MV.PEOPLE_KINDS:
+        lines.append(FACING_RIGHT)
     if kind in ('hero', 'pose', 'npc'):
         lines.append(NO_GEAR)
     if kind in ('obstacle', 'prop'):
@@ -878,15 +884,16 @@ def game_english(description: str, *, translate) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
-             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True) -> ArtResult:
+             ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True,
+             into: ArtResult | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
     background is recorded in the report under `failed` with its reason and the picture is absent: nothing replaces it. A privacy refusal is
     not a failure: the photo is not sent, and the report says so."""
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
-    english = game_english(description, translate=translate)
-    out = ArtResult(english=english, look=look, char_room=char_room)
-    rep = out.report = {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
+    english = into.english if into is not None else game_english(description, translate=translate)          # `into`: backgrounds added to a game whose hero was made before (add_stages)
+    out = into if into is not None else ArtResult(english=english, look=look, char_room=char_room)
+    rep = out.report = into.report if into is not None else {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
                         'cap': {'max_images': MAX_IMAGES, 'counted': 0},
                         'photo': {'given': photo is not None, 'sent': False, 'sha256': None, 'consent': None, 'reason': None}}
     from .game_look import for_a_person, of_a_photo
@@ -1606,6 +1613,11 @@ def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[d
     return draw_sheets(plan.provider, art, build_id=build_id) if sheets_mode() == 'on' else art
 
 
-def run_plan(plan: ArtPlan, *, build_id: str, description: str, char_room: int | None = None) -> ArtResult:
+def run_plan(plan: ArtPlan, *, build_id: str, description: str, char_room: int | None = None, stages: int = STAGES) -> ArtResult:
     return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
-                    char_room=char_room, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
+                    stages=stages, char_room=char_room, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
+
+
+def add_stages(plan: ArtPlan, art: ArtResult, *, build_id: str, stages: int) -> ArtResult:
+    """The stage backgrounds of a game whose number of stages was not known when its hero was made (game_motion_plan)."""
+    return generate(plan.provider, build_id=build_id, description='', translate=plan.translate, look=plan.look, look_note=plan.look_note, stages=stages, into=art)
