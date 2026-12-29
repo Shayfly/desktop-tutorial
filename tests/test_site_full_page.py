@@ -1210,7 +1210,7 @@ class TheControlsPressed(unittest.TestCase):
     def test_english_text_cut_by_the_edge_is_named_on_the_phone_and_on_the_desktop(self):
         line = '<h2 style="white-space:nowrap;font-size:120px">Grilled sea bream from the morning boats of Jaffa</h2>'
         found = tried(broken('<div class="hero-shade"></div>', '<div class="hero-shade"></div>' + line), sample_canon())
-        for width in (360, 390, 1440):
+        for width in (360, 390, 1280):
             self.assertTrue(any(f'cut by the edge of a {width}px screen' in f and 'Grilled' in f for f in found), found)
 
     def test_a_sideways_strip_and_decoration_are_not_cut_text(self):

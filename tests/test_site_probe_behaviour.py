@@ -63,7 +63,7 @@ class TheProbeWatches(unittest.TestCase):
         self.found(F.broken('<main>', '<main><p style="width:6ch;white-space:normal;margin:0">050-1234567</p>'), 'breaks over two lines')
 
     def test_a_business_name_broken_although_it_fits(self):
-        self.found(F.broken('<a class="name" href="#top">', '<a class="name" href="#top" style="display:block;width:60px;white-space:normal">'),
+        self.found(F.broken('<a class="name" href="#top">', '<a class="name" href="#top" style="display:block;max-width:60px;white-space:normal">'),
                    'breaks the business name')
 
     def test_words_on_a_picture_that_cannot_be_read(self):

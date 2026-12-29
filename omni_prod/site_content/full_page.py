@@ -57,7 +57,7 @@ MIN_HEBREW_LETTERS = 100
 GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com')
 MAX_FINDINGS = 20
 
-PROBE_VIEWPORTS = {'mobile': (390, 844, True), 'desktop': (1440, 900, False)}
+PROBE_VIEWPORTS = {'mobile': (390, 844, True), 'desktop': (1280, 800, False)}
 PROBE_MARK = 'OMNI_FULL_PAGE_PROBE '
 _HEBREW = re.compile(r'[א-ת]')
 _EMAIL = re.compile(r'[A-Za-z0-9_][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
@@ -1012,7 +1012,7 @@ def rules_text(state: State, brief=None, assets=()) -> str:
         '.omni/project.json and the legal page itself and discards any you write.',
         'The page starts <html lang="he" dir="rtl">, has <meta name="viewport" content="width=device-width, initial-scale=1">, '
         'and all its CSS and JavaScript inside it. All content is in the HTML itself and reads without JavaScript. Design it '
-        'for a 390px phone and for a 1440px screen; nothing scrolls sideways; a floating button never covers a control or '
+        'for a 390px phone and for a 1280px screen; nothing scrolls sideways; a floating button never covers a control or '
         'text. No word is cut by the edge of the screen: size big headings so the longest word fits a 360px screen even before '
         'the web font has loaded (the fallback font is wider than a condensed one).',
         'You are the designer of THIS business, not the filler of a template. Composition, layout, type scale, sections and '
@@ -1554,8 +1554,9 @@ WATCH_JS = r"""(() => { const n = window.navigation; const say = (u) => window._
 ADDRESSES_JS = r"""() => [...document.querySelectorAll('a[href], area[href]')].map(a => a.href)
   .concat([...document.querySelectorAll('form[action]')].map(f => f.action),
           [...document.querySelectorAll('[formaction]')].map(f => f.formAction))"""
-STATIC_TEXT_JS = r"""() => [...document.querySelectorAll('*')].map(e => [...e.childNodes].filter(n => n.nodeType === 3)
-  .map(n => n.textContent).join(' ') + ' ' + [...e.attributes].map(a => a.value).join(' ')).join(' ') + ' ' + document.documentElement.textContent"""
+FORMS_JS = r"""() => [...document.querySelectorAll('form[action]')].filter(f => f.method === 'get').map(f => f.action)"""
+STATIC_TEXT_JS = r"""() => [...document.querySelectorAll('*')].filter(e => !e.closest('script, style')).map(e => [...e.childNodes].filter(n => n.nodeType === 3)
+  .map(n => n.textContent).join(' ') + ' ' + [...e.attributes].map(a => a.value).join(' ')).join(' ') + ' '"""
 SEEN_JS = r"""() => { const out = []; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let node = walk.nextNode(); node; node = walk.nextNode()) {
     const el = node.parentElement, own = node.textContent.trim();
@@ -1575,7 +1576,7 @@ PHONES_JS = r"""() => { const out = []; const walk = document.createTreeWalker(d
     }
   }
   return out.slice(0, 3); }"""
-NAME_JS = r"""() => { const head = document.querySelector('header'); if (!head) return null;
+NAME_JS = r"""() => { const head = document.querySelector('[data-148-part="header"]') || document.querySelector('header'); if (!head) return null;
   const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
   let el = head.querySelector('[data-148-brand]');
   if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
@@ -1627,6 +1628,7 @@ CUT = %(cut)r
 CONTRAST = %(contrast)r
 WATCH = %(watch)r
 ADDRESSES = %(addresses)r
+FORMS = %(forms)r
 STATIC_TEXT = %(static_text)r
 SEEN = %(seen)r
 PHONES = %(phones)r
@@ -1701,6 +1703,7 @@ with sync_playwright() as p:
     if got["letters"] < MIN_LETTERS or got["lost"]:
         add("without JavaScript the page does not show its content (%%d Hebrew letters visible; hidden: %%s)" %% (got["letters"], "; ".join(got["lost"][:3])))
     written = set(page.evaluate(ADDRESSES))
+    forms = set(page.evaluate(FORMS))     # a GET form carries its fields in the query: the written action is what counts
     static = "".join(page.evaluate(STATIC_TEXT).split())
     plain.close()
     still = context(reduced_motion="reduce")
@@ -1772,9 +1775,14 @@ with sync_playwright() as p:
             "and hide it" %% added[0][:60])
     page.wait_for_timeout(300)
     for url in left:
-        if url not in written and not url.startswith(base):
+        if url not in written and not url.startswith(base) and url.split("?")[0] not in forms:
             add("the page tries to go to or fetch %%r on its own: a visitor is sent only where the HTML's own links lead" %% url[:80])
     watched.close()
+    if any("on its own" in f for f in FOUND):     # a click leaves this page: the presses below would find no buttons and crash
+        browser.close()
+        srv.terminate()
+        print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
+        sys.exit(0)
 
     ctx = context()
     def state(page, ident):
@@ -1895,7 +1903,7 @@ with sync_playwright() as p:
 srv.terminate()
 print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
 ''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS,
-       'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
+       'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'forms': FORMS_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
        'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS}
 
 

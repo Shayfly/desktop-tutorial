@@ -26,7 +26,7 @@
   },
   {
    "id": "RU2",
-   "what": "the same build queued again buys the unknown picture again",
+   "what": "every build writes its journal rows marked as a continuation, so the retry no longer counts the first build's possible charge",
    "mutations": [
     {
      "file": "omni_prod/providers/image_provider.py",
@@ -38,7 +38,7 @@
     "tests/test_site_retry_unknown.py::TheUnknownHero"
    ],
    "expect_failed": [
-    "test_the_same_build_queued_again_after_a_lost_worker_never_buys_the_unknown_picture"
+    "test_the_customers_retry_asks_that_picture_again_and_reuses_what_arrived"
    ],
    "envs": [
     "browser"

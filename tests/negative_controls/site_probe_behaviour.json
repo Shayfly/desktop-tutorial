@@ -124,6 +124,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "PB-1280",
+   "what": "the desktop screen is tried at 1440, so a fault of a 1280px laptop passes",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'desktop': (1280, 800, False)}",
+     "new": "'desktop': (1440, 900, False)}"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheControlsPressed::test_english_text_cut_by_the_edge_is_named_on_the_phone_and_on_the_desktop"
+   ],
+   "expect_failed": [
+    "test_english_text_cut_by_the_edge_is_named_on_the_phone_and_on_the_desktop"
+   ],
+   "envs": [
+    "browser"
+   ]
   }
  ]
 }

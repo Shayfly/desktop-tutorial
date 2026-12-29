@@ -77,6 +77,7 @@ class TheUnknownHero(unittest.TestCase):
                 mock.patch.object(BC, 'recorded_spend', return_value=dict.fromkeys(
                     ('external_calls', 'metered_usd', 'unanswered_authorized_usd', 'calls', 'unknown_calls'), 0)):
             h, engine, outcome, raised = world.build(self.prompt)
+        self.art = getattr(getattr(engine, 'core', engine), 'site_art', None)
         return h, outcome, raised, saved
 
     def first(self):
@@ -96,8 +97,8 @@ class TheUnknownHero(unittest.TestCase):
         self.assertEqual(outcome, 'ready', h.final.get('error_text'))
         self.assertEqual(heroes(world.transport), 1)
         self.assertEqual(len(world.transport.bodies), len(J.plan()) - arrived, 'what arrived is read back, not bought again')
-        cost = h.final['evidence_json']['site_art']['cost']
-        self.assertGreaterEqual(Decimal(cost['build_upper_bound_usd']) - Decimal(cost['quoted_usd']), Decimal('0.1'),
+        cost = self.art['cost']
+        self.assertEqual(Decimal(cost['build_upper_bound_usd']) - Decimal(cost['quoted_usd']), Decimal('0.0504'),     # one 2K picture
                                 'the earlier possible charge is counted: ' + str(cost))
 
     def test_the_same_build_queued_again_after_a_lost_worker_never_buys_the_unknown_picture(self):
