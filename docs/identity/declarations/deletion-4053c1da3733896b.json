@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs.json",
+ "deleted_sha256": "7d5216a2fad3c30d9c6001506993954dc6a8a690dfdcbe839ff7863c5489174b",
+ "reason": "Test shard costs refreshed from measured CI timings (main run and this branch): values replaced, no test removed from any shard.",
+ "pr": "1055",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}
