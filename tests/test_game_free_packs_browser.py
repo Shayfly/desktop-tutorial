@@ -19,7 +19,7 @@ from omni_prod.game_free import packs as PK  # noqa: E402
 from omni_prod.game_free import packs_probe as PP  # noqa: E402
 from omni_prod.repository_assets import file_bytes  # noqa: E402
 from tests.test_game_free_edit import SPEC  # noqa: E402
-from tests.test_game_free_continue import (ENV, EXAMPLE, FORMAT, NEW_GAME, OLD_GAME, Bought, Model, addition, approve, taken,  # noqa: E402,F401
+from tests.test_game_free_continue import (CHANGES, ENV, EXAMPLE, FORMAT, NEW_GAME, OLD_GAME, Bought, Model, addition, approve, taken,  # noqa: E402,F401
                                            built, flags, stage_data)
 
 
@@ -99,6 +99,7 @@ def test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandbox
 
     def ask(repo, words):
         e = engine(model, lambda page, files=None: OK_PROBE, owner=True, art_plan=bought.plans(model), sandbox=box)
+        e.modification_id = f'mod_change_{next(CHANGES)}'          # every change has its own id, as on the server: the plan names the change that asked for it
         return taken(e, repo, words).propose(spec=SPEC, repository=repo, followup=words)
     first = ask(old, 'add three stages')
     out = ask(first.candidate_repository, CG.mark(first.to_evidence_dict()['game_addition']['proposal']))
