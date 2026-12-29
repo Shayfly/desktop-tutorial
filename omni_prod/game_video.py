@@ -100,6 +100,24 @@ def video_enabled(account_id, env=None) -> bool:
     return owner_account(account_id)
 
 
+# What the game engine makes by itself for a game it builds: it buys the motion clips and the moving backgrounds as video, and its kit and studio make the sounds and the music.
+ENGINE_MADE = frozenset({'media.video.generate', 'media.audio.sfx', 'media.audio.music', 'media.audio.tts'})
+
+
+def engine_made(account_id, prompt: str, env=None) -> frozenset:
+    """ENGINE_MADE for an approved 2D game brief on an account whose games the engine films (the free engine, drawn pictures and video, all
+    three on); else empty. Such a capability is no outside provider's work: it is not planned, so it is never priced, excluded or told to
+    the writer as removed (bld_469bc517: "Removed by the customer: video generation" on a game whose characters move by video)."""
+    from .game_free.flag import free_enabled
+    from .game_studio_art import art_enabled
+    from .intake.families import plans_3d, read_output_type
+    if read_output_type(prompt) != 'game' or plans_3d(prompt.split('--- Approved project brief')[0]):
+        return frozenset()
+    if not (video_enabled(account_id, env) and free_enabled(account_id, env) and art_enabled(account_id, env)):
+        return frozenset()
+    return ENGINE_MADE
+
+
 VIDEO_CONSENT = ('For video: the cartoon made from the photo, and pictures drawn from it, are sent to an external video generation provider, to make video clips '
                  'that animate the game\'s characters.')
 
@@ -243,11 +261,15 @@ def bought(studio: Studio, requirement, key: str, wait_seconds=None, tick=None, 
             media_timing.mark(provider, 'accepted')
         else:
             quoted = provider.journal.priced_at(key)
-        if wait:
-            _wait(studio, handle, None if deadline is None else max(0.0, deadline - studio.clock()), tick)
-        else:
-            _collect_only(studio, handle)
-        return provider.collect(handle), handle, quoted, reused
+        try:
+            if wait:
+                _wait(studio, handle, None if deadline is None else max(0.0, deadline - studio.clock()), tick)
+            else:
+                _collect_only(studio, handle)
+            return provider.collect(handle), handle, quoted, reused
+        except Exception as exc:        # noqa: BLE001 -- the request was sent and no file came of it: said so, unless the provider says it gave the money back
+            named = exc if isinstance(exc, VideoError) else _named(exc)
+            raise (named if 'credits_refunded' in named.reason else VideoError(named.code, f'sent, no file, may be charged: {named.reason}'[:500], data=named.data)) from exc
     except VideoError:
         raise
     except Exception as exc:        # noqa: BLE001 -- every failure of the provider leaves here under a name, never as a missing file

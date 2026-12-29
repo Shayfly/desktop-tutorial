@@ -182,6 +182,21 @@ class LiveBriefAndApprovalTests(unittest.TestCase):
             self._consume(approval['approval_id'])
         self.assertEqual(ctx.exception.code, 'approval_used')
 
+    def test_the_approval_a_live_build_used_is_read_for_the_screen_and_a_failed_build_gives_it_back(self):
+        approval = self._approve(self._complete_brief())
+        self.assertIsNone(self.repo.used_approval(self.project))
+        build_id = 'bld_' + uuid.uuid4().hex
+        self._consume(approval['approval_id'], build_id=build_id)
+        with self.pool.connection() as conn:
+            conn.execute("INSERT INTO build_jobs (id, project_id, version_id, status) VALUES (%s, %s, 'pending', 'ready')", (build_id, self.project))
+            conn.commit()
+        got = self.repo.used_approval(self.project)
+        self.assertEqual((got['build_id'], got['brief_revision'], got['build_contract_id']), (build_id, 1, self.contract))
+        with self.pool.connection() as conn:
+            conn.execute("UPDATE build_jobs SET status = 'failed' WHERE id = %s", (build_id,))
+            conn.commit()
+        self.assertIsNone(self.repo.used_approval(self.project))
+
     def test_one_approval_never_starts_two_builds(self):
         """Two builds racing on ONE approval (a double click that reached POST .../builds twice with different build
         ids): consume() runs inside each build's transaction under SELECT ... FOR UPDATE, so exactly one build gets

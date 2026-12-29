@@ -3691,6 +3691,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
         raise HTTPException(409, detail={'error': 'build_contract_invalid', 'message': 'Request the plan again.'}) from exc
     if row.fingerprint[:16] not in contract.prompt:
         raise HTTPException(409, detail={'error': 'approval_stale', 'message': 'This plan was made for another version of the request.'})
+    _rights_by_meaning(contract.prompt, project_id=project_id, account_id=account.id, request=request)
     plan = _v28.subscriptions.plan_for(account.id)
     from .pricing import m5_build_terms
     build_class, build_credits = m5_build_terms(plan.code)   # CEO 2026-10-19
@@ -3989,6 +3990,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 "unresolved_questions": [q.to_dict() for q in exc.contract.unresolved_questions],
             }) from exc
         _require_photo_answer(build_contract.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
+        rights_record = _rights_by_meaning(build_contract.prompt, project_id=project_id, account_id=account.id, request=request, key=key)
         plan = _v28.subscriptions.plan_for(account.id)
         from .pricing import m5_build_terms
         # CEO 2026-10-19: a build is reserved, budgeted and charged by its
@@ -4026,7 +4028,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
         # DEVIATION: the pasted patch passed raw RightsEvidence objects here,
         # which are not JSON-serializable (only .to_dict() is); serialized
         # explicitly instead so build_requests.rights_evidence actually writes.
-        rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])]
+        rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])] + rights_record
 
         funding_source = 'internal_qa' if internal_qa else 'customer_plan'
         funding_policy = None
@@ -4264,7 +4266,8 @@ def v28_build_latest(project_id: str, request: Request) -> dict:
     if not _v28_pool:
         raise HTTPException(503, "Durable build status requires OMNI_CREATOR_PERSISTENCE=postgres")
     latest = PostgresBuildRepository(_v28_pool).latest_for_project(key)
-    return {'build': latest}
+    from .brief_repository import PostgresBriefRepository
+    return {'build': latest, 'used_approval': PostgresBriefRepository(_v28_pool).used_approval(project_id)}
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}')
@@ -4671,6 +4674,8 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
     if not req.shot_fix and not followup.startswith('[['):
         followup = _answering(mods, key, account.id, version_id, followup)
     rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])]
+    if not req.shot_fix:                                         # a stored fix is the server's own text
+        rights_evidence += _rights_by_meaning(followup, project_id=project_id, account_id=account.id, request=request, key=key)
 
     from .modification_admission import admit_modification
     from .qa_budget import QABudgetDenied
@@ -5135,6 +5140,54 @@ def _require_photo_answer(prompt: str, *, project_id: str, account_id: str, buil
         raise _hero_unavailable(exc, 'answer read') from exc
     if waiting is not None:
         raise _photo_consent_needed(waiting)
+
+
+def _rights_unavailable(exc: Exception) -> HTTPException:
+    from . import rights_meaning as RM
+    logging.getLogger(__name__).error('RIGHTS_MEANING_UNAVAILABLE %s', type(exc).__name__, exc_info=exc)
+    return HTTPException(503, detail={'error': 'rights_check_unavailable', 'message': RM.UNAVAILABLE['en'], 'messages': RM.UNAVAILABLE})
+
+
+def _rights_by_meaning(text: str, *, project_id: str, account_id: str, request: Request, key: str | None = None) -> list:
+    """OMNI_RIGHTS_BY_MEANING (rights_meaning.py): [the recorded rights decision of this text], before a quote, an approval or a reservation exists; [] with the flag off
+    or for another account. A request that needs an answer raises 409 `rights_question` with the one card the screen shows."""
+    from . import rights_meaning as RM
+    from . import rights_product
+    if not RM.enabled(account_id) or rights_product.is_mark(text):      # a mark names a plan: the decision is the one of the change that proposed it (rights_product.for_original)
+        return []
+    key = key or _owner(project_id, request)[1]
+    try:
+        return [RM.admit(getattr(_v28.engine.workspace, 'storage', None), _supervisor(key, account_id)._interpreter(project_id, account_id, None), text=text,
+                         account_id=str(account_id), project_id=project_id, project_key=key)]
+    except RM.RightsQuestion as q:
+        needed = {lang: w['needed'] for lang, w in RM.QUESTION.items()}
+        raise HTTPException(409, detail={'error': 'rights_question', 'message': needed['en'], 'messages': needed, 'rights': q.card}) from q
+    except Exception as exc:  # noqa: BLE001 -- a decision that cannot be read or kept does not start a paid build
+        raise _rights_unavailable(exc) from exc
+
+
+class V28RightsAnswer(BaseModel):
+    digest: str = Field(pattern='^[0-9a-f]{64}$')
+    basis: str = Field(pattern='^(model|floor)$')
+    version: str = Field(max_length=20)
+    lang: str = Field(pattern='^(he|en|ar)$')
+    answers: dict[str, str] = Field(min_length=1, max_length=200)
+
+
+@app.post('/api/v28/projects/{project_id}/rights-answer')
+def v28_rights_answer(project_id: str, req: V28RightsAnswer, request: Request) -> dict:
+    """The customer's answers on the rights card, kept with the words, the account, the project and the time (rights_meaning.answer)."""
+    from . import rights_meaning as RM
+    account, key = _owner(project_id, request)
+    if not RM.enabled(account.id):
+        raise HTTPException(404, 'not available')
+    try:
+        return RM.answer(getattr(_v28.engine.workspace, 'storage', None), account_id=str(account.id), project_id=project_id, project_key=key, text_digest=req.digest,
+                         basis=req.basis, answers=req.answers, version=req.version, lang=req.lang)
+    except RM.RightsMeaningError as exc:
+        raise HTTPException(409, detail={'error': 'rights_answer_refused', 'message': str(exc)[:300]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _rights_unavailable(exc) from exc
 
 
 _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',

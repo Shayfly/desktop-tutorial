@@ -1178,6 +1178,104 @@ GAME_BUTTONS = Pair(
 PAIRS = PAIRS + (GAME_BUTTONS,)
 
 
+# ---- what a request holds of somebody else (rights_meaning.py) -------------------------------------------------------
+RIGHTS_REQUEST = 'A game like Pokemon with a knight. Put the logo of my shop on the door and a WhatsApp button.'
+
+
+def rights_reading_problems(answer) -> list[str]:
+    from omni_prod import rights_meaning as RM
+    try:
+        RM.read(answer, RIGHTS_REQUEST)
+        return []
+    except RM.BadReading as exc:
+        return [str(exc)]
+
+
+def rights_reference(quote='A game like Pokemon', kind='inspiration', names=('Pokemon',)) -> dict:
+    return {'quote': quote, 'names': list(names), 'english': [], 'kind': kind, 'spirit': 'a creature game'}
+
+
+RIGHTS_WHOLE = [rights_reference(), rights_reference('the logo of my shop', 'own_asset', ()), rights_reference('a WhatsApp button', 'mention', ('WhatsApp',))]
+
+
+def rights_kinds_are_the_readers(text: str) -> None:
+    from omni_prod import rights_meaning as RM
+    said = re.findall(r'^     "(\w+)"  ', text, re.M)
+    if tuple(said) != RM.KINDS:
+        raise Mismatch(f'the kinds the prompt gives are {said}, the reader takes {RM.KINDS}')
+
+
+RIGHTS_MEANING = Pair(
+    key='rights_meaning',
+    name='what a request holds of somebody else (rights_meaning.SYSTEM) vs rights_meaning.read',
+    modules=('omni_prod.rights_meaning',),
+    prompts={'SYSTEM': lambda: __import__('omni_prod.rights_meaning', fromlist=['x']).SYSTEM},
+    gate='rights_meaning.read',
+    checks=(
+        Max('SYSTEM', r'At most (\d+) references', lambda n: not rights_reading_problems({'references': (RIGHTS_WHOLE * n)[:n]}), 'the references one answer may list'),
+        Custom('SYSTEM', rights_kinds_are_the_readers, "the kinds are the reader's own"),
+        Corpus(({'references': RIGHTS_WHOLE}, {'references': [*RIGHTS_WHOLE, rights_reference('with a knight', 'original', ())]}), rights_reading_problems,
+               'an answer in the shape the prompt asks for passes the reader')))
+PAIRS = PAIRS + (RIGHTS_MEANING,)
+
+
+# ---- a picture's description that named what belongs to somebody else (rights_product.py) ----------------------------
+def rights_picture_problems(description) -> list[str]:
+    from types import SimpleNamespace
+
+    from omni_prod import rights_product as RP
+    row = {'digest': '0' * 64, 'basis': 'model', 'references': [{**rights_reference(), 'i': 0}]}
+    meaning = RP.Meaning({'meaning': row}, 'k', RIGHTS_REQUEST)
+    bought = meaning.described('A Pokemon with moss ears runs through a painted field, seen from the side.', SimpleNamespace(complete=lambda **kw: description))
+    return [] if bought == description else ['another description would be bought']
+
+
+RIGHTS_PICTURE = Pair(
+    key='rights_picture',
+    name='a picture described again without a borrowed name (rights_product.PICTURE_AGAIN) vs Meaning.described',
+    modules=('omni_prod.rights_product',),
+    prompts={'PICTURE_AGAIN': lambda: __import__('omni_prod.rights_product', fromlist=['x']).PICTURE_AGAIN},
+    gate='rights_product.Meaning.described',
+    checks=(Corpus(('A round orange creature with moss ears runs through a painted field, seen from the side.',), rights_picture_problems,
+                   'one paragraph without the names is what is bought'),))
+PAIRS = PAIRS + (RIGHTS_PICTURE,)
+
+
+# Which way each character faces (2026-12-28): the prompt of game_free.facing against its own reader (FacingReviewer._read). The ways the prompt names are the reader's.
+def _fc():
+    from omni_prod.game_free import facing as FC
+    return FC
+
+
+def facing_read(answer, cells: int = 3):
+    return _fc().FacingReviewer(None, cells=cells)._read(answer, ('characters',))
+
+
+def facing_accepted(answer) -> list:
+    got, why = facing_read(answer)
+    return [] if got is not None else [f'FacingReviewer._read refuses {answer!r}: {why}']
+
+
+def facing_ways_are_the_readers(text: str) -> None:
+    said = re.search(r'"way": "([a-z|]+)"', text)
+    if not said or tuple(said.group(1).split('|')) != _fc().WAYS:
+        raise Mismatch('the ways the prompt gives are not facing.WAYS')
+
+
+GAME_FACING = Pair(
+    key='game_facing',
+    name='which way each character picture faces (game_free.facing.SYSTEM) vs FacingReviewer._read',
+    modules=('omni_prod.game_free.facing',),
+    prompts={'SYSTEM': lambda: _fc().SYSTEM},
+    gate='game_free.facing.FacingReviewer._read',
+    checks=(
+        Custom('SYSTEM', facing_ways_are_the_readers, 'the ways are the reader\'s own'),
+        Corpus(({'facing': [{'n': 1, 'way': 'left'}, {'n': 2, 'way': 'right'}, {'n': 3, 'way': 'front'}]},
+                {'facing': [{'n': 3, 'way': 'unsure'}, {'n': 1, 'way': 'right'}, {'n': 2, 'way': 'left'}]}),
+               facing_accepted, 'an answer in the shape the prompt asks for passes the reader')))
+PAIRS = PAIRS + (GAME_FACING,)
+
+
 # A game that is continued (owner 2026-12-28): the addition the model is asked to name, and the stages it is asked to write, against the code that reads them
 # (continue_game.plan_of on a repository with one role and video, and packs.check_stages).
 def _cg():

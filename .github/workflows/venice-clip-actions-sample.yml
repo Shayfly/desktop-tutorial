@@ -1,0 +1,87 @@
+name: venice-clip-actions-sample
+# A trial for the owner: can one Venice clip hold several actions of one character, cut cleanly into named motions? One drawn character, plan A
+# (one clip of 15 s) and/or plan B (three clips of 5 s). He starts it by hand, on main only, and types the confirmation text; every start is a new
+# spend of at most 1.00 USD (list price of both plans with the picture: 0.9336; hard cap in scripts/venice_clip_actions_sample.py: Venice quotes
+# every clip before anything is bought). "Re-run" is
+# refused, and so is a second start unless `another_run` holds its own text. The keys are repository secrets given to the one paid step: no Claude
+# session sees them. It writes nothing to the repository. The result is the artifact venice-clip-actions-sample: open index.html.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'אישור תשלום עד 1$. להקליד בדיוק: SPEND UP TO 1 USD'
+        type: string
+        required: true
+      plans:
+        description: 'A: סרטון אחד של 15 שניות. B: שלושה של 5 שניות. both: שניהם'
+        type: choice
+        options:
+          - both
+          - A
+          - B
+        default: both
+        required: true
+      look:
+        description: 'בדיקת שמות נוספת מול התמונה על ידי הבודק (עד כ-0.02$)'
+        type: choice
+        options:
+          - 'no'
+          - 'yes'
+        default: 'no'
+        required: true
+      another_run:
+        description: 'רק אם הניסוי כבר הופעל פעם. להקליד בדיוק: PAY AGAIN'
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: venice-clip-actions-sample
+  cancel-in-progress: false
+jobs:
+  sample:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pillow, numpy and ffmpeg of the game's own cutter (nothing paid here)
+        timeout-minutes: 5
+        run: python -m pip install -q Pillow==12.3.0 numpy==2.5.3 -r requirements-video.txt
+      - name: Every refusal that needs no key, before anything is paid
+        env:
+          VENICE_API_KEY1_IS_SET: ${{ secrets.VENICE_API_KEY1 != '' }}
+          GEMINI_API_KEY_IS_SET: ${{ secrets.GEMINI_API_KEY != '' }}
+          VENICE_CLIPS_CONFIRM: ${{ inputs.confirm }}
+          VENICE_CLIPS_PLANS: ${{ inputs.plans }}
+          VENICE_CLIPS_LOOK: ${{ inputs.look }}
+          VENICE_CLIPS_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/venice_clip_actions_sample.py --check
+      - name: 'PAID: the picture and the clips of one character'
+        timeout-minutes: 35
+        env:
+          VENICE_API_KEY1: ${{ secrets.VENICE_API_KEY1 }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VENICE_CLIPS_CONFIRM: ${{ inputs.confirm }}
+          VENICE_CLIPS_PLANS: ${{ inputs.plans }}
+          VENICE_CLIPS_LOOK: ${{ inputs.look }}
+          VENICE_CLIPS_ANOTHER_RUN: ${{ inputs.another_run }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VENICE_CLIPS_DIR: venice-clip-actions-sample
+        run: python scripts/venice_clip_actions_sample.py
+      - name: The clips and the page, for the owner to see
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: venice-clip-actions-sample
+          path: venice-clip-actions-sample/
+          if-no-files-found: warn
+          retention-days: 90

@@ -127,6 +127,7 @@ jobs:
             tests/test_media_reading_128_pg.py \
             tests/test_shot_fix_pg.py \
             tests/test_image_reading_pg.py \
+            tests/test_rights_by_meaning_pg.py \
             tests/test_voice_transcribe_pg.py \
             tests/test_shot_fix_routes_pg.py \
             tests/test_game_free_continue_pg.py \

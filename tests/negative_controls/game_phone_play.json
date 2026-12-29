@@ -1097,6 +1097,7 @@
    "envs": [
     "browser"
    ]
-  }
+  },
+  {"id": "PP70", "what": "a play after a tap fails the delivery", "mutations": [{"file": "omni_prod/game_free/probe.py", "old": "SIZE_KINDS += ('input_locked', 'fighter_under_controls')", "new": "SIZE_KINDS += ()"}], "targets": ["tests/test_game_phone_play.py::TheSizeOfTheHero::test_a_locked_stick_and_a_hidden_fighter_go_back_once_and_never_fail_the_delivery"], "expect_failed": ["test_a_locked_stick_and_a_hidden_fighter_go_back_once_and_never_fail_the_delivery"]}
  ]
 }

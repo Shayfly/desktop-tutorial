@@ -345,6 +345,26 @@
    "envs": [
     "browser"
    ]
+  },
+  {
+   "id": "APPROVAL-USED",
+   "what": "the chat offers an approval that a build already used",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "      const done = Boolean(usedApproval() && usedApproval().brief_revision >= a.brief_revision);\n",
+     "new": "      const done = false;\n"
+    }
+   ],
+   "targets": [
+    "tests/test_modification_failure_screen.py"
+   ],
+   "expect_failed": [
+    "test_it_is_shown_as_done_and_a_new_or_failed_one_is_still_offered"
+   ]
   }
  ]
 }

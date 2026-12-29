@@ -106,7 +106,7 @@ def test_the_build_asks_for_clips_only_for_the_owner_with_the_flag(monkeypatch, 
     monkeypatch.setattr(builder, '_fight', lambda s: None)
     monkeypatch.setattr(builder, '_photo_chars', lambda s: 0)
     monkeypatch.setattr(builder, '_repo_chars', lambda s: 20_000_000)
-    state = SimpleNamespace(art_plan=SimpleNamespace(video=object(), photo=None, consent=None), art=SimpleNamespace(roster=False), sprites=[], backgrounds=[], backgrounds_asked=[], request='a game', owner=owner)
+    state = SimpleNamespace(art_plan=SimpleNamespace(video=object(), photo=None, consent=None), art=SimpleNamespace(roster=False, report={}), sprites=[], backgrounds=[], backgrounds_asked=[], request='a game', owner=owner)
     builder._ensure_videos(state)
     assert seen['clips'] is want
 

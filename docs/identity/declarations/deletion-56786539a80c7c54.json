@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/game_video_states.json",
+ "deleted_sha256": "492787de7145cabae18450c54b83e0de87878d4c924634d2229e71d1518a5291",
+ "reason": "One control follows the rewritten game_motion.py line: same mutation, new target text.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: games the customer gets are fixed (fighters face the right way, keep their colours, stay responsive, no page zoom, no stacked text, not under the buttons) and only the motions and backgrounds asked or played are bought; paid clips are no longer lost on an odd content type; the added skips are only for browser tests where no browser is installed; no check is removed"
+}

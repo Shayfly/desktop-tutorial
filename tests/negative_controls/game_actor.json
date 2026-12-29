@@ -10,7 +10,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "act.since = act.start + q.windup - act.m.hitAt - 1e-6;",
+     "old": "act.since = act.start + at - act.m.hitAt - 1e-6;",
      "new": "act.since = act.start;"
     }
    ],
@@ -112,7 +112,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "else if (want && (want.left -= dt) <= 0) want = null;",
+     "old": "else if (want && !(act && act.kind === 'strike' && mine()) && (want.left -= dt) <= 0) want = null;",
      "new": ""
     }
    ],
@@ -214,7 +214,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x));",
+     "old": "a.x = clamp(a.x + pushX * dt, Math.min(lo, a.x), Math.max(hi, a.x));",
      "new": "a.x = a.x + pushX * dt;"
     }
    ],
@@ -350,7 +350,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "a.x = clamp(a.x + a.vx * dt, Math.min(C.left, a.x), Math.max(C.right, a.x));",
+     "old": "a.x = clamp(a.x + a.vx * dt, Math.min(lo, a.x), Math.max(hi, a.x));",
      "new": "a.x = clamp(a.x + a.vx * dt, C.left, C.right);"
     }
    ],
@@ -418,7 +418,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_free/physics.js",
-     "old": "a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x));",
+     "old": "a.x = clamp(a.x + pushX * dt, Math.min(lo, a.x), Math.max(hi, a.x));",
      "new": "a.x = clamp(a.x + pushX * dt, C.left, C.right);"
     }
    ],
