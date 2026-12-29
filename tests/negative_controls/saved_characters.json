@@ -715,6 +715,26 @@
    "expect_failed": [
     "test_on_a_phone_in_hebrew_the_characters_are_seen_and_one_is_deleted_after_one_confirmation"
    ]
+  },
+  {
+   "id": "SC-MENU",
+   "what": "on a phone nothing says that the side menu goes on under the pinned account block",
+   "envs": [
+    "browser"
+   ],
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "    sb.classList.toggle('more', links.getBoundingClientRect().bottom > foot.getBoundingClientRect().top + 4);\n",
+     "new": "    sb.classList.remove('more');\n"
+    }
+   ],
+   "targets": [
+    "tests/test_saved_characters_browser.py"
+   ],
+   "expect_failed": [
+    "test_on_a_small_phone_my_characters_is_seen_first_and_the_menu_says_that_it_goes_on"
+   ]
   }
  ]
 }

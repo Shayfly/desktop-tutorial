@@ -220,7 +220,7 @@ MAX_MEDIA_BYTES = 128 * 1024 * 1024
 
 
 def media_transport(method, url, headers, body, timeout, *, urlopen=None):
-    """(status, answer) of ONE exchange of a media job: the parsed JSON object, or the raw bytes of a `video/*` answer."""
+    """(status, answer) of ONE exchange of a media job: the parsed JSON object, or the raw bytes of a video answer: a `video/*` type, or MP4 bytes (the `ftyp` box) under any other one."""
     req = Request(url, data=None if body is None else json.dumps(body).encode(), method=method, headers=headers)
     if urlopen is None:
         urlopen = build_opener(_NoRedirect()).open if 'Authorization' in headers else build_opener().open
@@ -229,7 +229,7 @@ def media_transport(method, url, headers, body, timeout, *, urlopen=None):
             status, kind, raw = r.status, str(r.headers.get('Content-Type') or ''), r.read(MAX_MEDIA_BYTES + 1)
     except HTTPError as e:
         status, kind, raw = e.code, '', e.read(64 * 1024)
-    if status < 300 and kind.lower().startswith('video/'):
+    if status < 300 and (kind.lower().startswith('video/') or raw[4:8] == b'ftyp'):          # a delivery link may say binary/octet-stream: the clip is paid, its bytes say what it is
         if len(raw) > MAX_MEDIA_BYTES:
             raise OSError(f'the answer is over {MAX_MEDIA_BYTES} bytes')
         return status, raw

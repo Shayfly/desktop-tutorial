@@ -109,6 +109,9 @@
           names = names.filter(function (n) { return n !== other && !(has && n === 'attack'); }); stands = has; } }
       for (var i = 0; i < names.length; i++) { m = g.motionInfo(role, names[i]); if (m && m.own) return { state: names[i], own: true, seconds: m.seconds, hitAt: m.hitAt }; }
       return { state: stands || g.motionInfo(role, 'idle') ? 'idle' : pose || 'idle', own: false, seconds: 0, hitAt: null }; }
+    a.shows = function (word) { return find(word).own; };          // is there a video of its own for this word
+    // window.__art.planned: the roles whose videos follow a motion plan (game_motion_plan). Only for them does a missing video mean "this motion does not exist"
+    a.planned = function () { return ((window.__art || {}).planned || []).indexOf(role) >= 0; };
     function known(word) { if (typeof word !== 'string') no('a motion is named by a word'); if (!Object.prototype.hasOwnProperty.call(PLAYS, word)) g.poseRole(role, word, 0); }      // a move of the role's own; a word the kit does not know is its error, at once
     // lead(motion): how far into the motion it is shown from. The millionth keeps a frame that starts exactly now from being rounded to the one before it.
     function begin(kind, word, pose, lead) { var m = find(word, pose), l = m.own ? Math.max(0, lead(m)) : 0; act = { kind: kind, word: word, m: m, start: g.time, since: g.time - l - 1e-6, lead: l }; }
@@ -144,6 +147,8 @@
       if (!a.down) a.blows += 1; if (act && act.firm && !act.landed && !p.down && !p.out) return true;          // a firm strike goes on: he takes the blow and is not stopped
       if (a.down) return false;
       want = null; a.vx = a.vy = 0; pushX = (p.dir || -a.face) * push; a.down = !!(p.down || p.out); a.out = !!p.out;
+      // planned with a fall video and no get-up video: a knockdown would pop him up from the ground, so he takes it standing. `out` still falls
+      if (a.down && !p.out && a.planned() && find('fall').own && !find('get-up').own) a.down = false;
       if (a.down) { begin('down', 'fall', null, whole); act.end = p.out ? Infinity : Math.max(push / PUSH_FRICTION, Math.min(FALL_MAX, act.m.seconds) + (act.m.own && act.m.state !== 'fall' ? 0 : LIE)); } else { begin('hurt', 'hit', null, whole); act.end = Math.max(stun, push / PUSH_FRICTION); }      // pushed back, he is not free before he has stopped
       a.state = act.kind; a.busy = true; return true; };
 
@@ -222,7 +227,7 @@
     Object.keys(FOES).forEach(function (k) { if (typeof C[k] !== 'number' || !(C[k] >= 0) || C[k] === Infinity) no(k + ' must be a number from 0'); });
     if (C.turns < 1 || C.turns % 1) no('turns must be a whole number from 1'); if (!Array.isArray(C.words) || !C.words.length) no('words must be a list of strikes');
     C.words.forEach(function (w) { if (typeof w !== 'string' || !w || NOT_A_STRIKE.indexOf(w) >= 0) no('words: ' + w + ' is not a strike'); });
-    function anyWord() { return C.words[Math.floor(g.rand() * C.words.length)]; }
+    function anyWord(a) { var own = a.planned() ? C.words.filter(function (w) { return a.shows(w); }) : []; return own.length ? own[Math.floor(g.rand() * own.length)] : C.words[Math.floor(g.rand() * C.words.length)]; }          // never a strike he has no video of
     // nobody stands inside the one he fights: the opponent gives way, and at the edge of his place or in his own strike the other one is stopped. In a jump he goes over
     function apart(a, target, most) {
       var room = BODY * (a.limits.tall + target.limits.tall), far = Math.abs(a.x - target.x), away = a.x === target.x ? -a.face : a.x > target.x ? 1 : -1, L = a.limits, T = target.limits, x = a.x, firm = a.state === 'strike';
@@ -249,7 +254,7 @@
       var active = minds.filter(function (m) { return m.mode === 'come' || m.mode === 'strike'; }), busy = active.length, taken = active.map(sideOf);
       if (!rest && busy < C.turns && !target.down) {      // the turn goes to the one who waited longest; two at once come from his two sides, never one inside the other
         var next = null; minds.forEach(function (m) { if (m.mode === 'wait' && !m.a.busy && taken.indexOf(sideOf(m)) < 0 && (!next || m.waited > next.waited + 1e-9)) next = m; });
-        if (next) { next.mode = 'come'; next.t = 0; next.word = anyWord(); if (busy + 1 < C.turns) rest = C.rest / 2; } }
+        if (next) { next.mode = 'come'; next.t = 0; next.word = anyWord(next.a); if (busy + 1 < C.turns) rest = C.rest / 2; } }
       [-1, 1].forEach(function (side) {      // who waits stands in a row on his side, the nearest first
         minds.filter(function (m) { return m.mode === 'wait' && sideOf(m) === side; }).sort(function (p, q) { return Math.abs(p.a.x - target.x) - Math.abs(q.a.x - target.x); }).forEach(function (m, i) { m.row = i; }); });
       function reaches(m) { var a = m.a, L = a.limits; return a.face === (a.x > target.x ? -1 : 1) && a.x >= L.left && a.x <= L.right && !!a.hits(target, { word: m.word }); }      // never from outside his limits, where nobody sees him
@@ -258,7 +263,7 @@
         var a = m.a, way = a.x > target.x ? -1 : 1, far = Math.abs(a.x - target.x), tall = a.limits.tall; a.lookAt(target.x);
         // hit again and again he would never have his turn, and a player who only walks on and presses would win untouched: after so many blows he strikes through the next one
         if (C.answer && a.blows - m.blows >= C.answer && m.since >= FLINCH && m.mode !== 'strike' && !a.down && !target.down && free(m)) {
-          m.word = m.mode === 'come' && m.word || anyWord();
+          m.word = m.mode === 'come' && m.word || anyWord(a);
           if (reaches(m)) { a.act(m.word, { windup: C.windup, firm: true }); m.mode = 'strike'; m.blows = a.blows; return; }
           if (!a.busy && m.mode !== 'come') { m.mode = 'come'; m.t = 0; } }
         if (a.busy) return;

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_motion_route.py",
+ "deleted_sha256": "19377e3ceb1cf00c1ab6aff4dbe40d5182cce5bb69cbdd0f1b0df3d713230b4e",
+ "reason": "Upgrade: a game build buys only the character motions and backgrounds the approved brief asks for or the game plays, a paid Venice clip is no longer thrown away, the project is named by the brief's value, my characters is reachable on a phone and a used approval is shown as done (owner 2026-12-28). The replaced lines keep what they did; no check is loosened.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}

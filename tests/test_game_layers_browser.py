@@ -280,6 +280,17 @@ class TheDepthLayers(unittest.TestCase):
             p.at(100)
             self.assertEqual(p.page.evaluate('() => window.__studio.hash()'), broken)
 
+    def test_a_stage_with_one_layer_draws_that_one(self):
+        both = ART['layers'][0]
+        for has, lacks in (('mid', 'near'), ('near', 'mid')):
+            with Page(art={**ART, 'layers': [{has: both[has]}]}) as p:
+                p.at(100, feet=p.world_h() * 0.5)
+                colour = {'mid': MID, 'near': NEAR}
+                self.assertGreater(p.count(colour[has])['share'], 0, has)
+                self.assertEqual(p.count(colour[lacks])['share'], 0, has)
+                stats = p.page.evaluate('() => window.__studio.stats().depth')
+                self.assertEqual((stats['declared'], stats['loaded']), (1, 1), has)
+
     def test_the_same_play_gives_the_same_picture(self):
         with Page() as p:
             seen = []

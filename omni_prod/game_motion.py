@@ -25,6 +25,7 @@ from decimal import Decimal
 
 from . import game_motion_catalog as CAT
 from . import game_moves as MV
+from . import game_motion_plan as MP
 from . import game_roster as R
 from .game_video import Clip, VideoError as ProviderError, make_clip      # the provider's function (PR #903): tests replace `make_clip` here
 from .storage import ArtifactIntegrityError
@@ -994,7 +995,7 @@ REPAIR_PICTURES = 5                  # pictures a repair round may still add (me
 MAX_SPRITE_CHARS_BYTES = 160_000     # game_studio_art.MAX_SPRITE_BYTES, the cap of one carried picture (not imported: that module needs the image libraries at import)
 
 
-def _trial_order(jobs: list, who, kinds: dict, trial, done, needed=()) -> list:
+def _trial_order(jobs: list, who, kinds: dict, trial, done, needed=(), early=()) -> list:
     """The motions a trial provider buys, in buying order: the hero's (`who`: `trial` first, also the ones his kind does not have, then the rest of his base ones),
     then everybody else's walk and everybody's run (nobody slides), then the hero's extra moves (the wider set and his own moves), and the rest.
     `needed` (OMNI_GAME_BUTTONS): the motions the customer's action buttons need; they come before the hero's other ones, and none of them is an extra."""
@@ -1008,6 +1009,8 @@ def _trial_order(jobs: list, who, kinds: dict, trial, done, needed=()) -> list:
         if role == who:
             extra = motion not in trial and motion not in needed and (motion.startswith(MV.MOVE_PREFIX) or (motion in MV.EXTRA and motion not in MOTIONS.get(kind, ())))
             return (2 if extra else 0, trial.index(motion) if motion in trial else len(trial) + (0 if motion in needed else 100) + MV.rank(motion), 0, 0, motion)
+        if (role, motion) in early and motion not in ('walk', 'run'):          # a move the brief asked a boss for (game_motion_plan): right after the walks
+            return (1, 2, MV.rank(motion), KIND_RANK.get(kind, 9), role)
         return (1 if motion in ('walk', 'run') else 3, {'walk': 0, 'run': 1}.get(motion, 2), MV.rank(motion), KIND_RANK.get(kind, 9), role)
     return sorted(jobs, key=key)
 
@@ -1033,6 +1036,14 @@ def _fit_in_room(jobs: list, room: int) -> tuple[list, list, int]:
         kept.append(job)
         used += cost
     return kept, [], used
+
+
+def clip_price(studio, seconds: int = 3) -> Decimal | None:
+    """What one character clip is quoted at with this studio (the provider's own length and price for a capped one), or None when it cannot be said."""
+    provider = getattr(studio, 'provider', None)
+    if getattr(provider, 'trial_motions', None):
+        return provider.clip_price.usd_per_second * provider.clip_seconds
+    return R.clip_usd(studio, seconds)
 
 
 def room_chars(art, limit: int | None = None) -> int:
@@ -1136,6 +1147,10 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             jobs.append(('motion', role, kinds.get(role), motion))
     if any(MV.is_person(rep, role) for role in sources):          # with people in the game, rounds: everybody's standing, walk and run before anybody's kick (a stable sort keeps hero, enemy, boss)
         jobs.sort(key=lambda j: MV.rank(j[3]))
+    planned = rep.get('motion_plan') or {}          # game_motion_plan: a boss's asked moves come early and every asked clip before any other
+    early = MP.early_moves(planned)
+    if early and not trial:
+        jobs.sort(key=lambda j: MV.rank('run') if (j[1], j[3]) in early else MV.rank(j[3]))
     live = [('live', n, 'stage', moving) for n, moving in enumerate(backgrounds or []) if moving and n < len(art.stages)]
     needed: tuple = ()
     if 'button_motions' in rep:          # OMNI_GAME_BUTTONS (game_free/buttons.py): the motions the customer's buttons need, the hero's own moves among them
@@ -1180,13 +1195,16 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             loops = [j for j in loops if j not in of_photo]
         if motion_set not in (None, 'action') and genre not in R.GENRES and who is not None and MV.is_person(rep, who):          # the hero is not bought a motion his kind of game has no use for
             trial = tuple(m for m in trial if m in CAT.GENRES[motion_set]['states'] or m in needed)
-        jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done, needed)
+        if who in planned:          # a planned hero is bought nothing outside his plan
+            trial = tuple(m for m in trial if m in planned[who]['motions'])
+        jobs = _trial_order([j for j in jobs if j[0] == 'motion'], who, kinds, trial, art.video_done, needed, early)
         if loops:
             jobs, last_loops = _with_loops(jobs, loops, who, trial, min(n for n, moving in enumerate(backgrounds) if moving and n < len(art.stages)))
         rep['video']['trial'] = {'provider': studio.provider.name, 'model': studio.provider.model, 'character': who, 'motions': list(trial),
                                  'max_clips': studio.provider.trial_limits[0], 'max_usd': str(studio.provider.trial_limits[1]),
                                  'end_frame': 'not sent: the model is not documented to take one',
                                  **({'backgrounds': {'provider': side.provider.name, 'model': side.provider.model, 'resolution': side.resolution, 'price_verified': PRICES[side.resolution].verified}} if side is not None else {})}
+    jobs = MP.asked_first(jobs, planned)
     unread = {e['role'] for e in (rep.get('character_library') or {}).get('errors', []) if e.get('unread')}          # its kept picture could not be read: a new drawing's clips would be a second purchase
     if any(j[0] == 'motion' and j[1] in unread for j in jobs):
         jobs = [j for j in jobs if not (j[0] == 'motion' and j[1] in unread)]
@@ -1682,13 +1700,14 @@ def paths_of(art) -> dict:
     if fighters:
         motions = stand_ins(motions, art.report['video'].get('after_refusal', 'stand'))
     motions, moves = MV.aliased(motions, art.report), MV.move_names(art.report)
-    return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
+    planned = list(art.report.get('motion_plan') or {})          # physics.js: for these roles a missing video is a motion that does not exist
+    return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **({'planned': planned} if planned else {}), **fighters}
 
 
 def file_entries(art) -> dict:
     """The keys .omni/art.json gets when the build asked for video (and only then): what was made, what failed and why, what it cost."""
     rep = art.report
-    return {'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
+    return {**{k: rep[k] for k in ('motion_plan', 'motion_report') if rep.get(k)}, 'motions': [{k: v for k, v in m.items() if k != 'clip_id'} | {'clip_id': m.get('clip_id')} for m in rep.get('motions', [])], 'motions_failed': list(rep.get('motions_failed', [])),
             **({'characters': rep['characters']} if rep.get('characters') else {}),
             'live': list(rep.get('live', [])), 'live_failed': list(rep.get('live_failed', [])), 'video': dict(rep.get('video') or {}) | ({'roster_choice': rep['roster_choice'] | {'most_in_a_game': R.ROSTER_MAX}} if rep.get('roster_choice') else {}) | ({'roster': R.summary(art)} if (rep.get('video') or {}).get('genre') == 'fight' else {})}
 
@@ -1719,7 +1738,8 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
     if fighters:
         motions = stand_ins(motions, doc['video'].get('after_refusal', 'stand'))
     motions, moves = MV.aliased(motions, doc), MV.move_names(doc)
-    return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **fighters}
+    planned = list(doc.get('motion_plan') or {})
+    return {'motions': motions, 'live': live, 'video_on': True, **({'moves': moves} if moves else {}), **({'planned': planned} if planned else {}), **fighters}
 
 
 def restore(art, at: dict) -> None:

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_layers.py",
+ "deleted_sha256": "3b74723e7f5e238c0c2c8eb6c1c3c553ee5be639b32a42dbf345d9281804e9cd",
+ "reason": "Upgrade: a depth layer that was already bought is used (scaled down with its proportions) instead of thrown away, and a good layer is kept when the other of its stage is refused (bld_469bc517).",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}

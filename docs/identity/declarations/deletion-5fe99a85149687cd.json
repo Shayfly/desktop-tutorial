@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_layers.py",
+ "deleted_sha256": "97eeb1a9e57955a4ede6cc53aafe06255e26112767f035c4993f7f09571393cf",
+ "reason": "Upgrade: a depth layer that was already bought is used (scaled down with its proportions) instead of thrown away, and a good layer is kept when the other of its stage is refused (bld_469bc517). The expectations of the old both-or-none rule are replaced by stricter ones: the good mid layer is in the game and only the refused one is reported.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}

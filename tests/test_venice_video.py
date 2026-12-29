@@ -188,6 +188,45 @@ def test_the_retrieve_answers_processing_link_and_failure():
     assert got.code == 'failed' and got.reason.startswith('Venice ended') and 'credits_refunded: True' in got.reason
 
 
+class Delivery(Venice):
+    """The download link answers what `link` says, in turn, then the clip as `kind`."""
+
+    def __init__(self, *link, kind='binary/octet-stream'):
+        super().__init__()
+        self.link, self.kind = list(link), kind
+        self.queue = [(200, {'queue_id': 'q-1', 'download_url': 'https://dl.example/clip.mp4'})]
+        self.retrieve = [(200, {'status': 'COMPLETED'})] * 12
+
+    def urlopen(self, req, timeout=None):
+        if req.full_url != 'https://dl.example/clip.mp4':
+            return super().urlopen(req, timeout)
+        self.seen.append((req.get_method(), req.full_url, None, req.get_header('Authorization')))
+        return self.say(*self.link.pop(0)) if self.link else Answer(200, OK, self.kind)
+
+    def downloads(self):
+        return sum(s[0] == 'GET' for s in self.seen)
+
+
+@pytest.mark.parametrize('kind', ['binary/octet-stream', 'application/octet-stream', ''])
+def test_a_paid_clip_delivered_under_another_type_is_taken_by_its_mp4_bytes(kind):
+    v = Delivery(kind=kind)
+    assert clip(desk(v)).data == OK and len(v.queued()) == 1 and v.downloads() == 1
+    v = Venice()
+    v.retrieve = [(200, {'status': 'COMPLETED'})] * 12
+    v.queue = [(200, {'queue_id': 'q-1'})]
+    assert failed(desk(v)).code == 'timeout' and len(v.queued()) == 1          # no file and no link at all: nothing is bought again
+
+
+def test_a_download_link_that_fails_is_read_again_and_a_clip_that_stays_lost_is_said():
+    v = Delivery((403, {}), (OSError('reset'), None))
+    assert clip(desk(v)).data == OK and v.downloads() == 3 and len(v.queued()) == 1
+    v = Delivery(*[(403, {})] * 12)
+    got = failed(desk(v))
+    assert got.code == 'timeout' and got.reason.startswith('sent, no file, may be charged: ') and len(v.queued()) == 1 and v.downloads() == GV.STATUS_FAILURES
+    v = Delivery(*[(200, {'error': 'not a video'})] * 12)
+    assert failed(desk(v)).reason.startswith('sent, no file, may be charged: ')
+
+
 def test_the_default_stays_google_and_an_unknown_name_raises():
     from omni_prod.providers.google_video import GoogleVideoProvider
     google = {'GEMINI_API_KEY': 'k', 'OMNI_MEDIA_PROVIDER_VIDEO': 'google_video'}

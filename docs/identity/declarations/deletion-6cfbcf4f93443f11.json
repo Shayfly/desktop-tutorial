@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/assemble.py",
+ "deleted_sha256": "0530cb7d6a68667373eb135a0dca6dde5871255a9180083b866d171b8cf38c34",
+ "reason": "Upgrade: a game build buys only the character motions and backgrounds the approved brief asks for or the game plays, a paid Venice clip is no longer thrown away, the project is named by the brief's value, my characters is reachable on a phone and a used approval is shown as done (owner 2026-12-28). The replaced lines keep what they did; no check is loosened.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "unsigned: awaiting the owner's signature"
+}

@@ -1,0 +1,45 @@
+{
+ "pr": "venice-lost-clip",
+ "sha256": [
+  "tests/test_venice_video.py"
+ ],
+ "controls": [
+  {
+   "id": "VL1",
+   "what": "only a video/* content type is taken: a paid MP4 under binary/octet-stream is thrown away",
+   "mutations": [
+    {
+     "file": "omni_prod/providers/venice.py",
+     "old": " or raw[4:8] == b'ftyp'):",
+     "new": "):"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_video.py"
+   ],
+   "expect_failed": [
+    "test_a_paid_clip_delivered_under_another_type_is_taken_by_its_mp4_bytes[binary/octet-stream]",
+    "test_a_paid_clip_delivered_under_another_type_is_taken_by_its_mp4_bytes[application/octet-stream]",
+    "test_a_paid_clip_delivered_under_another_type_is_taken_by_its_mp4_bytes[]",
+    "test_a_download_link_that_fails_is_read_again_and_a_clip_that_stays_lost_is_said"
+   ]
+  },
+  {
+   "id": "VL2",
+   "what": "a clip that was paid for and lost is not said to be possibly charged",
+   "mutations": [
+    {
+     "file": "omni_prod/game_video.py",
+     "old": "f'sent, no file, may be charged: {named.reason}'",
+     "new": "f'{named.reason}'"
+    }
+   ],
+   "targets": [
+    "tests/test_venice_video.py"
+   ],
+   "expect_failed": [
+    "test_a_download_link_that_fails_is_read_again_and_a_clip_that_stays_lost_is_said"
+   ]
+  }
+ ]
+}
