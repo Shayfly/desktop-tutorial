@@ -192,6 +192,6 @@
    ]
   },
   {"id": "FA12", "what": "the loop is closed on the trimmed frames", "mutations": [{"file": "omni_prod/game_motion.py", "old": "ends = whole if any(trimmed) else decoded", "new": "ends = decoded"}], "targets": ["tests/test_game_facing.py::test_leaving_end_frames_out_does_not_make_a_closing_loop_jump"], "expect_failed": ["test_leaving_end_frames_out_does_not_make_a_closing_loop_jump"]},
-  {"id": "FA13", "what": "a trimmed clip that fails is refused", "mutations": [{"file": "omni_prod/game_motion.py", "old": "return _motion(mp4, **how, trim=False)", "new": "raise"}], "targets": ["tests/test_game_facing.py::test_a_clip_that_fails_only_when_trimmed_is_judged_whole"], "expect_failed": ["test_a_clip_that_fails_only_when_trimmed_is_judged_whole"]}
+  {"id": "FA13", "what": "a trimmed clip that fails is refused", "mutations": [{"file": "omni_prod/game_motion.py", "old": "return _motion(mp4, **how, left_out=None)", "new": "raise"}], "targets": ["tests/test_game_facing.py::test_a_clip_that_fails_only_when_trimmed_is_judged_whole"], "expect_failed": ["test_a_clip_that_fails_only_when_trimmed_is_judged_whole"]}
  ]
 }

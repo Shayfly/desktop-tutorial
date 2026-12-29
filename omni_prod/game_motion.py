@@ -527,7 +527,9 @@ def _recolour(png: bytes, change) -> bytes:
     a = np.asarray(Image.open(io.BytesIO(png)).convert('RGB'), dtype='float32')
     dom = a[..., 1] - np.maximum(a[..., 0], a[..., 2])
     share = np.where(a[..., 1] > 90, np.clip(1 - (dom - 14) / 22, 0, 1), 1.0)[..., None].astype('float32')
-    new = np.clip(a + _shift(a, change), 0, 255)
+    seen, at = np.unique((a[..., 0] * 65536 + a[..., 1] * 256 + a[..., 2]).astype('int32').ravel(), return_inverse=True)          # each colour of the frame is worked out once, not each pixel
+    colours = np.stack([seen >> 16, seen >> 8 & 255, seen & 255], axis=1).astype('float32')
+    new = np.clip(a + _shift(colours, change)[at].reshape(a.shape), 0, 255)
     new[..., 1] = np.where(new[..., 1] - np.maximum(new[..., 0], new[..., 2]) > 14, np.maximum(new[..., 0], new[..., 2]) + 8, new[..., 1])          # a changed colour is never keyed out as the ground
     buf = io.BytesIO()
     Image.fromarray(np.rint(a + (new - a) * share).astype('uint8'), 'RGB').save(buf, format='PNG', compress_level=1)
@@ -608,15 +610,16 @@ def _from_the_ground(frames: list, label: str) -> list:
 def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True, clip: bool = False, base: bytes | None = None) -> Motion:
     """_motion, and leaving end frames out never refuses a paid clip: when the trimmed clip fails a check, the whole clip is judged as it is."""
     how = dict(role=role, motion=motion, frames=frames, fps=fps, loop=loop, in_place=in_place, clip=clip, base=base)
+    left_out: list = []                                # what the first try left out: a clip with nothing left out is judged once
     try:
-        return _motion(mp4, **how, trim=True)
+        return _motion(mp4, **how, left_out=left_out)
     except VideoError:
-        if base is None:
+        if not any(left_out):
             raise
-        return _motion(mp4, **how, trim=False)
+        return _motion(mp4, **how, left_out=None)
 
 
-def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int | None, loop: bool, in_place: bool, clip: bool, base: bytes | None, trim: bool) -> Motion:
+def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int | None, loop: bool, in_place: bool, clip: bool, base: bytes | None, left_out: list | None) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
     picture are refused (a video that does not move).
@@ -633,7 +636,9 @@ def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int 
         if mirrored:
             decoded = [_flip(f) for f in decoded]
         first_frame = decoded[0]                       # the standing figure the clip was asked from: the measure of its size, whatever colours it has
-        trimmed = _colour_outliers(decoded, base) if trim else (0, 0)
+        if left_out is not None:
+            left_out.extend(_colour_outliers(decoded, base))
+            trimmed = tuple(left_out)
         whole = decoded                                # whether a loop closes is judged on the clip as it was bought
         if any(trimmed):
             decoded = decoded[trimmed[0]:len(decoded) - trimmed[1]]
