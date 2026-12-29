@@ -637,8 +637,8 @@ def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int 
             decoded = [_flip(f) for f in decoded]
         first_frame = decoded[0]                       # the standing figure the clip was asked from: the measure of its size, whatever colours it has
         if left_out is not None:
-            left_out.extend(_colour_outliers(decoded, base))
-            trimmed = tuple(left_out)
+            trimmed = _colour_outliers(decoded, base)
+            left_out.extend(trimmed)
         whole = decoded                                # whether a loop closes is judged on the clip as it was bought
         if any(trimmed):
             decoded = decoded[trimmed[0]:len(decoded) - trimmed[1]]
