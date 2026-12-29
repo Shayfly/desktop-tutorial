@@ -856,7 +856,10 @@
    "expect_failed": [
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[base = os.environ.get(\"DATA_DIR\") or \".\"\\nroot = base\\nx = os.listdir(root)]",
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[d = Path(os.getenv(\"DATA_DIR\"))\\nx = list(d.rglob(\"*.db\"))]",
-    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[for r, d, f in os.walk(os.environ[\"DATA_DIR\"]): pass]"
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[for r, d, f in os.walk(os.environ[\"DATA_DIR\"]): pass]",
+    "test_s1_the_bypass_beside_it_is_refused[archive]",
+    "test_s1_the_bypass_beside_it_is_refused[glob_all]",
+    "test_s1_the_bypass_beside_it_is_refused[glob_deep]"
    ]
   },
   {
@@ -875,7 +878,9 @@
    "expect_failed": [
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[ROUTES = {\"/owner?next=1\": None}]",
     "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[if PATH == \"/owner\": pass]",
-    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[if PATH.startswith(\"/own\" + \"er\"): pass]"
+    "test_an_indirect_way_to_the_administrators_folder_or_addresses_is_refused[if PATH.startswith(\"/own\" + \"er\"): pass]",
+    "test_s1_the_bypass_beside_it_is_refused[own_page]",
+    "test_s1_the_bypass_beside_it_is_refused[owner_only_tuple]"
    ]
   },
   {

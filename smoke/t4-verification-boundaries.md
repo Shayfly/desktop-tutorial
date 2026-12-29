@@ -1,7 +1,7 @@
 # T4 verification boundaries — per-case evidence
 
 - command: `python3 -I tools/redteam_verification_boundaries.py` → exit **0**
-- generated on top of commit `8aa26466412d546be8006f7f1f684f1fd6eef96b` (the code under test is this file's own commit; source SHA-256 below)
+- generated on top of commit `c8b62a88091910c9c914cf1bac0945f8061ca337` (the code under test is this file's own commit; source SHA-256 below)
 - original 26: **26/26 met**, false successes **0**; T4 cases: **16/16 met**
 - probe stdout SHA-256: `07a67642c422c2b467cd0883b957c8f62d234aabc98b595fdfb8523d3885757c`
 

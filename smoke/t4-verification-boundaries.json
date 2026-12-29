@@ -1,6 +1,6 @@
 {
  "what": "T4 verification boundaries: per-case evidence (synthetic transport; no provider, no network)",
- "generated_from_commit_parent": "8aa26466412d546be8006f7f1f684f1fd6eef96b",
+ "generated_from_commit_parent": "c8b62a88091910c9c914cf1bac0945f8061ca337",
  "command": "python3 -I tools/redteam_verification_boundaries.py",
  "exit_code": 0,
  "source_sha256": {
