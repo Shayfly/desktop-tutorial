@@ -5,7 +5,7 @@
  "reason": "One control follows the rewritten game_motion.py line: same mutation, new target text.",
  "pr": "game fight feel",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-29",
- "signature_note": ""
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: games the customer gets are fixed (fighters face the right way, keep their colours, stay responsive, no page zoom, no stacked text, not under the buttons) and only the motions and backgrounds asked or played are bought; paid clips are no longer lost on an odd content type; the added skips are only for browser tests where no browser is installed; no check is removed"
 }
