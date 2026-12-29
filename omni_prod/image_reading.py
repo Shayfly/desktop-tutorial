@@ -285,7 +285,7 @@ def understand_attachment(repo, row: dict, data: bytes, *, account_id, project_i
         return None
     ids = {'project_id': project_id, 'account_id': str(account_id), 'attachment_id': row['id']}
     earlier = repo.reading_for_sha(project_id=project_id, account_id=str(account_id), sha256=row['sha256'])
-    if earlier is not None and saw(earlier):
+    if earlier and saw(earlier):                      # one payment for one picture of a project
         record = {**earlier, 'reused': True}
     else:
         reader = Asked(reader_for(supervisor, account_id=str(account_id), project_id=project_id, sha256=row['sha256']), ask)

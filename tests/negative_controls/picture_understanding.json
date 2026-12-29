@@ -183,8 +183,8 @@
    "mutations": [
     {
      "file": "omni_prod/image_reading.py",
-     "old": "    if earlier is not None and saw(earlier):\n        record = {**earlier, 'reused': True}\n    else:\n        reader = Asked(",
-     "new": "    if False:  # NEGATIVE CONTROL\n        record = {**earlier, 'reused': True}\n    else:\n        reader = Asked("
+     "old": "    if earlier and saw(earlier):                      # one payment",
+     "new": "    if False:                      # NEGATIVE CONTROL"
     }
    ],
    "targets": [
