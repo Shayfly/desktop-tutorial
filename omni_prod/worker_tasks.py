@@ -65,8 +65,9 @@ def set_acceptance_scope(engine, contract: dict | None) -> None:
     target = find_in_chain(getattr(engine, 'executor', None), BehaviorAcceptanceExecutor)
     if target is None or not contract:
         return
-    target.scope = {k: contract.get(k) for k in ('infrastructure', 'required_integrations', 'user_roles',
-                                                  'defaults_applied', 'prompt')}
+    target.scope = {k: contract.get(k) for k in ('infrastructure', 'required_integrations', 'user_roles', 'prompt')}
+    # one name in every scope, a build's and a change's (contract_scope_for_version): 'defaults'
+    target.scope['defaults'] = contract.get('defaults_applied')
 
 
 APPROVED_PREFIX = 'APPROVED-'
@@ -158,6 +159,14 @@ def behavior_evidence(engine) -> dict | None:
         played = game_behavior(getattr(engine, 'executor', None))      # a game has no HTTP plan: game_probe is its behaviour
         return {'last': played, 'rounds': []} if played is not None else None
     return {'last': target.last_report, 'rounds': list(target.history)}
+
+
+def private_lines_of_change(target) -> dict:
+    """Who reads the visitors' records after a change, as a build's evidence says it (owner_access/report_lines.py). Nothing
+    when the check said nothing: every other account's evidence is what it was."""
+    last = getattr(target, 'last_report', None) or {}
+    said = {k: last[k] for k in ('private_lines', 'private_records') if last.get(k)} if last.get('private_lines') else {}
+    return {'behavior_acceptance': {'last': said}} if said else {}
 
 
 class RoundEvidence:
@@ -2347,6 +2356,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     _business_kit = business_kit_report(engine)               # E07 stage 3: only when OMNI_BUSINESS_KIT is on
     if _business_kit is not None:
         evidence['business_kit'] = _business_kit
+    from .owner_access.placement import report as owner_access_report
+    _owner_access = owner_access_report(engine)               # only when OMNI_OWNER_ACCESS is on
+    if _owner_access is not None:
+        evidence['owner_access'] = _owner_access
     from .click_flow import report as click_flow_report
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .brief_judge import evidence as brief_judge_report
@@ -2764,6 +2777,12 @@ class BuildGates:
         from .business_kit import install as install_business_kit
         install_business_kit(engine, contract=request.get('build_contract'), account_id=request.get('user_id'),
                              is_game=_is_game_build(request), history=lambda: workspace.history(request['internal_project_id']))
+        # The owner 2026-12-28 (OMNI_OWNER_ACCESS, off by default: then nothing is installed): the administrator of a product
+        # that keeps visitors' records private signs in through the platform's own tested module. After the kit: a product
+        # with the kit does not get it.
+        from .owner_access.placement import install as install_owner_access
+        install_owner_access(engine, contract=request.get('build_contract'), account_id=request.get('user_id'),
+                             is_game=_is_game_build(request))
         # The owner 2026-12-20 ("גוגל יצייר את הכול"), his account only (OMNI_SITE_ART=owner): Google draws the hero a site lacks, the brand
         # symbol of a site with no logo kit and the share scene. Before the asset plan, so a generated hero is placed like any other. Any other
         # account, or the flag off: nothing runs and no provider is built (site_art.install returns at once).
@@ -3067,6 +3086,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                                                                  version_id=source_version_id)
         from .business_kit import guard_change             # E07 stage 3: a product with the kit keeps it whole and in use
         executor = guard_change(executor, repository, history=lambda: workspace.history(project_id))
+        from .owner_access.placement import guard_change as guard_owner_change
+        executor = guard_owner_change(executor, repository)
         # Autonomous completion §5: a change can be stopped and shows its live
         # log, like a build (heartbeat at every step boundary).
         control = None
@@ -3160,6 +3181,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     if meaning is not None:
         evidence.update(meaning.evidence())
     evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
+    evidence.update(private_lines_of_change(acceptance_target))
     evidence.update(memory_evidence)
     if memory_mode != 'off' and status == 'READY_FOR_REVIEW':      # a change that produced a candidate: what it ADDED, for a later check (M4)
         evidence.update(_modification_fix_marks_evidence(

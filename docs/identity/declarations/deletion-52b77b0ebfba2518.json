@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/intake/interpreter.py",
+ "deleted_sha256": "80876478a5f02b1738838fa80cb18c2600f2936ddfb1deee34f49254cbbc4b54",
+ "reason": "Lines replaced so the model's reading covers the new public_records field and the declared default of access_scope.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

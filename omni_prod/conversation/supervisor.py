@@ -476,7 +476,7 @@ class Turn:
 
     def to_dict(self, lang: str, founder: bool = False) -> dict:
         return {'intent': self.intent, 'language': self.language, 'reply': self.reply,
-                'questions': [{**q.to_dict(lang), 'suggested': (self.brief_row.brief.hints.get(q.field) if self.brief_row else None)}
+                'questions': [{**d.as_shown(q).to_dict(lang), 'suggested': (self.brief_row.brief.hints.get(q.field) if self.brief_row else None)}
                               for q in self.questions],
                 'actions': self.actions, 'plan_id': self.plan_id,
                 'plan': _plan_view(self.plan, founder) if self.plan else None, 'contract': self.contract,
@@ -1277,7 +1277,7 @@ class ConversationSupervisor:
         from ..product_architect import ProductArchitect
         try:
             prompt = d.build_prompt(row.brief)[0]          # = investor_app._brief_prompt: the decisions never cut
-            contract = ProductArchitect().compile(prompt, project_id='gate1-check', contract_version=1)
+            contract = ProductArchitect(account_id=d.ASKING.get()).compile(prompt, project_id='gate1-check', contract_version=1)
         except Exception:
             import logging
             logging.getLogger(__name__).error('GATE1_CONTRACT_CHECK_FAILED revision=%s', row.revision, exc_info=True)
@@ -3535,7 +3535,7 @@ class ConversationSupervisor:
         for qid, value in agent.labelled_answers(message).items():
             if qid in self._LED_SENSITIVE and qid not in got:
                 got[qid] = value
-        got = {k: v for k, v in got.items() if k in self._LED_SENSITIVE and v in {o.value for o in d.BY_ID[k].options}}
+        got = {k: v for k, v in got.items() if k in self._LED_SENSITIVE and v in {o.value for o in d.as_shown(d.BY_ID[k]).options}}
         if not got:
             if any(q.id == 'access_scope' for q in awaited) and (row.brief.fields.get('access_scope') or {}).get('source') != 'answer':
                 # round 8: an answer to the access question that no option reads ("לא יודע", "תחליטו אתם", free words) is not replaced in silence:
@@ -3693,6 +3693,14 @@ class ConversationSupervisor:
                 brief.fields[q.field] = {'value': said_so['value'], 'source': 'default', 'question_id': q.id, 'confidence': 'declared_default',
                                          'explicit': said_so['quote'], 'led': True}
                 defaults[q.field] = ML.proposed_said(q.field, said_so['value'], said_so['quote'])
+            elif q.field == 'access_scope' and d.access_scope_newly_asked(d._ctx(brief)):
+                # asked only because nobody said who uses it (design 14.2): unanswered, the records are KEPT and stay private -- "do not
+                # store people" would break the product the customer asked for
+                brief.fields[q.field] = {'value': L.ACCESS_DEFAULT, 'source': 'default', 'question_id': q.id,
+                                         'confidence': 'declared_default', 'explicit': L.ACCESS_DEFAULT_EN}
+                defaults[q.field] = ML.access_said(entry.get('access_said') or '')
+                closed[q.id] = 'led'
+                names[q.id] = {'he': _plain_question(q, 'he'), 'en': _plain_question(q, 'en')}
             elif q.field in SAFE_DEFAULT and not self._default_contradicts(brief, q.field):
                 brief.fields[q.field] = {'value': SAFE_DEFAULT[q.field], 'source': 'default', 'question_id': q.id, 'confidence': SAFE_CONFIDENCE}
                 if q.field == 'access_scope' and not d.confirmed(brief, 'personal_data'):

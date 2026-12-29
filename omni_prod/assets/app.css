@@ -1135,3 +1135,6 @@ label.pickRow>span{color:inherit;font-size:1rem;margin:0}
 .workspaceDialog>.deleteNotice{position:sticky;inset-inline:0;box-shadow:none;margin-block-start:8px;background:var(--v-rail-input);color:var(--v-rail-fg)}
 .deleteNotice[hidden]{display:none}
 .deleteNotice p{margin:0 0 8px}
+/* the owner's button (2026-12-28): at phone width the preview's bar wraps by whole buttons, not by words */
+#ownerEntryBtn{white-space:nowrap}
+.stage .chromeActions:has(>#ownerEntryBtn:not([hidden])){flex-wrap:wrap}

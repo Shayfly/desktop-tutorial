@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_owner_access_button_browser.py",
+ "line_sha256": "7203b32b3782cb876d112602fdad37212590089641bfad774073806fc3c66387",
+ "count": 1,
+ "reason": "New browser test file: its class is skipped where Python playwright is not installed, the guard the other browser test files carry; browser-python's owner-access job runs it and fails on a skip; nothing existing is skipped.",
+ "pr": "claude/owner-access-button",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -850,6 +850,10 @@ Object.assign(T.ar, {
   pkOptionAlt: (dir, font, n, total) => `الاقتراح ${n} من ${total}: ${dir}، اسم النشاط بخط ${font}`,
 });
 
+// The owner's button into his own product (2026-12-28, omni_prod/owner_entry.py).
+Object.assign(T.he, { ownerEntry:'כניסה כמנהל האתר', ownerEntryPreparing:'מכין כניסה…', ownerEntryBlocked:'הדפדפן חסם את פתיחת הלשונית. אפשר חלונות קופצים לאתר הזה ולחצו שוב.' });
+Object.assign(T.en, { ownerEntry:'Sign in as site administrator', ownerEntryPreparing:'Preparing your sign-in…', ownerEntryBlocked:'The browser blocked the new tab. Allow pop-ups for this site and press again.' });
+Object.assign(T.ar, { ownerEntry:'الدخول كمدير الموقع', ownerEntryPreparing:'جارٍ تجهيز الدخول…', ownerEntryBlocked:'منع المتصفح فتح الصفحة الجديدة. اسمح بالنوافذ المنبثقة لهذا الموقع ثم اضغط مرة أخرى.' });
 Object.assign(T.he, { heroTitle:'הדמות שלך, לפני הבנייה', heroAsk:'הצג את הדמות המצוירת', heroWorking:'מצייר את הדמות…', heroCost:'עלות התמונה (מקסימום מצוטט)', heroApprove:'אשר את הדמות',
   heroApproved:'הדמות אושרה. הבנייה תשתמש בה ולא תשלם עליה שוב.', heroReject:'לא מתאים, בלי דמות מהתמונה', heroRejected:'נדחתה. הבנייה לא תיצור דמות מהתמונה הזו.', heroReused:'התמונה כבר נשמרה, בלי עלות נוספת.',
   heroAlt:'הדמות המצוירת שנוצרה מהתמונה', heroFail:'לא נוצרה דמות:' });
@@ -2868,6 +2872,7 @@ function renderTrack() {
     for (const line of gameLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-game-line': '1', dir: 'auto' }, line));
     for (const line of rightsLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-rights-line': '1', dir: 'auto' }, line));
     for (const line of judgeLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-judge-line': '1', dir: 'auto' }, line));
+    for (const line of privateLines(b.evidence)) msg.append(h('div', { class: 'notrun', 'data-private-line': '1', dir: 'auto' }, line));
     const iconLine = iconFromLogoLine(b.evidence); if (iconLine) msg.append(h('div', { class: 'notrun', 'data-icon-from-logo': '1' }, iconLine)); }
   else if (status === 'cancelled') { msg.replaceChildren(...cancelledView(b)); }
   else if (status === 'failed') {
@@ -2923,6 +2928,7 @@ function renderPreview() {
   note.hidden = !running;
   if (running) note.textContent = p.data_storage === 'persistent' ? t('dataPersistent') : t('dataTemporary');
   renderSharing(running ? p : null);
+  renderOwnerEntry(running ? p : null);
   if (running) {
     // Autonomous completion §4: previews are private; open them with the
     // owner's short-lived access link (the router turns it into a cookie).
@@ -2976,6 +2982,50 @@ async function requestPreviewAccess(p) {
   } finally { accessPending = null; }
   renderPreview();
   if (buildCardKey() !== S.buildCardKey) renderChat();     // warehouse 124: the build card shows the preview that is running
+}
+// "Sign in as the site administrator": drawn only when the server says so for THIS preview (flag OMNI_OWNER_ACCESS and a
+// version that holds owner_access.py). A check that fails draws no button and is asked once.
+function renderOwnerEntry(p) {
+  const btn = $('ownerEntryBtn'); if (!btn) return;
+  if (!(S.me && S.me.owner_entry === true)) { btn.hidden = true; return; }   // nothing is asked for anyone else
+  const known = p && S.ownerEntry && S.ownerEntry.id === p.id ? S.ownerEntry : null;
+  btn.hidden = !(known && known.available);
+  if (p && !known) askOwnerEntry(p);
+}
+async function askOwnerEntry(p) {
+  S.ownerEntry = { id: p.id, available: false };
+  try {
+    const d = await api(`/api/v28/projects/${pid()}/previews/${encodeURIComponent(p.id)}/owner-entry`);
+    if (!S.ownerEntry || S.ownerEntry.id !== p.id) return;
+    S.ownerEntry = { id: p.id, available: d.available === true };
+  } catch (e) { console.warn('owner entry check failed', e.status); return; }
+  renderPreview();
+}
+// The tab opens on the tap itself (iOS opens nothing after an await). The ticket goes into a form's body and nowhere else:
+// not an address, not storage, not the console.
+async function enterAsOwner() {
+  const p = S.preview; if (!p || p.status !== 'RUNNING') return;
+  const tab = window.open('', '_blank');
+  if (!tab) { $('previewDataNote').textContent = t('ownerEntryBlocked'); return; }
+  tab.opener = null;
+  const doc = tab.document;
+  doc.documentElement.lang = S.lang; doc.documentElement.dir = S.lang === 'en' ? 'ltr' : 'rtl';
+  const meta = doc.createElement('meta'); meta.name = 'viewport'; meta.content = 'width=device-width,initial-scale=1';
+  doc.head.append(meta);
+  const note = doc.createElement('p'); note.id = 'ownerEntryNote'; note.textContent = t('ownerEntryPreparing');
+  note.style.font = '18px system-ui,sans-serif'; note.style.margin = '2rem'; note.style.textAlign = 'center';
+  doc.title = t('ownerEntry'); doc.body.replaceChildren(note);
+  try {
+    const d = await api(`/api/v28/projects/${pid()}/previews/${encodeURIComponent(p.id)}/owner-entry`, { method: 'POST' });
+    if (tab.closed) return;
+    const form = doc.createElement('form'); form.method = 'post'; form.action = d.claim_url;
+    const field = doc.createElement('input'); field.type = 'hidden'; field.name = 'ticket'; field.value = d.ticket;
+    form.append(field); doc.body.append(form); form.submit();
+  } catch (e) {
+    if (tab.closed) return;
+    const said = e && e.detail && e.detail.messages;
+    note.textContent = said && typeof said[S.lang] === 'string' ? said[S.lang] : explain(e);
+  }
 }
 function renderSharing(p) {
   const box = $('previewSharing'); if (!box) return;
@@ -3329,6 +3379,7 @@ function renderMod() {
   if (m.status === 'READY_FOR_REVIEW') {
     kids.push(h('p', {}, t('modReview')),
       m.classification ? h('p', { class: 'hint' }, `${t('classification')}: ${m.classification}`) : null,
+      ...privateLines(m.evidence).map(line => h('p', { class: 'hint', 'data-private-line': '1', dir: 'auto' }, line)),
       h('div', { class: 'row' }, h('button', { onclick: () => decideMod(true) }, t('accept')),
         h('button', { class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
   } else if (m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('modAccepted')));
@@ -3393,6 +3444,14 @@ function leftOutImageLines(ev) {
 function gameLines(ev) {
   const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
   return last && Array.isArray(last.customer_lines) ? last.customer_lines.filter(x => typeof x === 'string' && x) : [];
+}
+// Who sees what visitors leave (owner_access/report_lines.py): what was tried, what held, what was found open and what was
+// not checked, in the reader's language. A build the check did not run for has none.
+function privateLines(ev) {
+  const last = ev && ev.behavior_acceptance && ev.behavior_acceptance.last;
+  const all = last && last.private_lines;
+  const lines = all && (all[S.lang] || all.he);
+  return Array.isArray(lines) ? lines.filter(x => typeof x === 'string' && x) : [];
 }
 // What was made original instead of a name, and what was used because the customer confirmed it is theirs (rights_meaning.py). A build with no recorded decision has none.
 function rightsLines(ev) {
@@ -5318,6 +5377,7 @@ function wire() {
   $('modifyBtn').addEventListener('click', sendModification);
   // A fresh owner link on every refresh (links expire; the cookie may be blocked in an iframe).
   $('refreshPreviewBtn').addEventListener('click', () => { S.previewAccess = null; delete $('previewFrame').dataset.access; renderPreview(); });
+  $('ownerEntryBtn').addEventListener('click', enterAsOwner);
   $('downloadBtn').addEventListener('click', downloadZip);
   // the owner's example (screen 09): the preview as a computer or as a phone sees it -- the same page, narrower
   for (const [id, device] of [['devDesktop', 'desktop'], ['devPhone', 'phone']]) $(id).addEventListener('click', () => {

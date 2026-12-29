@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/nc_spec_costs.json",
+ "deleted_sha256": "626f957dc06cea3cbe1ab4435867275248e7e404ace2659549c53e0e0886990e",
+ "reason": "Lines replaced to add the costs of the new control files.",
+ "pr": "claude/private-records",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: waits for the owner"
+}

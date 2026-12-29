@@ -225,7 +225,8 @@ QUESTIONS: tuple[Question, ...] = (
                       _o('add_login', 'להוסיף התחברות למנהל, והציבור רק ממלא טופס', 'Add sign-in for staff; public only submits a form'),
                       _o('no_personal', 'לא לשמור פרטים אישיים', 'Do not store personal details')),
              delegable=False,
-             ask_if=lambda v: v.get('login') == 'none' and v.get('personal_data') == 'yes' and v.get('audience') in ('public', 'both')),
+             ask_if=lambda v: v.get('login') == 'none' and v.get('personal_data') == 'yes'
+             and (v.get('audience') in ('public', 'both') or access_scope_newly_asked(v))),
     Question('screens', 'screens', 'content', 'אילו מסכים או אזורים צריכים להיות?', 'Which screens or areas are needed?',
              'כל מסך שתכתבו ייבנה ויקבל בדיקה. אם לא תכתבו — נציע לפי הבקשה.',
              'Every screen you list is built and tested. Leave it to us and we propose from the request.',
@@ -323,7 +324,46 @@ GAME_QUESTIONS: tuple[Question, ...] = (
              kind='text', delegable=False, ask_if=lambda v: bool(v.get('_game'))),
 )
 QUESTIONS = tuple(replace(q, ask_if=_not_a_game(q.ask_if)) if q.id in _WEB_ONLY else q for q in QUESTIONS) + GAME_QUESTIONS
-BY_ID = {q.id: q for q in QUESTIONS}
+# Asked in the place of 'login' when the request mentions a sign-in and nobody typed an answer about it. It is
+# not one of QUESTIONS: code that reads the catalogue by field expects one question per field, and a second one for 'login'
+# closed the field to the conversation.
+WHO_SIGNS_IN = Question(
+    'login_who', 'login', 'access', 'מי נכנס עם סיסמה?', 'Who signs in with a password?',
+    'כדי לא להשאיר בלי כניסה מישהו שצריך אותה.', 'So that nobody who needs a sign-in is left without one.',
+    options=(_o('none', 'רק אני', 'Only me'), _o('roles', 'אני והצוות שלי', 'Me and my staff'),
+             _o('simple', 'גם לקוחות', 'Customers too')),
+    recommended='simple')
+# Never asked. It exists so that the customer's TYPED decision to show what visitors write can be recorded (design 13.2);
+# the other way in is a model's verbatim quote of the customer, shown to them on the summary they approve.
+PUBLIC_RECORDS = Question(
+    'public_records', 'public_records', 'access', 'להציג באתר לכולם את מה שמבקרים כותבים?',
+    'Show what visitors write to everybody on the site?', 'ברירת המחדל: רק אתם רואים.', 'By default only you see it.',
+    options=(_o('yes', 'כן, לכולם', 'Yes, to everybody'), _o('no', 'לא, רק לנו', 'No, only to us')),
+    delegable=False, ask_if=lambda v: False)
+BY_ID = {q.id: q for q in (*QUESTIONS, WHO_SIGNS_IN, PUBLIC_RECORDS)}
+# With the owner's door switched on, visitors' records are private whoever the product is for (design 13.2 as corrected by the review,
+# M3): "an internal tool" and "our team" keep them behind the door. Opening them is one more option of the same question, and its text
+# says what it does. Never delegated, never proposed by a model (the model is offered the catalogue's three options only).
+OPEN_LINK = 'open_link'
+_OPEN_OPTION = _o(OPEN_LINK, 'לפתוח לכולם: כל מי שיש לו את הקישור רואה ומשנה את כל הרשומות',
+                  'Open to everyone: anyone with the link sees and changes every record')
+ACCESS_SCOPE_DOOR = replace(
+    BY_ID['access_scope'], options=(*BY_ID['access_scope'].options, _OPEN_OPTION),
+    he=BY_ID['access_scope'].he + ' (4) לפתוח לכולם: כל מי שיש לו את הקישור רואה ומשנה את כל הרשומות.',
+    en=BY_ID['access_scope'].en + ' (4) Open to everyone: anyone with the link sees and changes every record.',
+    why_he='אם לא תבחרו, רק אתם תראו את מה שמבקרים משאירים.',
+    why_en='If you choose nothing, only you see what visitors leave.')
+
+
+def _as_asked(q: 'Question', vals: Mapping) -> 'Question':
+    if q.id == 'access_scope' and switched_on():
+        return ACCESS_SCOPE_DOOR
+    return WHO_SIGNS_IN if q.id == 'login' and vals.get('_sign_in_said') else q
+
+
+def as_shown(q: 'Question') -> 'Question':
+    """The question as this account is offered it: the one place a screen takes its options from."""
+    return _as_asked(q, {})
 
 # ---- what the request already says (source = message) ----------------------
 _RULES: tuple[tuple[str, str, str, str], ...] = (
@@ -470,7 +510,8 @@ def extract_from_message(prompt: str) -> tuple[dict[str, dict], dict[str, str]]:
         hints['audience'] = 'both'
     # 2026-12-25: a sign-in the request asks for is never closed as "none": under "you decide" the brief then told the
     # builders to add no sign-in at all. The question is then asked, and _recommended pre-selects "simple".
-    if asks_sign_in(prompt or '') and not only_the_owner_signs_in(prompt or ''):
+    # with the owner's door off this stays main's reading (byte for byte); with it on, no wording removes a sign-in that was asked for
+    if asks_sign_in(prompt or '') and (switched_on() or not only_the_owner_signs_in(prompt or '')):
         if (known.get('login') or {}).get('value') == 'none':
             del known['login']
     known.update(_game_facts(prompt))
@@ -658,8 +699,9 @@ def start(prompt: str, mode: str = GUIDED) -> Brief:
             changed = False
             for q in QUESTIONS:
                 if q.field not in brief.fields and q.delegable and q.recommended is not None and q.ask_if(_ctx(brief)):
-                    brief.fields[q.field] = {'value': _recommended(q, brief, hints), 'source': 'delegated',
-                                             'question_id': q.id, 'confidence': 'recommended'}
+                    asked = _as_asked(q, _ctx(brief))
+                    brief.fields[q.field] = {'value': _recommended(asked, brief, hints), 'source': 'delegated',
+                                             'question_id': asked.id, 'confidence': 'recommended'}
                     changed = True
     _drop_inapplicable(brief)
     return brief
@@ -693,6 +735,8 @@ def _ctx(brief: 'Brief') -> dict:
     v = brief.values()
     v['_family'] = 'website' if is_website(brief) else 'other'
     v['_game'] = is_game(brief)                                # a game asks game questions, none of a site's
+    v['_sign_in_said'] = switched_on() and asks_sign_in(brief.prompt)          # a sign-in is mentioned: ask who signs in, never decide it
+    v['_own_audience'] = (brief.fields.get('audience') or {}).get('source') == 'answer'
     from .persistence import strong_cues
     from .intake import lead as _lead
     with _lead.for_brief(brief):
@@ -911,8 +955,10 @@ def _game_screens(prompt: str, limit: int = 300) -> str:
 
 def _recommended(q: Question, brief: 'Brief', hints: Mapping[str, str]) -> str:
     # read from the request here, not stored as a hint: a stored one changes the fingerprint of every such brief
-    if q.field == 'login' and q.field not in hints and asks_sign_in(brief.prompt) and not only_the_owner_signs_in(brief.prompt):
-        return 'simple'
+    if q.field == 'login' and asks_sign_in(brief.prompt) and (
+            hints.get(q.field) in (None, 'none') if switched_on()
+            else q.field not in hints and not only_the_owner_signs_in(brief.prompt)):
+        return 'simple'                       # words may only ADD a sign-in; a typed answer is the only thing that turns one off
     if q.recommended == '__from_request__':
         if q.field == 'goal':                    # the first business sentence, never a pasted technical line
             from .intake.text_noise import first_sentence
@@ -979,6 +1025,8 @@ def answer(brief: Brief, answers: Mapping[str, str]) -> Brief:
         q = BY_ID.get(qid)
         if q is None:
             raise ValueError(f'unknown question {qid}')
+        if qid == 'access_scope':
+            q = as_shown(q)
         value = (raw or '').strip() if isinstance(raw, str) else raw
         if qid == 'unavailable' and isinstance(value, str) and value and value != DELEGATE:
             _record_unavailable(new, value)
@@ -1076,7 +1124,8 @@ def _settle_image(before: 'Brief', new: 'Brief', answers: Mapping[str, str]) -> 
 
 def pending(brief: Brief) -> list[Question]:
     vals = _ctx(brief)
-    return [q for q in QUESTIONS if q.field not in brief.fields and q.id not in brief.skipped and q.ask_if(vals)]
+    open_now = [_as_asked(q, vals) for q in QUESTIONS if q.field not in brief.fields and q.ask_if(vals)]
+    return [q for q in open_now if q.id not in brief.skipped]
 
 
 def panel_group(brief: Brief, limit: int = 4) -> tuple[str | None, list[Question]]:
@@ -1100,6 +1149,24 @@ def next_group(brief: Brief, limit: int = 4) -> tuple[str | None, list[Question]
         if qs:
             return g, qs[:limit]
     return None, []
+
+
+# the account whose request is being served, set by the web app where it reads the account. With OMNI_OWNER_ACCESS = owner the new
+# question and lines are the owner's account only; no account (a worker, a test) counts as not the owner.
+ASKING: contextvars.ContextVar = contextvars.ContextVar('owner_access_asking', default=None)
+
+
+def switched_on() -> bool:
+    from .owner_access import enabled
+    return enabled(ASKING.get())
+
+
+def access_scope_newly_asked(v: Mapping) -> bool:
+    """Records of people are kept, nobody signs in and the customer answered that the product is for an internal team: main reads that as
+    "everyone with the link sees and changes", the door does not (review M3), so the choice is put to them in words. Where it closes
+    unanswered the records stay private. Nobody is asked because of an assumed audience: private needs no answer."""
+    return bool(switched_on() and v.get('login') == 'none' and v.get('personal_data') == 'yes' and v.get('audience') == 'internal'
+                and v.get('_own_audience'))
 
 
 def contradictions(brief: Brief) -> list[str]:
@@ -1181,6 +1248,8 @@ _FONT = {'heebo': "'Heebo', system-ui, sans-serif", 'assistant': "'Assistant', s
 
 
 def _label(q: Question, value: str, lang: str = 'he') -> str:
+    if value == OPEN_LINK and q.id == 'access_scope':
+        q = ACCESS_SCOPE_DOOR
     for o in q.options:
         if o.value == value:
             return q.label(o, lang)
@@ -1573,6 +1642,72 @@ def _question_channel(prompt: str) -> bool:
     return bool(sheet.whatsapp or sheet.email)
 
 
+# The fixed lines of the customer's typed decisions (design 13 and 16). No word of them may be one that acceptance reads as
+# a promise (web_saas_acceptance: update and delete words). The architect reads SHARED_TOOL_LINE, the gate PUBLIC_DISPLAY.
+PRIVATE_RECORDS_LINE = 'Records from visitors: PRIVATE.'
+SHARED_TOOL_LINE = "Shared tool (the customer's answer)."
+ACCOUNTS_NONE_LINE = 'Visitor accounts: none.'
+ACCOUNTS_CUSTOMERS_LINE = 'Visitor accounts: customers.'
+PUBLIC_DISPLAY_PREFIX = 'PUBLIC DISPLAY: '
+
+
+def _own(brief: 'Brief', field_: str):
+    f = brief.fields.get(field_) or {}
+    return f.get('value') if f.get('source') == 'answer' else None
+
+
+def shared_tool(brief: 'Brief') -> bool:
+    """'Everyone with the link sees and changes': only the customer's choice of the option that says exactly that. Who the product is for
+    ("our team"), "an internal tool" and any other words are not that choice."""
+    return not is_game(brief) and _own(brief, 'access_scope') == OPEN_LINK
+
+
+def public_display_quote(brief: 'Brief') -> str | None:
+    """The customer's grant to show what visitors write: their typed answer, or a model's reading whose quote stands verbatim
+    in their own words (the summary shows it before they approve). None: not granted."""
+    f = brief.fields.get('public_records') or {}
+    if f.get('value') != 'yes' or is_game(brief):
+        return None
+    if f.get('source') == 'answer':
+        return "the customer's answer"
+    from .intake.interpreter import normalize_for_evidence as norm
+    quote = ' '.join(str(f.get('explicit') or '').split())
+    if len(quote) < 8 or norm(quote) not in norm(customer_text(brief)):
+        return None
+    return quote.replace('"', "'")[:200]
+
+
+# The lines the platform alone writes into the block. The block also repeats the customer's words, and the readers of these lines cannot
+# tell the two apart: the same words inside a repeated value are broken up, so a request can neither switch privacy off nor grant display.
+_TYPED_WORDS = ((re.compile(r'Shared\s+tool(?=\s+\(the\s+customer)'), 'Shared-tool'),
+                (re.compile(r'PUBLIC\s+DISPLAY(?=\s*:)'), 'PUBLIC-DISPLAY'))
+
+
+def _not_typed(line: str) -> str:
+    for pattern, instead in _TYPED_WORDS:
+        line = pattern.sub(instead, line)
+    return line
+
+
+def typed_lines(brief: 'Brief', family: str, records: bool) -> list[str]:
+    """`records`: the approved block binds that the product stores records."""
+    if family == 'game' or not switched_on():        # off: the block is main's, byte for byte
+        return []
+    out = []
+    shared = shared_tool(brief)
+    if shared:
+        out.append(SHARED_TOOL_LINE)
+    elif records:
+        out.append(PRIVATE_RECORDS_LINE)
+    who = brief.fields.get('login') or {}
+    if who.get('source') == 'answer' and who.get('question_id') == 'login_who':
+        out.append(ACCOUNTS_CUSTOMERS_LINE if who['value'] == 'simple' else ACCOUNTS_NONE_LINE)
+    quote = public_display_quote(brief)
+    if quote and records:
+        out.append(f'{PUBLIC_DISPLAY_PREFIX}"{_not_typed(" ".join(quote.split()))}"')
+    return out
+
+
 def requirements_text(brief: Brief) -> str:
     """Binding block appended to the build prompt (English for the models,
     user wording quoted). Includes the brief fingerprint so the contract, and
@@ -1640,6 +1775,10 @@ def requirements_text(brief: Brief) -> str:
         lines.append(_decision_line(_P_NONE))
     elif v.get('content_only') == 'no' or stores_by_own_answer(brief):
         lines.append(_decision_line(_P_RECORDS))
+    records = (not _content_only(v, login) and scope != 'no_personal' and v.get('personal_data') != 'no'
+               and (v.get('content_only') == 'no' or bool(stores_by_own_answer(brief))))
+    typed = typed_lines(brief, family, records)
+    lines.extend(typed)
     if family == 'game':
         # a game keeps nothing on a server: canvas_game_v1 is one page, so the persistence decision is the platform's fact,
         # and the approval summary says it to the customer in words (summary(): `excluded`)
@@ -1742,6 +1881,8 @@ def requirements_text(brief: Brief) -> str:
     from .window_catalog import prompt_lines, rejected_lines   # A2 step 8: the spec of every approved window
     lines.extend(prompt_lines(approved_windows(brief)))
     lines.extend(rejected_lines(rejected_windows(brief)))      # owner 2026-11-16: a rejected window is not built
+    if switched_on():
+        lines = [line if n == 1 or line in typed else _not_typed(line) for n, line in enumerate(lines)]
     return '\n'.join(lines)
 
 
@@ -1815,7 +1956,21 @@ def request_cut_message(cut: dict | None, lang: str = 'he') -> str | None:
             'goes in whole. If something important is at the start of the request, write it again briefly.')
 
 
-def summary(brief: Brief, lang: str = 'he') -> dict:
+def enabled_for(account_id) -> bool:
+    from .owner_access import enabled
+    return enabled(account_id or ASKING.get())
+
+
+def _owner_door(brief: Brief, account_id) -> bool:
+    """Whether the platform's own administrator door is part of this product (owner_access; the flag is off by default)."""
+    if not enabled_for(account_id) or is_game(brief) or shared_tool(brief):
+        return False
+    v = brief.values()
+    return (not _content_only(v, v.get('login', 'none')) and v.get('personal_data') != 'no' and v.get('access_scope') != 'no_personal'
+            and (v.get('content_only') == 'no' or bool(stores_by_own_answer(brief))))
+
+
+def summary(brief: Brief, lang: str = 'he', account_id: str | None = None) -> dict:
     """Plain-language understanding for the approval screen (§5)."""
     v = brief.values()
     shown = brief.shown_values()           # without what the customer declined (goal, screens)
@@ -1841,10 +1996,31 @@ def summary(brief: Brief, lang: str = 'he') -> dict:
     sections = {g: [x for x in (item(q.field) for q in QUESTIONS if q.group == g) if x] for g in GROUPS}
     included, excluded = [], []
     login = v.get('login')
+    door = _owner_door(brief, account_id)
+    if door:                    # design 16: the owner signs in through 148AI; nothing a visitor left is anybody else's
+        included.append(L('הכניסה שלכם היא דרך 148AI; מי שמבקר באתר לא צריך סיסמה', 'You sign in through 148AI; visitors need no password',
+                          'دخولكم يتم عبر 148AI؛ الزوار لا يحتاجون إلى كلمة مرور') if login == 'none' else
+                        L('הכניסה שלכם לניהול היא דרך 148AI', 'Your own management sign-in is through 148AI',
+                          'دخولكم للإدارة يتم عبر 148AI'))
     if login == 'none' and v.get('access_scope') != 'add_login':
-        excluded.append(L('התחברות והרשאות', 'Sign-in and roles', 'تسجيل الدخول والصلاحيات'))
+        if not door:
+            excluded.append(L('התחברות והרשאות', 'Sign-in and roles', 'تسجيل الدخول والصلاحيات'))
     else:
         included.append(L('התחברות', 'Sign-in', 'تسجيل الدخول'))
+    if door:                    # review M3: who reads is said in plain words before they approve
+        included.append(L('את מה שמבקרים משאירים רואים רק אתם והצוות שלכם', 'Only you and your staff see what visitors leave',
+                          'ما يتركه الزوار تَرونه أنتم وفريقكم فقط'))
+    elif shared_tool(brief) and enabled_for(account_id):
+        included.append(L('כל מי שיש לו את הקישור רואה ומשנה את כל הרשומות, כפי שבחרתם',
+                          'Anyone with the link sees and changes every record, as you chose',
+                          'كل من لديه الرابط يرى كل السجلات ويغيّرها، كما اخترتم'))
+    quote = public_display_quote(brief)
+    if quote:                   # design 13.2: the grant is shown, with their words, before they approve
+        included.append(L(f'מה שמבקרים כותבים יוצג באתר לכולם, כפי שכתבתם: «{quote}»',
+                          f'What visitors write is shown on the site to everybody, as you wrote: «{quote}»',
+                          f'ما يكتبه الزوار يظهر في الموقع للجميع، كما كتبتم: «{quote}»') if quote != "the customer's answer" else
+                        L('בחרתם: מה שמבקרים כותבים יוצג באתר לכולם', 'You chose: what visitors write is shown on the site to everybody',
+                          'اخترتم: ما يكتبه الزوار يظهر في الموقع للجميع'))
     if v.get('personal_data') == 'no' or v.get('access_scope') == 'no_personal':
         excluded.append(L('שמירת פרטים אישיים', 'Personal details', 'حفظ البيانات الشخصية'))
     if _content_only(v, 'none' if login == 'none' else 'x'):

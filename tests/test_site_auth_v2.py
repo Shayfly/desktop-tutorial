@@ -62,7 +62,9 @@ BASELINE_SHA = '2c1d6cb4cb0565df8f6fc0634218c1f98ea7fb49'
 # deletes a record (web_saas_acceptance.acceptance_scope). Was cf746976.
 # 2026-12-27 (preview-looks-at-every-file-of-a-page, declared in docs/identity/allowed-identity-changes.json, prepared for the
 # owner's signature): the preview check looks at every script and stylesheet a page names, not the first six. Was 95c2ba32.
-BASELINE_DIGEST = '96a7ba820ae63735c0fb0fdd0e77191ae159a3b9e99ac43669a062b0b8ff9a07'
+# 2026-12-28 (private-records, declared in docs/identity/allowed-identity-changes.json, prepared for the owner's signature):
+# the owner's door (OMNI_OWNER_ACCESS, off by default): the gate's own requests, reported only. Was 96a7ba82.
+BASELINE_DIGEST = '06046db6f45c6af8ea792e4929985ed18ca8a7aa686bab7b9624a8ba74510282'
 
 
 def _digest(flag: str) -> str:
@@ -531,7 +533,8 @@ class SourceIdentity(unittest.TestCase):
         self.assertTrue(t['needs_human_review'])
         # S12 (2D games, 2026-11-27): the output rollout (feature_flags.output_rollout, OMNI_OUTPUT_GAME, off by default) is read in
         # two places of the pipeline, one line each: the router's refusal and the worker's engine choice
-        self.assertEqual(set(self.BASE['stripped']), {'omni_prod/skills_runtime.py', 'omni_prod/behavior_acceptance.py',
+        self.assertEqual(set(self.BASE['stripped']), {'omni_prod/owner_access/__init__.py',      # 2026-12-28: OMNI_OWNER_ACCESS, off by default
+                                                      'omni_prod/skills_runtime.py', 'omni_prod/behavior_acceptance.py',
                                                       'omni_prod/investor_app.py', 'omni_prod/probe_manifest.py',
                                                       'omni_prod/output_profile/__init__.py', 'omni_prod/worker_tasks.py',
                                                       'omni_prod/discovery.py',      # the approved prompt's Output type line, one line

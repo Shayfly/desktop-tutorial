@@ -84,6 +84,11 @@ _BUSINESS_KIT = _r(
     ('تسجيل الدخول والصلاحيات وحفظ البيانات ليست موصولة كما يجب', 'قد تنكشف معلومات العمل أو تضيع'),
     ('Signing in, permissions and keeping the records are not connected the way they should be',
      'information of the business could be exposed or lost'))
+_OWNER_ACCESS = _r(
+    ('הכניסה של בעל העסק לרשומות שמבקרים משאירים לא מחוברת כמו שצריך', 'מי שאינו אתם עלול לראות את מה שמבקרים שלחו'),
+    ('دخول صاحب العمل إلى ما يتركه الزوار ليس موصولا كما يجب', 'قد يرى غيركم ما أرسله الزوار'),
+    ("The owner's sign-in to what visitors leave is not connected the way it should be",
+     'someone other than you could see what visitors sent'))
 _FLOW = _r(
     ('חלק מהכפתורים והקישורים בעמוד לא עושים מה שהם אמורים לעשות', 'מי שילחץ עליהם יחשוב שהאתר תקול'),
     ('بعض الأزرار والروابط في الصفحة لا تفعل ما يفترض أن تفعله', 'من سيضغط عليها سيظن أن الموقع معطل'),
@@ -442,6 +447,8 @@ WORDS: dict[str, Entry] = {
     # APP-DESIGN and the bare prefix have the family's words. The generated code is ours, so: retry.
     'BUSINESS-KIT': _BUSINESS_KIT,
     'business-kit:': _BUSINESS_KIT,                    # every check of business_kit.check_kit, by the prefix
+    'OWNER-ACCESS': _OWNER_ACCESS,
+    'owner-access:': _OWNER_ACCESS,                    # every finding of owner_access.placement.check, by the prefix
     'APP-DESIGN': _APP_DESIGN,
     'gate-APP_DESIGN-': _APP_DESIGN,
     'gate-APP_DESIGN-APPD_TOKENS_DECORATIVE': _r(
@@ -798,7 +805,7 @@ NOT_A_FINDING = {
     'TOOLS_SECURITY_SCAN': 'told to the code writer inside its own loop (codegen_tools); the job reports its scan itself',
 }
 PREFIXES = ('accept-', 'APPROVED-', 'window-')
-PREFIXES += ('business-kit:',)
+PREFIXES += ('business-kit:', 'owner-access:')
 LAYER_SUFFIXES = ('_EXCEPTION', '_unspecified', '_contradictory', '_NO_CHECKS', '_UNVERIFIED')
 # The message markers of the kinds whose code has no code token in the message. Each marker is the producer's own
 # text (browser_probe.PROBE; skills_runtime / owners.REVIEW_RULES); tests/test_gate_words.py reads them there.

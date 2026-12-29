@@ -66,6 +66,7 @@ from .subscription_store import PostgresSubscriptionService
 from .db import DatabasePool
 from . import idle_gate
 from .queueing import PREVIEW_QUEUE, build_job_timeout, enqueue_build, preview_host_queue
+from . import owner_access, owner_entry
 from .storage import S3ArtifactStore
 from .job_repository import PostgresBuildRepository
 from .project_lifecycle import (ProjectBusyError, ProjectLifecycleError, RestoreExpiredError, after_deletion,
@@ -281,6 +282,7 @@ _v28=_build_v28_platform()
 _profiles=ProfileService(PostgresProfileRepository(_v28_pool) if _v28_pool is not None else MemoryProfileRepository())
 
 def _founder(account_id) -> bool:
+    _asked_by(account_id)
     from .pricing import m5_founder_account
     return m5_founder_account(account_id)
 
@@ -1821,6 +1823,17 @@ def _characters_screen(account_id: str) -> dict:
     return {'saved_characters': True} if on else {}
 
 
+def _owner_entry_screen(account_id: str) -> dict:
+    """{'owner_entry': True} where the flag offers the button, so the screen of everyone else asks nothing. As
+    _characters_screen: a mistyped flag must not break sign-in (the button's own route raises it)."""
+    try:
+        on = owner_access.enabled(account_id)
+    except ValueError as exc:
+        logging.getLogger(__name__).error('OWNER_ACCESS_FLAG_INVALID %s', exc)
+        return {}
+    return {'owner_entry': True} if on else {}
+
+
 @app.get('/api/v28/me')
 def v28_me(request: Request) -> dict:
     try:
@@ -1835,6 +1848,7 @@ def v28_me(request: Request) -> dict:
         payload.update(voice.screen(a.id))             # only when this account's recordings are transcribed here
         payload.update(_profiles.me_fields(a.id))      # display_name, preferred_lang, business_name; each null until given
         payload.update(_characters_screen(a.id))       # `saved_characters`: only where the character library runs
+        payload.update(_owner_entry_screen(a.id))      # `owner_entry`: only where the button may be offered
         identity = getattr(getattr(_v28, 'accounts', None), 'identity', None)
         if identity is not None:
             payload.update(identity.account_state(a.id))
@@ -2343,7 +2357,7 @@ def _discovery_view(row, lang: str) -> dict:
     for q in d.QUESTIONS:
         f = brief.fields.get(q.field)
         if f:
-            answered.append({**q.to_dict(lang), 'value': f['value'], 'value_label': d._label(q, f['value'], lang),
+            answered.append({**d.as_shown(q).to_dict(lang), 'value': f['value'], 'value_label': d._label(q, f['value'], lang),
                              'source': f['source']})
     return {
         'brief': row.to_dict(), 'prompt': brief.prompt, 'mode': brief.mode,
@@ -2357,12 +2371,19 @@ def _discovery_view(row, lang: str) -> dict:
     }
 
 
+def _asked_by(account_id) -> None:
+    """Who is asking, for what depends on it while the owner's door is the owner's only (discovery.ASKING). A request's context is its own."""
+    from .discovery import ASKING
+    ASKING.set(account_id)
+
+
 def _discovery_account(request: Request, project_id: str):
     token = _v28_bearer(request)
     try:
         account, _ = _v28.resolve_project_key(token=token, project_id=project_id)
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    _asked_by(account.id)
     return account
 
 
@@ -2955,6 +2976,7 @@ def _supervisor(key: str, account_id: str | None = None):
     """Paid intake runs only through durable reservations on the worker (Issue #12):
     no model gateway is built on the API host."""
     from .conversation.supervisor import ConversationSupervisor
+    _asked_by(account_id)        # every turn's questions, lines and reading prompt follow the asking account (owner_access, `owner`)
     reservations = enqueue = None
     redis_url = os.getenv('OMNI_REDIS_URL', '').strip()
     if os.getenv('OMNI_INTAKE_MODEL') == '1' and os.getenv('OMNI_INTAKE_VIA_WORKER') == '1' \
@@ -3803,6 +3825,7 @@ def v28_build_contract_preview(project_id: str, req: V28PlanRequest, request: Re
         account, _ = _v28.resolve_project_key(token=token, project_id=project_id)
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
+    _asked_by(account.id)        # the contract that is built follows the asking account's answers (owner_access), as every screen before it
     repository = PostgresBuildContractRepository(_v28_pool) if _v28_pool is not None else _memory_build_contracts
     prompt = req.prompt
     brief_row = None
@@ -3860,6 +3883,7 @@ def v28_capability_dismissal(project_id: str, req: V28CapabilityDismissal, reque
     except PermissionError as exc:
         raise HTTPException(403, str(exc)) from exc
     lang = _lang(request)
+    _asked_by(account.id)        # the plan compiled here is the asking account's, as the plan screen's (owner_access)
 
     def refuse(status: int, code: str, **detail):
         return HTTPException(status, detail={'error': code, 'message': CD.message(code, lang), **detail})
@@ -3950,7 +3974,7 @@ def _dismissal_plan_keys(row) -> list[str]:
         prompt = d.build_prompt(row.brief)[0]
     except ValueError as exc:
         raise HTTPException(409, detail={'error': 'request_too_long', 'message': str(exc)}) from exc
-    contract = ProductArchitect().compile(prompt, project_id='dismissal-check', contract_version=1)
+    contract = ProductArchitect(account_id=d.ASKING.get()).compile(prompt, project_id='dismissal-check', contract_version=1)
     return [r.key for r in contract.capability_plan.requirements] + [r.kind for r in contract.infrastructure]
 
 
@@ -4508,6 +4532,51 @@ def v28_preview_sharing(project_id: str, preview_id: str, req: V28PreviewSharing
         token, expires = access.issue(preview_id, kind='share', issued_to=str(account.id))
         out.update(share_url=_access_url(preview['preview_url'], token), expires_at=expires)
     return out
+
+
+# The owner's button "sign in as the site administrator" (the owner, 2026-12-28; flag OMNI_OWNER_ACCESS, omni_prod/owner_entry.py).
+def _owner_entry_offered(preview: dict, account_id) -> bool:
+    """The flag is on for this account, the preview runs, and ITS version holds owner_access.py."""
+    if not owner_access.enabled(account_id) or preview['status'] != 'RUNNING' or not preview.get('preview_url'):
+        return False
+    version = _v28.engine.workspace.get(project_id=preview['project_id'], version_id=preview['version_id'])
+    return owner_access.held(version.repository())
+
+
+@app.get('/api/v28/projects/{project_id}/previews/{preview_id}/owner-entry')
+def v28_preview_owner_entry_offered(project_id: str, preview_id: str, request: Request) -> dict:
+    """Is the button drawn? Its own route, so a mistyped flag raises here and not in every preview status."""
+    preview = _owned_preview(project_id, preview_id, request)
+    account = _v28.account(_v28_bearer(request))
+    return {'available': _owner_entry_offered(preview, account.id)}
+
+
+@app.post('/api/v28/projects/{project_id}/previews/{preview_id}/owner-entry')
+def v28_preview_owner_entry(project_id: str, preview_id: str, request: Request, response: Response) -> dict:
+    """A one-time ticket into the product's administrator door. The preview host has written the ticket's hash before the
+    ticket is answered; the ticket is posted by the browser to claim_url, never put in an address."""
+    from .preview_access import QUERY_PARAM, PreviewAccess
+    preview = _owned_preview(project_id, preview_id, request)
+    account = _v28.account(_v28_bearer(request))
+    try:
+        if not owner_access.enabled(account.id):
+            raise owner_entry.OwnerEntryError('owner_access_off', 409)
+        if preview['status'] != 'RUNNING' or not preview.get('preview_url') or not preview.get('runtime_host'):
+            raise owner_entry.OwnerEntryError('preview_not_running', 409)
+        if not _owner_entry_offered(preview, account.id):
+            raise owner_entry.OwnerEntryError('owner_access_not_in_version', 409)
+        if preview.get('data_storage') != 'persistent':
+            raise owner_entry.OwnerEntryError('owner_access_no_data', 409)
+        ticket = owner_entry.request_ticket(os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0'), preview_id,
+                                            preview['runtime_host'])
+    except owner_entry.OwnerEntryError as exc:
+        raise HTTPException(exc.status, detail=exc.detail) from exc
+    # The router asks a private preview for the owner's link token on every request (preview_access); it is the same token
+    # as "open the preview", and the router sets its cookie on this one post (preview_inspector).
+    token, _ = PreviewAccess(_v28_pool).issue(preview_id, kind='owner', issued_to=str(account.id))
+    response.headers['Cache-Control'] = 'no-store'
+    return {'claim_url': preview['preview_url'].rstrip('/') + owner_entry.CLAIM_PATH + '?' + QUERY_PARAM + '=' + token,
+            'ticket': ticket}
 
 
 @app.delete('/api/v28/projects/{project_id}/previews/{preview_id}')

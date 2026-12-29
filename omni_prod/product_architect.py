@@ -21,6 +21,7 @@ from .product_spec import AcceptanceCriterion, ProductSpec, Requirement
 from .skills_registry import MasterSkillsRegistry, build_canonical_skills_registry
 from .infrastructure_registry import MANAGED_WEB_SAAS_V1, SELF_CONTAINED_WEB_V1
 from .universal_brain import OmniUniversalBrain
+from .owner_access import enabled as owner_access_enabled
 from .intent_terms import asks_sign_in, orders_taken, paid_elsewhere, has_exact_word, has_hebrew_word, has_lead, lead_form, shop_orders, technician_works
 
 # Self-contained profile floor (decision 2026-10-07 #27, consistent with the
@@ -226,6 +227,31 @@ def _collects_visitor_contact_data(prompt: str) -> bool:
                "lead capture", "lead form", "contact form",
                "collect email", "collect phone", "collect leads")
     return any(term in low for term in capture) or lead_form(low)
+
+
+# acceptance reads this default (web_saas_acceptance.PRIVATE_DEFAULT, the same word; a test keeps them equal)
+PRIVATE_DEFAULT = "private_submissions"
+
+
+def private_requirement(request: str) -> str:
+    """Who reads what visitors send. It reads nobody's words: the request itself goes with the rule."""
+    return ("Private submissions: a record that a visitor with no session can create is read only by the administrator and the "
+            "staff: through owner_access.py where the platform placed it beside the server code (leave it as written, and write "
+            "no sign-up, seed or password for them), otherwise through the roles of the business kit; by the one who sent it (their own session, or an unguessable code "
+            "of 16 characters or more that they were given); and by everybody only where the approved brief has a PUBLIC DISPLAY "
+            'line and that create step is marked "public": true. No other account reads it, the first one that registers '
+            "included: public sign-up never creates an administrator. Nobody but the administrator and the staff changes or deletes it. In the acceptance plan, the GET by which the "
+            'administrator reads such a record is marked "session": "administrator"; the platform signs in for it. The '
+            "request, as written: " + request)
+
+
+def _shared_tool_said(prompt: str) -> bool:
+    """The customer's own answer that everyone with the link sees and changes, as the LAST approved block records it."""
+    from .discovery import SHARED_TOOL_LINE
+    from .persistence import _MARKER
+    flat = " ".join((prompt or "").split())
+    blocks = list(_MARKER.finditer(flat))
+    return len(blocks) == 1 and SHARED_TOOL_LINE in flat[blocks[-1].end():]   # a second marker was typed by somebody: opens nothing
 
 
 # A WhatsApp *link* (wa.me / "קישור לוואטסאפ" / "whatsapp button") is a plain hyperlink, not a messaging
@@ -498,7 +524,7 @@ class ProductArchitect:
         # Capabilities, infrastructure, roles and data needs are detected from
         # the user's own request (plus the sign-in decision), never from the
         # brief text 148AI wrote; the full text still binds the spec and code.
-        from .discovery import detection_text
+        from .discovery import BRIEF_MARKER, detection_text
         intent = detection_text(clean) or clean
         # 2026-11-09 (café landing page blocked by an unpriced "integration.payment" from "ובלי תשלום"): what the
         # customer explicitly excludes is removed before ANY detector reads the request -- the brain, the
@@ -573,7 +599,13 @@ class ProductArchitect:
         # "No visitor sign-in" does not remove the admin-only management
         # security needed when contact/lead data is still being collected.
         # Fully content-only sites need neither user nor admin sessions.
-        operator_login_required = no_login_early and _collects_visitor_contact_data(intent)
+        collects = _collects_visitor_contact_data(intent)
+        # What visitors send is private wherever the product stores records at all, unless the customer's own answer makes it a
+        # shared tool: a fact of the product, not of its wording. Only with the owner's door switched on (default off).
+        from .intake.families import read_output_type as _output_type
+        private = (owner_access_enabled(self.account_id) and resolved.persistence == P.RECORDS
+                   and _output_type(clean) != 'game' and not _shared_tool_said(clean))
+        operator_login_required = no_login_early and (collects or private)
         if withdrawn:
             operator_login_required = False          # that sign-in protects saved details of visitors, and none are saved
         integrations_found = _without_excluded(self._infer_integrations(intent, capability_plan, lined),
@@ -591,7 +623,8 @@ class ProductArchitect:
             profile = MANAGED_WEB_SAAS_V1
         floor_spec = self._floor_spec(clean, decision, self_contained=embedded_db,
                                       content_only=content_only, no_login=no_login_early,
-                                      operator_login_required=operator_login_required)
+                                      operator_login_required=operator_login_required,
+                                      private_request=prompt.partition(BRIEF_MARKER)[0] if private else '')
         if withdrawn:
             stores = P.read_decision(clean).persistence == P.RECORDS
             left, known = KN.data_left(resolved.data_requirements, intent, stores)
@@ -654,6 +687,8 @@ class ProductArchitect:
         defaults = tuple(role_defaults + static_default + [profile.key, "vercel_release_target"])
         if not known:
             defaults += (KN.NOT_KEPT_DEFAULT,)
+        if private:
+            defaults += (PRIVATE_DEFAULT,)
         security = tuple(s for s in (
             "tenant_isolation",
             "least_privilege_rbac",
@@ -740,7 +775,7 @@ class ProductArchitect:
     @staticmethod
     def _floor_spec(prompt: str, decision, *, self_contained: bool = False,
                     content_only: bool = False, no_login: bool = False,
-                    operator_login_required: bool = False) -> ProductSpec:
+                    operator_login_required: bool = False, private_request: str = '') -> ProductSpec:
         title = decision.plan.title or prompt[:80]
         if content_only:
             return ProductArchitect._content_only_spec(prompt, title)
@@ -778,6 +813,8 @@ class ProductArchitect:
                 if r.id in ("platform-auth", "platform-rbac") else r
                 for r in requirements
             ]
+        if private_request.strip():
+            requirements.append(Requirement("platform-private", private_requirement(" ".join(private_request.split())), "security"))
         existing = {r.id for r in requirements}
         for module in decision.plan.modules:
             rid = "module-" + re.sub(r"[^a-z0-9]+", "-", module.lower()).strip("-")

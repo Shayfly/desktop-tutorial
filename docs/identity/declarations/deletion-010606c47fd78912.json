@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_conversation_in_the_customers_language.py",
+ "deleted_sha256": "610e5d2ff1a349c26f97a54d1d43ee89c1a2f48445b441846ff1b18d0ba2d7e9",
+ "reason": "Two lines replaced to add the second wording of the sign-in question, which is asked and is not in QUESTIONS, to the questions that must have Arabic and to the set of keys allowed; both checks cover one question more.",
+ "pr": "claude/owner-only-sign-in",
+ "author": "claude",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "not signed: prepared by Claude Code for the owner's signature"
+}

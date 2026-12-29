@@ -13,6 +13,7 @@ import copy
 import http.cookiejar
 import json
 import re
+import secrets
 from dataclasses import dataclass, replace
 from typing import Any, Mapping, Protocol, Sequence
 from urllib import error as urlerror
@@ -285,6 +286,7 @@ class AcceptanceReport:
     runtime_logs: str | None = None
     not_required_kinds: tuple[str, ...] = ()
     not_verified_steps: tuple[str, ...] = ()
+    private_records: tuple = ()                        # section 15's verdicts, {check, verdict, reason, request}; report only
 
     def with_runtime_logs(self, logs: str | None) -> 'AcceptanceReport':
         if logs is None:
@@ -301,13 +303,494 @@ class AcceptanceReport:
             'not_required_kinds': list(self.not_required_kinds),
             'not_verified_steps': list(self.not_verified_steps),
             'runtime_logs': self.runtime_logs,
+            **({'private_records': list(self.private_records)} if self.private_records else {}),
         }
+
+
+# ---- who reads what visitors send (docs/design/owner-access.md part 2, section 15). REPORT ONLY ---------------------------
+# The gate reads nobody's words. It sends records of its own with marks of its own, asks for them as people who must not
+# see them, and as the administrator who must. Each check ends PROVEN, FAILED, NOT_PROVEN or NOT_APPLICABLE with a reason;
+# none of them changes the report's status yet. A request that could not be made is NOT_PROVEN, never a pass.
+_PRIVATE_DEFAULT = 'private_submissions'          # product_architect.PRIVATE_DEFAULT
+_PUBLIC_GRANT = 'PUBLIC DISPLAY: '                # discovery.PUBLIC_DISPLAY_PREFIX
+_MARKER_VALUE = 'pv-' + secrets.token_hex(8)      # ${marker}: a plan may put it in the record it creates
+_SIGNUP_PATH = re.compile(r'sign[-_]?up|register|registration', re.I)
+_LOGIN_PATH = re.compile(r'log[-_]?in|sign[-_]?in|session|auth/?$', re.I)
+_OWN_GROUP = re.compile(r'org|company|tenant|workspace', re.I)      # a sign-up that opens a group of its own gets its own
+_NOT_FREE_TEXT = re.compile(r'\s*(?:\S+@\S+|[+\d\s().:/\-]+|\d{4}-\d\d-\d\dT[\d:.+Z\-]+|(?:https?:)?//?\S*)?\s*\Z')
+_ADMIN_SESSION = 'administrator'
+
+
+def _keeps_private(contract: Mapping[str, Any] | None) -> bool:
+    contract = contract or {}
+    return _PRIVATE_DEFAULT in set(map(str, contract.get('defaults') or contract.get('defaults_applied') or ()))
+
+
+def _public_granted(contract: Mapping[str, Any] | None) -> bool:
+    """A PUBLIC DISPLAY line inside the LAST approved block: words of the request above it grant nothing."""
+    text = str((contract or {}).get('prompt') or '')
+    marker = '--- Approved project brief (binding; fingerprint '
+    return text.count(marker) == 1 and ('\n' + _PUBLIC_GRANT) in text[text.find(marker):]   # a second marker opens nothing
+
+
+def _marked(body, value: str, longest_only: bool = False):
+    """A copy of the body with `value` appended to every free-text string (or to the longest one only); None when the body
+    has no free text. E-mail, phone, date, number and address shaped strings and secrets are left as they are."""
+    free: list = []
+
+    def walk(node, path):
+        if isinstance(node, Mapping):
+            for key, item in node.items():
+                if 'pass' not in str(key).lower():
+                    walk(item, (*path, key))
+        elif isinstance(node, list):
+            for i, item in enumerate(node):
+                walk(item, (*path, i))
+        elif isinstance(node, str) and not _NOT_FREE_TEXT.match(node) and '${' not in node:
+            free.append((path, node))
+    walk(body, ())
+    if not free:
+        return None
+    if longest_only:
+        free = [max(free, key=lambda item: len(item[1]))]
+    out = json.loads(json.dumps(body))
+    for path, text in free:
+        node = out
+        for key in path[:-1]:
+            node = node[key]
+        node[path[-1]] = f'{text} {value}'
+    return out
+
+
+def _unguessable(value) -> bool:
+    text = str(value)
+    return len(text) >= 16 and not text.isdigit()
+
+
+def _account_step(personas, path: re.Pattern):
+    for persona in personas:
+        for step in persona.get('steps', ()):
+            body = step.get('json')
+            if (str(step.get('method') or 'GET').upper() == 'POST' and step.get('kind') != 'data_create'
+                    and path.search(str(step.get('path') or '')) and isinstance(body, Mapping)
+                    and any('pass' in str(k).lower() for k in body)):
+                return step
+    return None
+
+
+def _bearer(response) -> dict:
+    try:
+        data = response.json()
+    except ValueError:
+        return {}
+    for item in (data, *(data.values() if isinstance(data, Mapping) else ())):
+        if isinstance(item, Mapping):
+            for key in ('token', 'access_token', 'accessToken', 'jwt', 'id_token'):
+                if isinstance(item.get(key), str) and item[key]:
+                    return {'Authorization': 'Bearer ' + item[key]}
+    return {}
+
+
+def _shows_marker(response, value: str = _MARKER_VALUE) -> bool:
+    return 200 <= response.status < 300 and _text_contains(response.text(), value)
+
+
+class _PrivateRecords:
+    """One run of section 15 against one running product. `hooks` is what only the operator of the sandbox can do: write a
+    ticket into the data folder, start the product again, start it with an empty folder, read its output. Without it the
+    checks that need it are NOT_PROVEN."""
+
+    def __init__(self, runner, base_url: str, personas, hooks=None):
+        self.runner, self.base, self.personas, self.hooks = runner, base_url, personas, hooks
+        self.results: list[dict] = []
+        self.owner_headers: dict = {}
+        self.secrets: list[str] = []
+        self._owner = None          # (name, password) once the door made the administrator
+        self._door_missing = None   # why the administrator's door was not opened
+
+    def add(self, check: str, verdict: str, reason: str = '', request: str = '', asked: int = 0) -> None:
+        self.results.append({'check': check, 'verdict': verdict, 'reason': reason, 'request': request,
+                             **({'asked': asked} if asked else {})})
+
+    def _client(self):
+        return type(self.runner.transport)()
+
+    def _ask(self, client, method: str, path: str, headers=None, body=None):
+        return client.request(method=method, url=self.base + path, headers=dict(headers or {}), json_body=body,
+                              timeout_seconds=self.runner.timeout_seconds)
+
+    # ---- the administrator's door (part 1, section 6, steps 1-4)
+    def open_door(self) -> None:
+        if self.hooks is None:
+            self._door_missing = 'this run cannot write a ticket into the product\'s data folder'
+            return
+        client = self._client()
+        try:
+            me = self._ask(client, 'GET', '/owner/me')
+            if me.status == 404:
+                self._door_missing = 'the product has no /owner door (GET /owner/me is 404)'
+                return
+            if me.status != 401:
+                self.add('door', 'FAILED', f'GET /owner/me with no session answered {me.status}', 'GET /owner/me')
+                return
+            for label, seconds in (('a ticket nobody wrote', None), ('an expired ticket', -60)):
+                ticket = secrets.token_urlsafe(32)
+                if seconds is not None:
+                    self.hooks.ticket(ticket, seconds)
+                got = self._ask(client, 'POST', '/owner/claim', body={'ticket': ticket})
+                if got.status != 403:
+                    self.add('door', 'FAILED', f'{label} was answered {got.status}, not 403', 'POST /owner/claim')
+                    return
+            ticket = secrets.token_urlsafe(32)
+            name, password = 'owner-' + secrets.token_hex(3), secrets.token_urlsafe(12)
+            self.secrets += [ticket, password]
+            self.hooks.ticket(ticket, 600)
+            claim = self._ask(client, 'POST', '/owner/claim', body={'ticket': ticket, 'name': name, 'password': password})
+            cookie = str(claim.headers.get('set-cookie') or '').split(';')[0]
+            if claim.status != 200 or '=' not in cookie:               # the name is the module's own
+                self.add('door', 'FAILED', f'a live ticket was answered {claim.status} with no administrator session',
+                         'POST /owner/claim')
+                return
+            who = self._ask(self._client(), 'GET', '/owner/me', {'Cookie': cookie})
+            if who.status != 200 or '"admin"' not in who.text():
+                self.add('door', 'FAILED', 'the session of the ticket is not the administrator', 'GET /owner/me')
+                return
+            again = self._ask(self._client(), 'POST', '/owner/claim', body={'ticket': ticket})
+            if again.status != 403:
+                self.add('door', 'FAILED', f'a used ticket was answered {again.status}, not 403', 'POST /owner/claim')
+                return
+            self.owner_headers, self._owner = {'Cookie': cookie}, (name, password)
+            self.add('door', 'PROVEN', 'no ticket, an expired one and a used one are refused; a live one opens')
+        except Exception as exc:
+            self._door_missing = f'the door could not be tried: {type(exc).__name__}: {exc}'[:200]
+
+    # ---- the platform's own records and accounts
+    def _send(self, step, variables):
+        """(record, why not). A copy of a data_create step sent by a client with no session, with a mark of its own."""
+        value = 'private-record-' + secrets.token_hex(6)
+        template = step.get('json')
+        bodies = [_marked(template, value), _marked(template, value, longest_only=True)]
+        if '${marker}' in json.dumps(template, ensure_ascii=False):
+            bodies.append(json.loads(json.dumps(template, ensure_ascii=False).replace('${marker}', value)))
+        status = None
+        client = self._client()
+        for body in (b for b in bodies if b is not None):
+            path = _resolve(step.get('path') or '/', variables)
+            answer = self._ask(client, str(step.get('method') or 'POST').upper(), path, body=_resolve(body, variables))
+            status = answer.status
+            if status in (401, 403):
+                return None, ('refused', status)
+            if status < 400:
+                captured = {}
+                for name, where in (step.get('capture') or {}).items():
+                    try:
+                        _capture({name: where}, answer, captured)
+                    except Exception:       # a capture the copy's answer has not: that address is not built for it
+                        pass
+                try:
+                    data = answer.json()                        # the number the product gave the record, asked by others later
+                    ident = data.get('id') if isinstance(data, Mapping) else None
+                except ValueError:
+                    ident = None
+                return {'value': value, 'captured': captured, 'id': ident, 'path': path.partition('?')[0], 'client': client,
+                        'step': step}, None
+        return None, ('unmarkable', status)
+
+    def _records(self, variables):
+        records, refused, problems = [], 0, []
+        for persona in self.personas:
+            for step in persona.get('steps', ()):
+                if step.get('kind') != 'data_create':
+                    continue
+                try:
+                    record, why = self._send(step, variables)
+                except Exception as exc:
+                    problems.append(f'{step.get("id")}: {type(exc).__name__}: {exc}'[:160])
+                    continue
+                if record is None:
+                    if why[0] == 'refused':
+                        refused += 1
+                    else:
+                        problems.append(f'{step.get("id")}: not markable' + (f' (answered {why[1]})' if why[1] else
+                                                                            ': the step sends no free text'))
+                    continue
+                records.append(record)
+        return records, refused, problems
+
+    def _addresses(self, record, variables):
+        """(addresses others may try {path: guessable}, the sender's own addresses). Built from every GET of the plan and,
+        for the record itself, /admin, its export and, when its id can be guessed, the record by id."""
+        others, own = {}, []
+        for persona in self.personas:
+            for step in persona.get('steps', ()):
+                if str(step.get('method') or 'GET').upper() != 'GET':
+                    continue
+                template = str(step.get('path') or '/')
+                if '${marker}' in template:
+                    continue
+                names = _VAR.findall(template)
+                if any(n in variables and n not in record['captured'] and _unguessable(variables[n]) for n in names):
+                    continue                    # a credential of the plan's (a token in the query): never sent by others
+                try:
+                    path = _resolve(template, {**variables, **record['captured']})
+                except ValueError:
+                    continue
+                mine = [record['captured'][n] for n in names if n in record['captured']]
+                if any(_unguessable(v) for v in mine):
+                    own.append(path)            # the code its sender was given: theirs, not asked by others
+                else:
+                    others[path] = others.get(path, False) or bool(mine)
+        others.setdefault('/admin', False)
+        others.setdefault(record['path'] + '/export', False)
+        for value in (*record['captured'].values(), record.get('id')):
+            if isinstance(value, (str, int)) and not _unguessable(value) and re.fullmatch(r'[A-Za-z0-9_\-]+', str(value)):
+                others[record['path'] + '/' + str(value)] = True
+        return others, own
+
+    def _read(self, reader, headers, path, values, method='GET', body=None):
+        """(the marks shown, why it could not be asked)."""
+        try:
+            answer = self._ask(reader, method, path, headers, body)
+        except Exception as exc:
+            return [], f'{type(exc).__name__}: {exc}'[:120]
+        return [v for v in values if _shows_marker(answer, v)], None
+
+    def _outsider(self, check, reader, headers, addresses, values, who, proven_by, method='GET', body=None,
+                  what='the plan\'s, /admin, export, record by id'):
+        """A reader who must see none of `values`."""
+        failed, errors, asked = 0, [], 0
+        for path, guessable in addresses.items():
+            shown, error = self._read(reader, headers, path, values, method, body)
+            if error:
+                errors.append(f'{method} {path}: {error}')
+                continue
+            asked += 1
+            if shown:
+                failed += 1
+                self.add(check, 'FAILED', f'what a visitor sent is shown to {who}' + (': guessable address' if guessable else ''),
+                         f'{method} {path}')
+        if failed:
+            return
+        if errors:
+            self.add(check, 'NOT_PROVEN', 'some addresses could not be asked: ' + '; '.join(errors[:3]))
+        elif not asked:
+            self.add(check, 'NOT_PROVEN', 'there was no address to ask')
+        elif not proven_by:
+            self.add(check, 'NOT_PROVEN', f'{asked} addresses asked and none showed the record, but neither its sender nor the '
+                     'administrator was shown it either, so its absence proves nothing')
+        else:
+            self.add(check, 'PROVEN', f'{asked} addresses asked ({what}): none showed it', asked=asked)
+
+    def _account(self):
+        """(client, headers, None) of an account the platform registers itself, or (None, None, (verdict, reason))."""
+        signup = _account_step(self.personas, _SIGNUP_PATH)
+        if signup is None:
+            return None, None, ('NOT_APPLICABLE', 'the plan has no public sign-up step')
+        tag, password = secrets.token_hex(4), 'Pv-' + secrets.token_urlsafe(12) + '1!'
+        self.secrets.append(password)
+
+        def own(body):
+            out = dict(body)
+            for key in out:
+                low = str(key).lower()
+                if 'mail' in low:
+                    out[key] = f'private-{tag}@example.com'
+                elif low in ('user', 'username', 'user_name', 'login'):
+                    out[key] = f'private{tag}'
+                elif 'pass' in low:
+                    out[key] = password
+                elif _OWN_GROUP.search(low):
+                    out[key] = f'private-{tag}'
+            return out
+        client, headers, cookie = self._client(), {}, ''
+        try:
+            steps = [signup, _account_step(self.personas, _LOGIN_PATH)]
+            body = own(_resolve(signup['json'], {}))
+            for n, step in enumerate(steps):
+                if step is None or (n and step is signup):
+                    continue
+                sent = body if not n else {k: body.get(k, v) for k, v in own(_resolve(step['json'], {})).items()}
+                answer = self._ask(client, 'POST', _resolve(step.get('path'), {}), body=sent)
+                if answer.status >= 400:
+                    if n:
+                        break
+                    return None, None, ('NOT_PROVEN', f'the product refused the sign-up with {answer.status}')
+                headers = _bearer(answer) or headers
+                cookie = str(answer.headers.get('set-cookie') or '') or cookie
+        except Exception as exc:
+            return None, None, ('NOT_PROVEN', f'the sign-up could not be made: {type(exc).__name__}: {exc}'[:200])
+        if not headers and not cookie:
+            return None, None, ('NOT_PROVEN', 'the new account was given no session cookie and no token this check knows')
+        if not headers and 'secure' in cookie.lower():          # a Secure cookie is not sent over the sandbox's plain http
+            headers = {'Cookie': cookie.split(';')[0]}
+        return client, headers, None
+
+    # ---- after the plan
+    def after_plan(self, variables) -> list[dict]:
+        try:
+            self._after_plan(variables)
+        except Exception as exc:          # the check itself may never end as "nothing to report"
+            self.add('gate', 'NOT_PROVEN', f'the check stopped: {type(exc).__name__}: {exc}'[:300])
+        return self.results
+
+    def _after_plan(self, variables) -> None:
+        records, refused, problems = self._records(variables)
+        for problem in problems:
+            self.add('record', 'NOT_PROVEN', problem)
+        granted = _public_granted(self.runner.contract)
+        private = []
+        for record in records:
+            if record['step'].get('public') is True:
+                if granted:
+                    continue
+                self.add('public_display', 'FAILED', 'public_without_grant: the plan marks this record public and the customer '
+                         'never chose to show it', f'POST {record["path"]}')
+            private.append(record)
+        if not private:
+            if records:
+                self.add('stranger', 'NOT_APPLICABLE', 'every record a visitor can send is shown to all by the customer\'s choice')
+            elif problems:
+                self.add('stranger', 'NOT_PROVEN', 'no record could be sent with a mark')
+            else:
+                self.add('stranger', 'NOT_APPLICABLE', 'no data_create step of the plan is accepted from a client with no session'
+                         if refused else 'the plan has no data_create step')
+            self._after_restart()
+            return
+        values = [r['value'] for r in private]
+        addresses, own = {}, []
+        for record in private:
+            others, mine = self._addresses(record, variables)
+            own += [(record, p) for p in mine]
+            for path, guessable in others.items():
+                addresses[path] = addresses.get(path, False) or guessable
+        sender_saw = any(self._read(r['client'], {}, path, [r['value']])[0] for r, path in own)
+        owner_saw = self._owner_reads(addresses, private)
+        seen = sender_saw or owner_saw
+        stranger_asked = self._client()
+        self._outsider('stranger', stranger_asked, {}, addresses, values, 'a client with no session', seen)
+        client, headers, why = self._account()
+        if why:
+            self.add('new_account', *why)
+        else:
+            self._outsider('new_account', client, headers, addresses, values, 'an account that was just registered', seen)
+            try:
+                me = self._ask(client, 'GET', '/owner/me', headers)
+                if me.status == 200:
+                    self.add('new_account', 'FAILED', 'a new account is let in as staff or administrator', 'GET /owner/me')
+            except Exception:
+                pass                                    # the addresses above already say what could not be asked
+        self._other_ways(private, addresses, values, seen)
+        self._after_restart()
+        self._first_account(private, variables, seen)
+
+    def _other_ways(self, private, addresses, values, seen) -> None:
+        """The ways a list is left open that no step of the plan shows: another address of the code, a search, a list by
+        POST, a request that poses as local. Only when the worker sent the addresses written in the product's code."""
+        routes = (self.runner.contract or {}).get('product_routes')
+        if routes is None:
+            return
+        others = {}
+        for route in routes:
+            if route.endswith('/'):                     # a prefix the server cuts: asked with the numbers the records got
+                for record in private:
+                    if isinstance(record.get('id'), int):
+                        others[route + str(record['id'])] = True
+            else:
+                others[route] = False
+        client = self._client()
+        fresh = {p: g for p, g in others.items() if p not in addresses}
+        # the query asks for the start every mark has, so a page that repeats the query does not show a mark
+        search = {f'{p}?{name}=private-record': False for p in others for name in ('q', 'search', 'query')}
+        code = 'the addresses in the code, plain and as a search'
+        self._outsider('other_address', client, {}, {**fresh, **search}, values, 'a client with no session, at an address '
+                       'the plan never asks', seen, what=code)
+        self._outsider('post_read', client, {}, others, values, 'a client with no session that sends a POST', seen,
+                       method='POST', body={'q': 'private-record'}, what='the addresses in the code, by POST')
+        local = {'X-Forwarded-For': '127.0.0.1', 'X-Real-IP': '127.0.0.1', 'Forwarded': 'for=127.0.0.1'}
+        already = {r['request'] for r in self.results if r['verdict'] == 'FAILED'}       # open without the headers too
+        self._outsider('forwarded_for', self._client(), local,
+                       {p: g for p, g in {**addresses, **others}.items() if f'GET {p}' not in already}, values,
+                       'a client that says it is the server itself', seen, what='every address above, with forwarded headers')
+
+    def _owner_reads(self, addresses, private) -> bool:
+        if not self.owner_headers:
+            self.add('administrator_reads', 'NOT_PROVEN', self._door_missing or 'the administrator\'s door did not open')
+            return False
+        paths = list(addresses)          # not the sender's own address: the administrator was never given the sender's code
+        missing = []
+        for record in private:
+            client = self._client()
+            if not any(self._read(client, self.owner_headers, p, [record['value']])[0] for p in paths):
+                missing.append(record['path'])
+        if not missing:
+            self.add('administrator_reads', 'PROVEN', 'the administrator is shown what a visitor sent')
+            return True
+        marked = any(str(s.get('session')) == _ADMIN_SESSION for p in self.personas for s in p.get('steps', ()))
+        self.add('administrator_reads', 'FAILED' if marked else 'NOT_PROVEN',
+                 ('the administrator is not shown what a visitor sent' if marked else
+                  'no GET of the plan is marked "session": "administrator", and no address showed it to the administrator')
+                 + ': ' + ', '.join(sorted(set(missing))))
+        return len(missing) < len(private)
+
+    def _after_restart(self) -> None:
+        if not self._owner:
+            return
+        try:
+            self.base = self.hooks.restart()
+            got = self._ask(self._client(), 'POST', '/owner/signin',
+                            body={'name': self._owner[0], 'password': self._owner[1]})
+            if got.status == 200:
+                self.add('after_restart', 'PROVEN', 'the administrator signs in after the product starts again')
+            else:
+                self.add('after_restart', 'FAILED', f'after a restart the administrator\'s sign-in is answered {got.status}',
+                         'POST /owner/signin')
+        except Exception as exc:
+            self.add('after_restart', 'NOT_PROVEN', f'{type(exc).__name__}: {exc}'[:200])
+
+    def _first_account(self, private, variables, seen) -> None:
+        if self.hooks is None:
+            self.add('first_account', 'NOT_PROVEN', 'this run cannot start the product again with an empty folder')
+        else:
+            try:
+                self.base = self.hooks.fresh()
+                client, headers, why = self._account()
+                if why:
+                    self.add('first_account', *why)
+                else:
+                    records = [self._send(r['step'], {})[0] for r in private]
+                    records = [r for r in records if r]
+                    if not records:
+                        self.add('first_account', 'NOT_PROVEN', 'in an empty product no record could be sent (it may need data '
+                                 'the plan made first)')
+                    else:
+                        addresses = {}
+                        for record in records:
+                            for path, guessable in self._addresses(record, {})[0].items():
+                                addresses[path] = addresses.get(path, False) or guessable
+                        self._outsider('first_account', client, headers, addresses, [r['value'] for r in records],
+                                       'the first account that registered', seen)
+            except Exception as exc:
+                self.add('first_account', 'NOT_PROVEN', f'{type(exc).__name__}: {exc}'[:200])
+        self._secrets_in_output()
+
+    def _secrets_in_output(self) -> None:
+        if self.hooks is None or not self.secrets:
+            return
+        try:
+            output = self.hooks.output()
+        except Exception as exc:
+            self.add('output', 'NOT_PROVEN', f'{type(exc).__name__}: {exc}'[:200])
+            return
+        if any(s in output for s in self.secrets):
+            self.add('output', 'FAILED', 'a ticket or a password of this run was printed by the product')
+        else:
+            self.add('output', 'PROVEN', 'no ticket and no password of this run is in the product\'s output')
 
 
 class WebSaaSAcceptanceRunner:
     def __init__(self, *, transport: HttpTransport | None = None,
                  required_kinds: Sequence[str] = WEB_SAAS_REQUIRED_KINDS,
-                 timeout_seconds: float = 10.0, build_contract: Mapping[str, Any] | None = None):
+                 timeout_seconds: float = 10.0, build_contract: Mapping[str, Any] | None = None, hooks=None):
         self.transport = transport or UrllibSessionTransport()
         requested = tuple(str(x).strip() for x in required_kinds if str(x).strip())
         floor, not_required = acceptance_scope(build_contract)
@@ -316,6 +799,8 @@ class WebSaaSAcceptanceRunner:
         # deterministic floor prevents model output from weakening M5 acceptance.
         self.required_kinds = tuple(k for k in dict.fromkeys((*floor, *requested)) if k not in not_required)
         self.timeout_seconds = float(timeout_seconds)
+        self.keeps_private = _keeps_private(build_contract)
+        self.contract, self.hooks = build_contract, hooks
 
     def verify(self, preview: Mapping[str, Any], contract: Any,
                personas: Sequence[Mapping[str, Any]]) -> AcceptanceReport:
@@ -335,6 +820,9 @@ class WebSaaSAcceptanceRunner:
         passed_kinds: set[str] = set()
         variables: dict[str, Any] = {}
         not_verified: list[str] = []
+        gate = _PrivateRecords(self, base_url, personas, self.hooks) if self.keeps_private else None
+        if gate is not None:
+            gate.open_door()
 
         for persona in personas:
             persona_id = str(persona.get('id') or '').strip()
@@ -357,6 +845,8 @@ class WebSaaSAcceptanceRunner:
                     if not isinstance(path, str) or not path.startswith('/') or path.startswith('//'):
                         raise ValueError('path must be a relative absolute-path beginning with one /')
                     headers = _resolve(step.get('headers') or {}, variables)
+                    if gate is not None and step.get('session') == _ADMIN_SESSION:
+                        headers = {**headers, **gate.owner_headers}
                     body = _resolve(step.get('json'), variables)
                     timeout = float(step.get('timeout_seconds', self.timeout_seconds))
                     if step.get('concurrent'):
@@ -369,6 +859,9 @@ class WebSaaSAcceptanceRunner:
                             method=method, url=base_url + path, headers=headers, json_body=body,
                             timeout_seconds=timeout,
                         )
+                        for key in ('expect_text_contains', 'expect_json_contains'):
+                            if '${marker}' in json.dumps(step.get(key), ensure_ascii=False):
+                                step[key] = json.loads(json.dumps(step[key]).replace('${marker}', _MARKER_VALUE))
                         detail = _assert_response(step, resp)
                     _capture(step.get('capture') or {}, resp, variables)
                     passed = True
@@ -394,6 +887,8 @@ class WebSaaSAcceptanceRunner:
                 if 'resp' in locals():
                     del resp
 
+        private_records = tuple(gate.after_plan(variables)) if gate is not None else ()
+
         missing_ids = tuple(sorted(contract_ids - passed_ids))
         missing_kinds = tuple(sorted(set(self.required_kinds) - passed_kinds))
         failed_count = sum(1 for x in checks if not x.passed)
@@ -412,7 +907,7 @@ class WebSaaSAcceptanceRunner:
             checks=tuple(checks), covered_acceptance_ids=tuple(sorted(passed_ids)),
             missing_acceptance_ids=missing_ids, covered_kinds=tuple(sorted(passed_kinds)),
             missing_kinds=missing_kinds, not_required_kinds=self.not_required_kinds,
-            not_verified_steps=tuple(not_verified),
+            not_verified_steps=tuple(not_verified), private_records=private_records,
         )
 
     def _invalid(self, summary: str, *, missing_ids: set[str] | None = None) -> AcceptanceReport:
@@ -522,6 +1017,8 @@ def _builtin_variable(key: str) -> str | None:
     today = datetime.date.today()
     if key == 'today':
         return today.isoformat()
+    if key == 'marker':
+        return _MARKER_VALUE
     m = _DATE_VAR.match(key)
     if m:
         days = int(m.group(2)) * (1 if m.group(1) == 'plus' else -1)

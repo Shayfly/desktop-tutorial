@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import secrets
 import threading
 import time
@@ -36,6 +37,9 @@ MODES = ('PRIVATE', 'SHARED', 'PUBLIC')
 QUERY_PARAM = '__148ai_access'
 COOKIE = 'omni_prv'
 HEADER = 'X-148ai-Preview-Access'
+# what issue() makes is secrets.token_urlsafe(32): 43 of these characters. A token of any other shape was never ours, and
+# one with a line break in it would otherwise end up inside a Set-Cookie header.
+TOKEN_FORMAT = re.compile(r'[A-Za-z0-9_-]{20,128}')
 
 
 def _hash(token: str) -> str:
@@ -140,6 +144,17 @@ class PreviewAccess:
                 self._cache.pop(('mode', preview_id), None)
             mode = self.mode(preview_id)
         return kind == 'share' and mode == 'SHARED'
+
+    def stored_owner_token(self, preview_id: str, token: str) -> bool:
+        """Is this a live owner token of this preview? Asked of the table itself: allows() says yes to anyone on a PUBLIC
+        preview without looking at the token."""
+        if not TOKEN_FORMAT.fullmatch(token or ''):
+            return False
+        with self.pool.connection() as conn:
+            row = conn.execute("SELECT 1 FROM preview_access_tokens WHERE token_hash = %s AND preview_id = %s "
+                               "AND kind = 'owner' AND revoked_at IS NULL AND expires_at > now()",
+                               (_hash(token), preview_id)).fetchone()
+        return row is not None
 
     def record_denied(self, preview_id: str) -> None:
         """Aggregated per preview and minute (scanners must not flood the audit)."""

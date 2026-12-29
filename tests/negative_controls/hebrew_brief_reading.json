@@ -12,13 +12,13 @@
    "mutations": [
     {
      "file": "omni_prod/discovery.py",
-     "old": "    if asks_sign_in(prompt or '') and not only_the_owner_signs_in(prompt or ''):\n",
+     "old": "    if asks_sign_in(prompt or '') and (switched_on() or not only_the_owner_signs_in(prompt or '')):\n",
      "new": "    if False:\n"
     },
     {
      "file": "omni_prod/discovery.py",
-     "old": "q.field not in hints and asks_sign_in(brief.prompt) and",
-     "new": "q.field not in hints and False and"
+     "old": "    if q.field == 'login' and asks_sign_in(brief.prompt) and (\n",
+     "new": "    if False and (\n"
     }
    ],
    "targets": [

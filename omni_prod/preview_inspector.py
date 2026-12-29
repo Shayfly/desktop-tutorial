@@ -31,7 +31,10 @@ import os
 import re
 from http.server import ThreadingHTTPServer
 from urllib.parse import urlsplit
+from urllib.parse import parse_qs
 
+from .owner_entry import CLAIM_PATH
+from .preview_access import COOKIE, OWNER_TTL, QUERY_PARAM, TOKEN_FORMAT
 from .preview_router import RouteTable, _token_from, make_handler, preview_id_for_host
 
 INSPECTOR_PATH = '/__148ai/inspector.js'
@@ -137,6 +140,9 @@ def inject(html_bytes: bytes) -> bytes:
     return html_bytes + tag
 
 
+_CONTROL = re.compile(r'[\x00-\x08\x0a-\x1f\x7f]')       # everything but the tab
+
+
 def _split_response(raw: bytes):
     head, sep, body = raw.partition(b'\r\n\r\n')
     if not sep:
@@ -195,7 +201,41 @@ def make_inspecting_handler(routes: RouteTable, suffix: str, upstream_host: str 
             except Exception:
                 return False
 
+        def send_header(self, keyword, value):
+            # One place for every header of every answer, the product's own included: a control character in one (a line
+            # break would start a header of its own) means it is not sent.
+            if _CONTROL.search(f'{keyword}{value}'):
+                print(f'preview router: a header with a control character was not sent ({len(str(value))} characters)',
+                      flush=True)
+                return
+            super().send_header(keyword, value)
+
+        def end_headers(self):
+            # The owner's button (omni_prod/owner_entry.py) posts into a new tab that has no cookie of this preview yet, and
+            # the router exchanges a link token for its cookie only on GET. On that one post, with a stored owner token of
+            # this preview, the answer carries the cookie, so the pages after the product's redirect open. (The router's
+            # own file is one of the rollback-verified four and is not changed.)
+            if self.command == 'POST' and access is not None and urlsplit(self.path).path == CLAIM_PATH:
+                token, from_query = _token_from(self)
+                if from_query and self._owner_token(token):
+                    self.send_header('Set-Cookie', f'{COOKIE}={token}; Path=/; Max-Age={int(OWNER_TTL.total_seconds())}; '
+                                                   'HttpOnly; Secure; SameSite=None; Partitioned')
+                    self.send_header('Referrer-Policy', 'no-referrer')
+            super().end_headers()
+
+        def _owner_token(self, token) -> bool:
+            pid = preview_id_for_host(self.headers.get('Host', ''), suffix)
+            try:
+                return bool(pid and routes.port_for(pid) and access.stored_owner_token(pid, token))
+            except Exception:
+                return False
+
         def _inspect_route(self):
+            # Before the router reads it, for every method and every preview mode: its GET exchange puts the link token
+            # into Set-Cookie, and on a PUBLIC preview nothing has looked at the token by then.
+            given = parse_qs(urlsplit(self.path).query).get(QUERY_PARAM) or []
+            if any(not TOKEN_FORMAT.fullmatch(t) for t in given):
+                return self._plain(400, 'This link is not valid.')
             if not on or not allowed:
                 return Base._route(self)
             path = urlsplit(self.path).path
