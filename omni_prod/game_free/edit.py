@@ -184,16 +184,16 @@ class FreeGameEditEngine:
             if (mark := CG.MARK.fullmatch(followup.strip())):
                 return CG.build(self, spec=spec, repository=repository, digest=mark[1], state=state, target_markets=target_markets, rights_evidence=rights_evidence)
             try:
-                result, _ = self.road(spec, repository, followup, state, more=CG.ask_for(repository), gateway=CG.Listening(self.gateway, asks=True))
+                result, _ = self.road(spec, repository, followup, state, more=CG.ask_for(repository), gateway=CG.Listening(self.gateway, asks=True), check=CG.reads_packs(self, repository))
             except CG.Asked as asked:
                 try:
                     return CG.proposal(self, spec=spec, repository=repository, state=state, answer=asked.answer, followup=followup, target_markets=target_markets, rights_evidence=rights_evidence)
                 except CG.Plain:          # nothing new was named: it is a change of the game
-                    result, _ = self.road(spec, repository, followup, state)
+                    result, _ = self.road(spec, repository, followup, state, check=CG.reads_packs(self, repository))
         elif CG.digest_in(followup) is not None:          # the worker refuses it before this (continue_game.the_request)
             raise CG.Refused('the mark of an addition reached an engine with OMNI_GAME_CONTINUE off: it is not a request and no model reads it')
         else:
-            result, _ = self.road(spec, repository, followup, state)
+            result, _ = self.road(spec, repository, followup, state, check=CG.reads_packs(self, repository))
         candidate = dict(result.repository)
         assessment = ChangeAssessment('change_request', 'a change to a free-form game (game_free/edit.py): the whole game code rewritten with only the asked change', (), True)
         gates = self.gates._evaluate_gates(report=result.report, spec=spec, repository=candidate, followup=followup,

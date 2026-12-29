@@ -313,7 +313,7 @@ def _screen(m, lang):
     parts = [tables, f"const S = {{lang: {json.dumps(lang)}, me: null, signedIn: true, mod: {json.dumps(m)}}};", assigns,
              'function t(k) { return T[S.lang][k]; }', 'console.error = () => {};',
              'const out = []; const h = (tag, attrs, ...kids) => ({ tag, kids });',
-             'const box = { replaceChildren: (...k) => { const walk = (n) => { if (typeof n === "string") out.push(n); else if (n) (n.kids || []).forEach(walk); }; k.forEach(walk); } };',
+             'const box = { replaceChildren: (...k) => { const walk = (n) => { if (typeof n === "string") out.push(n); else if (n) (n.kids || []).forEach(walk); }; k.forEach((n) => walk(n === null ? "null" : n)); } };',
              'const $ = (id) => id === "modifyState" ? box : id === "followup" ? { value: "" } : {}; const currentVersionId = () => "v1"; const modActive = () => false; const decideMod = () => {}; const cancelMod = () => {};',
              *(_const(source, c) for c in ('NOT_CHARGED_BILLING', 'NOT_CHARGED_CODES', 'CHARGE_UNKNOWN_CODES', 'MOD_GATE_CODES', 'MOD_WORDS_AS', 'MOD_FAIL_ACTION', 'LOGGED_NO_WORDS')),
              *(_fn(source, f) for f in ('noWordsFor', 'notChargedFor', 'ownerView', 'modFailureView', 'modOutcomeView', 'reviewWords', 'againOf', 'retryAddition', 'againRow', 'renderMod')),
@@ -321,6 +321,71 @@ def _screen(m, lang):
     done = subprocess.run(['node', '-'], input='\n'.join(parts), capture_output=True, text=True, timeout=50)
     assert done.returncode == 0, done.stderr[-1500:]
     return ' '.join(json.loads(done.stdout))
+
+
+def _editor(m, lang):
+    """The visual editor's own result box (visual-edit.js renderResult), with the words and the helpers of app.js."""
+    edit = (ROOT / 'omni_prod' / 'assets' / 'visual-edit.js').read_text(encoding='utf-8')
+    start = edit.index('  function renderResult()')
+    source, tables = APP, APP[APP.index('const T ='):APP.index('const S =')]
+    assigns = '\n'.join(re.findall(r'^Object\.assign\(T\.(?:he|en), \{.*?\}\);$', source, re.S | re.M))
+    parts = [tables, f"const S = {{lang: {json.dumps(lang)}, me: null, signedIn: true, mod: {json.dumps(m)}}};", assigns,
+             'const t = (k) => T[S.lang][k] === undefined ? k : T[S.lang][k]; console.error = () => {}; const st = {}; const decideMod = () => {}; const toggleCompare = () => {}; const undo = () => {};',
+             'const out = []; const h = (tag, attrs, ...kids) => ({ tag, kids }); const walk = (n) => { if (typeof n === "string") out.push(n); else if (n) (n.kids || []).flat().forEach(walk); };',
+             'const box = { replaceChildren: (...k) => k.forEach(walk) }; const $ = () => box;',
+             *(_const(source, c) for c in ('NOT_CHARGED_BILLING', 'NOT_CHARGED_CODES', 'CHARGE_UNKNOWN_CODES', 'MOD_GATE_CODES', 'MOD_WORDS_AS', 'MOD_FAIL_ACTION', 'LOGGED_NO_WORDS')),
+             *(_fn(source, f) for f in ('noWordsFor', 'notChargedFor', 'ownerView', 'modFailureView', 'modOutcomeView', 'reviewWords', 'questionWords', 'againOf', 'retryAddition', 'againRow')),
+             edit[start:edit.index('\n  }\n', start) + 5], 'renderResult(); console.log(JSON.stringify(out));']
+    done = subprocess.run(['node', '-'], input='\n'.join(parts), capture_output=True, text=True, timeout=50)
+    assert done.returncode == 0, done.stderr[-1500:]
+    return json.loads(done.stdout)
+
+
+@pytest.mark.parametrize('lang', LANGS)
+def test_the_visual_editor_shows_the_plan_and_the_estimate_beside_the_button_that_buys(lang):
+    plan_words, again, ask, hint = run_js("[t('modPlanReview'), t('modAgain'), t('modAsks'), t('modAnswerHint')(t('modifySend'))]", lang=lang)[0]
+    offered = _editor({'id': 'm', 'status': 'READY_FOR_REVIEW', 'evidence': {'game_addition': {'proposal': 'a' * 64, 'lines': ['Total 9.40 USD']}}}, lang)
+    assert offered[:2] == ['Total 9.40 USD', plan_words] and 'edReview' not in offered
+    assert 'edReview' in _editor({'id': 'm', 'status': 'READY_FOR_REVIEW', 'evidence': {}}, lang)          # every other change: as before
+    failed = _editor({'id': 'm', 'status': 'FAILED', 'error_code': 'game_addition', 'error_message': 'Refused: no', 'evidence': {'game_addition': {'again': 'a' * 64, 'receipt': RECEIPT}}}, lang)
+    assert again in failed and RECEIPT['text'] in ' '.join(failed)
+    question = _editor({'id': 'm', 'status': 'FAILED', 'error_code': 'game_question', 'error_message': 'Question: how many?', 'evidence': {}}, lang)
+    assert question == [f'{ask}how many? {hint}']
+
+
+@pytest.mark.parametrize('lang', LANGS)
+def test_a_stopped_change_and_a_question_never_show_the_word_null(lang):
+    for m in ({'status': 'CANCELLED', 'evidence': {}}, {'status': 'FAILED', 'error_code': 'game_question', 'error_message': 'Question: how many?', 'evidence': {}}, {'status': 'READY_FOR_REVIEW', 'evidence': {}}):
+        assert 'null' not in _screen(m, lang)
+
+
+def test_a_change_that_forgets_the_added_stages_is_sent_back_and_never_delivered(built, flags, monkeypatch):
+    runs = []
+    no_browser(monkeypatch, runs)
+    repo = grown(built, 3)
+    lost, kept, bought = Model(code=NEW_GAME.replace('Packs.count()', '0').replace('Packs.get(i - 3)', 'BUILT[2]')), Model(code=NEW_GAME.replace('You fell', 'Try again')), Bought()
+    out = change(repo, 'say Try again when I lose', lost, bought)          # any change of his
+    assert out.status == 'failed' and 'no longer reads its added stages' in str(out.report.failures) and len(lost.calls) > 1
+    model = Model(plan=addition(roles=[BEAR], now=6), code=lost.code)
+    first = change(repo, 'add a bear', model, bought)
+    out = run(first.candidate_repository, mark_of(first), model, bought)          # an addition with no new stage
+    assert out.status == 'failed' and 'no longer reads its added stages' in str(out.report.failures)
+    runs.clear()
+    assert change(repo, 'say Try again when I lose', kept, bought).status == 'ready_for_review' and runs[-1]['stages'] == PP.sample_of(3)          # and they are played again
+    runs.clear()
+    assert change(built, 'say Try again when I lose', Model(code=kept.code), bought).status == 'ready_for_review' and runs == []          # a game with none: nothing more runs
+
+
+def test_a_new_motion_the_kit_plays_itself_is_a_change_even_when_the_code_is_the_same(flags, monkeypatch):
+    repo, _fake = video_game(monkeypatch, 'jump')
+    bought = with_a_studio(Bought())
+    model = Model(plan=addition(motions=[{'role': 'pilot', 'motion': 'jump'}]), code=repo[B.CODE_FILE], answer_extra=False)
+    first = change(repo, 'a jump', model, bought)
+    out = run(first.candidate_repository, mark_of(first), model, bought)
+    assert out.status == 'ready_for_review' and 'jump' in B.art_paths(out.candidate_repository)['motions']['pilot'] and out.candidate_repository[B.CODE_FILE] == repo[B.CODE_FILE]
+    model = Model(plan=addition(roles=[BEAR]), code=repo[B.CODE_FILE], answer_extra=False)
+    first = change(repo, 'a bear', model, bought)
+    assert run(first.candidate_repository, mark_of(first), model, bought, asker='mod_bear').status == 'failed'          # a new character the code never draws is still no change
 
 
 RECEIPT = {'usd': '0.31', 'items': ['bear'], 'text': 'BOUGHT bear 0.31 USD'}

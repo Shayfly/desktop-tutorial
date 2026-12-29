@@ -1199,6 +1199,19 @@ def _failed(report: ExecutionReport, problems: list) -> ExecutionReport:
     return ExecutionReport(False, (*report.failures, *failures), report.build_log, 1)
 
 
+def reads_packs(engine, base: dict):
+    """The check of any change of a game that holds added stages, or None for every other game: the changed code still reads them and they still play. Without it a
+    rewritten game.js that forgot them passed every check, and the game ended at the last stage of its own code."""
+    if not (PK.read(base) or {}).get('packs'):
+        return None
+
+    def check(files: dict) -> list:
+        if 'Packs.get' not in files.get(B.CODE_FILE, ''):
+            return ['the game no longer reads its added stages: current_code reads them with Packs.count(), Packs.get(i) and Packs.start(); keep every one of those lines']
+        return PP.problems_of(stages_check(played(files), engine.sandbox, trace=False, stages=PP.sample_of(PK.total(files) - PK.read(files)['builtin'])))
+    return check
+
+
 def _recorded(engine, repository: dict, state) -> dict:
     """The run of the game as it is BEFORE the conversion, on the page the kit of today builds from its own code, taken before anything is bought: what the
     converted game is compared with. A game that cannot be run that way is not converted."""
@@ -1290,11 +1303,11 @@ def _build(engine, *, spec, repository: dict, digest: str, state, target_markets
     elif plan['new_stages'] or plan['stage_edits']:
         candidate, report = after, None          # the engine reads packs already: not a line of the code changes
     else:
-        result, executor = engine.road(spec, after, asked, state, instead=ADD + json.dumps(plan, ensure_ascii=False))
+        result, executor = engine.road(spec, after, asked, state, instead=ADD + json.dumps(plan, ensure_ascii=False), check=reads_packs(engine, after))
         candidate, report = dict(result.repository), result.report
     if plan.get('also') and (report is None or report.passed):          # the rest of his message, with the whole message as its context
         result, executor = engine.road(spec, candidate, ' | '.join(plan['also']), state,
-                                       instead=ALSO + json.dumps({'make_these': plan['also'], 'his_whole_message': plan['message']}, ensure_ascii=False))
+                                       instead=ALSO + json.dumps({'make_these': plan['also'], 'his_whole_message': plan['message']}, ensure_ascii=False), check=reads_packs(engine, candidate))
         candidate, report = dict(result.repository), result.report
     changed = []
     if plan['stage_edits'] and (report is None or report.passed):          # only the packs of those stages are written again
@@ -1324,7 +1337,10 @@ def _build(engine, *, spec, repository: dict, digest: str, state, target_markets
                 lines.append(bot_line(engine, candidate, sorted({*range(added - made, added), *edited}), builtin, state.lang, control=control))
     _same_files(repository, candidate)
     gates = engine.gates._evaluate_gates(report=report, spec=spec, repository=candidate, followup=words, target_markets=target_markets, rights_evidence=rights_evidence)
-    ready = gates.passed and (candidate[B.CODE_FILE] != repository[B.CODE_FILE] or made > 0 or bool(changed))
+    had, has = (B.art_paths(r).get('motions') or {} for r in (repository, candidate))
+    moves = not (plan['roles'] or plan['backgrounds'] or plan.get('also')) and any(m in (has.get(r) or {}) and m not in (had.get(r) or {}) for r, m in plan['motions'])
+    # a new motion of a character that is there is played by the kit itself: the same game.js with the new clip on its page is what he asked for
+    ready = gates.passed and (candidate[B.CODE_FILE] != repository[B.CODE_FILE] or made > 0 or bool(changed) or moves)
     if plan['stage_edits']:
         missed = [e['stage'] for e in plan['stage_edits'] if e['stage'] not in changed]
         late = why_not == 'time' and missed

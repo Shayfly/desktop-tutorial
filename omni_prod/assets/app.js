@@ -3336,6 +3336,8 @@ function reviewWords(m) {
   const added = m.evidence && m.evidence.game_addition;
   return t(added && added.proposal ? (added.kept ? 'modPlanAgain' : 'modPlanReview') : 'modReview');
 }
+// A question of an addition, in one paragraph: what is asked and that the next message answers it (the visual editor)
+function questionWords(m) { return [t('modAsks') + modOutcomeView(m).text, t('modAnswerHint')(t('modifySend'))].join(' '); }
 // The approved plan of an addition that can be offered once more (what it bought is used only by that): its digest, or ''.
 function againOf(m) { return (m && m.evidence && m.evidence.game_addition && m.evidence.game_addition.again) || ''; }
 // "Try again with the same plan": the server answers with a new estimate of that plan, and only accepting it buys. A new request
@@ -3396,7 +3398,7 @@ function renderMod() {
   }
   if (m.log && m.log.length) kids.push(h('details', { class: 'live-log', open: true }, h('summary', {}, t('liveLog')),
     h('ol', {}, ...m.log.slice(-30).map(e => h('li', { class: `ev ${e.kind}` }, e.message)))));
-  box.replaceChildren(...kids);
+  box.replaceChildren(...kids.filter(Boolean));          // a null among them would be written on the page as the word "null"
 }
 
 /* ---------- evidence ---------- */

@@ -454,12 +454,15 @@ const VE = (() => {
     const box = $('edResult'); const m = S.mod;
     const kids = [];
     if (m && m.id && ['QUEUED', 'RUNNING'].includes(m.status)) kids.push(h('p', { class: 'hint' }, t('edQueued')));
-    else if (m && m.status === 'READY_FOR_REVIEW') kids.push(h('p', {}, t('edReview')), h('div', { class: 'edResultRow' },
+    else if (m && m.status === 'READY_FOR_REVIEW') kids.push(          // an addition to a game: accepting its proposal starts the purchase, so its plan and its estimate stand here too
+      ...((m.evidence && m.evidence.game_addition && m.evidence.game_addition.lines) || []).map((line) => h('p', {}, line)),
+      h('p', {}, m.evidence && m.evidence.game_addition ? reviewWords(m) : t('edReview')), h('div', { class: 'edResultRow' },
       h('button', { type: 'button', onclick: () => decideMod(true) }, t('accept')),
       h('button', { type: 'button', class: 'secondary', onclick: () => decideMod(false) }, t('reject'))));
     else if (m && ['FAILED', 'ERROR', 'CLARIFICATION_REQUIRED', 'NEEDS_CLARIFICATION', 'CONFLICT'].includes(m.status))
     { const mv = modOutcomeView(m);     // warehouse 70: the customer's words (app.js); the engine's raw text is the owner's
-      kids.push(h('p', { class: 'msg' }, t('edFailed') + mv.text));
+      if (mv.question) kids.push(h('p', { class: 'msg ask' }, questionWords(m)));
+      else kids.push(h('p', { class: 'msg' }, t('edFailed') + mv.text), ...againRow(m));
       if (ownerView() && mv.raw) kids.push(h('p', { class: 'hint' }, `${t('ownerTech')}: ${mv.raw}`)); }
     if (S.lastChange) {
       if (m && m.status === 'ACCEPTED') kids.push(h('p', { class: 'msg ok' }, t('edAccepted')));
