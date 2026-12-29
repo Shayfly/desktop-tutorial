@@ -680,16 +680,16 @@ def test_the_question_who_signs_in_recommends_that_customers_do(monkeypatch):
 def test_a_product_with_the_business_kit_is_left_to_the_kits_own_check():
     from omni_prod import business_kit
 
-    class Capture(PassedInner):
-        def _run(self, staged, argv, label):
-            self.config = json.loads(staged['.omni/_behavior_run.json'])
-            raise RuntimeError('captured')
+    staged = []
+
+    def capture(payload):                       # the transport only: the real request policy runs before it
+        staged.append(json.loads(payload['repository']['.omni/_behavior_run.json']))
+        raise RuntimeError('captured')
 
     spec = SimpleNamespace(acceptance=[SimpleNamespace(id=i) for i in ('A1', 'A2', 'A3')], requirements=[])
     for kit, kept in ((False, True), (True, False)):
         repo = built_product(**({business_kit.FILE: f'"""{business_kit.TITLE}"""\n'} if kit else {}))
-        inner = Capture()
-        executor = BehaviorAcceptanceExecutor(inner)
+        executor = BehaviorAcceptanceExecutor(PassedInner(capture))
         executor.scope = scope()
         executor.execute(repository=repo, spec=spec)
-        assert ('private_submissions' in inner.config['scope']['defaults']) is kept, kit
+        assert ('private_submissions' in staged[-1]['scope']['defaults']) is kept, kit
