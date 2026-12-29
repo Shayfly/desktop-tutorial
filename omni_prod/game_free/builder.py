@@ -533,6 +533,8 @@ def _say_videos(state: 'FreeState', note) -> None:
 def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None, collect_only=None, note=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
+    if collect_only is None:
+        _check_facing(state)          # with videos or without: a clip continues its picture, so this is before the first one
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
         return
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
@@ -575,6 +577,20 @@ def _ensure_layers(state: 'FreeState', gateway) -> None:
         logging.getLogger(__name__).exception('GAME_LAYERS_FAILED build=%s', state.build_id)
         state.art.report.setdefault('layers', [])
         state.art.report.setdefault('layers_failed', []).append({'stage': None, 'layer': None, 'reason': f'{type(exc).__name__}: {str(exc)[:240]}', 'asked': None})
+
+
+def _check_facing(state: 'FreeState') -> None:
+    """Before any clip is bought: a character picture that faces left is mirrored (facing.py). The gate is the picture reviewer's; a build without it says in its report it was not checked."""
+    if state.art_plan is None or state.art is None:
+        return
+    from . import facing
+    from .flag import playtest_review_enabled
+    executor = getattr(state, 'reviewing', None)
+    gateway = getattr(executor, 'review_gateway', None)
+    if gateway is None or not playtest_review_enabled(state.owner):
+        return facing.check(state.art, why_not='the picture reviewer is not on for this build')
+    facing.check(state.art, lambda cells: facing.FacingReviewer(gateway, cells=cells, journal=executor.review_journal or _review_journal(),
+                                                               build_id=state.build_id, time_left=getattr(gateway, 'time_left', None)))
 
 
 def _check_flags(state: 'FreeState') -> None:
@@ -1273,6 +1289,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    state.reviewing = executor
     from ..brief_judge import mode as judge_mode
     executor.judging = judge_mode() == 'owner' and bool(owner) and nightly is False          # an unknown value raises here, before anything is paid for
     # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)

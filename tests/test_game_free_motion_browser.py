@@ -174,6 +174,45 @@ def box(html, files):
             server.shutdown()
 
 
+def halves(n=1, size=(64, 64)) -> Image.Image:
+    """A figure whose left half is cyan and right half is yellow: the way it is drawn shows."""
+    im = Image.new('RGBA', (size[0] * n, size[1]), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(n):
+        d.rectangle((i * size[0] + 8, 8, i * size[0] + size[0] // 2, size[1] - 1), fill=WALK[0] + (255,))
+        d.rectangle((i * size[0] + size[0] // 2, 8, i * size[0] + size[0] - 8, size[1] - 1), fill=WALK[1] + (255,))
+    return im
+
+
+def encoded(im, kind) -> bytes:
+    out = io.BytesIO()
+    im.save(out, format=kind, **({'lossless': True} if kind == 'WEBP' else {}))
+    return out.getvalue()
+
+
+_SIDES = """(colors) => { const cv = document.getElementById('game'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  return colors.map(q => { let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - q[0]) < 30 && Math.abs(d[i + 1] - q[1]) < 30 && Math.abs(d[i + 2] - q[2]) < 30) { sum += (i / 4) % cv.width; n += 1; } return n ? sum / n : null; }); }"""
+
+
+@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
+class ARoleNamedInMirrorIsDrawnFlipped(unittest.TestCase):
+    """The owner 2026-12-28: a picture that faces the wrong way is corrected in a game that exists, by one line of the definition."""
+
+    def sides(self, state, mirror):
+        files = {SPRITE: encoded(halves(size=(128, 128)), 'PNG'), 'assets/148ai-motion-hero-walk.webp': encoded(halves(4), 'WEBP')}
+        code = game(state)
+        if mirror:
+            code = code.replace("controls: { pointer: 'drag' },", "controls: { pointer: 'drag' }, mirror: ['hero'],")
+        cyan, yellow = run(page(code, art={**ART, 'motions': {'hero': {'walk': ART['motions']['hero']['walk']}}}), files, WALK[:2], js=_SIDES, seconds_before=1.0)          # a second: the first frames after the press are not drawn yet on a busy machine
+        return yellow - cyan
+
+    def test_the_video_frames_and_the_standing_picture_are_both_flipped(self):
+        for state in ('walk', 'idle'):          # idle has no video here: the standing picture
+            with self.subTest(state=state):
+                self.assertGreater(self.sides(state, False), 10)
+                self.assertLess(self.sides(state, True), -10)
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class ACharacterWhoseMotionsAllFailedStandsInsteadOfBreakingTheGame(unittest.TestCase):
     """The model is told the states strike-a, hit, win...: with Google's video on, a role none of whose motions came back (all refused, or the cap ended before it) is drawn standing, never an error (review of #905, B2)."""

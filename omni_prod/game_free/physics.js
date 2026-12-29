@@ -72,6 +72,7 @@
   //     and `follow` seconds later the character is free; a press that comes too early is kept for BUFFER seconds; a blow taken stops the strike, and what had not landed never lands.
   // The seconds below are choices, not measured on real players. Tests: tests/test_game_actor.py, tests/test_game_free_motion_browser.py. Mutations: tests/negative_controls/game_actor.json.
   var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, jump: 620, gravity: 1700, tall: 0 };
+  var STRIKE_MOST = 0.5, SPECIAL_MOST = 0.8;
   var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
@@ -88,7 +89,7 @@
     function number(v, name, least) { if (typeof v !== 'number' || v !== v || v < least) no(name + ' must be a number' + (least === 0 ? ' from 0' : '')); return v; }
     function options(p, names, where) { Object.keys(p).forEach(function (k) { if (names.indexOf(k) < 0) no(where + ': unknown option ' + k + '; options: ' + names.join(', ')); }); }
     if (!g || typeof g.poseRole !== 'function' || typeof role !== 'string' || !role) no('call Studio.actor(g, "the role of a sprite", {x, y})');
-    options(o || {}, ['x', 'y', 'face', 'id', 'sport', 'above'].concat(Object.keys(ACTOR)), 'Studio.actor');
+    options(o || {}, ['x', 'y', 'face', 'id', 'sport', 'above', 'heavy'].concat(Object.keys(ACTOR)), 'Studio.actor');
     var C = Object.assign({}, ACTOR, o || {}); ['x', 'y'].concat(Object.keys(ACTOR)).forEach(function (k) { number(C[k], k, ['x', 'y', 'left', 'right', 'top', 'bottom'].indexOf(k) < 0 ? 0 : -Infinity); });
     if (C.tall && (!o || o.jump === undefined)) C.jump = Math.sqrt(2 * C.gravity * JUMP * C.tall);
     if (C.left > C.right || C.top > C.bottom) no('left must not be beyond right, nor top beyond bottom');
@@ -97,7 +98,7 @@
     // a new round, a respawn: standing at (x, y), nothing begun, nothing kept
     a.place = function (x, y, face) {
       a.x = number(x, 'x', -Infinity); a.y = number(y, 'y', -Infinity); a.vx = a.vy = a.lift = rise = 0; if (face !== undefined && face !== 1 && face !== -1) no('face is 1 or -1');
-      a.face = face || a.face || 1; a.dir = { x: a.face, y: 0 }; a.state = gait = 'idle'; a.busy = a.down = a.air = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; ends = (ends + 1) % TRACKS; };          // another track of the kit's: a strike he was in is not played on
+      a.face = face || a.face || 1; a.dir = { x: a.face, y: 0 }; a.state = gait = 'idle'; a.busy = a.down = a.air = a.out = false; act = want = held = airSince = null; still = STILL; pushX = goX = goY = 0; fast = went = looked = false; lastX = a.x; lastY = a.y; ends = (ends + 1) % TRACKS; };          // another track of the kit's: a strike he was in is not played on
     a.place(C.x, C.y, C.face);
 
     // the motion a word plays on this character: { state, own, seconds, hitAt }. Without one he is shown standing, or in the still pose of a game that has no videos (`pose`)
@@ -112,10 +113,16 @@
     // lead(motion): how far into the motion it is shown from. The millionth keeps a frame that starts exactly now from being rounded to the one before it.
     function begin(kind, word, pose, lead) { var m = find(word, pose), l = m.own ? Math.max(0, lead(m)) : 0; act = { kind: kind, word: word, m: m, start: g.time, since: g.time - l - 1e-6, lead: l }; }
     function whole() { return 0; }
+    // the player's own strike never holds him longer than this from the press, whatever the game or the clip asks (a clip that bent to the floor after its punch kept the stick dead for over a
+    // second). `heavy: true` on the actor is a game that asks for slow heavy strikes. An opponent is never cut: his windup is the warning the player is given.
+    function mine() { return !C.heavy && typeof g.isPlayer === 'function' && g.isPlayer(a); }
     function strike(q) {
+      var at = q.windup, follow = q.follow;
+      if (mine()) { var most = q.word === 'special' || !Object.prototype.hasOwnProperty.call(PLAYS, q.word) ? SPECIAL_MOST : STRIKE_MOST; at = Math.min(at, most - CHAIN); follow = Math.min(follow, most - at); }
       begin('strike', q.word, 'action', whole);
-      act.at = q.windup; if (act.m.own && act.m.hitAt !== null) act.since = act.start + q.windup - act.m.hitAt - 1e-6;      // a warning longer than the clip's own: its first frame is held (pose), then it plays
-      act.end = act.at + q.follow; act.moving = q.moving; act.landed = false; act.firm = q.firm; a.strikes += 1; }
+      if (typeof g.noteStrike === 'function' && g.isPlayer(a)) g.noteStrike(C.heavy ? 'heavy' : q.word);
+      act.at = at; if (act.m.own && act.m.hitAt !== null) act.since = act.start + at - act.m.hitAt - 1e-6;      // a warning longer than the clip's own: its first frame is held (pose), then it plays
+      act.end = act.at + follow; act.moving = q.moving; act.landed = false; act.firm = q.firm; a.strikes += 1; }
 
     // this way for this step: x, y are -1..1 (input.x, input.y); y is for a pitch or a street seen from above
     a.go = function (x, y, run) { goX = clamp(number(x, 'go x', -Infinity), -1, 1); goY = clamp(number(y === undefined ? 0 : y, 'go y', -Infinity), -1, 1); var n = Math.hypot(goX, goY); if (n < DEAD) goX = goY = 0; if (n > 1) { goX /= n; goY /= n; } fast = !!run; went = true; };
@@ -136,7 +143,7 @@
       var push = number(p.push === undefined ? PUSH : p.push, 'push', 0), stun = number(p.stun === undefined ? STUN : p.stun, 'stun', 0);
       if (!a.down) a.blows += 1; if (act && act.firm && !act.landed && !p.down && !p.out) return true;          // a firm strike goes on: he takes the blow and is not stopped
       if (a.down) return false;
-      want = null; a.vx = a.vy = 0; pushX = (p.dir || -a.face) * push; a.down = !!(p.down || p.out);
+      want = null; a.vx = a.vy = 0; pushX = (p.dir || -a.face) * push; a.down = !!(p.down || p.out); a.out = !!p.out;
       if (a.down) { begin('down', 'fall', null, whole); act.end = p.out ? Infinity : Math.max(push / PUSH_FRICTION, Math.min(FALL_MAX, act.m.seconds) + (act.m.own && act.m.state !== 'fall' ? 0 : LIE)); } else { begin('hurt', 'hit', null, whole); act.end = Math.max(stun, push / PUSH_FRICTION); }      // pushed back, he is not free before he has stopped
       a.state = act.kind; a.busy = true; return true; };
 
@@ -167,20 +174,21 @@
       if (act && act.kind === 'strike') {
         if (!act.said) { act.said = true; ev.began = act.word; }
         if (!act.landed && t >= act.at) { act.landed = true; ev.contact = act.word; }
-        else if (act.landed && (t >= act.end || want && t >= act.at + CHAIN)) { ev.ended = act.word; act = null; }
+        else if (act.landed && (t >= act.end || t >= act.at + CHAIN && (want || (goX || goY) && act.moving < 1 && mine()))) { ev.ended = act.word; act = null; }      // the blow landed: a kept press, or the player's stick, ends the recovery
       } else if (act && t >= act.end) {
         if (act.kind === 'down') { ends = (ends + 1) % TRACKS; begin('up', 'get-up', null, function (m) { return m.seconds - RISE; }); act.end = act.m.own ? act.m.seconds - act.lead : 0.3; }
         else { ev.ended = act.word; act = null; a.down = false; pushX = 0; } }
       if (had && !act && !want) ends = (ends + 1) % TRACKS;      // his strike or blow is over NOW: the next motion is another track of the kit's, which would else play the old clip to its end while he walks
-      if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && (want.left -= dt) <= 0) want = null;
+      if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && !(act && act.kind === 'strike' && mine()) && (want.left -= dt) <= 0) want = null;      // the player's press during his own strike waits for its end
       if (held && (!held.now || a.air || a.lift > 0)) held = null;          // nobody crouches or guards in the air
       var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
       if (a.wall && goX * a.wall > 0) goX = 0; a.wall = 0;          // somebody stands there: he does not walk on the spot against him
       var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;          // steered: the game moves him itself (a body of Studio.platformer, a team-mate): the ground since the last step
+      var keep = typeof g.keepIn === 'function' ? g.keepIn(a) : null, lo = keep ? Math.max(C.left, keep.left) : C.left, hi = keep ? Math.min(C.right, keep.right) : C.right;          // never walked or pushed under the buttons; who is there already may only come in
       if (steered) { if (Math.hypot(dx, dy) > JUMP_CUT) dx = dy = 0; if (airSince !== null) dy = 0; }                      // put somewhere else, not walked there
       else { a.vx = approach(a.vx, goX * top, k * dt); a.vy = approach(a.vy, goY * top, k * dt); dx = a.x; dy = a.y;
-        a.x = clamp(a.x + a.vx * dt, Math.min(C.left, a.x), Math.max(C.right, a.x)); a.y = clamp(a.y + a.vy * dt, Math.min(C.top, a.y), Math.max(C.bottom, a.y)); dx = a.x - dx; dy = a.y - dy; if (!dx) a.vx = 0; if (!dy) a.vy = 0; }      // an edge stops him; who was put beyond it (an opponent who comes in from outside) may only come in
-      if (pushX) { a.x = clamp(a.x + pushX * dt, Math.min(C.left, a.x), Math.max(C.right, a.x)); pushX = approach(pushX, 0, PUSH_FRICTION * dt); }
+        a.x = clamp(a.x + a.vx * dt, Math.min(lo, a.x), Math.max(hi, a.x)); a.y = clamp(a.y + a.vy * dt, Math.min(C.top, a.y), Math.max(C.bottom, a.y)); dx = a.x - dx; dy = a.y - dy; if (!dx) a.vx = 0; if (!dy) a.vy = 0; }      // an edge stops him; who was put beyond it (an opponent who comes in from outside) may only come in
+      if (pushX) { a.x = clamp(a.x + pushX * dt, Math.min(lo, a.x), Math.max(hi, a.x)); pushX = approach(pushX, 0, PUSH_FRICTION * dt); }
       lastX = a.x; lastY = a.y; var speed = dt ? Math.hypot(dx, dy) / dt : 0;
       if (a.lift > 0) { a.lift = Math.max(0, a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt; }
       if (!act) { var l = Math.hypot(goX, goY); if (looked) a.dir = { x: a.face, y: 0 }; else if (l) a.dir = { x: goX / l, y: goY / l }; else if (steered && speed > SLOW) a.dir = { x: dx / speed / dt, y: dy / speed / dt }; }      // the way he heads: what a kick on a pitch seen from above goes by
@@ -225,7 +233,8 @@
     // once in every update, before each foe.update(dt): list is the array of actors still in the fight, target the actor they fight
     function step(dt, list, target) {
       if (typeof dt !== 'number' || !(dt >= 0) || !Array.isArray(list) || !target || typeof target.body !== 'function') no('step(dt, the array of the opponents, the actor they fight)');
-      minds = list.map(function (a) { if (!a || typeof a.hits !== 'function') no('an opponent is a Studio.actor'); return minds.filter(function (m) { return m.a === a; })[0] || { a: a, mode: 'wait', t: 0, waited: 0, word: null, guards: false, blows: a.blows, felt: a.blows, since: 0 }; });
+      if (typeof g.noteFight === 'function' && list.some(function (a) { return a && !a.out; })) g.noteFight();
+      minds = list.map(function (a) { if (!a || typeof a.hits !== 'function') no('an opponent is a Studio.actor'); a.foe = true; return minds.filter(function (m) { return m.a === a; })[0] || { a: a, mode: 'wait', t: 0, waited: 0, word: null, guards: false, blows: a.blows, felt: a.blows, since: 0 }; });
       list.forEach(function (a) { apart(a, target, APART * dt); });
       var threat = target.state === 'strike', seen = threat && target.strikes !== watched; if (threat) watched = target.strikes;          // each of his strikes is another chance to guard, also when he chains them
       minds.forEach(function (m) {
@@ -253,6 +262,7 @@
           if (reaches(m)) { a.act(m.word, { windup: C.windup, firm: true }); m.mode = 'strike'; m.blows = a.blows; return; }
           if (!a.busy && m.mode !== 'come') { m.mode = 'come'; m.t = 0; } }
         if (a.busy) return;
+        var keep = typeof g.keepIn === 'function' ? g.keepIn(a) : null; if (keep && (a.x < keep.left - 1 || a.x > keep.right + 1)) { a.go(a.x < keep.left ? 1 : -1); return; }          // he came from outside: first into the picture, clear of the buttons
         var guard = threat && m.guards && far < tall && g.motionInfo(a.role, 'block'); if (guard && guard.own) { a.hold('block'); return; }          // a role whose pictures have no guard would only stand still
         if (m.mode === 'back') { a.go(-way); return; }
         if (m.mode === 'come') { if (reaches(m)) { a.act(m.word, { windup: C.windup }); m.mode = 'strike'; } else a.go(way); return; }

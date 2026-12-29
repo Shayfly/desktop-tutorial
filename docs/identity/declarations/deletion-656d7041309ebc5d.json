@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_look.py",
+ "deleted_sha256": "564a1781718f57bd9bd1bd9de158c78819c799adca45e8aa4edaf9e252036f89",
+ "reason": "The byte-for-byte digest is taken with the one added facing sentence removed, and a new assertion requires that sentence; every other byte is still pinned.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}

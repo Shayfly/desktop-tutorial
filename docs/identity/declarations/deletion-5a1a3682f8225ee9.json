@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "05e8bdac564ed43dbc42d96735ff29a4eeb042b60d640a7a115789ccead3539d",
+ "reason": "make_motion and the clip buying lines rewritten to mirror a reversed clip, keep the drawing colours and end a strike in its stance.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}

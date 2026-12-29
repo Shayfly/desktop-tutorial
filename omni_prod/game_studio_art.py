@@ -218,12 +218,18 @@ _ISOLATED = ('isolated on a fully transparent background, nothing behind it: no 
 _GREEN = 'on one flat, solid, bright green background (#00ff00): no ground, no shadow, no scenery, no frame, nothing else, and no green anywhere on the character'
 
 
+FACING_RIGHT = ('A character or a creature faces right (face, chest and feet toward the right edge of the picture), unless the description above asks for a front view, a view from above '
+                'or another direction.')
+
+
 def sprite_prompt(english: str, kind: str, look: str, *, reference: bool = False, art_look: str | None = None, cartoon_only: bool = False) -> str:
     """<style anchor>\n<what this sprite is>[\n<reference note>]\n<negative>: a sprite names its SUBJECT only (a prompt that describes a scene defeats
     a transparent background, game_kit.art)."""
     lines = [style_anchor(english, art_look),
              f'One game sprite: {_KIND_WORDS[kind]} of this game, {look.strip().rstrip(".")}. Side view, centred, the whole subject with an empty margin '
              f'around it, {_ISOLATED if kind != "pose" else _GREEN}.']
+    if kind in MV.PEOPLE_KINDS:
+        lines.append(FACING_RIGHT)
     if kind in ('hero', 'pose', 'npc'):
         lines.append(NO_GEAR)
     if kind in ('obstacle', 'prop'):

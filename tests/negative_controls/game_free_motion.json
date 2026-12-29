@@ -764,7 +764,7 @@
    "mutations": [
     {
      "file": "omni_prod/game_motion.py",
-     "old": "    ref_h = _standing_height(decoded[0], keyed)",
+     "old": "    ref_h = _standing_height(first_frame, keyed)",
      "new": "    ref_h = src_h"
     }
    ],

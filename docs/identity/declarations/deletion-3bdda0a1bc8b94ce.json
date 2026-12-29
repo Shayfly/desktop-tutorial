@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/playtest_review.py",
+ "deleted_sha256": "0c0064742f5ef129a8b05a13235a64d4e657d492bed1500476d5ebd37b09969e",
+ "reason": "The reviewer takes the shot names from a new method, so the facing check can reuse its call path.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}

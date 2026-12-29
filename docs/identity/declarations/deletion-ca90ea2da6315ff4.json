@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_art_room.py",
+ "deleted_sha256": "6766cc1de7c636802b2826f37d4ce2d30a7862304d5506a77fcca4fb6f7c6032",
+ "reason": "The fake make_motion takes the new base argument; no assertion changes.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}

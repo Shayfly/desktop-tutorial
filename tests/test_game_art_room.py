@@ -71,7 +71,7 @@ def full_size(monkeypatch, videos):
         data, mime = fit_png(data, label, sides=sides, max_bytes=max_bytes)
         return padded(data, max_bytes), mime
 
-    def cut(data, *, role, motion: str, loop, in_place):
+    def cut(data, *, role, motion: str, loop, in_place, base=None):
         if motion not in strips:
             strips[motion] = real(data, role=role, motion=motion, loop=loop, in_place=in_place)
         made = strips[motion]

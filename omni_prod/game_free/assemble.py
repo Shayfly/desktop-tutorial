@@ -22,7 +22,7 @@ if '</script' in (STUDIO + ROSTER_KIT).lower() or '<!--' in STUDIO + ROSTER_KIT:
 CSS = """
 *{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#05070d;touch-action:none;-webkit-user-select:none;user-select:none;
 -webkit-tap-highlight-color:transparent;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;color:#fff}
-#game{display:block;width:100vw;height:100vh;touch-action:none}
+#game{display:block;position:fixed;left:0;top:0;width:100vw;height:100vh;touch-action:none}
 button,.chip,.tb{touch-action:none;-webkit-touch-callout:none}
 #screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;
 background:radial-gradient(ellipse at 50% 40%,rgba(10,14,30,.55),rgba(3,5,12,.88));backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}

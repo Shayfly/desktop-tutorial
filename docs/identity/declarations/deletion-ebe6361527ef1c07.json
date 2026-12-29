@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/edit.py",
+ "deleted_sha256": "b865e2f6a5ca1420094cfd97bbd9514d4d59145b21db0f28e782a67a67af51fb",
+ "reason": "The line about using existing art is rewritten to also name the mirror list.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}
