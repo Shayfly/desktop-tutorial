@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/google_video.json",
+ "deleted_sha256": "1ef2e8e919efe698f5753d3e4880eea69657867284aa7c72cdec858bc2675de2",
+ "reason": "Upgrade: GV37's list of tests it must break gains the no-other-account test, which now also checks that the owner gets the video studio. The one rewritten line keeps the name it held; no control or expected failure is removed.",
+ "pr": "game-continue",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: games the customer gets are fixed (fighters face the right way, keep their colours, stay responsive, no page zoom, no stacked text, not under the buttons) and only the motions and backgrounds asked or played are bought; paid clips are no longer lost on an odd content type; the added skips are only for browser tests where no browser is installed; no check is removed; test shard costs are measured timings so CI finishes in its limit; MS1, MS3 and MS4 no longer expect the route test, because what the brief asks now decides the motions, and each still fails its kind test under its mutation"
+}

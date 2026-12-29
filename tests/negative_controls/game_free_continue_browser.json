@@ -1,0 +1,247 @@
+{
+ "pr": "game-continue",
+ "sha256": [
+  "tests/test_game_free_packs_browser.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the converted game is not compared with the game it was made from",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "                                       check=lambda files: PP.differences(before, stages_check(played(files), engine.sandbox, trace=True, stages=[], save=before.get('save'))['trace']))",
+     "new": "                                       check=lambda files: [])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered",
+    "tests/test_game_free_packs_browser.py::test_a_conversion_that_moves_the_player_differently_is_not_delivered"
+   ],
+   "expect_failed": [
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[controls]",
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[load-key]",
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[no-win]",
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[save-key]",
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[save-shape]",
+    "test_a_conversion_that_moves_the_player_differently_is_not_delivered"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the added stages are not played before delivery",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "            if PP.problems_of(got):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_added_stages_the_game_does_not_read_are_caught"
+   ],
+   "expect_failed": [
+    "test_added_stages_the_game_does_not_read_are_caught"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "released packs are kept: every pack stays in memory",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs.py",
+     "old": "      Object.keys(got).forEach(function (h) { if (+h !== i && +h !== i + 1) delete got[h]; });\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_three_hundred_stages_open_play_across_packs_save_and_continue"
+   ],
+   "expect_failed": [
+    "test_three_hundred_stages_open_play_across_packs_save_and_continue"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the probe is not given the pack files: its page asks for files that are not there",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "assets += tuple(path for path, _count in art.get('packs', []))",
+     "new": "assets += ()"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_games_own_probe_is_given_the_pack_files"
+   ],
+   "expect_failed": [
+    "test_the_games_own_probe_is_given_the_pack_files"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "a stage the player only walks to counts as the stage that was asked for",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  return { loaded: loaded, used: used, status: S.stats().status }; }",
+     "new": "  return { loaded: loaded, used: window.Packs.used().indexOf(k) >= 0, status: S.stats().status }; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_added_stages_the_game_does_not_read_are_caught"
+   ],
+   "expect_failed": [
+    "test_added_stages_the_game_does_not_read_are_caught"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a stage the bot did not finish is said to be finished",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  return last && S.status() === 'won'; }",
+     "new": "  return true; }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "expect_failed": [
+    "test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the old game is not played past the first run, so a removed win is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  for (const k of ['right', 'left', 'up', 'down']) {",
+     "new": "  for (const k of []) {"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_a_game_that_is_won_only_by_holding_a_direction_is_still_seen_to_be_winnable"
+   ],
+   "expect_failed": [
+    "test_a_game_that_is_won_only_by_holding_a_direction_is_still_seen_to_be_winnable"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "a saved game is not loaded again, so a renamed load key passes",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/packs_probe.py",
+     "old": "  const from = given || save;",
+     "new": "  const from = null;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered",
+    "tests/test_game_free_packs_browser.py::test_the_old_game_is_played_until_it_saves_and_wins"
+   ],
+   "expect_failed": [
+    "test_a_conversion_that_changes_saving_controls_or_winning_is_not_delivered[load-key]",
+    "test_the_old_game_is_played_until_it_saves_and_wins"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "the save of the old version is not given to the converted game",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "trace=True, stages=[], save=before.get('save'))",
+     "new": "trace=True, stages=[])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script"
+   ],
+   "expect_failed": [
+    "test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script[misreads-it]"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the save is not staged for the sandbox script",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "'script': list(script), 'save': save}",
+     "new": "'script': list(script), 'save': None}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script"
+   ],
+   "expect_failed": [
+    "test_the_save_of_an_old_player_is_tried_in_the_converted_game_by_the_sandboxs_own_script[misreads-it]"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the bot walks without its script in the sandbox",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "'script': list(script), 'save': save}",
+     "new": "'script': [], 'save': save}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_packs_browser.py::test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "expect_failed": [
+    "test_the_bot_finishes_what_it_can_also_across_a_pack_boundary_and_says_the_rest"
+   ],
+   "envs": [
+    "browser",
+    "game"
+   ]
+  }
+ ]
+}

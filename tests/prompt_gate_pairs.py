@@ -1274,3 +1274,174 @@ CLAIMS = Pair(
                   ('a price given to another item', claims_answer(claim(quote='יושבים על המזח')), 'דניס שלם')),
                  claim_problems, 'the refusal names the words on the page')))
 PAIRS = PAIRS + (CLAIMS,)
+# ---- what a request holds of somebody else (rights_meaning.py) -------------------------------------------------------
+RIGHTS_REQUEST = 'A game like Pokemon with a knight. Put the logo of my shop on the door and a WhatsApp button.'
+
+
+def rights_reading_problems(answer) -> list[str]:
+    from omni_prod import rights_meaning as RM
+    try:
+        RM.read(answer, RIGHTS_REQUEST)
+        return []
+    except RM.BadReading as exc:
+        return [str(exc)]
+
+
+def rights_reference(quote='A game like Pokemon', kind='inspiration', names=('Pokemon',)) -> dict:
+    return {'quote': quote, 'names': list(names), 'english': [], 'kind': kind, 'spirit': 'a creature game'}
+
+
+RIGHTS_WHOLE = [rights_reference(), rights_reference('the logo of my shop', 'own_asset', ()), rights_reference('a WhatsApp button', 'mention', ('WhatsApp',))]
+
+
+def rights_kinds_are_the_readers(text: str) -> None:
+    from omni_prod import rights_meaning as RM
+    said = re.findall(r'^     "(\w+)"  ', text, re.M)
+    if tuple(said) != RM.KINDS:
+        raise Mismatch(f'the kinds the prompt gives are {said}, the reader takes {RM.KINDS}')
+
+
+RIGHTS_MEANING = Pair(
+    key='rights_meaning',
+    name='what a request holds of somebody else (rights_meaning.SYSTEM) vs rights_meaning.read',
+    modules=('omni_prod.rights_meaning',),
+    prompts={'SYSTEM': lambda: __import__('omni_prod.rights_meaning', fromlist=['x']).SYSTEM},
+    gate='rights_meaning.read',
+    checks=(
+        Max('SYSTEM', r'At most (\d+) references', lambda n: not rights_reading_problems({'references': (RIGHTS_WHOLE * n)[:n]}), 'the references one answer may list'),
+        Custom('SYSTEM', rights_kinds_are_the_readers, "the kinds are the reader's own"),
+        Corpus(({'references': RIGHTS_WHOLE}, {'references': [*RIGHTS_WHOLE, rights_reference('with a knight', 'original', ())]}), rights_reading_problems,
+               'an answer in the shape the prompt asks for passes the reader')))
+PAIRS = PAIRS + (RIGHTS_MEANING,)
+
+
+# ---- a picture's description that named what belongs to somebody else (rights_product.py) ----------------------------
+def rights_picture_problems(description) -> list[str]:
+    from types import SimpleNamespace
+
+    from omni_prod import rights_product as RP
+    row = {'digest': '0' * 64, 'basis': 'model', 'references': [{**rights_reference(), 'i': 0}]}
+    meaning = RP.Meaning({'meaning': row}, 'k', RIGHTS_REQUEST)
+    bought = meaning.described('A Pokemon with moss ears runs through a painted field, seen from the side.', SimpleNamespace(complete=lambda **kw: description))
+    return [] if bought == description else ['another description would be bought']
+
+
+RIGHTS_PICTURE = Pair(
+    key='rights_picture',
+    name='a picture described again without a borrowed name (rights_product.PICTURE_AGAIN) vs Meaning.described',
+    modules=('omni_prod.rights_product',),
+    prompts={'PICTURE_AGAIN': lambda: __import__('omni_prod.rights_product', fromlist=['x']).PICTURE_AGAIN},
+    gate='rights_product.Meaning.described',
+    checks=(Corpus(('A round orange creature with moss ears runs through a painted field, seen from the side.',), rights_picture_problems,
+                   'one paragraph without the names is what is bought'),))
+PAIRS = PAIRS + (RIGHTS_PICTURE,)
+
+
+# Which way each character faces (2026-12-28): the prompt of game_free.facing against its own reader (FacingReviewer._read). The ways the prompt names are the reader's.
+def _fc():
+    from omni_prod.game_free import facing as FC
+    return FC
+
+
+def facing_read(answer, cells: int = 3):
+    return _fc().FacingReviewer(None, cells=cells)._read(answer, ('characters',))
+
+
+def facing_accepted(answer) -> list:
+    got, why = facing_read(answer)
+    return [] if got is not None else [f'FacingReviewer._read refuses {answer!r}: {why}']
+
+
+def facing_ways_are_the_readers(text: str) -> None:
+    said = re.search(r'"way": "([a-z|]+)"', text)
+    if not said or tuple(said.group(1).split('|')) != _fc().WAYS:
+        raise Mismatch('the ways the prompt gives are not facing.WAYS')
+
+
+GAME_FACING = Pair(
+    key='game_facing',
+    name='which way each character picture faces (game_free.facing.SYSTEM) vs FacingReviewer._read',
+    modules=('omni_prod.game_free.facing',),
+    prompts={'SYSTEM': lambda: _fc().SYSTEM},
+    gate='game_free.facing.FacingReviewer._read',
+    checks=(
+        Custom('SYSTEM', facing_ways_are_the_readers, 'the ways are the reader\'s own'),
+        Corpus(({'facing': [{'n': 1, 'way': 'left'}, {'n': 2, 'way': 'right'}, {'n': 3, 'way': 'front'}]},
+                {'facing': [{'n': 3, 'way': 'unsure'}, {'n': 1, 'way': 'right'}, {'n': 2, 'way': 'left'}]}),
+               facing_accepted, 'an answer in the shape the prompt asks for passes the reader')))
+PAIRS = PAIRS + (GAME_FACING,)
+
+
+# A game that is continued (owner 2026-12-28): the addition the model is asked to name, and the stages it is asked to write, against the code that reads them
+# (continue_game.plan_of on a repository with one role and video, and packs.check_stages).
+def _cg():
+    from omni_prod.game_free import continue_game as CG
+    return CG
+
+
+_ADD_QUOTE = 'add a bear'
+
+
+def addition_answer(**changed) -> dict:
+    return {'summary': 'more', 'new_stages': 1, 'stages_now': 3, 'stages_quote': _ADD_QUOTE, 'other_changes': [_ADD_QUOTE],
+            'backgrounds': [{'about': 'a forest', 'moving': 'leaves', 'quote': _ADD_QUOTE}],
+            'roles': [{'role': 'bear', 'kind': 'enemy', 'look': 'a brown bear', 'human': False, 'quote': _ADD_QUOTE}],
+            'motions': [{'role': 'bat', 'motion': 'hit', 'quote': _ADD_QUOTE}],
+            'stage_changes': [{'stage': 1, 'change': 'darker', 'quote': _ADD_QUOTE}], **changed}
+
+
+def addition_problems(answer: dict) -> list:
+    from types import SimpleNamespace
+    CG = _cg()
+    repository = {CG.B.CODE_FILE: 'code', CG.B.NOTES_FILE: json.dumps({'lang': 'en', 'title': 't', 'generated_art': {'video': {}}}),
+                  'assets/148ai-stage-1.png': 'x', 'assets/148ai-sprite-bat.png': 'x'}
+    try:
+        CG.plan_of(answer, repository, SimpleNamespace(lang='en'), _ADD_QUOTE)
+    except CG.Refused as exc:
+        return [str(exc)]
+    return []
+
+
+def addition_keys_taught(text: str) -> None:
+    doc = addition_answer()
+    wanted = {'addition', 'question', 'quote', *doc} | {k for v in doc.values() if isinstance(v, list) for x in v if isinstance(x, dict) for k in x}
+    said = set(re.findall(r'"(\w+)":', text))
+    if said - wanted or wanted - said - {'quote'}:
+        raise AssertionError(f'the prompt names keys {sorted(said)}, the reader is given {sorted(wanted)}')
+    if problems := addition_problems(doc):
+        raise AssertionError(f'an answer with every key the prompt teaches is refused: {problems}')
+
+
+def addition_kinds_and_motions_accepted(text: str) -> None:
+    kinds = re.search(r'"kind": "([a-z|]+)"', text).group(1).split('|')
+    motions = re.search(r'"motion": "([a-z|-]+)"', text).group(1).split('|')
+    for kind in kinds:
+        if problems := addition_problems(addition_answer(roles=[{'role': 'bear', 'kind': kind, 'look': 'a bear', 'quote': _ADD_QUOTE}])):
+            raise AssertionError(f'the kind {kind!r} is offered and refused: {problems}')
+    for motion in motions:
+        if problems := addition_problems(addition_answer(motions=[{'role': 'bat', 'motion': motion, 'quote': _ADD_QUOTE}])):
+            raise AssertionError(f'the motion {motion!r} is offered and refused: {problems}')
+
+
+def stage_answers_accepted(text: str) -> None:
+    from omni_prod.game_free import packs as PK
+    if '{"stages": [' not in text or '"background" is an index from 0 to backgrounds-1' not in text:
+        raise AssertionError('the prompt no longer teaches the answer the gate reads: update the check')
+    if PK.check_stages([{'background': 0}, {'background': 2}], 2, 3):
+        raise AssertionError('the first and last background index the prompt allows are refused')
+    if not PK.check_stages([{'background': 3}], 1, 3):
+        raise AssertionError('an index past backgrounds-1 is accepted, and the prompt says it is not one')
+
+
+GAME_ADDITION = Pair(
+    key='game_addition',
+    name='the prompts of a continued game (continue_game.ASK, PACK_SYSTEM, PACK_EDIT_SYSTEM) vs continue_game.plan_of and packs.check_stages',
+    modules=('omni_prod.game_free.continue_game',),
+    prompts={'ASK': lambda: _cg().ASK, 'PACK_SYSTEM': lambda: _cg().PACK_SYSTEM, 'PACK_EDIT_SYSTEM': lambda: _cg().PACK_EDIT_SYSTEM},
+    gate='continue_game.plan_of, packs.check_stages',
+    checks=(
+        Custom('ASK', addition_keys_taught, 'the keys the prompt teaches are the keys the reader is given, and such an answer is accepted'),
+        Custom('ASK', addition_kinds_and_motions_accepted, 'every kind and motion the prompt offers is accepted'),
+        Custom('PACK_SYSTEM', stage_answers_accepted, 'the stages and the background index the prompt teaches pass the gate'),
+        Custom('PACK_EDIT_SYSTEM', stage_answers_accepted, 'the changed stages and the background index the prompt teaches pass the gate')))
+PAIRS = PAIRS + (GAME_ADDITION,)

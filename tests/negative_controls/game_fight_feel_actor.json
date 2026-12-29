@@ -1,0 +1,93 @@
+{
+ "pr": "game-fight-feel-actor",
+ "sha256": [
+  "tests/test_game_actor.py"
+ ],
+ "controls": [
+  {
+   "id": "FF1",
+   "what": "a long follow holds the player",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "follow = Math.min(follow, most - at); }",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::ThePlayerIsFreeInTime::test_a_long_follow_does_not_hold_the_player_and_holds_an_opponent_or_a_heavy_fighter"
+   ],
+   "expect_failed": [
+    "test_a_long_follow_does_not_hold_the_player_and_holds_an_opponent_or_a_heavy_fighter"
+   ]
+  },
+  {
+   "id": "FF2",
+   "what": "the stick does not end the recovery",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "(want || (goX || goY) && act.moving < 1 && mine())",
+     "new": "want"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::ThePlayerIsFreeInTime::test_the_stick_ends_the_recovery_after_the_blow_landed_and_not_before"
+   ],
+   "expect_failed": [
+    "test_the_stick_ends_the_recovery_after_the_blow_landed_and_not_before"
+   ]
+  },
+  {
+   "id": "FF3",
+   "what": "a press during his strike is forgotten",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "else if (want && !(act && act.kind === 'strike' && mine()) && (want.left -= dt) <= 0)",
+     "new": "else if (want && (want.left -= dt) <= 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::ThePlayerIsFreeInTime::test_a_press_during_his_strike_is_kept_and_done_right_after_it"
+   ],
+   "expect_failed": [
+    "test_a_press_during_his_strike_is_kept_and_done_right_after_it"
+   ]
+  },
+  {
+   "id": "FF4",
+   "what": "a push carries a fighter past the range",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.x = clamp(a.x + pushX * dt, Math.min(lo, a.x), Math.max(hi, a.x));",
+     "new": "a.x = a.x + pushX * dt;"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AFighterStaysClearOfTheButtons::test_nobody_walks_or_is_pushed_past_the_range_and_who_is_outside_only_comes_in"
+   ],
+   "expect_failed": [
+    "test_nobody_walks_or_is_pushed_past_the_range_and_who_is_outside_only_comes_in"
+   ]
+  },
+  {
+   "id": "FF5",
+   "what": "an opponent outside the picture does not come in first",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "a.go(a.x < keep.left ? 1 : -1); return; }",
+     "new": "}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_actor.py::AFighterStaysClearOfTheButtons::test_an_opponent_who_stands_outside_walks_into_the_picture_before_he_fights"
+   ],
+   "expect_failed": [
+    "test_an_opponent_who_stands_outside_walks_into_the_picture_before_he_fights"
+   ]
+  }
+ ]
+}

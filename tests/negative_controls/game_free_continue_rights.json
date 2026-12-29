@@ -1,0 +1,293 @@
+{
+ "pr": "game-continue-rights",
+ "sha256": [
+  "tests/test_game_free_continue_rights.py",
+  "tests/test_game_free_continue_endings.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the change that builds an addition does not take the decision recorded for the words that asked for it",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if addition:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "tests/test_game_free_continue_rights.py::test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once",
+    "tests/test_game_free_continue_rights.py::test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once",
+    "test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the decision is looked for under the mark",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "rights_product.for_original(request['words'],",
+     "new": "rights_product.for_original(request['followup'],"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the pictures of an addition are bought from a description nobody looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if meaning is not None and addition:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a description that was written again is not kept, so the next try asks for another picture",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "store=getattr(workspace, 'storage', None))          # with the store",
+     "new": "store=None)          # with the store"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once"
+   ],
+   "expect_failed": [
+    "test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "what a model planned from his words is refused for a name he may use, or that goes back before it is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if callable(settled):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "tests/test_game_free_continue_rights.py::test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a name the customer confirmed is refused in the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "[*(n for r in m.allowed for n in (*r['names'], *(r.get('english') or ()))), *m.names, *m.unsure]",
+     "new": "[*m.names, *m.unsure]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ],
+   "expect_failed": [
+    "test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a name nobody decided on passes in a planned description",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "return blank(text, [*(n for r",
+     "new": "return '' and blank(text, [*(n for r"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_a_name_nobody_decided_on_is_still_refused_before_any_money"
+   ],
+   "expect_failed": [
+    "test_a_name_nobody_decided_on_is_still_refused_before_any_money"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the visual editor offers to accept a purchase without its plan and estimate",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/visual-edit.js",
+     "old": "m.evidence.game_addition.lines) || [])",
+     "new": "[]) || [])"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_the_visual_editor_shows_the_plan_and_the_estimate_beside_the_button_that_buys"
+   ],
+   "expect_failed": [
+    "test_the_visual_editor_shows_the_plan_and_the_estimate_beside_the_button_that_buys[he]",
+    "test_the_visual_editor_shows_the_plan_and_the_estimate_beside_the_button_that_buys[en]",
+    "test_the_visual_editor_shows_the_plan_and_the_estimate_beside_the_button_that_buys[ar]"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a null of the change panel is written on the page as a word",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "box.replaceChildren(...kids.filter(Boolean));",
+     "new": "box.replaceChildren(...kids);"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_stopped_change_and_a_question_never_show_the_word_null"
+   ],
+   "expect_failed": [
+    "test_a_stopped_change_and_a_question_never_show_the_word_null[he]",
+    "test_a_stopped_change_and_a_question_never_show_the_word_null[en]",
+    "test_a_stopped_change_and_a_question_never_show_the_word_null[ar]"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "a change that forgot the added stages is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if not (PK.read(base) or {}).get('packs'):\n        return None",
+     "new": "    if True:\n        return None"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_change_that_forgets_the_added_stages_is_sent_back_and_never_delivered"
+   ],
+   "expect_failed": [
+    "test_a_change_that_forgets_the_added_stages_is_sent_back_and_never_delivered"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the added stages are not played again after a change",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "stages=PP.sample_of(PK.total(files) - PK.read(files)['builtin'])))\n    return check",
+     "new": "stages=[]))\n    return check"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_change_that_forgets_the_added_stages_is_sent_back_and_never_delivered"
+   ],
+   "expect_failed": [
+    "test_a_change_that_forgets_the_added_stages_is_sent_back_and_never_delivered"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "a clip that was bought and plays is thrown away because the code is the same",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "or bool(changed) or moves)",
+     "new": "or bool(changed))"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_new_motion_the_kit_plays_itself_is_a_change_even_when_the_code_is_the_same"
+   ],
+   "expect_failed": [
+    "test_a_new_motion_the_kit_plays_itself_is_a_change_even_when_the_code_is_the_same"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a finished addition in conflict does not offer its plan again",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "conflict = d.status == 'CONFLICT' and bool(said.get('journal'))",
+     "new": "conflict = False"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
+   ],
+   "expect_failed": [
+    "test_a_change_whose_worker_was_lost_says_what_was_bought_and_offers_the_same_plan"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a finished addition in conflict says nothing about what was bought",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (m.status === 'CONFLICT' && built)",
+     "new": "if (false)"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_finished_addition_in_conflict_says_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_a_finished_addition_in_conflict_says_what_was_bought[he]",
+    "test_a_finished_addition_in_conflict_says_what_was_bought[en]",
+    "test_a_finished_addition_in_conflict_says_what_was_bought[ar]"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "a reloaded page offers to accept before the plan was read",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "...(d.status === 'READY_FOR_REVIEW' ? { status: 'RUNNING' } : {})",
+     "new": "...{}"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change"
+   ],
+   "expect_failed": [
+    "test_a_reloaded_page_shows_an_addition_that_ended_and_no_other_ended_change"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a refused accept of a built addition never asks what was bought",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "if (e.status === 409 && added && !added.proposal) pollMod();",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_endings.py::test_accepting_a_built_addition_the_game_moved_away_from_asks_the_server_what_was_bought"
+   ],
+   "expect_failed": [
+    "test_accepting_a_built_addition_the_game_moved_away_from_asks_the_server_what_was_bought"
+   ]
+  }
+ ]
+}

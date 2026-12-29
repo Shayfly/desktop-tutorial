@@ -3691,6 +3691,7 @@ def v28_build_approval(project_id: str, req: V28ApprovalRequest, request: Reques
         raise HTTPException(409, detail={'error': 'build_contract_invalid', 'message': 'Request the plan again.'}) from exc
     if row.fingerprint[:16] not in contract.prompt:
         raise HTTPException(409, detail={'error': 'approval_stale', 'message': 'This plan was made for another version of the request.'})
+    _rights_by_meaning(contract.prompt, project_id=project_id, account_id=account.id, request=request)
     plan = _v28.subscriptions.plan_for(account.id)
     from .pricing import m5_build_terms
     build_class, build_credits = m5_build_terms(plan.code)   # CEO 2026-10-19
@@ -3989,6 +3990,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
                 "unresolved_questions": [q.to_dict() for q in exc.contract.unresolved_questions],
             }) from exc
         _require_photo_answer(build_contract.prompt, project_id=project_id, account_id=account.id, build_contract=build_contract)
+        rights_record = _rights_by_meaning(build_contract.prompt, project_id=project_id, account_id=account.id, request=request, key=key)
         plan = _v28.subscriptions.plan_for(account.id)
         from .pricing import m5_build_terms
         # CEO 2026-10-19: a build is reserved, budgeted and charged by its
@@ -4026,7 +4028,7 @@ def v28_build_async(project_id: str, req: V27BuildRequest, request: Request) -> 
         # DEVIATION: the pasted patch passed raw RightsEvidence objects here,
         # which are not JSON-serializable (only .to_dict() is); serialized
         # explicitly instead so build_requests.rights_evidence actually writes.
-        rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])]
+        rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])] + rights_record
 
         funding_source = 'internal_qa' if internal_qa else 'customer_plan'
         funding_policy = None
@@ -4264,7 +4266,8 @@ def v28_build_latest(project_id: str, request: Request) -> dict:
     if not _v28_pool:
         raise HTTPException(503, "Durable build status requires OMNI_CREATOR_PERSISTENCE=postgres")
     latest = PostgresBuildRepository(_v28_pool).latest_for_project(key)
-    return {'build': latest}
+    from .brief_repository import PostgresBriefRepository
+    return {'build': latest, 'used_approval': PostgresBriefRepository(_v28_pool).used_approval(project_id)}
 
 
 @app.get('/api/v28/projects/{project_id}/builds/{build_id}')
@@ -4561,6 +4564,27 @@ def v28_preview_stop(project_id: str, preview_id: str, request: Request):
 
 _MODIFICATION_CREDITS = int(os.getenv('OMNI_MODIFICATION_CREDITS', '30'))
 
+def _answering(mods, key: str, account_id: str, version_id: str, followup: str) -> str:
+    """OMNI_GAME_CONTINUE: when the last change of this version ended in a question to the customer, this message answers it, and goes with what he asked
+    before (continue_game.answered). With the flag off nothing is read."""
+    from .game_free import continue_game as CG
+    from .pricing import owner_account
+    if not CG.enabled(owner_account(account_id)):
+        return followup
+    last = mods.latest_for_project(key)
+    if last is None or last.status != 'FAILED' or last.error_code != 'game_question' or last.source_version_id != version_id:
+        return followup
+    return CG.answered(mods.get_request(last.id)['followup'], str(last.error_message or ''), followup)
+
+
+def _asked_about(d) -> dict:
+    """For a question to the customer: his own message, so the screen shows what the question is about."""
+    if d.error_code != 'game_question':
+        return {}
+    from .game_free.continue_game import own_words
+    return {'asked_about': own_words(PostgresModificationRepository(_v28_pool).get_request(d.id)['followup'])}
+
+
 def _modification_error_words(d, request: Request):
     """The message a customer reads for a failed change. A refused screenshot fix is stored as a code (`shot_fix:<code>`, N3 of the
     review of 51591f5) and worded here in the customer's language; every other change keeps the text it always had."""
@@ -4644,7 +4668,15 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     modification_id = f"mod_{uuid.uuid4().hex}"
     mods = PostgresModificationRepository(_v28_pool)
+    from .game_free import continue_game as CG
+    addition = CG.digest_in(followup)          # "try again with the same plan": his page sends the mark of the plan he approved
+    if addition:
+        _addition_needs_the_flag(account.id)
+    if not req.shot_fix and not followup.startswith('[['):
+        followup = _answering(mods, key, account.id, version_id, followup)
     rights_evidence = [e.to_dict() for e in _v28._rights_evidence.get(key, [])]
+    if not req.shot_fix:                                         # a stored fix is the server's own text
+        rights_evidence += _rights_by_meaning(followup, project_id=project_id, account_id=account.id, request=request, key=key)
 
     from .modification_admission import admit_modification
     from .qa_budget import QABudgetDenied
@@ -4653,6 +4685,11 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
         with conn.transaction():
             with conn.cursor() as cur:
                 _hold_project(cur, account.id, project_id)   # no new change for a project deleted meanwhile
+                if addition:
+                    queued = _pending_addition(cur, key, CG.mark(addition), _lang(request))
+                    if queued:          # accepting the proposal already queued it: the same change, never a second purchase beside it
+                        return JSONResponse(status_code=202, content={"status": "queued", "modification_id": queued, "dispatch": "enqueued"})
+                    followup = CG.again_mark(addition)          # not queued: the plan is offered again with a new estimate; only accepting that builds
                 if req.shot_fix:
                     _refuse_pending_shot_fix(cur, key, followup, request)
                 try:
@@ -4674,7 +4711,7 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     redis_url = os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0')
     try:
-        enqueue_build(redis_url, "omni_prod.worker_tasks.execute_modification_job", modification_id, job_id=modification_id)
+        enqueue_build(redis_url, "omni_prod.worker_tasks.execute_modification_job", modification_id, job_id=modification_id, **_change_limits(followup, account.id))
         mods.mark_outbox_enqueued(modification_id)
         dispatch = "enqueued"
     except Exception:
@@ -4685,6 +4722,111 @@ def v28_propose_modification(project_id: str, version_id: str, req: V28Modificat
 
     return JSONResponse(status_code=202, content={"status": "queued", "modification_id": modification_id, "dispatch": dispatch,
                                                   **({'visual_edit': visual} if visual else {})})
+
+def _change_limits(followup: str, account_id: str) -> dict:
+    """enqueue_build's extra arguments for one change: an approved addition to a game of the owner's gets the queue limit of his builds."""
+    from .game_free.continue_game import long_road
+    if not long_road(followup, account_id):
+        return {}
+    from .queueing import build_job_timeout
+    return {'timeout': build_job_timeout(account_id)}
+
+
+_ADDITION_MARK = '[[148ai-game-add:'
+
+
+def _addition_needs_the_flag(account_id: str) -> None:
+    """An addition this host does not serve (OMNI_GAME_CONTINUE is off here while the worker that wrote the proposal has it on; flag.continue_enabled has the
+    order) is refused aloud: nothing is accepted, queued or bought."""
+    from .game_free import continue_game as CG
+    from .pricing import owner_account
+    if CG.enabled(owner_account(account_id)):
+        return
+    logging.getLogger(__name__).error('GAME_ADDITION_FLAG_OFF_HERE account %s: OMNI_GAME_CONTINUE is off on the web host; the addition was not started', account_id)
+    raise HTTPException(503, detail={'error': 'addition_not_started', 'message': 'The addition was not started: adding to a game is turned off on this server.', 'messages': {
+        'he': 'התוספת לא התחילה: ההוספה למשחק כבויה כרגע בשרת. לא נבנה ולא נקנה דבר, וההצעה נשמרה. נסו שוב מאוחר יותר.',
+        'en': 'The addition was not started: adding to a game is turned off on the server right now. Nothing was built or bought, and the proposal is kept. Try again later.',
+        'ar': 'لم تبدأ الإضافة: الإضافة إلى الألعاب متوقفة حالياً على الخادم. لم يُبنَ ولم يُشترَ أي شيء، والاقتراح محفوظ. حاولوا لاحقاً.'}})
+
+
+def _pending_addition(cur, key: str, followup: str, lang: str) -> str | None:
+    """OMNI_GAME_CONTINUE: one addition of a project is bought at a time. The same one that is already queued or running is answered with its id;
+    another is refused until it ends. Serialized per project with a transaction advisory lock."""
+    if not followup.startswith(_ADDITION_MARK):
+        return None
+    cur.execute('SELECT pg_advisory_xact_lock(hashtext(%s))', (f'game-add:{key}',))
+    cur.execute('SELECT id, followup FROM modification_requests WHERE project_id = %s AND starts_with(followup, %s) AND status = ANY(%s) LIMIT 1',
+                (key, _ADDITION_MARK, ['QUEUED', 'RUNNING']))
+    row = cur.fetchone()
+    if row is None:
+        return None
+    if row[1] == followup:
+        return row[0]
+    from .game_free.continue_game import _say
+    raise HTTPException(409, detail={'error': 'addition_pending', 'message': _say(lang, 'תוספת אחרת למשחק הזה עדיין נבנית. חכו שתסתיים ונסו שוב. לא נקנה דבר.',
+                                     'Another addition to this game is still being built. Wait for it to end and try again. Nothing was bought.', 'ما زالت إضافة أخرى لهذه اللعبة قيد البناء. انتظروا حتى تنتهي ثم حاولوا مرة أخرى. لم يتم شراء أي شيء.')})
+
+
+def _addition_after_accept(mods, modification_id: str, request: Request, key: str, project_id: str) -> tuple:
+    """OMNI_GAME_CONTINUE: accepting a proposal IS the approval of its plan and estimate, so the change that builds it is admitted and written in the
+    accept's own transaction: one server action, and a page closed after it loses nothing. (the hook for accept(), what it queued)."""
+    from .game_free import continue_game as CG
+    queued: dict = {}
+    details = mods.get_details(modification_id, key)
+    digest = ((details.evidence or {}).get('game_addition') or {}).get('proposal')
+    if details.status != 'READY_FOR_REVIEW' or not digest:          # any other change: accepted as before
+        return None, queued
+    account, _key = _v28.resolve_project_key(token=_v28_bearer(request), project_id=project_id)
+    _addition_needs_the_flag(account.id)
+    lang = _lang(request)
+    asked = mods.get_request(modification_id)
+    from .modification_admission import admit_modification
+    from .qa_budget import QABudgetDenied
+    qa_policy, internal_qa = _internal_qa_funding(account.id)
+
+    def then(cur, version_id: str) -> None:
+        followup, build_id = CG.mark(digest), f'mod_{uuid.uuid4().hex}'
+        _hold_project(cur, account.id, project_id)
+        if _pending_addition(cur, key, followup, lang):
+            return
+        try:
+            admission = admit_modification(cur, subscriptions=_v28.subscriptions, modification_id=build_id, account_id=account.id, project_id=key,
+                                           cost_class=CostClass.STANDARD.value, credits=_MODIFICATION_CREDITS, internal_qa=internal_qa, qa_policy=qa_policy)
+        except QABudgetDenied as exc:
+            logging.getLogger(__name__).warning('internal QA addition refused: %s', exc)
+            raise HTTPException(402, detail={'error': 'qa_budget_denied'}) from exc
+        if not admission.allowed:
+            raise HTTPException(402, admission.reason)
+        mods.create(cur, modification_id=build_id, project_id=key, user_id=account.id, source_version_id=version_id, followup=followup,
+                    target_markets=tuple(asked['target_markets']), rights_evidence=[])          # the worker takes it with the words it was recorded for (continue_game.the_request)
+        mods.create_outbox(cur, modification_id=build_id)
+        queued.update(id=build_id, followup=followup, account_id=account.id)
+
+    return then, queued
+
+
+def _addition_ending(d, key: str) -> dict:
+    """The evidence of an ended change that builds an addition and says nothing about what was bought (its worker was lost): read from the journal, with the plan
+    that "try again" uses. A change that ended with the addition's own words (game_addition) said all there is."""
+    evidence = d.evidence
+    said = (evidence or {}).get('game_addition') or {}
+    conflict = d.status == 'CONFLICT' and bool(said.get('journal'))          # a finished addition that the game moved away from: its plan can go on where the version of now still holds it
+    if not conflict and (d.status not in ('FAILED', 'CANCELLED') or said or d.error_code == 'game_addition'):
+        return evidence
+    try:
+        followup = PostgresModificationRepository(_v28_pool).get_request(d.id)['followup']
+        from .game_free import continue_game as CG
+        if CG.digest_in(followup) is None:
+            return evidence
+        from .providers.image_provider import PostgresSubmissionJournal
+        workspace = _v28.engine.workspace
+        repository = (workspace.current(key) if conflict else workspace.get(project_id=key, version_id=d.source_version_id)).repository()
+        got = CG.ending_of(repository, followup, PostgresSubmissionJournal(_v28_pool), store=workspace.storage)
+    except Exception:          # noqa: BLE001 -- the status itself must still be answered
+        logging.getLogger(__name__).warning('the receipt of addition %s could not be read', d.id, exc_info=True)
+        return evidence
+    return evidence if got is None else {**(evidence or {}), 'game_addition': got}
+
 
 @app.get('/api/v28/projects/{project_id}/modifications/latest')
 def v28_modification_latest(project_id: str, request: Request) -> dict:
@@ -4700,7 +4842,8 @@ def v28_modification_latest(project_id: str, request: Request) -> dict:
         'classification_reason': d.classification_reason, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
         'error_code': d.error_code, 'error_message': _modification_error_words(d, request),
-        'created_at': d.created_at, 'completed_at': d.completed_at,
+        'created_at': d.created_at, 'completed_at': d.completed_at, **_asked_about(d),
+        **({'addition_ended': True} if (_addition_ending(d, key) or {}).get('game_addition') and (d.status in ('FAILED', 'CANCELLED') or d.status == 'CONFLICT' and 'receipt' in d.evidence['game_addition']) else {}),
     }
 
 @app.post('/api/v28/projects/{project_id}/modifications/{modification_id}/cancel')
@@ -4744,10 +4887,10 @@ def v28_modification_status(project_id: str, modification_id: str, request: Requ
         'classification': d.classification, 'classification_reason': d.classification_reason,
         'billable': d.billable, 'source_version_id': d.source_version_id,
         'promoted_version_id': d.promoted_version_id, 'repair_rounds': d.repair_rounds,
-        'evidence': strip_internal_economics(d.evidence), 'error_code': d.error_code,
+        'evidence': strip_internal_economics(_addition_ending(d, key)), 'error_code': d.error_code,
         'error_message': _modification_error_words(d, request),
         'created_at': d.created_at, 'started_at': d.started_at, 'completed_at': d.completed_at,
-        'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at,
+        'accepted_at': d.accepted_at, 'rejected_at': d.rejected_at, **_asked_about(d),
     }
 
 @app.get('/api/v28/projects/{project_id}/modifications/{modification_id}/candidate')
@@ -4770,14 +4913,25 @@ def v28_modification_candidate(project_id: str, modification_id: str, request: R
 def v28_modification_accept(project_id: str, modification_id: str, req: V28ModificationAcceptRequest, request: Request):
     _require_durable_backend('Natural-language product modification')
     key = _modification_key(project_id, request)
+    mods = PostgresModificationRepository(_v28_pool)
     try:
-        outcome = PostgresModificationRepository(_v28_pool).accept(
+        then, queued = _addition_after_accept(mods, modification_id, request, key, project_id)
+        outcome = mods.accept(
             modification_id, key, workspace=_v28.engine.workspace,
             spec_repo=PostgresSpecRepository(_v28_pool), message=req.message, force=req.force,
+            **({} if then is None else {'then': then}),
         )
     except KeyError:
         raise HTTPException(404, 'modification not found or access denied')
     if outcome['accepted']:
+        if queued:
+            try:
+                enqueue_build(os.getenv('OMNI_REDIS_URL', 'redis://127.0.0.1:6379/0'), "omni_prod.worker_tasks.execute_modification_job", queued['id'],
+                              job_id=queued['id'], **_change_limits(queued['followup'], queued['account_id']))
+                mods.mark_outbox_enqueued(queued['id'])
+            except Exception:          # written with the acceptance (request, reservation, outbox row): the janitor sends it
+                logging.getLogger(__name__).warning('addition %s not sent to the queue yet', queued['id'], exc_info=True)
+            outcome = {**outcome, 'build_modification_id': queued['id']}
         return outcome
     # M4D.1: 'conflict_detected_at_commit' no longer exists -- accept() now
     # detects a stale source atomically, inside workspace.commit()'s own
@@ -4989,6 +5143,54 @@ def _require_photo_answer(prompt: str, *, project_id: str, account_id: str, buil
         raise _hero_unavailable(exc, 'answer read') from exc
     if waiting is not None:
         raise _photo_consent_needed(waiting)
+
+
+def _rights_unavailable(exc: Exception) -> HTTPException:
+    from . import rights_meaning as RM
+    logging.getLogger(__name__).error('RIGHTS_MEANING_UNAVAILABLE %s', type(exc).__name__, exc_info=exc)
+    return HTTPException(503, detail={'error': 'rights_check_unavailable', 'message': RM.UNAVAILABLE['en'], 'messages': RM.UNAVAILABLE})
+
+
+def _rights_by_meaning(text: str, *, project_id: str, account_id: str, request: Request, key: str | None = None) -> list:
+    """OMNI_RIGHTS_BY_MEANING (rights_meaning.py): [the recorded rights decision of this text], before a quote, an approval or a reservation exists; [] with the flag off
+    or for another account. A request that needs an answer raises 409 `rights_question` with the one card the screen shows."""
+    from . import rights_meaning as RM
+    from . import rights_product
+    if not RM.enabled(account_id) or rights_product.is_mark(text):      # a mark names a plan: the decision is the one of the change that proposed it (rights_product.for_original)
+        return []
+    key = key or _owner(project_id, request)[1]
+    try:
+        return [RM.admit(getattr(_v28.engine.workspace, 'storage', None), _supervisor(key, account_id)._interpreter(project_id, account_id, None), text=text,
+                         account_id=str(account_id), project_id=project_id, project_key=key)]
+    except RM.RightsQuestion as q:
+        needed = {lang: w['needed'] for lang, w in RM.QUESTION.items()}
+        raise HTTPException(409, detail={'error': 'rights_question', 'message': needed['en'], 'messages': needed, 'rights': q.card}) from q
+    except Exception as exc:  # noqa: BLE001 -- a decision that cannot be read or kept does not start a paid build
+        raise _rights_unavailable(exc) from exc
+
+
+class V28RightsAnswer(BaseModel):
+    digest: str = Field(pattern='^[0-9a-f]{64}$')
+    basis: str = Field(pattern='^(model|floor)$')
+    version: str = Field(max_length=20)
+    lang: str = Field(pattern='^(he|en|ar)$')
+    answers: dict[str, str] = Field(min_length=1, max_length=200)
+
+
+@app.post('/api/v28/projects/{project_id}/rights-answer')
+def v28_rights_answer(project_id: str, req: V28RightsAnswer, request: Request) -> dict:
+    """The customer's answers on the rights card, kept with the words, the account, the project and the time (rights_meaning.answer)."""
+    from . import rights_meaning as RM
+    account, key = _owner(project_id, request)
+    if not RM.enabled(account.id):
+        raise HTTPException(404, 'not available')
+    try:
+        return RM.answer(getattr(_v28.engine.workspace, 'storage', None), account_id=str(account.id), project_id=project_id, project_key=key, text_digest=req.digest,
+                         basis=req.basis, answers=req.answers, version=req.version, lang=req.lang)
+    except RM.RightsMeaningError as exc:
+        raise HTTPException(409, detail={'error': 'rights_answer_refused', 'message': str(exc)[:300]}) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise _rights_unavailable(exc) from exc
 
 
 _HERO_TRANSLATION_SAID = {'he': 'שלב תרגום התיאור לא הצליח. לא חויבתם. אפשר לנסות שוב, ואם זה חוזר נבדוק את זה.',

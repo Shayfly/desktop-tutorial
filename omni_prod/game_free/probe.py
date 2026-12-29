@@ -24,6 +24,8 @@ touch screen:
   missing_move_control  the brief asks for a joystick or direction buttons (a word check on the request, negations and look-alike words excluded) and the phone shows no movement control
   direction_dead     (phone play only) a direction the stick offers changes nothing the player sees: neither a tracked field nor the picture, alone and after the opposite direction
   hero_too_small, hero_too_big  (phone play only) the hero on a phone held sideways, against HERO_MIN_SHARE and HERO_MAX_SHARE of the screen's height (estimates: a warning, never a refusal; the builder returns them once, size_return.py)
+  input_locked       (phone play) after an action button the stick is ignored: the player stands still over 0.6 s (0.9 s after a special) while the same push with no button walks him
+  fighter_under_controls  (phone play, a game with fights) walking to a side puts the player under the stick or under the buttons
   hud_unreadable     the HUD's words are smaller than 14 physical pixels
   no_touch_controls  on a phone there is no way to play: no on-screen button, no stick and no pointer control; or a button under 44 px
   nondeterministic   the same seed and the same inputs do not give the same picture twice (a clock or Math.random got in)
@@ -73,6 +75,7 @@ PLAYER_MIN_SHARE = 0.08
 # on a delivered game: 0.15 of 390 px is 58 px (his game's hero measured 31 px in the kit's own layout), 0.62 leaves no room for a jump under the HUD.
 HERO_MIN_SHARE, HERO_MAX_SHARE = 0.15, 0.62
 SIZE_KINDS = ('hero_too_small', 'hero_too_big')
+SIZE_KINDS += ('input_locked', 'fighter_under_controls')   # the same rule for what only a play after a tap finds: a warning, returned once, never a failed delivery
 STICK_WAYS = {'left': (-48, 0), 'right': (48, 0), 'up': (0, -48), 'down': (0, 48)}
 ACROSS = 0.6      # of a full push: two directions pushed together stay inside the stick's circle, so the second does not shorten the first (a full diagonal would, and every direction would look alive)
 HUD_OVERLAP_PX = 4         # two boxes must overlap by more than this in both directions to count (an edge that touches is not a collision)
@@ -182,6 +185,8 @@ CUSTOMER = {      # what the customer reads, in plain Hebrew: the model gets the
     'player_not_tracked': 'המשחק לא סימן מי הדמות או הכדור שזזים, ולכן אי אפשר לוודא שהשליטה עובדת.',
     'controls_dead': 'המשחק לא מגיב לשליטה: לחצתי על הכפתורים או על הג\'ויסטיק והדמות לא זזה.',
     'controls_overlap': 'כפתור במשחק יושב על הג\'ויסטיק: כשמניחים את האגודל על הג\'ויסטיק לוחצים בטעות על הכפתור.',
+    'input_locked': 'אחרי לחיצה על כפתור פעולה הדמות נתקעת: מזיזים את הג\'ויסטיק והיא לא זזה.',
+    'fighter_under_controls': 'כשהטלפון לרוחב הדמות יכולה ללכת אל מתחת לג\'ויסטיק או לכפתורים ולהיעלם.',
     'direction_dead': 'יש כיוון בג\'ויסטיק שלא עושה כלום: הזזתי אליו ושום דבר לא קרה על המסך.',
     'hero_too_small': 'הדמות קטנה מדי על המסך כשהטלפון לרוחב.',
     'hero_too_big': 'הדמות גדולה מדי על המסך כשהטלפון לרוחב, וכמעט לא רואים מה מסביב.',
@@ -289,6 +294,74 @@ def _hero_px(page) -> float:
     return round(page.evaluate('() => { const s = window.__studio.stats(); return s.phone.heroPx || s.figures.maxPx; }'), 1)
 
 
+LOCK_STEPS = 90              # the stick is held this long after a tap (1.5 s)
+LOCK_S, LOCK_SPECIAL_S = 0.6, 0.9      # how long the player may stand still while the same push with no tap walks him
+UNDER_STEPS = 300            # a walk to one side, long enough to cross a phone's screen
+
+
+def _hold_run(page, cdp, tap, stick, way: int, steps: int) -> list:
+    """A fresh play; the button `tap` (or nothing, for the same number of steps); then the stick held to one side for `steps`. [(camera x, the player's x)] every 3 steps."""
+    page.evaluate('() => window.__studio.start()')
+    sample = lambda n: page.evaluate('n => window.__studio.sample(n, 3).map(r => ({ x: r.v.length ? r.v[0].x : null }))', n)
+    sample(SETTLE)
+    if tap:
+        _touch(page, cdp, 'touchStart', [tap])
+    sample(3)
+    if tap:
+        _touch(page, cdp, 'touchEnd', [])
+    at = (stick['x'], stick['y'])
+    _touch(page, cdp, 'touchStart', [at])
+    _touch(page, cdp, 'touchMove', [(at[0] + way * 48, at[1])])
+    rows = [r['x'] for r in sample(steps)]
+    _touch(page, cdp, 'touchEnd', [])
+    return rows
+
+
+def _stood_still(with_tap: list, without: list) -> float:
+    """The longest time (s) the player did not move after the tap while, at the same moments, he walked without it."""
+    longest = now = 0
+    for i in range(1, min(len(with_tap), len(without))):
+        a, b, c, d = with_tap[i - 1], with_tap[i], without[i - 1], without[i]
+        now = now + 1 if None not in (a, b, c, d) and abs(b - a) < 0.2 and abs(d - c) > 1.0 else 0
+        longest = max(longest, now)
+    return longest * 3 / 60
+
+
+def _locked_and_hidden(page, cdp, stick: dict, buttons: list, thr: float, bad, m: dict) -> None:
+    """Tap an action button, then push the stick: is he held? And with fights in the game, can he walk under the controls? A game in which the player does not walk is not judged."""
+    walks, rows = {}, []
+    for way in (1, -1):
+        free = _hold_run(page, cdp, None, stick, way, LOCK_STEPS)
+        if None not in free and free and abs(free[-1] - free[0]) >= 2 * thr:
+            walks[way] = free
+    if not walks:
+        return
+    way, free = next(iter(walks.items()))
+    fights = False
+    for b in buttons[:4]:
+        held = _hold_run(page, cdp, (b['x'], b['y']), stick, way, LOCK_STEPS)
+        word = page.evaluate('() => window.__studio.stats().struck')
+        fights = fights or word is not None
+        still = _stood_still(held, free)
+        rows.append({'button': b['button'] or b['name'], 'still_s': round(still, 2), 'struck': word})
+        if word != 'heavy' and still > (LOCK_SPECIAL_S if word == 'special' else LOCK_S):
+            bad('input_locked', f"after a tap on button {b['name']} the stick is ignored for {still:.1f} s (the same push with no tap walks the player): the player's action must not hold him longer than 0.5 s (0.8 s for a special). "
+                                "Move him with actor.go on every step, call actor.act on every press, and never block input for a motion's length", CUSTOMER['input_locked'])
+            break
+    m['after_a_tap'] = rows
+    if not fights and not page.evaluate('() => window.__studio.stats().fight'):
+        return
+    for side in walks:
+        _hold_run(page, cdp, None, stick, side, UNDER_STEPS)
+        x = page.evaluate('() => { const s = window.__studio.stats(), v = window.__studio.declared().tracked[0].x, z = s.phone.zoom || 1; return { at: (v - s.phone.camX) * z, left: s.phone.safe.left, right: s.W - s.phone.safe.right, W: s.W }; }')
+        if not page.evaluate('() => window.__studio.stats().fight'):
+            continue          # no opponent is in the fight any more: nothing keeps him in, and nothing is said
+        if x['left'] > 0 and 0 <= x['at'] <= x['W'] and not x['left'] - 1 <= x['at'] <= x['right'] + 1:          # on the screen and under them: who left the screen is not under a control
+            bad('fighter_under_controls', f"walking {'right' if side > 0 else 'left'} the player ends at x {x['at']:.0f} on the screen, under the controls (they cover x below {x['left']:.0f} and above {x['right']:.0f}): keep every fighter between "
+                                          "g.cam.x + g.safe.left and g.cam.x + g.W - g.safe.right (left and right of Studio.actor, or move the camera with him)", CUSTOMER['fighter_under_controls'])
+            return
+
+
 def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: dict, *, ways: bool = True):      # bad(kind, message, customer): _run's bad_for_customer; vp: the PAGE's size (turned: wide)
     """Controls that work with a real finger (phone only). Nothing of the kit's own input is bypassed: pointer events reach the .stick, the .tb buttons and the canvas as a finger sends them.
     A control is judged dead only on evidence that it is: nothing it could change moved (the tracked fields, and for a button also the picture), after a short try and a long one."""
@@ -354,6 +427,9 @@ def _real_controls(page, ctx, vp: dict, ctl: dict, W: float, H: float, bad, m: d
                 if best == 0:                          # the hero may stand at that edge already: from the opposite side it can move
                     if not _way_answers(page, cdp, at, there, back):
                         dead.append((f'stick {way}', 'direction_dead'))
+            if page.evaluate('() => window.__studio.toTheFight(true)'):
+                idle_runs.clear()
+            _locked_and_hidden(page, cdp, st, [b for b in buttons if not b['dir']], thr, bad, m)
             if page.evaluate('() => window.__studio.toTheFight(false)'):
                 idle_runs.clear()
     dirs = [b for b in buttons if b['dir']]
@@ -699,7 +775,7 @@ def _run(browser, url: str, *, phone: bool, sideways: bool, where: str, bot: boo
             minor = sorted(set(gone) - set(critical))
             if minor:
                 m['art_warnings'] = [*m.get('art_warnings', []), f'art_role_missing: no picture for {", ".join(minor[:8])}; nothing is drawn for them']
-            lay = page.evaluate('() => window.__studio.stats().depth')          # the depth layers of the stages (game_layers): a stage whose two did not load is drawn flat, so it is said and never refused
+            lay = page.evaluate('() => window.__studio.stats().depth')          # the depth layers of the stages (game_layers): a stage with a layer that did not load is drawn flat, so it is said and never refused
             if lay and lay['loaded'] < lay['declared']:
                 m['art_warnings'] = [*m.get('art_warnings', []), f"depth_layer_not_loaded: {lay['declared'] - lay['loaded']} of {lay['declared']} stages with depth are drawn flat: a layer's file is missing or is not an image"]
             # Said apart from art_warnings and art_info: picture_returns.advice reads those two, and a good repair of a picture is not to be refused for a decoration.

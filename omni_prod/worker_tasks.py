@@ -551,6 +551,9 @@ def failure_code(exc: BaseException) -> str:
 
     bld_ccd38bd0 (2026-10-08) stopped on 'external model budget exceeded' and
     was reported as the generic worker_exception ("internal error")."""
+    from .game_free.continue_game import Refused as GameAdditionRefused
+    if isinstance(exc, GameAdditionRefused):          # an addition to a built game that cannot be made: its message is the customer's
+        return 'game_question' if type(exc).__name__ == 'Question' else 'game_addition'
     from .model_gateway import ModelGatewayError, ProviderQuotaUnavailable
     from .model_policy import ModelPolicyViolation
     from .agent_os.recorder import PlanUnavailable, PlanViolation
@@ -981,6 +984,21 @@ def build_control_for(jobs, build_id: str, binding: dict | None, *, clock=time.m
         return BuildControl.owner_staged(jobs, build_id, clock=clock,
                                          used_seconds=jobs.seconds_since_first_start(build_id))
     return BuildControl(jobs, build_id, clock=clock)
+
+
+def change_control_for(jobs, modification_id: str, request: dict) -> BuildControl:
+    """A change stops at BUILD_STOP_AT_SECONDS. An approved addition to a game of the owner's gets his build limits instead (CLAUDE.md section 6: 90 minutes,
+    with the progress window; continue_game.long_road). A change has no checkpoint and is never resumed, so its time starts with this run."""
+    from .game_free.continue_game import long_road
+    if long_road(request.get('followup'), request.get('user_id')):
+        return BuildControl.owner_staged(jobs, modification_id)
+    return BuildControl(jobs, modification_id)
+
+
+def _addition_evidence(exc: BaseException) -> dict:
+    """What an addition to a game bought before it ended (continue_game.build puts it on what it raises): the customer reads it on a failed and on a stopped change."""
+    got = getattr(exc, 'addition_ending', None)
+    return {} if got is None else {'game_addition': got}
 
 
 def bind_build_difficulty(gateway, binding: dict, pool, build_id: str) -> dict:
@@ -1609,6 +1627,7 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         prompt = build_contract.prompt
     else:
         prompt = request['prompt']
+    meaning = None
 
     gateway = None
     engine = None
@@ -1649,6 +1668,10 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
             # ...and its settlement or release too (re-review of 73ed4b7): a stale epoch raises StaleWorker
             subscriptions = build_checkpoint.FencedBilling(subscriptions, claim['epoch'])
         _report_phase(jobs, build_id, 'PLANNING', 'validating the build contract and product plan')
+        # OMNI_RIGHTS_BY_MEANING (rights_product.py): the rights decision recorded before this build was admitted; None with the flag off or on a row without one. A row that
+        # carries the decision of another request raises here, before anything is paid for. The request stays as it is written: the models get the decision beside it.
+        from . import rights_product
+        meaning = rights_product.for_worker(request, prompt, project_key=internal_project_id, store=getattr(workspace, 'storage', None))
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the build ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
         # The pair is the one on THIS request row: no public id (an unbound request) means no digest.
@@ -1671,13 +1694,20 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         capability_plan = build_contract.capability_plan if build_contract is not None else getattr(brain, 'capabilities', None)
         if capability_stage is not None and capability_plan is None:
             raise RuntimeError('capability stage requires a bound or planned capability plan')
-        rights = platform.rights.assess(
-            prompt, target_markets=markets,
-            evidence=_rights_evidence_from_dicts(request.get('rights_evidence')),
-            synthetic_person_media=bool(brain.rights.required_disclosures),
-        )
+        if meaning is None:
+            rights = platform.rights.assess(
+                prompt, target_markets=markets,
+                evidence=_rights_evidence_from_dicts(request.get('rights_evidence')),
+                synthetic_person_media=bool(brain.rights.required_disclosures),
+            )
+        else:                                           # the recorded decision, not a second judgement of the same text
+            rights = meaning.assessment(prompt, markets=markets, synthetic_person_media=bool(brain.rights.required_disclosures),
+                                        evidence=_rights_evidence_from_dicts(rights_product.without_item(request.get('rights_evidence'))))
         engine, gateway = components_factory()
         media_timing.watch(gateway, capability_stage)          # E13: time only
+        if meaning is not None:
+            meaning.tell(gateway)                       # every model of this build gets the facts beside the request
+            meaning.watch_pictures(engine, capability_stage, gateway)      # a picture's description that names what belongs to somebody else goes back once
         # The content-document route (omni_prod/site_content; OMNI_SITE_LIBRARY, off by default): decided on every
         # build, logged and kept for the evidence; on the route it replaces the architect, generator and repairer --
         # before any install below wraps the architect.
@@ -1955,6 +1985,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         # product that passed every gate; a revision replaces the result only when it passes every gate again
         resumed_stage = None if resume is None else ('round' if resume.fresh_rounds else resume.stage)
         result = site_content.review_crew(engine, result, resumed_stage=resumed_stage)
+        if meaning is not None:           # a borrowed name in text people read goes to the developer once; a version that passed is never lost to it
+            result = meaning.give_back(engine, result, gateway=gateway, resumed_stage=resumed_stage, recovered=bool((claim or {}).get('epoch')))
         # the size of a free game's hero on a phone goes back once (game_free/size_return.py, OMNI_GAME_PHONE_PLAY); the same object back when it is not installed
         from .game_free.size_return import evidence as size_return_evidence, run as run_size_return
         result = run_size_return(engine, result, resumed_stage=resumed_stage, recovered=bool(claim) and bool(claim.get('epoch')))
@@ -1973,6 +2005,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
         result = collect_paid_videos(engine, result, resumed_stage=resumed_stage, continues=bool(source_build), recovered=bool(claim and claim['epoch']))
         say_buttons(engine, result)          # last: a check of the collected clips writes the behaviour row anew
         settle_brief_judge(engine)          # the two reports are read on one screen: they do not contradict each other
+        if meaning is not None:
+            meaning.finish(result)              # the last look, at the version that is delivered
         if agent_recorder is not None and hasattr(agent_recorder, 'raise_if_violated'):
             agent_recorder.raise_if_violated()   # plan-governed: a swallowed violation still fails closed
         _report_phase(jobs, build_id, 'VERIFYING', 'running quality, security and rights gates')
@@ -2340,6 +2374,8 @@ def _run_live_build_job(build_id: str, *, jobs, platform, workspace, components_
     from .click_flow import report as click_flow_report
     evidence['click_flow'] = click_flow_report(engine)        # warehouse 148: the mode, and each promised action's result
     from .brief_judge import evidence as brief_judge_report
+    if meaning is not None:
+        evidence.update(meaning.evidence())                   # 'rights_meaning', only on a build with a recorded decision
     evidence.update(brief_judge_report(engine))               # 'brief_judge', only on a build it ran on
     from .a4 import report as asset_plan_report
     evidence['asset_plan'] = asset_plan_report(engine)        # A4: which image is where, and the placement check
@@ -2768,11 +2804,12 @@ class BuildGates:
             from .providers.image_provider import PostgresSubmissionJournal as _SiteJournal, build_image_provider as _site_provider, continued_journal
             from . import investor_app as _site_app
             _site_provider = media_timing.watched(gateway, _site_provider)          # E13: time only
+            from .rights_product import picture_provider
             build_prompt = site_art.install(
                 engine, request=request, prompt=build_prompt, build_id=_site_build, translate=_site_translator(gateway),
-                provider_factory=lambda: _site_provider(os.environ, journal=continued_journal(
+                provider_factory=lambda: picture_provider(engine, _site_provider(os.environ, journal=continued_journal(
                     _SiteJournal(getattr(_site_app, '_v28_pool', None)), build_id=_own_build, picture_build_id=_site_build, prefixes=(f'{_site_build}:site-art:',)),
-                                                        artifact_store=getattr(workspace, 'storage', None)),
+                                                        artifact_store=getattr(workspace, 'storage', None))),
                 store=getattr(workspace, 'storage', None),        # the build's English line, kept so a re-queued attempt asks the same
                 # what the planner's own pictures of this build already cost counts in the build cap; read only, after the owner check above
                 planner_spend=lambda _bid: _site_planner_spend(_site_app, _own_build),     # its own rows: they hold the ones it took over
@@ -3003,6 +3040,13 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     try:
         if preflight is not None:
             preflight()
+        # OMNI_RIGHTS_BY_MEANING: the decision recorded for this followup before the change was admitted (rights_product.py)
+        from . import rights_product
+        from .shot_fix import carries_mark
+        meaning = None if carries_mark(request['followup']) else rights_product.for_worker(request, request['followup'], project_key=project_id)
+        if meaning is not None:
+            request = {**request, 'rights_evidence': rights_product.without_item(request['rights_evidence'])}
+            rights_engine = rights_product.RecordedRights(meaning)
         # project memory (M2): an unknown OMNI_PROJECT_MEMORY value raises here and the change ends FAILED, loudly. `record`
         # (and `inject`, which is `record` until M3/M4) stores the digest's sha256, size and sections, never its text.
         memory_mode = effective_project_memory_mode(request['user_id'])     # the owner's account only (#836)
@@ -3016,6 +3060,18 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             shot_credits = subscriptions.reserved_credits(build_id=modification_id)
         source_version = workspace.get(project_id=project_id, version_id=source_version_id)
         repository = source_version.repository()
+        from .game_free.continue_game import the_request
+        from .pricing import owner_account as _is_owner
+        # request['words'] is what the customer wrote. The mark of an addition is not a request: its words, and the rights evidence recorded with them, are the ones of the
+        # change that asked for the plan. A reader of the request's text (the rights decision too) reads request['words'], never request['followup'] of a mark.
+        request = the_request(request, repository, jobs.get_request, owner=_is_owner(request['user_id']))
+        addition = rights_product.is_mark(request['followup'])
+        if addition:
+            meaning = rights_product.for_original(request['words'], request['rights_evidence'], account_id=request['user_id'], project_key=project_id,
+                                                  store=getattr(workspace, 'storage', None))          # with the store: a description written again is the same on the next try
+            if meaning is not None:
+                request = {**request, 'rights_evidence': rights_product.without_item(request['rights_evidence'])}
+                rights_engine = rights_product.RecordedRights(meaning)
         try:
             spec = spec_repo.get(source_version_id, project_id)
         except SpecNotFound as exc:
@@ -3028,6 +3084,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             ) from exc
 
         classifier, repairer, evolver, executor, gateway = components_factory()
+        if meaning is not None:
+            meaning.tell(gateway)
         # the owner's full page (site_content/full_page.py): a change is judged by the same gate as the build
         from .site_content.full_page import guard_modification, platform_files_of
         executor = guard_modification(executor, repository=repository, followup=request['followup'],
@@ -3051,7 +3109,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         # log, like a build (heartbeat at every step boundary).
         control = None
         if control_jobs is not None:
-            control = BuildControl(control_jobs, modification_id)
+            control = change_control_for(control_jobs, modification_id, request)
+            if hasattr(gateway, 'on_progress'):
+                gateway.on_progress = control.progress          # a streamed byte is movement for the long run; every other change ignores it
             if hasattr(gateway, 'before_call'):
                 gateway.before_call = control.before_model_call
                 gateway.time_left = control.time_left   # review of #645 (S2)
@@ -3072,12 +3132,17 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
         if game_engine is not None:
             engine = game_engine
+        if meaning is not None and addition:          # the pictures and clips of an addition are bought in a change: their descriptions are looked at as a build's are
+            from types import SimpleNamespace
+            engine.watch_pictures = lambda state: meaning.watch_pictures(SimpleNamespace(game_state=state), None, gateway)
         rights_evidence = _rights_evidence_from_dicts(request['rights_evidence'])
         outcome = engine.propose(
             spec=spec, repository=repository, followup=request['followup'],
             target_markets=request['target_markets'], rights_evidence=rights_evidence,
         )
         executor = getattr(engine, 'executor', None) or executor      # the game road's own chain (the same object as `executor` on the general road)
+        if meaning is not None:
+            meaning.finish_change(outcome)
         # visual_qa.motion (S-1): the gates ran inside propose(); the pass runs only on a candidate that is kept as a version
         # for review (ready_for_review), never after a failed quality, security or rights gate and never on no_change.
         if outcome.status == 'ready_for_review':
@@ -3104,7 +3169,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
-                           **memory_evidence,
+                           **memory_evidence, **_addition_evidence(exc),
                            'measurement': change_measurement(gateway, action_type='modification',
                                                              account_id=request['user_id'], project_id=project_id)},
         )
@@ -3119,7 +3184,7 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
                            'provider_usage': provider_usage_evidence(gateway),
                            'external_model_calls': calls, 'provider_spend_basis': SPEND_BASIS,
                            'model_budget_binding': change_binding, 'cost_data_missing': cost_data_missing(gateway),
-                           **memory_evidence,
+                           **memory_evidence, **_addition_evidence(exc),
                            'measurement': change_measurement(gateway, action_type='modification',
                                                              account_id=request['user_id'], project_id=project_id)},
         )
@@ -3135,6 +3200,8 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
     evidence['cost_data_missing'] = cost_data_missing(gateway)
     evidence['measurement'] = change_measurement(
         gateway, action_type=_measurement_action(outcome), account_id=request['user_id'], project_id=project_id)
+    if meaning is not None:
+        evidence.update(meaning.evidence())
     evidence['visual_qa'] = {'motion': motion}        # a modification stores no other visual evidence today
     evidence.update(memory_evidence)
     if memory_mode != 'off' and status == 'READY_FOR_REVIEW':      # a change that produced a candidate: what it ADDED, for a later check (M4)
@@ -3248,9 +3315,18 @@ def game_edit_engine_for(*, repository, request, gateway, modification_id, contr
         chain = RecordingExecutor(chain, recorder) if recorder is not None else chain
         return ControlledExecutor(chain, control) if control is not None else chain
     sandbox, is_owner = remote_executor_from_env(), _owner_account(request.get('user_id'))
+    from .game_free import continue_game as CG
+    art_plan = None
+    if CG.enabled(is_owner):          # OMNI_GAME_CONTINUE=owner: the one road of a change that may buy pictures (an approved addition)
+        from . import investor_app
+        from .modification_repository import PostgresModificationRepository
+        from .providers.image_provider import PostgresSubmissionJournal
+        art_plan = CG.art_plans(gateway, account_id=request.get('user_id'), rows=lambda: PostgresSubmissionJournal(getattr(investor_app, '_v28_pool', None)),
+                                standing=lambda journal: PostgresModificationRepository(getattr(investor_app, '_v28_pool', None)).addition_standing(request['project_id'], journal, request['source_version_id']),
+                                store=getattr(getattr(getattr(getattr(investor_app, '_v28', None), 'engine', None), 'workspace', None), 'storage', None))
     return GE.FreeGameEditEngine(gateway, modification_id=modification_id, verification=lambda stage: _verification_executor(None, game_stage=stage),
                                  sandbox=sandbox, executor_wrapper=wrap, owner=is_owner,
-                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
+                                 max_repair_rounds=3, quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality, art_plan=art_plan, control=control, words=request.get('words'))
 
 
 def shot_record_lookup(pool):

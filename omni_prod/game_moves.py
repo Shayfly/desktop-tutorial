@@ -175,6 +175,8 @@ def wanted(report: dict, role: str, kind, genre: str) -> tuple:
     from .game_motion import ALIVE, MOTIONS, motions_for
     old = motions_for(kind, genre)
     rec = record(report, role)
+    if planned := (report.get('motion_plan') or {}).get(role):          # game_motion_plan: what the request asks and the game plays, and nothing else
+        return tuple(planned['motions'])
     if kind == 'pose':
         return old
     if not (rec or {}).get('human'):

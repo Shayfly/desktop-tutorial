@@ -7,7 +7,8 @@ bottom of the screen), each on flat magenta (foliage is green, so the green key 
 What holds it:
   * it runs LAST, once, in the first round of a build: after the pictures and the motion clips. It takes only what they left of the files' ceiling, of MAX_IMAGES and of the money
     cap (the same _take_slot and _ask as every picture), and keeps the room of REPAIR_PICTURES pictures and of every clip that may still come;
-  * a stage has both layers or none: a layer that was not asked, failed or was refused is in `layers_failed` with its reason and in the log, and the stage stays flat, as today;
+  * each layer stands on its own: one that was not asked, failed or was refused is in `layers_failed` with its reason and in the log, and the good one of the same stage is kept;
+    a drawing a little too tall is scaled down, not thrown away (key_layer);
   * it never raises for a picture, and never stops a build."""
 from __future__ import annotations
 
@@ -28,6 +29,9 @@ MAX_BYTES = 160_000                                          # one layer as carr
 SIDES, QUALITIES = (1280, 1024, 896, 768), (85, 75, 65)
 # Shares of the stage picture's height or area. ESTIMATES, not measured: to be tuned on the first real layers.
 MAX_HEIGHT = {'mid': 0.60, 'near': 0.30}                     # a taller drawing hides what is behind it
+# The image model draws over what it is asked (near is asked at a fifth; bld_469bc517 came back 38%, 38% and 32%): up to this share the drawing is scaled down to MAX_HEIGHT, keeping its
+# proportions; above it the picture is not the layer that was asked for. Estimates, not measured.
+FIT_HEIGHT = {'mid': 0.75, 'near': 0.40}
 MIN_HEIGHT = 0.03
 MIN_WIDTH = 0.50                                             # of BANDS equal columns, those with something in them: a lone tree or two far posts are not a layer
 BANDS = 8
@@ -58,8 +62,20 @@ def layer_prompt(english: str, n: int, layer: str, look: str | None = None) -> s
         GA.NEGATIVE])
 
 
-def key_layer(data: bytes, layer: str) -> tuple[bytes, float]:
-    """(the layer as a WebP with alpha, cut to the rows it was drawn in; its height as a share of the picture's). ArtError when it is not a layer."""
+def _fitted(cut, height: int):
+    """The drawing scaled down to `height` rows with its own proportions, side by side (every second copy mirrored, as the kit lays a layer) over the width it had."""
+    from PIL import Image
+    w = cut.width
+    small = cut.resize((max(1, round(w * height / cut.height)), height), Image.LANCZOS)
+    out = Image.new('RGBA', (w, height))
+    for k, x in enumerate(range(0, w, small.width)):
+        out.paste(small.transpose(Image.FLIP_LEFT_RIGHT) if k % 2 else small, (x, 0))
+    return out
+
+
+def key_layer(data: bytes, layer: str, note: dict | None = None) -> tuple[bytes, float]:
+    """(the layer as a WebP with alpha, cut to the rows it was drawn in; its height as a share of the picture's). ArtError when it is not a layer.
+    A drawing taller than MAX_HEIGHT and at most FIT_HEIGHT is scaled down to MAX_HEIGHT (_fitted), and the share it was drawn at is put in `note['fitted_from']`."""
     import numpy as np
     from PIL import Image, UnidentifiedImageError
     try:
@@ -88,17 +104,23 @@ def key_layer(data: bytes, layer: str) -> tuple[bytes, float]:
     shown = shown[y0:y1]
     tall, wide, cover = (y1 - y0) / h, sum(bool(x.any()) for x in np.array_split(shown, BANDS, axis=1)) / BANDS, float(shown.sum()) / (h * w)
     soft = float(((a > 0) & (a < 230)).sum()) / float((a > 0).sum())
-    if not MIN_HEIGHT <= tall <= MAX_HEIGHT[layer]:
-        raise GA.ArtError(f'the {layer} layer is {tall:.0%} of the picture tall: {MIN_HEIGHT:.0%} to {MAX_HEIGHT[layer]:.0%} is allowed')
+    if not MIN_HEIGHT <= tall <= FIT_HEIGHT[layer]:
+        raise GA.ArtError(f'the {layer} layer is {tall:.0%} of the picture tall: {MIN_HEIGHT:.0%} to {MAX_HEIGHT[layer]:.0%} is allowed (up to {FIT_HEIGHT[layer]:.0%} is scaled down to fit)')
     if wide < MIN_WIDTH or cover > MAX_COVER:
         raise GA.ArtError(f'the {layer} layer spans {wide:.0%} of the width and covers {cover:.0%} of the picture: at least {MIN_WIDTH:.0%} and at most {MAX_COVER:.0%} are allowed')
-    if layer == 'mid' and float(shown.mean()) > MAX_WALL:
-        raise GA.ArtError(f'the mid layer is a wall: {float(shown.mean()):.0%} of its own rows is filled (at most {MAX_WALL:.0%})')
+    # the mid layer, and a near one that would be scaled: the height limit is what kept a tall solid band out of the near layer
+    if (layer == 'mid' or tall > MAX_HEIGHT[layer]) and float(shown.mean()) > MAX_WALL:
+        raise GA.ArtError(f'the {layer} layer is a wall: {float(shown.mean()):.0%} of its own rows is filled (at most {MAX_WALL:.0%})')
     if soft > MAX_SOFT:
         raise GA.ArtError(f'the {layer} layer is {soft:.0%} half transparent (at most {MAX_SOFT:.0%}): a haze or dirty edges, not objects')
     cut = Image.fromarray(np.stack([r, g, b, a], axis=-1).clip(0, 255).astype(np.uint8)[y0:y1], 'RGBA')
+    if tall > MAX_HEIGHT[layer]:
+        if note is not None:
+            note['fitted_from'] = round(tall, 4)
+        tall = MAX_HEIGHT[layer]
+        cut = _fitted(cut, max(1, round(tall * h)))
     for side in SIDES:
-        fit = cut if w <= side else cut.resize((side, max(1, round((y1 - y0) * side / w))), Image.LANCZOS)
+        fit = cut if w <= side else cut.resize((side, max(1, round(cut.height * side / w))), Image.LANCZOS)
         for quality in QUALITIES:
             out = io.BytesIO()
             fit.save(out, format='WEBP', quality=quality, method=4)
@@ -137,7 +159,7 @@ def _pictures_affordable(provider, studio, report: dict) -> int | None:
     return max(0, int(money // payer.provider.journal.picture_usd))
 
 
-def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: int = 0, budget_s: float = GA.ART_BUDGET_S, time_left=None, progress=None, stop=None, studio=None) -> None:
+def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: int = 0, budget_s: float = GA.ART_BUDGET_S, time_left=None, progress=None, stop=None, studio=None, only=None) -> None:
     """Both layers of every stage that has room for both, in the order of the stages. What was made is in art.files and report['layers'], the rest in report['layers_failed']."""
     from concurrent.futures import ThreadPoolExecutor, as_completed
     from . import game_motion as GM
@@ -161,6 +183,8 @@ def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: i
     slots, money = GA.MAX_IMAGES - KEPT_PICTURES - len(used) - art.extra, _pictures_affordable(provider, studio, rep)
     jobs, full = [], None
     for n in range(1, len(art.stages) + 1):
+        if only is not None and n not in only:                  # an addition to a built game (game_free/continue_game.py): its new pictures only
+            continue
         fresh = sum(1 for x in LAYERS if f'layer-{n}-{x}' not in used)          # one an earlier attempt of this build paid for holds its slot already
         if full is None and budget_s <= 0:
             full = 'the build has no time left for optional pictures'
@@ -206,7 +230,7 @@ def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: i
         try:
             data, _mime = GA._ask_retry(provider, new_key=False, deadline=deadline, build_id=build_id, role=key, purpose=f'game stage {layer} layer', ratio=GA.STAGE_RATIO,
                                         prompt=layer_prompt(art.english or 'a 2D game', n, layer, art.look), photo=refs[n], shows_person=False, note=note, spend=art.spend, lock=art.lock)
-            return True, key_layer(data, layer), note
+            return True, key_layer(data, layer, note), note
         except Exception as exc:                              # noqa: BLE001 -- recorded with its reason: the stage stays flat
             from .verification_verdict import reraise_control
             reraise_control(exc)
@@ -240,21 +264,21 @@ def draw_layers(provider, art, *, build_id: str, chars_limit: int, held_chars: i
             log.exception('GAME_LAYERS_COST build=%s', build_id)
     for n in sorted({j[0] for j in jobs}):
         got = {layer: made.get((n, layer), (False, 'its request did not come back in time', {'requested': True})) for layer in LAYERS}
-        whole = all(ok for ok, _v, _n in got.values())
         for layer, (ok, value, note) in got.items():
             if not ok:
-                fail(n, layer, value, bool(note.get('requested')))
-            elif not whole:
-                fail(n, layer, 'the other layer of this stage is missing: a stage has both or none', True)
+                fail(n, layer, value, bool(note.get('requested')))          # the other layer of the stage, when it is good, is kept: it was paid for and is drawn on its own
             else:
                 data, tall = value
                 path = PATH.format(n=n, layer=layer)
                 art.files[path] = (data, 'image/webp')
-                rep['layers'].append({'stage': n, 'layer': layer, 'path': path, 'h': tall, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'quoted_usd': note.get('quote'), 'basis': BASIS})
+                fitted = {'fitted_from': note['fitted_from']} if 'fitted_from' in note else {}
+                if fitted:
+                    log.warning('GAME_LAYER_FITTED build=%s stage=%s layer=%s: drawn %.0f%% of the picture tall, scaled to %.0f%%', build_id, n, layer, 100 * fitted['fitted_from'], 100 * tall)
+                rep['layers'].append({'stage': n, 'layer': layer, 'path': path, 'h': tall, **fitted, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest(), 'quoted_usd': note.get('quote'), 'basis': BASIS})
 
 
 def page_layers(rows, held) -> list:
-    """window.__art.layers from the rows of a report or of .omni/art.json: one entry per stage up to the last that has them, null or {mid: {path, h}, near: {path, h}}. A path that `held` does not hold raises."""
+    """window.__art.layers from the rows of a report or of .omni/art.json: one entry per stage up to the last that has them, null or {mid: {path, h}, near: {path, h}} (either alone when the other was refused). A path that `held` does not hold raises."""
     by: dict = {}
     for x in rows or []:
         m = PATH_RE.fullmatch(str(x.get('path'))) if isinstance(x, dict) else None
@@ -263,18 +287,18 @@ def page_layers(rows, held) -> list:
         if x['path'] not in held:
             raise ValueError(f'the game names the layer {x["path"]!r} and does not hold it')
         by.setdefault(x['stage'], {})[x['layer']] = {'path': x['path'], 'h': x.get('h')}
-    out = [by.get(n) if set(by.get(n) or ()) == set(LAYERS) else None for n in range(1, max(by, default=0) + 1)]
+    out = [by.get(n) for n in range(1, max(by, default=0) + 1)]
     return check(out, stages=None)
 
 
 def check(layers, *, stages: int | None) -> list:
     if not isinstance(layers, list) or (stages is not None and len(layers) > stages):
-        raise ValueError('art layers is a list with one entry per stage at most: null, or {mid, near}')
+        raise ValueError('art layers is a list with one entry per stage at most: null, or {mid, near}, either alone')
     for n, entry in enumerate(layers, 1):
         if entry is None:
             continue
-        if not isinstance(entry, dict) or set(entry) != set(LAYERS):
-            raise ValueError(f'the layers of a stage are both of {list(LAYERS)} or null, not {entry!r}')
+        if not isinstance(entry, dict) or not entry or not set(entry) <= set(LAYERS):
+            raise ValueError(f'the layers of a stage are one or both of {list(LAYERS)}, or null, not {entry!r}')
         for layer, d in entry.items():
             h = d.get('h') if isinstance(d, dict) else None
             if not isinstance(d, dict) or set(d) != {'path', 'h'} or d['path'] != PATH.format(n=n, layer=layer) or isinstance(h, bool) or not isinstance(h, (int, float)) or not 0 < h <= MAX_HEIGHT[layer]:
