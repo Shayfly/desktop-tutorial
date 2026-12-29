@@ -672,7 +672,8 @@
    ],
    "expect_failed": [
     "test_the_worker_host_writes_the_video_flag_and_its_provider_once_and_an_operator_value_wins",
-    "test_with_what_the_host_writes_the_owners_game_gets_a_video_studio"
+    "test_with_what_the_host_writes_the_owners_game_gets_a_video_studio",
+    "test_with_what_the_host_writes_no_other_account_and_no_site_build_gets_video"
    ]
   },
   {
