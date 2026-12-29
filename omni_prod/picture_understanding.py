@@ -43,7 +43,7 @@ KEY_TEXT = SCHEMA                      # the reservation's key: the picture and 
 SYSTEM = (
     'A customer of a builder of websites and games attached ONE picture to MESSAGE. Look at the picture together with MESSAGE and answer with one JSON object and '
     'nothing else: {"subject": "what the picture shows, in English", "style": "the visual style, in English", "colours": ["up to 8 main colours"], "layout": "how it is '
-    'arranged, in English", "kind": "person" | "product" | "place" | "logo" | "other", "what": "what is seen, 3 to 12 plain words in LANGUAGE", "role": what the '
+    'arranged, in English", "kind": "person" | "product" | "place" | "logo" | "other", "what": "what is seen, in a few plain words in LANGUAGE", "role": what the '
     'customer needs this picture for, one of: "main_character" (the hero of a game is made from it), "character" (another figure of a game), "background" (the scene '
     'behind a game or a page), "object" (a thing inside a game), "main_picture" (the large picture at the top of a page), "story" (beside the text about the business or '
     'the person), "products" (among the products), "gallery" (one of several pictures on a page), "logo" (their logo), "style" (an example of a look; not shown), '

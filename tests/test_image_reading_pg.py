@@ -250,6 +250,44 @@ class PG(unittest.TestCase):
         self.assertTrue(turn.reply.startswith('אני רואה כריכה של משחק'), turn.reply)
         self.assertNotIn('לא הצלחתי לקרוא', turn.reply)
 
+    # ---- the understanding of the picture: the same one reservation, with the customer's words (omni_prod/picture_understanding.py)
+    def understand(self, data, said, project=None):
+        from omni_prod import picture_understanding as PU
+        project = project or self.project
+        row = self.repo.create(project_id=project, account_id=OWNER_ACCOUNT_ID, kind='image', data=data)
+        record = IR.understand_attachment(self.repo, row, data, account_id=OWNER_ACCOUNT_ID, project_id=project, supervisor=self.sup, ask=PU.Ask(said, lang='he'))
+        return record, self.repo.get(project_id=project, account_id=OWNER_ACCOUNT_ID, attachment_id=row['id'])
+
+    def test_what_was_understood_is_one_reservation_and_the_customers_correction_wins(self):
+        from omni_prod import picture_understanding as PU
+        self.transport = Transport(doc={**ANSWER, 'kind': 'product', 'what': 'קופסה ישנה', 'role': 'products', 'words': '', 'safe': True})
+        data, other = png(710, 500), f'prj_{uuid.uuid4().hex[:8]}'
+        record, stored = self.understand(data, 'זאת הקופסה')
+        self.understand(data, 'זאת הקופסה', project=other)
+        self.assertEqual(len(Transport.calls), 2)                                          # one for each project
+        self.assertIn('זאת הקופסה', Transport.calls[0]['user'])
+        self.assertEqual(PU.of(A.public(stored))['what'], 'קופסה ישנה')
+        self.assertEqual(self.sql('SELECT state, quote->>\'task\' FROM intake_reservations WHERE id = %s', (record['reservation_id'],))[0], ('SETTLED', 'image_reading'))
+        fixed = PU.fix(record['understanding'], role='gallery', words='הקופסה של סבא')
+        ids = {'project_id': self.project, 'account_id': OWNER_ACCOUNT_ID, 'sha256': stored['sha256'], 'understanding': fixed}
+        self.assertEqual(self.repo.correct_understanding(**{**ids, 'account_id': 'usr_other'}), 0)      # another account's click changes nothing
+        self.assertEqual(self.repo.correct_understanding(**ids), 1)
+        again, copy = self.understand(data, 'מילים אחרות')
+        self.assertEqual(len(Transport.calls), 2)                                          # never paid for again, whatever is written beside it
+        self.assertEqual((again['understanding'], PU.of(A.public(copy))), (fixed, fixed))
+        elsewhere = self.repo.reading_for_sha(project_id=other, account_id=OWNER_ACCOUNT_ID, sha256=stored['sha256'])
+        self.assertEqual(elsewhere['understanding']['role'], 'products')                   # and the other project is not changed
+
+    def test_the_words_do_not_make_a_second_payment_even_when_nothing_was_stored(self):
+        """The reservation settled and the reading was lost before it was stored: the next upload, with other words, is the same reservation."""
+        self.transport = Transport(doc={**ANSWER, 'kind': 'product', 'what': 'קופסה', 'role': 'products', 'words': '', 'safe': True})
+        data = png(720, 500)
+        self.understand(data, 'זאת הקופסה')
+        self.sql("UPDATE conversation_attachments SET annotation = '{}'::jsonb WHERE project_id = %s", (self.project,))
+        record, _ = self.understand(data, 'מילים אחרות לגמרי')
+        self.assertEqual(len(Transport.calls), 1)
+        self.assertEqual(record['understanding']['role'], 'products')
+
 
 if __name__ == '__main__':
     unittest.main()
