@@ -223,3 +223,31 @@ def test_a_strike_ends_just_after_it_is_back_in_its_stance_and_a_bend_after_it_i
     bbox = [c.getchannel('A').point(lambda v: 255 if v > 128 else 0).getbbox() for c in cells(m)]
     assert m.report['clip_seconds_played'] <= 1.1, m.report['clip_seconds_played']          # of 2 s
     assert max(b[1] for b in bbox) - min(b[1] for b in bbox) <= 3          # the head never goes down
+
+
+def walking(monkeypatch, keep):
+    """A walk whose first and last `keep` frames keep the drawing's colour and whose middle is repainted; its legs open and close once, so it has no short cycle."""
+    def frame(col, spread, green=True):
+        im = Image.new('RGB' if green else 'RGBA', (480, 270), (0, 255, 0) if green else (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        d.rectangle((215, 60, 265, 170), fill=col)
+        for s in (-1, 1):
+            d.polygon([(240 + s * 4, 170), (240 + s * 24, 170), (240 + s * (24 + spread), 230), (240 + s * (4 + spread), 230)], fill=col)
+        return png(im)
+    blue, red = (30, 60, 200), (200, 40, 40)
+    frames = [frame(blue if i < keep or i >= 20 - keep else red, 100 * (i / 14 if i <= 14 else (19 - i) / 5)) for i in range(20)]
+    monkeypatch.setattr(GM, 'decode_frames', lambda mp4: list(frames))
+    monkeypatch.setattr(GM, 'probe_seconds', lambda mp4: 3.0)
+    return frame(blue, 0, green=False)
+
+
+def test_leaving_end_frames_out_does_not_make_a_closing_loop_jump(monkeypatch):
+    base = walking(monkeypatch, 2)
+    got = GM.make_motion(b'x', role='hero', motion='walk', loop=True, in_place=True, base=base)
+    assert got.report['colour']['end_frames_left_out'] == [2, 2]
+
+
+def test_a_clip_that_fails_only_when_trimmed_is_judged_whole(monkeypatch):
+    base = walking(monkeypatch, 2)
+    monkeypatch.setattr(GM, '_colour_outliers', lambda decoded, drawing: (9, 9))
+    assert GM.make_motion(b'x', role='hero', motion='walk', loop=True, in_place=True, base=base).frames >= GM.MOTION_MIN_FRAMES

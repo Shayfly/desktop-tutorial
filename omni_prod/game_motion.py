@@ -606,6 +606,17 @@ def _from_the_ground(frames: list, label: str) -> list:
 
 
 def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None, fps: int | None = None, loop: bool = True, in_place: bool = True, clip: bool = False, base: bytes | None = None) -> Motion:
+    """_motion, and leaving end frames out never refuses a paid clip: when the trimmed clip fails a check, the whole clip is judged as it is."""
+    how = dict(role=role, motion=motion, frames=frames, fps=fps, loop=loop, in_place=in_place, clip=clip, base=base)
+    try:
+        return _motion(mp4, **how, trim=True)
+    except VideoError:
+        if base is None:
+            raise
+        return _motion(mp4, **how, trim=False)
+
+
+def _motion(mp4: bytes, *, role: str, motion: str, frames: int | None, fps: int | None, loop: bool, in_place: bool, clip: bool, base: bytes | None, trim: bool) -> Motion:
     """The frames of one motion. Every frame is keyed from the green, its figure measured; ONE failing frame rejects the whole motion with the reason (VideoError), the build never draws
     a frame in code. The feet of every frame are put on one line, the body of an `in_place` motion (stand, walk, hit) on one middle, every frame has one size. Four copies of one
     picture are refused (a video that does not move).
@@ -622,7 +633,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
         if mirrored:
             decoded = [_flip(f) for f in decoded]
         first_frame = decoded[0]                       # the standing figure the clip was asked from: the measure of its size, whatever colours it has
-        trimmed = _colour_outliers(decoded, base)
+        trimmed = _colour_outliers(decoded, base) if trim else (0, 0)
+        whole = decoded                                # whether a loop closes is judged on the clip as it was bought
         if any(trimmed):
             decoded = decoded[trimmed[0]:len(decoded) - trimmed[1]]
             seconds = per * len(decoded)
@@ -633,7 +645,8 @@ def make_motion(mp4: bytes, *, role: str, motion: str, frames: int | None = None
     elif loop and motion == 'idle':                    # a breath with no short cycle: the whole clip, end to end, 8 frames, played forward and back (no seam to jump at)
         usable, pingpong = decoded, True
     elif loop:                                         # no clear cycle: the old way, the whole clip, which must close (the clip was asked with the same picture first and last)
-        gap, inside = _mean_diff(decoded[0], decoded[-1]), _figure_diff(decoded[0], decoded[-1], label)
+        ends = whole if any(trimmed) else decoded
+        gap, inside = _mean_diff(ends[0], ends[-1]), _figure_diff(ends[0], ends[-1], label)
         if gap > LOOP_MAX_DIFF or inside > LOOP_FIGURE_MAX_DIFF:
             raise VideoError(f'{label}: the last frame does not meet the first (mean difference {gap:.1%} of the picture, at most {LOOP_MAX_DIFF:.0%}; {inside:.1%} inside the box of the figure, at most {LOOP_FIGURE_MAX_DIFF:.0%}): the loop would jump ({BASIS})')
         usable = decoded[:-1] if len(decoded) > 2 and not trimmed[1] else decoded          # the last frame is the first again: it is played once, not twice

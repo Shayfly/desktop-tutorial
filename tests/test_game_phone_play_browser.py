@@ -584,8 +584,12 @@ class TheProbe(unittest.TestCase):
         self.assertNotIn('fighter_under_controls', found)
         self.assertEqual({r['struck'] for r in result['measures']['phone_sideways']['after_a_tap']}, {'punch'})
         # the same fight with nothing that keeps him in: he walks under the buttons
-        found, _ = self.kinds(punch.replace('s.fight = true;', 's.fight = false;').replace('left: -4000, right: 4000', 'left: 40, right: g.W - 40'))
+        hand = punch.replace('s.p.go(input.x); ', 's.p.x = Math.max(40, Math.min(g.W - 40, s.p.x + input.x * 240 * dt)); ')
+        found, _ = self.kinds(hand)
         self.assertIn('fighter_under_controls', found)
+        # the same walk when no opponent is in the fight any more: nothing keeps him in there, and it is no finding
+        found, _ = self.kinds(hand.replace('s.fight = true;', 's.fight = false;'))
+        self.assertNotIn('fighter_under_controls', found)
 
     def test_the_playtest_of_a_phone_game_plays_it_turned_and_finds_nothing(self):
         result = P.probe_html(page_of(game('dpad', DUCK_AND_JUMP)), passes=('phone_sideways',), bot=False, play=True)

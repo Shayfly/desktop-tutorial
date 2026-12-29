@@ -75,6 +75,7 @@ PLAYER_MIN_SHARE = 0.08
 # on a delivered game: 0.15 of 390 px is 58 px (his game's hero measured 31 px in the kit's own layout), 0.62 leaves no room for a jump under the HUD.
 HERO_MIN_SHARE, HERO_MAX_SHARE = 0.15, 0.62
 SIZE_KINDS = ('hero_too_small', 'hero_too_big')
+SIZE_KINDS += ('input_locked', 'fighter_under_controls')   # the same rule for what only a play after a tap finds: a warning, returned once, never a failed delivery
 STICK_WAYS = {'left': (-48, 0), 'right': (48, 0), 'up': (0, -48), 'down': (0, 48)}
 ACROSS = 0.6      # of a full push: two directions pushed together stay inside the stick's circle, so the second does not shorten the first (a full diagonal would, and every direction would look alive)
 HUD_OVERLAP_PX = 4         # two boxes must overlap by more than this in both directions to count (an edge that touches is not a collision)
@@ -353,7 +354,7 @@ def _locked_and_hidden(page, cdp, stick: dict, buttons: list, thr: float, bad, m
     for side in walks:
         _hold_run(page, cdp, None, stick, side, UNDER_STEPS)
         x = page.evaluate('() => { const s = window.__studio.stats(), v = window.__studio.declared().tracked[0].x, z = s.phone.zoom || 1; return { at: (v - s.phone.camX) * z, left: s.phone.safe.left, right: s.W - s.phone.safe.right, W: s.W }; }')
-        if x['left'] > 0 and 0 <= x['at'] <= x['W'] and not x['left'] - 1 <= x['at'] <= x['right'] + 1:          # on the screen and under them: who left the screen is not under a control
+        if page.evaluate('() => window.__studio.stats().fight') and x['left'] > 0 and 0 <= x['at'] <= x['W'] and not x['left'] - 1 <= x['at'] <= x['right'] + 1:          # on the screen and under them: who left the screen is not under a control
             bad('fighter_under_controls', f"walking {'right' if side > 0 else 'left'} the player ends at x {x['at']:.0f} on the screen, under the controls (they cover x below {x['left']:.0f} and above {x['right']:.0f}): keep every fighter between "
                                           "g.cam.x + g.safe.left and g.cam.x + g.W - g.safe.right (left and right of Studio.actor, or move the camera with him)", CUSTOMER['fighter_under_controls'])
             return

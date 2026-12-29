@@ -164,6 +164,7 @@
    "envs": [
     "browser"
    ]
-  }
+  },
+  {"id": "FB9", "what": "a fighter under the controls is flagged after the fight", "mutations": [{"file": "omni_prod/game_free/probe.py", "old": "if page.evaluate('() => window.__studio.stats().fight') and x['left'] > 0 and", "new": "if x['left'] > 0 and"}], "targets": ["tests/test_game_phone_play_browser.py::TheProbe::test_the_kits_own_fighter_is_free_in_time_and_stays_clear_of_the_controls"], "expect_failed": ["test_the_kits_own_fighter_is_free_in_time_and_stays_clear_of_the_controls"]}
  ]
 }
