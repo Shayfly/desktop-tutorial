@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_site_retry_unknown.py",
+ "line_sha256": "f506263343e812cc2c1e51bab17587dcb4f9e307dea39564b4433eda8d5ea990",
+ "count": 1,
+ "reason": "A new browser test class is skipped without chromium, as the other browser classes; CI runs it in the browser job.",
+ "pr": "site-free-design",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "not signed: waits for the owner"
+}

@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": ".github/workflows/browser-python.yml",
+ "deleted_sha256": "c67d5f04bbd40583fe27fd3898858840b70e5c9c2528fdcc8cb86717b838188d",
+ "reason": "The browser job step runs the website engine's specs and tests too; its lines are rewritten, no check removed.",
+ "pr": "site-free-design",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "not signed: waits for the owner"
+}

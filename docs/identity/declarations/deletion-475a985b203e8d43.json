@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_full_page.py",
+ "deleted_sha256": "59348f3543bb35e37faf0818361bfe09607ef15c5c22d4e3e4ce5d4eea023304",
+ "reason": "The tests follow the new gate; the desktop width tried is 1280px.",
+ "pr": "site-free-design",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "not signed: waits for the owner"
+}
