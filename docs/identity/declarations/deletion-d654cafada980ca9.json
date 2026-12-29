@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "6b9001f6b01465ee6511903df8ca22f3fa6606f7a7811483bcda0a34ca7ea7cc",
+ "reason": "Lines rewritten to pass the English line through the rights check before pictures are asked.",
+ "pr": "1053",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}
