@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/negative_controls/site_claims.json",
+ "deleted_sha256": "737db166c79ae98e44bbe5ad43e03bf3774f7b3696068842d56a72e863dfeb20",
+ "reason": "one closing brace line is rewritten with a comma so that controls CL11 and CL12 are appended; no control is removed",
+ "pr": "site-claims-full-text",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: two controls are added for the whole-block reading of the fact check; none is removed"
+}
