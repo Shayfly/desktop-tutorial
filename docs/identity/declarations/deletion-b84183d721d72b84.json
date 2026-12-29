@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "scripts/ci_shard_costs.json",
+ "deleted_sha256": "97a6428282201358c67b302839380da44adab3ed1aaab82626472adccb14f2d3",
+ "reason": "the measured seconds are rebuilt from the job logs of all six test shards of one green CI run (ci_shard_costs_refresh.py --from-log); the old numbers are replaced by newer measurements",
+ "pr": "#1060",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: current measurements balance the test shards again and restore the control that proves the balance uses them; no test and no control is removed"
+}
