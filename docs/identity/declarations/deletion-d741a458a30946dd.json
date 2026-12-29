@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "5237b60ca514cf7ed9cbb91b456c9419a3cecd22cc9194030dd4b9cf97fe08cd",
+ "reason": "Merge of game fight feel with game layers and video words: the replaced lines of both changes in one file, re-declared for the joined diff. Both behaviours are kept; no check is loosened.",
+ "pr": "claude/game-quality",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "pending the owner's signature"
+}
