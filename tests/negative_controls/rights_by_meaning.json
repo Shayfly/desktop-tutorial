@@ -1,0 +1,1340 @@
+{
+ "pr": "rights-by-meaning",
+ "sha256": [
+  "tests/test_rights_by_meaning.py",
+  "tests/test_rights_by_meaning_api.py"
+ ],
+ "controls": [
+  {
+   "id": "RBM01",
+   "what": "an invented quote is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "if len(quote) < 2 or quote.lower() not in low:",
+     "new": "if len(quote) < 2:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_answer_that_is_not_right_is_not_used_and_the_record_says_nobody_read_the_request"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_right_is_not_used_and_the_record_says_nobody_read_the_request"
+   ]
+  },
+  {
+   "id": "RBM02",
+   "what": "a name that is not in the request is accepted",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": " or x.lower() not in low for x in names",
+     "new": " for x in names"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_answer_that_is_not_right_is_not_used_and_the_record_says_nobody_read_the_request"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_right_is_not_used_and_the_record_says_nobody_read_the_request"
+   ]
+  },
+  {
+   "id": "RBM03",
+   "what": "the hidden character may be passed over",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            raise BadReading('a passage was left without an answer')",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Attacks::test_the_real_character_hidden_in_a_long_brief_is_found_in_the_whole_text_and_must_be_accounted_for"
+   ],
+   "expect_failed": [
+    "test_the_real_character_hidden_in_a_long_brief_is_found_in_the_whole_text_and_must_be_accounted_for"
+   ]
+  },
+  {
+   "id": "RBM04",
+   "what": "a reading that failed clears the request",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            refs = _floor_references(text)\n",
+     "new": "            refs = []\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_answer_that_is_not_right_is_not_used_and_the_record_says_nobody_read_the_request"
+   ],
+   "expect_failed": [
+    "test_an_answer_that_is_not_right_is_not_used_and_the_record_says_nobody_read_the_request"
+   ]
+  },
+  {
+   "id": "RBM05",
+   "what": "a queue that is down keeps the money held",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "                svc.release(r.id, reason=f'enqueue failed: {type(exc).__name__}')\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_a_queue_that_is_down_gives_the_money_back"
+   ],
+   "expect_failed": [
+    "test_a_queue_that_is_down_gives_the_money_back"
+   ]
+  },
+  {
+   "id": "RBM06",
+   "what": "a call nobody took keeps the money held",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            svc.release(r.id, reason=WR.NOT_TAKEN)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_no_route_no_worker_no_budget_and_a_long_text_fall_to_the_old_gate_and_a_call_nobody_took_is_released"
+   ],
+   "expect_failed": [
+    "test_no_route_no_worker_no_budget_and_a_long_text_fall_to_the_old_gate_and_a_call_nobody_took_is_released"
+   ]
+  },
+  {
+   "id": "RBM07",
+   "what": "open questions are skipped",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if waiting and row['basis'] != 'floor':",
+     "new": "    if waiting and False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ],
+   "expect_failed": [
+    "test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ]
+  },
+  {
+   "id": "RBM08",
+   "what": "another account may answer the question",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if not _belongs(row, project_key=project_key, account_id=account_id, text_digest=text_digest):\n        raise RightsMeaningError('there is no",
+     "new": "    if row is None:\n        raise RightsMeaningError('there is no"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Attacks::test_an_answer_is_taken_only_for_what_was_asked_in_this_project_with_the_words_of_today"
+   ],
+   "expect_failed": [
+    "test_an_answer_is_taken_only_for_what_was_asked_in_this_project_with_the_words_of_today"
+   ]
+  },
+  {
+   "id": "RBM09",
+   "what": "the release gate judges the recorded text again by patterns",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if meaning is None:\n            rights = platform",
+     "new": "        if True:\n            rights = platform"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_an_exact_use_with_a_recorded_right_is_built_with_the_name_and_the_evidence"
+   ],
+   "expect_failed": [
+    "test_an_exact_use_with_a_recorded_right_is_built_with_the_name_and_the_evidence"
+   ]
+  },
+  {
+   "id": "RBM10",
+   "what": "every account is read, not the owner only",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    return m == 'on' or (m == 'owner' and owner_account(account_id))",
+     "new": "    return m == 'on' or (m == 'owner' and True)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheFlag::test_off_is_the_default_the_owner_is_the_owner_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_the_owner_is_the_owner_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "RBM11",
+   "what": "the build does not ask before the quote",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        rights_record = _rights_by_meaning(build_contract.prompt",
+     "new": "        rights_record = [] if True else _rights_by_meaning(build_contract.prompt"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ],
+   "expect_failed": [
+    "test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ]
+  },
+  {
+   "id": "RBM12",
+   "what": "a change does not ask before it is paid for",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        rights_evidence += _rights_by_meaning(followup",
+     "new": "        rights_evidence += [] if True else _rights_by_meaning(followup"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ],
+   "expect_failed": [
+    "test_every_paid_door_asks_first_and_goes_on_by_itself_after_one_answer"
+   ]
+  },
+  {
+   "id": "RBM13",
+   "what": "a store that fails lets the build start",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": "        raise _rights_unavailable(exc) from exc\n\n\nclass V28RightsAnswer",
+     "new": "        return []\n\n\nclass V28RightsAnswer"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_a_store_that_fails_starts_no_paid_build_and_says_so_in_three_languages"
+   ],
+   "expect_failed": [
+    "test_a_store_that_fails_starts_no_paid_build_and_says_so_in_three_languages"
+   ]
+  },
+  {
+   "id": "RBM14",
+   "what": "the record of another request is used",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "    if not _belongs(item['meaning'], project_key=project_key, account_id=str(request.get('user_id')), text_digest=digest(text)):",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_record_of_another_request_stops_the_build_before_the_engine_runs"
+   ],
+   "expect_failed": [
+    "test_a_record_of_another_request_stops_the_build_before_the_engine_runs"
+   ]
+  },
+  {
+   "id": "RBM15",
+   "what": "the models of a build are not told the facts",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            meaning.tell(gateway)                       # every model of this build",
+     "new": "            pass                       # every model of this build"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known"
+   ],
+   "expect_failed": [
+    "test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known"
+   ]
+  },
+  {
+   "id": "RBM16",
+   "what": "the rule is left out of the facts",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "if self.floor else '') + RULE)",
+     "new": "if self.floor else ''))"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known"
+   ],
+   "expect_failed": [
+    "test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known"
+   ]
+  },
+  {
+   "id": "RBM17",
+   "what": "a finished product is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            meaning.finish(result) ",
+     "new": "            pass "
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known"
+   ],
+   "expect_failed": [
+    "test_the_builder_reads_the_request_word_for_word_with_the_facts_beside_it_and_the_result_says_what_is_known"
+   ]
+  },
+  {
+   "id": "RBM18",
+   "what": "a borrowed name in the text is not given back",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            result = meaning.give_back(engine, result, gateway=gateway, resumed_stage=resumed_stage",
+     "new": "            result = result or dict(gateway=gateway, resumed_stage=resumed_stage"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_borrowed_name_people_read_goes_to_the_developer_once_and_the_version_that_replaces_it_passed_every_check"
+   ],
+   "expect_failed": [
+    "test_a_borrowed_name_people_read_goes_to_the_developer_once_and_the_version_that_replaces_it_passed_every_check"
+   ]
+  },
+  {
+   "id": "RBM19",
+   "what": "a name is found inside a word (canvas holds Canva)",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "re.compile(r'(?<!\\w)' + ''.join(out) + r'(?!\\w)', re.I)",
+     "new": "re.compile(''.join(out), re.I)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Attacks::test_a_name_is_found_in_its_own_letters_accents_and_hyphens_and_only_as_a_whole_word"
+   ],
+   "expect_failed": [
+    "test_a_name_is_found_in_its_own_letters_accents_and_hyphens_and_only_as_a_whole_word"
+   ]
+  },
+  {
+   "id": "RBM20",
+   "what": "an ordinary word in small letters is a hit",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "if m.group(0) == name or not first.isascii() or first.isupper():",
+     "new": "if True:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Attacks::test_a_name_is_found_in_its_own_letters_accents_and_hyphens_and_only_as_a_whole_word"
+   ],
+   "expect_failed": [
+    "test_a_name_is_found_in_its_own_letters_accents_and_hyphens_and_only_as_a_whole_word"
+   ]
+  },
+  {
+   "id": "RBM21",
+   "what": "attributes and tags are read as text",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "        for m in _BETWEEN_TAGS.finditer(page):\n",
+     "new": "        yield path, page\n        for m in _BETWEEN_TAGS.finditer(page):\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::WhatAPersonReads::test_tags_attributes_addresses_styles_and_code_are_never_read_and_words_are"
+   ],
+   "expect_failed": [
+    "test_tags_attributes_addresses_styles_and_code_are_never_read_and_words_are"
+   ]
+  },
+  {
+   "id": "RBM22",
+   "what": "the customer's own opening hours go to repair",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "return [f for f in found if not self.names[f['name']]['own']]",
+     "new": "return list(found)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair"
+   ]
+  },
+  {
+   "id": "RBM23",
+   "what": "an allowed service counts as the own use of a borrowed name",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "for r in self.out] + kept)          #",
+     "new": "for r in self.out])          #"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair"
+   ]
+  },
+  {
+   "id": "RBM24",
+   "what": "of a word that stayed it is said that it is not in the text",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "if r['names'] and not set(own) & {*r['names'], *(r.get('english') or ())}]",
+     "new": "if r['names']]"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_hours_and_services_stay_and_are_not_sent_to_repair"
+   ]
+  },
+  {
+   "id": "RBM25",
+   "what": "a return is started in a plan-governed build",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "if find_in_chain(getattr(core, 'executor', None), PlanAdmittedExecutor) is not None:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_return_is_not_started_where_it_could_cost_the_build"
+   ],
+   "expect_failed": [
+    "test_a_return_is_not_started_where_it_could_cost_the_build"
+   ]
+  },
+  {
+   "id": "RBM26",
+   "what": "a return is started with no time left",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "    return road._no_time(core)",
+     "new": "    return ''"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_return_is_not_started_where_it_could_cost_the_build"
+   ],
+   "expect_failed": [
+    "test_a_return_is_not_started_where_it_could_cost_the_build"
+   ]
+  },
+  {
+   "id": "RBM27",
+   "what": "a return that failed the checks is delivered",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "adopted = (candidate, report) if passed else None",
+     "new": "adopted = (candidate or repository, report or result.report)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_return_that_breaks_the_product_or_changes_nothing_never_costs_the_version_that_passed"
+   ],
+   "expect_failed": [
+    "test_a_return_that_breaks_the_product_or_changes_nothing_never_costs_the_version_that_passed"
+   ]
+  },
+  {
+   "id": "RBM28",
+   "what": "the free game's stage is not found in its group",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "for node in (executor, *(getattr(executor, '__dict__', {}).get('_stages') or ())):",
+     "new": "for node in (executor,):"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AFreeGame::test_the_name_in_a_sentence_of_the_game_goes_back_on_the_games_own_road_and_a_revision_that_lost_something_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_name_in_a_sentence_of_the_game_goes_back_on_the_games_own_road_and_a_revision_that_lost_something_is_refused"
+   ]
+  },
+  {
+   "id": "RBM29",
+   "what": "the pictures of the capability stage are bought unread",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "                providers[name] = self.watched(providers[name], gateway)",
+     "new": "                pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_every_provider_of_a_build_is_behind_the_look"
+   ],
+   "expect_failed": [
+    "test_every_provider_of_a_build_is_behind_the_look"
+   ]
+  },
+  {
+   "id": "RBM30",
+   "what": "the free game's clips are bought unread",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "            plan.video = self._studio(plan.video, gateway)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_every_provider_of_a_build_is_behind_the_look"
+   ],
+   "expect_failed": [
+    "test_every_provider_of_a_build_is_behind_the_look"
+   ]
+  },
+  {
+   "id": "RBM31",
+   "what": "the site's own pictures are bought unread",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "    return watch(provider) if callable(watch) else provider",
+     "new": "    return provider"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_every_provider_of_a_build_is_behind_the_look"
+   ],
+   "expect_failed": [
+    "test_every_provider_of_a_build_is_behind_the_look"
+   ]
+  },
+  {
+   "id": "RBM32",
+   "what": "a rewrite that still names it is bought and kept",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "elif not why and self._borrowed(said):",
+     "new": "elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_a_rewrite_that_did_not_work_never_stops_the_picture_and_is_not_kept"
+   ],
+   "expect_failed": [
+    "test_a_rewrite_that_did_not_work_never_stops_the_picture_and_is_not_kept"
+   ]
+  },
+  {
+   "id": "RBM33",
+   "what": "a description is bought without being written again",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "        if not self.hits(prompt):\n            return prompt\n",
+     "new": "        return prompt\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_it_goes_back_once_with_the_reason_and_the_quote_and_the_request_are_of_the_new_description"
+   ],
+   "expect_failed": [
+    "test_it_goes_back_once_with_the_reason_and_the_quote_and_the_request_are_of_the_new_description"
+   ]
+  },
+  {
+   "id": "RBM34",
+   "what": "a name the customer also uses for himself makes its rewrite unused",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "for n, _ in self.hits(text) if not self.names[n]['own']))",
+     "new": "for n, _ in self.hits(text)))"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_a_name_the_customer_also_uses_for_himself_and_a_guessed_spelling_are_returned_once_and_never_refused"
+   ],
+   "expect_failed": [
+    "test_a_name_the_customer_also_uses_for_himself_and_a_guessed_spelling_are_returned_once_and_never_refused"
+   ]
+  },
+  {
+   "id": "RBM35",
+   "what": "a place nobody handled is cleared",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "        if base.status is not GateStatus.CLEAR and (len(handled)",
+     "new": "        if False and (len(handled)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_place_nobody_handled_is_never_cleared"
+   ],
+   "expect_failed": [
+    "test_a_place_nobody_handled_is_never_cleared"
+   ]
+  },
+  {
+   "id": "RBM36",
+   "what": "the disclosure of a synthetic person is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "evidence=evidence, synthetic_person_media=synthetic_person_media)\n        handled",
+     "new": "evidence=evidence, synthetic_person_media=False)\n        handled"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_disclosure_the_request_needs_stays_with_a_recorded_decision"
+   ],
+   "expect_failed": [
+    "test_a_disclosure_the_request_needs_stays_with_a_recorded_decision"
+   ]
+  },
+  {
+   "id": "RBM37",
+   "what": "an old version is said to be made original now",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "            elif status == 'clean' and self.builder_told:",
+     "new": "            elif status == 'clean':"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_version_that_was_already_written_is_not_said_to_be_made_original_now"
+   ],
+   "expect_failed": [
+    "test_a_version_that_was_already_written_is_not_said_to_be_made_original_now"
+   ]
+  },
+  {
+   "id": "RBM38",
+   "what": "an inspiration with no name is taken",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "        if kind == INSPIRATION and not names:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_inspiration_with_no_name_is_sent_back_once_with_the_reason_and_then_asked"
+   ],
+   "expect_failed": [
+    "test_an_inspiration_with_no_name_is_sent_back_once_with_the_reason_and_then_asked"
+   ]
+  },
+  {
+   "id": "RBM39",
+   "what": "the second reading is not told why",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "user_text(text, returned)",
+     "new": "user_text(text)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_inspiration_with_no_name_is_sent_back_once_with_the_reason_and_then_asked"
+   ],
+   "expect_failed": [
+    "test_an_inspiration_with_no_name_is_sent_back_once_with_the_reason_and_then_asked"
+   ]
+  },
+  {
+   "id": "RBM40",
+   "what": "a second place of a name is not asked about",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if not last and any(find(n, outside)",
+     "new": "    if False and any(find(n, outside)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_a_name_that_stands_in_a_second_place_must_be_explained_there"
+   ],
+   "expect_failed": [
+    "test_a_name_that_stands_in_a_second_place_must_be_explained_there"
+   ]
+  },
+  {
+   "id": "RBM41",
+   "what": "the two reads take 2 x 60 seconds",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "min(wait_seconds, left))",
+     "new": "wait_seconds)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_the_two_reads_fit_in_the_time_the_host_gives_a_request"
+   ],
+   "expect_failed": [
+    "test_the_two_reads_fit_in_the_time_the_host_gives_a_request"
+   ]
+  },
+  {
+   "id": "RBM42",
+   "what": "a confirmed right is lost when the same name is called something else",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "what = [['name', n] for n in names]",
+     "new": "what = [[ref['kind'], n] for n in names]"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_right_for_one_name_leaves_the_other_a_reference_and_serves_a_later_change_of_the_same_project_whatever_it_is_called_there"
+   ],
+   "expect_failed": [
+    "test_a_right_for_one_name_leaves_the_other_a_reference_and_serves_a_later_change_of_the_same_project_whatever_it_is_called_there"
+   ]
+  },
+  {
+   "id": "RBM43",
+   "what": "half a right is a right",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "        if all(isinstance(h, dict)",
+     "new": "        if any(isinstance(h, dict)"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_right_for_one_name_leaves_the_other_a_reference_and_serves_a_later_change_of_the_same_project_whatever_it_is_called_there"
+   ],
+   "expect_failed": [
+    "test_a_right_for_one_name_leaves_the_other_a_reference_and_serves_a_later_change_of_the_same_project_whatever_it_is_called_there"
+   ]
+  },
+  {
+   "id": "RBM44",
+   "what": "an answer to the question of the old gate answers the question of the reading",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "if kept.get('basis') == row['basis'] and _belongs(",
+     "new": "if _belongs("
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_an_answer_to_the_old_gates_question_is_not_an_answer_to_the_readings"
+   ],
+   "expect_failed": [
+    "test_an_answer_to_the_old_gates_question_is_not_an_answer_to_the_readings"
+   ]
+  },
+  {
+   "id": "RBM45",
+   "what": "a pattern says that a knight is a real person",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "'english': [], 'kind': UNCLEAR, 'spirit': ''}",
+     "new": "'english': [], 'kind': PERSON, 'spirit': ''}"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ]
+  },
+  {
+   "id": "RBM46",
+   "what": "an unknown flag value breaks the requests of everybody",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "        _LOG.error('RIGHTS_MEANING_FLAG_UNKNOWN",
+     "new": "        raise\n        _LOG.error('RIGHTS_MEANING_FLAG_UNKNOWN"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheFlag::test_off_is_the_default_the_owner_is_the_owner_and_an_unknown_value_raises"
+   ],
+   "expect_failed": [
+    "test_off_is_the_default_the_owner_is_the_owner_and_an_unknown_value_raises"
+   ]
+  },
+  {
+   "id": "RBM47",
+   "what": "a process that keeps nothing answers 503 to every request",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "        if _floor_references(text):\n            raise",
+     "new": "        if True:\n            raise"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheReadingIsCheckedByCode::test_with_no_store_the_old_gate_decides_before_the_money_and_no_model_is_asked"
+   ],
+   "expect_failed": [
+    "test_with_no_store_the_old_gate_decides_before_the_money_and_no_model_is_asked"
+   ]
+  },
+  {
+   "id": "RBM48",
+   "what": "the models of a change are not told the facts",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if meaning is not None:\n            meaning.tell(gateway)\n",
+     "new": "        if meaning is not None:\n            pass\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AChange::test_a_change_takes_the_same_road_and_says_what_it_brought"
+   ],
+   "expect_failed": [
+    "test_a_change_takes_the_same_road_and_says_what_it_brought"
+   ]
+  },
+  {
+   "id": "RBM49",
+   "what": "a change is not looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "            meaning.finish_change(outcome)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AChange::test_a_change_takes_the_same_road_and_says_what_it_brought"
+   ],
+   "expect_failed": [
+    "test_a_change_takes_the_same_road_and_says_what_it_brought"
+   ]
+  },
+  {
+   "id": "RBM50",
+   "what": "what the product had before is said of the change",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "before = getattr(outcome, 'source_repository', None) or {}",
+     "new": "before = {}"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AChange::test_a_change_takes_the_same_road_and_says_what_it_brought"
+   ],
+   "expect_failed": [
+    "test_a_change_takes_the_same_road_and_says_what_it_brought"
+   ]
+  },
+  {
+   "id": "RBM51",
+   "what": "a reading that failed asks a question",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if waiting and row['basis'] != 'floor':",
+     "new": "    if waiting:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ]
+  },
+  {
+   "id": "RBM52",
+   "what": "the names of a failed reading go to repair",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "for r in () if self.floor else [r for r in self.out",
+     "new": "for r in [r for r in self.out"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ]
+  },
+  {
+   "id": "RBM53",
+   "what": "a failed reading tells the builder that the passages are references for certain",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "('possible_references' if self.floor else 'references')",
+     "new": "'references'"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ]
+  },
+  {
+   "id": "RBM54",
+   "what": "a failed reading is stopped by the gate",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "if self.floor or r['kind'] in",
+     "new": "if r['kind'] in"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::TheTableTheOwnerApproved::test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ],
+   "expect_failed": [
+    "test_a_reading_that_failed_asks_nothing_and_tells_the_builder_to_make_originals_where_something_is_somebody_elses"
+   ]
+  },
+  {
+   "id": "RBM55",
+   "what": "a name after a joined letter is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "return [m.span() for m in joined.finditer(text)]",
+     "new": "return []"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ],
+   "expect_failed": [
+    "test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ]
+  },
+  {
+   "id": "RBM56",
+   "what": "a title a script draws is not seen",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "                if (0, len(text)) in find(name, text):",
+     "new": "                if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ],
+   "expect_failed": [
+    "test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ]
+  },
+  {
+   "id": "RBM57",
+   "what": "a name that may appear is sent to the developer",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "found = self._open(self.in_product(getattr(result, 'repository', None) or {}))",
+     "new": "found = self._open(self.in_product(getattr(result, 'repository', None) or {})) + self.may_appear(getattr(result, 'repository', None) or {})"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ],
+   "expect_failed": [
+    "test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ]
+  },
+  {
+   "id": "RBM58",
+   "what": "a name that may appear is said to be absent",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "            elif status == 'may':",
+     "new": "            elif False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ],
+   "expect_failed": [
+    "test_a_name_that_may_appear_is_said_and_never_sent_back"
+   ]
+  },
+  {
+   "id": "RBM59",
+   "what": "the line says more than was looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "We looked for the name as a separate word in the text of the product and did not find it. Joined letters and titles drawn by code are not fully checked.',\n        'only_looked'",
+     "new": "The name is not in the text of the product.',\n        'only_looked'"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_clean_product_is_said_to_be_looked_at_as_a_separate_word_and_no_more"
+   ],
+   "expect_failed": [
+    "test_a_clean_product_is_said_to_be_looked_at_as_a_separate_word_and_no_more"
+   ]
+  },
+  {
+   "id": "RBM60",
+   "what": "a revision with no fewer borrowed names replaces the passed one",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "if passed and (why := road.no_fewer_names(repository, candidate)):",
+     "new": "if passed and (why := ''):"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_return_that_breaks_the_product_or_changes_nothing_never_costs_the_version_that_passed"
+   ],
+   "expect_failed": [
+    "test_a_return_that_breaks_the_product_or_changes_nothing_never_costs_the_version_that_passed"
+   ]
+  },
+  {
+   "id": "RBM61",
+   "what": "a free game revision with no fewer borrowed names replaces the passed one",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "return self.no_fewer_names(repo, candidate) or super()",
+     "new": "return super()"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AFreeGame::test_the_name_in_a_sentence_of_the_game_goes_back_on_the_games_own_road_and_a_revision_that_lost_something_is_refused"
+   ],
+   "expect_failed": [
+    "test_the_name_in_a_sentence_of_the_game_goes_back_on_the_games_own_road_and_a_revision_that_lost_something_is_refused"
+   ]
+  },
+  {
+   "id": "RBM62",
+   "what": "a refused revision leaves its evidence on the passed version",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_return.py",
+     "old": "                CR._restore(chain)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_revision_refused_for_its_names_leaves_the_evidence_of_the_version_that_ships"
+   ],
+   "expect_failed": [
+    "test_a_revision_refused_for_its_names_leaves_the_evidence_of_the_version_that_ships"
+   ]
+  },
+  {
+   "id": "RBM63",
+   "what": "the customer's own business name is treated as borrowed",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "for r in () if self.floor else [r for r in self.out if r['kind'] != OWN]:",
+     "new": "for r in () if self.floor else self.out:"
+    },
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "        kept += [n for r in self.out if r['kind'] == OWN for n in (*r['names'], *(r.get('english') or ()))]          # his own business is never borrowed\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_customers_own_business_is_never_borrowed_even_when_he_asks_for_a_new_logo"
+   ],
+   "expect_failed": [
+    "test_the_customers_own_business_is_never_borrowed_even_when_he_asks_for_a_new_logo"
+   ]
+  },
+  {
+   "id": "RBM64",
+   "what": "two own things are two presses",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "    if len(mine) > 1:",
+     "new": "    if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::OnePressForTheCustomersOwn::test_two_own_things_are_one_press_and_the_project_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_two_own_things_are_one_press_and_the_project_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "RBM65",
+   "what": "the one press does not answer the other own thing",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "            clean.setdefault(j, clean[i])",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::OnePressForTheCustomersOwn::test_a_no_answers_both_and_keeps_nothing_for_the_project"
+   ],
+   "expect_failed": [
+    "test_a_no_answers_both_and_keeps_nothing_for_the_project"
+   ]
+  },
+  {
+   "id": "RBM66",
+   "what": "the project is asked again about his own things",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_meaning.py",
+     "old": "if ref['kind'] == OWN and (mine := _get(store, _own_key(row['project_key']))) is not None:",
+     "new": "if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::OnePressForTheCustomersOwn::test_two_own_things_are_one_press_and_the_project_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_two_own_things_are_one_press_and_the_project_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "RBM67",
+   "what": "the worker does not put the build's pictures behind the look",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "meaning.watch_pictures(engine, capability_stage, gateway)",
+     "new": "pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_picture_look_of_a_build_stands_on_the_games_line_and_on_its_provider"
+   ],
+   "expect_failed": [
+    "test_the_picture_look_of_a_build_stands_on_the_games_line_and_on_its_provider"
+   ]
+  },
+  {
+   "id": "RBM68",
+   "what": "the worker does not put the site's pictures behind the look",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "picture_provider(engine, _site_provider(",
+     "new": "(lambda e, p: p)(engine, _site_provider("
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_the_sites_own_picture_provider_is_behind_the_look"
+   ],
+   "expect_failed": [
+    "test_the_sites_own_picture_provider_is_behind_the_look"
+   ]
+  },
+  {
+   "id": "RBM69",
+   "what": "the game's line is not looked at once for all pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "            plan.line = lambda english: self.game_line(english, gateway)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_the_games_line_of_a_real_art_run_opens_every_request_with_the_rewrite"
+   ],
+   "expect_failed": [
+    "test_the_games_line_of_a_real_art_run_opens_every_request_with_the_rewrite"
+   ]
+  },
+  {
+   "id": "RBM70",
+   "what": "a game line that did not work is sent back again with every picture",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "            self._settled.append(out.rstrip('.'))",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_the_games_line_goes_back_once_for_all_its_pictures_and_a_failed_one_is_not_asked_again"
+   ],
+   "expect_failed": [
+    "test_the_games_line_goes_back_once_for_all_its_pictures_and_a_failed_one_is_not_asked_again"
+   ]
+  },
+  {
+   "id": "RBM71",
+   "what": "the art is made from the line as it was",
+   "mutations": [
+    {
+     "file": "omni_prod/game_studio_art.py",
+     "old": "    english = english if line is None else line(english)\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_the_games_line_of_a_real_art_run_opens_every_request_with_the_rewrite"
+   ],
+   "expect_failed": [
+    "test_the_games_line_of_a_real_art_run_opens_every_request_with_the_rewrite"
+   ]
+  },
+  {
+   "id": "RBM72",
+   "what": "a game read back makes its line unread",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/builder.py",
+     "old": "            state.art.english = state.art_plan.line(state.art.english)",
+     "new": "            pass"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::ABuild::test_a_game_read_back_from_its_files_makes_its_line_through_the_same_look"
+   ],
+   "expect_failed": [
+    "test_a_game_read_back_from_its_files_makes_its_line_through_the_same_look"
+   ]
+  },
+  {
+   "id": "RBM73",
+   "what": "a kept description that cannot be read stops the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "            reraise_control(exc)\n            _LOG.error('RIGHTS_PICTURE_NOT_READ_BACK",
+     "new": "            raise\n            _LOG.error('RIGHTS_PICTURE_NOT_READ_BACK"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_storage_that_fails_never_stops_a_picture"
+   ],
+   "expect_failed": [
+    "test_storage_that_fails_never_stops_a_picture"
+   ]
+  },
+  {
+   "id": "RBM74",
+   "what": "a description that cannot be saved stops the picture",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "                    reraise_control(exc)\n                    _LOG.error('RIGHTS_PICTURE_NOT_SAVED",
+     "new": "                    raise\n                    _LOG.error('RIGHTS_PICTURE_NOT_SAVED"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_storage_that_fails_never_stops_a_picture"
+   ],
+   "expect_failed": [
+    "test_storage_that_fails_never_stops_a_picture"
+   ]
+  },
+  {
+   "id": "RBM75",
+   "what": "a picture bought with the name is not said",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "        if bought:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::Pictures::test_a_rewrite_that_did_not_work_never_stops_the_picture_and_is_not_kept"
+   ],
+   "expect_failed": [
+    "test_a_rewrite_that_did_not_work_never_stops_the_picture_and_is_not_kept"
+   ]
+  },
+  {
+   "id": "RBM76",
+   "what": "a mark is taken for the request that asked for the addition",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "    if is_mark(original):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AnApprovedAddition::test_a_mark_another_request_another_project_and_another_account_are_refused"
+   ],
+   "expect_failed": [
+    "test_a_mark_another_request_another_project_and_another_account_are_refused"
+   ]
+  },
+  {
+   "id": "RBM77",
+   "what": "the decision of the proposing change is not handed over",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "    return for_worker({'user_id': account_id, 'rights_evidence': evidence}, original, project_key=project_key, store=store)",
+     "new": "    return None"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning.py::AnApprovedAddition::test_the_decision_of_the_request_that_asked_for_the_addition_is_the_one_that_holds"
+   ],
+   "expect_failed": [
+    "test_the_decision_of_the_request_that_asked_for_the_addition_is_the_one_that_holds"
+   ]
+  },
+  {
+   "id": "RBM78",
+   "what": "the mark of an addition is read as a request",
+   "mutations": [
+    {
+     "file": "omni_prod/investor_app.py",
+     "old": " or rights_product.is_mark(text):",
+     "new": ":"
+    }
+   ],
+   "targets": [
+    "tests/test_rights_by_meaning_api.py::Api::test_the_mark_of_an_addition_is_never_read"
+   ],
+   "expect_failed": [
+    "test_the_mark_of_an_addition_is_never_read"
+   ]
+  }
+ ]
+}

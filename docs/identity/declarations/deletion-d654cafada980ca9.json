@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_studio_art.py",
+ "deleted_sha256": "6b9001f6b01465ee6511903df8ca22f3fa6606f7a7811483bcda0a34ca7ea7cc",
+ "reason": "Lines rewritten to pass the English line through the rights check before pictures are asked.",
+ "pr": "1053",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-29 (chat, after being told the gap when the meaning reading fails: \"לפי דעתך ככה זה בסדר? אם כן, נעלה את זה לחשבון שלי\"; Claude Code answered yes, for his account only). Why it upgrades the system: a request such as 'like Pokemon' is read by meaning and builds an original game instead of being blocked; the flag is for the owner's account only; the added skip is only for browser tests where no browser is installed"
+}

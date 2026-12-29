@@ -109,6 +109,7 @@ class ArtPlan:
     photos_allowed: tuple | None = None  # the customer's pictures the game may carry, when one or more were left out of it (photo_consent.for_build); None: none was
     ready_hero: tuple | None = None      # (bytes, mime) of the hero the owner approved in the preview (game_hero_preview): used as is, no second request, no second spend
     characters: object = None            # game_motion_library.Characters: drawn characters kept for later builds; None unless the motion library is on for this build
+    line: object = None                  # rights_product.Meaning.game_line: the English line is looked at once, before it opens any request; None: the line as it is
 
 
 class ArtError(RuntimeError):
@@ -884,6 +885,7 @@ def game_english(description: str, *, translate) -> str:
 
 
 def generate(provider, *, build_id: str, description: str, translate, photo=None, consent=None, stages: int = STAGES, photo_note: str | None = None,
+             line=None,
              ready_hero: tuple | None = None, look: str | None = None, look_note: str | None = None, char_room: int | None = None, patient: bool = True,
              into: ArtResult | None = None) -> ArtResult:
     """The hero (only with a photo AND a consent) and `stages` backgrounds. `photo` is (bytes, mime). Any provider failure for the hero or a
@@ -891,7 +893,11 @@ def generate(provider, *, build_id: str, description: str, translate, photo=None
     not a failure: the photo is not sent, and the report says so."""
     if not 0 <= stages <= STAGES:
         raise ValueError(f'stages is 0 to {STAGES}')
-    english = into.english if into is not None else game_english(description, translate=translate)          # `into`: backgrounds added to a game whose hero was made before (add_stages)
+    if into is not None:                                # backgrounds added to a game whose hero was made before (add_stages)
+        english = into.english
+    else:
+        english = game_english(description, translate=translate)
+        english = english if line is None else line(english)
     out = into if into is not None else ArtResult(english=english, look=look, char_room=char_room)
     rep = out.report = into.report if into is not None else {'provider': getattr(provider, 'name', type(provider).__name__), 'images': [], 'failed': [], 'roles': [],
                         'cap': {'max_images': MAX_IMAGES, 'counted': 0},
@@ -1615,6 +1621,7 @@ def run_sprites(plan: ArtPlan, art: ArtResult, *, build_id: str, sprites: list[d
 
 def run_plan(plan: ArtPlan, *, build_id: str, description: str, char_room: int | None = None, stages: int = STAGES) -> ArtResult:
     return generate(plan.provider, build_id=build_id, description=description, translate=plan.translate, photo=plan.photo, consent=plan.consent, photo_note=plan.photo_note,
+                    line=plan.line,
                     stages=stages, char_room=char_room, ready_hero=plan.ready_hero, look=plan.look, look_note=plan.look_note)
 
 
