@@ -1,0 +1,12 @@
+{
+ "kind": "weakening",
+ "path": "tests/test_rights_card_browser.py",
+ "line_sha256": "ecf4dfd1c01b013de846e7af0361374cbff4b8c1a1ee869c608e43c0202f4b9e",
+ "count": 1,
+ "reason": "a new browser test, skipped only where Python playwright is absent; browser-python runs it and fails on a skip. Upgrade: it adds a real-browser check of the card that did not exist, and weakens no earlier check",
+ "pr": "rights-by-meaning",
+ "author": "claude-code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-29 (chat, after being told the gap when the meaning reading fails: \"לפי דעתך ככה זה בסדר? אם כן, נעלה את זה לחשבון שלי\"; Claude Code answered yes, for his account only). Why it upgrades the system: a request such as 'like Pokemon' is read by meaning and builds an original game instead of being blocked; the flag is for the owner's account only; the added skip is only for browser tests where no browser is installed"
+}
