@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_game_video_states.py",
+ "deleted_sha256": "d6014118ea7da271e0f0d30eb7d16c65c3a1ec96259c1fbbd355a650200a9b83",
+ "reason": "The fake make_motion takes the new base argument; no assertion changes.",
+ "pr": "game fight feel",
+ "author": "claude-code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": ""
+}
