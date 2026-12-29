@@ -5,7 +5,7 @@
  "reason": "one line extended: tests/test_rights_card_browser.py joins the Change screen tests step, where a skip fails; the game jobs are as on main. Upgrade: the card a customer answers is now tried in a real browser in CI, so a card that does not work is caught before a customer sees it",
  "pr": "rights-by-meaning",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-28",
- "signature_note": "not signed: waits for the owner"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-29 (chat, after being told the gap when the meaning reading fails: \"לפי דעתך ככה זה בסדר? אם כן, נעלה את זה לחשבון שלי\"; Claude Code answered yes, for his account only). Why it upgrades the system: a request such as 'like Pokemon' is read by meaning and builds an original game instead of being blocked; the flag is for the owner's account only; the added skip is only for browser tests where no browser is installed"
 }

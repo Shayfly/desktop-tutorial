@@ -5,7 +5,7 @@
  "reason": "7 lines indented or wrapped around the recorded rights decision; with no decision on the row (the flag off, another account) the same calls run with the same values. Upgrade: the build follows the customer's own decision (a game like a known one gets original characters and names) without changing the words he wrote",
  "pr": "rights-by-meaning",
  "author": "claude-code",
- "reviewer": "pending",
- "reviewed_at": "2026-12-28",
- "signature_note": "not signed: waits for the owner"
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code on the owner's explicit approval of 2026-12-29 (chat, after being told the gap when the meaning reading fails: \"לפי דעתך ככה זה בסדר? אם כן, נעלה את זה לחשבון שלי\"; Claude Code answered yes, for his account only). Why it upgrades the system: a request such as 'like Pokemon' is read by meaning and builds an original game instead of being blocked; the flag is for the owner's account only; the added skip is only for browser tests where no browser is installed"
 }
