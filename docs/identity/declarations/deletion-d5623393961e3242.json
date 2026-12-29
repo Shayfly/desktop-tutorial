@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/universal_brain.py",
+ "deleted_sha256": "43af3261068e15089bf17783da73f2ccd14d088bbb7d29175ddabdf0c951b8b6",
+ "reason": "Upgrade: a game brief no longer loses its video and sound as if the customer had removed them (bld_469bc517); the changed line is replaced by one that passes what the game engine makes itself.",
+ "pr": "claude/game-layers-and-video-words",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: games the customer gets are fixed (fighters face the right way, keep their colours, stay responsive, no page zoom, no stacked text, not under the buttons) and only the motions and backgrounds asked or played are bought; paid clips are no longer lost on an odd content type; the added skips are only for browser tests where no browser is installed; no check is removed"
+}

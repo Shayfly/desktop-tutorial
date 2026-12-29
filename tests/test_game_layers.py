@@ -165,14 +165,15 @@ def test_layers_are_asked_once_in_a_build():
     assert draw(art).reqs == {}
 
 
-def test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so(caplog):
+def test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so(caplog):
     art = art_of(2)
     draw(art, Google({'layer-1-near': drawing(bg=(0, 255, 0))}))
-    assert {x['stage'] for x in art.report['layers']} == {2} and 'assets/148ai-layer-1-mid.webp' not in art.files
+    assert [(x['stage'], x['layer']) for x in art.report['layers']] == [(1, 'mid'), (2, 'mid'), (2, 'near')]
+    assert 'assets/148ai-layer-1-mid.webp' in art.files and 'assets/148ai-layer-1-near.webp' not in art.files
     why = {(x['stage'], x['layer']): x for x in art.report['layers_failed']}
-    assert set(why) == {(1, 'mid'), (1, 'near')} and all(x['asked'] for x in why.values()) and 'magenta' in why[1, 'near']['reason'] and 'both or none' in why[1, 'mid']['reason']
-    assert caplog.text.count('GAME_LAYER_MISSING') == 2
-    assert builder.art_paths(builder._files(state_of(art)))['layers'][0] is None
+    assert set(why) == {(1, 'near')} and why[1, 'near']['asked'] and 'magenta' in why[1, 'near']['reason']
+    assert caplog.text.count('GAME_LAYER_MISSING') == 1
+    assert set(builder.art_paths(builder._files(state_of(art)))['layers'][0]) == {'mid'}
 
 
 def room_for(art, stages, clips=0):
@@ -304,7 +305,7 @@ def test_a_layer_the_repository_does_not_hold_is_refused():
 GOOD = {'mid': {'path': 'assets/148ai-layer-1-mid.webp', 'h': 0.4}, 'near': {'path': 'assets/148ai-layer-1-near.webp', 'h': 0.2}}
 
 
-@pytest.mark.parametrize('layers', [[GOOD, None], [{'mid': GOOD['mid']}], [{**GOOD, 'near': {'path': 'http://x/y.webp', 'h': 0.2}}], [{**GOOD, 'near': {**GOOD['near'], 'h': 0.9}}],
+@pytest.mark.parametrize('layers', [[GOOD, None], [{}], [{'far': GOOD['mid']}], [{**GOOD, 'near': {'path': 'http://x/y.webp', 'h': 0.2}}], [{**GOOD, 'near': {**GOOD['near'], 'h': 0.9}}],
                                     [{**GOOD, 'near': {**GOOD['near'], 'h': True}}], {'1': GOOD}])
 def test_the_page_refuses_layers_that_are_not_its_stages_own(layers):
     def build(x):
@@ -312,3 +313,43 @@ def test_the_page_refuses_layers_that_are_not_its_stages_own(layers):
     assert 'assets/148ai-layer-1-near.webp' in build([GOOD])
     with pytest.raises(ValueError, match='layer'):
         build(layers)
+
+
+# ---- a drawing a little too tall was paid for: it is scaled, not thrown away (build bld_469bc517: near layers of 38%, 38% and 32%)
+def dots(size=(1280, 720), tall=0.38, wide=40, high=40) -> bytes:
+    """A fringe `tall` of the picture, made of squares, so that a squeezed or stretched drawing is seen in their shape."""
+    w, h = size
+    im = Image.new('RGB', size, MAGENTA)
+    d = ImageDraw.Draw(im)
+    top = h - round(tall * h)
+    for x in range(0, w, 80):
+        d.rectangle((x, top, x + wide - 1, top + high - 1), fill=(30, 150, 40))
+        d.rectangle((x, h - 12, x + wide - 1, h - 1), fill=(30, 150, 40))
+    return png(im)
+
+
+@pytest.mark.parametrize('layer,tall', [('near', 0.38), ('near', 0.32), ('mid', 0.68)])
+def test_a_layer_a_little_too_tall_is_scaled_to_the_allowed_height_with_its_proportions(layer, tall):
+    data, share = GL.key_layer(dots(tall=tall), layer)
+    im = Image.open(io.BytesIO(data)).convert('RGBA')
+    assert share == GL.MAX_HEIGHT[layer] and im.size == (1280, round(share * 720)) and len(data) <= GL.MAX_BYTES
+    alpha = im.getchannel('A').point(lambda a: 255 if a > 128 else 0)
+    x0, y0, x1, y1 = alpha.crop((0, 0, 55, im.height // 2)).getbbox()             # the first square of the top row
+    assert abs((x1 - x0) - (y1 - y0)) <= 2 and abs((x1 - x0) - 40 * share / tall) <= 2
+    assert alpha.crop((0, im.height - 1, im.width, im.height)).getbbox() is not None      # its bottom edge is still the drawing's
+    assert alpha.crop((im.width - 200, 0, im.width, im.height)).getbbox() is not None    # and it still spans the width
+
+
+def test_a_drawing_far_too_tall_and_a_solid_wall_are_still_refused():
+    with pytest.raises(GA.ArtError, match='tall'):
+        GL.key_layer(dots(tall=0.45), 'near')
+    with pytest.raises(GA.ArtError, match='wall'):
+        GL.key_layer(drawing(round(H * 0.62), H, step=80, wide=70), 'near')       # 38% tall and nearly all of it filled
+
+
+def test_the_build_keeps_a_fitted_layer_in_the_game_and_says_it_was_scaled():
+    art = art_of(1)
+    draw(art, Google({'layer-1-near': dots(tall=0.38)}))
+    near = {x['layer']: x for x in art.report['layers']}['near']
+    assert art.report['layers_failed'] == [] and near['h'] == 0.30 and near['fitted_from'] == pytest.approx(0.38, abs=0.001)
+    assert builder.art_paths(builder._files(state_of(art)))['layers'][0]['near']['h'] == 0.30

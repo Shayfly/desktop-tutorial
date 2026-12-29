@@ -244,7 +244,9 @@ def every_prompt(look=None):
 def test_with_no_look_every_prompt_is_mains_byte_for_byte():
     # the digest of the same 28 prompts, made by main's own game_studio_art.py (c3463f24) on 2026-12-22
     assert len(every_prompt()) == 28
-    assert hashlib.sha256('\0'.join(every_prompt()).encode()).hexdigest() == '2fd8951068c5d3ae9315bb813e5c36e884230bcca7241b60c1895c21328e1459'
+    # 2026-12-28: a character's sprite is also asked to face right (GA.FACING_RIGHT, the owner's guard who walked backwards); every other byte is still main's
+    assert any(GA.FACING_RIGHT in p for p in every_prompt())
+    assert hashlib.sha256('\0'.join(p.replace('\n' + GA.FACING_RIGHT, '') for p in every_prompt()).encode()).hexdigest() == '2fd8951068c5d3ae9315bb813e5c36e884230bcca7241b60c1895c21328e1459'
 
 
 @pytest.mark.parametrize('look', list(GL.LOOKS))

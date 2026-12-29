@@ -546,7 +546,8 @@ class ProductArchitect:
         from .capability_dismissal import read_from_prompt as read_customer_dismissals
         semantic_decisions = read_approved(prompt) + read_customer_exclusions(prompt) + read_customer_dismissals(prompt)
         # D5 reads the brief's content-site line, which `intent` (the customer's words only) does not carry
-        decision = self.brain.decide(intent, lines=lined, semantic_decisions=semantic_decisions, full_prompt=prompt)
+        from .game_video import engine_made
+        decision = self.brain.decide(intent, lines=lined, engine_made=engine_made(self.account_id, prompt), semantic_decisions=semantic_decisions, full_prompt=prompt)
         capability_plan = decision.capabilities
         capability_fingerprint = sha256_fingerprint(capability_plan.to_dict())
         # Demand-driven infrastructure, bound into the immutable contract.
