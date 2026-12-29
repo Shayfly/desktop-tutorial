@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_motion.py",
+ "deleted_sha256": "29a0fe22f7c5ba33fc593bd2460258d877be8b7df890a83a52ff0a20847a887d",
+ "reason": "Merge of both changes, plus the loop gate now judging the clip as bought so that leaving end frames out never refuses a paid clip. The replaced lines keep what they did; no check is loosened.",
+ "pr": "claude/game-quality",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "pending the owner's signature"
+}
