@@ -178,6 +178,10 @@ grep -q '^OMNI_BRIEF_JUDGE=.' .env || echo "OMNI_BRIEF_JUDGE=owner" >> .env
 # unknown value raises). The decision is made on the API, before the build: the API host (Vercel) needs the same value, AFTER this worker runs it. With the worker alone
 # nothing changes; with the API alone the old gate still judges. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
 grep -q '^OMNI_RIGHTS_BY_MEANING=.' .env || echo "OMNI_RIGHTS_BY_MEANING=owner" >> .env
+# The owner 2026-12-29 ("כן", to switching the free page design on for his account): on a one-page content site the developer model writes the whole page
+# (site_content/full_page.py) for HIS account only (OMNI_SITE_FULL_PAGE=owner; the code default is off and an unknown value raises). Pictures up to 3 USD a build.
+# The API host (Vercel) needs the same value, AFTER this worker runs it. `off` in WORKER_ENV_OVERRIDES and a redeploy turns it off.
+grep -q '^OMNI_SITE_FULL_PAGE=.' .env || echo "OMNI_SITE_FULL_PAGE=owner" >> .env
 # The owner 2026-12-23 (in chat: "כן וגם כלים לכותב הקוד זה נשמע מעולה", and "מאשר" to this line): the agent that writes the code runs its first version, reads the
 # errors, looks at the screenshots and edits it before the gates (codegen_tools.py, #916, #931) for HIS account only (OMNI_CODEGEN_TOOLS=owner; the code default is off
 # and an unknown value raises). Up to 3.00 USD a build, held before every request. Games and sites on the section library get no tools; when the tools break, the build
