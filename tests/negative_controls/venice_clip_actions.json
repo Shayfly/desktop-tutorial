@@ -221,6 +221,11 @@
    "what": "an MP4 under another content type is dropped",
    "mutations": [
     {
+     "file": "omni_prod/providers/venice.py",
+     "old": " or raw[4:8] == b'ftyp'):",
+     "new": "):"
+    },
+    {
      "file": "scripts/venice_clip_actions_sample.py",
      "old": "'video/mp4' if raw[4:8] == b'ftyp' else kind",
      "new": "kind"

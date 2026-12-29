@@ -278,7 +278,7 @@ class AFightingGameHoldsOnlyTheClipsOfTheTwoWhoFight(unittest.TestCase):
                 self.assertEqual(seen[-1][1], n)                       # it landed, once
                 self.assertGreater(seen[-1][2][0], 500, seen[-1])      # and he stands again in his standing video
             self.assertEqual(pg.evaluate('() => window.__studio.clips().failed'), 0)
-        with Served(motions, made, ACTED.replace('follow: 0.5', 'windup: 1.2, follow: 0.5')) as pg:          # a warning longer than the clip's own: the wind-up is on the screen all the time before the blow
+        with Served(motions, made, ACTED.replace('follow: 0.5', 'windup: 1.2, follow: 0.5').replace('y: g.H * 0.8 }', 'y: g.H * 0.8, heavy: true }')) as pg:          # a warning longer than the clip's own (a game that asks for slow heavy strikes: heavy): the wind-up is on the screen all the time before the blow
             start(pg)
             seen = pg.evaluate(_WATCH, [[list(c) for c in (YELLOW, BLUE, ORANGE, MAGENTA, GREEN)], _COUNT])
             orange, blue = [t for t, _, c in seen if c[2] > 500], [t for t, _, c in seen if c[1] > 500]

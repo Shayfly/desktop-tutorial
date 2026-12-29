@@ -93,19 +93,19 @@
   },
   {
    "id": "GLY6",
-   "what": "a stage keeps one layer when the other did not come",
+   "what": "a good paid layer is thrown away because the other one of its stage is missing",
    "mutations": [
     {
      "file": "omni_prod/game_layers.py",
-     "old": "            elif not whole:",
-     "new": "            elif False:"
+     "old": "        for layer, (ok, value, note) in got.items():\n            if not ok:",
+     "new": "        for layer, (ok, value, note) in got.items():\n            if not ok or not all(o for o, _v, _n in got.values()):"
     }
    ],
    "targets": [
-    "tests/test_game_layers.py::test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+    "tests/test_game_layers.py::test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so"
    ],
    "expect_failed": [
-    "test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+    "test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so"
    ]
   },
   {
@@ -119,10 +119,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_layers.py::test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+    "tests/test_game_layers.py::test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so"
    ],
    "expect_failed": [
-    "test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+    "test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so"
    ]
   },
   {
@@ -136,10 +136,10 @@
     }
    ],
    "targets": [
-    "tests/test_game_layers.py::test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+    "tests/test_game_layers.py::test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so"
    ],
    "expect_failed": [
-    "test_a_stage_whose_layer_did_not_come_stays_flat_and_says_so"
+    "test_a_stage_whose_near_layer_is_refused_keeps_its_good_mid_layer_and_says_so"
    ]
   },
   {
@@ -255,12 +255,12 @@
   },
   {
    "id": "GLY15",
-   "what": "a stage with one loaded layer is drawn with it",
+   "what": "a stage whose declared near layer did not load is drawn with the mid one",
    "mutations": [
     {
      "file": "omni_prod/game_free/studio.js",
-     "old": "!ready(l.mid.im) || !ready(l.near.im)) return;",
-     "new": "!ready(l.mid.im)) return;"
+     "old": "return !l[k] || ready(l[k].im); }); }",
+     "new": "return !l[k] || k === 'near' || ready(l[k].im); }); }"
     }
    ],
    "targets": [
@@ -866,6 +866,79 @@
    ],
    "expect_failed": [
     "test_a_clip_the_video_cap_does_not_pay_for_keeps_no_room_from_the_layers"
+   ]
+  },
+  {
+   "id": "GLY47",
+   "what": "a paid drawing a little too tall is thrown away (bld_469bc517)",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "    if not MIN_HEIGHT <= tall <= FIT_HEIGHT[layer]:\n",
+     "new": "    if not MIN_HEIGHT <= tall <= MAX_HEIGHT[layer]:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_the_build_keeps_a_fitted_layer_in_the_game_and_says_it_was_scaled"
+   ],
+   "expect_failed": [
+    "test_the_build_keeps_a_fitted_layer_in_the_game_and_says_it_was_scaled"
+   ]
+  },
+  {
+   "id": "GLY48",
+   "what": "a tall drawing is squeezed to the allowed height, its proportions lost",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "    small = cut.resize((max(1, round(w * height / cut.height)), height), Image.LANCZOS)\n",
+     "new": "    small = cut.resize((w, height), Image.LANCZOS)\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_layer_a_little_too_tall_is_scaled_to_the_allowed_height_with_its_proportions"
+   ],
+   "expect_failed": [
+    "test_a_layer_a_little_too_tall_is_scaled_to_the_allowed_height_with_its_proportions[mid-0.68]",
+    "test_a_layer_a_little_too_tall_is_scaled_to_the_allowed_height_with_its_proportions[near-0.32]",
+    "test_a_layer_a_little_too_tall_is_scaled_to_the_allowed_height_with_its_proportions[near-0.38]"
+   ]
+  },
+  {
+   "id": "GLY49",
+   "what": "a solid wall gets into the near layer by being scaled",
+   "mutations": [
+    {
+     "file": "omni_prod/game_layers.py",
+     "old": "    if (layer == 'mid' or tall > MAX_HEIGHT[layer]) and float(shown.mean()) > MAX_WALL:\n",
+     "new": "    if layer == 'mid' and float(shown.mean()) > MAX_WALL:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers.py::test_a_drawing_far_too_tall_and_a_solid_wall_are_still_refused"
+   ],
+   "expect_failed": [
+    "test_a_drawing_far_too_tall_and_a_solid_wall_are_still_refused"
+   ]
+  },
+  {
+   "id": "GLY50",
+   "what": "a stage that declares one layer draws neither",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/studio.js",
+     "old": "return !l[k] || ready(l[k].im); }); }",
+     "new": "return !!l[k] && ready(l[k].im); }); }"
+    }
+   ],
+   "targets": [
+    "tests/test_game_layers_browser.py::TheDepthLayers::test_a_stage_with_one_layer_draws_that_one"
+   ],
+   "expect_failed": [
+    "test_a_stage_with_one_layer_draws_that_one"
+   ],
+   "envs": [
+    "browser"
    ]
   }
  ]

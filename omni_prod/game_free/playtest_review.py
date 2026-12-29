@@ -249,7 +249,7 @@ class PlaytestReviewer:
     def review(self, shots: dict) -> dict:
         """The three pictures ({name: JPEG bytes}) in, one record out. Never raises: whatever goes wrong is the record's status (a stop or a time limit of the build is
         not "whatever": it passes through)."""
-        names = tuple(n for n in P.PLAYTEST_SHOTS if shots.get(n) and len(shots[n]) <= MAX_PICTURE_BYTES)
+        names = self._names(shots)
         if not names:
             return self._record({'status': 'NOT_RUN', 'reason': 'no pictures'})
         if not self._affordable():
@@ -299,6 +299,9 @@ class PlaytestReviewer:
                 return self._record(record)
         record.update(status='INVALID_ANSWER', reason=_redacted(f'after one correction the answer is still not the shape asked for: {why}')[:300])
         return self._record(record)
+
+    def _names(self, shots: dict) -> tuple:
+        return tuple(n for n in P.PLAYTEST_SHOTS if shots.get(n) and len(shots[n]) <= MAX_PICTURE_BYTES)
 
     def _read(self, data, names: tuple) -> tuple[dict | None, str]:
         return _check(data, names)
