@@ -203,7 +203,7 @@ class ARoleNamedInMirrorIsDrawnFlipped(unittest.TestCase):
         code = game(state)
         if mirror:
             code = code.replace("controls: { pointer: 'drag' },", "controls: { pointer: 'drag' }, mirror: ['hero'],")
-        cyan, yellow = run(page(code, art={**ART, 'motions': {'hero': {'walk': ART['motions']['hero']['walk']}}}), files, WALK[:2], js=_SIDES)
+        cyan, yellow = run(page(code, art={**ART, 'motions': {'hero': {'walk': ART['motions']['hero']['walk']}}}), files, WALK[:2], js=_SIDES, seconds_before=1.0)          # a second: the first frames after the press are not drawn yet on a busy machine
         return yellow - cyan
 
     def test_the_video_frames_and_the_standing_picture_are_both_flipped(self):
