@@ -183,6 +183,8 @@
    "envs": [
     "browser"
    ]
-  }
+  },
+  {"id": "CL11", "what": "the reader gets only the first 600 characters of a block", "mutations": [{"file": "omni_prod/site_content/claims.py", "old": "[[n, t] for n, t in", "new": "[[n, t[:600]] for n, t in"}], "targets": ["tests/test_site_claims.py::Verified"], "expect_failed": ["test_the_reader_gets_every_block_whole_and_a_page_too_long_to_read_is_not_passed"]},
+  {"id": "CL12", "what": "a page too long to read is read in part and passed", "mutations": [{"file": "omni_prod/site_content/claims.py", "old": "        if self._fits(blocks):\n", "new": "        if True:\n"}], "targets": ["tests/test_site_claims.py::Verified"], "expect_failed": ["test_the_reader_gets_every_block_whole_and_a_page_too_long_to_read_is_not_passed"]}
  ]
 }
