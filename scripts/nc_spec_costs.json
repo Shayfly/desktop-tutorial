@@ -3,7 +3,9 @@
  "_design_language": "added by hand on 2026-12-27 from run 52048160764, where the spec took 343 s and was planned at 92",
  "_google_backgrounds": "added by hand on 2026-12-27: 32 controls on single tests took 85 s wall in a local run with NC_JOBS=1, not on a v24-ci shard",
  "_saved_characters": "added by hand on 2026-12-28: an estimate, not a CI measurement (29 controls, each one run of tests/test_saved_characters.py, about 16 s, on 4 workers)",
+ "_rights_by_meaning": "added by hand on 2026-12-28: 50 controls on single tests took 191 s wall in a local run with NC_JOBS=2 on a loaded machine (planned at half for 4 workers), not on a v24-ci shard",
  "controls": {
+  "rights_by_meaning.json": 50,
   "game_facing.json": 13,
   "game_fight_feel_actor.json": 5,
   "project_title.json": 2,
@@ -567,6 +569,7 @@
   "private_records.json": 45
  },
  "costs": {
+  "rights_by_meaning.json": 96,
   "game_facing.json": 23,
   "game_fight_feel_actor.json": 4,
   "project_title.json": 1,
