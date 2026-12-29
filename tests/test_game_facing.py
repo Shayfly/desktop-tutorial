@@ -132,7 +132,8 @@ def test_one_call_looks_at_all_the_characters_and_a_picture_that_faces_left_is_m
     assert len(gateway.sent) == 1 and len(gateway.sent[0]['images']) == 1          # ONE picture of all of them
     assert report['status'] == 'checked' and [report['roles'][r]['mirrored'] for r in ('hero', 'guard', 'statue')] == [False, True, False] and 'crate' not in report['roles']
     turned = Image.open(io.BytesIO(art.files['art/guard.png'][0])).convert('RGBA')
-    assert list(turned.getdata()) == list(Image.open(io.BytesIO(right)).convert('RGBA').getdata())
+    same = turned.tobytes() == Image.open(io.BytesIO(right)).convert('RGBA').tobytes()          # a flag, not the pixels: with CI set, pytest writes the whole diff of 130,000 of them and does not end
+    assert same, 'the picture that faced left is not the mirrored one'
     assert art.files['art/hero.png'][0] == right and art.files['art/statue.png'][0] == left and art.files['art/crate.png'][0] == left
     assert art.report['images'][1]['sha256'] == hashlib.sha256(art.files['art/guard.png'][0]).hexdigest() and art.unmirrored == {'guard': left}
     checked(art, gateway)          # a repair round looks again at nothing
