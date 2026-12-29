@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/claims.py",
+ "deleted_sha256": "71f6daa23f3c3ec085f2b15e980e54c1c581918faf3a7d3ca7264486b436c9cb",
+ "reason": "the 600 character cut of a block is removed: the reader now gets every block whole, so an invented fact further down a block is seen",
+ "pr": "site-claims-full-text",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-29",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the fact check of the free page reads the whole page; no check is removed"
+}

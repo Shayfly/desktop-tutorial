@@ -171,6 +171,16 @@ class TheWorkerHostCarriesTheFlag(unittest.TestCase):
         self.assertEqual(values(dotenv, 'OMNI_SITE_MOTION'), ['off'])
         self.assertNotIn('OMNI_SITE_MOTION', self.compose_worker_env())
 
+    def test_write_env_turns_the_free_page_design_on_for_the_owner_only(self):
+        # The owner 2026-12-29: OMNI_SITE_FULL_PAGE=owner (the code default is off); `off` reverts; compose does not override it.
+        code, out, dotenv = run()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_FULL_PAGE'), ['owner'])
+        code, out, dotenv = run(overrides='OMNI_SITE_FULL_PAGE=off')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(values(dotenv, 'OMNI_SITE_FULL_PAGE'), ['off'])
+        self.assertNotIn('OMNI_SITE_FULL_PAGE', self.compose_worker_env())
+
     def test_write_env_turns_the_picture_reading_on_for_the_owner_only(self):
         # The owner 2026-12-19: OMNI_IMAGE_READING=on (the code default is off); WORKER_ENV wins, `off` reverts.
         code, out, dotenv = run()

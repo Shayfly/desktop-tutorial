@@ -77,6 +77,21 @@ class Verified(unittest.TestCase):
             self.assertTrue(why, answer)
             self.assertEqual(findings, [])
 
+    def test_the_reader_gets_every_block_whole_and_a_page_too_long_to_read_is_not_passed(self):
+        import json
+        from omni_prod.site_content.render import PAGE
+        long = 'ים ' * 300 + 'המטבח כשר למהדרין'
+        reader = C.ClaimsReader(lambda html: [long], lambda: CUSTOMER)
+        _, user, _ = reader.extend({PAGE: 'p'}, 's', '{}', 1)
+        self.assertEqual(json.loads(user)['page_blocks'], [[1, long]])
+        answer = {'claims': [{'blocks': [1], 'text': 'המטבח כשר למהדרין', 'kind': 'fact', 'quote': ''}], 'plain': []}
+        reader.read({PAGE: 'p'}, answer)
+        self.assertIn('never wrote', reader.verdict('p')[0])
+        huge = C.ClaimsReader(lambda html: ['א' * (C.TEXT_MAX + 1)], lambda: CUSTOMER)
+        self.assertEqual(huge.extend({PAGE: 'p'}, 's', '{}', 1), ('s', '{}', 1))
+        huge.read({PAGE: 'p'}, {'claims': [], 'plain': [1]})
+        self.assertIsNone(huge.verdict('p'))
+
     def test_a_page_the_reader_never_answered_for_is_not_passed(self):
         from types import SimpleNamespace
         from omni_prod.site_content import full_page as FP

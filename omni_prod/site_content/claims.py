@@ -17,7 +17,7 @@ import re
 _LOG = logging.getLogger(__name__)
 
 BLOCKS_MAX = 400
-BLOCK_CHARS = 600
+TEXT_MAX = 60_000         # every block is read whole; a page with more text than this is not read, so not passed
 MAX_TOKENS = 9000
 FINDINGS_MAX = 8
 
@@ -145,16 +145,20 @@ class ClaimsReader:
         self.record: dict = {'reads': 0, 'unreadable': []}
 
     @staticmethod
+    def _fits(blocks: list) -> bool:
+        return len(blocks) <= BLOCKS_MAX and sum(map(len, blocks)) <= TEXT_MAX
+
+    @staticmethod
     def _key(html: str) -> str:
         return hashlib.sha256(html.encode('utf-8')).hexdigest()
 
     def extend(self, repository: dict, system: str, user: str, max_tokens: int) -> tuple:
         from .render import PAGE
         html = repository.get(PAGE)
-        if not isinstance(html, str) or len(self.texts_of(html)) > BLOCKS_MAX:
+        if not isinstance(html, str) or not self._fits(self.texts_of(html)):
             return system, user, max_tokens
         payload = json.loads(user)
-        payload['page_blocks'] = [[n, t[:BLOCK_CHARS]] for n, t in enumerate(self.texts_of(html), 1)]
+        payload['page_blocks'] = [[n, t] for n, t in enumerate(self.texts_of(html), 1)]
         payload['customer_words'] = self.customer_of()
         return system + SYSTEM, json.dumps(payload, ensure_ascii=False), max(max_tokens, MAX_TOKENS)
 
@@ -163,8 +167,11 @@ class ClaimsReader:
         html = repository.get(PAGE)
         if not isinstance(html, str):
             return
-        blocks = [t[:BLOCK_CHARS] for t in self.texts_of(html)]
-        why, findings = verify(answer, blocks, self.customer_of())
+        blocks = self.texts_of(html)
+        if self._fits(blocks):
+            why, findings = verify(answer, blocks, self.customer_of())
+        else:
+            why, findings = 'the page holds more text than can be read', []
         self.record['reads'] += 1
         if why:
             self.record['unreadable'] = [*self.record['unreadable'], why[:200]][-6:]
