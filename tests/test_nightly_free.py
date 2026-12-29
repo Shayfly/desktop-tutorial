@@ -342,7 +342,7 @@ class NoArtForAPressedSelfTest(unittest.TestCase):
 
 
 class _Rows:
-    """A pool that answers the two build queries of PostgresBuildRepository with rows as PostgreSQL returns them, so the
+    """A pool that answers the build queries of PostgresBuildRepository with rows as PostgreSQL returns them, so the
     real routes and the real repository give the answer the check reads."""
 
     def __init__(self, builds):
@@ -365,6 +365,8 @@ class _Rows:
         elif 'ORDER BY created_at DESC LIMIT 1' in sql:
             build = self.builds.get(args[0])
             self.row = build and build[:2]
+        elif 'FROM build_approvals a JOIN build_jobs b' in sql:     # the used approval that builds/latest reports: none here
+            self.row = None
         elif sql.startswith('SELECT status, phase'):
             build = self.builds.get(args[1])
             self.row = build and build[0] == args[0] and (build[1], 'DONE', '', None, 0, build[2], 'art', None, {})

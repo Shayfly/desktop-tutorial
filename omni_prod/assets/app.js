@@ -873,6 +873,15 @@ Object.assign(T.en, { actRetryBuild:'Try building again', stillMissing:'Still mi
   guidedMode:'Guided questionnaire — AI conversation is not active right now', aiMode:'AI conversation configured — availability depends on provider and budget', draftNote:'Change as many details as you like. Only Update applies the changes.',
   attachmentSchema:'Image attachments need database migration 038 on this deployment. Your image and text remain here for retry.' });
 // warehouse 128: the two answers to a draft read from the customer's file (nothing is built before one of them)
+// An approval that already started a build is shown as done, never offered again (the owner, 2026-12-28, a built game whose chat still said "approve and start building").
+Object.assign(T.he, { approvalDone:'✓ כבר אושר, הבנייה התחילה' });
+Object.assign(T.en, { approvalDone:'✓ Already approved, the build has started' });
+Object.assign(T.ar, { approvalDone:'✓ تمت الموافقة، وبدأ البناء' });
+// The server's record (GET builds/latest): the newest approval consumed by a build that is queued, running or ready. A build that failed or was stopped after that gives the button back.
+function usedApproval() {
+  const u = S.usedApproval;
+  return u && !(S.build && S.build.id === u.build_id && ['failed', 'cancelled'].includes(String(S.build.status).toLowerCase())) ? u : null;
+}
 Object.assign(T.he, { actApproveReading:'נכון, להשתמש בזה', actDiscardReading:'לא נכון, לבטל' });
 Object.assign(T.en, { actApproveReading:'Correct, use it', actDiscardReading:'Not right, discard it' });
 Object.assign(T.ar, { actApproveReading:'صحيح، استخدام هذا', actDiscardReading:'غير صحيح، إلغاء هذا' });
@@ -2064,8 +2073,16 @@ async function openNewProject(_event, prompt = '') {
 // The project's name, from the customer's first message: its first phrase without "I want", at most 40 characters.
 const TITLE_LEADS = [/^(אני\s+)?(רוצה|צריך|צריכה|מחפש|מחפשת)\s+/, /^(תבנו|בנו|תעשו|עשו)\s+לי\s+/,
   /^i\s+(want|need|would like)\s+(to\s+have\s+)?/i, /^(please\s+)?(build|make|create)\s+(me\s+)?/i];
+// A request written as a form ("field: value" lines, the owner 2026-12-28: his game was named after the label of "name of the game: ...") is named by the VALUE of its first line.
+// Structural only, no list of labels: at least two such lines, and the first line is one of them.
+const FIELD_LINE = /^[^:\n]{1,30}:[ \t]+(\S.*)$/;
+function fieldValue(text) {
+  const lines = String(text || '').split('\n').map(line => line.trim()).filter(Boolean);
+  const first = lines.length ? lines[0].match(FIELD_LINE) : null;
+  return first && first[1].length <= 60 && lines.filter(line => FIELD_LINE.test(line)).length >= 2 ? first[1] : null;
+}
 function titleFrom(text) {
-  let one = String(text || '').replace(/\s+/g, ' ').trim();
+  let one = String(fieldValue(text) || text || '').replace(/\s+/g, ' ').trim();
   for (const lead of TITLE_LEADS) one = one.replace(lead, '');
   one = (one.split(/[,.;:!?\n]/)[0] || '').trim();
   if (!one) return t('untitled');
@@ -2085,7 +2102,7 @@ async function selectProject(id) {
   S.projectId = id || ''; writeProjectLink(S.projectId);
   syncProfilePrompt();                                  // the name prompt shows only outside a project
   S.buildCard = null; S.buildCardKey = '';
-  S.plan = null; S.build = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
+  S.plan = null; S.build = null; S.usedApproval = null; S.buildAdmissionError = ''; S.preview = null; S.previewId = null; S.mod = null; S.versions = []; S.newBuildOpen = false;
   S.langPicked = false; S.pick = null; S.disc = null; S.editQ = null; S.editDraft = null; S.chatRetry = null; S.answerRetry = null; S.chat = null; S.convLang = null; S.olderLoaded = []; S.olderHistory = null; S.olderBound = null; S.arch = null; S.tasks = null; S.tab = null;
   if (S.projectId !== S.lastShownProject) { $('chatInput').value = projectDrafts.get(S.projectId) || ''; autoGrow(); $('followup').value = ''; $('composerMsg').textContent = ''; }
   S.lastShownProject = S.projectId;
@@ -2123,6 +2140,7 @@ async function restoreBuild() {
     if (!stillOn(project)) return;
     const b = d && d.build;
     if (!S.build && d && 'build' in d) rememberBuildState(b ? b.status : 'none');
+    if (d && d.used_approval) { S.usedApproval = d.used_approval; renderChat(); if (S.plan) renderPlan(); }
     if (!b || S.build) { renderLog(); return; }
     if (isTerminal(b.status)) {
       // 2026-11-09: a finished build (its result, failure reason and the founder's draft) is shown again after a
@@ -2131,7 +2149,7 @@ async function restoreBuild() {
       if (S.build || !stillOn(project)) return;
       S.build = { id: b.build_id, ...full };
       await pollEvents();
-      renderTrack(); renderEvidence(); renderPlan();
+      renderTrack(); renderEvidence(); renderPlan(); renderChat();          // the chat's approval button depends on how this build ended
       return;
     }
     S.build = { id: b.build_id, status: b.status, phase: '', evidence: {} };
@@ -2495,7 +2513,8 @@ function proposalCard() {
     S.proposalWindows.node,
     h('div', { class: 'row propActions' },
       h('button', { type: 'button', class: 'primary', id: 'approveAndBuildBtn',
-                    disabled: Boolean(S.build && !isTerminal(S.build.status)), onclick: approveAndBuild }, t('propApprove')),
+                    disabled: Boolean(S.build && !isTerminal(S.build.status)) || Boolean(usedApproval() && usedApproval().brief_fingerprint === pr.brief_fingerprint), onclick: approveAndBuild },
+        usedApproval() && usedApproval().brief_fingerprint === pr.brief_fingerprint ? t('approvalDone') : t('propApprove')),
       h('button', { type: 'button', class: 'secondary', onclick: beginBriefEdit }, t('propChange')),
       S.proposalUndo ? h('button', { type: 'button', class: 'ghost', onclick: proposalUndo }, t('propUndo')) : null),
     h('p', { class: 'msg', id: 'propMsg', role: 'alert' }))];
@@ -2615,9 +2634,10 @@ function renderPlan() {
           }
         } }, t('actApproveSpec'))] : []));
   }
+  const approved = Boolean(usedApproval() && usedApproval().build_contract_id === p.build_contract_id);          // the server answers a second start of this plan with the same build
   kids.push(h('div', { class: 'row' },
-    h('button', { id: 'confirmBtn', disabled: !p.can_build || Boolean(S.build && !isTerminal(S.build.status)), onclick: startBuild },
-      p.brief_revision ? t('approveBuild') : t('confirm')),
+    h('button', { id: 'confirmBtn', disabled: !p.can_build || approved || Boolean(S.build && !isTerminal(S.build.status)), onclick: startBuild },
+      approved ? t('approvalDone') : p.brief_revision ? t('approveBuild') : t('confirm')),
     h('button', { class: 'secondary', onclick: () => {
       if (S.disc) { beginBriefEdit(); }
       else $('chatInput').focus(); } }, requestEditLabel(p))));
@@ -2669,6 +2689,8 @@ async function startBuild() {
     S.resumeForProjectId = null;
     if (pid() !== buildProjectId) return;
     S.build = { id: d.build_id, status: d.status || 'queued', phase: d.duplicate ? '' : 'QUEUED', evidence: {} };
+    if (plan.brief_revision) S.usedApproval = { build_id: d.build_id, brief_revision: plan.brief_revision, brief_fingerprint: plan.brief_fingerprint, build_contract_id: plan.build_contract_id };
+    renderChat();
     renderPlan(); renderTrack(); renderBuilt(); openTab('build'); pollBuild();
     if (d.duplicate) $('buildMsg').textContent = t('duplicateBuild');
   } catch (e) {
@@ -3755,7 +3777,11 @@ function actionButtons(actions) {
     } }, t('actDescribeInstead')));
     // warehouse 77c: the failed build's action returns to approval and carries a trusted saved checkpoint when available
     if (a.type === 'retry_build') out.push(h('button', { type: 'button', class: 'primary', onclick: () => retryBuild(a.resume_from_build_id) }, t('actRetryBuild')));
-    if (a.type === 'approve_build') out.push(h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
+    if (a.type === 'approve_build') {
+      const done = Boolean(usedApproval() && usedApproval().brief_revision >= a.brief_revision);
+      out.push(done ? h('button', { type: 'button', class: 'secondary approvalDone', disabled: true }, t('approvalDone'))
+        : h('button', { type: 'button', onclick: async () => { if (!S.plan) await requestBriefPlan(); openTab('plan'); const b = $('confirmBtn'); if (b) b.focus(); } }, t('actApprove')));
+    }
     // warehouse 124: the fix a screenshot round found; the edits are the server's own record, applied only after this click,
     // through the same change pipeline and its checks
     if (a.type === 'apply_shot_fix') {
@@ -5162,6 +5188,13 @@ function wireWorkspace() {
     }
   });
   $('sbSearch').addEventListener('input', renderSidebarProjects);
+  const menuMore = () => {
+    const sb = $('sidebar'), foot = sb.querySelector('.sbFoot'), links = sb.querySelector('.sbLinks');
+    sb.classList.toggle('more', links.getBoundingClientRect().bottom > foot.getBoundingClientRect().top + 4);
+  };
+  $('sidebar').addEventListener('scroll', menuMore, { passive: true });
+  window.addEventListener('resize', menuMore);
+  if (window.ResizeObserver) { const seen = new ResizeObserver(menuMore); for (const n of [$('sidebar'), $('sidebar').querySelector('.sbScroll'), $('sidebar').querySelector('.sbFoot')]) seen.observe(n); }
   $('sbAll').addEventListener('click', () => openWorkspaceDialog('allProjects'));
   $('sbTemplates').addEventListener('click', () => openWorkspaceDialog('workspaceTemplates'));
   $('sbDomains').addEventListener('click', () => openWorkspaceDialog('workspaceDomains'));

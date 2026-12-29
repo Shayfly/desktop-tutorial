@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/game_free/studio.js",
+ "deleted_sha256": "5237b60ca514cf7ed9cbb91b456c9419a3cecd22cc9194030dd4b9cf97fe08cd",
+ "reason": "Merge of game fight feel with game layers and video words: the replaced lines of both changes in one file, re-declared for the joined diff. Both behaviours are kept; no check is loosened.",
+ "pr": "claude/game-quality",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-28",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: games the customer gets are fixed (fighters face the right way, keep their colours, stay responsive, no page zoom, no stacked text, not under the buttons) and only the motions and backgrounds asked or played are bought; paid clips are no longer lost on an odd content type; the added skips are only for browser tests where no browser is installed; no check is removed"
+}

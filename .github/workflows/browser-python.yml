@@ -1754,3 +1754,27 @@ jobs:
           NC_COSTS: scripts/nc_browser_costs_2vcpu.json
           NC_SHARD: "2/2"
         run: NC_SCOPE=declared python scripts/run_negative_controls.py visual_motion
+
+  # The browser controls of the fight fixes (facing, colours, input lock, zoom, text): their own job, the other game jobs have no room left.
+  game-fight-feel-controls:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python -m pip install -r requirements-production.txt -r requirements-test.txt playwright==1.63.0
+      - name: Install Chromium (bounded attempts, retried)
+        timeout-minutes: 9
+        run: |
+          sudo bash scripts/ci_drop_broken_apt_sources.sh
+          bash scripts/ci_install_chromium.sh 160 "the game controls cannot run" python -m playwright install --with-deps chromium
+      - name: Negative controls (browser)
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+        run: python scripts/run_negative_controls.py game_fight_feel_browser

@@ -339,3 +339,39 @@ class TheModelIsTold(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ThePlayerIsFreeInTime(unittest.TestCase):
+    """The owner, 2026-12-28: after a punch the stick was ignored for over a second. The player's own strike frees him within 0.5 s of the press (0.8 s for a special), whatever the game asks."""
+    PLAYER = """const g = world(M); g.isPlayer = a => !a.foe && a.role === 'hero'; const a = A(g, '%s', { x: 0, y: 0%s }); step(g, a); const t0 = g.time; a.act('%s', %s); out.free = null;
+      for (let i = 1; i < 200; i++) { step(g, a); if (out.free === null && !a.busy) out.free = +(g.time - t0).toFixed(2); }"""
+
+    def test_a_long_follow_does_not_hold_the_player_and_holds_an_opponent_or_a_heavy_fighter(self):
+        for role, option, word, most in (('hero', '', 'punch', 0.5), ('hero', '', 'special', 0.8), ('guard', '', 'punch', 1.66), ('hero', ', heavy: true', 'punch', 1.66)):
+            with self.subTest(role=role, word=word, option=option):
+                free = node(self.PLAYER % (role, option, word, '{ windup: 0.16, follow: 1.5 }'))['free']
+                self.assertAlmostEqual(free, most, delta=0.03)
+
+    def test_the_stick_ends_the_recovery_after_the_blow_landed_and_not_before(self):
+        r = node("""const g = world(M); g.isPlayer = a => true; const a = A(g, 'hero', { x: 0, y: 0 }); a.act('punch', { follow: 0.34 }); const t0 = g.time;
+          for (let i = 0; i < 60; i++) { const ev = step(g, a, b => b.go(1)); if (ev.contact) out.contact = +(g.time - t0).toFixed(2); if (ev.ended) out.ended = +(g.time - t0).toFixed(2); } out.x = a.x;""")
+        self.assertAlmostEqual(r['contact'], 0.16, delta=0.02)
+        self.assertAlmostEqual(r['ended'], 0.27, delta=0.02)
+
+    def test_a_press_during_his_strike_is_kept_and_done_right_after_it(self):
+        r = node("""const g = world(M); g.isPlayer = a => true; const a = A(g, 'hero', { x: 0, y: 0 }); a.act('punch', { windup: 0.4 }); out.began = []; for (let i = 0; i < 90; i++) { const ev = step(g, a, b => { if (i === 2) b.act('kick'); }); if (ev.began) out.began.push(ev.began); }""")
+        self.assertEqual(r['began'], ['punch', 'kick'])
+
+
+class AFighterStaysClearOfTheButtons(unittest.TestCase):
+    def test_nobody_walks_or_is_pushed_past_the_range_and_who_is_outside_only_comes_in(self):
+        r = node("""const g = world(M); g.keepIn = () => ({ left: 100, right: 500 }); const a = A(g, 'hero', { x: 300, y: 0 }); for (let i = 0; i < 200; i++) step(g, a, b => b.go(1)); out.right = a.x;
+          a.hurt({ dir: -1, push: 2000 }); for (let i = 0; i < 100; i++) step(g, a); out.pushed = a.x; const f = A(g, 'guard', { x: 700, y: 0 }); step(g, f, b => b.go(1)); out.no = f.x; for (let i = 0; i < 100; i++) step(g, f, b => b.go(-1)); out.came = f.x < 500;""")
+        self.assertEqual((r['right'], r['no'], r['came']), (500, 700, True))
+        self.assertGreaterEqual(r['pushed'], 100)
+
+    def test_an_opponent_who_stands_outside_walks_into_the_picture_before_he_fights(self):
+        r = node("""const g = world(M); g.keepIn = () => ({ left: 100, right: 500 }); let noted = 0; g.noteFight = () => noted++; g.rand = () => 0.5; const F = window.StudioPhysics.foes(g), a = A(g, 'hero', { x: 460, y: 0, tall: 100 }),
+          f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
+          out.noted = noted > 0; out.foe = h.foe === true;""")
+        self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)

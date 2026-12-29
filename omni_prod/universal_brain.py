@@ -7,7 +7,7 @@ from .agent_team import plan_team
 from .media_pipeline import CreativeDirector, CreativePlan
 from .rights_ip import RightsEngine, RightsAssessment
 from .capabilities import CapabilityPlan
-from .capability_planner import CapabilityPlanner
+from .capability_planner import ASSET_CAPABILITY_KEYS, CapabilityPlanner
 from .capability_registry import CapabilityRegistry
 
 @dataclass(frozen=True)
@@ -49,7 +49,7 @@ class OmniUniversalBrain:
         self.capability_planner = CapabilityPlanner(CapabilityRegistry())
 
     def decide(self, prompt: str, *, target_markets: tuple[str, ...] = ('US', 'EU', 'IL'), semantic_decisions=(),
-               full_prompt: str | None = None, lines: str | None = None) -> BrainDecision:
+               full_prompt: str | None = None, lines: str | None = None, engine_made: frozenset = frozenset()) -> BrainDecision:
         plan = self.planner.plan(prompt)
         agents = plan_team(
             target='web', has_ui=True,
@@ -59,12 +59,20 @@ class OmniUniversalBrain:
         creative = self.creative.plan(prompt, targets=plan.targets, full_prompt=full_prompt)
         # Honor semantic disambiguation in the asset manifest as well as the
         # provider/capability DAG: no unrequested narration from a font name.
-        from .semantic_capabilities import overrides
+        from .semantic_capabilities import asked_explicitly, overrides
         from .media_pipeline import AssetKind, CreativePlan
         denied = overrides(semantic_decisions, prompt=prompt)
         suppressed = {"media.audio.tts": AssetKind.VOICE,
                       "media.image.generate": AssetKind.IMAGE,
                       "media.video.generate": AssetKind.VIDEO}
+        # What the product's own engine makes (game_video.engine_made). Speech is the exception: the kit does not speak, so a narration the
+        # customer asked for by name, or that the model's reading of the request says is required, stays in the plan.
+        if denied.get("media.audio.tts") == "required" or asked_explicitly("media.audio.tts", prompt):
+            engine_made = engine_made - {"media.audio.tts"}
+        if engine_made:
+            creative = CreativePlan(
+                tuple(a for a in creative.requests if ASSET_CAPABILITY_KEYS.get(a.kind) not in engine_made),
+                creative.accessibility, creative.rights_policy)
         banned_kinds = {kind for key, kind in suppressed.items()
                         if denied.get(key) == "not_required"}
         if banned_kinds:
@@ -77,6 +85,7 @@ class OmniUniversalBrain:
         capabilities = self.capability_planner.plan(
             prompt=prompt, unified_plan=plan, creative_plan=creative,
             lines=lines,
+            engine_made=engine_made,
             full_prompt=full_prompt,
             semantic_decisions=semantic_decisions
         )

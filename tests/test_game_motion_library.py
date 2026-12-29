@@ -81,6 +81,19 @@ def test_another_picture_is_bought_unless_the_name_switch_is_on():
         build(store, 'b5', env={**ENV, MATCH_ENV: 'yes'})
 
 
+def test_a_picture_the_facing_check_turned_round_still_takes_the_clips_bought_for_it():
+    """The owner 2026-12-28: a saved guard faces left. Turning his picture changes its bytes; the clips kept for the picture as it was are taken and turned, never bought again."""
+    store = MemoryArtifactStore()
+    build(store, 'b1')
+    v, art = Venice(), Art()
+    art.sprites = {'hero': 'h.png'}
+    art.files['h.png'], art.unmirrored = (other_picture(), 'image/png'), {'hero': sprite()}
+    journal = GV.budget_journal(Durable(), build_id='b2', env=ENV, picture_cap=40)
+    GM.draw_videos(GV.open_studio('b2', env=ENV, journal=journal, artifact_store=store, urlopen=v.urlopen, sleep=lambda s: None, account_id=OWNER_ACCOUNT_ID), art,
+                   looks={'hero': 'a fighter'}, shows_person=False, chars_limit=50_000_000)
+    assert not v.seen and len(art.report['video']['library_hits']) == 8
+
+
 def test_a_clip_that_was_refused_is_not_kept(cut):
     store = MemoryArtifactStore()
     cut.add('run')

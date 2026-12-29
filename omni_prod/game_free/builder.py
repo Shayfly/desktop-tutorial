@@ -38,6 +38,7 @@ from ..outside_fault import outside
 from ..game_lines import VIDEO_LIVE, customer_lines, no_key_line, no_kind, outcome_sentence, size_lines, unanimated, video_live_line, video_outcome
 from .assemble import BUTTONS_MARK, PHONE_MARK, ROSTER_BLOCK, build_page, core
 from . import buttons as BT
+from .. import game_motion_plan as MP
 from .assemble import KIT_RECORD, kit_record, stored_page_problem, with_kit_record
 from .flag import clips_enabled
 from . import kept_answer
@@ -104,6 +105,8 @@ class FreeState(GameState):
         self.phone = None          # False on a change or a continuation of a version built without phone play (edit.py, reassemble): the flag of today does not put it there
         self.buttons = None        # the same for OMNI_GAME_BUTTONS
         self.buttons_asked = None          # what the customer asked of the action buttons, as the model read it and code verified (buttons.read)
+        self.motion_asks, self.stage_count = {}, None          # game_motion_plan: the motions each character is asked for, and the number of stages the request states
+        self.stages_due = self.restored = False          # the backgrounds wait for the answer that says how many; the art was read back from a stored version
         self.rejected_rounds = int(rejected_rounds)   # 0: a second refusal raises at once (the old behaviour); n > 0: it becomes a repair round, at most n in a row
         self.rejections = 0                            # refused answers in a row
         self.rejection = None                          # the problems of the code the repository holds when the checker refused it, else None
@@ -271,6 +274,10 @@ def _take_sprites(state: FreeState, data) -> None:
     if getattr(state.art_plan, 'video', None) is not None:          # a build with Google video on (OMNI_GAME_VIDEO=owner, the owner's build)
         state.backgrounds = GM.parse_backgrounds(data.get('backgrounds')) or state.backgrounds
         state.characters = MV.merge(state.characters, MV.parse_characters([*(data['sprites'] if isinstance(data.get('sprites'), list) else []), data.get('photo_hero')], capped=_capped(state)))          # photo_hero: game_studio_art.fit_answer
+        if _planning(state):
+            texts = (state.request or '', _req(state, state.request or ''))
+            state.motion_asks = MP.merge_asks(state.motion_asks, MP.read_asks(data, texts))
+            state.stage_count = state.stage_count or MP.read_stages(data, texts, GA.STAGES)
     decided = set(state.art.decided) if state.art else set()
     fresh = [x for x in named if x['role'] not in decided]              # a role decided in an earlier round keeps its picture (or its fallback) and takes no new slot
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else None       # the slots the earlier rounds hold: the cap is for the whole build, not for one answer
@@ -440,7 +447,10 @@ def _ensure_art(state: 'FreeState'):
     if state.art is not None or state.art_plan is None:
         return
     try:
-        state.art = GA.run_plan(state.art_plan, build_id=state.picture_build_id, description=GA.art_description(_req(state, state.request)), char_room=_picture_room(state))
+        later = _planning(state)          # the backgrounds are asked after the answer that says how many stages the game has (_ensure_stages)
+        state.art = GA.run_plan(state.art_plan, build_id=state.picture_build_id, description=GA.art_description(_req(state, state.request)), char_room=_picture_room(state),
+                                **({'stages': 0} if later else {}))
+        state.stages_due = later
         if state.art.hero and _kept_photos(state):
             state.art.report.setdefault('photo', {})['other_pictures'] = len(_kept_photos(state))      # the customer gave more than the one that became the hero: the others are carried
         GP.attach(state.art)
@@ -449,6 +459,64 @@ def _ensure_art(state: 'FreeState'):
         reraise_control(exc)                  # the owner's stop and the build's time limit end the build as what they are
         logging.getLogger(__name__).warning('GAME_FREE_ART_FAILED build=%s: %s: %s', state.build_id, type(exc).__name__, str(exc)[:300])
         state.art = GA.ArtResult(report={'failed': [{'role': 'all', 'asked': True, 'outside': outside(exc), 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}], 'images': []})
+
+
+def _planning(state: 'FreeState') -> bool:
+    """Is this a build whose clips follow a motion plan (game_motion_plan)? One that buys its videos from the capped provider (the route the money is paid on; Google's video keeps the words and
+    the clips of tests/test_game_motion_route.py) and is neither a fighting game nor a ball game; a version made before the plan keeps its road."""
+    provider = getattr(getattr(state.art_plan, 'video', None), 'provider', None)
+    if not getattr(provider, 'trial_motions', None) or R.is_fight(state.request) or GM.genre_of(state.request or '', fight=False) == 'sport':
+        return False
+    return not getattr(state, 'restored', False) or 'motion_plan' in ((state.art.report if state.art else None) or {})
+
+
+def _ensure_stages(state: 'FreeState') -> None:
+    """The backgrounds of a planned game, once: as many as the request states, else as before."""
+    if not getattr(state, 'stages_due', False) or state.art is None:
+        return
+    state.stages_due = False
+    try:
+        state.art.char_room = _picture_room(state)
+        GA.add_stages(state.art_plan, state.art, build_id=state.picture_build_id, stages=state.stage_count or GA.STAGES)
+    except Exception as exc:                  # noqa: BLE001 -- loud and recorded, as _ensure_art
+        from ..verification_verdict import reraise_control
+        reraise_control(exc)
+        row = {'role': 'stages', 'asked': True, 'outside': outside(exc), 'reason': f'{type(exc).__name__}: {str(exc)[:200]}'}
+        logging.getLogger(__name__).warning('GAME_FREE_STAGES_FAILED build=%s: %s', state.build_id, row['reason'])
+        state.art.report.setdefault('failed', []).append(row)
+
+
+def _motion_plan(state: 'FreeState', characters: dict, kinds: dict, before: dict | None) -> dict:
+    needed = BT.needed(getattr(state, 'buttons_asked', None), GM.genre_of(state.request or '', fight=False)) if _buttons(state) else ()
+    return MP.plan(characters, kinds, state.code, needed, getattr(state, 'motion_asks', {}), before)
+
+
+def _say_plan(state: 'FreeState', got, note) -> None:
+    """Before any clip is bought: what each character is to get, and about what it costs, in the live log. The owner can stop the build there."""
+    if not callable(note) or not _planning(state):
+        return
+    state.code = got[3]
+    hero = {'hero'} if state.art is not None and state.art.hero else set()
+    characters = {**state.characters, **{r: {'moves': [], **(state.characters.get(r) or {}), 'human': True} for r in hero}}
+    planned = _motion_plan(state, characters, {**{x['role']: x['kind'] for x in state.sprites}, **{r: 'hero' for r in hero}}, None)
+    if planned:
+        lang = got[1] if got[1] in MP.SAY else 'en'
+        for line in MP.plan_lines(planned, lang, clip_usd=GM.clip_price(state.art_plan.video), stages=state.stage_count or GA.STAGES):
+            note('info', line)
+
+
+def _report_motions(state: 'FreeState', note) -> None:
+    """Per planned character: asked, bought, arrived, failed. On the report, and in the live log once per change."""
+    planned = (getattr(state.art, 'report', None) or {}).get('motion_plan')
+    if not planned:
+        return
+    paid = lambda role, motion: R.is_paid(state.art_plan.video, GM._role_name(role, motion))          # noqa: E731
+    rows = state.art.report['motion_report'] = MP.outcome(planned, state.art.report, state.art.motions, paid)
+    lines = MP.outcome_lines(rows, state.lang if state.lang in MP.SAY else 'en')
+    if callable(note) and lines != getattr(state, 'motions_said', None):
+        state.motions_said = lines
+        for line in lines:
+            note('info', line)
 
 
 def _name_the_game(state: 'FreeState') -> None:
@@ -535,6 +603,8 @@ def _say_videos(state: 'FreeState', note) -> None:
 def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None, collect_only=None, note=None):
     """OMNI_GAME_VIDEO=owner: Google's videos of the characters and the stage backgrounds, once per motion and per stage of the build (art.video_done). Without an art plan, or with the flag off,
     nothing is asked. A motion or a loop that fails is reported and the character keeps its picture; nothing is drawn or animated in code in its place."""
+    if collect_only is None:
+        _check_facing(state)          # with videos or without: a clip continues its picture, so this is before the first one
     if state.art_plan is None or state.art is None or getattr(state.art_plan, 'video', None) is None:
         return
     looks = {x['role']: x.get('look') for x in (state.sprites or [])}
@@ -545,6 +615,9 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
     if declared:          # kept on the report: it travels with the game, so a build that continues knows who is a person
         state.art.report['characters'] = {**(state.art.report.get('characters') or {}), **declared}
     GA.reread_characters(state.art, getattr(plan, 'characters', None))
+    if _planning(state):
+        kinds = {**{x['role']: x['kind'] for x in (state.sprites or [])}, **{r['role']: r.get('kind') for r in state.art.report.get('roles', [])}, **({'hero': 'hero'} if getattr(state.art, 'hero', None) else {})}
+        state.art.report['motion_plan'] = _motion_plan(state, state.art.report.get('characters') or {}, kinds, state.art.report.get('motion_plan'))
     if _buttons(state):          # OMNI_GAME_BUTTONS: the clips the customer's buttons need are bought first (game_motion._trial_order), under the same cap
         state.art.report['button_motions'] = BT.needed(getattr(state, 'buttons_asked', None), GM.genre_of(state.request or '', fight=_fight(state) is not None))
     try:
@@ -561,6 +634,7 @@ def _ensure_videos(state: 'FreeState', progress=None, time_left=None, stop=None,
         logging.getLogger('omni.game_motion').exception('game video step failed: what came back is kept')
         state.art.report.setdefault('video', {})['error'] = f'{type(exc).__name__}: {str(exc)[:300]}'
     _say_videos(state, note)
+    _report_motions(state, note)
 
 
 def _ensure_layers(state: 'FreeState', gateway) -> None:
@@ -577,6 +651,20 @@ def _ensure_layers(state: 'FreeState', gateway) -> None:
         logging.getLogger(__name__).exception('GAME_LAYERS_FAILED build=%s', state.build_id)
         state.art.report.setdefault('layers', [])
         state.art.report.setdefault('layers_failed', []).append({'stage': None, 'layer': None, 'reason': f'{type(exc).__name__}: {str(exc)[:240]}', 'asked': None})
+
+
+def _check_facing(state: 'FreeState') -> None:
+    """Before any clip is bought: a character picture that faces left is mirrored (facing.py). The gate is the picture reviewer's; a build without it says in its report it was not checked."""
+    if state.art_plan is None or state.art is None:
+        return
+    from . import facing
+    from .flag import playtest_review_enabled
+    executor = getattr(state, 'reviewing', None)
+    gateway = getattr(executor, 'review_gateway', None)
+    if gateway is None or not playtest_review_enabled(state.owner):
+        return facing.check(state.art, why_not='the picture reviewer is not on for this build')
+    facing.check(state.art, lambda cells: facing.FacingReviewer(gateway, cells=cells, journal=executor.review_journal or _review_journal(),
+                                                               build_id=state.build_id, time_left=getattr(gateway, 'time_left', None)))
 
 
 def _check_flags(state: 'FreeState') -> None:
@@ -725,6 +813,7 @@ def restore_state(state: FreeState, repository: dict) -> None:
                    if r['role'] not in named and (r.get('source') == 'dropped' or str(r.get('reason') or '').startswith(cut))]
     state.code, state.title, state.lang, state.notes = code, str(notes.get('title') or 'game'), str(notes.get('lang') or 'he'), str(notes.get('design_notes') or '')
     state.art, state.dropped, state.backgrounds = art, dropped, GM.parse_backgrounds(notes.get('backgrounds'))
+    state.restored = art is not None
     state.characters = dict((report or {}).get('characters') or {})
     state.buttons_asked = notes.get('action_buttons') if isinstance(notes.get('action_buttons'), dict) else None
     state.fight_choice = {**choice, 'quote': None} if choice and R.is_fight(state.request) else None          # the quote is only in the evidence of the first build
@@ -746,8 +835,9 @@ def _patch(state: FreeState, got: tuple[str, str, str, str]):
 
 def _user(state: FreeState, base: dict) -> dict:
     """The model's input: the request, and (when the customer gave pictures) what each one is, so the game uses them where the request asks."""
-    if state.art and (state.art.hero or state.art.stages):
-        base = dict(base, generated_art={'hero': bool(state.art.hero), 'stages': len(state.art.stages),
+    due = getattr(state, 'stages_due', False)
+    if state.art and (state.art.hero or state.art.stages or due):
+        base = dict(base, generated_art={'hero': bool(state.art.hero), 'stages': len(state.art.stages) or (GA.STAGES if due else 0),          # due: at most; drawn after the answer
                                          'use': 'g.hero() is a cartoon of the customer\'s person on transparent background (an offscreen canvas, or null while it loads): '
                                                 'Studio.art.sprite(c, g.hero(), x, feetY, height, {face}) draws it, and animate it with squash, lean and bob. '
                                                 'g.stage(i) is the illustrated background of stage i (0-based, an Image or null): Studio.art.backdrop(c, g, g.stage(i), {parallax}) '
@@ -775,7 +865,7 @@ def _user(state: FreeState, base: dict) -> dict:
 def _sprite_note(state: FreeState) -> dict:
     """What the model is told about the sprites Google draws for it (only with an art plan)."""
     used = GA.counted(state.art, state.art_plan.provider, state.picture_build_id) if state.art else 0
-    left = max(0, GA.MAX_IMAGES - used)
+    left = max(0, GA.MAX_IMAGES - used - (GA.STAGES if getattr(state, 'stages_due', False) else 0))          # the backgrounds still to come hold their places
     made = [{'role': r['role'], 'kind': r.get('kind'), 'source': r['source']} for r in (state.art.report.get('roles', []) if state.art else [])
             if r['role'] in (state.art.decided if state.art else ())]
     note = {'answer': ('Add "sprites" to your JSON: [{"role": "bat", "kind": "enemy", "look": "a purple bat with big ears and tiny fangs"}, ...]. Name EVERY character, enemy, '
@@ -798,6 +888,8 @@ def _sprite_note(state: FreeState) -> dict:
         note['bars'] = GP.NOTE
     if getattr(state.art_plan, 'video', None) is not None:          # only a build that asks for Google's videos is told this
         note['video'] = GM.model_note(CAT.set_of(state.request or '') if _capped(state) and _fight(state) is None else None)
+        if _planning(state):
+            note['video'] = {**note['video'], 'which': MP.ASK}
     if (os.environ.get('OMNI_GAME_SHEETS') or '').strip().lower() == 'on':          # only a build that asks for animation sheets is told this: with the flag off the note is the one main writes, letter for letter; an unknown value is _check_flags' to refuse, not this line's
         note['poses'] += (' Give the answer of g.poseRole straight to g.drawSprite and nothing else: never compare it, print it or use it as a key (it can carry the state the hero is in).')
     fight = _fight(state)
@@ -853,6 +945,8 @@ class FreeGenerator:
         got = _model(self.gateway, self.state, _user(self.state, {'customer_request': _req(self.state, self.state.request or spec.summary)}))
         kept_answer.keep(self, spec)          # before the pictures and the clips: a build that is stopped there goes on with this code
         _watched(self.state, self.gateway)
+        _say_plan(self.state, got, getattr(self.gateway, 'on_note', None))          # before the pictures and the clips it names
+        _ensure_stages(self.state)
         _ensure_sprites(self.state)
         kept_answer.count_failures(self)
         _progress_of(self.gateway)()
@@ -1275,6 +1369,7 @@ def free_game_engine(gateway, *, build_id: str, executor_wrapper=None, max_repai
     state = FreeState(build_id=build_id, photos=photos, art_plan=art_plan, owner=owner, rejected_rounds=min(REJECTED_ROUNDS, max(1, int(max_repair_rounds))), picture_build_id=picture_build_id)
     executor = FreeProbeExecutor(probe, sandbox)
     executor.state = state
+    state.reviewing = executor
     from ..brief_judge import mode as judge_mode
     executor.judging = judge_mode() == 'owner' and bool(owner) and nightly is False          # an unknown value raises here, before anything is paid for
     # nightly: the build's quote says the nightly self-test admitted it (stage_routing.quote_nightly_selftest). None = the caller did not say: no picture review (fail closed, S4 of the review of #900)

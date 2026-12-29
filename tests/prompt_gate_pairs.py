@@ -1239,3 +1239,38 @@ RIGHTS_PICTURE = Pair(
     checks=(Corpus(('A round orange creature with moss ears runs through a painted field, seen from the side.',), rights_picture_problems,
                    'one paragraph without the names is what is bought'),))
 PAIRS = PAIRS + (RIGHTS_PICTURE,)
+
+
+# Which way each character faces (2026-12-28): the prompt of game_free.facing against its own reader (FacingReviewer._read). The ways the prompt names are the reader's.
+def _fc():
+    from omni_prod.game_free import facing as FC
+    return FC
+
+
+def facing_read(answer, cells: int = 3):
+    return _fc().FacingReviewer(None, cells=cells)._read(answer, ('characters',))
+
+
+def facing_accepted(answer) -> list:
+    got, why = facing_read(answer)
+    return [] if got is not None else [f'FacingReviewer._read refuses {answer!r}: {why}']
+
+
+def facing_ways_are_the_readers(text: str) -> None:
+    said = re.search(r'"way": "([a-z|]+)"', text)
+    if not said or tuple(said.group(1).split('|')) != _fc().WAYS:
+        raise Mismatch('the ways the prompt gives are not facing.WAYS')
+
+
+GAME_FACING = Pair(
+    key='game_facing',
+    name='which way each character picture faces (game_free.facing.SYSTEM) vs FacingReviewer._read',
+    modules=('omni_prod.game_free.facing',),
+    prompts={'SYSTEM': lambda: _fc().SYSTEM},
+    gate='game_free.facing.FacingReviewer._read',
+    checks=(
+        Custom('SYSTEM', facing_ways_are_the_readers, 'the ways are the reader\'s own'),
+        Corpus(({'facing': [{'n': 1, 'way': 'left'}, {'n': 2, 'way': 'right'}, {'n': 3, 'way': 'front'}]},
+                {'facing': [{'n': 3, 'way': 'unsure'}, {'n': 1, 'way': 'right'}, {'n': 2, 'way': 'left'}]}),
+               facing_accepted, 'an answer in the shape the prompt asks for passes the reader')))
+PAIRS = PAIRS + (GAME_FACING,)

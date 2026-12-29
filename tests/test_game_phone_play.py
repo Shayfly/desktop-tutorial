@@ -188,6 +188,14 @@ class TheSizeOfTheHero(unittest.TestCase):
         self.kept(self.build([['hero_too_small'], ['hero_too_small']]))
         self.assertEqual((self.record['status'], len(self.asked)), ('revision_rejected', 2), 'once and not again')
 
+    def test_a_locked_stick_and_a_hidden_fighter_go_back_once_and_never_fail_the_delivery(self):
+        for kind in ('input_locked', 'fighter_under_controls'):
+            with self.subTest(kind):
+                result = self.build([[kind], [kind]])
+                self.assertEqual((result.status, result.report.passed, self.record['status'], len(self.asked)), ('ready', True, 'revision_rejected', 2), result.stop_reason)
+                measures = self.engine.executor.last_probe['measures']
+                self.assertEqual(len(L.size_lines(measures, lang='he')), 1)
+
     def test_the_time_for_repairs_is_over(self):
         for k in ({'over': True}, {'left': 1000}, {'left': None}, {'recovered': True}, {'rounds': 0}):
             with self.subTest(k):
