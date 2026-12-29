@@ -1,0 +1,133 @@
+{
+ "pr": "game-continue-rights",
+ "sha256": [
+  "tests/test_game_free_continue_rights.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "the change that builds an addition does not take the decision recorded for the words that asked for it",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if addition:\n",
+     "new": "        if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "tests/test_game_free_continue_rights.py::test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once",
+    "tests/test_game_free_continue_rights.py::test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once",
+    "test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the decision is looked for under the mark",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "rights_product.for_original(request['words'],",
+     "new": "rights_product.for_original(request['followup'],"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the pictures of an addition are bought from a description nobody looked at",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "        if meaning is not None and addition:",
+     "new": "        if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "a description that was written again is not kept, so the next try asks for another picture",
+   "mutations": [
+    {
+     "file": "omni_prod/worker_tasks.py",
+     "old": "store=getattr(workspace, 'storage', None))          # with the store",
+     "new": "store=None)          # with the store"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once"
+   ],
+   "expect_failed": [
+    "test_the_same_plan_once_more_is_judged_by_the_same_decision_and_a_description_is_written_again_once"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "what a model planned from his words is refused for a name he may use, or that goes back before it is bought",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/continue_game.py",
+     "old": "    if callable(settled):\n",
+     "new": "    if False:\n"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "tests/test_game_free_continue_rights.py::test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ],
+   "expect_failed": [
+    "test_an_addition_in_the_spirit_of_a_name_is_offered_and_built_and_its_picture_is_described_without_the_name",
+    "test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a name the customer confirmed is refused in the plan",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "[*(n for r in m.allowed for n in (*r['names'], *(r.get('english') or ()))), *m.names, *m.unsure]",
+     "new": "[*m.names, *m.unsure]"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ],
+   "expect_failed": [
+    "test_a_right_the_customer_confirmed_holds_for_what_is_planned_and_its_picture_keeps_the_name"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "a name nobody decided on passes in a planned description",
+   "mutations": [
+    {
+     "file": "omni_prod/rights_product.py",
+     "old": "return blank(text, [*(n for r",
+     "new": "return '' and blank(text, [*(n for r"
+    }
+   ],
+   "targets": [
+    "tests/test_game_free_continue_rights.py::test_a_name_nobody_decided_on_is_still_refused_before_any_money"
+   ],
+   "expect_failed": [
+    "test_a_name_nobody_decided_on_is_still_refused_before_any_money"
+   ]
+  }
+ ]
+}

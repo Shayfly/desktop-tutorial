@@ -3059,6 +3059,13 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
         # request['words'] is what the customer wrote. The mark of an addition is not a request: its words, and the rights evidence recorded with them, are the ones of the
         # change that asked for the plan. A reader of the request's text (the rights decision too) reads request['words'], never request['followup'] of a mark.
         request = the_request(request, repository, jobs.get_request, owner=_is_owner(request['user_id']))
+        addition = rights_product.is_mark(request['followup'])
+        if addition:
+            meaning = rights_product.for_original(request['words'], request['rights_evidence'], account_id=request['user_id'], project_key=project_id,
+                                                  store=getattr(workspace, 'storage', None))          # with the store: a description written again is the same on the next try
+            if meaning is not None:
+                request = {**request, 'rights_evidence': rights_product.without_item(request['rights_evidence'])}
+                rights_engine = rights_product.RecordedRights(meaning)
         try:
             spec = spec_repo.get(source_version_id, project_id)
         except SpecNotFound as exc:
@@ -3117,6 +3124,9 @@ def _run_modification_job(modification_id: str, *, jobs, spec_repo, workspace, s
             quality_fn=quality_fn, security_fn=security_fn, rights_engine=rights_engine, min_quality=min_quality)
         if game_engine is not None:
             engine = game_engine
+        if meaning is not None and addition:          # the pictures and clips of an addition are bought in a change: their descriptions are looked at as a build's are
+            from types import SimpleNamespace
+            engine.watch_pictures = lambda state: meaning.watch_pictures(SimpleNamespace(game_state=state), None, gateway)
         rights_evidence = _rights_evidence_from_dicts(request['rights_evidence'])
         outcome = engine.propose(
             spec=spec, repository=repository, followup=request['followup'],

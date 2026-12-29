@@ -413,6 +413,9 @@ def _may_be_made(engine, words: str, plan: dict, lang: str, *, target_markets, r
     looks = [*((_say(lang, 'רקע חדש', 'a new background', 'خلفية جديدة'), t) for b in plan['backgrounds'] for t in (b['about'], b['moving']) if t),
              *((r['role'], f"{r['role'].replace('-', ' ')}: {r.get('look') or ''}") for r in plan['roles']), *moves,
              *((_say(lang, f"שלב {e['stage']}", f"stage {e['stage']}", f"المرحلة {e['stage']}"), e['change']) for e in plan['stage_edits'])]
+    settled = getattr(engine.gates.rights, 'undecided', None)          # rights_product.RecordedRights: the decision recorded for his words holds for what is planned from them
+    if callable(settled):
+        looks = [(name, settled(text)) for name, text in looks]
     for name, text in [(None, words), *((name, f'In this game: {text}') for name, text in looks)]:          # a look says nowhere that it is of a game, and the engine asks
         got = engine.gates.rights.assess(text, target_markets=target_markets, evidence=rights_evidence)
         if got.publish_allowed or name is not None and getattr(got.status, 'value', got.status) != 'LEGAL_REVIEW_REQUIRED':
