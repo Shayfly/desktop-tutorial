@@ -1,3 +1,10 @@
+# 2026-12-30 - The one-page site: logo sketches offered, no emblem beside the name, nothing over the top bar (Claude Code; branch `claude/site-logo-and-header`)
+
+- IMPLEMENTED, NOT VERIFIED LIVE. No PR, no deploy, no paid call, no live model call. Declarations are not signed.
+- VERIFIED LOCALLY: `tests/test_site_logo_and_header.py`; controls `tests/negative_controls/site_logo_and_header.json` (NC1, NC5, NC7 without NC_ENV; NC2, NC3, NC4, NC6 with NC_ENV=browser), all PASS.
+- NOT CHECKED: whether the logo tool is configured on the API host (the card is not shown without it); the false-positive rate of `header_covered` on stored production products; which of the two sources drew the emblem of the live build.
+- OPEN, for the owner: the generated symbol is still made and paid for, and is used in the favicons and the share picture only. This narrows the 2026-12-28 engine spec ("20-30 pictures and a logo").
+
 # 2026-12-28 - Website engine stage 1 joined: P1 + P2 + P3 + P4 (Claude Code; branch `claude/free-site-engine`; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, NOT VERIFIED LIVE (owner's account only; `OMNI_SITE_FULL_PAGE` and `OMNI_SITE_ART`, code default off). No PR, no deploy, no paid call.
