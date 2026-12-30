@@ -375,3 +375,26 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+class TurningBack(unittest.TestCase):
+    """Games plan 3ב (2026-12-30): a walk turned back. Measured on main 9313e88: he faced the old way for 5 steps (83 ms) while he braked, moved back from
+    the 6th and was at full speed from the 11th. Now he faces the new way on the first step, brakes in 2 and is at full speed from the 8th."""
+    TURN = """const g = world(M), a = A(g, 'hero', { x: 500, y: 0 }); for (let i = 0; i < 40; i++) step(g, a, b => b.go(1)); out.rows = [];
+      for (let i = 0; i < 14; i++) { const x = a.x; step(g, a, b => b.go(-1)); out.rows.push([a.x - x, a.face]); }"""
+
+    def test_the_press_is_seen_at_once_and_a_short_slow_down_comes_before_the_walk_back(self):
+        rows = node(self.TURN)['rows']
+        self.assertEqual(rows[0][1], -1)                                              # the first step: he looks the new way
+        self.assertGreater(rows[0][0], 0)                                             # and still slides on: a slow-down, not a jump back
+        back = next(i for i, (dx, _f) in enumerate(rows) if dx < 0)
+        self.assertLessEqual(back, 2)                                                 # moving back from the 3rd step
+        full = next(i for i, (dx, _f) in enumerate(rows) if abs(dx + 190 / 60) < 0.01)
+        self.assertLessEqual(full, 7)
+        self.assertTrue(all(f == -1 for _dx, f in rows))
+
+    def test_a_strike_or_a_game_that_turns_him_itself_is_not_turned(self):
+        r = node("""const g = world(M), a = A(g, 'hero', { x: 500, y: 0 }); for (let i = 0; i < 40; i++) step(g, a, b => b.go(1));
+          step(g, a, b => { b.go(-1); b.lookAt(900); }); out.looked = a.face; for (let i = 0; i < 30; i++) step(g, a, b => b.go(1));
+          step(g, a, b => b.act('strike-a')); step(g, a, b => b.go(-1)); out.struck = a.face;""")
+        self.assertEqual((r['looked'], r['struck']), (1, 1))

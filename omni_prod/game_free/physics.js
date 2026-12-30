@@ -73,6 +73,7 @@
   // The seconds below are choices, not measured on real players. Tests: tests/test_game_actor.py, tests/test_game_free_motion_browser.py. Mutations: tests/negative_controls/game_actor.json.
   var ACTOR = { walk: 190, run: 0, accel: 2200, friction: 2600, windup: 0.16, follow: 0.26, moving: 0.25, left: -Infinity, right: Infinity, top: -Infinity, bottom: Infinity, jump: 620, gravity: 1700, tall: 0 };
   var STRIKE_MOST = 0.5, SPECIAL_MOST = 0.8;
+  var TURN = 1.8;          // games plan 3ב: how much harder he brakes when the player turns him back (Studio.platformer's own figure; a choice, not measured on players)
   var BUFFER = 0.2, CHAIN = 0.1, STILL = 0.08, STUN = 0.45, FALL_MAX = 1.6, LIE = 0.6, RISE = 1.2, PUSH = 300, PUSH_FRICTION = 1200, SLOW = 12, JUMP_CUT = 40, DEAD = 0.1, TRACKS = 8, made = 0;
   // what a word plays: the first of these the character has a motion for (its video was refused, or its kind never had one)
   var PLAYS = { idle: ['idle'], walk: ['walk', 'run'], run: ['run', 'walk'], jump: ['jump'], block: ['block'], crouch: ['crouch'], win: ['win'], hit: ['hit'], fall: ['fall', 'hit'], 'get-up': ['get-up'],
@@ -187,6 +188,10 @@
       if (want && !act) { strike(want); act.said = true; ev.began = want.word; want = null; } else if (want && !(act && act.kind === 'strike' && mine()) && (want.left -= dt) <= 0) want = null;      // the player's press during his own strike waits for its end
       if (held && (!held.now || a.air || a.lift > 0)) held = null;          // nobody crouches or guards in the air
       var share = act ? (act.kind === 'strike' ? act.moving : 0) : held ? 0 : 1, top = (fast && C.run ? C.run : C.walk) * share, k = (goX || goY) && share ? C.accel : C.friction;
+      // Games plan 3ב (2026-12-30): turning back. He faced the old way for 5 steps (83 ms) while he slowed down, so the press seemed not taken; he now faces the new way at once and brakes
+      // TURN times harder, as Studio.platformer does: a short slow-down (3 steps) and then the walk the other way. Not in a strike, a blow or a game that turns him itself (lookAt).
+      var back = (goX || goY) && share && goX * a.vx + goY * a.vy < 0;
+      if (back) k *= TURN;
       if (a.wall && goX * a.wall > 0) goX = 0; a.wall = 0;          // somebody stands there: he does not walk on the spot against him
       var steered = !went && !a.vx && !a.vy, dx = a.x - lastX, dy = a.y - lastY;          // steered: the game moves him itself (a body of Studio.platformer, a team-mate): the ground since the last step
       var keep = typeof g.keepIn === 'function' ? g.keepIn(a) : null, lo = keep ? Math.max(C.left, keep.left) : C.left, hi = keep ? Math.min(C.right, keep.right) : C.right;          // never walked or pushed under the buttons; who is there already may only come in
@@ -198,6 +203,7 @@
       if (a.lift > 0) { a.lift = Math.max(0, a.lift + rise * dt - C.gravity * dt * dt / 2); rise -= C.gravity * dt; }
       if (!act) { var l = Math.hypot(goX, goY); if (looked) a.dir = { x: a.face, y: 0 }; else if (l) a.dir = { x: goX / l, y: goY / l }; else if (steered && speed > SLOW) a.dir = { x: dx / speed / dt, y: dy / speed / dt }; }      // the way he heads: what a kick on a pitch seen from above goes by
       if (!act && !looked && Math.abs(dx) > SLOW * dt) a.face = dx > 0 ? 1 : -1;
+      if (back && !act && !looked && goX && goX * a.vx < 0) a.face = goX > 0 ? 1 : -1;          // games plan 3ב: turned back, he faces the new way while he brakes
       if (speed > SLOW) { still = 0; gait = C.run > C.walk && speed > C.walk + (C.run - C.walk) * (gait === 'run' ? 0.25 : 0.5) ? 'run' : 'walk'; }      // a band between them, so that they do not flicker
       else if ((still += dt) >= STILL) gait = 'idle';
       if (!a.air && !(a.lift > 0)) airSince = null; else if (airSince === null) airSince = g.time - 1e-6;
