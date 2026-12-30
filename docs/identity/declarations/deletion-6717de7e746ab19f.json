@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "tests/test_site_engine_joined.py",
+ "deleted_sha256": "e0b974945327462550f6402d0b356fdec9ede44905b94128b6a895f8284abe69",
+ "reason": "logo and top bar task 2026-12-30: changed lines replaced",
+ "pr": "claude/site-logo-and-header",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the logo card is no longer hidden, no code-drawn emblem beside the name, and a new check keeps content off the top bar (owner task 2026-12-30)."
+}
