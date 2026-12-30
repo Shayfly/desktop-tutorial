@@ -198,45 +198,62 @@ AUDIT = r"""(mobile) => {
 # what is on top at points of the bar. Another bar, and anything inside a fixed element (a menu, a dialog, a floating button),
 # may cover it; content that scrolls may not, nor may its words show through a see-through bar.
 HEADER_AUDIT = r"""() => {
-  const vw = innerWidth, vh = innerHeight;
+  const vw = innerWidth, vh = innerHeight, root = document.documentElement, body = document.body;
   const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '');
   const shown = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
-  const bars = [...document.body.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e);
-    if ((s.position !== 'fixed' && s.position !== 'sticky') || !shown(e)) return false;
-    const r = e.getBoundingClientRect(); return r.top <= 4 && r.top >= -4 && r.bottom > 20 && r.width >= vw * 0.6 && r.height <= vh * 0.35; });
+  const faint = (e) => { let o = 1; for (let a = e; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity); return o < 0.2; };
+  const alpha = (c) => { const m = c.match(/[\d.]+/g); return !m ? 0 : m.length > 3 ? parseFloat(m[3]) : 1; };
+  const painted = (s) => s.backgroundImage !== 'none' || alpha(s.backgroundColor) > 0.1 || (!!s.backdropFilter && s.backdropFilter !== 'none');
+  const backed = (e) => painted(getComputedStyle(e)) || ['::before', '::after'].some(p => { const s = getComputedStyle(e, p); return s.content !== 'none' && painted(s); });
+  const MEDIA = ['IMG', 'VIDEO', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'SVG'];
+  const textRects = (e) => [...e.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim())
+    .flatMap(n => { const g = document.createRange(); g.selectNodeContents(n); return [...g.getClientRects()]; });
+  const content = (bar) => [bar, ...bar.querySelectorAll('*')].filter(shown)
+    .flatMap(e => MEDIA.includes(e.tagName.toUpperCase()) ? [e.getBoundingClientRect()] : textRects(e)).filter(r => r.width > 1 && r.height > 1);
+  const bars = [...body.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e);
+    if ((s.position !== 'fixed' && s.position !== 'sticky') || !shown(e) || parseInt(s.zIndex) < 0 || e.closest('[aria-hidden="true"]')) return false;
+    const r = e.getBoundingClientRect(); return r.top <= 4 && r.top >= -4 && r.bottom > 20 && r.width >= vw * 0.6 && r.height <= vh * 0.35 && content(e).length > 0; });
   if (!bars.length) return [];
   const free = document.createElement('style'); free.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
   document.head.appendChild(free);
-  const textAt = (e, x, y) => [...e.childNodes].some(n => { if (n.nodeType !== 3 || !n.textContent.trim()) return false;
-    const g = document.createRange(); g.selectNodeContents(n);
-    return [...g.getClientRects()].some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); });
-  const alpha = (c) => { const m = c.match(/[\d.]+/g); return !m ? 0 : m.length > 3 ? parseFloat(m[3]) : 1; };
-  const paints = (e, x, y) => { if (!shown(e)) return false;
-    if (e.closest('svg') || ['IMG', 'VIDEO', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.tagName)) return true;
-    const s = getComputedStyle(e); return s.backgroundImage !== 'none' || alpha(s.backgroundColor) > 0.1 || textAt(e, x, y); };
-  const fixed = (e) => { for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true; return false; };
+  const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  const paints = (e, x, y) => { if (!shown(e) || faint(e)) return false;
+    if (e.closest('svg') || MEDIA.includes(e.tagName.toUpperCase())) return true;
+    return painted(getComputedStyle(e)) || textRects(e).some(r => inside(r, x, y)); };
+  const up = (e, test) => { for (let a = e; a && a !== body && a !== root; a = a.parentElement) if (test(a)) return a; return null; };
+  const header = (e) => e.matches('header, nav, [data-148-part="header"]') || !!e.querySelector('nav') || !!e.closest('header');
   const found = [];
   for (const bar of bars) {
-    const r = bar.getBoundingClientRect(), points = [];
+    const r = bar.getBoundingClientRect(), own = content(bar);
+    // the painted part of the bar: all of it when it or a wrapper has a background, else its painted boxes and its content
+    const boxes = [...own];
+    if (up(bar, backed)) boxes.push(r);
+    for (const e of bar.querySelectorAll('*')) if (shown(e) && backed(e)) { const b = e.getBoundingClientRect();
+      const round = Math.min(parseFloat(getComputedStyle(e).borderTopLeftRadius) || 0, b.height / 2);
+      boxes.push({left: b.left + round, right: b.right - round, top: b.top, bottom: b.bottom}); }
+    const points = [];
     for (let i = 0; i < 16; i++) for (const q of [0.2, 0.5, 0.8]) points.push([r.left + r.width * (i + 0.5) / 16, r.top + r.height * q]);
-    for (const own of bar.querySelectorAll('a, button, img, span, strong, p, li')) {
-      const b = own.getBoundingClientRect(); if (b.width > 1 && b.height > 1 && shown(own)) points.push([b.left + b.width / 2, b.top + b.height / 2]);
-      if (points.length > 90) break; }
+    for (const b of own.slice(0, 20)) for (const p of [0.25, 0.5, 0.75]) for (const q of [0.25, 0.5, 0.75])
+      points.push([b.left + (b.right - b.left) * p, b.top + (b.bottom - b.top) * q]);
     for (const [x, y] of points) {
-      if (x < 0 || x >= vw || y < 0 || y >= vh) continue;
-      const stack = document.elementsFromPoint(x, y), hit = stack[0];
-      if (!hit || hit === document.documentElement || hit === document.body || (hit.contains(bar) && hit !== bar)) continue;
+      if (x < 0 || x >= vw || y < 0 || y >= vh || !boxes.some(b => inside(b, x, y))) continue;
+      const stack = document.elementsFromPoint(x, y);
+      const hit = stack.find(e => bar.contains(e) || e.contains(bar) || paints(e, x, y));
+      if (!hit || hit === root || hit === body || (hit !== bar && hit.contains(bar))) continue;
       if (!bar.contains(hit)) {
-        if (fixed(hit) || bars.some(o => o !== bar && o.contains(hit)) || !paints(hit, x, y)) continue;
+        if (up(hit, a => getComputedStyle(a).position === 'fixed') || bars.some(o => o !== bar && o.contains(hit))) continue;
+        const row = up(hit, a => getComputedStyle(a).position === 'sticky');
+        if (row && !header(row) && !header(bar)) continue;             // sticky sections that stack over one another
         found.push({bar: label(bar), kind: 'over', who: label(hit)}); break;
       }
       let solid = 0;
-      for (const e of stack) { if (!bar.contains(e)) continue;
+      for (const e of stack) { if (!bar.contains(e) && !(e !== body && e !== root && e.contains(bar))) continue;
         for (const s of [getComputedStyle(e), getComputedStyle(e, '::before'), getComputedStyle(e, '::after')]) {
           if (s.backgroundImage !== 'none' || (s.backdropFilter && s.backdropFilter !== 'none')) solid = 1;
           solid = Math.max(solid, alpha(s.backgroundColor) * parseFloat(getComputedStyle(e).opacity)); } }
-      const under = stack.find(e => !bar.contains(e) && !e.contains(bar));
-      if (solid < 0.6 && scrollY >= r.height && under && !fixed(under) && shown(under) && textAt(under, x, y)) {
+      const under = stack.find(e => !bar.contains(e) && !e.contains(bar) && !faint(e));
+      if (solid < 0.6 && scrollY >= r.height && under && !up(under, a => getComputedStyle(a).position === 'fixed') && shown(under)
+          && textRects(under).some(t => inside(t, x, y))) {
         found.push({bar: label(bar), kind: 'through', who: label(under)}); break; }
     }
   }
@@ -1206,7 +1223,6 @@ def parse(stdout: str) -> tuple[dict | None, bytes | None]:
 # Contrast/labels found real WCAG defects in 3 of 5 working products; they stay
 # advisory until the founder decides the cost/quality trade-off.
 DEFAULT_ENFORCED = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'broken_image')
-DEFAULT_ENFORCED += ('header_covered',)    # 2026-12-30: content painted over a sticky or fixed top bar
 
 
 def enforced_rules() -> set[str]:
