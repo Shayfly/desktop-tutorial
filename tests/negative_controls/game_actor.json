@@ -4,6 +4,9 @@
   "tests/test_game_actor.py"
  ],
  "controls": [
+  {"id": "GA-F1", "what": "the platformer slides on 0.4 s after the stick is let go", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "var PLATFORMER = { accel: 2600, friction: 2200,", "new": "var PLATFORMER = { accel: 2600, friction: 600,"}], "targets": ["tests/test_game_actor.py::GettingGoingStoppingAndJumping"], "expect_failed": ["test_both_genres_start_and_stop_at_once_and_jump_neither_floaty_nor_short"]},
+  {"id": "GA-F2", "what": "the actor takes 0.3 s to get going", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "var ACTOR = { walk: 190, run: 0, accel: 2200,", "new": "var ACTOR = { walk: 190, run: 0, accel: 600,"}], "targets": ["tests/test_game_actor.py::GettingGoingStoppingAndJumping"], "expect_failed": ["test_both_genres_start_and_stop_at_once_and_jump_neither_floaty_nor_short"]},
+  {"id": "GA-F3", "what": "the platformer floats: the top of its jump after 0.8 s", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "jump: 640, gravityUp: 1500,", "new": "jump: 640, gravityUp: 800,"}], "targets": ["tests/test_game_actor.py::GettingGoingStoppingAndJumping"], "expect_failed": ["test_both_genres_start_and_stop_at_once_and_jump_neither_floaty_nor_short"]},
   {
    "id": "GA1",
    "what": "a strike is entered at the first frame of the clip: the blow comes 0.9 s after the press",

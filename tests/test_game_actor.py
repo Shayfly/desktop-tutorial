@@ -375,3 +375,45 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+# Games plan 4ג (2026-12-30): how fast he gets going, how fast he stops and how his jump goes, in the two genres the plan names: the platformer
+# (Studio.platformer, as samples/hero.js calls it) and a person of a sports or fight game (Studio.actor). Recorded on main 9313e88 before anything was
+# changed: platformer 0.083 s to 90% of its speed, stops in 0.117 s over 10 px, jumps 131 px, at the top after 0.417 s, 0.767 s in the air;
+# actor 0.083 s, 0.083 s over 5.4 units, 113 units, 0.367 s, 0.733 s. Nothing was proven bad, so nothing was tuned. The bounds below are ESTIMATES from
+# common practice in action games (a start and a stop well under a fifth of a second, the top of a jump in 0.3-0.5 s), not measured on players.
+FEEL = r"""global.window = { __art: {} }; require(process.argv[1]); const S = window.StudioPhysics, DT = 1 / 60, out = {};
+// the platformer (samples/hero.js: maxSpeed 230)
+const map = S.tiles(['..............................', '..............................', '..............................', '..............................', '##############################'], 40);
+const b = { x: 100, y: 120, w: 26, h: 40, vx: 0, vy: 0 }; let ev;
+const inp = (x, jump) => ({ x: x, action: !!jump, action2: false, pressed: k => k === 'action' && jump === 'press' });
+for (let i = 0; i < 30; i++) { ev = S.platformer(b, inp(0), DT, { maxSpeed: 230 }); S.stepBody(b, DT, map, ev); }
+let n = 0; while (Math.abs(b.vx) < 0.9 * 230 && n < 200) { ev = S.platformer(b, inp(1), DT, { maxSpeed: 230 }); S.stepBody(b, DT, map, ev); n++; } out.pf_to_speed = n * DT;
+for (let i = 0; i < 30; i++) { ev = S.platformer(b, inp(1), DT, { maxSpeed: 230 }); S.stepBody(b, DT, map, ev); }
+let x0 = b.x; n = 0; while (Math.abs(b.vx) > 0 && n < 200) { ev = S.platformer(b, inp(0), DT, { maxSpeed: 230 }); S.stepBody(b, DT, map, ev); n++; } out.pf_stop = n * DT; out.pf_stop_px = b.x - x0;
+const y0 = b.y; let top = b.y, up = 0, air = 0; ev = S.platformer(b, inp(0, 'press'), DT, { maxSpeed: 230 }); S.stepBody(b, DT, map, ev); air = 1;
+while (!b.onGround && air < 300) { ev = S.platformer(b, inp(0, true), DT, { maxSpeed: 230 }); S.stepBody(b, DT, map, ev); air++; if (b.y < top) { top = b.y; up = air; } }
+out.pf_jump_px = y0 - top; out.pf_apex_s = up * DT; out.pf_air_s = air * DT;
+// the actor (a person of a sports or fight game)
+function world() { return { time: 0, motionInfo() { return null; }, poseRole(r, s) { return r + '@' + s; }, drawSprite() { return true; } }; }
+const g = world(), a = S.actor(g, 'hero', { x: 0, y: 0 }); const step = f => { g.time += DT; if (f) f(a); return a.update(DT); };
+n = 0; while (Math.abs(a.vx) < 0.9 * 190 && n < 200) { step(q => q.go(1)); n++; } out.ac_to_speed = n * DT;
+for (let i = 0; i < 30; i++) step(q => q.go(1)); x0 = a.x; n = 0; while (Math.abs(a.vx) > 0 && n < 200) { step(); n++; } out.ac_stop = n * DT; out.ac_stop_px = a.x - x0;
+step(q => q.jump()); let lt = 0, ut = 0; air = 1; while (a.lift > 0 && air < 300) { step(); air++; if (a.lift > lt) { lt = a.lift; ut = air; } } out.ac_jump = lt; out.ac_apex_s = ut * DT; out.ac_air_s = air * DT;
+console.log(JSON.stringify(out));
+"""
+
+
+class GettingGoingStoppingAndJumping(unittest.TestCase):
+    def test_both_genres_start_and_stop_at_once_and_jump_neither_floaty_nor_short(self):
+        r = subprocess.run(['node', '-e', FEEL, str(ROOT / 'omni_prod/game_free/physics.js')], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr[-1500:])
+        f = json.loads(r.stdout)
+        for k in ('pf', 'ac'):
+            with self.subTest(genre=k):
+                self.assertLessEqual(f[k + '_to_speed'], 0.15, f)
+                self.assertLessEqual(f[k + '_stop'], 0.15, f)
+                self.assertLessEqual(f[k + '_stop_px'], 20, f)
+                self.assertTrue(0.3 <= f[k + '_apex_s'] <= 0.5, f)
+                self.assertLessEqual(f[k + '_air_s'], 0.9, f)
+        self.assertGreaterEqual(f['pf_jump_px'], 80)          # more than two tiles of 40: a platformer's jump clears a block
