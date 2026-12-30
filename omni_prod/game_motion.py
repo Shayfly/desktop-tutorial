@@ -764,6 +764,119 @@ def _standing_height(first_png: bytes, keyed: list) -> int:
     return max(1, heights[len(heights) // 2])
 
 
+# ---- consistency of a character's motions (games plan 1א, 2026-12-30) -----------------------------------------------------------------------------------
+# Every motion of a role against its standing one, measured twice and kept apart (plan principle 1):
+#   source   the pictures themselves, in the clip's own pixels against the standing figure of the clip (ref_h): is the figure as tall and as wide, does its middle
+#            or its feet wander between the frames of a motion that stays in place, are its colours the drawing's. A finding here is a defect of the clip: it is
+#            reported, the code does not blur it.
+#   display  what studio.js drawMotion draws for a character of height 1 standing at (0, 0) (the same formula: height h * src_h / (ref_h || motionRef), the
+#            frame's point ax at x, the frame's bottom on y): is the figure drawn as tall as the standing one, with its legs and feet where the standing one's are.
+#            A finding here with a clean source is a defect of the code or of the numbers game_motion wrote (ax, ref_h, src_h).
+# The targets are the plan's initial ones, not measured on real players. Nothing is refused by them: this is a measure in the report.
+CONSISTENCY_HEIGHT = 0.05            # the figure's height within this share of the standing one's
+CONSISTENCY_ANCHOR = 0.02            # its legs' middle and its feet within this share of the standing height of where the standing one's are
+CONSISTENCY_EXEMPT = frozenset({'jump', 'crouch', 'fall', 'get-up'})          # their height and place change by nature (the plan names jump, crouch and fall; a get-up starts where the fall ends)
+CONSISTENCY_BASIS = 'games plan 1א (2026-12-30): initial targets, not measured on real players'
+
+
+def _strip_figures(strip: bytes, frames: int, fw: int, fh: int) -> list:
+    """Per frame of a strip: (box (x0, y0, x1, y1) of the figure, alpha above 40, in frame pixels; the middle of its legs, the lowest 30%; its pixels' RGB) or None for an empty frame."""
+    import numpy as np
+    from PIL import Image
+    im = Image.open(io.BytesIO(strip)).convert('RGBA')
+    if im.size != (fw * frames, fh):
+        raise VideoError(f'the strip is {im.size[0]}x{im.size[1]}, its entry says {frames} frames of {fw}x{fh}')
+    a = np.asarray(im)
+    out = []
+    for i in range(frames):
+        f = a[:, i * fw:(i + 1) * fw]
+        on = f[..., 3] > 40
+        if not on.any():
+            out.append(None)
+            continue
+        ys, xs = np.nonzero(on)
+        y0, y1 = int(ys.min()), int(ys.max()) + 1
+        legs = xs[ys >= y0 + 0.7 * (y1 - y0)]
+        out.append(((int(xs.min()), y0, int(xs.max()) + 1, y1), (float(legs.min()) + float(legs.max()) + 1) / 2, f[on][:, :3].astype('float32')))
+    return out
+
+
+def _median(values: list) -> float:
+    s = sorted(values)
+    return (s[(len(s) - 1) // 2] + s[len(s) // 2]) / 2
+
+
+def _motion_measure(motion: str, e: dict, strip: bytes, ref_of_role: float) -> dict:
+    """The measures of one motion (shares of its own standing height), source and display."""
+    import numpy as np
+    figs = _strip_figures(strip, e['frames'], e['fw'], e['fh'])
+    if any(f is None for f in figs):
+        raise VideoError(f'{motion}: frame {figs.index(None) + 1} of its strip is empty')
+    fw, fh, k = e['fw'], e['fh'], e['src_h'] / e['fh']          # clip pixels per strip pixel
+    ref = e.get('ref_h') or 0
+    first = motion not in IN_PLACE                                # a motion that may travel: where it starts is what meets the motion before it
+    pick = (lambda xs: xs[0]) if first else _median
+    hs, ws = [b[3] - b[1] for b, _c, _p in figs], [b[2] - b[0] for b, _c, _p in figs]
+    legs, gaps = [c for _b, c, _p in figs], [fh - b[3] for b, _c, _p in figs]
+    src = {'height': _median(hs) * k / ref if ref else None, 'width': _median(ws) * k / ref if ref else None,
+           'centre_drift': (max(legs) - min(legs)) * k / ref if ref and not first else None, 'foot_drift': (max(gaps) - min(gaps)) * k / ref if ref else None,
+           'pixels': np.concatenate([p for _b, _c, p in figs])}
+    hh = e['src_h'] / (ref or ref_of_role)                        # drawMotion: the frame's height for a character of height 1
+    dw, ax = hh * fw / fh, (0.5 if e.get('ax') is None else e['ax'])
+    shown = {'height': pick(hs) / fh * hh, 'width': pick(ws) / fh * hh, 'centre': -dw * ax + pick(legs) / fw * dw, 'feet': -min(gaps) / fh * hh}
+    return {'source': src, 'display': shown}
+
+
+def consistency(motions: dict, strips: dict) -> dict:
+    """The consistency of every role's motions against its standing one. `motions`: art.motions ({role: {motion: entry}}); `strips`: {path: the strip's bytes}.
+    Returns {'basis', 'targets', 'roles': {role: {motion: {'source': {...}, 'display': {...}, 'exempt': bool, 'findings': [...]}}}, 'source_defects', 'display_defects'}.
+    A role with no 'idle' is measured against the standing figure of each clip (source) and is not measured on the screen (display needs the standing motion)."""
+    out = {'basis': CONSISTENCY_BASIS, 'targets': {'height': CONSISTENCY_HEIGHT, 'anchor': CONSISTENCY_ANCHOR, 'colour': COLOUR_SHARE, 'exempt': sorted(CONSISTENCY_EXEMPT)},
+           'roles': {}, 'source_defects': 0, 'display_defects': 0}
+    for role, by in motions.items():
+        first = by.get('idle') or by.get('walk') or next(iter(by.values()), None)
+        ref_of_role = first['src_h'] if first else 1                # studio.js motionRef
+        try:
+            got = {m: _motion_measure(m, e, strips[e['path']], ref_of_role) for m, e in by.items()}
+        except (VideoError, KeyError, OSError, ValueError) as exc:
+            out['roles'][role] = {'error': f'not measured: {exc}'}
+            logging.getLogger('omni.game_motion').warning('motion consistency of %s not measured: %s', role, exc)
+            continue
+        stand = got.get('idle')
+        palette = _palette(stand['source']['pixels']) if stand else None
+        rows = {}
+        for m, g in got.items():
+            s, d, exempt = g['source'], g['display'], m in CONSISTENCY_EXEMPT
+            row = {'source': {}, 'display': {}, 'exempt': exempt, 'findings': []}
+            base = stand['source'] if stand and stand['source']['height'] else {'height': 1.0, 'width': None}
+            if s['height'] is not None:
+                row['source'].update(height=round(s['height'] / base['height'], 4), width=round(s['width'] / (base['width'] or s['width']), 4))
+            if s['centre_drift'] is not None:
+                row['source']['centre_drift'] = round(s['centre_drift'], 4)
+            if s['foot_drift'] is not None:
+                row['source']['foot_drift'] = round(s['foot_drift'], 4)
+            if palette is not None and m != 'idle':
+                row['source']['colour_drift'] = round(_foreign(s['pixels'][::max(1, len(s['pixels']) // COLOUR_SAMPLE)], palette), 4)
+            if stand:
+                sd, unit = stand['display'], stand['display']['height']
+                row['display'] = {'height': round(d['height'] / unit, 4), 'width': round(d['width'] / sd['width'], 4), 'centre': round((d['centre'] - sd['centre']) / unit, 4),
+                                  'feet': round((d['feet'] - sd['feet']) / unit, 4)}
+            checks = [('source', 'height', lambda v: abs(v - 1) > CONSISTENCY_HEIGHT, not exempt), ('source', 'centre_drift', lambda v: v > CONSISTENCY_ANCHOR, not exempt),
+                      ('source', 'foot_drift', lambda v: v > CONSISTENCY_ANCHOR, not exempt), ('source', 'colour_drift', lambda v: v > COLOUR_SHARE, True),
+                      ('display', 'height', lambda v: abs(v - 1) > CONSISTENCY_HEIGHT, not exempt), ('display', 'centre', lambda v: abs(v) > CONSISTENCY_ANCHOR, not exempt),
+                      ('display', 'feet', lambda v: abs(v) > CONSISTENCY_ANCHOR, not exempt)]
+            for side, name, bad, judged in checks:
+                v = row[side].get(name)
+                if judged and v is not None and bad(v):
+                    row['findings'].append(f'{side} {name} {v}')
+                    out[f'{side}_defects'] += 1
+            if s['height'] is None:
+                row['source']['not_measured'] = 'the entry has no ref_h (a game made before it was written): the clip has no standing height to measure against'
+            rows[m] = row
+        out['roles'][role] = rows
+    return out
+
+
 def _figure_diff(a_png: bytes, b_png: bytes, label: str = 'loop check') -> float:
     """The mean difference (0..1) between two frames inside the box that holds the figure of either (the green round it is the same in both and says nothing): a walk that ends mid-step is a small share of the picture and a large one of the figure."""
     from PIL import Image, ImageChops, ImageStat
@@ -1667,6 +1780,8 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
     if trial and rep['video'].get('not_asked'):
         say_what_was_left()
     rep['live'].sort(key=lambda x: x['stage'])          # by stage, whichever loop came back and was cut first: the same clips write the same report
+    if art.motions:          # games plan 1א: every role's motions against its standing one, source and screen apart (information: nothing is refused by it)
+        rep['consistency'] = consistency(art.motions, {path: data for path, (data, _mime) in art.files.items()})
     rep['video']['quoted_usd'] = str(spent['total'])
     spent = _journal_spent(studio)
     if spent is not None:

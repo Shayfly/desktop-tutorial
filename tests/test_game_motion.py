@@ -799,3 +799,92 @@ def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceili
     assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
     with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
         GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))
+
+
+# ---- consistency of a role's motions (games plan 1א): synthetic strips, so what is proved is the measure and the code, not a real clip --------------------
+FIG = (200, 40, 40)
+
+
+def _strip(boxes, colour=FIG, fw=100, fh=100):
+    """A strip of len(boxes) frames, each frame a figure filling its box (x0, y0, x1, y1) in frame pixels."""
+    im = Image.new('RGBA', (fw * len(boxes), fh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i, (x0, y0, x1, y1) in enumerate(boxes):
+        d.rectangle((i * fw + x0, y0, i * fw + x1 - 1, y1 - 1), fill=colour + (255,))
+    out = io.BytesIO()
+    im.save(out, format='WEBP', lossless=True)
+    return out.getvalue()
+
+
+STAND = [(40, 20, 60, 100), (38, 20, 62, 100), (40, 20, 60, 100), (42, 20, 58, 100)]          # 80 px tall, a little wider and narrower, legs at 50, feet on the bottom row
+
+
+def _entry(motion, boxes, **over):
+    return {'path': f'assets/148ai-motion-hero-{motion}.webp', 'frames': len(boxes), 'fw': 100, 'fh': 100, 'fps': 10, 'loop': motion in GM.LOOPING, 'src_h': 100, 'ax': 0.5, 'ref_h': 80, **over}
+
+
+def _measure(**more):
+    """idle, a walk drawn alike, and the motions given as name: (boxes, entry overrides[, colour])."""
+    motions, strips = {}, {}
+    for name, (boxes, over, *colour) in {'idle': (STAND, {}), 'walk': (STAND[::-1], {}), **more}.items():
+        e = _entry(name, boxes, **over)
+        motions[name], strips[e['path']] = e, _strip(boxes, *colour)
+    return GM.consistency({'hero': motions}, strips)['roles']['hero']
+
+
+def test_motions_drawn_alike_pass_and_a_motion_cut_to_a_taller_box_is_drawn_at_the_standing_height():
+    # a strike whose box is 120 clip pixels tall (the arm up): its 80-pixel figure is 66.7 px of a 100 px frame; drawn by src_h / ref_h it is as tall as the standing one
+    # and a clip of twice the resolution (its standing figure 160 of its own pixels): each motion is scaled by ITS clip's standing height, not by another clip's
+    r = _measure(**{'strike-a': ([(40, 33, 60, 100)] * 4, {'src_h': 120}), 'win': (STAND, {'src_h': 200, 'ref_h': 160})})
+    assert [m for m, row in r.items() if row['findings']] == [], r
+    assert r['walk']['display'] == {'height': 1.0, 'width': 1.0, 'centre': 0.0, 'feet': 0.0}
+    assert abs(r['strike-a']['display']['height'] - 1) <= 0.02 and abs(r['strike-a']['source']['height'] - 1) <= 0.02, r['strike-a']
+    assert r['win']['display']['height'] == 1.0 and r['win']['source']['height'] == 1.0, r['win']
+
+
+def test_a_strip_scaled_1_2_times_and_shifted_is_caught_in_the_source_and_on_the_screen():
+    big = [(50, 4, 74, 100)] * 4          # 96 px tall (x1.2), its legs 12 px to the right; the entry claims the standing height of the others
+    r = _measure(run=(big, {}), hit=([(50, 4, 74, 96)] * 4, {}))          # the hit also stands 4 px above the ground line
+    run, hit = r['run'], r['hit']
+    assert run['source']['height'] == 1.2 and run['display']['height'] == 1.2, run
+    assert {'source height 1.2', 'display height 1.2', 'display centre 0.15'} <= set(run['findings']), run
+    assert 'display feet -0.05' in hit['findings'], hit
+
+
+def test_a_wrong_anchor_is_a_defect_of_the_screen_not_of_the_clip():
+    r = _measure(walk=(STAND, {'ax': 0.3}))
+    assert r['walk']['findings'] == ['display centre 0.25'], r['walk']          # the frame's point 0.3 is put at x: the legs at 0.5 are drawn 0.2 of a 1.25-wide frame to the right
+    assert r['walk']['source'] == {'height': 1.0, 'width': 1.0, 'centre_drift': 0.0, 'foot_drift': 0.0, 'colour_drift': 0.0}
+
+
+def test_a_jump_a_crouch_and_a_fall_change_their_height_by_nature_and_are_measured_not_judged():
+    low = [(30, 60, 70, 100)] * 4
+    r = _measure(jump=(low, {}), crouch=(low, {}), fall=(low, {}))
+    for m in ('jump', 'crouch', 'fall'):
+        assert r[m]['exempt'] and r[m]['findings'] == [] and r[m]['display']['height'] == 0.5, r[m]
+
+
+def test_a_motion_in_other_colours_is_a_defect_of_the_clip():
+    r = _measure(walk=(STAND, {}, (30, 200, 60)))
+    assert r['walk']['findings'] == ['source colour_drift 1.0'] and r['walk']['display']['height'] == 1.0, r['walk']
+
+
+def test_a_game_made_before_ref_h_says_its_source_is_not_measured_and_draws_by_the_standing_motion():
+    r = _measure(walk=(STAND, {'ref_h': 0}))
+    assert 'not_measured' in r['walk']['source'] and r['walk']['display']['height'] == 0.8, r['walk']          # 80/100 of a frame drawn 100/100 (motionRef: the idle's src_h)
+    assert r['walk']['findings'] == ['display height 0.8']
+
+
+def test_a_strip_that_is_not_what_its_entry_says_is_reported_loudly_not_measured():
+    motions = {'idle': _entry('idle', STAND)}
+    out = GM.consistency({'hero': motions}, {motions['idle']['path']: _strip(STAND[:2])})
+    assert out['roles']['hero']['error'].startswith('not measured: the strip is 200x100'), out
+
+
+def test_the_video_step_writes_the_consistency_of_every_motion_on_the_report(monkeypatch):
+    art = art_of(('pilot', 'hero'), stages=0)
+    use(monkeypatch, FakeVideo())
+    GM.draw_videos('studio', art, looks=LOOKS)
+    c = art.report['consistency']
+    assert sorted(c['roles']['pilot']) == sorted(GM.MOTIONS['hero']) and c['targets']['height'] == GM.CONSISTENCY_HEIGHT, c
+    assert all('display' in row and 'source' in row for row in c['roles']['pilot'].values()), c
