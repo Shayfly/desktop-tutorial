@@ -128,8 +128,16 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render
+      - name: Negative controls (browser, shard 2, design critic pages)
+        if: always() && matrix.shard == 2
+        timeout-minutes: 6
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py design_critic_scroll_pages
       # 2026-12-30 (the design critic photographs screen by screen): the browser controls of design_critic_scroll in a step of
-      # their own on shard 4; about 8 minutes of 3 captures and 1 claim run locally, an estimate for CI.
+      # their own on shard 4 (256 s locally), and those of design_critic_scroll_pages in one on shard 2 (87 s locally).
       - name: Negative controls (browser, shard 4, design critic)
         if: always() && matrix.shard == 4
         timeout-minutes: 10
