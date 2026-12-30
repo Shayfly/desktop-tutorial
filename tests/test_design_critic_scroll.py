@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import zlib
 import struct
@@ -23,7 +24,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import visual_qa as VQ
-from omni_prod.autonomous_core import AutonomousProductEngine
+from omni_prod.autonomous_core import AcceptanceFailure, AutonomousProductEngine, ExecutionReport
 from omni_prod.design_review import DesignCritic
 from omni_prod.repository_patch import FilePatch
 from tests.sandbox_double import PassedInner
@@ -82,30 +83,53 @@ class TheRealCapture(unittest.TestCase):
     """One capture and one round of claims, shared by the tests (about a minute of Chromium)."""
 
     @classmethod
-    def setUpClass(cls):
+    def find_chromium(cls):
         try:
             from playwright.sync_api import sync_playwright
         except ImportError:  # pragma: no cover
             raise unittest.SkipTest('playwright is required to open the page')
         with sync_playwright() as p:
-            cls.chromium = p.chromium.executable_path
-        repo = {'app.py': APP, 'page.html': PAGE}
-        cls.shots, cls.evidence = VQ.full_page_shots(repo, cls.run_in_sandbox)
-        claims = [('empty', '.gallery', 'desktop'), ('hidden', '.tray', 'both'), ('not_moving', '.tray', 'desktop'),
-                  ('broken_image', '.gallery', 'mobile'), ('hidden', '.ghost', 'desktop'), ('broken_image', '.broken', 'desktop'),
-                  ('not_moving', '.plate', 'desktop'), ('hidden', '.no-such-thing', 'desktop')]
-        cls.claims = {}
-        for at in range(0, len(claims), VQ.MAX_CLAIMS):
-            asked = [{'n': at + i, 'claim': c, 'selector': s, 'viewport': v} for i, (c, s, v) in
-                     enumerate(claims[at:at + VQ.MAX_CLAIMS])]
-            for r in VQ.verify_claims(repo, cls.run_in_sandbox, asked):
-                cls.claims[claims[r['n']][:2]] = r
+            TheRealCapture.chromium = p.chromium.executable_path
+
+    CLAIMS = (('empty', '.gallery', 'desktop'), ('hidden', '.tray', 'both'), ('not_moving', '.tray', 'desktop'),
+              ('broken_image', '.gallery', 'mobile'), ('hidden', '.ghost', 'desktop'), ('broken_image', '.broken', 'desktop'),
+              ('not_moving', '.plate', 'desktop'), ('hidden', '.no-such-thing', 'desktop'))
+    REPO = {'app.py': APP, 'page.html': PAGE}
+    done = {}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.find_chromium()
+
+    # the capture and the claims are each made once, when a test first asks: a negative control runs only what it needs
+    def capture(self):
+        if 'capture' not in self.done:
+            shots, evidence = VQ.full_page_shots(self.REPO, self.run_in_sandbox)
+            self.done['capture'] = ([s for s in shots if not s.get('overview')], [s for s in shots if s.get('overview')],
+                                    evidence)
+        return self.done['capture']
+
+    def claimed(self):
+        if 'claims' not in self.done:
+            got = {}
+            for at in range(0, len(self.CLAIMS), VQ.MAX_CLAIMS):
+                asked = [{'n': at + i, 'claim': c, 'selector': s, 'viewport': v} for i, (c, s, v) in
+                         enumerate(self.CLAIMS[at:at + VQ.MAX_CLAIMS])]
+                for r in VQ.verify_claims(self.REPO, self.run_in_sandbox, asked):
+                    got[self.CLAIMS[r['n']][:2]] = r
+            self.done['claims'] = got
+        return self.done['claims']
+
+    def orange(self):
+        from playwright.sync_api import sync_playwright
+        shots = self.capture()[0]
         with sync_playwright() as p:
             browser = p.chromium.launch()
             tab = browser.new_page()
-            cls.orange = {(s['viewport'], s['part']): tab.evaluate(ORANGE_SHARE, base64.b64encode(s['image']).decode())
-                          for s in cls.shots}
+            out = {(s['viewport'], s['part']): tab.evaluate(ORANGE_SHARE, base64.b64encode(s['image']).decode())
+                   for s in shots}
             browser.close()
+        return out
 
     @classmethod
     def run_in_sandbox(cls, repository, argv, label, profile=None):
@@ -125,18 +149,23 @@ class TheRealCapture(unittest.TestCase):
         return {'returncode': run.returncode, 'stdout': run.stdout, 'stderr': run.stderr}
 
     def test_every_viewport_is_photographed_screen_by_screen_within_its_bound(self):
-        self.assertEqual((self.evidence['status'], self.evidence['not_captured']), ('CAPTURED', []), self.evidence)
-        parts = {v: [s['screens'] for s in self.shots if s['viewport'] == v] for v in VQ.CAPTURE_VIEWS}
+        shots, _, evidence = self.capture()
+        self.assertEqual((evidence['status'], evidence['not_captured']), ('CAPTURED', []), evidence)
+        parts = {v: [s['screens'] for s in shots if s['viewport'] == v] for v in VQ.CAPTURE_VIEWS}
         self.assertEqual(parts['desktop'], [[1, 2], [3, 4], [5, 6], [7, 8], [9, 10]])
         self.assertEqual((len(parts['tablet']), len(parts['mobile'])), (2, 3))
-        self.assertEqual(sorted({x['viewport'] for x in self.evidence['screens_not_shown']}), ['mobile', 'tablet'])
+        for view, groups in parts.items():      # a long page takes more screens into a picture: none is left out
+            total = next(s['total_screens'] for s in shots if s['viewport'] == view)
+            self.assertEqual([n for g in groups for n in g], list(range(1, total + 1)), view)
+        self.assertNotIn('screens_not_shown', evidence)
 
     def test_the_gallery_revealed_on_scroll_and_its_lazy_photos_are_in_the_pictures(self):
-        for key, share in self.orange.items():
-            self.assertGreater(share, 0.03, f'{key}: no gallery photo in this picture ({self.orange})')
+        orange = self.orange()
+        for key, share in orange.items():
+            self.assertGreater(share, 0.03, f'{key}: no gallery photo in this picture ({orange})')
 
     def test_what_a_picture_cannot_show_is_measured(self):
-        for shot in (s for s in self.shots if s['part'] == 0):
+        for shot in (s for s in self.capture()[0] if s['part'] == 0):
             measured = shot['measured']
             self.assertIn(1, measured['moving_screens'], shot['viewport'])
             self.assertEqual(measured['controls'], [{'control': 'תפריט', 'changed': True}], shot['viewport'])
@@ -145,14 +174,75 @@ class TheRealCapture(unittest.TestCase):
 
     def test_the_false_findings_of_the_owners_build_are_refuted_by_measurement(self):
         for key in (('empty', '.gallery'), ('hidden', '.tray'), ('not_moving', '.tray'), ('broken_image', '.gallery')):
-            self.assertEqual(self.claims[key]['state'], 'refuted', (key, self.claims[key]))
+            self.assertEqual(self.claimed()[key]['state'], 'refuted', (key, self.claimed()[key]))
 
     def test_a_real_defect_is_confirmed_with_a_focused_picture(self):
         for key in (('hidden', '.ghost'), ('broken_image', '.broken'), ('not_moving', '.plate')):
-            self.assertEqual(self.claims[key]['state'], 'confirmed', (key, self.claims[key]))
-        self.assertEqual(self.claims[('broken_image', '.broken')]['shot'][:2], b'\xff\xd8')
+            self.assertEqual(self.claimed()[key]['state'], 'confirmed', (key, self.claimed()[key]))
+        self.assertEqual(self.claimed()[('broken_image', '.broken')]['shot'][:2], b'\xff\xd8')
         # an invented class name is no proof that something is missing
-        self.assertEqual(self.claims[('hidden', '.no-such-thing')]['state'], 'unverifiable')
+        self.assertEqual(self.claimed()[('hidden', '.no-such-thing')]['state'], 'unverifiable')
+
+
+class TheRealSiteOfPages(unittest.TestCase):
+    """Two long pages, one picture each: a fault on any screen of either is measured, and a claim is read on its page."""
+
+    @classmethod
+    def setUpClass(cls):
+        TheRealCapture.find_chromium()
+        app = APP.replace("HTML = open('page.html', 'rb').read()", "P = {'/': 'page.html', '/menu.html': 'menu.html'}")
+        app = app.replace("(HTML, 'text/html; charset=utf-8')",
+                          "(open(P.get(self.path, 'page.html'), 'rb').read(), 'text/html; charset=utf-8')")
+
+        def page(hidden, extra=''):
+            return ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}'
+                    'section{min-height:900px}</style><header><nav><a href="/menu.html">menu</a></nav></header>' + extra
+                    + ''.join(f'<section><h2>part {i}</h2>' + ('<p class="low" style="opacity:0">prices</p>' if i == hidden else '')
+                              + '</section>' for i in range(6)))
+        cls.repo = {'app.py': app, 'page.html': page(4, '<p class="card">fine</p>'),
+                    'menu.html': page(3, '<p class="card" style="opacity:0">gone</p>')}
+
+    def test_every_screen_of_every_page_is_photographed_and_read(self):
+        shots, evidence = VQ.full_page_shots(self.repo, TheRealCapture.run_in_sandbox)
+        self.assertNotIn('screens_not_shown', evidence)
+        for shot in shots:
+            self.assertEqual(shot['screens'], list(range(1, shot['total_screens'] + 1)))
+            self.assertIn('p.low', shot['measured']['hidden_in_view'], (shot['page'], shot['viewport']))
+
+    def test_a_claim_about_another_page_is_read_there(self):
+        claim = {'claim': 'hidden', 'selector': '.card', 'viewport': 'desktop'}
+        got = VQ.verify_claims(self.repo, TheRealCapture.run_in_sandbox,
+                               [dict(claim, n=0, page='menu.html'), dict(claim, n=1)], ['/', '/menu.html'])
+        self.assertEqual([r['state'] for r in sorted(got, key=lambda r: r['n'])], ['confirmed', 'refuted'])
+
+
+class TheRealOnePage(unittest.TestCase):
+    def test_a_one_page_site_is_also_one_whole_picture_per_viewport(self):
+        TheRealCapture.find_chromium()
+        page = ('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">'
+                '<section style="height:1500px">one page</section>')
+        shots, _ = VQ.full_page_shots({'app.py': APP, 'page.html': page}, TheRealCapture.run_in_sandbox)
+        overview = [s for s in shots if s.get('overview')]
+        self.assertEqual([s['viewport'] for s in overview], ['desktop', 'mobile'])
+        self.assertFalse(any(s['cut'] for s in overview))
+
+
+class TheRealWait(unittest.TestCase):
+    def test_a_video_that_never_loads_is_waited_for_once(self):
+        TheRealCapture.find_chromium()
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            tab = browser.new_page()
+            tab.set_content('<video src="data:video/mp4;base64,AAAA"></video>')
+            settle = VQ.FULL_SCRIPT.split("SETTLE = '''")[1].split("'''")[0]      # the capture's own wait
+            first = tab.evaluate(settle)
+            began = time.time()
+            second = tab.evaluate(settle)
+            took = time.time() - began
+            browser.close()
+        self.assertEqual((first['videos_pending'], second['videos_pending']), (1, 1))
+        self.assertLess(took, 1.5)
 
 
 class _Critic:
@@ -241,16 +331,184 @@ class TheLoop(unittest.TestCase):
         self.assertIn('measured: measured (.gallery)', repairer.received[0][0]['evidence']
                       + repairer.received[0][0]['message'] + str(repairer.received[0][0]))
         self.assertEqual(visual.design_critic.polish_compare,
-                         {'before': 1, 'after': 0, 'still_confirmed': 0, 'worse': False})
+                         {'before': 1, 'after': 0, 'still_confirmed': 0, 'worse': False, 'compared': True, 'not_compared': [],
+                          'pairs': ['visual|desktop', 'visual|mobile'], 'repository': AutonomousProductEngine._fingerprint({'page.py': 'v1\n'})})
 
     def test_a_polish_that_measures_worse_gives_way_to_the_version_before_it(self):
         worse = [{'kind': 'tiny_text', 'at': 'p', 'detail': '9px'}]
         sandbox = _Sandbox({'v0': 'confirmed', 'v1': 'confirmed'}, {'v1': worse})
         result, engine, visual, _ = build(sandbox)
         self.assertEqual((result.status, result.repository['page.py'], result.report.passed), ('ready', 'v0\n', True))
-        self.assertEqual(engine.trace[-1]['polish_reverted'], {'before': 1, 'after': 3, 'still_confirmed': 1, 'worse': True})
+        reverted = engine.trace[-1]['polish_reverted']
+        self.assertEqual({k: reverted[k] for k in ('before', 'after', 'still_confirmed', 'worse')},
+                         {'before': 1, 'after': 3, 'still_confirmed': 1, 'worse': True})
         # the evidence describes the version that ships
         self.assertEqual(visual.last_visual['viewports']['desktop']['findings'], [])
+
+
+class _OuterGate:
+    """The shape of every gate installed around the visual check (QualityAware, G-APPLE): it returns early when what is
+    below it failed, so it has never judged a version whose design critic failed it."""
+
+    def __init__(self, inner, refused):
+        self._inner, self.refused, self.judged = inner, refused, []
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def execute(self, *, repository, spec):
+        report = self._inner.execute(repository=repository, spec=spec)
+        if not report.passed:
+            return report
+        version = repository['page.py'].strip()
+        self.judged.append(version)
+        if version in self.refused:
+            return ExecutionReport(False, (AcceptanceFailure('gate-x', f'{version} breaks a blocking gate'),), report.build_log)
+        return report
+
+
+class _Versions:
+    def __init__(self):
+        self.n = 0
+
+    def repair(self, **kw):
+        self.n += 1
+        return (FilePatch('page.py', f'v{self.n}\n'),)
+
+
+WORSE = [{'kind': 'tiny_text', 'at': 'p', 'detail': '9px'}]
+ENV = {'OMNI_VISUAL_QA_ENFORCE': '', 'OMNI_REVIEW_FULL_PAGE': 'off', 'OMNI_VISUAL_MOTION': 'off'}
+
+
+def build_behind_gate(sandbox, refused):
+    visual = VQ.VisualQAExecutor(sandbox)
+    visual.design_critic = DesignCritic(_Critic(FINDING), request_text='a page with a gallery of our dishes')
+    gate = _OuterGate(visual, refused)
+    engine = AutonomousProductEngine(architect=SimpleNamespace(create_spec=lambda p: SPEC),
+                                     generator=SimpleNamespace(generate=lambda s: (FilePatch('page.py', 'v0\n'),)),
+                                     repairer=_Versions(), executor=gate, max_repair_rounds=4)
+    with mock.patch.dict(os.environ, ENV):
+        result = engine.build('a page with a gallery of our dishes')
+    return result, engine, visual, gate
+
+
+class TheRevert(unittest.TestCase):
+    def test_the_version_before_the_polish_ships_only_when_the_whole_chain_passes_it(self):
+        sandbox = _Sandbox({'v0': 'confirmed', 'v1': 'confirmed'}, {'v1': WORSE})
+        result, engine, visual, gate = build_behind_gate(sandbox, {'v0'})
+        self.assertEqual(gate.judged, ['v1', 'v0'])          # the older version was put before the outer gate
+        self.assertEqual((result.status, result.repository['page.py'], result.report.passed), ('ready', 'v1\n', True))
+        self.assertEqual(engine.trace[-1]['polish_revert_refused'], ['gate-x'])
+        self.assertEqual(visual.last_visual['viewports']['desktop']['findings'], WORSE)      # v1's own evidence
+
+    def test_a_comparison_of_an_earlier_version_never_reverts_a_later_one(self):
+        result, engine, visual, _ = build_behind_gate(_Sandbox({'v0': 'confirmed'}), set())
+        critic = visual.design_critic
+        critic.polish_compare = {'worse': True, 'repository': engine._fingerprint({'page.py': 'v1\n'})}
+        later, report = {'page.py': 'v2\n'}, result.report
+        with mock.patch.dict(os.environ, ENV):
+            kept, _ = engine._keep_better({'page.py': 'v0\n'}, later, report, SPEC, 2)
+        self.assertEqual(kept, later)
+
+
+class TheComparison(unittest.TestCase):
+    def test_only_what_both_runs_measured_is_compared(self):
+        visual = VQ.VisualQAExecutor(None)
+        visual.last_visual = {}
+        critic = SimpleNamespace(polish_rounds_used=1, polish_before={
+            'claims': [], 'repository': 'the version before', 'measured': {'visual|desktop': 1}})
+        # the tablet and the home page's capture were measured only after the polish (before, those runs failed)
+        visual._compare_polish(critic, {'page.py': 'v1\n'}, None, {'visual|desktop': 1, 'capture|/|desktop': 2})
+        self.assertEqual((critic.polish_compare['worse'], critic.polish_compare['not_compared']),
+                         (False, ['capture|/|desktop']))
+        visual._compare_polish(critic, {'page.py': 'v2\n'}, None, {'capture|/|desktop': 2})
+        self.assertFalse(critic.polish_compare['compared'])
+        half = {'screens_measured': 4, 'total_screens': 9, 'hidden_in_view': ['p'], 'broken_images': []}
+        self.assertEqual(VQ._measured({}, [{'page': '/', 'viewport': 'desktop', 'measured': half}]), {})
+
+    def test_what_the_polish_is_compared_with_survives_a_checkpoint(self):
+        from omni_prod import build_checkpoint as C
+        visual = VQ.VisualQAExecutor(None)
+        visual.design_critic = DesignCritic(None)
+        visual.design_critic.polish_before = {'claims': [{'n': 0}], 'measured': {'visual|desktop': 1}, 'repository': 'v0',
+                                              'review': {'status': 'REVIEWED'}}
+        saved = json.loads(C.canonical(C.capture_executors(SimpleNamespace(executor=visual))))
+        again = VQ.VisualQAExecutor(None)
+        again.design_critic = DesignCritic(None)
+        C.restore_executors(SimpleNamespace(executor=again), saved)
+        self.assertEqual(again.design_critic.polish_before, visual.design_critic.polish_before)
+
+
+class TheClaimedPage(unittest.TestCase):
+    def test_a_page_named_in_the_selector_is_the_page_of_the_claim(self):
+        critic = DesignCritic(_Critic({}), request_text='')
+        review = {'findings': [{'severity': 'must_fix', 'claim': 'hidden', 'selector': 'menu.html .card'},
+                               {'severity': 'must_fix', 'claim': 'hidden', 'selector': '.card', 'page': '/menu.html'},
+                               {'severity': 'must_fix', 'claim': 'hidden', 'selector': 'section .card'}]}
+        self.assertEqual([(c['selector'], c.get('page')) for c in critic.claims(review)],
+                         [('.card', 'menu.html'), ('.card', '/menu.html'), ('section .card', None)])
+
+    def test_on_a_site_of_pages_nothing_is_missing_on_the_word_of_the_home_page_alone(self):
+        def run(repository, argv, label, profile=None):
+            path, asked = argv[-1], json.loads(repository[VQ.CLAIMS_FILE])
+            out = [{'n': c['n'], 'state': 'refuted' if (c['claim'] == 'missing_text' and path == '/menu.html') else 'confirmed',
+                    'measured': 'x', 'absent': c['claim'] == 'hidden'} for c in asked]
+            return {'stdout': 'OMNI_VISUAL_VERIFY ' + json.dumps(out)}
+        claims = [{'n': 0, 'claim': 'missing_text', 'text': 'prices', 'viewport': 'desktop'},
+                  {'n': 1, 'claim': 'hidden', 'selector': 'video', 'viewport': 'desktop'}]
+        got = VQ.verify_claims({'index.html': ''}, run, claims, ['/', '/menu.html'])
+        self.assertEqual([r['state'] for r in sorted(got, key=lambda r: r['n'])], ['refuted', 'unverifiable'])
+
+
+class TheLostMeasuringRun(unittest.TestCase):
+    def test_a_first_run_that_times_out_still_photographs_the_viewport(self):
+        def run(repository, argv, label, profile=None):
+            if argv[-1] not in ('pictures', 'overview'):
+                raise TimeoutError('the sandbox stopped the run')
+            data = {'pages': ['/'], 'page': '/', 'parts': 1, 'sheet': {'screens': [1], 'total_screens': 1}}
+            return {'stdout': 'OMNI_VISUAL_FULL ' + json.dumps(data) + '\nOMNI_VISUAL_FULL_SHOT ' + ORANGE}
+        shots, evidence = VQ.full_page_shots({'index.html': ''}, run)
+        self.assertEqual([s['viewport'] for s in shots if not s.get('overview')], list(VQ.CAPTURE_VIEWS))
+        self.assertEqual({m['reason'] for m in evidence['not_captured']}, {'not measured: the measuring run failed'})
+
+
+class TheOtherReviewers(unittest.TestCase):
+    def test_the_site_judge_is_told_how_the_screens_are_laid_out(self):
+        from omni_prod import brief_judge as B
+        self.assertIn('row by row', B.SITE_SYSTEM)
+        self.assertNotIn('columns', B.SITE_SYSTEM)
+
+    def test_the_site_judge_is_given_no_more_pictures_than_its_cap_pays_for(self):
+        from omni_prod import brief_judge as B
+        from omni_prod.game_free.judge import GameJudge
+        repo = {'index.html': '<p>x</p>'}
+
+        def shot(viewport, part=0, **more):
+            return {'page': '/', 'viewport': viewport, 'image': f'{viewport}{part}'.encode(), 'cut': False, 'part': part,
+                    **more}
+        visual = VQ.VisualQAExecutor(None)
+        visual.last_shots_repository = B.web_files(repo)
+        visual.last_visual = {'full_page': {'status': 'CAPTURED', 'more_pages': 0}}
+        visual.last_full_shots = [shot(v, i) for v, n in (('desktop', 5), ('tablet', 2), ('mobile', 3)) for i in range(n)]
+        visual.last_overview_shots = [shot('desktop', overview=True), shot('mobile', overview=True)]
+        stage = object.__new__(B.SiteJudge)
+        _, names, _, whole = stage._pictures(SimpleNamespace(executor=visual), SimpleNamespace(repository=repo))
+        self.assertEqual((names, whole), (['/ desktop', '/ mobile'], True))
+        both = sum(GameJudge.worst_of(system, 'א' * 1500, (b'',) * len(names), tokens) for system, tokens in (
+            (B.SITE_SYSTEM, B.SITE_MAX_TOKENS), (B.SECOND_SYSTEM + B.SITE_RULES + B.CONTENT_RULE, B.SECOND_MAX_TOKENS)))
+        self.assertLessEqual(both, B.SITE_CAP_USD)          # so a "no" still gets its second look
+
+    def test_a_picture_of_photographs_needs_no_text_but_some_picture_is_read(self):
+        from omni_prod.site_content import crew_review as CR
+        from tests import test_site_crew_code_review as T
+        def codes(seen, bare):
+            _, problems = CR.validate(T.review(seen=seen), pictures=['one', 'two'], points=T.POINTS, source=T.SOURCE,
+                                      sent=T.SENT, bare=frozenset(bare))
+            return sorted({p['code'] for p in problems})
+        read = {'one': ['לחם מחמצת אפוי כל בוקר'], 'two': []}
+        self.assertEqual(codes(read, {'one', 'two'}), [])
+        self.assertEqual(codes(read, set()), ['SEEN_COUNT'])           # a first-screen picture always holds text
+        self.assertEqual(codes({'one': [], 'two': []}, {'one', 'two'}), ['SEEN_NOT_FROM_PICTURES'])
 
 
 if __name__ == '__main__':

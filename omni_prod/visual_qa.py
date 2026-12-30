@@ -506,13 +506,17 @@ FULL_PAGE_MODES = ('off', 'on')
 MAX_FULL_PAGES = 5                   # the home page and four more
 SHOT_LIMIT = 70000                   # base64 characters of one picture: the sandbox returns the last 100,000 of stdout
 CAPTURE_VIEWS = {'desktop': (1440, 900, False), 'tablet': (820, 1180, True), 'mobile': (390, 844, True)}
-# (most pictures, screens in a picture, columns, width of one screen in the picture). 'one': a one-page site, 10 pictures;
+# (most pictures, screens a picture, width of one screen in it). A long page takes MORE screens into each picture at a
+# smaller FRAME_WIDTHS (24 screens or more in one picture) before any screen is left out. 'one': a one-page site, 10 pictures;
 # 'many': one picture per page on the desktop and the phone, and the tablet on the home page only while pages <= 4
 # (g_apple.reviewers.MAX_REVIEW_IMAGES pictures fit one review call).
-CAPTURE_LAYOUT = {'one': {'desktop': (5, 2, 1, 1000), 'tablet': (2, 2, 2, 615), 'mobile': (3, 3, 3, 390)},
-                  'many': {'desktop': (1, 4, 2, 720), 'tablet': (1, 4, 4, 390), 'mobile': (1, 4, 4, 390)}}
+CAPTURE_LAYOUT = {'one': {'desktop': (5, 2, 1000), 'tablet': (2, 2, 615), 'mobile': (3, 3, 390)},
+                  'many': {'desktop': (1, 4, 720), 'tablet': (1, 4, 390), 'mobile': (1, 4, 390)}}
+FRAME_WIDTHS = {'desktop': (1000, 720, 480, 360), 'tablet': (615, 480, 390, 300, 240), 'mobile': (390, 360, 288, 240, 180)}
+SHEET_MAX = (1560, 1800)             # the widest and tallest picture
 TABLET_PAGES = 4                     # a site of more pages gets no tablet picture, and the evidence says so
-CAPTURE_LIMITS = {'scroll_steps': 40, 'controls': 5}
+# every screen of a page is measured, not only the photographed ones, within these; a page not measured to its end says so
+CAPTURE_LIMITS = {'scroll_steps': 40, 'controls': 5, 'measured_screens': 40, 'measure_s': 45}
 
 
 def full_page_mode() -> str:
@@ -543,10 +547,12 @@ SETTLE = '''async () => {
   const wait = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
   const once = (el, ok) => new Promise(r => { el.addEventListener(ok, r, {once: true}); el.addEventListener('error', r, {once: true}); });
   if (document.fonts) await wait(document.fonts.ready, 3000);
-  await wait(Promise.all([...document.images].map(i => i.complete ? 0 : once(i, 'load'))), 4000);
-  await wait(Promise.all([...document.querySelectorAll('video')].map(v => (v.readyState >= 2 || v.poster) ? 0 : once(v, 'loadeddata'))), 3000);
-  return {images_pending: [...document.images].filter(i => !i.complete).length,
-          videos_pending: [...document.querySelectorAll('video')].filter(v => v.readyState < 2 && !v.poster).length};
+  const images = () => [...document.images].filter(i => !i.complete);
+  const videos = () => [...document.querySelectorAll('video')].filter(v => v.readyState < 2 && !v.poster);
+  await wait(Promise.all(images().filter(i => !i._omniLate).map(i => once(i, 'load'))), 4000);
+  await wait(Promise.all(videos().filter(v => !v._omniLate).map(v => once(v, 'loadeddata'))), 3000);
+  for (const late of [...images(), ...videos()]) late._omniLate = true;     // timed out once: not waited for again
+  return {images_pending: images().length, videos_pending: videos().length};
 }'''
 HEIGHT = "() => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"
 def to(page, y, ms):
@@ -576,20 +582,38 @@ _FULL_BODY = r"""
 INDEX, PART = int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 0
 VIEW = VIEWS[sys.argv[1]]
 MAX_PAGES, LIMIT, LAYOUT, TABLET_PAGES = @PAGES@, @LIMIT@, @LAYOUT@, @TABLET@
+WIDTHS, SHEET_MAX, MEASURED, MEASURE_S = @WIDTHS@, @SHEET@, @SCREENS@, @BUDGET@
+OVERVIEW = len(sys.argv) > 4 and sys.argv[4] == "overview"     # a one-page site whole in one picture, for brief_judge
+PICTURES_ONLY = len(sys.argv) > 4 and sys.argv[4] == "pictures"   # the run that also measures failed: the pictures alone
+def grid(per, pref):
+    for fw in WIDTHS[sys.argv[1]]:
+        if fw > pref:
+            continue
+        fh = round(fw * VIEW[1] / VIEW[0])
+        cols = max(1, min(per, (SHEET_MAX[0] + 6) // (fw + 6)))
+        if math.ceil(per / cols) * (fh + 6) - 6 <= SHEET_MAX[1]:
+            return fw, fh, cols, per
+    cols = (SHEET_MAX[0] + 6) // (fw + 6)
+    return fw, fh, cols, cols * ((SHEET_MAX[1] + 6) // (fh + 6))
 LINKS = '''() => { const seen = [];
   for (const sel of ['header nav a[href]', 'nav a[href]']) {
     for (const a of document.querySelectorAll(sel)) { let u; try { u = new URL(a.getAttribute('href'), location.href); } catch (e) { continue; }
       if (u.origin !== location.origin) continue; if (!seen.includes(u.pathname)) seen.push(u.pathname); }
     if (seen.length) break; }
   return seen; }'''
-SEEN = '''() => { const vh = innerHeight, hidden = [];
+# every element of the document that is invisible, scrolled to the middle of the screen and read again: hidden only when it is
+# still invisible there, so what reveals on scroll is not flagged and no band of any screen is left unread
+SEEN = '''async () => { const hidden = [], wait = ms => new Promise(r => setTimeout(r, ms));
   const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\\s+/)[0] : '');
-  for (const el of document.querySelectorAll('h1,h2,h3,p,li,figure,img,video')) {
-    const r = el.getBoundingClientRect();
-    if (!r.width || !r.height || r.top > vh * 0.75 || r.bottom < vh * 0.25) continue;
-    if (!['IMG', 'VIDEO'].includes(el.tagName) && !el.textContent.trim()) continue;
-    let o = 1; for (let a = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1');
-    if (o < 0.05) hidden.push(name(el)); }
+  const low = el => { let o = 1; for (let a = el; a; a = a.parentElement) o *= parseFloat(getComputedStyle(a).opacity || '1'); return o < 0.05; };
+  const found = [...document.querySelectorAll('h1,h2,h3,p,li,figure,img,video')].filter(el => { const r = el.getBoundingClientRect();
+    return r.width && r.height && (['IMG', 'VIDEO'].includes(el.tagName) || el.textContent.trim()) && low(el); });
+  let read = 0;
+  for (const el of found) {
+    if (hidden.includes(name(el))) continue;
+    if (read++ >= 20) break;
+    el.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'}); await wait(600);
+    if (low(el)) hidden.push(name(el)); }
   return {hidden, broken: [...document.images].filter(i => i.complete && i.getAttribute('src') && !i.naturalWidth).map(name)}; }'''
 CONTROLS = ('button[aria-expanded], [role=button][aria-expanded], summary, button[class*=burger i], button[class*=menu i], '
             '[class*=gallery i] button, [class*=slider i] button, [class*=carousel i] button')
@@ -630,7 +654,7 @@ with sync_playwright() as p:
         paths = [home] + [x for x in page.evaluate(LINKS) if x not in (home, "/", "/index.html")]
         out["pages"], out["more_pages"] = paths[:MAX_PAGES], max(0, len(paths) - MAX_PAGES)
         many = len(out["pages"]) > 1
-        most, per, cols, fw = LAYOUT["many" if many else "one"][sys.argv[1]]
+        most, per, pref = LAYOUT["many" if many or OVERVIEW else "one"][sys.argv[1]]
         if many and sys.argv[1] == "tablet" and (INDEX or len(out["pages"]) > TABLET_PAGES):
             most = 0
         if INDEX < len(out["pages"]) and most:
@@ -642,30 +666,39 @@ with sync_playwright() as p:
             settle = ready(page, vh)
             height = int(page.evaluate(HEIGHT))
             total = max(1, math.ceil(height / vh))
+            fw, fh, cols, per = grid(max(per, math.ceil(total / most)), pref)
             room = most * per
             chosen = list(range(total)) if total <= room else sorted({round(i * (total - 1) / (room - 1)) for i in range(room)})
             out["parts"] = max(1, math.ceil(len(chosen) / per))
             mine = chosen[PART * per:(PART + 1) * per]
-            frames, hidden, broken, moving = [], [], [], []
-            for n in (chosen if PART == 0 else mine):
+            frames, moving = [], []
+            def look(n, measure):
                 to(page, max(0, min(n * vh, height - vh)), 600)
                 page.evaluate(SETTLE)
                 frame = page.screenshot(type="jpeg", quality=82, full_page=False)
-                if PART == 0:
-                    seen = page.evaluate(SEEN)
-                    hidden += [x for x in seen["hidden"] if x not in hidden]
-                    broken += [x for x in seen["broken"] if x not in broken]
+                if measure:
                     page.wait_for_timeout(400)
                     if page.screenshot(type="jpeg", quality=82, full_page=False) != frame:
                         moving.append(n + 1)
-                if n in mine:
-                    frames.append(frame)
-            if PART == 0:
+                return frame
+            started, measuring = time.time(), PART == 0 and not OVERVIEW and not PICTURES_ONLY
+            for n in mine:                               # the pictures first: the time limit never costs a picture
+                frames.append(look(n, measuring))
+            if measuring:
+                measured = len(mine)
+                for n in range(min(total, MEASURED)):
+                    if n in mine:
+                        continue
+                    if time.time() - started > MEASURE_S:
+                        break
+                    look(n, True)
+                    measured += 1
+                seen = page.evaluate(SEEN)
                 to(page, 0, 200)
-                out["measured"] = dict(settle, hidden_in_view=hidden[:8], broken_images=broken[:8], moving_screens=moving,
+                out["measured"] = dict(settle, hidden_in_view=seen["hidden"][:8], broken_images=seen["broken"][:8],
+                                       moving_screens=sorted(moving), screens_measured=measured, total_screens=total,
                                        controls=press(page))
             if frames:
-                fh = round(fw * vh / vw)
                 used = min(cols, len(frames))
                 rows = math.ceil(len(frames) / used)
                 html = ("<!doctype html><html><head><style>html,body{margin:0;background:#888}body{display:grid;gap:6px;"
@@ -702,7 +735,9 @@ def _sandbox_script(body: str) -> str:
     text = _BOOT + body
     for key, value in (('@VIEWS@', repr(CAPTURE_VIEWS)), ('@STEPS@', str(CAPTURE_LIMITS['scroll_steps'])),
                        ('@CONTROLS@', str(CAPTURE_LIMITS['controls'])), ('@PAGES@', str(MAX_FULL_PAGES)),
-                       ('@LIMIT@', str(SHOT_LIMIT)), ('@LAYOUT@', repr(CAPTURE_LAYOUT)), ('@TABLET@', str(TABLET_PAGES))):
+                       ('@LIMIT@', str(SHOT_LIMIT)), ('@LAYOUT@', repr(CAPTURE_LAYOUT)), ('@TABLET@', str(TABLET_PAGES)),
+                       ('@WIDTHS@', repr(FRAME_WIDTHS)), ('@SHEET@', repr(SHEET_MAX)),
+                       ('@SCREENS@', str(CAPTURE_LIMITS['measured_screens'])), ('@BUDGET@', str(CAPTURE_LIMITS['measure_s']))):
         text = text.replace(key, value)
     return text
 
@@ -722,6 +757,7 @@ CLAIMS_FILE = '.omni/_sandbox/claims.json'
 
 _VERIFY_BODY = r"""
 CLAIMED = json.load(open(".omni/_sandbox/claims.json", encoding="utf-8"))
+PATH = sys.argv[2] if len(sys.argv) > 2 else "/"
 MEASURE = '''([claim, selector, text]) => {
   const flat = s => String(s || '').toLowerCase().replace(/\\s+/g, ' ').trim();
   if (claim === 'missing_text') {
@@ -737,7 +773,7 @@ MEASURE = '''([claim, selector, text]) => {
     if (vis.length) return {state: 'refuted', measured: vis.length + ' of ' + all.length + ' matching elements are visible'};
     if (all.length) return {state: 'confirmed', measured: all.length + ' matching elements, none visible after scrolling to them'};
     return /[.#]/.test(selector) ? {state: 'unverifiable', measured: 'no element matches this class or id'}
-                                 : {state: 'confirmed', measured: 'no such element on the page'};
+                                 : {state: 'confirmed', measured: 'no such element on the page', absent: true};
   }
   if (!vis.length) return {state: 'unverifiable', measured: 'no visible element matches'};
   const el = vis[0];
@@ -797,7 +833,9 @@ with sync_playwright() as p:
     b = browser(p)
     try:
         page = context(b, sys.argv[1]).new_page()
-        page.goto(base + "/", wait_until="load", timeout=15000)
+        answer = page.goto(base + PATH, wait_until="load", timeout=15000)
+        if answer is not None and answer.status >= 400:
+            raise RuntimeError("the site has no page %s (HTTP %d)" % (PATH, answer.status))
         page.wait_for_timeout(600)
         vh = VIEWS[sys.argv[1]][1]
         ready(page, vh)
@@ -847,26 +885,42 @@ print("OMNI_VISUAL_VERIFY " + json.dumps(results, ensure_ascii=False))
 VERIFY_SCRIPT = _sandbox_script(_VERIFY_BODY).replace('@CLAIM_LIMIT@', str(CLAIM_SHOT_LIMIT))
 
 
-def verify_claims(repository, run, claims: list[dict]) -> list[dict]:
-    """[{'n', 'state': confirmed|refuted|unverifiable, 'measured', 'viewport', 'shot': jpeg bytes|None}] for claims
-    [{'n', 'claim', 'selector', 'text', 'viewport'}], measured on "/". One run per viewport named; a claim of 'both' is
-    confirmed when either shows it. Claims past MAX_CLAIMS and failed runs are unverifiable, with the reason. Never raises
+def _page_path(name: str) -> str:
+    """The path of a page as a reviewer may name it: 'menu.html', '/menu.html', '/', 'index.html'."""
+    name = str(name or '').strip()
+    return '/' if name in ('', '/', 'index.html', '/index.html') else '/' + name.lstrip('/')
+
+
+def verify_claims(repository, run, claims: list[dict], pages: list[str] | None = None) -> list[dict]:
+    """[{'n', 'state': confirmed|refuted|unverifiable, 'measured', 'viewport', 'page', 'shot': jpeg bytes|None}] for claims
+    [{'n', 'claim', 'selector', 'text', 'viewport', 'page'?}]. A claim is measured on the page it names ("/" when it names
+    none); `pages` is the site's page list when the capture found it: then words missing with no page named count only when
+    every page lacks them, and "no such element" needs the page named. One run per viewport and page; 'both' is confirmed
+    when either viewport shows it. Claims past MAX_CLAIMS and failed runs are unverifiable, with the reason. Never raises
     for a failed run (a cancel, a deadline or a budget stop still ends the build)."""
     from .verification_verdict import reraise_control
     best: dict[int, dict] = {c['n']: {'n': c['n'], 'state': 'unverifiable', 'measured': 'past the bound of claims measured',
                                       'viewport': None, 'shot': None} for c in claims}
     rank = {'confirmed': 2, 'refuted': 1, 'unverifiable': 0}
-    asked = claims[:MAX_CLAIMS]
-    for view in CAPTURE_VIEWS:
-        mine = [c for c in asked if view in ({'phone': ('mobile',), 'mobile': ('mobile',), 'tablet': ('tablet',),
-                                               'both': ('desktop', 'mobile')}.get(c.get('viewport'), ('desktop',)))]
-        if not mine:
-            continue
+    known = list(dict.fromkeys(_page_path(p) for p in pages or ()))
+    many = len(known) > 1
+    groups: dict[tuple[str, str], list[dict]] = {}
+    where: dict[int, list[str]] = {}
+    for c in claims[:MAX_CLAIMS]:
+        everywhere = c.get('claim') == 'missing_text' and not c.get('page') and many
+        where[c['n']] = known if everywhere else [_page_path(c.get('page'))]
+        for view in {'phone': ('mobile',), 'mobile': ('mobile',), 'tablet': ('tablet',),
+                     'both': ('desktop', 'mobile')}.get(c.get('viewport'), ('desktop',)):
+            for path in where[c['n']]:
+                groups.setdefault((view, path), []).append(c)
+    got: dict[tuple[int, str], dict[str, dict]] = {}          # (claim, viewport) -> {page: answer}
+    for at, ((view, path), mine) in enumerate(groups.items()):
         try:
-            staged, argv = staged_script(repository, 'visual_verify', VERIFY_SCRIPT, view)
+            staged, argv = staged_script(repository, 'visual_verify', VERIFY_SCRIPT, view, path)
             staged[CLAIMS_FILE] = json.dumps([{k: c.get(k) for k in ('n', 'claim', 'selector', 'text')} for c in mine],
                                              ensure_ascii=False)
-            stdout = str(run(staged, argv, f'visual-verify-{view}', profile=BROWSER_PROFILE).get('stdout', ''))
+            label = f'visual-verify-{view}' + (f'-{at}' if path != '/' else '')
+            stdout = str(run(staged, argv, label, profile=BROWSER_PROFILE).get('stdout', ''))
             lines = [x for x in stdout.splitlines() if x.startswith('OMNI_VISUAL_VERIFY ')]
             results = json.loads(lines[-1][len('OMNI_VISUAL_VERIFY '):])
             why = next((x for x in stdout.splitlines() if x.startswith('OMNI_VISUAL_VERIFY_ERROR ')), 'no result')
@@ -875,18 +929,24 @@ def verify_claims(repository, run, claims: list[dict]) -> list[dict]:
             results, why = [], f'{type(exc).__name__}: {exc}'[:200]
         answered = {r.get('n'): r for r in results if isinstance(r, dict) and r.get('state') in rank}
         for c in mine:
-            r = answered.get(c['n'])
-            if r is None:
-                if best[c['n']]['viewport'] is None:
-                    best[c['n']]['measured'] = why
-                continue
-            if best[c['n']]['viewport'] is None or rank[r['state']] > rank[best[c['n']]['state']]:
-                try:
-                    shot = base64.b64decode(r.get('shot') or '', validate=True) or None
-                except ValueError:
-                    shot = None
-                best[c['n']] = {'n': c['n'], 'state': r['state'], 'measured': str(r.get('measured', ''))[:200],
-                                'viewport': view, 'shot': shot}
+            r = answered.get(c['n']) or {'state': 'unverifiable', 'measured': why}
+            if r.get('absent') and many and not c.get('page'):
+                r = {'state': 'unverifiable', 'measured': 'a site of several pages: "no such element" needs the page named'}
+            got.setdefault((c['n'], view), {})[path] = r
+    for (n, view), answers in got.items():
+        states = [a['state'] for a in answers.values()]
+        if len(where[n]) > 1:            # words looked for on every page: missing only when no page has them
+            state = 'refuted' if 'refuted' in states else ('confirmed' if set(states) == {'confirmed'} else 'unverifiable')
+        else:
+            state = states[0]
+        path, r = next(((p, a) for p, a in answers.items() if a['state'] == state), next(iter(answers.items())))
+        if best[n]['viewport'] is None or rank[state] > rank[best[n]['state']]:
+            try:
+                shot = base64.b64decode(r.get('shot') or '', validate=True) or None
+            except ValueError:
+                shot = None
+            best[n] = {'n': n, 'state': state, 'measured': str(r.get('measured', ''))[:200], 'viewport': view,
+                       'page': path, 'shot': shot}
     return list(best.values())
 
 
@@ -927,21 +987,26 @@ def full_page_shots(repository, run) -> tuple[list[dict], dict]:
             most = max(layout[name][0] for layout in CAPTURE_LAYOUT.values())
             part, parts = 0, 1
             while part < min(parts, most):
-                argv_part = (str(index), str(part))
-                label = f'visual-full-{name}-{index}' + (f'-{part}' if part else '')
-                try:
-                    staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, *argv_part)
-                    result = run(staged, argv, label, profile=BROWSER_PROFILE)
-                    data, shot = parse_full(result.get('stdout', ''))
-                    why = None if data is not None else 'no full-page report'
-                except Exception as exc:
-                    reraise_control(exc)
-                    data, shot, why = None, None, f'{type(exc).__name__}: {exc}'[:200]
                 part_key = {'part': part} if part else {}
+                label = f'visual-full-{name}-{index}' + (f'-{part}' if part else '')
+                extra: tuple = ()
+                while True:
+                    try:
+                        staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, str(index), str(part), *extra)
+                        data, shot = parse_full(run(staged, argv, label, profile=BROWSER_PROFILE).get('stdout', ''))
+                        why = None if data is not None else 'no full-page report'
+                    except Exception as exc:
+                        reraise_control(exc)
+                        data, shot, why = None, None, f'{type(exc).__name__}: {exc}'[:200]
+                    if data is not None or part or extra:
+                        break
+                    extra = ('pictures',)        # the first run also measures and may run out of time: never lose the viewport
                 if data is None:
                     missed.append({'viewport': name, 'index': index, **part_key, 'reason': why})
                     part += 1
                     continue
+                if extra:
+                    missed.append({'viewport': name, 'index': index, 'reason': 'not measured: the measuring run failed'})
                 if pages is None:
                     pages = [str(p) for p in data['pages']]        # the site's pages as the first run found them
                     more = int(data.get('more_pages') or 0) + max(0, len(pages) - MAX_FULL_PAGES)
@@ -966,6 +1031,21 @@ def full_page_shots(repository, run) -> tuple[list[dict], dict]:
                         unshown.append({'page': str(path), 'viewport': name, 'total_screens': sheet.get('total_screens')})
                 part += 1
             index += 1
+    if pages is not None and len(pages) == 1:
+        # one picture of the whole page per viewport for brief_judge, whose two looks are paid for by picture
+        for name in ('desktop', 'mobile'):
+            try:
+                staged, argv = staged_script(repository, 'visual_full', FULL_SCRIPT, name, '0', '0', 'overview')
+                data, shot = parse_full(run(staged, argv, f'visual-overview-{name}', profile=BROWSER_PROFILE).get('stdout', ''))
+                why = (data or {}).get('error') or 'no sheet was returned'
+            except Exception as exc:
+                reraise_control(exc)
+                data, shot, why = None, None, f'{type(exc).__name__}: {exc}'[:200]
+            if not shot or not (data or {}).get('page'):
+                missed.append({'viewport': name, 'index': 0, 'overview': True, 'reason': why})
+                continue
+            shots.append({'page': str(data['page']), 'viewport': name, 'image': shot, 'overview': True,
+                          'cut': bool((data.get('sheet') or {}).get('cut'))})
     status = 'CAPTURED' if shots and not missed else ('PARTIAL' if shots else 'NOT_RUN')
     out = {'status': status, 'pages': pages or [], 'more_pages': more, 'sheets': sheets, 'not_captured': missed}
     if unshown:
@@ -1469,6 +1549,7 @@ class VisualQAExecutor:
         self.full_page_review = True       # False on a game: OMNI_REVIEW_FULL_PAGE is for a site's pages, a game has one canvas
         self.last_shots = None             # {viewport: screenshot bytes} of the last check (G-APPLE's reviewers read them)
         self.last_full_shots = None        # OMNI_REVIEW_FULL_PAGE=on: every page whole, [{'page', 'viewport', 'image', 'cut'}]
+        self.last_overview_shots = None    # a one-page site: the whole page in one picture per viewport (brief_judge)
         self.last_shots_repository = None  # ((path, sha256), ...) of what those pictures are of (brief_judge.web_files)
         self.last_visual: dict | None = None
         self.visual_rounds: list[dict] = []
@@ -1478,19 +1559,24 @@ class VisualQAExecutor:
         if not self.full_page_review:
             return None
         full, self.last_visual['full_page'] = full_page_shots(repository, run)
-        return full
+        self.last_overview_shots = [s for s in full if s.get('overview')] or None
+        return [s for s in full if not s.get('overview')]
 
     def __getattr__(self, item):
         return getattr(self._inner, item)
 
-    def _evidence(self, critic, review, repository, run, measured: int) -> None:
+    def _claim_results(self, repository, run, asked) -> list[dict]:
+        pages = ((self.last_visual or {}).get('full_page') or {}).get('pages')
+        return verify_claims(repository, run, asked, pages) if asked else []
+
+    def _evidence(self, critic, review, repository, run, measured: dict) -> None:
         """Measures each must_fix of this review in the browser before it may start a repair (verify_claims), and keeps
         what a polish round is to be compared with. A critic with no evidence step (a test double) is left as it is."""
         claims = getattr(critic, 'claims', None)
         if not callable(claims) or getattr(critic, 'polish_rounds_used', 0):
             return
         asked = claims(review)
-        results = verify_claims(repository, run, asked) if asked else []
+        results = self._claim_results(repository, run, asked)
         for r in results:
             shot = r.pop('shot', None)
             if shot and self.screenshot_sink is not None:
@@ -1501,19 +1587,29 @@ class VisualQAExecutor:
         critic.apply_evidence(review, results)
         confirmed = [c for c in asked if any(r['n'] == c['n'] and r['state'] == 'confirmed' for r in results)]
         if confirmed:
-            critic.polish_before = {'claims': confirmed, 'measured': measured}
+            critic.polish_before = {'claims': confirmed, 'measured': measured, 'repository': _version(repository),
+                                    'review': review}
 
-    def _compare_polish(self, critic, repository, run, measured: int) -> None:
-        """Before and after the one polish round, in the same measurements: the claims still confirmed plus what visual QA
-        and the capture measured. `worse` is read by the engine, which then ships the version from before the polish."""
+    def _compare_polish(self, critic, repository, run, measured: dict) -> None:
+        """A version written by the polish round (or after it) against the one before it, in the same measurements and only
+        in what both runs measured: a (page, viewport) pair, a claim that could be checked. `polish_compare` names the
+        version it measured; the engine ships the older one only for that version, and only if the whole chain passes it."""
+        critic.polish_compare = None
         before = getattr(critic, 'polish_before', None)
-        if not before or not getattr(critic, 'polish_rounds_used', 0):
+        version = _version(repository)
+        if not before or not getattr(critic, 'polish_rounds_used', 0) or before['repository'] == version:
             return
-        critic.polish_before = None
-        still = [r for r in verify_claims(repository, run, before['claims']) if r['state'] == 'confirmed']
-        was, now = len(before['claims']) + before['measured'], len(still) + measured
-        critic.polish_compare = {'before': was, 'after': now, 'still_confirmed': len(still), 'worse': now > was}
-        self.last_visual['polish_compare'] = dict(critic.polish_compare)
+        states = {r['n']: r['state'] for r in self._claim_results(repository, run, before['claims'])}
+        checked = [c for c in before['claims'] if states.get(c['n'], 'unverifiable') != 'unverifiable']
+        pairs = sorted(set(before['measured']) & set(measured))
+        still = sum(states[c['n']] == 'confirmed' for c in checked)
+        was = len(checked) + sum(before['measured'][k] for k in pairs)
+        now = still + sum(measured[k] for k in pairs)
+        out = {'repository': version, 'compared': bool(checked or pairs), 'before': was, 'after': now,
+               'still_confirmed': still, 'pairs': pairs,
+               'not_compared': sorted(set(before['measured']) ^ set(measured)), 'worse': now > was}
+        critic.polish_compare = out
+        self.last_visual['polish_compare'] = dict(out)
 
     def execute(self, *, repository, spec):
         report = self._inner.execute(repository=repository, spec=spec)
@@ -1615,6 +1711,7 @@ class VisualQAExecutor:
         from .brief_judge import web_files
         self.last_shots_repository = web_files(repository)
         self.last_full_shots = None
+        self.last_overview_shots = None
         blocking = [(v, f) for v, e in viewports.items() for f in e.get('findings', []) if f['kind'] in enforce]
         if status == 'NOT_RUN' and not blocking:       # T4: a viewport that was not inspected verified nothing
             self.last_visual = {'status': 'NOT_RUN', 'mode': 'enforce' if enforce else 'shadow', 'viewports': viewports}
@@ -1643,9 +1740,13 @@ class VisualQAExecutor:
                 self.last_full_shots = full
             critic = self.design_critic
             if critic is not None:
-                measured = sum(len(f) for f in (e.get('findings') or () for e in viewports.values())) + _defects(full)
-                self._compare_polish(critic, repository, run, measured)
+                measured = _measured(viewports, full)
                 try:
+                    if getattr(critic, 'replaying', False):
+                        # the version from before the polish, checked again (autonomous_core): its review stands, no call
+                        self.last_visual['design_review'] = dict((critic.polish_before or {}).get('review') or {})
+                        return report
+                    self._compare_polish(critic, repository, run, measured)
                     review = critic.review(spec=spec, shots=shots, **({'full': full} if full else {}))
                     self.last_visual['design_review'] = review
                     self._evidence(critic, review, repository, run, measured)
@@ -1662,10 +1763,21 @@ class VisualQAExecutor:
         return ExecutionReport(False, failures, report.build_log)
 
 
-def _defects(full) -> int:
-    """What the capture measured wrong: elements that stay invisible in view and images that did not load."""
-    return sum(len(m.get('hidden_in_view') or ()) + len(m.get('broken_images') or ())
-               for m in (s.get('measured') or {} for s in full or ()))
+def _version(repository) -> str:
+    """The engine's fingerprint of a version."""
+    from .autonomous_core import AutonomousProductEngine
+    return AutonomousProductEngine._fingerprint(repository)
+
+
+def _measured(viewports: dict, full) -> dict:
+    """{'visual|<viewport>' | 'capture|<page>|<viewport>': defects} for what was measured WHOLE: a viewport visual QA ran,
+    a page whose every screen the capture measured. What is not here was not measured, never zero."""
+    out = {f'visual|{name}': len(e['findings']) for name, e in viewports.items() if 'findings' in e}
+    for s in full or ():
+        m = s.get('measured')
+        if m and m.get('screens_measured') == m.get('total_screens'):
+            out[f"capture|{s['page']}|{s['viewport']}"] = len(m.get('hidden_in_view') or ()) + len(m.get('broken_images') or ())
+    return out
 
 
 def _counts(findings) -> dict:

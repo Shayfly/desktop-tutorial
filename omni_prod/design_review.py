@@ -22,6 +22,7 @@ Screenshots are sent to the routed model provider for this review. Rollout: foun
 from __future__ import annotations
 
 import json
+import re
 
 from .output_continuation import customer_text
 
@@ -49,8 +50,8 @@ _SYSTEM = (
     'suggestion. Give each must_fix a "claim", one of: hidden (an element is missing or invisible), empty (a section or '
     'gallery shows nothing), broken_image, tiny_text, clipped (text cut off), overflow, overlap, low_contrast, '
     'missing_text (words the customer asked for are not on the page; give them in "text", copied from the request), '
-    'not_moving (something the customer asked to move is still); and a "selector": the CSS selector of that element on '
-    'the home page.'
+    'not_moving (something the customer asked to move is still); a "selector": the CSS selector of that element; and '
+    '"page": the page it is on, as the screenshots name it ("/" is the home page).'
 )
 
 
@@ -69,6 +70,7 @@ class DesignCritic:
         self.polish_rounds_used = 0
         self.polish_before = None          # the confirmed claims and measurements the polish round is compared with
         self.polish_compare = None
+        self.replaying = False             # autonomous_core: the version before the polish is being checked again
 
     def review(self, *, spec, shots: dict[str, bytes], full=None) -> dict:
         """`full` (visual QA's whole-page sheets, OMNI_REVIEW_FULL_PAGE=on): the critic gets every page of the site whole
@@ -115,7 +117,7 @@ class DesignCritic:
             findings.append({'severity': 'must_fix' if f.get('severity') == 'must_fix' else 'suggestion',
                              'area': str(f.get('area', ''))[:30], 'viewport': str(f.get('viewport', ''))[:10],
                              'problem': str(f.get('problem', ''))[:400], 'fix': str(f.get('fix', ''))[:400],
-                             **{k: str(f[k])[:200] for k in ('claim', 'selector', 'text') if f.get(k)}})
+                             **{k: str(f[k])[:200] for k in ('claim', 'selector', 'text', 'page') if f.get(k)}})
         try:
             score = max(0, min(100, int(data.get('score'))))
         except (TypeError, ValueError):
@@ -131,6 +133,10 @@ class DesignCritic:
         asked = []
         for n, f in enumerate(review.get('findings', ())):
             claim, selector, text = f.get('claim'), f.get('selector', ''), f.get('text', '')
+            page = f.get('page', '')
+            named = re.match(r'\s*(/?[\w%./-]*\.html|/)\s+(\S.*)$', selector)        # "menu.html .card"
+            if named:
+                page, selector = page or named.group(1), named.group(2)
             if f['severity'] != 'must_fix' or claim not in CLAIMS:
                 continue
             if claim == 'missing_text':
@@ -138,7 +144,8 @@ class DesignCritic:
                     continue
             elif not selector:
                 continue
-            asked.append({'n': n, 'claim': claim, 'selector': selector, 'text': text, 'viewport': f.get('viewport', '')})
+            asked.append({'n': n, 'claim': claim, 'selector': selector, 'text': text, 'viewport': f.get('viewport', ''),
+                          **({'page': page} if page else {})})
         return asked
 
     def apply_evidence(self, review: dict, results: list[dict]) -> None:
