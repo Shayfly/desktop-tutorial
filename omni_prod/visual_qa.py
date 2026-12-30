@@ -9,6 +9,8 @@ a DOM audit runs. Findings are measured, never inferred from pixels alone:
   h_overflow        the page scrolls sideways (wider than the viewport)
   offscreen_control a button/link/field lies outside the viewport horizontally
   overlap           two visible controls cover each other
+  header_covered    content painted over a sticky or fixed top bar while the page scrolls, or text read through a
+                    see-through one
   float_overlap     a fixed/sticky element (a floating WhatsApp or call button, a header) covers a control or a line of text
                     that cannot be scrolled clear of it, is larger than FLOAT_LIMITS['max_float_px'], or the page keeps no
                     bottom padding for it; measured while the page is scrolled, on "/" and the pages its own links reach
@@ -51,7 +53,7 @@ log = logging.getLogger(__name__)
 VISUAL_FAILURE_ID = 'VISUAL'
 VIEWPORTS = {'desktop': {'width': 1440, 'height': 900, 'mobile': False},
              'mobile': {'width': 390, 'height': 844, 'mobile': True}}
-RULES = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap', 'clipped_text', 'small_touch', 'broken_image', 'unnamed_control',
+RULES = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'header_covered', 'float_overlap', 'clipped_text', 'small_touch', 'broken_image', 'unnamed_control',
          'unlabelled_field', 'low_contrast', 'tiny_text', 'missing_lang', 'rtl_mismatch', 'positive_tabindex',
          'console_error')
 
@@ -191,6 +193,78 @@ AUDIT = r"""(mobile) => {
   }
   return {findings: F, text_elements: checked, controls: controls.length, scroll_width: doc.scrollWidth};
 }"""
+# 2026-12-30, the owner's live one-page site: at the start of the scroll the hero's title and buttons were drawn over the
+# sticky top bar. A top bar is what is sticky or fixed at the top, wide and low; the page is scrolled and the browser is asked
+# what is on top at points of the bar. Another bar, and anything inside a fixed element (a menu, a dialog, a floating button),
+# may cover it; content that scrolls may not, nor may its words show through a see-through bar.
+HEADER_AUDIT = r"""() => {
+  const vw = innerWidth, vh = innerHeight;
+  const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/)[0] : '');
+  const shown = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
+  const bars = [...document.body.querySelectorAll('*')].filter(e => { const s = getComputedStyle(e);
+    if ((s.position !== 'fixed' && s.position !== 'sticky') || !shown(e)) return false;
+    const r = e.getBoundingClientRect(); return r.top <= 4 && r.top >= -4 && r.bottom > 20 && r.width >= vw * 0.6 && r.height <= vh * 0.35; });
+  if (!bars.length) return [];
+  const free = document.createElement('style'); free.textContent = '*, *::before, *::after { pointer-events: auto !important; }';
+  document.head.appendChild(free);
+  const textAt = (e, x, y) => [...e.childNodes].some(n => { if (n.nodeType !== 3 || !n.textContent.trim()) return false;
+    const g = document.createRange(); g.selectNodeContents(n);
+    return [...g.getClientRects()].some(r => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom); });
+  const alpha = (c) => { const m = c.match(/[\d.]+/g); return !m ? 0 : m.length > 3 ? parseFloat(m[3]) : 1; };
+  const paints = (e, x, y) => { if (!shown(e)) return false;
+    if (e.closest('svg') || ['IMG', 'VIDEO', 'CANVAS', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.tagName)) return true;
+    const s = getComputedStyle(e); return s.backgroundImage !== 'none' || alpha(s.backgroundColor) > 0.1 || textAt(e, x, y); };
+  const fixed = (e) => { for (let a = e; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true; return false; };
+  const found = [];
+  for (const bar of bars) {
+    const r = bar.getBoundingClientRect(), points = [];
+    for (let i = 0; i < 16; i++) for (const q of [0.2, 0.5, 0.8]) points.push([r.left + r.width * (i + 0.5) / 16, r.top + r.height * q]);
+    for (const own of bar.querySelectorAll('a, button, img, span, strong, p, li')) {
+      const b = own.getBoundingClientRect(); if (b.width > 1 && b.height > 1 && shown(own)) points.push([b.left + b.width / 2, b.top + b.height / 2]);
+      if (points.length > 90) break; }
+    for (const [x, y] of points) {
+      if (x < 0 || x >= vw || y < 0 || y >= vh) continue;
+      const stack = document.elementsFromPoint(x, y), hit = stack[0];
+      if (!hit || hit === document.documentElement || hit === document.body || (hit.contains(bar) && hit !== bar)) continue;
+      if (!bar.contains(hit)) {
+        if (fixed(hit) || bars.some(o => o !== bar && o.contains(hit)) || !paints(hit, x, y)) continue;
+        found.push({bar: label(bar), kind: 'over', who: label(hit)}); break;
+      }
+      let solid = 0;
+      for (const e of stack) { if (!bar.contains(e)) continue;
+        for (const s of [getComputedStyle(e), getComputedStyle(e, '::before'), getComputedStyle(e, '::after')]) {
+          if (s.backgroundImage !== 'none' || (s.backdropFilter && s.backdropFilter !== 'none')) solid = 1;
+          solid = Math.max(solid, alpha(s.backgroundColor) * parseFloat(getComputedStyle(e).opacity)); } }
+      const under = stack.find(e => !bar.contains(e) && !e.contains(bar));
+      if (solid < 0.6 && scrollY >= r.height && under && !fixed(under) && shown(under) && textAt(under, x, y)) {
+        found.push({bar: label(bar), kind: 'through', who: label(under)}); break; }
+    }
+  }
+  free.remove();
+  return found;
+}"""
+
+
+def header_scan(page):
+    """The top bars of the open page at the start of the scroll and further down. A finding is read twice, the second time after
+    a moment: a bar that fades its background in is not judged mid-way."""
+    found = {}
+    top = page.evaluate("document.documentElement.scrollHeight - innerHeight")
+    high = page.evaluate("innerHeight")
+    for y in sorted({min(v, max(top, 0)) for v in [8, 40, 100, 180, 280, 400, 550, 700] + [high * k // 2 for k in range(2, 13)]}):
+        page.evaluate("y => window.scrollTo({top: y, behavior: 'instant'})", y)
+        page.wait_for_timeout(120)
+        if page.evaluate(HEADER_AUDIT):
+            page.wait_for_timeout(700)
+            for hit in page.evaluate(HEADER_AUDIT):
+                found.setdefault((hit["bar"], hit["kind"]), (hit["who"], y))
+    page.evaluate("window.scrollTo({top: 0, behavior: 'instant'})")
+    words = {"over": "%s is painted over this sticky/fixed top bar at scroll %dpx: give the bar a z-index above every layer of the page",
+             "through": "the text of %s is read through this see-through top bar at scroll %dpx: give the bar an opaque background"}
+    return [{"kind": "header_covered", "at": bar, "detail": words[kind] % (who, y)}
+            for (bar, kind), (who, y) in list(found.items())[:4]]
+
+
 LIM = @FLOAT_LIMITS@
 EXEMPT = @FLOAT_EXEMPT@
 import threading
@@ -466,6 +540,7 @@ with sync_playwright() as p:
         if len(shot) * 4 // 3 < 70000:
             out["screenshot"] = base64.b64encode(shot).decode()
             break
+    out["findings"].extend(header_scan(page))
     ctx.close()          # the audited page stops listening: what the scan's time lets it log is not this page's console
     out["float_scan"] = float_scan(b)
     out["findings"].extend(out["float_scan"].pop("findings"))
@@ -1131,6 +1206,7 @@ def parse(stdout: str) -> tuple[dict | None, bytes | None]:
 # Contrast/labels found real WCAG defects in 3 of 5 working products; they stay
 # advisory until the founder decides the cost/quality trade-off.
 DEFAULT_ENFORCED = ('no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'broken_image')
+DEFAULT_ENFORCED += ('header_covered',)    # 2026-12-30: content painted over a sticky or fixed top bar
 
 
 def enforced_rules() -> set[str]:

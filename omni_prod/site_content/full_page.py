@@ -51,7 +51,7 @@ MARKER_TEXT = json.dumps({'site_route': MANIFEST_ROUTE}) + '\n'
 REQUIREMENT = 'FULL-PAGE-RULES'
 GATE_ID = 'gate-FULL_PAGE'
 # blocking on this route whatever OMNI_VISUAL_QA_ENFORCE says (visual_qa.RULES); every other build is as it was
-VISUAL_ENFORCED = frozenset({'no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap',
+VISUAL_ENFORCED = frozenset({'no_mobile_viewport', 'h_overflow', 'offscreen_control', 'overlap', 'float_overlap', 'header_covered',
                              'unlabelled_field', 'unnamed_control', 'rtl_mismatch'})
 MIN_HEBREW_LETTERS = 100
 GOOGLE_FONT_HOSTS = ('fonts.googleapis.com', 'fonts.gstatic.com')
@@ -1001,6 +1001,12 @@ def pin(core, spec) -> None:
         core.repository_transform = FullPageTransform(getattr(core, 'repository_transform', None), core)
 
 
+# the sticky bar's rule, told to the page writers; visual_qa 'header_covered' is what checks it
+HEADER_RULE = ('A sticky or fixed top bar stays above everything that scrolls under it: give it an opaque (or blurred and nearly '
+               'opaque) background and a z-index higher than every other layer of the page (hero headline, buttons, pictures, '
+               'animated elements). Only an open menu or dialog may cover it.')
+
+
 # ---- the agents ------------------------------------------------------------------------------------------------------
 def rules_text(state: State, brief=None, assets=()) -> str:
     """What the developer is told (the spec's FULL-PAGE-RULES requirement): the director's intent, then the few things
@@ -1025,6 +1031,7 @@ def rules_text(state: State, brief=None, assets=()) -> str:
         'an icon (64px). The pictures of the site are the only pictures.',
         'The brand is the business name set in type. Draw no emblem, monogram or mark beside it, of any size: no <svg>, <canvas>, '
         'emoji, CSS shape or pseudo-element. Only a logo file listed among the pictures is shown as a mark.',
+        HEADER_RULE,
         'Motion has a purpose (it leads the eye, shows where something came from, ties a picture to what is read). Animate '
         'transform and opacity. Honour prefers-reduced-motion. Content is visible without script: hide nothing in CSS that '
         'only a script reveals (add the class that hides from the script itself).',

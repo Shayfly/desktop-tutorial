@@ -89,6 +89,8 @@ SHAPE_RULES = (
     "small pseudo-element (a bar or a dot up to 4rem across, such as height:2px with inset-inline:0 and bottom:0), or put it "
     "behind with z-index:-1. The selectors the call lists in `fact_carriers` hold facts (or sit around one): never stretch a "
     "layer over them. A box-shadow with a spread of 50vmax or 2000px is refused.\n"
+    "- the top bar: the site header is sticky at z-index 10 and stays above everything that scrolls under it. Give nothing in your "
+    "sections a z-index of 10 or more, and never make the header see-through.\n"
 )
 
 SYSTEM = (
