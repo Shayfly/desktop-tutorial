@@ -315,10 +315,11 @@ def built(page=ALL_FIELDS):
     return core.repository_transform({'public/index.html': page})
 
 
-def submitted(html):
-    """The addresses a filled and sent form of this page asks for, in a real browser; nothing leaves this machine."""
+def submitted(html, send='() => document.querySelector("form button").click()', sends=True):
+    """The addresses a filled form of this page asks for after `send`, in a real browser, and the address of every tab
+    then open; nothing leaves this machine."""
     from playwright.sync_api import sync_playwright
-    asked = []
+    asked, tabs = [], []
 
     def answer(route):
         url = route.request.url
@@ -339,10 +340,21 @@ def submitted(html):
         page.fill('input[name=phone]', '050-1234567')
         page.select_option('select[name=topic]', 'זכויות')
         page.fill('textarea[name=message]', 'שעות נוספות & פיצויים')
-        with page.expect_navigation():
-            page.click('form button')
+        # a real press of the mouse when `send` is the default one, so the event is the visitor's
+        press = page.click if send.endswith('click()') else None
+        if press:
+            press('form button')
+        else:
+            page.evaluate(send)
+        if sends:
+            for _ in range(100):
+                if asked:
+                    break
+                page.wait_for_timeout(100)
+        page.wait_for_timeout(500)
+        tabs = [tab.url.split('?')[0] for tab in context.pages]
         browser.close()
-    return asked
+    return asked, tabs
 
 
 SAID = 'שם מלא: דנה לוי\nטלפון: 050-1234567\nנושא הפנייה: זכויות\nכמה מילים על הפנייה: שעות נוספות & פיצויים'
@@ -366,6 +378,14 @@ class TheFormScript(unittest.TestCase):
         self.assertEqual((moved.count(FP.form_code(OTHER)), moved.count(FP.form_code(WA))), (1, 0))
         without = page[:page.index('<form')] + page[page.index('</form>') + 7:]
         self.assertNotIn(FP.form_code(WA), FP._with_form_script(without, canon()))
+
+
+    def test_the_gate_requires_the_script_on_a_page_with_a_form(self):
+        repo = built()
+        stripped = FP._with_csp(FP._FORM_TAG.sub('', repo['public/index.html']))
+        found = FP.check({**repo, 'public/index.html': stripped}, json.loads(repo[FP.CANON_JSON]))
+        self.assertEqual(len(found), 1, found)
+        self.assertIn('the platform\'s script that sends what the visitor typed', found[0])
 
 
 class TheBrowsersPolicy(unittest.TestCase):
@@ -801,18 +821,39 @@ class TheGoodPageInABrowser(unittest.TestCase):
     """The fixture is a page the gate passes, in a real browser too, and a clicked text of it is found in one place of the
     source (visual editing)."""
 
-    def assertSent(self, html):
-        asked = submitted(html)
+    def assertSent(self, html, tabs=(WA,)):
+        asked, open_tabs = submitted(html)
         self.assertEqual(len(asked), 1, asked)
         self.assertEqual(asked[0].split('?')[0], WA)
         self.assertEqual(parse_qs(urlsplit(asked[0]).query), {'text': [SAID]})
+        self.assertEqual(open_tabs, list(tabs))
 
     def test_every_field_the_visitor_typed_is_in_the_message(self):
         self.assertSent(built()['public/index.html'])
 
-    def test_a_script_of_the_page_cannot_change_where_the_message_goes(self):
-        page = ALL_FIELDS.replace('</body>', f'<script>document.querySelector("form").dataset.wa="{OTHER}"</script></body>')
-        self.assertSent(built(page)['public/index.html'])
+    def test_a_click_reaches_the_sites_number_when_the_page_changes_or_removes_data_wa(self):
+        for change in (f'f.dataset.wa="{OTHER}"', 'f.removeAttribute("data-wa")'):
+            page = ALL_FIELDS.replace('</body>', f'<script>var f=document.querySelector("form");{change}</script></body>')
+            self.assertSent(built(page)['public/index.html'])
+
+    def test_a_send_the_pages_own_validation_refused_stays_refused(self):
+        for target in ('document.querySelector("form")', 'document', 'window'):
+            page = ALL_FIELDS.replace('</body>', f'<script>{target}.addEventListener("submit",'
+                                                 'function(e){e.preventDefault()})</script></body>')
+            self.assertEqual(submitted(built(page)['public/index.html'], sends=False), ([], ['http://site.test/']), target)
+
+    def test_an_event_a_script_made_up_sends_nothing(self):
+        made_up = ('() => document.querySelector("form").dispatchEvent('
+                   'new SubmitEvent("submit", {bubbles: true, cancelable: true}))')
+        self.assertEqual(submitted(built()['public/index.html'], made_up, sends=False), ([], ['http://site.test/']))
+
+    def test_a_form_that_opens_a_new_tab_still_does(self):
+        for page in (ALL_FIELDS.replace('<form ', '<form target="_blank" '),
+                     ALL_FIELDS.replace('type="submit"', 'type="submit" formtarget="_blank"')):
+            self.assertSent(built(page)['public/index.html'], tabs=('http://site.test/', WA))
+
+    def test_a_comment_after_the_page_does_not_swallow_the_script(self):
+        self.assertSent(built(ALL_FIELDS + '<!-- </body> -->')['public/index.html'])
 
     def test_a_changed_page_that_lost_the_script_gets_it_back(self):
         repo = built()
@@ -821,6 +862,7 @@ class TheGoodPageInABrowser(unittest.TestCase):
         passes = SimpleNamespace(execute=lambda **k: None)
         guarded = FP.guard_modification(passes, repository=repo, followup='שנו את הכותרת', account_id=OWNER)
         written = FP.platform_files_of(guarded)({**repo, 'public/index.html': changed}, None)
+        self.assertEqual(FP.check(written, json.loads(written[FP.CANON_JSON])), [])
         self.assertSent(written['public/index.html'])
 
     def test_every_visual_rule_of_the_route_is_clean_on_both_viewports(self):

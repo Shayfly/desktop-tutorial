@@ -331,12 +331,17 @@ def _with_csp(html: str) -> str:
 
 # ---- the platform's form script --------------------------------------------------------------------------------------
 # wa.me pre-fills only `text`, so a GET of the fields loses what the visitor typed. This one script writes the message.
-# The number is baked in (never read from the page, which a script of the model's can change), and it is the only script
-# the writer's script rules do not judge: byte for byte, for this site's number.
-_FORM_CODE = ('document.addEventListener("submit",function(e){var f=e.target;if(!f.matches("form[data-wa]"))return;'
+# The number is baked in (never read from the page), and it is the only script the writer's script rules do not judge:
+# byte for byte, for this site's number. It listens on the window as the event bubbles, after the page's own listeners:
+# a send they refused (preventDefault) stays refused. Open: a page script that stops the event, or calls form.submit(),
+# gets the browser's own GET, to the form's action, which the policy holds to wa.me and not to a number.
+_FORM_CODE = ('window.addEventListener("submit",function(e){var f=e.target,b=e.submitter;'
+              'if(e.defaultPrevented||!e.isTrusted||!f.matches("form"))return;'
               'e.preventDefault();var L=' + json.dumps(LEGAL.FORM_FIELDS, ensure_ascii=False, separators=(',', ':')) + ',t=[];'
               'new FormData(f).forEach(function(v,k){v=String(v).trim();if(v)t.push((L[k]||k)+": "+v);});'
-              'location.href=__WA__+"?text="+encodeURIComponent(t.join("\\n"));},true);')
+              'var u=__WA__+"?text="+encodeURIComponent(t.join("\\n"));'
+              'if(String(b&&b.getAttribute("formtarget")||f.getAttribute("target")).toLowerCase()==="_blank")'
+              'window.open(u,"_blank","noopener");else location.href=u;});')
 _FORM_TAG = re.compile('<script>' + re.escape(_FORM_CODE).replace('__WA__', r'"https://wa\.me/\d+"') + '</script>')
 
 
@@ -344,14 +349,35 @@ def form_code(wa: str) -> str:
     return _FORM_CODE.replace('__WA__', json.dumps(wa))
 
 
+class _Closes(HTMLParser):
+    """Where the last </body> and </html> stand as tags: one written inside a comment or a script is no tag."""
+
+    def __init__(self):
+        super().__init__()
+        self.at: dict = {}
+
+    def handle_endtag(self, tag):
+        if tag in ('body', 'html'):
+            self.at[tag] = self.getpos()
+
+
+def _at_the_end(html: str, markup: str) -> str:
+    closes = _Closes()
+    closes.feed(html)
+    closes.close()
+    spot = closes.at.get('body') or closes.at.get('html')
+    if spot is None:
+        return html + markup
+    at = sum(len(line) + 1 for line in html.split('\n')[:spot[0] - 1]) + spot[1]
+    return html[:at] + markup + html[at:]
+
+
 def _with_form_script(html: str, canon: dict) -> str:
     """The page with the platform's form script, once, when it has a form; an earlier one (another number) is replaced."""
     html = _FORM_TAG.sub('', html)
     if not canon['wa'] or not parse(html).forms:
         return html
-    tag = f'<script>{form_code(canon["wa"])}</script>'
-    head, found, tail = html.rpartition('</body>')
-    return head + tag + found + tail if found else html + tag
+    return _at_the_end(html, f'<script>{form_code(canon["wa"])}</script>')
 
 
 # ---- what the page says ----------------------------------------------------------------------------------------------
@@ -843,6 +869,9 @@ def check(repository: dict, canon: dict, platform_pictures: dict | None = None) 
                 if t == 'meta' and a.get('http-equiv', '').lower() == 'content-security-policy']
     if policies != [csp_of(html)] or page.script_before_policy:
         out.append('the page does not carry the platform\'s Content-Security-Policy, once and before every script')
+    if canon['wa'] and page.forms and form_code(canon['wa']) not in page.inline_scripts:
+        out.append('the page has a form and not the platform\'s script that sends what the visitor typed: end the page with '
+                   '</body></html> and leave no comment open')
     for path, text in sorted(repository.items()):
         if path.lower().endswith('.svg') and path.startswith(('assets/', 'public/')) and isinstance(text, str) \
                 and path != 'public/148ai-badge.svg':
