@@ -375,3 +375,25 @@ class AFighterStaysClearOfTheButtons(unittest.TestCase):
           f = A(g, 'guard', { x: 420, y: 0, tall: 100 }), h = A(g, 'rat', { x: 800, y: 0, tall: 100 }); out.far = 0; for (let i = 0; i < 600; i++) { g.time += DT; F.step(DT, [f, h], a); f.update(DT); h.update(DT); a.update(DT); if (i >= 300) out.far = Math.max(out.far, h.x); }
           out.noted = noted > 0; out.foe = h.foe === true;""")
         self.assertTrue(r['far'] <= 501 and r['noted'] and r['foe'], r)
+
+
+class NothingPassesThroughAWall(unittest.TestCase):
+    """The games-quality plan of 2026-12-30, 5ב: Studio.moveBody moved a body by the whole step at once, so a body faster than a tile and its own width a step passed through a one-tile
+    wall at 30 Hz (2500 units a second: past the wall at x 1160 against 136) and through a floor at 30 and 60 Hz (2000 a second on 16-unit tiles). Now the same move ends in the same place at
+    30, 60 and 120 Hz. Mutation: tests/negative_controls/game_actor.json, GA-T1."""
+
+    RUN = """const P = window.StudioPhysics; for (const v of [400, 1500, 2500]) for (const hz of [30, 60, 120]) { const m = P.tiles(['..........', '.....#....', '.....#....', '##########'], 32), b = { x: 40, y: 33, w: 24, h: 30, vx: v, vy: 0 };
+        for (let i = 0; i < hz; i++) { b.vx = v; P.stepBody(b, 1 / hz, m, {}); } out['run' + v + '@' + hz] = Math.round(b.x); }
+      for (const v of [760, 2000, 4000]) for (const hz of [30, 60, 120]) { const m = P.tiles(['....', '....', '....', '....', '....', '####'], 16), b = { x: 20, y: 0, w: 12, h: 12, vx: 0, vy: v };
+        for (let i = 0; i < hz / 4; i++) { b.vy = v; P.stepBody(b, 1 / hz, m, {}); } out['fall' + v + '@' + hz] = [Math.round(b.y), b.onGround]; }
+      const s = { x: 40, y: 0, w: 24, h: 30 }; P.moveBody(s, 7, 0, P.tiles(['..........', '##########'], 32)); out.short = s.x;"""
+
+    def test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz(self):
+        r = node(self.RUN)
+        for v in (400, 1500, 2500):
+            for hz in (30, 60, 120):
+                self.assertEqual(r[f'run{v}@{hz}'], 136, (v, hz))
+        for v in (760, 2000, 4000):
+            for hz in (30, 60, 120):
+                self.assertEqual(r[f'fall{v}@{hz}'], [68, True], (v, hz))
+        self.assertEqual(r['short'], 47)

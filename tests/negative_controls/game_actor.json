@@ -5,6 +5,19 @@
  ],
  "controls": [
   {
+   "id": "GA-T1",
+   "what": "the plan's 5\u05d1: a move is made at once again, not in parts: a fast body passes through a one-tile wall at 30 Hz and through a floor at 30 and 60 Hz",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (nx + ny <= 1) return moveOnce(b, dx, dy, map);",
+     "new": "return moveOnce(b, dx, dy, map);"
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::NothingPassesThroughAWall::test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz"],
+   "expect_failed": ["test_a_fast_body_stops_at_a_one_tile_wall_and_a_floor_at_30_60_and_120_hz"]
+  },
+  {
    "id": "GA1",
    "what": "a strike is entered at the first frame of the clip: the blow comes 0.9 s after the press",
    "mutations": [

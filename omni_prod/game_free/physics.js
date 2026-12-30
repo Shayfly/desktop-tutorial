@@ -24,7 +24,16 @@
     map.find = function (ch) { var out = []; for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (map.rows[y][x] === ch) out.push({ x: x, y: y }); return out; };
     return map;
   }
+  // 2026-12-30 (the games-quality plan, 5ב): a move longer than the body or a tile is made in parts, so a fast body never passes through a wall or a floor, and the same move ends in the
+  // same place at 30, 60 or 120 steps a second. A move no longer than one part is the one move it always was. Test: tests/test_game_actor.py::NothingPassesThroughAWall.
   function moveBody(b, dx, dy, map) {
+    var part = Math.max(1, Math.min(map.size, b.w, b.h) - 1), nx = Math.ceil(Math.abs(dx) / part), ny = Math.ceil(Math.abs(dy) / part), wall = 0, ground = false, head = null, i;
+    if (nx + ny <= 1) return moveOnce(b, dx, dy, map);
+    for (i = 0; i < nx; i++) { moveOnce(b, dx / nx, 0, map); if (b.hitWall) { wall = b.hitWall; break; } }
+    for (i = 0; i < ny; i++) { moveOnce(b, 0, dy / ny, map); if (b.onGround || b.hitHead) { ground = b.onGround; head = b.hitHead; break; } }
+    b.onGround = ground; b.hitHead = head; b.hitWall = wall; return b;
+  }
+  function moveOnce(b, dx, dy, map) {
     var S = map.size; b.onGround = false; b.hitHead = null; b.hitWall = 0;
     b.x += dx;
     if (dx !== 0) { var x0 = Math.floor(b.x / S), x1 = Math.floor((b.x + b.w - 0.001) / S), y0 = Math.floor(b.y / S), y1 = Math.floor((b.y + b.h - 0.001) / S);
