@@ -297,15 +297,66 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/crew_review.py",
-     "old": "(0 if label in bare else 1)",
+     "old": "(0 if label in groups else 1)",
      "new": "1"
     }
    ],
    "targets": [
-    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_a_picture_of_photographs_needs_no_text_but_some_picture_is_read"
+    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
    ],
    "expect_failed": [
-    "test_a_picture_of_photographs_needs_no_text_but_some_picture_is_read"
+    "test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
+   ]
+  },
+  {
+   "id": "DS22",
+   "what": "a cancel or a deadline inside the critic's evidence is swallowed and the stage passes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "                    reraise_control(exc)          # ...but",
+     "new": "                    pass                          # ...but"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheStops::test_a_cancel_or_a_deadline_in_the_critics_evidence_ends_the_build"
+   ],
+   "expect_failed": [
+    "test_a_cancel_or_a_deadline_in_the_critics_evidence_ends_the_build"
+   ]
+  },
+  {
+   "id": "DS23",
+   "what": "words are confirmed missing although pages of the site were never opened",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "full.get('pages'), full.get('more_pages') or 0)",
+     "new": "full.get('pages'), 0)"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheStops::test_words_are_not_missing_while_pages_of_the_site_were_never_opened"
+   ],
+   "expect_failed": [
+    "test_words_are_not_missing_while_pages_of_the_site_were_never_opened"
+   ]
+  },
+  {
+   "id": "DS24",
+   "what": "a page on one screen size is passed with no text read in any of its pictures",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/crew_review.py",
+     "old": "            if all(seen.get(label) == [] for label in mine):",
+     "new": "            if False:"
+    }
+   ],
+   "targets": [
+    "tests/test_design_critic_scroll.py::TheOtherReviewers::test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
+   ],
+   "expect_failed": [
+    "test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read"
    ]
   }
  ]

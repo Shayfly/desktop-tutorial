@@ -460,6 +460,29 @@ class TheClaimedPage(unittest.TestCase):
         self.assertEqual([r['state'] for r in sorted(got, key=lambda r: r['n'])], ['refuted', 'unverifiable'])
 
 
+class TheStops(unittest.TestCase):
+    def test_a_cancel_or_a_deadline_in_the_critics_evidence_ends_the_build(self):
+        from omni_prod.build_control import BuildCancelled, BuildDeadline
+        for name, control in (('verify_claims', BuildCancelled), ('_compare_polish', BuildDeadline)):
+            where = VQ if name == 'verify_claims' else VQ.VisualQAExecutor
+            visual = VQ.VisualQAExecutor(_Sandbox({'v0': 'confirmed'}))
+            visual.design_critic = DesignCritic(_Critic(FINDING), request_text='a page with a gallery of our dishes')
+            with self.subTest(name), mock.patch.dict(os.environ, ENV), \
+                    mock.patch.object(where, name, side_effect=control('stop')), self.assertRaises(control):
+                visual.execute(repository={'page.py': 'v0\n'}, spec=SPEC)
+
+    def test_words_are_not_missing_while_pages_of_the_site_were_never_opened(self):
+        def run(repository, argv, label, profile=None):
+            asked = json.loads(repository[VQ.CLAIMS_FILE])
+            return {'stdout': 'OMNI_VISUAL_VERIFY ' + json.dumps(
+                [{'n': c['n'], 'state': 'confirmed', 'measured': 'x'} for c in asked])}
+        claims = [{'n': 0, 'claim': 'missing_text', 'text': 'prices', 'viewport': 'desktop'}]
+        visual = VQ.VisualQAExecutor(None)
+        for more, state in ((0, 'confirmed'), (3, 'unverifiable')):
+            visual.last_visual = {'full_page': {'pages': ['/', '/menu.html'], 'more_pages': more}}
+            self.assertEqual(visual._claim_results({'index.html': ''}, run, claims)[0]['state'], state, more)
+
+
 class TheLostMeasuringRun(unittest.TestCase):
     def test_a_first_run_that_times_out_still_photographs_the_viewport(self):
         def run(repository, argv, label, profile=None):
@@ -498,17 +521,21 @@ class TheOtherReviewers(unittest.TestCase):
             (B.SITE_SYSTEM, B.SITE_MAX_TOKENS), (B.SECOND_SYSTEM + B.SITE_RULES + B.CONTENT_RULE, B.SECOND_MAX_TOKENS)))
         self.assertLessEqual(both, B.SITE_CAP_USD)          # so a "no" still gets its second look
 
-    def test_a_picture_of_photographs_needs_no_text_but_some_picture_is_read(self):
+    def test_a_picture_of_photographs_needs_no_text_but_every_page_and_screen_size_is_read(self):
         from omni_prod.site_content import crew_review as CR
         from tests import test_site_crew_code_review as T
-        def codes(seen, bare):
-            _, problems = CR.validate(T.review(seen=seen), pictures=['one', 'two'], points=T.POINTS, source=T.SOURCE,
-                                      sent=T.SENT, bare=frozenset(bare))
+        labels = ['index.html desktop', 'index.html desktop 2', 'index.html mobile']
+        records = [{'picture': label, 'page': 'index.html', 'viewport': view, 'whole_page': True}
+                   for label, view in zip(labels, ('desktop', 'desktop', 'mobile'))]
+
+        def codes(seen, groups):
+            _, problems = CR.validate(T.review(seen=dict(zip(labels, seen))), pictures=labels, points=T.POINTS,
+                                      source=T.SOURCE, sent=T.SENT, groups=groups)
             return sorted({p['code'] for p in problems})
-        read = {'one': ['לחם מחמצת אפוי כל בוקר'], 'two': []}
-        self.assertEqual(codes(read, {'one', 'two'}), [])
-        self.assertEqual(codes(read, set()), ['SEEN_COUNT'])           # a first-screen picture always holds text
-        self.assertEqual(codes({'one': [], 'two': []}, {'one', 'two'}), ['SEEN_NOT_FROM_PICTURES'])
+        text = ['לחם מחמצת אפוי כל בוקר']
+        self.assertEqual(codes([text, [], text], CR.page_groups(records)), [])
+        self.assertEqual(codes([text, [], []], CR.page_groups(records)), ['SEEN_PAGE_UNREAD'])   # the phone never read
+        self.assertEqual(codes([text, [], text], None), ['SEEN_COUNT'])      # a first-screen picture always holds text
 
 
 if __name__ == '__main__':

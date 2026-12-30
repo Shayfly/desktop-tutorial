@@ -891,11 +891,11 @@ def _page_path(name: str) -> str:
     return '/' if name in ('', '/', 'index.html', '/index.html') else '/' + name.lstrip('/')
 
 
-def verify_claims(repository, run, claims: list[dict], pages: list[str] | None = None) -> list[dict]:
+def verify_claims(repository, run, claims: list[dict], pages: list[str] | None = None, more_pages: int = 0) -> list[dict]:
     """[{'n', 'state': confirmed|refuted|unverifiable, 'measured', 'viewport', 'page', 'shot': jpeg bytes|None}] for claims
     [{'n', 'claim', 'selector', 'text', 'viewport', 'page'?}]. A claim is measured on the page it names ("/" when it names
     none); `pages` is the site's page list when the capture found it: then words missing with no page named count only when
-    every page lacks them, and "no such element" needs the page named. One run per viewport and page; 'both' is confirmed
+    every page lacks them, never when the site has `more_pages` past that list, and "no such element" needs the page named. One run per viewport and page; 'both' is confirmed
     when either viewport shows it. Claims past MAX_CLAIMS and failed runs are unverifiable, with the reason. Never raises
     for a failed run (a cancel, a deadline or a budget stop still ends the build)."""
     from .verification_verdict import reraise_control
@@ -939,6 +939,11 @@ def verify_claims(repository, run, claims: list[dict], pages: list[str] | None =
             state = 'refuted' if 'refuted' in states else ('confirmed' if set(states) == {'confirmed'} else 'unverifiable')
         else:
             state = states[0]
+        claim = next(c for c in claims if c['n'] == n)
+        if state == 'confirmed' and more_pages and claim.get('claim') == 'missing_text' and not claim.get('page'):
+            state = 'unverifiable'       # the words may stand on a page that was never opened
+            answers = {p: {**a, 'state': state, 'measured': f'{more_pages} more page(s) of the site were not read'}
+                       for p, a in answers.items()}
         path, r = next(((p, a) for p, a in answers.items() if a['state'] == state), next(iter(answers.items())))
         if best[n]['viewport'] is None or rank[state] > rank[best[n]['state']]:
             try:
@@ -1566,8 +1571,8 @@ class VisualQAExecutor:
         return getattr(self._inner, item)
 
     def _claim_results(self, repository, run, asked) -> list[dict]:
-        pages = ((self.last_visual or {}).get('full_page') or {}).get('pages')
-        return verify_claims(repository, run, asked, pages) if asked else []
+        full = (self.last_visual or {}).get('full_page') or {}
+        return verify_claims(repository, run, asked, full.get('pages'), full.get('more_pages') or 0) if asked else []
 
     def _evidence(self, critic, review, repository, run, measured: dict) -> None:
         """Measures each must_fix of this review in the browser before it may start a repair (verify_claims), and keeps
@@ -1752,6 +1757,8 @@ class VisualQAExecutor:
                     self._evidence(critic, review, repository, run, measured)
                     polish = critic.failures(review)
                 except Exception as exc:          # the critic never decides a build by crashing
+                    from .verification_verdict import reraise_control
+                    reraise_control(exc)          # ...but a cancel, a deadline or a budget stop ends it
                     self.last_visual['design_review'] = {'status': 'NOT_RUN', 'reason': type(exc).__name__}
                     polish = ()
                 if polish:
