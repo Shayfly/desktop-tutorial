@@ -54,6 +54,46 @@ INSPECTOR_JS = r"""(function () {
     }
     return parts.join(' > ');
   }
+  // E1: a semantic path, not an ordinal CSS selector or a mutable text label.
+  // Keep this allowlist and its limits in sync with visual_edit.py.
+  function markerChain(el) {
+    var keys = ['data-148-part','data-148-item','data-148-field','data-148-asset'];
+    var path = [], size = 0, depth = 0;
+    while (el && el.nodeType === 1) {
+      if (++depth > 128) return null;
+      var attrs = {};
+      for (var i = 0; i < keys.length; i++) {
+        if (el.hasAttribute(keys[i])) attrs[keys[i]] = el.getAttribute(keys[i]);
+      }
+      if (!Object.keys(attrs).length && el.id) attrs.id = el.id;
+      var names = Object.keys(attrs);
+      if (!names.length && depth === 1) return [];
+      if (names.length) {
+        for (var j = 0; j < names.length; j++) {
+          var value = attrs[names[j]];
+          if (value.length > 200) return null;
+          size += value.length;
+        }
+        path.unshift({tag: el.tagName.toLowerCase(), attrs: attrs});
+        if (path.length > 32 || size > 4096) return null;
+      }
+      el = el.parentElement;
+    }
+    return path;
+  }
+  function markerPath(el) {
+    var path = markerChain(el);
+    if (!path || !path.length) return path;
+    // Runtime clones can have one source node but several DOM instances.
+    // Refuse an ambiguous live instance even if the source appears unique.
+    var peers = document.getElementsByTagName(el.tagName), count = 0;
+    if (peers.length > 4096) return null;
+    var key = JSON.stringify(path);
+    for (var i = 0; i < peers.length; i++) {
+      if (JSON.stringify(markerChain(peers[i])) === key && ++count > 1) return null;
+    }
+    return count === 1 ? path : null;
+  }
   function describe(el) {
     var attrs = {}, keys = ['name','type','href','src','placeholder','aria-label','data-testid','role','title','alt','for'];
     for (var i = 0; i < keys.length; i++) { var v = el.getAttribute(keys[i]); if (v) attrs[keys[i]] = String(v).slice(0, 200); }
@@ -64,6 +104,7 @@ INSPECTOR_JS = r"""(function () {
     var htmlCopy = el.cloneNode(false).outerHTML.replace(/\svalue="[^"]*"/g, '').slice(0, 400);
     return { tag: el.tagName.toLowerCase(), id: el.id || '', classes: Array.prototype.slice.call(el.classList, 0, 8),
              attrs: attrs, text: text, path: cssPath(el), html: htmlCopy, page: location.pathname,
+             marker_path: markerPath(el),
              rect: { x: r.left, y: r.top, w: r.width, h: r.height }, viewport: { w: innerWidth, h: innerHeight } };
   }
   function ensureBox() {
