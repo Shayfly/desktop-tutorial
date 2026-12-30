@@ -1,0 +1,63 @@
+{
+ "pr": "free-page-whatsapp-form",
+ "sha256": [
+  "tests/test_site_full_page.py"
+ ],
+ "controls": [
+  {
+   "id": "FW1",
+   "what": "the script is not injected, on a build or on a change: the form is a bare GET to wa.me and what the visitor typed is lost",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "    html = _with_form_script(html, canon)          # and",
+     "new": "    html = html                                    # and"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_every_field_the_visitor_typed_is_in_the_message",
+    "test_a_script_of_the_page_cannot_change_where_the_message_goes",
+    "test_a_changed_page_that_lost_the_script_gets_it_back"
+   ]
+  },
+  {
+   "id": "FW2",
+   "what": "a near copy of the script written by the model passes the exemption",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "page.scripts if code != ours]",
+     "new": "page.scripts if not code.startswith('document.addEventListener(\"submit\"')]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheFormScript"
+   ],
+   "expect_failed": [
+    "test_only_the_platforms_exact_script_is_exempt"
+   ]
+  },
+  {
+   "id": "FW3",
+   "what": "one field is dropped from the message",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "if(v)t.push(",
+     "new": "if(v&&k!==\"topic\")t.push("
+    }
+   ],
+   "targets": [
+    "tests/test_site_full_page.py::TheGoodPageInABrowser"
+   ],
+   "expect_failed": [
+    "test_every_field_the_visitor_typed_is_in_the_message",
+    "test_a_script_of_the_page_cannot_change_where_the_message_goes",
+    "test_a_changed_page_that_lost_the_script_gets_it_back"
+   ]
+  }
+ ]
+}

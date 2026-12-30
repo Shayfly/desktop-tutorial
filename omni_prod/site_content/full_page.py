@@ -329,6 +329,31 @@ def _with_csp(html: str) -> str:
     return meta + html
 
 
+# ---- the platform's form script --------------------------------------------------------------------------------------
+# wa.me pre-fills only `text`, so a GET of the fields loses what the visitor typed. This one script writes the message.
+# The number is baked in (never read from the page, which a script of the model's can change), and it is the only script
+# the writer's script rules do not judge: byte for byte, for this site's number.
+_FORM_CODE = ('document.addEventListener("submit",function(e){var f=e.target;if(!f.matches("form[data-wa]"))return;'
+              'e.preventDefault();var L=' + json.dumps(LEGAL.FORM_FIELDS, ensure_ascii=False, separators=(',', ':')) + ',t=[];'
+              'new FormData(f).forEach(function(v,k){v=String(v).trim();if(v)t.push((L[k]||k)+": "+v);});'
+              'location.href=__WA__+"?text="+encodeURIComponent(t.join("\\n"));},true);')
+_FORM_TAG = re.compile('<script>' + re.escape(_FORM_CODE).replace('__WA__', r'"https://wa\.me/\d+"') + '</script>')
+
+
+def form_code(wa: str) -> str:
+    return _FORM_CODE.replace('__WA__', json.dumps(wa))
+
+
+def _with_form_script(html: str, canon: dict) -> str:
+    """The page with the platform's form script, once, when it has a form; an earlier one (another number) is replaced."""
+    html = _FORM_TAG.sub('', html)
+    if not canon['wa'] or not parse(html).forms:
+        return html
+    tag = f'<script>{form_code(canon["wa"])}</script>'
+    head, found, tail = html.rpartition('</body>')
+    return head + tag + found + tail if found else html + tag
+
+
 # ---- what the page says ----------------------------------------------------------------------------------------------
 def _digits_phone(text: str) -> str | None:
     from .. import fact_canon as F
@@ -466,6 +491,8 @@ def page_findings(html: str, canon: dict, scripts: dict | None = None) -> list[s
     """What is wrong with the page, as sentences; [] is a pass. `scripts`: {path: text} of the page's own script files."""
     from .legal import FORM_FIELDS
     page = parse(html)
+    ours = form_code(canon['wa']) if canon['wa'] else None
+    page.scripts = [code for code in page.scripts if code != ours]      # the model's: the platform's own is not judged
     out: list[str] = list(page.broken)
     sheet, _ = sheet_of(canon)
     said_by_customer = ' '.join(sheet.customer.split())
@@ -673,6 +700,7 @@ _CODE_BLOCKS = re.compile(r'(<(script|style)\b.*?</\2\s*>|<!--.*?-->)', re.I | r
 
 def _with_hooks(html: str, canon: dict) -> str:
     """The page with data-148-fn on every element that is one of BINDINGS and does not say so yet."""
+    html = _with_form_script(html, canon)          # and the platform's script that sends the form's words
     def mark(found):
         tag = found.group(0)
         parsed = parse(tag).tags

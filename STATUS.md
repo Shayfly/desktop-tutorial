@@ -1,3 +1,9 @@
+# 2026-12-30 - Free page: the contact form reaches WhatsApp with what the visitor typed (Claude Code; branch `claude/free-page-whatsapp-form`; a new task to upgrade the results the customer sees)
+
+- BUG, reproduced in Chromium on main 9313e88, navigation intercepted: the free page's form asked for `wa.me/N?name=..&phone=..&topic=..` with no `text`, the only part WhatsApp pre-fills.
+- IMPLEMENTED, NOT VERIFIED LIVE: the platform adds one script that writes `?text=` from every filled field, exempt from the writer's script rules only byte for byte for the site's number. A stored page gets it on its next change.
+- VERIFIED LOCALLY: `tests/test_site_full_page.py`, spec `site_full_page_form` 3/3, FP24 and FP35 of `site_full_page` 2/2. FP35's test now sends by `f.submit()`: `form-action` does not govern the script's navigation.
+
 # 2026-12-28 - Website engine stage 1 joined: P1 + P2 + P3 + P4 (Claude Code; branch `claude/free-site-engine`; a new task to upgrade the results the customer sees)
 
 - IMPLEMENTED, NOT VERIFIED LIVE (owner's account only; `OMNI_SITE_FULL_PAGE` and `OMNI_SITE_ART`, code default off). No PR, no deploy, no paid call.

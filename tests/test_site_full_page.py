@@ -20,6 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
+from urllib.parse import parse_qs, urlsplit
 
 from omni_prod import autonomous_agents as AA
 from omni_prod import site_content as SC
@@ -303,6 +304,70 @@ def plus(repo, markup):
     return repo['public/index.html'].replace(BEFORE_MAIN_END, markup + BEFORE_MAIN_END)
 
 
+ALL_FIELDS = PAGE.replace('<button class="btn" type="submit">',
+                          '<label>כמה מילים על הפנייה<textarea name="message"></textarea></label><button class="btn" type="submit">')
+OTHER = 'https://wa.me/972520000000'
+
+
+def built(page=ALL_FIELDS):
+    core = ThePlatformsFiles().installed()
+    core.architect.create_spec(PROMPT)
+    return core.repository_transform({'public/index.html': page})
+
+
+def submitted(html):
+    """The addresses a filled and sent form of this page asks for, in a real browser; nothing leaves this machine."""
+    from playwright.sync_api import sync_playwright
+    asked = []
+
+    def answer(route):
+        url = route.request.url
+        if url == 'http://site.test/':
+            return route.fulfill(status=200, content_type='text/html; charset=utf-8', body=html)
+        if url.startswith('https://wa.me/'):
+            asked.append(url)
+            return route.fulfill(status=200, content_type='text/html', body='<p>stop</p>')
+        return route.abort()
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(executable_path=CHROMIUM, args=['--no-sandbox'])
+        context = browser.new_context()
+        context.route('**/*', answer)
+        page = context.new_page()
+        page.goto('http://site.test/')
+        page.fill('input[name=name]', 'דנה לוי')
+        page.fill('input[name=phone]', '050-1234567')
+        page.select_option('select[name=topic]', 'זכויות')
+        page.fill('textarea[name=message]', 'שעות נוספות & פיצויים')
+        with page.expect_navigation():
+            page.click('form button')
+        browser.close()
+    return asked
+
+
+SAID = 'שם מלא: דנה לוי\nטלפון: 050-1234567\nנושא הפנייה: זכויות\nכמה מילים על הפנייה: שעות נוספות & פיצויים'
+
+
+class TheFormScript(unittest.TestCase):
+    def test_only_the_platforms_exact_script_is_exempt(self):
+        def found(code):
+            return FP.page_findings(add(f'<script>{code}</script>'), canon())
+        code = FP.form_code(WA)
+        self.assertEqual(found(code), [])
+        for near in (code.replace(WA, OTHER), code + ' ', code.replace('e.preventDefault();', '')):
+            self.assertTrue(any('a script uses' in f for f in found(near)), near)
+
+    def test_one_script_for_the_sites_own_number_and_none_without_a_form(self):
+        repo = built()
+        page = repo['public/index.html']
+        self.assertEqual(page.count(FP.form_code(WA)), 1)
+        self.assertEqual(FP.check(repo, json.loads(repo[FP.CANON_JSON])), [])
+        moved = FP._with_form_script(page, {'wa': OTHER})
+        self.assertEqual((moved.count(FP.form_code(OTHER)), moved.count(FP.form_code(WA))), (1, 0))
+        without = page[:page.index('<form')] + page[page.index('</form>') + 7:]
+        self.assertNotIn(FP.form_code(WA), FP._with_form_script(without, canon()))
+
+
 class TheBrowsersPolicy(unittest.TestCase):
     def test_a_stored_page_carries_the_policy_and_the_gate_requires_it(self):
         core = ThePlatformsFiles().installed()
@@ -312,7 +377,8 @@ class TheBrowsersPolicy(unittest.TestCase):
         stored = repo['public/index.html']
         import base64, hashlib
         digest = base64.b64encode(hashlib.sha256('document.title="כהן"'.encode()).digest()).decode()
-        self.assertIn(f"script-src 'self' 'sha256-{digest}'; ", stored)
+        ours = base64.b64encode(hashlib.sha256(FP.form_code(WA).encode()).digest()).decode()
+        self.assertIn(f"script-src 'self' 'sha256-{digest}' 'sha256-{ours}'; ", stored)
         self.assertIn("form-action https://wa.me https://api.whatsapp.com", stored)
         self.assertLess(stored.index('Content-Security-Policy'), stored.index('<script'))
         canon_now = json.loads(repo[FP.CANON_JSON])
@@ -735,6 +801,28 @@ class TheGoodPageInABrowser(unittest.TestCase):
     """The fixture is a page the gate passes, in a real browser too, and a clicked text of it is found in one place of the
     source (visual editing)."""
 
+    def assertSent(self, html):
+        asked = submitted(html)
+        self.assertEqual(len(asked), 1, asked)
+        self.assertEqual(asked[0].split('?')[0], WA)
+        self.assertEqual(parse_qs(urlsplit(asked[0]).query), {'text': [SAID]})
+
+    def test_every_field_the_visitor_typed_is_in_the_message(self):
+        self.assertSent(built()['public/index.html'])
+
+    def test_a_script_of_the_page_cannot_change_where_the_message_goes(self):
+        page = ALL_FIELDS.replace('</body>', f'<script>document.querySelector("form").dataset.wa="{OTHER}"</script></body>')
+        self.assertSent(built(page)['public/index.html'])
+
+    def test_a_changed_page_that_lost_the_script_gets_it_back(self):
+        repo = built()
+        changed = FP._FORM_TAG.sub('', repo['public/index.html'])
+        self.assertNotEqual(changed, repo['public/index.html'])
+        passes = SimpleNamespace(execute=lambda **k: None)
+        guarded = FP.guard_modification(passes, repository=repo, followup='שנו את הכותרת', account_id=OWNER)
+        written = FP.platform_files_of(guarded)({**repo, 'public/index.html': changed}, None)
+        self.assertSent(written['public/index.html'])
+
     def test_every_visual_rule_of_the_route_is_clean_on_both_viewports(self):
         from omni_prod.visual_qa import SCRIPT, parse
         from tests.test_site_content_engine import use_a_free_port
@@ -825,7 +913,7 @@ class TheGoodPageInABrowser(unittest.TestCase):
                 page = browser.new_context(ignore_https_errors=True).new_page()
                 page.goto(f'http://127.0.0.1:{plain.server_address[1]}/')
                 page.evaluate('() => { const f = document.querySelector("form"); f.noValidate = true; '
-                              'f.querySelector("button").click() }')
+                              'f.submit() }')       # the native GET: form-action holds for it; a click is the script's
                 page.wait_for_url('https://api.whatsapp.com/**', timeout=15000)
                 self.assertEqual([h for h in seen if h != '127.0.0.1'][:2], ['wa.me', 'api.whatsapp.com'])
             finally:
