@@ -844,3 +844,31 @@ def test_the_page_checks_the_stride_and_an_edit_keeps_it():
             assemble._check_video_art({'motions': {'hero': {motion: dict(entry, path=f'assets/148ai-motion-hero-{motion}.webp', stride=bad)}}, 'live': []})
     doc = {'motions': [{'role': 'hero', 'motion': 'walk', 'path': entry['path'], 'frames': 12, 'fw': 64, 'fh': 64, 'fps': 12, 'src_h': 64, 'stride': 1.2}]}
     assert GM.paths_from_file(doc, {entry['path']: b'x'})['motions']['hero']['walk']['stride'] == 1.2
+
+
+def _two_legged(n=24, cycles=2, L=22):
+    """A walk filmed in place with two legs: each foot is planted for half the cycle and goes back by 2L, then lifts and swings forward. One cycle covers 4L = 88 px."""
+    import math
+    out = []
+    for f in range(n * cycles + 1):
+        ph = (f % n) / n
+        im = Image.new('RGB', (256, 256), (0, 255, 0))
+        d = ImageDraw.Draw(im)
+        d.rectangle((112, 70, 144, 150), fill=(200, 40, 40))
+        d.ellipse((114, 40, 142, 72), fill=(230, 190, 150))
+        for leg in (0, 0.5):
+            p = (ph + leg) % 1
+            q = (p - 0.5) * 2
+            off, lift = (L - 4 * L * p, 0) if p < 0.5 else (-L + 2 * L * q, 22 * math.sin(math.pi * q))
+            d.line((128, 150, 128 + off, 194 - lift), fill=(40, 40, 160), width=9)
+            d.rectangle((128 + off - 7, 194 - lift, 128 + off + 9, 200 - lift), fill=(255, 0, 255))
+        out.append(im)
+    return out
+
+
+@pytest.mark.parametrize('frames', [12, 24])
+def test_the_stride_of_a_two_legged_walk_is_measured_on_the_planted_foot(frames):
+    """Games plan 2ב: found by the owner's recording of 2026-12-30. Each 1% short slides the planted foot 1% of the stride per cycle; within 6% here."""
+    m = GM.make_motion(mp4_of(_two_legged(), fps=24), role='hero', motion='walk', frames=frames)
+    drawn = 88 / m.ref_h
+    assert abs(GM.strip_stride(m.strip, m.frames, m.fw, m.fh, m.src_h, m.ref_h) - drawn) <= 0.06 * drawn, (frames, drawn)

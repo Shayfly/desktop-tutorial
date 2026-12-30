@@ -771,7 +771,7 @@ def _standing_height(first_png: bytes, keyed: list) -> int:
 # 1.2 of the height). Not measured on a real Google clip: a real walk has two feet, and the one in the air is above the band most of the time (ESTIMATE).
 STRIDE_MOTIONS = frozenset({'walk', 'run'})
 STRIDE_RANGE = (0.3, 3.0)            # of the standing height: what a cycle of a walk or a run can be (outside it the measure is wrong, not the clip)
-FEET_BAND = 0.08                     # the lowest share of the figure that is its feet
+FEET_BAND = 0.05                     # the lowest share of the figure that is its feet (0.08 took the lifting foot of a two-legged walk in: 11% short, 0.481 for 0.543)
 STRIDE_STEADY = 0.75                 # at least this share of the frame changes shift the feet the same way
 
 
