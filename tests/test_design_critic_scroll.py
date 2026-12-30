@@ -23,9 +23,10 @@ from types import SimpleNamespace
 from unittest import mock
 
 from omni_prod import visual_qa as VQ
-from omni_prod.autonomous_core import AutonomousProductEngine, ExecutionReport
+from omni_prod.autonomous_core import AutonomousProductEngine
 from omni_prod.design_review import DesignCritic
 from omni_prod.repository_patch import FilePatch
+from tests.sandbox_double import PassedInner
 from tests.test_repair_converge import SPEC
 
 
@@ -170,25 +171,24 @@ FINDING = {'severity': 'must_fix', 'area': 'content', 'viewport': 'desktop', 'pr
            'fix': 'add the photos', 'claim': 'empty', 'selector': '.gallery'}
 
 
-class _Sandbox:
-    """Below visual QA: it passes; `claim` and `findings` say what the browser measures on each version of page.py."""
+class _Sandbox(PassedInner):
+    """Below visual QA: the real remote sandbox client and its request policy over a canned transport; `claim` and
+    `findings` say what the browser measures on each version of page.py."""
 
     def __init__(self, claim, findings=None):
-        self.claim, self.findings, self.labels = claim, findings or {}, []
+        self.claim, self.findings = claim, findings or {}
+        super().__init__(self.printed)
 
-    def execute(self, *, repository, spec):
-        return ExecutionReport(True, (), 'ok', tests_executed=4)
-
-    def _run(self, repository, argv, label, profile=None):
-        self.labels.append(label)
+    def printed(self, payload):
+        repository, script = payload['repository'], payload['argv']
         version = repository['page.py'].strip()
-        if label.startswith('visual-verify-'):
+        if payload['build_id'].startswith('visual-verify-'):
             asked = json.loads(repository[VQ.CLAIMS_FILE])
             out = 'OMNI_VISUAL_VERIFY ' + json.dumps(
                 [{'n': c['n'], 'state': self.claim.get(version, 'refuted'), 'measured': 'measured'} for c in asked])
         else:
-            out = 'OMNI_VISUAL_SHOT ' + base64.b64encode(b'\xff\xd8' + argv[-1].encode()).decode() + '\n'
-            out += 'OMNI_VISUAL_QA ' + json.dumps({'viewport': argv[-1], 'findings': self.findings.get(version, []),
+            out = 'OMNI_VISUAL_SHOT ' + base64.b64encode(b'\xff\xd8' + script[-1].encode()).decode() + '\n'
+            out += 'OMNI_VISUAL_QA ' + json.dumps({'viewport': script[-1], 'findings': self.findings.get(version, []),
                                                   'controls': 3, 'text_elements': 5})
         return {'returncode': 0, 'stdout': out, 'stderr': ''}
 
