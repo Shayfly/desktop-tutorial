@@ -710,6 +710,10 @@ class V28RollbackRequest(BaseModel):
     message: str = Field(default='rollback',max_length=500)
     expected_current_version_id: str | None = Field(default=None, min_length=1, max_length=160)
 
+class V28VisualHistoryRequest(BaseModel):
+    expected_current_version_id: str = Field(min_length=1, max_length=160)
+    cursor: str | None = Field(default=None, max_length=32768)
+
 class V28CheckoutRequest(BaseModel):
     plan: str = Field(min_length=1,max_length=40)
 
@@ -5653,6 +5657,24 @@ def v28_rollback(project_id: str, req: V28RollbackRequest, request: Request) -> 
                                   message=req.message, resolve_owner=lambda p: _owner(p, request),
                                   workspace=_v28.engine.workspace, pool=_v28_pool)
     return {'version_id': v.id, 'restored_from': req.target_version_id, 'spec_restored': restored}
+
+
+def _v28_visual_history_step(project_id: str, req: V28VisualHistoryRequest, request: Request, action: str) -> dict:
+    from .visual_edit_undo import step_history
+    _require_durable_backend('Visual edit history')
+    return step_history(action=action, project_id=project_id, expected_current_version_id=req.expected_current_version_id,
+                        cursor=req.cursor, secret=_control_plane_secret(), resolve_owner=lambda p: _owner(p, request),
+                        workspace=_v28.engine.workspace, pool=_v28_pool)
+
+
+@app.post('/api/v28/projects/{project_id}/visual-edit/undo')
+def v28_visual_undo(project_id: str, req: V28VisualHistoryRequest, request: Request) -> dict:
+    return _v28_visual_history_step(project_id, req, request, 'undo')
+
+
+@app.post('/api/v28/projects/{project_id}/visual-edit/redo')
+def v28_visual_redo(project_id: str, req: V28VisualHistoryRequest, request: Request) -> dict:
+    return _v28_visual_history_step(project_id, req, request, 'redo')
 
 
 @app.get('/api/v28/capabilities')
