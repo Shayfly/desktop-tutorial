@@ -1316,15 +1316,11 @@ class EngineArt:
             if asset['kind'] == 'logo':
                 symbol_png = _png_of(data)
                 files.update({p: (b, 'image/png') for p, b in icons_from_symbol(symbol_png).items()})
-                logo, why = header_symbol(symbol_png)
-                if logo is None:
-                    rep['header_logo'] = {'used': False, 'reason': why}
-                    rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'place': 'icons only'})
-                    continue
-                data, mime, purpose = logo, 'image/png', HEADER_SYMBOL_PURPOSE
-                w = h = _open(logo).width
-                rep['header_logo'] = {'used': True}
-            elif asset['role'] == 'hero':
+                # 2026-12-30, the owner (the live one-page site): no emblem beside the name unless the customer chose or gave a logo
+                rep['header_logo'] = {'used': False, 'reason': 'no logo was chosen or uploaded: the header shows the business name alone'}
+                rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'place': 'icons only'})
+                continue
+            if asset['role'] == 'hero':
                 hero_bytes = data
             image = GeneratedImage(index=index, requirement_id=f'site-art-{role}', purpose=purpose, mime=mime, width=w, height=h,
                                    sha256=hashlib.sha256(data).hexdigest(), alt=asset['alt'], data=data)

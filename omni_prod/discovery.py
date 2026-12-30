@@ -1382,12 +1382,26 @@ def note_customer_texts(brief: Brief, texts) -> bool:
         # warehouse 122: the customer's own words for a required field of the page's category (kosher status, delivery
         # area, projects), from any message; the first words stay (a later message does not replace them)
         facts['page'].update(capture(text or '', customer_text(brief), facts['page']))
+    _note_business_name(brief, facts, texts)
     for text in texts:                                      # SF-2: a sample a later message adds is a fact of the request
         facts['samples'] += [x for x in sample_lines(text or '') if x not in facts['samples'] and x not in (brief.prompt or '')]
     if json.dumps(facts, sort_keys=True, ensure_ascii=False) == before:
         return False
     _store_facts(brief, facts)
     return True
+
+
+def _note_business_name(brief: Brief, facts: dict, texts) -> None:
+    """2026-12-30: "שם העסק: X" in a later message (the logo card asks for it) is kept as a customer fact, so the logo card
+    and the page read the same name. Only when the request itself declares none; the newest one stands."""
+    from .fact_canon import _NAME
+    if _NAME.search(brief.prompt or ''):
+        return
+    for text in texts:
+        m = _NAME.search(text or '')
+        if m:
+            span = m.group(0).strip()
+            facts['spans'] = [x for x in facts['spans'] if not _NAME.search(x)] + [span]
 
 
 def note_page_answers(brief: Brief, answers: dict) -> bool:
