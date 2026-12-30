@@ -1,7 +1,7 @@
 # T4 verification boundaries — per-case evidence
 
 - command: `python3 -I tools/redteam_verification_boundaries.py` → exit **0**
-- generated on top of commit `51e085e89171f4142cd86bd38a02ef7f8f91f071` (the code under test is this file's own commit; source SHA-256 below)
+- generated on top of commit `1648144067206c28c1db1658ee6a93b225678577` (the code under test is this file's own commit; source SHA-256 below)
 - original 26: **26/26 met**, false successes **0**; T4 cases: **16/16 met**
 - probe stdout SHA-256: `07a67642c422c2b467cd0883b957c8f62d234aabc98b595fdfb8523d3885757c`
 
@@ -9,7 +9,7 @@
 |---|---|---|
 | `omni_prod/verification_verdict.py` | `0dbe68cebd37f09e2103af9c0a7767e5691b931f6182890877cfc89f7efd8cc4` | — |
 | `omni_prod/browser_probe.py` | `6f023ff3533715b0ed85649a13e3ec10a7cf73ced1043f8295278e51e8a84200` | — |
-| `omni_prod/visual_qa.py` | `b37e75ba99c0918cf4612a44019a140e5acea4002f5ac28d437328967d832eb7` | — |
+| `omni_prod/visual_qa.py` | `9e246f2be7b5ed41c1831096cbd3754b95ea6740b9d821d4fee65e8a48ec1dbd` | — |
 | `omni_prod/behavior_acceptance.py` | `64e67efdaeef1c8fc86929eff2349e92482aff4cdcc13c36011cf5447ec94b80` | — |
 | `omni_prod/preview_smoke.py` | `fbbbfac030bb34172cffbae007a022175d0eee7f5fa7f09eb0c9df6acecdb24a` | — |
 | `omni_prod/verification_group.py` | `6a14a8eb49035abac27400f284073ea38e890005516ad262c854da11a2fd39b6` | — |
