@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "smoke/t4-verification-boundaries.json",
+ "deleted_sha256": "f0375cd58a1dae6b88cb0ef0b789157b16ca554c4fca2eafed76b76e512157d7",
+ "reason": "design critic: fixes from the review of PR 1061",
+ "pr": "design-critic-scroll",
+ "author": "Claude Code",
+ "reviewer": "shai",
+ "reviewed_at": "2026-12-30",
+ "signature_note": "signed by Claude Code under the owner's standing approval of 2026-11-28 (inbox/007 item 6): the change upgrades the system. Why: the design critic now judges the whole scrolled page and several pages, and these lines are replaced by fixes from the review of PR 1061; the owner also approved the added build cost on 2026-12-30."
+}
