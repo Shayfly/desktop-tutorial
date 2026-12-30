@@ -61,7 +61,7 @@ jobs:
           python -m pytest -q -rs --junitxml=browser.xml tests/test_section_library.py
           tests/test_section_library_conformance.py tests/test_site_content_engine.py tests/test_library_cookie_banner.py
           tests/test_font_pairs_load.py tests/test_font_pair_on_the_real_chain.py tests/test_library_site_menu.py
-          tests/test_visual_qa.py
+          tests/test_visual_qa.py tests/test_design_critic_scroll.py
       - name: No test may be skipped
         if: always() && matrix.shard == 1
         run: |
@@ -128,6 +128,16 @@ jobs:
           NC_JOBS: "2"
           NC_COSTS: scripts/nc_browser_costs.json
         run: NC_SCOPE=declared python scripts/run_negative_controls.py section_library_render
+      # 2026-12-30 (the design critic photographs screen by screen): the browser controls of design_critic_scroll in a step of
+      # their own on shard 4; about 8 minutes of 3 captures and 1 claim run locally, an estimate for CI.
+      - name: Negative controls (browser, shard 4, design critic)
+        if: always() && matrix.shard == 4
+        timeout-minutes: 10
+        env:
+          NC_ENV: browser
+          NC_JOBS: "2"
+          NC_COSTS: scripts/nc_browser_costs.json
+        run: NC_SCOPE=declared python scripts/run_negative_controls.py design_critic_scroll
       # 2026-12-13 (float_overlap, bld_85c75f5d): the 27 browser controls of the floating-element rule run after part 2 of
       # section_library, on the shard with room (its 330 s of section_library on 2 vCPU in a 12-minute step); the step is
       # 14 minutes, and the spec's cost is an estimate (27 controls of 1 to 2 browser tests), not yet a measurement.

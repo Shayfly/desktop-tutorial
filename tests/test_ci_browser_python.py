@@ -108,6 +108,7 @@ class TheBrowserJob(unittest.TestCase):
         self.assertEqual(ran, sorted([
             ('section_library', '1/3', None), ('section_library', '2/3', None), ('section_library', '3/3', None),
             ('section_library_render', None, 'declared'),   # #1003: the render check's NC26 and NC27, on the shard with room
+            ('design_critic_scroll', None, 'declared'),     # 2026-12-30: the critic's capture and claim controls (DS1-DS3)
             ('library_cookie_banner', None, None),
             ('site_menu_drawer', None, 'declared'),        # PR-5 (2026-12-04): the menu drawer's 13 controls, all in Chromium
             ('typography_126_129', None, 'declared'),      # bundle 2 (warehouse 126): its 4 browser controls
