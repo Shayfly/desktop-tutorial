@@ -446,15 +446,15 @@ _FEET = """([n, foot, body]) => { const S = window.__studio, cv = document.getEl
   S.freeze(false); return out; }"""
 
 
-def walked(speed, steps=None):
+def walked(speed, steps=None, stride=0.9, declared=None):
     """[(body x, foot x, figure height)] in canvas pixels, one per step, of a character the game moves at `speed` units a second in its walk."""
     code = ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
             "controls: { pointer: 'drag' }, init: function (g) { g.state.x = 60; }, update: function (g, dt, input) { g.state.x += " + str(speed) + " * dt; }, "
             "draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
             "g.drawSprite(c, g.poseRole('hero', 'walk', g.time), g.state.x, g.H * 0.8, g.H * 0.3, { shadow: false, id: 1 }, null); } });")
-    art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': {'walk': dict(entry('walk', 12, True), src_h=64, ref_h=56, fps=12)}}}
+    art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': {'walk': dict(entry('walk', 12, True), src_h=64, ref_h=56, fps=12, **({'stride': declared} if declared else {}))}}}
     n = steps or min(240, int(900 / (speed / 60)))          # the character stays on the screen: a figure cut by its edge would move its middle
-    return run(page(code, art=art), {SPRITE: still(IDLE), 'assets/148ai-motion-hero-walk.webp': foot_strip()}, [], js=f'() => ({_FEET})([{n}, {list(FOOT)}, {list(LEGS)}])')
+    return run(page(code, art=art), {SPRITE: still(IDLE), 'assets/148ai-motion-hero-walk.webp': foot_strip(stride=stride)}, [], js=f'() => ({_FEET})([{n}, {list(FOOT)}, {list(LEGS)}])')
 
 
 def foot_drift(samples) -> float:
@@ -494,6 +494,11 @@ class ABreathPlaysForwardAndBack(unittest.TestCase):
         for speed in (95, 190, 380):
             with self.subTest(speed=speed):
                 self.assertLessEqual(foot_drift(walked(speed)), 0.03)
+
+    def test_a_walk_with_a_stride_of_its_own_keeps_its_foot_on_the_ground(self):
+        """Games plan 2ב: a strip whose cycle covers 0.6 of the height, with the stride game_motion measured on it. Without it the game's default (0.9) slides the foot."""
+        self.assertLessEqual(foot_drift(walked(190, stride=0.6, declared=0.6)), 0.03)
+        self.assertGreater(foot_drift(walked(190, stride=0.6)), 0.1)
 
     def test_a_character_shown_walking_where_it_stands_still_walks(self):
         """A runner whose world scrolls: the game names the walk and does not move the character. Its frames go on by the clock."""

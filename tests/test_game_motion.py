@@ -799,3 +799,48 @@ def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceili
     assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
     with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
         GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))
+
+
+
+# Games plan 2ב (2026-12-30): the ground one cycle of a looping walk or run covers, measured on the strip, in standing heights; None when its feet do not show it.
+def _walk_strip(stride=0.9, n=12, still=False, wobble=False, shuffle=False):
+    im = Image.new('RGBA', (64 * n, 64), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(n):
+        d.rectangle((i * 64 + 24, 8, i * 64 + 39, 55), fill=(0, 200, 120, 255))
+        fx = 57 if still else (57 - (i % 2) * 6 if wobble else (57 - (i + 1) // 2 * 3 - (i % 2) * 5 if shuffle else round(57 - i * stride * 56 / n)))          # shuffle: back 8, forward 5, ...
+        d.rectangle((i * 64 + fx - 3, 56, i * 64 + fx + 3, 63), fill=(255, 0, 255, 255))
+    b = io.BytesIO()
+    im.save(b, 'PNG')
+    return b.getvalue()
+
+
+@pytest.mark.parametrize('stride', [0.5, 0.7, 0.9])          # a one-foot strip: the foot stays inside the 64 px frame
+def test_the_stride_of_a_walk_is_how_far_its_planted_foot_goes_back_over_the_cycle(stride):
+    assert abs(GM.strip_stride(_walk_strip(stride), 12, 64, 64, 64, 56) - stride) <= 0.05
+
+
+def test_a_clip_shot_at_twice_the_resolution_gives_the_same_stride():
+    """src_h and ref_h are in the clip's own pixels: a strip cut from a clip twice as big has twice both."""
+    assert abs(GM.strip_stride(_walk_strip(0.9), 12, 64, 64, 128, 112) - 0.9) <= 0.05
+
+
+@pytest.mark.parametrize('kind', ['still', 'wobble', 'shuffle'])
+def test_feet_that_do_not_go_one_way_give_no_stride(kind):
+    assert GM.strip_stride(_walk_strip(**{kind: True}), 12, 64, 64, 64, 56) is None
+
+
+def test_a_strip_that_does_not_match_its_entry_is_refused():
+    with pytest.raises(GM.VideoError):
+        GM.strip_stride(_walk_strip(), 10, 64, 64, 64, 56)
+
+
+def test_the_page_checks_the_stride_and_an_edit_keeps_it():
+    from omni_prod.game_free import assemble
+    entry = {'path': 'assets/148ai-motion-hero-walk.webp', 'frames': 12, 'fw': 64, 'fh': 64, 'fps': 12, 'loop': True, 'src_h': 64}
+    assemble._check_video_art({'motions': {'hero': {'walk': dict(entry, stride=1.2)}}, 'live': []})
+    for bad, motion in ((5, 'walk'), (True, 'walk'), ('1', 'walk'), (1.2, 'jump')):
+        with pytest.raises(ValueError, match='stride'):
+            assemble._check_video_art({'motions': {'hero': {motion: dict(entry, path=f'assets/148ai-motion-hero-{motion}.webp', stride=bad)}}, 'live': []})
+    doc = {'motions': [{'role': 'hero', 'motion': 'walk', 'path': entry['path'], 'frames': 12, 'fw': 64, 'fh': 64, 'fps': 12, 'src_h': 64, 'stride': 1.2}]}
+    assert GM.paths_from_file(doc, {entry['path']: b'x'})['motions']['hero']['walk']['stride'] == 1.2

@@ -764,6 +764,48 @@ def _standing_height(first_png: bytes, keyed: list) -> int:
     return max(1, heights[len(heights) // 2])
 
 
+# ---- the stride of a walk or a run (games plan 2ב, 2026-12-30) ---------------------------------------------------------------------------------------------
+# studio.js plays a walk by the ground covered (2א): one cycle of the strip is one stride. A strip cut "in place" keeps the body on one middle, so the foot on the ground goes back
+# under it by one stride over the cycle: the stride is measured as how far the lowest band of the figure (the feet) shifts, frame to frame, over the cycle's frame changes. A strip whose feet
+# show no steady shift one way (a clip that walks on the spot, legs that only open and close) gives None, and the game uses its declared default (studio.js STRIDE: walk 0.9, run
+# 1.2 of the height). Not measured on a real Google clip: a real walk has two feet, and the one in the air is above the band most of the time (ESTIMATE).
+STRIDE_MOTIONS = frozenset({'walk', 'run'})
+STRIDE_RANGE = (0.3, 3.0)            # of the standing height: what a cycle of a walk or a run can be (outside it the measure is wrong, not the clip)
+FEET_BAND = 0.08                     # the lowest share of the figure that is its feet
+STRIDE_STEADY = 0.75                 # at least this share of the frame changes shift the feet the same way
+
+
+def strip_stride(strip: bytes, frames: int, fw: int, fh: int, src_h: int, ref_h: int) -> float | None:
+    """The ground one cycle of a looping in-place strip covers, in standing heights, or None when its feet do not show it."""
+    import numpy as np
+    from PIL import Image
+    if frames < 4 or not ref_h:
+        return None
+    a = np.asarray(Image.open(io.BytesIO(strip)).convert('RGBA'))[..., 3] > 40
+    if a.shape != (fh, fw * frames):
+        raise VideoError(f'the strip is {a.shape[1]}x{a.shape[0]}, its entry says {frames} frames of {fw}x{fh}')
+    rows = np.nonzero(a.any(axis=1))[0]
+    if not len(rows):
+        return None
+    top, low = int(rows.min()), int(rows.max()) + 1
+    band = a[max(top, low - max(2, round(FEET_BAND * (low - top)))):low].sum(axis=0).astype('float64')
+    feet = [band[i * fw:(i + 1) * fw] for i in range(frames)]
+    reach = fw // 3
+    shifts = []
+    for i in range(frames):
+        p, q = feet[i], feet[(i + 1) % frames]
+        if not p.any() or not q.any():
+            return None
+        score = [float((p[max(0, -k):fw - max(0, k)] * q[max(0, k):fw - max(0, -k)]).sum()) - (1e-9 * abs(k)) for k in range(-reach, reach + 1)]          # no wrap at the frame's edge; the nearest shift wins a tie
+        shifts.append(int(np.argmax(score)) - reach)
+    way = np.sign(sum(shifts))
+    steady = [s for s in shifts if np.sign(s) == way]
+    if not way or len(steady) < STRIDE_STEADY * frames:
+        return None
+    stride = abs(sum(steady)) / len(steady) * frames * (src_h / fh) / ref_h          # the loop's seam is a step too: the mean steady shift over every frame change
+    return round(stride, 3) if STRIDE_RANGE[0] <= stride <= STRIDE_RANGE[1] else None
+
+
 def _figure_diff(a_png: bytes, b_png: bytes, label: str = 'loop check') -> float:
     """The mean difference (0..1) between two frames inside the box that holds the figure of either (the green round it is the same in both and says nothing): a walk that ends mid-step is a small share of the picture and a large one of the figure."""
     from PIL import Image, ImageChops, ImageStat
@@ -1585,6 +1627,16 @@ def draw_videos(studio, art, *, looks: dict, genre: str = 'action', backgrounds:
             art.files[path] = (value.strip, MOTION_MIME)
             art.motions.setdefault(key, {})[extra] = {'path': path, 'frames': value.frames, 'fw': value.fw, 'fh': value.fh, 'fps': value.fps, 'loop': value.loop, 'src_h': value.src_h, 'ax': value.ax, 'ref_h': value.ref_h, **({'pp': True} if value.pp else {}), **({'hit': value.hit} if value.hit is not None else {})}
             rep['motions'].append({**value.report, 'path': path, **facts, **(carry_clip(key, extra, value) if clips else {})})
+            if extra in STRIDE_MOTIONS and value.loop:          # games plan 2ב: the ground one cycle of this strip covers, measured on its own feet (None: studio.js's declared default)
+                try:
+                    stride = strip_stride(value.strip, value.frames, value.fw, value.fh, value.src_h, value.ref_h)
+                except VideoError as exc:          # the strip is drawn all the same, at the game's default stride; the report says why
+                    stride = None
+                    rep['motions'][-1]['stride_error'] = str(exc)
+                    logging.getLogger('omni.game_motion').warning('game video: the stride of %s %s is not measured: %s', key, extra, exc)
+                rep['motions'][-1]['stride'] = stride
+                if stride is not None:
+                    art.motions[key][extra]['stride'] = stride
         else:
             path = LIVE_PATH.format(n=key)
             art.files[path] = (value.mp4, 'video/mp4')
@@ -1739,6 +1791,8 @@ def paths_from_file(doc: dict, repository: dict) -> dict:
         if m['path'] not in repository:
             raise ValueError(f'.omni/art.json names the motion file {m["path"]!r} and the repository does not hold it')
         motions.setdefault(m['role'], {})[m['motion']] = {'path': m['path'], 'frames': m['frames'], 'fw': m['fw'], 'fh': m['fh'], 'fps': m['fps'], 'loop': m['motion'] in LOOPING, 'src_h': m['src_h'], **({k: m[k] for k in ('ax', 'ref_h') if k in m}), **({'pp': True} if m.get('pingpong') else {}), **({'hit': m['hit_frame']} if isinstance(m.get('hit_frame'), int) else {})}
+        if isinstance(m.get('stride'), (int, float)) and not isinstance(m['stride'], bool):          # games plan 2ב: an edit keeps the stride the build measured
+            motions[m['role']][m['motion']]['stride'] = m['stride']
         if isinstance(m.get('clip'), dict):
             if not all(k in m['clip'] for k in ('path', 'box', 's')) or m['clip']['path'] not in repository:
                 raise ValueError(f'.omni/art.json names a motion clip the repository does not hold, or without path, box and s: {m["clip"]!r}')
