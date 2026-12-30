@@ -628,6 +628,9 @@ class V26BuildRequest(BaseModel):
 class V26RestoreRequest(BaseModel):
     version_id: str = Field(min_length=1,max_length=160)
 
+class V28RestoreRequest(V26RestoreRequest):
+    expected_current_version_id: str | None = Field(default=None, min_length=1, max_length=160)
+
 class V27BuildRequest(BaseModel):
     prompt: str = Field(min_length=3,max_length=_PROMPT_MAX)
     target_markets: list[str] = Field(default_factory=lambda:['US','EU','IL'])
@@ -705,6 +708,7 @@ class V28ModificationRejectRequest(BaseModel):
 class V28RollbackRequest(BaseModel):
     target_version_id: str = Field(min_length=1,max_length=160)
     message: str = Field(default='rollback',max_length=500)
+    expected_current_version_id: str | None = Field(default=None, min_length=1, max_length=160)
 
 class V28CheckoutRequest(BaseModel):
     plan: str = Field(min_length=1,max_length=40)
@@ -2166,18 +2170,15 @@ def v28_patch(project_id: str, req: V25PatchRequest, request: Request) -> dict:
         raise HTTPException(400, str(exc)) from exc
 
 @app.post('/api/v28/projects/{project_id}/restore')
-def v28_restore(project_id: str, req: V26RestoreRequest, request: Request) -> dict:
-    try:
-        if _v28_pool is not None and getattr(_v28.engine.workspace, 'pool', None) is not None:
-            from .spec_repository import restore_version_with_spec
-            _, key = _v28.resolve_project_key(token=_v28_bearer(request), project_id=project_id)
-            v = restore_version_with_spec(_v28_pool, _v28.engine.workspace, project_id=key, version_id=req.version_id)
-            return {'project_id': project_id, 'version_id': v.id, 'parent_id': v.parent_id, 'checksum': v.checksum}
-        return _v28.restore(token=_v28_bearer(request), project_id=project_id, version_id=req.version_id)
-    except PermissionError as exc:
-        raise HTTPException(403, str(exc)) from exc
-    except KeyError as exc:
-        raise HTTPException(404, 'version not found') from exc
+def v28_restore(project_id: str, req: V28RestoreRequest, request: Request) -> dict:
+    from .visual_edit_history import restore_checked
+    workspace = _v28.engine.workspace
+    pool = _v28_pool if getattr(workspace, 'pool', None) is not None else None
+    v, _ = restore_checked(project_id=project_id, target_version_id=req.version_id,
+                           expected_current_version_id=req.expected_current_version_id,
+                           message='user restore', resolve_owner=lambda p: _owner(p, request),
+                           workspace=workspace, pool=pool)
+    return {'project_id': project_id, 'version_id': v.id, 'parent_id': v.parent_id, 'checksum': v.checksum}
 
 @app.get('/api/v28/projects/{project_id}/export')
 def v28_export(project_id: str, request: Request, version_id: str | None = None):
@@ -5644,18 +5645,14 @@ def _visual_followup(project_id: str, account_id: str, key: str, version_id: str
 
 @app.post('/api/v28/projects/{project_id}/rollback')
 def v28_rollback(project_id: str, req: V28RollbackRequest, request: Request) -> dict:
-    """M4D: references durable history only -- workspace.restore() re-commits
-    the exact stored repository of `target_version_id` as a new version;
-    nothing is regenerated."""
+    """Restore the exact historical files and spec, only on the observed current version."""
+    from .visual_edit_history import restore_checked
     _require_durable_backend('Natural-language product modification')
-    key = _modification_key(project_id, request)
-    try:
-        return PostgresModificationRepository(_v28_pool).rollback(
-            key, target_version_id=req.target_version_id, workspace=_v28.engine.workspace,
-            spec_repo=PostgresSpecRepository(_v28_pool), message=req.message,
-        )
-    except KeyError:
-        raise HTTPException(404, 'target version not found')
+    v, restored = restore_checked(project_id=project_id, target_version_id=req.target_version_id,
+                                  expected_current_version_id=req.expected_current_version_id,
+                                  message=req.message, resolve_owner=lambda p: _owner(p, request),
+                                  workspace=_v28.engine.workspace, pool=_v28_pool)
+    return {'version_id': v.id, 'restored_from': req.target_version_id, 'spec_restored': restored}
 
 
 @app.get('/api/v28/capabilities')

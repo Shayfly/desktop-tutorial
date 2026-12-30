@@ -1,0 +1,10 @@
+{
+  "pr": "visual-edit-e2",
+  "sha256": ["tests/test_visual_edit_e2.py"],
+  "controls": [
+    {"id":"VE2-1","what":"restore without observed version is admitted","mutations":[{"file":"omni_prod/visual_edit_history.py","old":"    if not isinstance(expected_current_version_id, str) or not expected_current_version_id.strip():\n","new":"    if False:\n"}],"targets":["tests/test_visual_edit_e2.py::test_missing_observed_version_fails_without_write"],"expect_failed":["test_missing_observed_version_fails_without_write"]},
+    {"id":"VE2-2","what":"restore substitutes the server current version for the client's observation","mutations":[{"file":"omni_prod/visual_edit_history.py","old":"        if pool is None:\n","new":"        expected_current_version_id = workspace.current(key).id\n        if pool is None:\n"}],"targets":["tests/test_visual_edit_e2.py::test_stale_restore_does_not_overwrite_newer_version"],"expect_failed":["test_stale_restore_does_not_overwrite_newer_version"]},
+    {"id":"VE2-3","what":"owner resolution is bypassed","mutations":[{"file":"omni_prod/visual_edit_history.py","old":"    _, key = resolve_owner(project_id)\n","new":"    key = 'owner-project'\n"}],"targets":["tests/test_visual_edit_e2.py::test_ownership_checked_before_any_version_read"],"expect_failed":["test_ownership_checked_before_any_version_read"]},
+    {"id":"VE2-4","what":"the historical spec copy uses a wrong version","mutations":[{"file":"omni_prod/visual_edit_history.py","old":"(version.id, target_version_id, key),","new":"(version.id, expected_current_version_id, key),"}],"targets":["tests/test_visual_edit_e2.py::test_spec_copy_uses_same_cursor_and_exact_project_and_target"],"expect_failed":["test_spec_copy_uses_same_cursor_and_exact_project_and_target"]}
+  ]
+}
