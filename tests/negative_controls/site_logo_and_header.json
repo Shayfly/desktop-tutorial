@@ -3,6 +3,7 @@
  "sha256": [
   "omni_prod/assets/app.js",
   "omni_prod/discovery.py",
+  "omni_prod/fact_canon.py",
   "omni_prod/site_art.py",
   "omni_prod/site_content/full_page.py",
   "omni_prod/visual_qa.py",
@@ -26,7 +27,8 @@
    ],
    "expect_failed": [
     "test_a_name_written_later_in_the_chat_reaches_the_card_and_the_page",
-    "test_the_newest_name_stands_and_the_requests_own_name_is_never_replaced"
+    "test_the_newest_name_stands_and_the_requests_own_name_is_never_replaced",
+    "test_a_name_with_punctuation_is_read_whole"
    ]
   },
   {
@@ -63,7 +65,7 @@
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_a_hero_over_the_sticky_bar_is_found_on_both_screens_and_it_blocks",
+    "test_a_hero_over_the_sticky_bar_is_found_on_both_screens",
     "test_a_bar_above_the_page_is_clean_and_a_see_through_one_is_not"
    ],
    "envs": [
@@ -72,19 +74,133 @@
   },
   {
    "id": "NC4",
-   "what": "the finding is recorded and blocks nothing",
+   "what": "the finding does not block the full-page route",
    "mutations": [
     {
-     "file": "omni_prod/visual_qa.py",
-     "old": "DEFAULT_ENFORCED += ('header_covered',)",
-     "new": "DEFAULT_ENFORCED += ()"
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "'float_overlap', 'header_covered',",
+     "new": "'float_overlap',"
     }
    ],
    "targets": [
     "tests/test_site_logo_and_header.py"
    ],
    "expect_failed": [
-    "test_a_hero_over_the_sticky_bar_is_found_on_both_screens_and_it_blocks"
+    "test_it_blocks_on_the_full_page_route_only"
+   ]
+  },
+  {
+   "id": "NC8",
+   "what": "the check blocks every build, with no replay proof",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "'overlap', 'broken_image')",
+     "new": "'overlap', 'broken_image', 'header_covered')"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_it_blocks_on_the_full_page_route_only"
+   ]
+  },
+  {
+   "id": "NC9",
+   "what": "a bar that shows nothing (a toast container, a glow) counts as a top bar",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": " && r.height <= vh * 0.35 && content(e).length > 0; });",
+     "new": " && r.height <= vh * 0.35; });"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC10",
+   "what": "the see-through parts of a bar are tested too",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": " || !boxes.some(b => inside(b, x, y))) continue;",
+     "new": ") continue;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC11",
+   "what": "the background of a wrapper around the bar is not counted",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if (!bar.contains(e) && !(e !== body && e !== root && e.contains(bar))) continue;",
+     "new": "if (!bar.contains(e)) continue;"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC12",
+   "what": "sticky rows that stack are read as content over a bar",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "if (row && !header(row) && !header(bar)) continue;",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC13",
+   "what": "a nearly transparent layer counts as paint",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "return o < 0.2; };",
+     "new": "return false; };"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_nothing_is_reported_on_any_of_them"
    ],
    "envs": [
     "browser"
@@ -113,8 +229,105 @@
    "mutations": [
     {
      "file": "omni_prod/site_content/full_page.py",
-     "old": "        mark = page.evaluate(EMBLEM)\n",
+     "old": "        mark = page.evaluate(EMBLEM, DECLARED)\n",
      "new": "        mark = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_of_the_route_returns_the_page_that_draws_one"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC14",
+   "what": "a legal sign or a symbol beside words is read as an emblem",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "const symbol = (t) => !/[\\p{L}\\p{N}]/u.test(t) && [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));",
+     "new": "const symbol = (t) => PICTOGRAPH.test(t);"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_legal_signs_the_names_own_characters_and_symbols_beside_words_are_type"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC15",
+   "what": "the menu icon in a label or a summary is read as an emblem",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "input, label, summary, [role=\"button\"]",
+     "new": "input, [role=\"button\"]"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_menus_icon_in_a_label_or_a_summary_is_not_a_mark"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC16",
+   "what": "a quoted name is cut at its punctuation",
+   "mutations": [
+    {
+     "file": "omni_prod/fact_canon.py",
+     "old": "\\\"[^\\\"\\n]{2,40}\\\"|“[^”\\n]{2,40}”|",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_name_with_punctuation_is_read_whole"
+   ]
+  },
+  {
+   "id": "NC17",
+   "what": "the card sends a name with punctuation bare",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "const whole = !/[.,:–—]/.test(name) ? name :",
+     "new": "const whole = true ? name :"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_card_is_shown_and_sends_the_name_as_the_customers_message"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC18",
+   "what": "the gate does not tell the browser probe the declared name: its own characters read as an emblem",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "staged[DECLARED_NAME] = _sheet(self.canon.get('prompt') or '', ())[0].name or ''",
+     "new": "staged[DECLARED_NAME] = ''"
     }
    ],
    "targets": [

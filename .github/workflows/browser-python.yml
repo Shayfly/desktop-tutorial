@@ -206,7 +206,7 @@ jobs:
     # 2026-12-28 (site engine P3): the controls of the page are now pressed in Chromium at 390 and 1440. Locally on a loaded
     # machine the file took 655 s (limit was 10 min); the limits are estimates.
     # 2026-12-29: the tests step ran 29 min and then passed its 30 on a slower runner; 40 for it, 85 for the job.
-    timeout-minutes: 85
+    timeout-minutes: 105
     steps:
       - uses: actions/checkout@v4
         with:
@@ -230,7 +230,7 @@ jobs:
           python -m pytest -q -rs --junitxml=logohead.xml tests/test_site_logo_and_header.py
           ! grep -q '<skipped' logohead.xml
       - name: Negative controls (logo and top bar, browser)
-        timeout-minutes: 12
+        timeout-minutes: 30
         env:
           NC_ENV: browser
           NC_SCOPE: declared

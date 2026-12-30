@@ -16,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from omni_prod import discovery as d
+from omni_prod.autonomous_core import ExecutionReport
 from omni_prod import logo_picker as LP
 from omni_prod import visual_qa as VQ
 from omni_prod.site_content import facts as Fx
@@ -43,6 +44,13 @@ class TheNameTheLogoNeeds(unittest.TestCase):
                 self.assertEqual((LP.view(brief)['state'], LP.view(brief)['name']), ('available', 'נוגה'))
                 self.assertEqual(Fx.fact_sheet(d.build_prompt(brief)[0]).name, 'נוגה')  # the page shows the name the logo is set from
 
+    def test_a_name_with_punctuation_is_read_whole(self):
+        for name, sent in (('א.ב. שיווק', '"א.ב. שיווק"'), ('קפה, לחם ויין', '"קפה, לחם ויין"'), ('Noga – Pilates', '"Noga – Pilates"'),
+                           ('A: B', '"A: B"'), ('צה"ל, בע"מ', '“צה"ל, בע"מ”')):            # what the card sends
+            b = d.start(NO_NAME)
+            d.note_customer_texts(b, [f'שם העסק: {sent}'])
+            self.assertEqual((LP.business_name(b), Fx.fact_sheet(d.build_prompt(b)[0]).name), (name, name))
+
     def test_the_newest_name_stands_and_the_requests_own_name_is_never_replaced(self):
         b = d.start(NO_NAME)
         d.note_customer_texts(b, ['שם העסק: נוגה'])
@@ -51,6 +59,17 @@ class TheNameTheLogoNeeds(unittest.TestCase):
         own = d.start('אתר לפילאטיס. שם העסק: נוגה. טלפון 050-1234567')
         d.note_customer_texts(own, ['שם העסק: אחר'])
         self.assertEqual(LP.business_name(own), 'נוגה')
+
+
+class Transport:
+    def __init__(self, stdout):
+        self.stdout = stdout
+
+    def execute(self, **kwargs):                       # everything before the visual stage passed
+        return ExecutionReport(True, (), 'threshold passed')
+
+    def _run(self, repository, argv, label, profile=None):
+        return {'returncode': 0, 'stdout': self.stdout, 'stderr': ''}
 
 
 class TheWriterIsTold(unittest.TestCase):
@@ -97,15 +116,76 @@ def _site(page: str) -> dict:
             '.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'})}
 
 
+_TEXT = '<p>שיעורים בקבוצות קטנות עם מדריכות מנוסות ויחס אישי לכל מתאמנת ומתאמן שמגיעים אלינו.</p>'
+_BAR = '.h{position:sticky;top:0;z-index:50;background:#fff;padding:14px 16px}'
+_HEAD = '<header class="h"><a href="#top">נוגה</a></header>'
+
+
+def _plain(css: str, top: str, body: str = _TEXT * 40) -> str:
+    return ('<!DOCTYPE html><html lang="he" dir="rtl"><head><meta name="viewport" content="width=device-width,initial-scale=1">'
+            f'<style>body{{margin:0;font:18px/2 sans-serif;color:#111;background:#fff}}p{{padding:0 16px}}{css}</style></head><body>{top}<main>{body}</main></body></html>')
+
+
+# pages with nothing painted over the bar: the review of #1062 found each of these reported
+CLEAN = {
+    'an empty toast container': _plain(_BAR + '.t{position:fixed;top:0;left:0;right:0;z-index:100;padding:16px}', _HEAD + '<div class="t" aria-live="polite"></div>'),
+    'a hidden-from-readers glow': _plain('.g{position:fixed;top:0;left:0;right:0;height:250px;background:linear-gradient(#fde,#fff);z-index:0}main{position:relative;z-index:1}',
+                                         '<div class="g" aria-hidden="true"><span>✦</span></div>'),
+    'an empty glow behind the page': _plain('.g{position:fixed;top:0;left:0;right:0;height:250px;background:linear-gradient(#fde,#fff);z-index:0}main{position:relative;z-index:1}',
+                                            '<div class="g"></div>'),
+    'a layer below the page': _plain('.g{position:fixed;top:0;left:0;right:0;height:250px;background:#fde;z-index:-1}', '<div class="g"><span>נוגה</span></div>'),
+    'a pill in a see-through wrapper': _plain('.h{position:sticky;top:0;z-index:50;padding:12px 16px}.i{background:#fff;padding:14px 20px;border-radius:99px;border:1px solid #ccc;max-width:60%;margin:auto}',
+                                              '<header class="h"><div class="i"><a href="#top">נוגה</a></div></header>'),
+    'a solid wrapper around the bar': _plain('.w{position:fixed;top:0;left:0;right:0;background:#fff;z-index:50}.h{position:sticky;top:0;padding:14px 16px}main{padding-top:70px}',
+                                             f'<div class="w">{_HEAD}</div>'),
+    'rows that stack over one another': _plain('.r{position:sticky;top:0;height:240px;padding:16px;box-sizing:border-box}', '<header><a href="#top">נוגה</a></header>',
+                                               _TEXT * 10 + ''.join(f'<section class="r" style="background:{c}"><h2>שירות</h2>{_TEXT}</section>'
+                                                                    for c in ('#fee', '#efe', '#eef')) + _TEXT * 30),
+    'a faint grain over everything': _plain(_BAR + 'body{position:relative}.n{position:absolute;inset:0;z-index:999;pointer-events:none;opacity:.05;background:#000}',
+                                            _HEAD + '<div class="n"></div>'),
+}
+
+
+@unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
+class TheTopBarCheckLeavesGoodPagesAlone(unittest.TestCase):
+    def test_nothing_is_reported_on_any_of_them(self):
+        from playwright.sync_api import sync_playwright
+        source = VQ.SCRIPT[VQ.SCRIPT.index('HEADER_AUDIT = r'):VQ.SCRIPT.index('LIM = ', VQ.SCRIPT.index('HEADER_AUDIT = r'))]
+        shipped: dict = {}
+        exec(source, shipped)                                         # the check exactly as the sandbox script holds it
+        with sync_playwright() as p:
+            browser = p.chromium.launch(executable_path=F.CHROMIUM, args=['--no-sandbox'])
+            try:
+                for name, html in CLEAN.items():
+                    with self.subTest(name):
+                        page = browser.new_page(viewport={'width': 390, 'height': 844})
+                        page.set_content(html)
+                        self.assertEqual(shipped['header_scan'](page), [])
+                        page.close()
+            finally:
+                browser.close()
+
+
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
 class NothingPaintsOverTheTopBar(unittest.TestCase):
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
         return [f for f in report['findings'] if f['kind'] == 'header_covered']
 
-    def test_a_hero_over_the_sticky_bar_is_found_on_both_screens_and_it_blocks(self):
-        self.assertIn('header_covered', VQ.DEFAULT_ENFORCED)
-        self.assertIn('header_covered', FP.VISUAL_ENFORCED)
+    def test_it_blocks_on_the_full_page_route_only(self):
+        self.assertNotIn('header_covered', VQ.DEFAULT_ENFORCED)     # no replay of stored products yet: advisory elsewhere
+        report = {'findings': [{'kind': 'header_covered', 'at': 'header', 'detail': 'p is painted over'}], 'float_scan': {'status': 'OK'}}
+
+        def blocked(extra):
+            stage = VQ.VisualQAExecutor(Transport(stdout='OMNI_VISUAL_QA ' + json.dumps(report)))
+            stage.extra_enforce = extra
+            out = stage.execute(repository={'app.py': 'x'}, spec={})
+            return any('p is painted over' in f'{f}' for f in out.failures)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('OMNI_VISUAL_QA_ENFORCE', None)
+            self.assertEqual((blocked(frozenset()), blocked(FP.VISUAL_ENFORCED)), (False, True))
+
+    def test_a_hero_over_the_sticky_bar_is_found_on_both_screens(self):
         for viewport in ('desktop', 'mobile'):
             found = self.covered(COVERED, viewport)
             self.assertTrue(found, viewport)
@@ -125,14 +205,14 @@ MARKS = {'svg': '<svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="tr
 
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
 class NoEmblemBesideTheName(unittest.TestCase):
-    def marks(self, header: str) -> str | None:
+    def marks(self, header: str, name: str = 'נוגה') -> str | None:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=F.CHROMIUM, args=['--no-sandbox'])
             try:
                 page = browser.new_page()
                 page.set_content(f'<header data-148-part="header">{header}</header>')
-                return page.evaluate(FP.EMBLEM_JS)
+                return page.evaluate(FP.EMBLEM_JS, name)
             finally:
                 browser.close()
 
@@ -150,19 +230,48 @@ class NoEmblemBesideTheName(unittest.TestCase):
                        '<a href="#top" style="border-bottom:2px solid #d36">נוגה</a>'):
             self.assertIsNone(self.marks(header), header)
 
+    def test_legal_signs_the_names_own_characters_and_symbols_beside_words_are_type(self):
+        nav = '<nav><a href="#a">שיעורים</a></nav>'
+        for header in ('<a href="#top">נוגה®</a>', '<a href="#top">Noga<sup>™</sup></a>', '<div><a href="#top">נוגה</a><small>©</small></div>',
+                       '<a href="#top">נוגה</a><span>★ 4.9 בגוגל</span>', '<a href="#top">נוגה</a><span>● פתוח עכשיו</span>'):
+            self.assertIsNone(self.marks(header + nav), header)
+        heart = '<a href="#top"><span>קפה</span> <span>❤</span> <span>נוגה</span></a>' + nav
+        self.assertIsNone(self.marks(heart, 'קפה ❤ נוגה'))
+        self.assertTrue(self.marks(heart, 'קפה נוגה'))
+
+    def test_the_menus_icon_in_a_label_or_a_summary_is_not_a_mark(self):
+        for menu in ('<label for="t" aria-label="תפריט"><svg width="24" height="24"></svg></label>',
+                     '<label for="t" aria-label="תפריט" style="display:block;width:24px;height:3px;background:#111"></label>',
+                     '<details><summary><svg width="24" height="24"></svg></summary></details>'):
+            self.assertIsNone(self.marks(f'<a href="#top">נוגה</a>{menu}<nav><a href="#a">שיעורים</a></nav>'), menu)
+
     def test_the_gate_of_the_route_returns_the_page_that_draws_one(self):
         page = F.PAGE.replace('<header', '<header data-148-part="header"', 1) if 'data-148-part="header"' not in F.PAGE else F.PAGE
         start = page.index('data-148-part="header"')
         at = page.index('>', start) + 1
         drawn = page[:at] + f'<div>{MARKS["svg"]}<span>נוגה</span></div>' + page[at:]
 
-        def findings(html):
-            out = _script(FP.PROBE_SCRIPT, 'mobile', {'app.py': F.R.APP_PY, 'public/index.html': html,
+        def findings(html, **more):
+            out = _script(FP.PROBE_SCRIPT, 'mobile', {**more, 'app.py': F.R.APP_PY, 'public/index.html': html,
                           '.omni/project.json': json.dumps({'start': ['python', 'app.py'], 'port': 8000, 'health_path': '/'})})
             line = next(x for x in reversed(out.splitlines()) if x.startswith(FP.PROBE_MARK))
             return [f for f in json.loads(line[len(FP.PROBE_MARK):])['findings'] if 'beside the business name' in f]
         self.assertEqual(findings(page), [])
         self.assertTrue(findings(drawn))
+        heart = page[:at] + '<div><span>קפה</span> <span>❤</span> <span>נוגה</span></div>' + page[at:]
+        sent: dict = {}
+
+        class Chain:                                   # the gate's own call: what it stages for the sandbox
+            def _run(self, repository, argv, label, profile=None):
+                from omni_prod.sandbox_request_policy import validate_command
+                sent.update(repository=repository, argv=argv)
+                validate_command(argv, build_id='b1', profile=profile)           # the real policy of the sandbox
+                return {'stdout': ''}
+        gate = FP.FullPageGate(Chain(), {'prompt': 'שם העסק: קפה ❤ נוגה.'}, {})
+        gate.tried({'public/index.html': heart}, heart, type('R', (), {'passed': False})())
+        self.assertEqual(sent['repository'][FP.DECLARED_NAME], 'קפה ❤ נוגה')
+        self.assertEqual(findings(heart, **{FP.DECLARED_NAME: sent['repository'][FP.DECLARED_NAME]}), [])
+        self.assertTrue(findings(heart))
 
 
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
@@ -202,9 +311,12 @@ class TheCardAsksForTheName(unittest.TestCase):
                 page.fill('#logoNameText', 'נוגה')
                 page.click('[data-fk="logo-name-send"]')
                 page.wait_for_timeout(800)
+                page.fill('#logoNameText', 'א.ב. שיווק')
+                page.click('[data-fk="logo-name-send"]')
+                page.wait_for_timeout(800)
             finally:
                 browser.close()
-        self.assertEqual([b['message'] for b in sent][:1], ['שם העסק: נוגה'])
+        self.assertEqual([b['message'] for b in sent], ['שם העסק: נוגה', 'שם העסק: "א.ב. שיווק"'])
 
 
 if __name__ == '__main__':
