@@ -94,6 +94,25 @@ INSPECTOR_JS = r"""(function () {
     }
     return count === 1 ? path : null;
   }
+  // Unmarked live clones can also share one source anchor. Report this only
+  // to the free-page fallback; the legacy candidate picker stays unchanged.
+  function unmarkedDuplicate(el, attrs, text) {
+    var path = markerChain(el);
+    if (!path || path.length) return false;
+    var peers = document.getElementsByTagName(el.tagName), count = 0;
+    if (peers.length > 4096) return true;
+    var normalize = function(v, n) { return String(v || '').replace(/\s+/g, ' ').trim().slice(0, n); };
+    var classes = Array.prototype.slice.call(el.classList, 0, 8);
+    var keys = Object.keys(attrs);
+    for (var i = 0; i < peers.length; i++) {
+      var peer = peers[i];
+      if (!keys.every(function(k) { return normalize(peer.getAttribute(k), 200) === normalize(attrs[k], 200); })) continue;
+      if (!classes.every(function(c) { return peer.classList.contains(c); })) continue;
+      if (text && normalize(peer.innerText || peer.textContent, 160) !== text) continue;
+      if (++count > 1) return true;
+    }
+    return false;
+  }
   function describe(el) {
     var attrs = {}, keys = ['name','type','href','src','placeholder','aria-label','data-testid','role','title','alt','for'];
     for (var i = 0; i < keys.length; i++) { var v = el.getAttribute(keys[i]); if (v) attrs[keys[i]] = String(v).slice(0, 200); }
@@ -105,6 +124,7 @@ INSPECTOR_JS = r"""(function () {
     return { tag: el.tagName.toLowerCase(), id: el.id || '', classes: Array.prototype.slice.call(el.classList, 0, 8),
              attrs: attrs, text: text, path: cssPath(el), html: htmlCopy, page: location.pathname,
              marker_path: markerPath(el),
+             fallback_ambiguous: unmarkedDuplicate(el, attrs, text),
              rect: { x: r.left, y: r.top, w: r.width, h: r.height }, viewport: { w: innerWidth, h: innerHeight } };
   }
   function ensureBox() {

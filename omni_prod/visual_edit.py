@@ -267,6 +267,82 @@ def _marker_result(repository, files, sel, wanted, *, site_route):
     return result
 
 
+# E1 regression: a free-page child need not have its own semantic marker.
+# Count actual elements, not matching lines or text in unrelated source files.
+class _UnmarkedSource(_MarkedSource):
+    def __init__(self, sel):
+        super().__init__([])
+        self.sel = sel
+        self.nodes = []
+        self.active = []
+
+    def _start(self, tag, attrs, closed=False):
+        super()._start(tag, attrs, closed)
+        values = {k: v or '' for k, v in attrs}
+        if tag != self.sel['tag'] or any(t in ('head', 'script', 'style', 'template', 'noscript') for t, _ in self.stack):
+            return
+        if any(_s(values.get(k), 200) != v for k, v in self.sel['attrs'].items()):
+            return
+        if not set(self.sel['classes']) <= set(values.get('class', '').split()):
+            return
+        node = {'pos': self.getpos(), 'opening': self.get_starttag_text(),
+                'marked': _marker(tag, values) is not None, 'text': []}
+        self.nodes.append(node)
+        if not closed and tag not in _VOID:
+            self.active.append((len(self.stack), node))
+
+    def handle_data(self, data):
+        if not any(t in ('script', 'style', 'template', 'noscript') for t, _ in self.stack):
+            for _, node in self.active:
+                node['text'].append(data)
+
+    def handle_endtag(self, tag):
+        if self.active and self.active[-1][0] == len(self.stack):
+            self.active.pop()
+        super().handle_endtag(tag)
+
+    def matching(self):
+        text = self.sel['text']
+        return [node for node in self.nodes if not text or _s(''.join(node['text']), 160) == text]
+
+
+def _unmarked_result(repository, files, sel, selection):
+    result = {'status': 'NOT_FOUND', 'candidates': [], 'anchor': 'unmarked', 'total': 0, 'selection': sel}
+    if selection.get('fallback_ambiguous') is True:
+        result['status'] = 'AMBIGUOUS'
+        return result
+    # Same anchors as the existing locator, with src for otherwise unlabelled
+    # images. All supplied attributes/classes/text must agree on ONE element.
+    if sel['id'] or not (_anchors(sel) or sel['attrs'].get('src')):
+        return result
+    public_file = {'/': 'public/index.html', '/index.html': 'public/index.html',
+                   '/legal.html': 'public/legal.html'}.get(sel['page'])
+    for file, lines in files:
+        if file != public_file:
+            continue
+        parser = _UnmarkedSource(sel)
+        parser.feed(repository[file])
+        parser.close()
+        if not parser.valid or parser.stack:
+            return result
+        hits = parser.matching()
+        result['total'] = len(hits)
+        if len(hits) > 1:
+            result['status'] = 'AMBIGUOUS'
+            return result
+        if not hits or hits[0]['marked']:
+            return result  # never use fallback to bypass a semantic identity
+        node = hits[0]
+        line, col = node['pos']
+        result.update(status='UNIQUE', candidates=[{
+            'file': file, 'line': line, 'column': col + 1, 'snippet': node['opening'][:600],
+            'tag_match': True, 'context': _context(lines, line),
+            'page': file.rsplit('/', 1)[-1].rsplit('.', 1)[0],
+        }])
+        return result
+    return result
+
+
 def _same_line_collision(files, hits, pattern, tag):
     # Legacy regex hits are keyed by (file, line). More than one matching
     # anchor or opening tag on that line makes that coordinate unsafe.
@@ -287,6 +363,8 @@ def locate(repository: dict, selection: dict) -> dict:
         if raw_path is None:  # inspector could not establish a unique DOM instance
             return {'status': 'AMBIGUOUS', 'candidates': [], 'anchor': 'marker_path', 'selection': sel}
         wanted = _clean_marker_path(raw_path)
+        if full_page and not wanted:
+            return _unmarked_result(repository, files, sel, selection)
         if full_page or (wanted and site_route == 'section_library/1') or any(
                 set(step['attrs']) & set(_MARKERS) for step in wanted):
             sel['marker_path'] = wanted
@@ -398,6 +476,8 @@ def compose_followup(instruction: str, *, target: dict | None, selection: dict |
                      f'Current source:\n{target["snippet"]}\n'
                      + (f'Page: {selection["page"]}\n' if selection.get('page') else '')
                      + 'Keep every other part of the product unchanged.')
+    if target and selection and target.get('column') and not target.get('component_id'):
+        parts.append(f'\nExact source column: {target["column"]} (unique unmarked element in this version).')
     if target and selection and target.get('component_id'):
         parts.append(f'\nExact component: {target["component_id"]}; source column: {target["column"]}\n'
                      f'Marker path: {json.dumps(target["marker_path"], ensure_ascii=False, sort_keys=True)}')

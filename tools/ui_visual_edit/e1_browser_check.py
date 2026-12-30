@@ -105,6 +105,40 @@ def exercise(browser, width, height, touch=False, offline=False):
         assert b['marker_path'][-2]['attrs']['data-148-item'] == 'harassment'
         assert frame.locator('body').inner_html() == before
         assert repo == original
+        # E1 regression: most free-page content has no own semantic marker.
+        # Report each observed browser selection, not just an aggregate.
+        cases = [
+            ('hero heading', 'h1', 0),
+            ('hero link', 'header .btn', 0),
+            ('services heading', '#services h2', 0),
+            ('unmarked service', '#services li', 2),
+            ('about paragraph', '#about p', 0),
+            ('process item', '#process li', 1),
+            ('FAQ paragraph', '#faq p', 0),
+            ('email link', '#contact a[href^="mailto:"]', 0),
+            ('telephone input', 'input[name="phone"]', 0),
+            ('footer paragraph', 'footer p', 0),
+        ]
+        results = [('marked dismissal', 'UNIQUE'), ('marked harassment', 'UNIQUE')]
+        for name, selector, nth in cases:
+            selected = pick(selector, nth)
+            assert selected['marker_path'] == []
+            located = V.locate(repo, selected)
+            results.append((name, located['status']))
+            if located['status'] == 'UNIQUE':
+                candidate = V.choose(located, None)
+                assert not candidate.get('component_id')
+                assert candidate['column'] >= 1
+        print(f'VE1-COVERAGE {width}x{height} {results}')
+        assert all(status == 'UNIQUE' for _, status in results), results
+        assert frame.locator('body').inner_html() == before
+        assert repo == original
+        # Same unmarked anchor duplicated only in the browser must also fail.
+        frame.evaluate("""() => { const el = document.querySelector('h1');
+                         el.parentNode.appendChild(el.cloneNode(true)); }""")
+        duplicate_heading = V.locate(repo, pick('h1', 1))
+        assert duplicate_heading['status'] == 'AMBIGUOUS' and not duplicate_heading['candidates']
+        assert repo == original
         # A duplicate in the live DOM, despite one unique node in the source,
         # cannot select the shared source by accident.
         frame.evaluate("""() => { const el = document.querySelector('[data-148-item="dismissal"]');
