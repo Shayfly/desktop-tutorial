@@ -1190,6 +1190,8 @@ class FullPageGate:
         for viewport in PROBE_VIEWPORTS:
             try:
                 staged, argv = staged_script(repository, 'full_page_probe', PROBE_SCRIPT, viewport)
+                # the declared name, as a file: the sandbox takes no free text as an argument
+                staged[DECLARED_NAME] = _sheet(self.canon.get('prompt') or '', ())[0].name or ''
                 result = run(staged, argv, f'full-page-{viewport}', profile=BROWSER_PROFILE)
                 line = next(x for x in reversed(str(result.get('stdout', '')).splitlines()) if x.startswith(PROBE_MARK))
                 answer = json.loads(line[len(PROBE_MARK):])
@@ -1602,14 +1604,14 @@ NAME_JS = r"""() => { const head = document.querySelector('[data-148-part="heade
 # a mark drawn by code beside the business name in the header (2026-12-30: "no code-drawn pictures"): an svg or canvas of any
 # size, a CSS shape, an emoji. The lockup is the name, its link or wrapper, and what stands right beside it; buttons, menus and
 # links of their own are not part of it. An <img> (the customer's logo file) is not judged here.
-EMBLEM_JS = r"""() => { const head = document.querySelector('[data-148-part="header"]') || document.querySelector('header'); if (!head) return null;
+EMBLEM_JS = r"""(name) => { const head = document.querySelector('[data-148-part="header"]') || document.querySelector('header'); if (!head) return null;
   const seen = (e) => e.checkVisibility({checkOpacity: true, checkVisibilityCSS: true});
-  const OTHER = 'a, button, nav, input, [role="button"], [role="dialog"], [data-148-panel]';
+  const OTHER = 'a, button, nav, input, label, summary, [role="button"], [role="dialog"], [data-148-panel]';
   let el = head.querySelector('[data-148-brand]');
   if (!el) { const walk = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
     for (let node = walk.nextNode(); node && !el; node = walk.nextNode()) {
       const at = node.parentElement;
-      if (node.textContent.trim().length > 1 && seen(at) && !at.closest('button, nav, [role="dialog"], [data-148-panel], svg')) el = at; } }
+      if (node.textContent.trim().length > 1 && seen(at) && !at.closest('button, nav, label, summary, [role="dialog"], [data-148-panel], svg')) el = at; } }
   if (!el) return null;
   let box = el.closest('a') || el;
   const up = box.parentElement;
@@ -1620,18 +1622,21 @@ EMBLEM_JS = r"""() => { const head = document.querySelector('[data-148-part="hea
   const painted = (s) => s.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(s.backgroundColor)
     || (parseFloat(s.borderTopWidth) > 0 && s.borderTopStyle !== 'none' && parseFloat(s.borderLeftWidth) > 0);
   const PICTOGRAPH = /\p{Extended_Pictographic}|[\u25A0-\u27BF]/u;
+  // a text is a mark only when it is symbols alone; the legal signs and the characters of the declared name are type
+  const typed = new Set([...'\u00A9\u00AE\u2122\uFE0F\u200D', ...(name || '')]);
+  const symbol = (t) => !/[\p{L}\p{N}]/u.test(t) && [...t].some(c => !typed.has(c) && PICTOGRAPH.test(c));
   for (const e of near) {
     if (!seen(e) || e.closest('img') || (e.parentElement && e.parentElement.closest('svg'))) continue;
     const tag = e.tagName.toLowerCase(), r = e.getBoundingClientRect(), big = r.width >= 6 && r.height >= 6;
     if ((tag === 'svg' || tag === 'canvas') && big) return 'a <' + tag + '>';
     if (!['img', 'br', 'picture'].includes(tag) && big && !e.textContent.trim() && !e.querySelector('img, svg, canvas') && painted(getComputedStyle(e)))
       return 'a shape drawn by CSS';
-    for (const node of e.childNodes) if (node.nodeType === 3 && PICTOGRAPH.test(node.textContent)) return 'an emoji or symbol character';
+    for (const node of e.childNodes) if (node.nodeType === 3 && symbol(node.textContent)) return 'an emoji or symbol character';
     for (const pseudo of ['::before', '::after']) {
       const s = getComputedStyle(e, pseudo);
       if (s.content === 'none' || s.content === 'normal' || s.display === 'none') continue;
       const words = s.content.replace(/^["']|["']$/g, '');
-      if (PICTOGRAPH.test(words) || words.startsWith('url(') || (parseFloat(s.width) >= 6 && parseFloat(s.height) >= 6 && painted(s)))
+      if (symbol(words) || words.startsWith('url(') || (parseFloat(s.width) >= 6 && parseFloat(s.height) >= 6 && painted(s)))
         return 'a CSS ' + pseudo + ' mark';
     }
   }
@@ -1664,9 +1669,11 @@ PIXELS_JS = r"""async ([png, color]) => { const img = new Image(); img.src = 'da
     all.push((Math.max(ink, back) + 0.05) / (Math.min(ink, back) + 0.05)); }
   all.sort((a, b) => a - b);
   return all[Math.floor(all.length / 10)]; }"""
+DECLARED_NAME = '.omni/_sandbox/declared_name.txt'
 PROBE_SCRIPT = r'''
 import base64, json, os, re, subprocess, sys, time, urllib.request
 VIEW = %(views)r[sys.argv[1]]
+DECLARED = open(%(declared)r, encoding="utf-8").read() if os.path.exists(%(declared)r) else ""
 MARK = %(mark)r
 MIN_LETTERS = %(letters)d
 NARROW = 360
@@ -1777,7 +1784,7 @@ with sync_playwright() as p:
                 "in the fallback font too)" %% (width, text, over))
         for number in page.evaluate(PHONES):
             add("on a %%dpx screen the phone number %%r breaks over two lines (white-space:nowrap on the number)" %% (width, number))
-        mark = page.evaluate(EMBLEM)
+        mark = page.evaluate(EMBLEM, DECLARED)
         if mark:
             add("on a %%dpx screen the header draws %%s beside the business name: the brand is the name in type only; no svg, canvas, "
                 "emoji or CSS shape stands for a logo" %% (width, mark))
@@ -1955,7 +1962,8 @@ srv.terminate()
 print(MARK + json.dumps({"findings": FOUND[:12], "advice": WEAK[:4]}, ensure_ascii=False), flush=True)
 ''' % {'views': PROBE_VIEWPORTS, 'mark': PROBE_MARK, 'letters': MIN_HEBREW_LETTERS, 'cut': CUT_JS, 'contrast': CONTRAST_JS,
        'watch': WATCH_JS, 'addresses': ADDRESSES_JS, 'forms': FORMS_JS, 'static_text': STATIC_TEXT_JS, 'seen': SEEN_JS, 'phones': PHONES_JS,
-       'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS, 'emblem': EMBLEM_JS}
+       'name': NAME_JS, 'over': OVER_JS, 'pixels': PIXELS_JS, 'emblem': EMBLEM_JS,
+       'declared': DECLARED_NAME}
 
 
 # ---- money -----------------------------------------------------------------------------------------------------------

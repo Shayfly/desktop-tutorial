@@ -4479,7 +4479,9 @@ function logoCard() {
     // 2026-12-30: the card used to be hidden without a word when the request named no business, so the sketches were never
     // offered. The name is sent as the customer's own message ("שם העסק: X"), which the brief keeps as his fact.
     const send = () => { const name = st.draft.trim(); if (!name) { st.msg = t('pkLogoNameEmpty'); st.fk = 'logo-name'; renderChat(); return; }
-      st.draft = ''; st.msg = ''; sendChat({ message: `${S.lang === 'en' ? 'business name' : 'שם העסק'}: ${name}` }, name); };
+      // a name with punctuation is sent in quotes, so that it is read whole
+      const whole = !/[.,:–—]/.test(name) ? name : name.includes('"') ? `“${name}”` : `"${name}"`;
+      st.draft = ''; st.msg = ''; sendChat({ message: `${S.lang === 'en' ? 'business name' : 'שם העסק'}: ${whole}` }, name); };
     kids.push(h('p', { class: 'hint' }, t('pkLogoNeedsName')),
       h('div', { class: 'pickSearch' }, h('label', { for: 'logoNameText' }, h('span', {}, t('pkLogoNameLabel'))),
         h('div', { class: 'row' },
