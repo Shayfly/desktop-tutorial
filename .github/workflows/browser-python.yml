@@ -223,6 +223,18 @@ jobs:
       - name: Full page tests
         timeout-minutes: 40
         run: python -m pytest -q -rs --junitxml=fullpage.xml tests/test_site_full_page.py tests/test_site_engine_joined.py tests/test_site_gate_pages.py tests/test_site_claims.py tests/test_site_probe_behaviour.py tests/test_site_retry_unknown.py
+      # 2026-12-30: the logo card without a business name, the emblem beside the name, content over the sticky top bar
+      - name: Logo and top bar tests (a skip fails)
+        timeout-minutes: 8
+        run: |
+          python -m pytest -q -rs --junitxml=logohead.xml tests/test_site_logo_and_header.py
+          ! grep -q '<skipped' logohead.xml
+      - name: Negative controls (logo and top bar, browser)
+        timeout-minutes: 12
+        env:
+          NC_ENV: browser
+          NC_SCOPE: declared
+        run: python scripts/run_negative_controls.py site_logo_and_header
       - name: No test may be skipped
         if: always()
         run: |

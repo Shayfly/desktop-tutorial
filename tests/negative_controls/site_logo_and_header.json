@@ -1,0 +1,149 @@
+{
+ "pr": "site-logo-and-header",
+ "sha256": [
+  "omni_prod/assets/app.js",
+  "omni_prod/discovery.py",
+  "omni_prod/site_art.py",
+  "omni_prod/site_content/full_page.py",
+  "omni_prod/visual_qa.py",
+  "tests/logo_photos_server.py",
+  "tests/test_site_art_plan.py",
+  "tests/test_site_logo_and_header.py"
+ ],
+ "controls": [
+  {
+   "id": "NC1",
+   "what": "a name written later in the chat is dropped again (the card stays hidden and the sketches are never offered)",
+   "mutations": [
+    {
+     "file": "omni_prod/discovery.py",
+     "old": "    _note_business_name(brief, facts, texts)\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_name_written_later_in_the_chat_reaches_the_card_and_the_page",
+    "test_the_newest_name_stands_and_the_requests_own_name_is_never_replaced"
+   ]
+  },
+  {
+   "id": "NC2",
+   "what": "the card hides itself without a word when the request names no business",
+   "mutations": [
+    {
+     "file": "omni_prod/assets/app.js",
+     "old": "!['needs_name', 'available', 'offered', 'chosen', 'declined'].includes(lg.state)",
+     "new": "!['available', 'offered', 'chosen', 'declined'].includes(lg.state)"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_card_is_shown_and_sends_the_name_as_the_customers_message"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC3",
+   "what": "the top bar is not checked: a hero painted over it passes",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "    out[\"findings\"].extend(header_scan(page))\n",
+     "new": "    pass  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_over_the_sticky_bar_is_found_on_both_screens_and_it_blocks",
+    "test_a_bar_above_the_page_is_clean_and_a_see_through_one_is_not"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC4",
+   "what": "the finding is recorded and blocks nothing",
+   "mutations": [
+    {
+     "file": "omni_prod/visual_qa.py",
+     "old": "DEFAULT_ENFORCED += ('header_covered',)",
+     "new": "DEFAULT_ENFORCED += ()"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_a_hero_over_the_sticky_bar_is_found_on_both_screens_and_it_blocks"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC5",
+   "what": "the writer is not told that the top bar stays above the page",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        HEADER_RULE,\n",
+     "new": ""
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_writer_is_told"
+   ]
+  },
+  {
+   "id": "NC6",
+   "what": "a drawn emblem beside the name passes the gate of the route",
+   "mutations": [
+    {
+     "file": "omni_prod/site_content/full_page.py",
+     "old": "        mark = page.evaluate(EMBLEM)\n",
+     "new": "        mark = None  # NEGATIVE CONTROL\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_logo_and_header.py"
+   ],
+   "expect_failed": [
+    "test_the_gate_of_the_route_returns_the_page_that_draws_one"
+   ],
+   "envs": [
+    "browser"
+   ]
+  },
+  {
+   "id": "NC7",
+   "what": "the generated symbol is put beside the name again",
+   "mutations": [
+    {
+     "file": "omni_prod/site_art.py",
+     "old": "                rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'place': 'icons only'})\n                continue\n            if asset['role'] == 'hero':\n",
+     "new": "                rep['images'].append({**note, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'place': 'icons only'})\n            if asset['role'] == 'hero':\n"
+    }
+   ],
+   "targets": [
+    "tests/test_site_art_plan.py"
+   ],
+   "expect_failed": [
+    "test_the_director_writes_the_plan_first_and_every_picture_is_made_and_placed",
+    "test_a_resume_from_the_spec_checkpoint_places_them_too"
+   ]
+  }
+ ]
+}
