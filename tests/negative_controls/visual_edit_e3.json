@@ -1,0 +1,10 @@
+{
+  "pr": "visual-edit-e3",
+  "sha256": ["tests/test_visual_edit_e3.py"],
+  "controls": [
+    {"id":"VE3-1","what":"undo loses the redo entry","mutations":[{"file":"omni_prod/visual_edit_undo.py","old":"            redo.append(logical.id)\n","new":"            pass\n"}],"targets":["tests/test_visual_edit_e3.py::test_multi_step_undo_and_redo_restore_exact_versions"],"expect_failed":["test_multi_step_undo_and_redo_restore_exact_versions"]},
+    {"id":"VE3-2","what":"cursor signature is ignored","mutations":[{"file":"omni_prod/visual_edit_undo.py","old":"        if not hmac.compare_digest(signature, _sign(payload, secret)):\n","new":"        if False:\n"}],"targets":["tests/test_visual_edit_e3.py::test_tampered_cursor_is_refused_without_writing"],"expect_failed":["test_tampered_cursor_is_refused_without_writing"]},
+    {"id":"VE3-3","what":"cursor can cross account or project","mutations":[{"file":"omni_prod/visual_edit_undo.py","old":"        if state['account'] != account_id or state['project'] != key:\n","new":"        if False:\n"}],"targets":["tests/test_visual_edit_e3.py::test_cursor_is_bound_to_project_and_account"],"expect_failed":["test_cursor_is_bound_to_project_and_account"]},
+    {"id":"VE3-4","what":"stale cursor can be applied onto an unrelated newer edit","mutations":[{"file":"omni_prod/visual_edit_undo.py","old":"        if state['head'] != expected_current_version_id:\n","new":"        if False:\n"}],"targets":["tests/test_visual_edit_e3.py::test_redo_after_new_edit_never_overwrites_it"],"expect_failed":["test_redo_after_new_edit_never_overwrites_it"]}
+  ]
+}
