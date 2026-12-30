@@ -799,3 +799,13 @@ def test_a_game_loop_is_held_to_300_kb_and_another_caller_may_give_its_own_ceili
     assert len(GM.platform_mp4(mp4, seconds=4.0)) <= 300_000 < len(GM.platform_mp4(mp4, seconds=4.0, max_bytes=2_000_000))
     with pytest.raises(GM.VideoError, match=r'does not fit 1000 bytes .*crf 30'):
         GM.platform_mp4(mp4, seconds=4.0, max_bytes=1000, crfs=(30,))
+
+
+def test_the_reach_on_the_frame_of_the_hit_is_measured_as_a_share_of_the_standing_height():
+    """The games-quality plan of 2026-12-30, 5א: the arm of _strike() goes 80 px past a body 56 wide and 140 tall, so on the frame of the hit it is about (28 + 78) / 140 of the height from the
+    middle of the legs; the white speed line is not the arm; a motion that is not a strike has no reach. Studio.actor hits uses it (tests/test_game_actor.py::TheReachIsTheClipsOwnFrameOfContact)."""
+    plain = GM.make_motion(mp4_of(_strike()), role='rival', motion='strike-a', loop=False, in_place=False)
+    lines = GM.make_motion(mp4_of(_strike(speed_line=True)), role='rival', motion='strike-a', loop=False, in_place=False)
+    assert plain.reach is not None and 0.65 <= plain.reach <= 0.85 and plain.report['hit_reach'] == plain.reach, plain.reach
+    assert lines.reach is not None and abs(lines.reach - plain.reach) < 0.05
+    assert GM.make_motion(mp4_of(_strike()), role='rival', motion='hit', loop=False, in_place=True).reach is None

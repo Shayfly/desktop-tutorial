@@ -5,6 +5,19 @@
  ],
  "controls": [
   {
+   "id": "GA-R1",
+   "what": "the plan's 5\u05d0: the reach measured on the clip's frame of contact is ignored and the constant share of the height is used again",
+   "mutations": [
+    {
+     "file": "omni_prod/game_free/physics.js",
+     "old": "if (drawn && drawn.own && typeof drawn.reach === 'number' && isFinite(drawn.reach) && drawn.reach > 0) reach = drawn.reach * t;",
+     "new": ""
+    }
+   ],
+   "targets": ["tests/test_game_actor.py::TheReachIsTheClipsOwnFrameOfContact::test_a_hit_just_inside_the_drawn_reach_lands_and_one_just_outside_does_not"],
+   "expect_failed": ["test_a_hit_just_inside_the_drawn_reach_lands_and_one_just_outside_does_not"]
+  },
+  {
    "id": "GA1",
    "what": "a strike is entered at the first frame of the clip: the blow comes 0.9 s after the press",
    "mutations": [

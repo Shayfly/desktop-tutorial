@@ -7,6 +7,19 @@
  ],
  "controls": [
   {
+   "id": "GFM-R1",
+   "what": "the plan's 5\u05d0: the reach on the frame of the hit is not measured, so the game falls back to one constant",
+   "mutations": [
+    {
+     "file": "omni_prod/game_motion.py",
+     "old": "    reach = _hit_reach(keyed, hit, ref_h)\n",
+     "new": "    reach = None\n"
+    }
+   ],
+   "targets": ["tests/test_game_motion.py::test_the_reach_on_the_frame_of_the_hit_is_measured_as_a_share_of_the_standing_height"],
+   "expect_failed": ["test_the_reach_on_the_frame_of_the_hit_is_measured_as_a_share_of_the_standing_height"]
+  },
+  {
    "id": "GV2",
    "what": "a video that does not move is accepted as a motion",
    "mutations": [
