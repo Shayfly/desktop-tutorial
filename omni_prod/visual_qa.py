@@ -573,7 +573,7 @@ def context(b, name):
 # Runs inside the sandbox; argv[1] = viewport, argv[2] = index of the page in the site's page list, argv[3] = which picture
 # of that page and viewport.
 _FULL_BODY = r"""
-INDEX, PART = int(sys.argv[2]), int(sys.argv[3])
+INDEX, PART = int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 0
 VIEW = VIEWS[sys.argv[1]]
 MAX_PAGES, LIMIT, LAYOUT, TABLET_PAGES = @PAGES@, @LIMIT@, @LAYOUT@, @TABLET@
 LINKS = '''() => { const seen = [];
