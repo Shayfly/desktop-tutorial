@@ -4,6 +4,10 @@
   "tests/test_game_actor.py"
  ],
  "controls": [
+  {"id": "GA-H1", "what": "a walk goes on on the spot for half a second after he stops", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "STILL = 0.08,", "new": "STILL = 0.5,"}], "targets": ["tests/test_game_actor.py::AHundredChangesOfWhatThePlayerAsks"], "expect_failed": ["test_with_every_video_some_or_only_a_walk_nothing_he_does_is_stuck_jumps_or_was_not_asked"]},
+  {"id": "GA-H2", "what": "a knockdown holds him on the ground for 5 s", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "LIE = 0.6,", "new": "LIE = 5,"}], "targets": ["tests/test_game_actor.py::AHundredChangesOfWhatThePlayerAsks"], "expect_failed": ["test_with_every_video_some_or_only_a_walk_nothing_he_does_is_stuck_jumps_or_was_not_asked"]},
+  {"id": "GA-H3", "what": "a guard stays after the button is let go", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "if (held && (!held.now || a.air || a.lift > 0)) held = null;", "new": "if (held && (a.air || a.lift > 0)) held = null;"}], "targets": ["tests/test_game_actor.py::AHundredChangesOfWhatThePlayerAsks"], "expect_failed": ["test_with_every_video_some_or_only_a_walk_nothing_he_does_is_stuck_jumps_or_was_not_asked"]},
+  {"id": "GA-H4", "what": "a blow pushes him three times as far in one step", "mutations": [{"file": "omni_prod/game_free/physics.js", "old": "if (pushX) { a.x = clamp(a.x + pushX * dt,", "new": "if (pushX) { a.x = clamp(a.x + 3 * pushX * dt,"}], "targets": ["tests/test_game_actor.py::AHundredChangesOfWhatThePlayerAsks"], "expect_failed": ["test_with_every_video_some_or_only_a_walk_nothing_he_does_is_stuck_jumps_or_was_not_asked"]},
   {
    "id": "GA1",
    "what": "a strike is entered at the first frame of the clip: the blow comes 0.9 s after the press",
