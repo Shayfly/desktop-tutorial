@@ -368,7 +368,9 @@ def _hit_reach(keyed: list, hit, ref_h: int):
     import numpy as np
     im = keyed[hit][0]
     px = np.asarray(im.resize((max(1, im.width // 4), max(1, im.height // 4))), dtype='int16')
-    figure = (px[:, :, 3] > 40) & ~((px[:, :, :3].min(axis=2) > 200) & (px[:, :, :3].max(axis=2) - px[:, :, :3].min(axis=2) < 30))
+    rgb = px[:, :, :3]
+    pale = (rgb.min(axis=2) > 200) & (rgb.max(axis=2) - rgb.min(axis=2) < 30)          # the white speed lines, as _hit_index leaves them out
+    figure = (px[:, :, 3] > 40) & ~pale
     cols, rows = np.nonzero(figure.any(axis=0))[0], np.nonzero(figure.any(axis=1))[0]
     if len(cols) == 0:
         return None
