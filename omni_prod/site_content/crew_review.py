@@ -97,7 +97,8 @@ SYSTEM = (
     "or the text right next to it, as it appears in the picture>\", \"brief_point\": \"<one of brief_points>\", \"problem\": "
     "\"<what a visitor sees wrong, one sentence>\", \"change\": \"<the concrete change to its look>\"}]}.\n"
     "- `seen`: for EVERY picture, 1 to %d short texts you actually read in it (a heading, a button, a menu item), copied "
-    "exactly as they appear. A text that is not on the product is refused.\n"
+    "exactly as they appear (1 or 2 are enough when there are more than four pictures: the answer is short). A "
+    "text that is not on the product is refused.\n"
     "- Every finding points at something visible: its picture, and the visible_text copied exactly from that picture. "
     "Never a finding that could be said of any page ('improve the design', 'make it more modern'). Judge it against the "
     "brief_point you name.\n"
@@ -338,7 +339,8 @@ def pictures(visual) -> tuple[tuple, list[dict]] | str:
         from ..g_apple.reviewers import full_pictures
         images, labels, left = full_pictures(full)
         if images:
-            records = [{'picture': f"{x['page']} {x['viewport']}", 'page': x['page'], 'viewport': x['viewport'],
+            records = [{'picture': f"{x['page']} {x['viewport']}" + (f" {x['part']}" if x.get('part') else ''),
+                        'page': x['page'], 'viewport': x['viewport'],
                         'whole_page': True, **({'cut': True} if x.get('cut') else {})} for x in labels]
             if left:
                 records[-1]['not_shown_after'] = list(left)

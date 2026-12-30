@@ -350,7 +350,8 @@ class SiteJudge:
         if full:
             from .g_apple.reviewers import full_pictures
             images, labels, left = full_pictures(full)
-            names = [f"{x['page']} {x['viewport']}" + (' cut' if x.get('cut') else '') for x in labels]
+            names = [f"{x['page']} {x['viewport']}" + (f" {x['part']}" if x.get('part') else '') + (' cut' if x.get('cut') else '')
+                     for x in labels]
             seen = (getattr(visual, 'last_visual', None) or {}).get('full_page') or {}
             whole = not left and not any(x.get('cut') for x in labels) and seen.get('status') == 'CAPTURED' and not seen.get('more_pages')
         if not images:

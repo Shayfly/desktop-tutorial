@@ -278,6 +278,14 @@ def _other_failures_first(failures: list[dict], strat: dict) -> list[dict]:
     return others + resisted + [note]
 
 
+def _polish_compare(executor) -> dict | None:
+    """The design critic's before/after comparison of its polish round (VisualQAExecutor._compare_polish), or None."""
+    from .behavior_acceptance import find_in_chain
+    from .visual_qa import VisualQAExecutor
+    visual = find_in_chain(executor, VisualQAExecutor)
+    return getattr(getattr(visual, 'design_critic', None), 'polish_compare', None)
+
+
 class AutonomousProductEngine:
     max_repo_chars = apply_patch.__kwdefaults__['max_total_chars']      # 8,000,000: every patch of the build is held to it; only a free game on the owner's account raises it (game_free/flag.repo_chars)
 
@@ -907,6 +915,7 @@ class AutonomousProductEngine:
         self.needs_input = []
         missing_input = getattr(self, 'missing_input', None)
         out_of_time = getattr(self, 'out_of_time', None)
+        before_polish = None      # the version whose only failures are the design critic's: (repo, report, chain state)
         while not report.passed and rounds < self.max_repair_rounds:
             if rounds > checkpointed:
                 # S4.2: repair round `rounds` is done; a worker that dies from here on continues from this state
@@ -944,6 +953,10 @@ class AutonomousProductEngine:
             if transform is not None and hasattr(transform, 'redact_text'):
                 failures = [{k: transform.redact_text(v) if isinstance(v, str) else v
                              for k, v in f.items()} for f in failures]
+            if repo == best_repo and {f.acceptance_id for f in [*report.failures, *best_failures]} == {'DESIGN'}:
+                # every other gate passed this version; a polish that measures worse gives way to it (below)
+                from .site_content.crew_review import _chain_state
+                before_polish = (dict(repo), report, _chain_state(self.executor))
             begin_repair_round(self.repairer, rounds)
             if self.task_hook is not None:
                 self.task_hook.on_return(rounds, report.failures)
@@ -1068,6 +1081,13 @@ class AutonomousProductEngine:
                            'passed' if new_report.passed else ('discarded' if worse else 'adopted'), observed)
             if new_report.passed:
                 repo, report, stop_reason = candidate, new_report, 'passed'
+                compare = _polish_compare(self.executor) if before_polish is not None else None
+                if compare and compare['worse']:
+                    from .site_content.crew_review import _restore
+                    repo, kept, state = before_polish
+                    _restore(state)
+                    report = ExecutionReport(True, (), kept.build_log, tests_executed=kept.tests_executed)
+                    self.trace[-1]['polish_reverted'] = compare
                 break
             if worse:
                 # Only what this candidate broke: a failure the best version also has is not the repair's doing
