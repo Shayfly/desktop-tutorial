@@ -616,10 +616,10 @@
       // Games plan 2א (2026-12-30): a walk or a run played by the game clock slid on the ground whenever the character was faster or slower than the clip was drawn (measured in Chromium: the
       // planted foot moved 0.34, 0.17 and 1.16 of the character's height over one cycle at 95, 190 and 380 units a second). Its frame now follows the ground covered: one cycle is STRIDE of
       // its drawn height, so the planted foot stays where it is at any speed. A character the game shows walking where it stands (a runner whose world scrolls) still walks by the clock.
-      // The strip is drawn, not the motion's clip (a clip plays at its own pace). Only games with motions reach it (the owner's video flag).
+      // While it moves the strip is drawn, not the motion's clip (a clip plays at its own pace); where it stands its clip plays. Only games with motions reach it (the owner's video flag).
       var ground = !passive && m.own && (st === 'walk' || st === 'run') && d.loop && !d.pp && h > 0;
       if (ground) { if (tr.pstep !== tr.step) { tr.pstep = tr.step; tr.phase = (tr.phase || 0) + (tr.dd > 0.25 ? tr.dd / (STRIDE[st] * h) : (tr.ddt || 0) * d.fps / d.frames); }
-        i = Math.floor((tr.phase || 0) * d.frames) % d.frames; d = Object.assign({}, d, { clip: null }); }
+        i = Math.floor((tr.phase || 0) * d.frames) % d.frames; if (tr.dd > 0.25) d = Object.assign({}, d, { clip: null }); }
       var hh = h * d.src_h / (d.ref_h || motionRef(role)), dw = hh * d.fw / d.fh, face = (o && o.face === -1) ? -1 : (o && o.face === 1) ? 1 : tr.face, oy = o && o.center ? hh / 2 : 0;
       var film = d.clip && m.own ? clipFrame(role, d, tr, k, tr.t0) : null;
       if (mirrored(role)) face = -face;
