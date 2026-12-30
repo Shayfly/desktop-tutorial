@@ -147,7 +147,7 @@ CLEAN = {
 
 
 @unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
-class TheTopBarCheckLeavesGoodPagesAlone(unittest.TestCase):
+class NothingPaintsOverTheTopBar(unittest.TestCase):
     def test_nothing_is_reported_on_any_of_them(self):
         from playwright.sync_api import sync_playwright
         source = VQ.SCRIPT[VQ.SCRIPT.index('HEADER_AUDIT = r'):VQ.SCRIPT.index('LIM = ', VQ.SCRIPT.index('HEADER_AUDIT = r'))]
@@ -165,9 +165,6 @@ class TheTopBarCheckLeavesGoodPagesAlone(unittest.TestCase):
             finally:
                 browser.close()
 
-
-@unittest.skipUnless(F.CHROMIUM, 'chromium is not installed')
-class NothingPaintsOverTheTopBar(unittest.TestCase):
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
         return [f for f in report['findings'] if f['kind'] == 'header_covered']

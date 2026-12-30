@@ -206,7 +206,7 @@ jobs:
     # 2026-12-28 (site engine P3): the controls of the page are now pressed in Chromium at 390 and 1440. Locally on a loaded
     # machine the file took 655 s (limit was 10 min); the limits are estimates.
     # 2026-12-29: the tests step ran 29 min and then passed its 30 on a slower runner; 40 for it, 85 for the job.
-    timeout-minutes: 105
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
         with:
