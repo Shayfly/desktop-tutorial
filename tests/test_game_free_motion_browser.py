@@ -327,8 +327,60 @@ _EXTENT = """(colors) => new Promise(res => { const cv = document.getElementById
   res({ lo: lo, hi: hi, w: w }); }, 400); })"""
 
 
+# Games plan 1ב (2026-12-30): one height and one place for a character in every state, measured on the screen of the real kit. Synthetic strips: what is proved is the code.
+_FIGURE = """(colors) => new Promise(res => setTimeout(() => { const cv = document.getElementById('game'), w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data, rows = {};
+  let y0 = h, y1 = -1;
+  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && colors.some(q => Math.abs(d[i] - q[0]) < 30 && Math.abs(d[i + 1] - q[1]) < 30 && Math.abs(d[i + 2] - q[2]) < 30)) {
+    const x = (i / 4) % w, y = Math.floor(i / 4 / w); if (y < y0) y0 = y; if (y > y1) y1 = y; const r = rows[y] || (rows[y] = [x, x]); if (x < r[0]) r[0] = x; if (x > r[1]) r[1] = x; }
+  let lo = w, hi = -1; for (let y = Math.ceil(y0 + 0.7 * (y1 - y0)); y <= y1; y++) if (rows[y]) { lo = Math.min(lo, rows[y][0]); hi = Math.max(hi, rows[y][1]); }
+  res({ height: y1 - y0 + 1, feet: y1, legs: (lo + hi) / 2 }); }, 300))"""
+BODY = (0, 200, 120)
+
+
+def figure_strip(n, fw, fh, body, arm=None, colour=BODY) -> bytes:
+    """n frames of fw x fh, each a figure in the box `body` (x0, y0, x1, y1) and an arm reaching out at its chest (`arm`: x0, x1)."""
+    im = Image.new('RGBA', (fw * n, fh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for i in range(n):
+        d.rectangle((i * fw + body[0], body[1], i * fw + body[2] - 1, body[3] - 1), fill=colour + (255,))
+        if arm:
+            d.rectangle((i * fw + arm[0], body[1] + (body[3] - body[1]) // 4, i * fw + arm[1] - 1, body[1] + (body[3] - body[1]) // 4 + 6), fill=colour + (255,))
+    return encoded(im, 'WEBP')
+
+
+def figure_png(size, body, colour=BODY) -> bytes:
+    im = Image.new('RGBA', size, (0, 0, 0, 0))
+    ImageDraw.Draw(im).rectangle((body[0], body[1], body[2] - 1, body[3] - 1), fill=colour + (255,))
+    return encoded(im, 'PNG')
+
+
 @unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
 class TheBodyAnchorOfAMotionIsWhereTheCharacterStands(unittest.TestCase):
+    # games plan 1ב (2026-12-30): one height and one place in every state, on the screen of the real kit (helpers above)
+    # a run: frames 64x64, the figure 48 wide and 56 tall standing on the bottom row, legs at 32 of 64; in the clip's pixels as drawn (src_h 64, the standing figure 56)
+    RUN = dict(entry('run', 4, True), src_h=64, ref_h=56, ax=0.5)
+    # a kick from a clip of twice the resolution, cut to a wider box for the reach: frames 96x80, the body 48x56 at x 16..64 (legs at 40), the leg out to 92; src_h 160, standing figure 112
+    KICK = dict(entry('strike-b', 4, False), fw=96, fh=80, src_h=160, ref_h=112, ax=40 / 96)
+    FILES = {SPRITE: figure_png((128, 128), (44, 24, 84, 104)),          # the standing picture: an 80-pixel figure in a margin, 24 px of it under the feet
+             'assets/148ai-motion-hero-run.webp': figure_strip(4, 64, 64, (8, 8, 56, 64)), 'assets/148ai-motion-hero-strike-b.webp': figure_strip(4, 96, 80, (16, 24, 64, 80), arm=(64, 92))}
+
+    def drawn(self, state, motions):
+        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': motions}}
+        return run(page(game(state), art=art), self.FILES, [BODY], js=_FIGURE, seconds_before=0.2)
+
+    def test_a_state_with_no_video_stands_as_tall_as_the_motions_and_on_the_ground(self):
+        moving, standing = self.drawn('run', {'run': self.RUN}), self.drawn('idle', {'run': self.RUN})          # no idle video: the standing picture
+        self.assertLessEqual(abs(standing['height'] / moving['height'] - 1), 0.05, (moving, standing))
+        self.assertLessEqual(abs(standing['feet'] - moving['feet']), 0.02 * moving['height'], (moving, standing))
+        self.assertLessEqual(abs(standing['legs'] - moving['legs']), 0.02 * moving['height'], (moving, standing))
+
+    def test_a_kick_after_a_run_keeps_the_height_the_feet_and_the_place_of_the_legs(self):
+        both = {'run': self.RUN, 'strike-b': self.KICK}
+        run_, kick = self.drawn('run', both), self.drawn('kick', both)
+        self.assertLessEqual(abs(kick['height'] / run_['height'] - 1), 0.05, (run_, kick))
+        self.assertLessEqual(abs(kick['feet'] - run_['feet']), 0.02 * run_['height'], (run_, kick))
+        self.assertLessEqual(abs(kick['legs'] - run_['legs']), 0.02 * run_['height'], (run_, kick))
+
     def test_the_frame_is_drawn_with_its_body_point_at_the_characters_x(self):
         def at(ax):
             e = dict(entry('hit', 2, False), **({'ax': ax} if ax is not None else {}))
@@ -442,57 +494,3 @@ def pressed(state_of_step):
     return ("Studio.game({ title: 't', lang: 'en', texts: { start: 'Press space or tap to play this test game', win: 'won', lose: 'lost' }, theme: { bg: '#000000', text: '#ffffff', accent: '#ffcc00' }, "
             "controls: { pointer: 'drag' }, init: function (g) {}, update: function (g, dt, input) {}, draw: function (g, c) { c.fillStyle = '#000000'; c.fillRect(-10, -10, g.W + 20, g.H + 20); "
             f"g.drawSprite(c, g.poseRole('hero', {state_of_step}, g.time), g.W * 0.5, g.H * 0.8, g.H * 0.3, {{ shadow: false, id: 7 }}, null); }} }});")
-
-
-# Games plan 1ב (2026-12-30): one height and one place for a character in every state, measured on the screen of the real kit. Synthetic strips: what is proved is the code.
-_FIGURE = """(colors) => new Promise(res => setTimeout(() => { const cv = document.getElementById('game'), w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data, rows = {};
-  let y0 = h, y1 = -1;
-  for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200 && colors.some(q => Math.abs(d[i] - q[0]) < 30 && Math.abs(d[i + 1] - q[1]) < 30 && Math.abs(d[i + 2] - q[2]) < 30)) {
-    const x = (i / 4) % w, y = Math.floor(i / 4 / w); if (y < y0) y0 = y; if (y > y1) y1 = y; const r = rows[y] || (rows[y] = [x, x]); if (x < r[0]) r[0] = x; if (x > r[1]) r[1] = x; }
-  let lo = w, hi = -1; for (let y = Math.ceil(y0 + 0.7 * (y1 - y0)); y <= y1; y++) if (rows[y]) { lo = Math.min(lo, rows[y][0]); hi = Math.max(hi, rows[y][1]); }
-  res({ height: y1 - y0 + 1, feet: y1, legs: (lo + hi) / 2 }); }, 300))"""
-BODY = (0, 200, 120)
-
-
-def figure_strip(n, fw, fh, body, arm=None, colour=BODY) -> bytes:
-    """n frames of fw x fh, each a figure in the box `body` (x0, y0, x1, y1) and an arm reaching out at its chest (`arm`: x0, x1)."""
-    im = Image.new('RGBA', (fw * n, fh), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-    for i in range(n):
-        d.rectangle((i * fw + body[0], body[1], i * fw + body[2] - 1, body[3] - 1), fill=colour + (255,))
-        if arm:
-            d.rectangle((i * fw + arm[0], body[1] + (body[3] - body[1]) // 4, i * fw + arm[1] - 1, body[1] + (body[3] - body[1]) // 4 + 6), fill=colour + (255,))
-    return encoded(im, 'WEBP')
-
-
-def figure_png(size, body, colour=BODY) -> bytes:
-    im = Image.new('RGBA', size, (0, 0, 0, 0))
-    ImageDraw.Draw(im).rectangle((body[0], body[1], body[2] - 1, body[3] - 1), fill=colour + (255,))
-    return encoded(im, 'PNG')
-
-
-@unittest.skipUnless(HAVE_BROWSER, 'no browser on this machine')
-class OneHeightAndOnePlaceInEveryState(unittest.TestCase):
-    # a run: frames 64x64, the figure 48 wide and 56 tall standing on the bottom row, legs at 32 of 64; in the clip's pixels as drawn (src_h 64, the standing figure 56)
-    RUN = dict(entry('run', 4, True), src_h=64, ref_h=56, ax=0.5)
-    # a kick from a clip of twice the resolution, cut to a wider box for the reach: frames 96x80, the body 48x56 at x 16..64 (legs at 40), the leg out to 92; src_h 160, standing figure 112
-    KICK = dict(entry('strike-b', 4, False), fw=96, fh=80, src_h=160, ref_h=112, ax=40 / 96)
-    FILES = {SPRITE: figure_png((128, 128), (44, 24, 84, 104)),          # the standing picture: an 80-pixel figure in a margin, 24 px of it under the feet
-             'assets/148ai-motion-hero-run.webp': figure_strip(4, 64, 64, (8, 8, 56, 64)), 'assets/148ai-motion-hero-strike-b.webp': figure_strip(4, 96, 80, (16, 24, 64, 80), arm=(64, 92))}
-
-    def drawn(self, state, motions):
-        art = {'sprites': {'hero': SPRITE}, 'kinds': {'hero': 'hero'}, 'video_on': True, 'motions': {'hero': motions}}
-        return run(page(game(state), art=art), self.FILES, [BODY], js=_FIGURE, seconds_before=0.2)
-
-    def test_a_state_with_no_video_stands_as_tall_as_the_motions_and_on_the_ground(self):
-        moving, standing = self.drawn('run', {'run': self.RUN}), self.drawn('idle', {'run': self.RUN})          # no idle video: the standing picture
-        self.assertLessEqual(abs(standing['height'] / moving['height'] - 1), 0.05, (moving, standing))
-        self.assertLessEqual(abs(standing['feet'] - moving['feet']), 0.02 * moving['height'], (moving, standing))
-        self.assertLessEqual(abs(standing['legs'] - moving['legs']), 0.02 * moving['height'], (moving, standing))
-
-    def test_a_kick_after_a_run_keeps_the_height_the_feet_and_the_place_of_the_legs(self):
-        both = {'run': self.RUN, 'strike-b': self.KICK}
-        run_, kick = self.drawn('run', both), self.drawn('kick', both)
-        self.assertLessEqual(abs(kick['height'] / run_['height'] - 1), 0.05, (run_, kick))
-        self.assertLessEqual(abs(kick['feet'] - run_['feet']), 0.02 * run_['height'], (run_, kick))
-        self.assertLessEqual(abs(kick['legs'] - run_['legs']), 0.02 * run_['height'], (run_, kick))
