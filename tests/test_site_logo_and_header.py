@@ -61,6 +61,21 @@ class TheNameTheLogoNeeds(unittest.TestCase):
         self.assertEqual(LP.business_name(own), 'נוגה')
 
 
+class TheTopBarBlocksOnTheRoute(unittest.TestCase):          # no browser: it runs where v24-ci runs its controls
+    def test_it_blocks_on_the_full_page_route_only(self):
+        self.assertNotIn('header_covered', VQ.DEFAULT_ENFORCED)     # no replay of stored products yet: advisory elsewhere
+        report = {'findings': [{'kind': 'header_covered', 'at': 'header', 'detail': 'p is painted over'}], 'float_scan': {'status': 'OK'}}
+
+        def blocked(extra):
+            stage = VQ.VisualQAExecutor(PassedInner(printed('OMNI_VISUAL_QA ' + json.dumps(report))))
+            stage.extra_enforce = extra
+            out = stage.execute(repository={'app.py': 'x'}, spec={})
+            return any('p is painted over' in f'{f}' for f in out.failures)
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('OMNI_VISUAL_QA_ENFORCE', None)
+            self.assertEqual((blocked(frozenset()), blocked(FP.VISUAL_ENFORCED)), (False, True))
+
+
 class TheWriterIsTold(unittest.TestCase):
     def test_the_writer_is_told(self):
         state = type('S', (), {'sheet': type('T', (), {'spans': lambda self: []})(), 'canon': {'wa': None}, 'order_names': []})()
@@ -157,19 +172,6 @@ class NothingPaintsOverTheTopBar(unittest.TestCase):
     def covered(self, page: str, viewport: str) -> list:
         report, _ = VQ.parse(_script(VQ.SCRIPT, viewport, _site(page)))
         return [f for f in report['findings'] if f['kind'] == 'header_covered']
-
-    def test_it_blocks_on_the_full_page_route_only(self):
-        self.assertNotIn('header_covered', VQ.DEFAULT_ENFORCED)     # no replay of stored products yet: advisory elsewhere
-        report = {'findings': [{'kind': 'header_covered', 'at': 'header', 'detail': 'p is painted over'}], 'float_scan': {'status': 'OK'}}
-
-        def blocked(extra):
-            stage = VQ.VisualQAExecutor(PassedInner(printed('OMNI_VISUAL_QA ' + json.dumps(report))))
-            stage.extra_enforce = extra
-            out = stage.execute(repository={'app.py': 'x'}, spec={})
-            return any('p is painted over' in f'{f}' for f in out.failures)
-        with mock.patch.dict(os.environ, {}, clear=False):
-            os.environ.pop('OMNI_VISUAL_QA_ENFORCE', None)
-            self.assertEqual((blocked(frozenset()), blocked(FP.VISUAL_ENFORCED)), (False, True))
 
     def test_a_hero_over_the_sticky_bar_is_found_on_both_screens(self):
         for viewport in ('desktop', 'mobile'):
