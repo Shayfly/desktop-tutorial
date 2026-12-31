@@ -1,0 +1,11 @@
+{
+ "kind": "deletion",
+ "path": "omni_prod/site_content/reading.py",
+ "deleted_sha256": "bf7407e738732cfc91fd712c2624ffe9b59c8b5d0b244ad9bb070e738f08a41a",
+ "reason": "three hunks: to_dict gains the free_pages and pages_refused keys only when set; the plan of an approved prompt is held in a variable so a request of several pages can be given its pages behind OMNI_SITE_FREE_PAGES; line() names those pages before the one-page branch. With the flag off all three read as before",
+ "pr": "site-free-pages",
+ "author": "Claude Code",
+ "reviewer": "pending",
+ "reviewed_at": "2026-12-31",
+ "signature_note": "unsigned: prepared by Claude Code, waiting for the owner's decision"
+}
