@@ -31,7 +31,7 @@ jobs:
   # (`if: ... matrix.shard == K`); tests/test_ci_browser_python.py proves every unit runs once.
   browser-python:
     runs-on: ubuntu-latest
-    timeout-minutes: 34
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -52,7 +52,7 @@ jobs:
       - name: Browser tests
         if: matrix.shard == 1
         # 2026-11-30: 12 minutes (was 4): 208 s of the 240 on main with 4 vCPU, so about 410 s with 2 (#620: cut at 4 minutes)
-        timeout-minutes: 12
+        timeout-minutes: 18
         # 2026-12-13: tests/test_visual_qa.py (about 190 s locally; the float_overlap tests drive the real script in Chromium) joins
         # the list below, where a skip fails the job; the 12 minutes are kept, the added time is an estimate, not a measurement.
         # 2026-11-22 (warehouse 126): the font pairs load in a real browser, and the owner's brief builds READY through the
